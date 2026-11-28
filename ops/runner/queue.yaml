@@ -153,6 +153,16 @@ jobs:
     script: scripts/fetch_daily.py
     args: ["--key", "PSKY@2026-11-05", "--retry-holes", "--per-min", "40"]
     posts_to_issue: 812
+  # #844 (audit 3, D-2), in place of the job above: that one ran on 27 Nov and found a hole ("asof_not_covered; Alpaca
+  # returned 2025-08-07..2026-10-05"), because Paramount Skydance trades as SKYD since 6 Oct 2026 (a rename: same
+  # CUSIP; ticker_map.csv and the change log now say so). The membership's key for the company is SKYD@2026-11-05;
+  # Alpaca's SKYD series as of that date is the whole history from Aug 2025. The job above stays as it ran (a done id
+  # is never edited or reused; fetch_daily.py would refuse its key now). Idempotent; no trial, no rule. Afterwards
+  # the owner runs ./scripts/check_pit_store.sh (expected: 726 of 726 keys, exit 0).
+  - id: daily-key-skyd-2026-11-29
+    script: scripts/fetch_daily.py
+    args: ["--key", "SKYD@2026-11-05", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 844
   # #812 (after #817 and the PSKY key job of its companion PR): re-runs of the point-in-time results that used the
   # shrunken view (501 of 726 keys; #817's list), on the 726-key universe. Same scripts, same configurations, same
   # pre-registrations (unchanged), research window only (--end 2024-12-31; the hold-out is not touched). Each job's
