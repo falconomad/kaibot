@@ -393,7 +393,9 @@ def pit_store_state() -> dict | str:
     """`--check` (#812, hand-off from #817): does the daily store hold the point-in-time keys the live daily path
     reads? `kaibot.ingest.pit_store_check.engine_warning` on the store the daily path reads. Read-only (no network,
     no write). A problem is a `WARNING: ...` line, never a FAILED one, so it does not change `--check`'s exit code;
-    the full report is `./scripts/check_pit_store.sh`."""
+    the full report is `./scripts/check_pit_store.sh`. Audit 3, E-1: its `not_tradable` line says how many index
+    members the live path holds back ("M members not tradable yet: store key not mapped"; null: none), and the
+    verdict's count leaves them out."""
     from kaibot.ingest.pit_store_check import engine_warning
 
     return engine_warning(_switch("KAIBOT_DAILY_DATA") or ROOT / "data")

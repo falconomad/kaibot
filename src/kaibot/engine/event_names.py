@@ -168,7 +168,14 @@ HEALTH: tuple[Event, ...] = (
           "A sale the watchdog made while the engine was down was booked to the books"),
 )
 
-PENDING: tuple[Event, ...] = ()
+PENDING: tuple[Event, ...] = (
+    # Audit 3, E-1: index members the live daily view holds back because the daily store names them by a key
+    # (SYMBOL@ASOF), not by a ticker the broker knows; written at the engine's start and at each decision
+    Event("multi_day_not_tradable", "warn",
+          "Some index members are not traded yet: their price files are not linked to a ticker"),
+    # Audit 3, E-1: the guard before the send refused a buy whose name is not a ticker (the rest of the plan went out)
+    Event("multi_day_not_a_ticker", "warn", "A planned buy was refused: its name is not a ticker the broker knows"),
+)
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),

@@ -7,6 +7,9 @@
 Loads the view as engine/live_daily.StoreLoader does (mode "pit", the fixed keys of sp500_pit.STORE_DAY) for the
 store's last session and prints companies/keys expected, matched, missing (up to 20) and a last line
 "OK: live path would trade N stocks" or "FAIL: ...". No network, no writes, no broker.
+Audit 3, E-1: N counts only stocks the live path names by a ticker. Current members the store holds under a
+SYMBOL@ASOF key are reported apart ("M members not tradable yet: store key not mapped"), in the view's line and
+after the OK.
 Exit 0: OK; 1: FAIL. Logic: src/kaibot/ingest/pit_store_check.py.
 """
 

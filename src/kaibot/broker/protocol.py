@@ -13,6 +13,7 @@ engine call. The order manager (S78, engine/orders.py) calls the primitives dire
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
@@ -36,6 +37,32 @@ ALPACA_ACTIVITY_TYPES = frozenset({
 def unknown_activity_types(types) -> list[str]:
     """The codes of `types` that Alpaca's request enum does not have (an empty list: the request is valid)."""
     return [t for t in types if t not in ALPACA_ACTIVITY_TYPES]
+
+
+# Audit 3, E-1: what may name a stock at the venue. The shape the repo already asks of a ticker it did not write
+# itself (news/desk.py, news/feed.py, ingest/edgar_8k_feed.py): a capital letter, then at most nine capitals, digits,
+# dots or hyphens (AAPL, BRK.B, BF.B). A daily-store key (`APP@2026-11-05`: SYMBOL@ASOF, ingest/sp500_pit.py) or a
+# company id (`DOW#2017`) is not one: the venue knows no such asset, and one such name in a quote request makes
+# Alpaca refuse the whole request. The stricter shape of ingest/alpaca_history.SYMBOL_RE is not used here: it would
+# refuse a real ticker of an unusual form (a held one must always be sellable), and it tells keys apart no better.
+TICKER = re.compile(r"[A-Z][A-Z0-9.\-]{0,9}")
+
+
+def is_ticker(symbol) -> bool:
+    """Is `symbol` a plain ticker (see TICKER)? Anything else must not be bought, quoted or looked up."""
+    return isinstance(symbol, str) and TICKER.fullmatch(symbol) is not None
+
+
+def not_sendable(symbol, side) -> str | None:
+    """Audit 3, E-1, the guard at the venue's door: why an order of `side` in `symbol` may not be sent (None: it
+    may). A buy needs a ticker. A sale is refused only for a name no venue can hold, a store key or a company id
+    (`@`, `#`): the sale of a position is never held back by the shape of its ticker."""
+    if is_ticker(symbol):
+        return None
+    if side == "sell" and "@" not in str(symbol) and "#" not in str(symbol):
+        return None
+    return (f"{symbol!r} is not a ticker (a daily-store key or company id, not a stock the venue knows): "
+            f"the {side} is not sent")
 
 
 class BrokerError(RuntimeError):

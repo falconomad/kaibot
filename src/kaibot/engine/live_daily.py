@@ -107,6 +107,16 @@ intraday sleeves only (core.INTRADAY_ONLY); these sleeves are never `Pos` object
 
 Protective stops: neither momentum pre-registration has a stop ("No fixed stop", docs/prereg/*.md), so none is
 placed (`PREREG_STOP_ATR`). A rule whose pre-registration has one is refused here until the stop path is wired.
+
+Tickers only (audit 3, finding E-1). The daily store holds a current index member outside the universe file under
+a key, SYMBOL@ASOF (`APP@2026-11-05`; 225 of the 500 since #817), and the view names its columns by those keys. A key
+is not a ticker: the venue knows no such asset, one key in a quote request makes Alpaca refuse the whole request,
+and the corporate-action read finds nothing for it. So on this path, and only here (research trades every key on
+`SimBroker`): the loader takes such a column out of the tradable set (`tickers_only`; said at the start and at each
+decision, `multi_day_not_tradable`); a buy target that is not a ticker is refused before `md_send`
+(`_refuse_non_tickers`, `multi_day_not_a_ticker`); the quote read and the corporate-action read ask for tickers only,
+and a quote request the venue refuses is read again stock by stock (`read_quotes`); and the venue's adapter refuses
+such an order without a request (`broker/protocol.not_sendable`). A sale of what the book holds is never held back.
 """
 
 from __future__ import annotations
@@ -124,7 +134,7 @@ import numpy as np
 import pandas as pd
 
 from kaibot.broker import payloads
-from kaibot.broker.protocol import Broker
+from kaibot.broker.protocol import Broker, BrokerError, is_ticker
 from kaibot.common import switches  # M10 1.23 (#448): KAIBOT_REENABLE, as loaded at start
 from kaibot.engine import failsafe, standing
 from kaibot.engine.daily import (
@@ -181,6 +191,12 @@ LOCAL_CLOSE_YEARS = range(2026, 2029)
 UNKNOWN_CLOSE = time(13, 0)  # the earliest close a regular session has
 # #780: the reason journalled (`md_send.not_sent`) for a decision's buy the evening's daily view has no column for
 NO_DAILY_BAR = "no_daily_bar"
+# Audit 3, E-1: the reason journalled (`md_send.not_sent`) for a buy whose symbol is not a ticker (a daily-store key)
+NOT_A_TICKER = "not_a_ticker"
+# Audit 3, E-1: why a current index member is not in the live tradable set (`multi_day_not_tradable`, --check,
+# scripts/check_pit_store.sh): the daily store holds it under SYMBOL@ASOF and nothing maps that key to its ticker yet
+KEY_NOT_MAPPED = "store key not mapped"
+NOT_TRADABLE_SHOWN = 40  # names listed in one event (the count is always whole)
 
 
 def local_close(day: date) -> time | None:
@@ -396,7 +412,13 @@ class StoreLoader:
     Otherwise a stock with a bad bar is dropped from the evening's view (never bought; `data.dropped`, key ->
     reason), and a rule that holds a dropped stock does not decide (`LiveDaily.after_close`). Live, a held company
     whose bars stop is the venue's business (Alpaca books a delisting), so the research runner's terminal closes
-    are dropped. docs/ops/daily_bars.md says what to do when the gate trips."""
+    are dropped. docs/ops/daily_bars.md says what to do when the gate trips.
+
+    Audit 3, E-1 (live only; the research loader is not touched): a stock column whose name is not a ticker (a
+    current index member the store holds under SYMBOL@ASOF, 225 of 500 since #817) is never tradable in the live
+    view (`tickers_only`): the venue knows no such asset. The view says which (`data.notes["live_universe"]`), the
+    path writes `multi_day_not_tradable` at its start and at each decision, and `./scripts/check_pit_store.sh`
+    counts them apart."""
 
     LOOKBACK_DAYS = 600  # ~410 sessions: the longest signal window (SPY's 200-day average) plus ATR and ADV
 
@@ -451,12 +473,34 @@ class StoreLoader:
         data = DailyData.from_market(m)
         if data.dates[-1].astype(object) != k:
             raise DataNotReady(f"the daily view ends {data.dates[-1]}, not {k}")
-        why = self.incomplete(data)
+        why = self.incomplete(data)  # judged on every member, before any is held back: the whole refresh is in
         if why:
             raise DataNotReady(why)
         data.terminal = {}
         data.dropped = dropped
+        data.notes["live_universe"] = tickers_only(data)  # audit 3, E-1
         return data
+
+    def not_tradable(self) -> dict | None:
+        """Audit 3, E-1, for the path's start (no bars are read; None in mode "today"): the current index members
+        the live view will not trade because the store holds them under a key that is not a ticker. `key`: the key
+        `sp500_pit.Membership.key_map` picks for each (its universe ticker, else its SYMBOL@ASOF key in the store).
+        {"members": current members, "not_mapped": [keys]}. The tradable count is not here: it needs the evening's
+        prices (a bar of the session, price, liquidity), so it is said at each decision."""
+        if self.mode != "pit":
+            return None
+        import yaml
+
+        from kaibot.ingest.daily_store import DailyStore
+        from kaibot.ingest.sp500_pit import Membership
+
+        cfg = yaml.safe_load(self.universe_file.read_text())
+        listed = {str(x) for syms in cfg["sectors"].values() for x in syms}
+        have = set(DailyStore(self.root / "daily").keys())
+        ms = Membership.load(universe=self.universe_file)
+        current = sorted(ms.current())
+        keys = [next((k for k in ms.keys(c) if k in listed or k in have), None) for c in current]
+        return {"members": len(current), "not_mapped": sorted(k for k in keys if k is not None and not is_ticker(k))}
 
     MIN_COVERAGE = 0.97  # of the stocks that had a bar the session before: a normal day misses a few halted names
 
@@ -481,6 +525,43 @@ class StoreLoader:
             return (f"the daily store holds {data.dates[-1]} for only {have} of {n} stocks: the refresh has not "
                     "finished (run ./scripts/fetch_daily.sh again)")
         return None
+
+
+def tickers_only(data: DailyData) -> dict:
+    """Audit 3, E-1: take every stock column whose name is not a ticker (`protocol.is_ticker`) out of the live
+    tradable set of this view, for every row: it is never a member here, so never ranked, bought or counted
+    (`data.ok`). Such a name is a daily-store key (SYMBOL@ASOF): the venue knows no such asset, its quote request
+    fails for every name in it, and nothing maps the key to its ticker yet. Changes `data` in place and returns
+    {"not_mapped": the keys that were members at the last row (the current index members held back),
+     "no_bar": the members left that have no bar of the last session (a series that stopped, as a ticker the
+     company no longer uses: never bought either, and said so)}."""
+    cols = [int(j) for j in np.asarray(data.stocks, dtype=int)]
+    keys = [j for j in cols if not is_ticker(data.symbols[j])]
+    not_mapped: list[str] = []
+    if keys:
+        if data.member is None:  # mode "today": every stock of the file is a member
+            data.member = np.ones(data.raw_c.shape, dtype=bool)
+        not_mapped = sorted(data.symbols[j] for j in keys if bool(data.member[-1, j]))
+        data.member[:, keys] = False
+        data.ok[:, keys] = False
+    no_bar = sorted(data.symbols[j] for j in cols if (data.member is None or bool(data.member[-1, j]))
+                    and not math.isfinite(float(data.raw_c[-1, j])))
+    return {"not_mapped": not_mapped, "no_bar": no_bar}
+
+
+def universe_counts(data: DailyData) -> dict:
+    """The live view's universe at its last row, in numbers (the `multi_day_not_tradable` event and
+    ingest/pit_store_check): `tradable` (a member, a bar of the session, price and liquidity, a ticker, not dropped
+    by the integrity gate), `members` (index members that session, the ones held back included), `not_mapped` and
+    `no_bar` (`tickers_only`)."""
+    cols = np.asarray(data.stocks, dtype=int)
+    info = data.notes.get("live_universe") or {}
+    not_mapped, no_bar = list(info.get("not_mapped") or []), list(info.get("no_bar") or [])
+    dropped = {data.col(x) for x in data.dropped if x in data._col}
+    member = data.member[-1, cols] if data.member is not None else np.ones(len(cols), dtype=bool)
+    tradable = [j for j in cols[data.ok[-1, cols]].tolist() if j not in dropped]
+    return {"stocks": len(cols), "members": int(member.sum()) + len(not_mapped), "tradable": len(tradable),
+            "not_mapped": not_mapped, "no_bar": no_bar}
 
 
 def retired_note(b: dict) -> str:
@@ -851,6 +932,7 @@ class LiveDaily:
         for r in self.rules:
             self._store_state(r.name, fresh=True)
         self._apply_reenable()
+        self._not_tradable_at_start()
         om = self._manager()
         if om is None:
             return
@@ -860,6 +942,34 @@ class LiveDaily:
         self._report_unfilled(om)  # #333: an expiry the last run saw but did not report (or from before #333)
         self._prune()
         self._cancel_due()  # a halt or a full flatten journalled before the restart still holds today
+
+    # ---------------------------------------------------------------- audit 3, E-1: members not tradable yet
+    def _not_tradable_at_start(self) -> None:
+        """One `multi_day_not_tradable` event at the path's start when the live loader will hold index members back
+        (`StoreLoader.not_tradable`: their store key is not a ticker). A loader without that question (tests,
+        replays) says nothing. Never raises: the start must not depend on a report."""
+        ask = getattr(self.load, "not_tradable", None)
+        if ask is None:
+            return
+        try:
+            got = ask()
+            if got and got.get("not_mapped"):
+                self._say_not_tradable({"at": "start", "members": got.get("members")}, got["not_mapped"])
+        except Exception as e:  # the decision's own load says why, loudly (`multi_day_waiting`)
+            log.warning("E-1: the members not tradable yet could not be counted or said at the start (%s: %s)",
+                        type(e).__name__, str(e)[:160])
+
+    def _say_not_tradable(self, head: dict, not_mapped: Sequence[str], no_bar: Sequence[str] = ()) -> None:
+        n = len(not_mapped)
+        log.warning("E-1: %d index member%s not tradable yet: %s (%s%s). They are never ranked or bought until "
+                    "their keys are mapped to tickers", n, "" if n == 1 else "s", KEY_NOT_MAPPED,
+                    ", ".join(not_mapped[:8]), ", ..." if n > 8 else "")
+        self.event("multi_day_not_tradable", {
+            **head, "not_tradable": n, "why": KEY_NOT_MAPPED, "symbols": list(not_mapped[:NOT_TRADABLE_SHOWN]),
+            **({"no_bar": list(no_bar[:NOT_TRADABLE_SHOWN])} if no_bar else {}),
+            "text": f"{n} member{'' if n == 1 else 's'} not tradable yet: {KEY_NOT_MAPPED}",
+            "action": "nothing to do: these index members are left out of the ranking and are not bought until "
+                      "the live path names them by their tickers (the widening of the live universe)"})
 
     def sync(self, force: bool = False) -> None:
         """Book the venue's fills of this path's orders (each once, by activity id) and poll its open orders. Only
@@ -1168,6 +1278,11 @@ class LiveDaily:
                                                       "dropped": {s: w[:160] for s, w in data.dropped.items()}})
             else:
                 self._dropped.pop(r.name, None)
+            if (data.notes.get("live_universe") or {}).get("not_mapped"):
+                uni = universe_counts(data)  # audit 3, E-1: index members the view holds back (key, not a ticker)
+                self._say_not_tradable({"at": "decision", "strategy": r.name, "session": str(closed),
+                                        "members": uni["members"], "tradable": uni["tradable"]},
+                                       uni["not_mapped"], uni["no_bar"])
             tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": held, "target": target_to_json(tl), **mark}
@@ -1501,6 +1616,7 @@ class LiveDaily:
                 planned = self._plan(r, session, rid)
                 if planned is None:
                     continue
+                planned = self._refuse_non_tickers(r.name, session, planned)  # audit 3, E-1: before it is journalled
                 if self.review is not None:
                     planned = self._reviewed(r, session, rid, planned)
                     if planned is None:
@@ -1518,6 +1634,8 @@ class LiveDaily:
                                                  else {}),
                                               "targets": [[s, float(held.get(s, 0.0)), q, p, w]
                                                           for s, q, p, w in planned["targets"]]})
+            else:  # a plan journalled before a restart (or by code without the guard): the same refusal
+                planned = self._refuse_non_tickers(r.name, session, planned)
             self._shadow_observe(r.name, session, rid, planned)  # #310: a copy, to an observer; nothing comes back
             targets = [Target(r.name, s, int(q), p, {"why": w}) for s, q, p, w in planned["targets"]]
             if not targets:
@@ -1585,6 +1703,29 @@ class LiveDaily:
                 done.append(r.name)
         return done
 
+    def _refuse_non_tickers(self, rule: str, session: date, planned: dict) -> dict:
+        """Audit 3, E-1, the guard before the send: a BUY (a target above the shares held) whose symbol is not a
+        ticker (`protocol.is_ticker`; a daily-store key such as `APP@2026-11-05`) is taken out of the plan: never
+        journalled as a target, never an order, a quote read or a corporate-action read. It is journalled in
+        `not_sent` (reason `not_a_ticker`) and said once per session (`multi_day_not_a_ticker`); the rest of the
+        plan goes out. A sale is never touched: what the book holds is sold whatever its name looks like."""
+        held = self.account.held(rule)
+        bad = sorted({str(x[0]) for x in planned.get("targets") or []
+                      if not is_ticker(x[0]) and int(x[1]) > float(held.get(x[0], (0.0, None))[0])})
+        if not bad:
+            return planned
+        if self._said.get(f"{rule}:not_a_ticker") != (str(session), tuple(bad)):
+            self._said[f"{rule}:not_a_ticker"] = (str(session), tuple(bad))
+            log.error("E-1: %s, session %s: buys refused before the send, their symbols are not tickers: %s", rule,
+                      session, bad)
+            self.event("multi_day_not_a_ticker", {
+                "strategy": rule, "session": str(session), "symbols": bad[:NOT_TRADABLE_SHOWN], "why": NOT_A_TICKER,
+                "action": "these buys were not sent: their names are daily-store keys, not tickers the broker "
+                          "knows. The rest of the plan goes out. Tell the team: the daily view should never name "
+                          "a tradable stock this way"})
+        return {**planned, "targets": [x for x in planned["targets"] if str(x[0]) not in bad],
+                "not_sent": {**(planned.get("not_sent") or {}), **{x: NOT_A_TICKER for x in bad}}}
+
     def _refused_sales(self, session: date) -> None:
         """Audit 2, 5.9: after the send window of `session`, every sale (not a stop) whose LAST attempt of the
         session the venue refused: one `multi_day_sale_refused` alarm per session (and per process). The sale is
@@ -1636,8 +1777,10 @@ class LiveDaily:
     def _gate_check(self, r: Rule, session: date, targets: Sequence[Target]):
         """The target loop's `presend` for this tick, or None without a quote source. The quotes are read once,
         only when the loop has a BUY to send (sales go out first and never wait for the read), for every stock of
-        the plan in one request; a failed read is one
-        `multi_day_error` event (step `presend_quotes`) and every order is then checked at its prior close."""
+        the plan in one request (`read_quotes`). Audit 3, E-1: when the venue refuses that request because of one
+        name in it, each stock is read on its own, so the others keep their live-quote check. The stocks that
+        still have no quote are checked at their prior close, as before, and one `multi_day_error` event (step
+        `presend_quotes`) per session names them (`no_quote`); when the whole read failed, that is every stock."""
         if self.quotes is None:
             return None
         symbols = sorted({t.symbol for t in targets})
@@ -1655,17 +1798,18 @@ class LiveDaily:
                         * (1 + self.presend_gate.collar)
                 except Exception:
                     log.exception("pre-send gate: no value cap (the book's limits or equity are unreadable)")
-                try:
-                    state["quotes"] = dict(self.quotes(symbols) or {})
+                state["quotes"], unread, why = read_quotes(self.quotes, symbols)
+                if not unread:
                     self._said.pop(f"{r.name}:quotes", None)
-                except Exception as e:
-                    state["quotes"] = {}
-                    why = f"{type(e).__name__}: {e}"[:200]
-                    if self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
-                        self._said[f"{r.name}:quotes"] = str(session)
-                        self.event("multi_day_error", {"step": "presend_quotes", "strategy": r.name,
-                                                       "session": str(session), "error": why,
-                                                       "action": "orders are checked at the prior close"})
+                elif self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
+                    self._said[f"{r.name}:quotes"] = str(session)
+                    every = len(unread) == len(symbols)
+                    self.event("multi_day_error", {
+                        "step": "presend_quotes", "strategy": r.name, "session": str(session), "error": why,
+                        "no_quote": {x: w[:120] for x, w in sorted(unread.items())[:NOT_TRADABLE_SHOWN]},
+                        "action": "orders are checked at the prior close" if every else
+                                  f"{len(unread)} of {len(symbols)} stocks are checked at the prior close (named "
+                                  "in no_quote); the others at their live quotes"})
             return self.presend_gate.check(side, qty, close=state["closes"].get(t.symbol),
                                            quote=quote_from_alpaca(state["quotes"].get(t.symbol)), now=self.now(),
                                            max_value=state["cap"])
@@ -2637,6 +2781,54 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
 
 
 PRESEND_QUOTE_DEADLINE_S = 8.0  # the gate's one quote read per tick ends by then (the send window is seven ticks)
+# Audit 3, E-1: when the venue refuses the one request, the stocks are read one by one for at most this long in all
+# (a single read still ends by its own deadline); a stock not reached by then has no quote (the prior close)
+PRESEND_QUOTES_EACH_S = 15.0
+# the answers that mean "this request is wrong" (Alpaca: 400 "invalid symbol" for the whole request when it does not
+# know one name; 404, 422 likewise). Not 401/403 (the keys), 429 (the budget) or no answer: reading again one by one
+# would fail the same way and only cost time
+REQUEST_REFUSED = (400, 404, 422)
+
+
+def read_quotes(read: Callable[[Sequence[str]], Mapping[str, dict]], symbols: Sequence[str], *,
+                each_s: float = PRESEND_QUOTES_EACH_S,
+                clock: Callable[[], float] | None = None) -> tuple[dict[str, dict], dict[str, str], str | None]:
+    """Audit 3, E-1: the pre-send gate's quote read. Returns (quotes by symbol, {symbol: why it could not be
+    read}, the first error or None). One bad or unknown name must not switch the live-quote check off for the
+    other names:
+
+    - a name that is not a ticker (`protocol.is_ticker`: a daily-store key) is never asked for;
+    - the tickers are asked for in one request, as before. When it fails without an answer (time-out, network, a
+      5xx, the budget), none of them has a quote, as before;
+    - when the venue REFUSES the request (`REQUEST_REFUSED`), each ticker is asked for on its own, for at most
+      `each_s` seconds in all: the ones the venue answers for keep their check, the others are named.
+
+    A stock the venue simply has no quote for (a good answer without a row) is not an error and is not named."""
+    import time as _time
+
+    clock = clock or _time.monotonic
+    unread = {x: "not a ticker: not asked for" for x in symbols if not is_ticker(x)}
+    names = [x for x in symbols if is_ticker(x)]
+    if not names:
+        return {}, unread, ("no ticker among the plan's symbols" if unread else None)
+    try:
+        return dict(read(names) or {}), unread, ("not a ticker: " + ", ".join(sorted(unread))[:160] if unread
+                                                 else None)
+    except Exception as e:
+        first = f"{type(e).__name__}: {e}"[:200]
+        if not (isinstance(e, BrokerError) and e.status in REQUEST_REFUSED) or len(names) == 1:
+            return {}, {**unread, **dict.fromkeys(names, first)}, first
+    out: dict[str, dict] = {}
+    stop = clock() + each_s
+    for x in names:
+        if clock() > stop:
+            unread[x] = f"not read: the one-by-one read took longer than {each_s:g} s"
+            continue
+        try:
+            out.update({k: v for k, v in dict(read([x]) or {}).items() if k == x})
+        except Exception as e:
+            unread[x] = f"{type(e).__name__}: {e}"[:200]
+    return out, unread, first
 
 
 def presend_quotes(engine) -> Callable[[Sequence[str]], Mapping[str, dict]] | None:

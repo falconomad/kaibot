@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pandas as pd
 
 from kaibot.broker.alpaca import AlpacaError, AlpacaPaper, _Http  # noqa: F401  (re-exported)
+from kaibot.broker.protocol import is_ticker
 from kaibot.engine.config import DATA_URL
 
 
@@ -65,13 +66,22 @@ class AlpacaData:
         return parse_movers(self._d("/v1beta1/screener/stocks/movers", {"top": top}))
 
     def latest_quotes(self, symbols: list[str]) -> dict[str, dict]:
+        """Audit 3, E-1: only tickers are asked for (`protocol.is_ticker`). Alpaca answers 400 "invalid symbol" for
+        the WHOLE request when one name is not one (a daily-store key such as `APP@2026-11-05`), so such a name is
+        left out here and simply has no quote."""
+        symbols = [s for s in symbols if is_ticker(s)]
+        if not symbols:
+            return {}
         d = self._d("/v2/stocks/quotes/latest", {"symbols": ",".join(symbols), "feed": "iex"})
         return d.get("quotes") or {}
 
     def quotes_within(self, symbols: list[str], deadline_s: float) -> dict[str, dict]:
         """`latest_quotes` that ends within `deadline_s`, retries and budget waits included (AlpacaError 0 past
         it): the pre-send gate reads it inside the send window (M9 1.16, issue #441), where the plain client's
-        30 s a try, five tries would cost the window."""
+        30 s a try, five tries would cost the window. Only tickers are asked for, as in `latest_quotes`."""
+        symbols = [s for s in symbols if is_ticker(s)]
+        if not symbols:
+            return {}
         http = copy.copy(self.http)  # same key, budget and opener; only the time limits differ
         http.timeout_s, http.deadline_s = min(self.http.timeout_s, deadline_s), deadline_s
         d = http.call("GET", f"{DATA_URL}/v2/stocks/quotes/latest", {"symbols": ",".join(symbols), "feed": "iex"})
