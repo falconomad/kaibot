@@ -13,6 +13,16 @@ nightly soak counts all of it in its coverage section (soak.Coverage), and plays
 
 The spin-off found #780 (fixed): the adopted shares were outside the daily view the session's send sizes with, and
 the whole send of that session failed. They are now sold in that session's window, unsized, with every other order.
+
+Audit 3, E-2: a fourth action, only when a hand-written scenario names it (`Forced`; no seed draws it, so no seed's
+run changes):
+
+    ca_rename    (FaultyBroker) a ticker change: the position is renamed (an NC row), the venue trades the new ticker
+                 and refuses a buy of the old one
+
+and the scripted rule looks up the column of every held name it is given, as the frozen rule does. A held name the
+evening's view has no column for (the renamed holding; a spin-off's shares whose sale has not filled) raised there on
+every decision evening and no decision was taken. It is now a sale of the decision, and the rule decides.
 """
 
 from __future__ import annotations
@@ -24,7 +34,7 @@ import pytest
 import world
 from scenarios import quiet_in
 from soak import Coverage
-from world import BAND_SHARE, D1, D2, KNOWN, SUMMER, THANKSGIVING, Scenario, Venue, et, minute_frames
+from world import BAND_SHARE, D1, D2, D3, KNOWN, SUMMER, THANKSGIVING, Scenario, Venue, et, minute_frames
 from world import run_scenario as run
 
 from kaibot.broker.faulty import CA_FAULTS, DEFAULT_FAULTS, NO_FAULTS, FaultyBroker, Forced
@@ -86,6 +96,28 @@ def test_a_cash_merger_removes_the_position_pays_the_premium_and_the_name_cannot
     assert b.merged == {"B"}
 
 
+def test_a_ticker_change_renames_the_position_and_the_old_ticker_cannot_be_bought_again():
+    b, sim, data, seen = venue(Forced("ca_rename", f"B|{D2}", "BN"))
+    assert "B" not in sim.pos and sim.pos["BN"]["qty"] == 10
+    assert [(a["activity_type"], a["symbol"]) for a in sim.non_trade] == [("NC", "BN")]
+    assert [(a["kind"], a["symbol"], a["new_symbol"], a["on"]) for a in seen] == [("symbol_change", "B", "BN", D2)]
+    assert data.history.last_close("BN", et(D2, "09:40")) is not None, "the venue trades the new ticker"
+    with pytest.raises(BrokerError) as e:
+        b.submit(OrderRequest("B", "buy", 1, "market", "day", "kb1-s-B-20260804-buy-1"))
+    assert e.value.status == 422 and "not active" in str(e.value)
+    assert b.renamed == {"B": "BN"} and [f for _, f, _ in b.log] == ["ca_rename"]
+    b2, sim2, _, seen2 = venue(Forced("ca_rename", f"B|{D2}"))  # no name given: <symbol>N
+    assert sim2.pos["BN"]["qty"] == 10 and seen2[0]["new_symbol"] == "BN"
+
+
+def test_no_seed_draws_a_ticker_change():
+    """`ca_rename` is not a rate of the fault profile: only a hand-written scenario can name it, so the runs of
+    the seeds are what they were."""
+    assert "ca_rename" not in CA_FAULTS and not hasattr(DEFAULT_FAULTS, "ca_rename")
+    b, sim, _, seen = venue()
+    assert not seen and "B" in sim.pos and b.renamed == {}
+
+
 def test_no_action_when_the_faults_are_off_and_none_on_a_name_not_held():
     b, sim, _, seen = venue()
     assert not seen and not b.actions and sim.pos["B"]["qty"] == 10
@@ -145,6 +177,64 @@ def test_a_spin_off_day_sells_the_new_shares_and_sends_the_rest_in_its_window():
     sold = [t for t in res.trace if "om_intent" in t and "-BW-" in t and "side=sell" in t]
     assert len(sold) == 1 and f"-{D2.replace('-', '')}-sell-1" in sold[0], sold
     assert any("om_intent" in t and "-C-" in t and "side=buy" in t and D2.replace("-", "") in t for t in res.trace)
+
+
+# ---------------------------------------------------------------- audit 3, E-2: a held name outside the daily view
+def test_a_renamed_holding_is_sold_by_the_next_decision_and_the_rule_goes_on_deciding():
+    """B is bought on D1 and renamed to BN before D2's open: the ledger adopts the change, the daily store keeps the
+    old ticker. D2 is no decision's fill session; D2's evening decides for D3 (C only) with BN in the book. The
+    decision is journalled (it raised KeyError('BN') before), D3's window sells all of BN and buys C, and the book
+    ends where the decision wanted it. (The scenario and its planted bug are in scenarios.FINDINGS.)"""
+    from scenarios import FINDINGS
+
+    s, _, _ = FINDINGS["renamed holding on a decision evening"]
+    res = run(s)
+    assert res.ok, res.report()
+    assert res.stats["corporate_actions"] == ["symbol_change"] and res.stats["tick_errors"] == 0
+    decided = [t for t in res.trace if f"md_decision session={D2} fill_session={D3}" in t]
+    assert len(decided) == 1 and "note=" not in decided[0], res.report()
+    day = D3.replace("-", "")
+    sold = [t for t in res.trace if "om_intent" in t and "-BN-" in t and "side=sell" in t]
+    assert len(sold) == 1 and f"-{day}-sell-1" in sold[0], sold
+    assert any("om_intent" in t and "-C-" in t and "side=buy" in t and day in t for t in res.trace)
+    assert not [t for t in res.trace if "om_intent" in t and "-B-" in t and D1.replace("-", "") not in t]
+
+
+def test_a_decision_that_wants_the_old_ticker_again_sells_the_renamed_holding_and_buys_the_rest():
+    """The same, with a decision that still names the old ticker (the daily store has its column): BN is sold, the
+    venue refuses the buy of B (no longer an asset), C is bought. No decision can hold the old ticker any more."""
+    s = quiet_in(SUMMER, {D1: ("B",), D3: ("B", "C")}, forced=(Forced("ca_rename", f"B|{D2}", "BN"),))
+    res = run(s)
+    assert res.ok, res.report()
+    day = D3.replace("-", "")
+    assert len([t for t in res.trace if "om_intent" in t and "-BN-" in t and "side=sell" in t and day in t]) == 1
+    assert any("om_intent" in t and "-C-" in t and "side=buy" in t and day in t for t in res.trace)
+
+
+def test_a_spin_off_s_shares_still_held_on_a_decision_evening_do_not_stop_the_decision():
+    """The other way to hold a name outside the view on a decision evening: a spin-off's shares whose sale did not
+    fill. BW is credited before D2's open and its sale in D2's window never trades; D2's evening decides for D3 with
+    BW in the book (KeyError('BW') before). D3's window sells BW and buys C; B is kept."""
+    s = quiet_in(SUMMER, {D1: ("B",), D3: ("B", "C")},
+                 forced=(Forced("ca_spinoff", f"B|{D2}", 1.0), Forced("hold", "|BW|sell", "never")))
+    res = run(s)
+    assert res.ok, res.report()
+    assert res.stats["corporate_actions"] == ["spin_off"] and res.stats["tick_errors"] == 0
+    decided = [t for t in res.trace if f"md_decision session={D2} fill_session={D3}" in t]
+    assert len(decided) == 1 and "note=" not in decided[0], res.report()
+    sold = [t for t in res.trace if "om_intent" in t and "-BW-" in t and "side=sell" in t]
+    assert [d for d in (D2, D3) if any(d.replace("-", "") in t for t in sold)] == [D2, D3], sold
+
+
+def test_without_the_fix_the_spin_off_s_unsold_shares_stop_the_decision(monkeypatch):
+    """The teeth of the test above: with E-2's fix taken away the decision for D3 is never taken."""
+    from scenarios import held_names_looked_up_in_the_view
+
+    held_names_looked_up_in_the_view(monkeypatch)
+    s = quiet_in(SUMMER, {D1: ("B",), D3: ("B", "C")},
+                 forced=(Forced("ca_spinoff", f"B|{D2}", 1.0), Forced("hold", "|BW|sell", "never")))
+    res = run(s)
+    assert not res.ok and any("the latest decision wanted ('B', 'C')" in v for v in res.violations), res.report()
 
 
 # ---------------------------------------------------------------- the book stop in band mode

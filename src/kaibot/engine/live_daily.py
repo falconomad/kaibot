@@ -78,6 +78,17 @@ send (`_unsent`, `_plan`): the builder sizes the decision's target list at that 
 and the record carries `late_of` (the missed fill session), once. Its buys pass the carry-over's skip rules of that
 session (`late.skipped`); a buy left out by them stays due (`late.due`) and is carried like any short buy.
 
+A held name outside the view (audit 3, finding E-2). The rule is asked about the held names the evening's view has a
+column for. A held name without one (a ticker change the ledger adopted, engine/corporate.py: the daily store keys
+by the old ticker; a spin-off's shares whose sale has not filled; a key that left the store) is a sale of that
+decision, journalled with its reason (`md_decision.outside_view`, the target list's `sell`: `not_in_daily_view`, or
+`spin_off_adopted`), as the pre-registrations have it (trend_momentum choice 6: a holding outside the ranked
+universe is sold; Amendment 7.2: a spin-off's shares are sold), and `_plan` sends it as a full-position sale without
+a daily bar (#780). The rule's look-up of such a name used to raise KeyError on every decision evening: no decision,
+no sale, no buy. A held stock the integrity gate dropped tonight is not such a name: its rule waits, as before.
+A decision step that raises, for any reason, stops only its own rule that tick; the heartbeat and one
+`multi_day_error` event (step `decision`) give the rule, the session, the error and the symbol.
+
 Pre-open review (#131, OFF by default: `review` is None unless KAIBOT_ROOM=on and KAIBOT_PREOPEN_REVIEW=on, and then
 every step above is unchanged line for line). When on: from 08:30 ET `preopen` hands each rule's plan to the
 review (agents/preopen_daily.PreopenDesk, a worker thread); its outcome is journalled (`md_review`) before the send;
@@ -147,6 +158,7 @@ from kaibot.engine.execution import (
     quote_from_alpaca,
 )
 from kaibot.engine.fence import unproved
+from kaibot.engine.journal import JournalCorrupt
 from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, OrderRecord, St
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
@@ -234,6 +246,9 @@ LATE_EVERY = timedelta(minutes=5)
 # Audit 2, 5.11: how many sessions back `catch_up` looks for a decision day without a decision record (its daily
 # prices came only after its fill session); older, or replaced by a newer decision day, it is journalled as lost
 DECISION_LOOKBACK = 5
+# Audit 3, E-2: why a held name the evening's daily view has no column for is sold (a ticker change the ledger
+# adopted, a key that left the store): the decision's reason for it (`LiveDaily._outside_view`) and the send's
+NOT_IN_VIEW = "not_in_daily_view"
 # The protective stop each rule's pre-registration declares, in ATR(20) below the entry (None: the rule has none).
 PREREG_STOP_ATR: dict[str, float | None] = {"trend_momentum": None, "mom_12_1_band": None,
                                             "mom_12_1_band_nofilter": None}
@@ -327,6 +342,18 @@ def target_to_json(tl: TargetList | None) -> dict | None:
                                                                             tl.weights.items()],
             "sizing": tl.sizing, "reasons": list(tl.reasons), "index_filter": bool(tl.index_filter),
             "resize": bool(tl.resize), "features": f, "sell": [[s, r] for s, r in sell.items()]}
+
+
+def sold_outside(tl: TargetList | None, outside: Mapping[str, str]) -> TargetList | None:
+    """Audit 3, E-2: the rule's target list with the held names outside the evening's view (`outside`: symbol -> why)
+    as sales, after the rule's own: in its `sell` map and its reasons, never in `weights` (a held name missing
+    from the weights is sold). The rule's own entries are untouched. No target list (the rule did not decide), or
+    nothing outside: unchanged."""
+    if tl is None or not outside:
+        return tl
+    sell = {**(tl.features.get("sell") or {}), **outside}
+    return replace(tl, reasons=(*tl.reasons, *(f"sell {s}: {w}" for s, w in outside.items())),
+                   features={**tl.features, "sell": sell})
 
 
 def target_from_json(d: dict | None) -> TargetList | None:
@@ -641,6 +668,10 @@ class LiveDaily:
         self._said: dict[str, str] = {}  # rule -> the last orders event (a retry that changes nothing is silent)
         self._sale_alarm: date | None = None  # audit 2 5.9: the session whose refused sales were last checked
         self._missed: dict[str, tuple[str, str]] = {}  # rule -> (session, the heartbeat's plain note)
+        # audit 3, E-2: rule -> (the close its decision step failed after, why in plain words, the run), until it
+        # decides again; and the failures already raised as an event in this process (rule, close, error)
+        self._decision_error: dict[str, tuple[str, str, int | None]] = {}
+        self._decision_error_said: set[tuple[str, str, str]] = set()
         self._synced: datetime | None = None
         self._fills_since: datetime | None = None  # M9 1.13: fills before it are not judged (recon_view)
         self._caught_up: date | None = None  # M9 1.3: the session whose decision records are all there
@@ -1111,6 +1142,23 @@ class LiveDaily:
         return _ReconView({aid: a for aid, a in om.foreign.items() if judged(a)}, om.orders)
 
     def after_close(self, closed: date, late: bool = False, only: set[str] | None = None) -> list[str]:
+        """After the close of session `closed`: the decision step (`_decide`), rule by rule. Returns the rules
+        decided now. Audit 3, E-2: a rule whose step raises never stops the rules after it. It has no record then, so
+        the step is taken again at the next tick (and during the fill session, by `catch_up`), and its real reason
+        is said (`_decision_failed`: the heartbeat and one `multi_day_error` event)."""
+        done: list[str] = []
+        for r in self.active():
+            if only is not None and r.name not in only:
+                continue
+            try:
+                done += self._decide(closed, late, {r.name})
+            except Exception as e:
+                if isinstance(e, JournalCorrupt) or getattr(self.journal, "damage", None) is not None:
+                    raise  # #551: a damaged journal stops the engine's pass at this step, at once (never a note)
+                self._decision_failed(r.name, closed, e)
+        return done
+
+    def _decide(self, closed: date, late: bool = False, only: set[str] | None = None) -> list[str]:
         """After the close of session `closed`: each rule that has not decided for it decides once the daily view of
         that evening is available, and the target list is journalled (`md_decision`). Returns the rules decided now.
         `late` (M9 1.3, `catch_up`): the same step taken during the next session; the record says so. `only`
@@ -1157,6 +1205,15 @@ class LiveDaily:
                     self.event("multi_day_waiting", {"strategy": r.name, "session": str(closed), "why": why[:200]})
                 self._late_check(closed, r.name, why)
                 continue
+            # Audit 3, E-2: the rule judges the held names the view has a column for (`held`, from here on). A held
+            # name without one (a ticker change the ledger adopted, a spin-off's shares not sold yet, a key that
+            # left the store) is not the rule's to look up: it raised KeyError there and stopped every decision of
+            # the rule. It is a sale of this decision with its own reason (`outside`), as the pre-registrations
+            # have it (a holding outside the ranked universe is sold; a spin-off's shares are sold whatever the
+            # rule decides). `holdings`: every held name, as the record and the event keep them
+            holdings = held
+            outside = self._outside_view(r.name, holdings, data)
+            held = {s: q for s, q in holdings.items() if s not in outside}
             self._waiting.pop(r.name, None)
             self._late_done(closed, r.name)
             self._failed_check.discard(r.name)
@@ -1169,24 +1226,70 @@ class LiveDaily:
             else:
                 self._dropped.pop(r.name, None)
             tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
+            tl = sold_outside(tl, outside)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
-                    "decided_at": now.isoformat(), "held": held, "target": target_to_json(tl), **mark}
+                    "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
+                    **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
+            self._decision_error.pop(r.name, None)
+            if outside:
+                log.warning("%s holds %s, which the daily prices of %s do not have: %s", r.name,
+                            ", ".join(f"{s} ({w})" for s, w in outside.items()), closed,
+                            f"sold at the close of {fill}" if tl is not None else "the rule gave no target list")
             buy = list(tl.features.get("buy") or []) if tl else []
-            self._ca_prewarm(closed, fill, set(held) | set((tl.weights if tl else {}) or {}))
+            self._ca_prewarm(closed, fill, set(holdings) | set((tl.weights if tl else {}) or {}))
             self.event("multi_day_decision", {"strategy": r.name, "session": str(closed), "fill_session": str(fill),
                                               "decides": tl is not None, **mark,
                                               "buy": buy[:10],
                                               "sell": dict(tl.features.get("sell") or {}) if tl else {},
                                               # #229, reporting only: the dashboard's plan, sell readings, sectors
-                                              "decided_at": now.isoformat(), "held": held,
+                                              "decided_at": now.isoformat(), "held": holdings,
                                               "buy_candidates": buy[:60],
                                               "ranked": tl.features.get("ranked") if tl else None,
                                               "sell_when": dict(tl.features.get("sell_when") or {}) if tl else {},
-                                              "sectors": {s: data.sector.get(s) for s in [*held, *buy[:60]]}})
-            self._filing_observe(r.name, closed, now, [*held, *buy])
+                                              "sectors": {s: data.sector.get(s) for s in [*holdings, *buy[:60]]},
+                                              **({"outside_view": outside} if outside else {})})
+            self._filing_observe(r.name, closed, now, [*holdings, *buy])
             done.append(r.name)
         return done
+
+    # ---------------------------------------------------------------- audit 3, E-2: held names outside the view
+    def _outside_view(self, rule: str, held: Mapping[str, float], data: DailyData) -> dict[str, str]:
+        """The held names the evening's view has no column for -> why each is sold: `spin_off_adopted` for shares a
+        spin-off credited (`Account.adopted`: the send sells them whatever the rule decided), else NOT_IN_VIEW (the
+        send's reason for a held name outside the view). In the ledger's order. A name the integrity gate dropped
+        tonight is never here: a rule that holds one does not decide (`_decide`)."""
+        out = [s for s in held if s not in data._col]
+        if not out:
+            return {}
+        adopted = self._adopted(rule)
+        return {s: adopted.get(s, NOT_IN_VIEW) for s in out}
+
+    def _decision_failed(self, rule: str, closed: date, e: Exception) -> None:
+        """The rule's decision step after the close of `closed` raised. The real reason is kept for the heartbeat's
+        note of the rule (`status`) and for the no-decision note of the send (`_no_decision`), and raised once per
+        process as a `multi_day_error` event: step `decision`, the rule, the session, the error, and the symbol
+        when the error is a missing key that is one of the rule's holdings. The same failure at a later tick only
+        logs. Never raises."""
+        why = f"{type(e).__name__}: {e}"[:200]
+        sym = fill = rid = None
+        try:
+            rid = self.account.run_id()
+            key = e.args[0] if isinstance(e, KeyError) and e.args else None
+            sym = key if isinstance(key, str) and key in self.account.held(rule) else None
+            fill = str(self.next_session(closed))
+        except Exception:  # the note must not need what may be the very thing that failed
+            log.debug("decision failure of %s: its run, symbol or fill session unreadable", rule, exc_info=True)
+        text = f"the decision after the close of {closed} failed" + (f" on {sym}" if sym else "") + f" ({why})"
+        self._decision_error[rule] = (str(closed), text[:240], rid)
+        if (rule, str(closed), why) in self._decision_error_said:
+            log.warning("%s: %s: still failing", rule, text)
+            return
+        self._decision_error_said.add((rule, str(closed), why))
+        log.error("%s: %s: no decision of the rule until it works", rule, text, exc_info=e)
+        self.event("multi_day_error", {"step": "decision", "strategy": rule, "session": str(closed),
+                                       **({"fill_session": fill} if fill else {}), "error": why,
+                                       **({"symbol": sym} if sym else {})})
 
     # ---------------------------------------------------------------- late daily prices (M12 3.11, #473)
     def _late_check(self, closed: date, rule: str, why: str) -> None:
@@ -2027,14 +2130,14 @@ class LiveDaily:
         adopted = {s: w for s, w in self._adopted(r.name).items() if s in held}
         unknown = [s for s in held if s not in live._col and s not in adopted]
         if unknown:  # a held name outside the daily view (it left the store): only sold, never sized
-            pending = {**pending, **{s: "not_in_daily_view" for s in unknown}}
+            pending = {**pending, **{s: NOT_IN_VIEW for s in unknown}}
         # #780: neither is sized; a spin-off's new ticker is never in the view (`daily.builder_sizing` would raise
         # KeyError and fail the whole send): its shares are sold below as a full-position sale, without a daily bar
         unsized = {*unknown, *(s for s in adopted if s not in live._col)}
         eq, cash = float(self.account.equity()), float(self.account.cash())
         plan, targets = plan_session(r.builder, tl, r.name, {s: v for s, v in sized.items() if s not in unsized},
                                      {s: w for s, w in pending.items() if s not in unsized}, live, i, eq, cash)
-        targets += [Target(r.name, s, 0, "sell", {"why": "not_in_daily_view"}) for s in unknown]
+        targets += [Target(r.name, s, 0, "sell", {"why": NOT_IN_VIEW}) for s in unknown]
         if adopted:  # #266: shares a spin-off credited are sold at this closing auction, whatever the rule decided
             targets = [t for t in targets if t.symbol not in adopted]
             targets = [Target(r.name, s, 0, "sell", {"why": w}) for s, w in adopted.items()] + targets
@@ -2318,10 +2421,14 @@ class LiveDaily:
                 why = f"{type(e).__name__}"
         first = not any(b.get("strategy") == rule for b in self._entries("md_decision"))
         failed = why is not None and rule in self._failed_check and self._waiting.get(rule) == why
-        note = ("no decision today: daily prices failed the check" if failed else
-                "no decision today: daily store not refreshed (see logs/fetch_daily.log)" if why else
-                "no decision yet: the first one is taken after a close" if first else
-                "no decision today: none was taken after the last close (engine off then?)")
+        error = self._decision_error.get(rule)  # audit 3, E-2: the decision step itself raised after that close
+        if error is not None and error[0] == str(prev) and error[2] == self.account.run_id():
+            note, why = f"no decision today: {error[1]}", None
+        else:
+            note = ("no decision today: daily prices failed the check" if failed else
+                    "no decision today: daily store not refreshed (see logs/fetch_daily.log)" if why else
+                    "no decision yet: the first one is taken after a close" if first else
+                    "no decision today: none was taken after the last close (engine off then?)")
         self._missed[rule] = (str(session), note + (f" ({why})" if why else ""))
         self.event("multi_day_no_decision", {"strategy": rule, "session": str(session), "after_close_of": str(prev),
                                              "note": self._missed[rule][1][:240]})
@@ -2369,10 +2476,10 @@ class LiveDaily:
                                  "exit": exit_kind(r.name)}
                 notes.append(retired_note(ret))
                 continue
-            last = None
+            last, dec = None, None
             for b in self._entries("md_decision"):
                 if b.get("strategy") == r.name:
-                    last = b.get("session")
+                    last, dec = b.get("session"), b
             row: dict = {"last_decision": last, "exit": exit_kind(r.name)}
             try:  # M10 1.19: what the decision in force still owes (a report: it never stops the heartbeat)
                 rid = self.account.run_id()
@@ -2389,6 +2496,23 @@ class LiveDaily:
             if drop is not None and (today is None or drop[0] == str(today)) and "note" not in row:
                 row["note"] = drop[1]
                 notes.append(f"{r.name}: {drop[1]}")
+            # audit 3, E-2: the decision step raised and the rule has not decided since: the real reason, from that
+            # evening on (on the fill day the send's own note, above, says it)
+            error = self._decision_error.get(r.name)
+            if error is not None and error[2] == self.account.run_id() and "note" not in row:
+                row["note"] = f"no decision: {error[1]}"
+                notes.append(f"{r.name}: {row['note']}")
+            # audit 3, E-2: the run's latest decision sells a held name the daily prices do not have (read off the
+            # journal, so a restart keeps it): named on its fill day, with the reason
+            out = None
+            if dec is not None and dec.get("target") is not None and dec.get("run_id") == self.account.run_id():
+                out = dec.get("outside_view")
+            if out and (today is None or dec.get("fill_session") == str(today)):
+                text = (", ".join(f"{s} ({str(w).replace('_', ' ')})" for s, w in out.items())
+                        + f": held but not in the daily prices of {dec['session']}, sold at the close of "
+                        + str(dec["fill_session"]))[:240]
+                row["note"] = f"{row['note']}; {text}" if "note" in row else text
+                notes.append(f"{r.name}: {text}")
             if r.name in self._waiting:  # the next decision cannot be taken yet
                 row["waiting"] = self._waiting[r.name][:200]
             if self.review is not None:  # #131: absent while the review is off (the heartbeat is unchanged)
