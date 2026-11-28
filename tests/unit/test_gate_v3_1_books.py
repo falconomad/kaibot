@@ -83,14 +83,48 @@ def test_a_bad_idea_name_fails_loudly():
 # ---------------------------------------------------------------- N per book idea
 
 
-def test_index_core_shows_n_12_from_the_published_registry_counts():
-    """The verification of #701: the re-score's registry (25 Nov 2026) gives index_core N = 12."""
-    pub = json.loads((ROOT / "docs" / "research" / "results" / "gate_v3_rescore.json").read_text())
+PUBLISHED = ROOT / "docs" / "research" / "results" / "gate_v3_rescore.json"
+# A frozen example: the registry counts of the re-score of 25 Nov 2026. Decision 18 section 3 records the 12 of each
+# book; the sleeve's rule and component stood beside them. The published file moves on with every book run (each
+# adds its configurations), so its numbers are written nowhere in this file.
+COUNTS_25_NOV_2026 = {"index_core": 12, "index_core_trend_momentum": 12, "trend_momentum": 26,
+                      "trend_momentum_sleeve": 0}
+
+
+def counted(counts: dict[str, int]) -> Registry:
+    """A registry holding exactly these configurations per strategy (the `registry.by_strategy` of a re-score)."""
+    return Registry(tuple({"trial_id": k, "strategy": k, "n_trials": v} for k, v in counts.items()), ("t",), 0)
+
+
+def test_every_published_book_shows_the_n_its_idea_has_in_the_published_registry_counts():
+    """The verification of #701 on whichever re-score is published: the N printed with each book, and the N its
+    chance test was deflated by, is the registry's count for the book's idea. The count is derived, not written
+    here: every results PR after a book run raises it (12 for each idea on 25 Nov 2026; on 27 Nov 18 for
+    index_core after its 97% run, and 24 for index_core_trend_momentum after its 80% control and 97% runs). The
+    registry is append-only, so no count falls below that of 25 Nov 2026."""
+    pub = json.loads(PUBLISHED.read_text())
     counts = pub["registry"]["by_strategy"]
-    r = Registry(tuple({"trial_id": k, "strategy": k, "n_trials": v} for k, v in counts.items()), ("t",), 0)
+    assert pub["books"], "the published re-score lists no book, so no N was checked"
+    for b in pub["books"]:
+        where = f"{b['book']} at {b['index_cap']} ({b['report']})"
+        derived = g3.book_configurations(GATE, b["book"], counted(counts))
+        n = sum(counts.get(name, 0) for name in derived["books"])  # the registry's count, by plain addition
+        assert derived["configurations"] == n, where
+        assert b["gate_v3"]["book_configurations"] == derived, f"{where}: the published N is not the registry's"
+        assert b["gate_v3"]["marks"]["b2"]["numbers"]["chance"]["configurations"] == n, \
+            f"{where}: the chance test's N is not the registry's"
+        least = max(1, sum(COUNTS_25_NOV_2026.get(name, 0) for name in derived["books"]))  # or the run itself
+        assert n >= least, f"{where}: N = {n}, fewer than the {least} the registry held on 25 Nov 2026"
+
+
+def test_the_registry_counts_of_25_nov_2026_give_both_book_ideas_n_12():
+    """The pinned example of #701 (decision 18 sections 3 and 5): index_core had 12 configurations in two days, the
+    27% and 80% caps, each the judged run and 5 neighbours. The sleeve's own trials are not the book's."""
+    r = counted(COUNTS_25_NOV_2026)
     assert g3.book_configurations(GATE, "index_core", r) == {"idea": "index_core", "books": ["index_core"],
                                                               "configurations": 12}
-    assert g3.book_configurations(GATE, "index_core_trend_momentum", r)["configurations"] == 12
+    assert g3.book_configurations(GATE, "index_core_trend_momentum", r) == {
+        "idea": "index_core_trend_momentum", "books": ["index_core_trend_momentum"], "configurations": 12}
 
 
 def test_books_of_one_idea_share_n_and_an_unlogged_run_counts():
