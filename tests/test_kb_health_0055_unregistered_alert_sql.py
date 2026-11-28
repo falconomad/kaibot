@@ -59,7 +59,9 @@ def test_0055_kb_health_is_0039s_with_only_the_new_types_added():
 def test_0055_lists_exactly_the_registry_and_unregistered_event_is_a_warning():
     assert _types(_kb_health(M55)) == list(en.HEALTH_NAMES)
     assert en.severity("unregistered_event") == "warn" and "unregistered_event" in en.HEALTH_NAMES
-    assert en.PENDING == ()
+    # 0055 emptied PENDING. A health event registered since (audit 3, E-1: `multi_day_not_tradable`,
+    # `multi_day_not_a_ticker`) waits there for the next kb_health migration and is not in 0055's list
+    assert not {e.name for e in en.PENDING} & set(_types(_kb_health(M55)))
 
 
 def test_0055_is_additive():
