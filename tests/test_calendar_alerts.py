@@ -109,7 +109,9 @@ def test_an_empty_or_missing_table_is_not_an_expiry(tmp_path):
 
 class _Checks:  # the daily-data checks as the multi-day path holds them (ingest/entry_checks.DailyEntryChecks)
     def __init__(self, changes, blocking=frozenset({"universe_stale"})):
-        self.changes, self.blocking, self.max_universe_age_days = changes, blocking, 45
+        from kaibot.ingest.entry_checks import UNIVERSE_MAX_AGE_DAYS
+
+        self.changes, self.blocking, self.max_universe_age_days = changes, blocking, UNIVERSE_MAX_AGE_DAYS
 
 
 def _with_log(tmp_path, newest: str, blocking=frozenset({"universe_stale"})) -> Account:
@@ -128,24 +130,26 @@ def _log_alerts(a, today: date) -> list[dict]:
 
 
 def test_with_the_clock_at_4_feb_2027_the_engine_writes_an_expiry_warning_for_the_change_log(tmp_path):
-    """E-8's acceptance: the committed log's newest row is 4 Nov 2026; with nothing entered the block began on
-    20 Dec, and every session start says so (and with the 21 Dec rebalance entered, 4 Feb is its last day)."""
+    """E-8's acceptance: the committed log's newest row is 4 Nov 2026; with nothing entered, on 4 Feb 2027 (92 days)
+    the block is three days away (from 7 Feb, 95 days), and every session start says so. With the 21 Dec rebalance
+    entered, 4 Feb is that row's 45th day: the first warning."""
     (e,) = _log_alerts(_with_log(tmp_path, "2026-11-04"), date(2027, 2, 4))
-    assert e["until"] == "2026-12-19" and e["days_left"] == -47
+    assert e["until"] == "2027-02-06" and e["days_left"] == 2
     assert "supplement.csv" in e["action"]
-    assert "from 2026-12-20 the daily-data check universe_stale blocks" in e["action"]
+    assert "from 2027-02-07 the daily-data check universe_stale blocks" in e["action"]
     (e,) = _log_alerts(_with_log(tmp_path / "b", "2026-12-21"), date(2027, 2, 4))
-    assert e["until"] == "2027-02-04" and e["days_left"] == 0
+    assert e["until"] == "2027-03-25" and e["days_left"] == 49
 
 
-@pytest.mark.parametrize("age, alert", [(29, False), (30, True), (45, True), (46, True)])
-def test_the_change_log_is_announced_from_its_thirtieth_day(tmp_path, age, alert):
+@pytest.mark.parametrize("age, alert", [(44, False), (45, True), (94, True), (95, True)])
+def test_the_change_log_is_announced_from_its_45th_day(tmp_path, age, alert):
+    """Product (#847): warn at 45 days, block buys at 95; the warning goes on once the block is on (day 95)."""
     newest = date(2026, 11, 4)
     a = _with_log(tmp_path, newest.isoformat())
     got = _log_alerts(a, newest + timedelta(days=age))
     assert bool(got) is alert
     if alert:
-        assert got[0]["days_left"] == 45 - age and a.eng.kill is None, "an alert only: nothing is halted here"
+        assert got[0]["days_left"] == 94 - age and a.eng.kill is None, "an alert only: nothing is halted here"
 
 
 def test_no_change_log_alert_when_its_check_does_not_block(tmp_path):

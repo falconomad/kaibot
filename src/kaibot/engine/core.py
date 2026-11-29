@@ -1259,8 +1259,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         - `deadman_holidays`: the last row of `kaibot.market_calendar_exception` (migration 0017), read from
           Supabase. After it the off-box dead-man knows no holiday and no early close.
         - `sp500_change_log` (audit 3, #847, E-8): the S&P 500 change log the daily-data check `universe_stale`
-          reads, when that check blocks buys here. Its `until` is the last day it passes (newest row + the limit,
-          45 days); announced from the log's 30th day (`entry_checks.UNIVERSE_WARN_DAYS`), not 30 days before.
+          reads, when that check blocks buys here. Its `until` is the last day it passes (newest row + 94 days: it
+          blocks from 95); announced from the log's 45th day (`entry_checks.UNIVERSE_WARN_DAYS`), not 30 days
+          before (Product, #847).
 
         An alert only: nothing is halted or blocked here. A table that cannot be read, or has no row, is not an
         expiry: it is logged and read again at the next session start; the session starts either way."""
