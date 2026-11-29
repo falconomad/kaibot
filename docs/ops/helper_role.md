@@ -58,9 +58,10 @@ file of step 3.
    a second paper account in `data.env` ([secrets.md](secrets.md), "The data key"). The setup before #712 put the
    trading pair in this file: the relay still reads it until `data.env` exists. Delete those two lines once
    `data.env` works ([secrets.md](secrets.md), step 7); `scripts/data_key_check.py` reports them until then.
-4. **Check it.**
+4. **Check it.** No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an
+   engine start ([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)).
    ```
-   cd ~/Projects/kaibot && git pull
+   cd ~/Projects/kaibot
    PYTHONPATH=src python3 scripts/helper_check.py
    ```
    Eight lines, each `OK`: the sign-in, "the database lists this user as a helper", the heartbeat, a test

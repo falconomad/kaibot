@@ -87,5 +87,7 @@ def test_run_engine_calls_it_once_at_every_start_and_never_fails_on_it():
     src = (ROOT / "scripts" / "run_engine.sh").read_text()
     assert src.count("scripts/checkout_drift.sh") == 1
     assert 'bash scripts/checkout_drift.sh "$PWD" || true' in src
-    # after the release is checked out (what runs is what is compared), before the engine starts
-    assert src.index("release.sh --apply") < src.index("checkout_drift.sh") < src.index("engine_guard.sh ||")
+    # after the release is checked out (what runs is what is compared), before anything is built or started
+    assert src.index("release.sh --apply") < src.index("checkout_drift.sh") < src.index("docker build")
+    # #832: the engine guard is asked before the checkout is touched (it was asked after the pull)
+    assert src.index("engine_guard.sh ||") < src.index("release.sh --apply")

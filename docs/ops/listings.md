@@ -10,8 +10,12 @@ know that a listing is coming, record it point in time, and say when each rule c
 
 ## What the stakeholder runs on the Mac
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named here is
+missing or older than this page, restart the engine outside market hours first.
+
 ```bash
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 
 # 1. Once: the history since 2016. About 45 SEC requests, a few minutes (it downloads 44 quarterly indexes).
 .venv/bin/python scripts/fetch_listings.py --since 2016-01-01

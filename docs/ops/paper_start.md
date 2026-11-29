@@ -41,8 +41,10 @@ to run again: every step checks first and changes only what is not yet as it sho
    by hand does not stop, it asks you to press Ctrl-C in that terminal window and run it again. The service is
    unloaded until step 6, so it cannot start a second engine meanwhile; if the command stops after this step, the
    engine stays stopped until you run it again.
-5. Runs `./scripts/run_engine.sh --check` as the service will run it, which must end with `ALL GOOD` and show
-   `KAIBOT_MULTIDAY` on, overnight allowed and the rule loaded. Otherwise nothing is installed.
+5. Makes the code and its packages ready (`./scripts/run_engine.sh --prepare`: the pinned release or `main`, then
+   the install; no engine runs after step 4), then runs `./scripts/run_engine.sh --check` as the service will run
+   it. The check is read-only (#832) and must end with `ALL GOOD` and show `KAIBOT_MULTIDAY` on, overnight allowed
+   and the rule loaded. Otherwise nothing is installed.
 6. Installs the always-on service (`./scripts/install_service.sh`). The engine then starts at every login (and at
    boot, if this user logs in automatically: System Settings, Users & Groups) and is restarted after a crash, and the daily bars are refreshed every night and at every login.
 7. Prints a short summary: shorting off, multi-day on, overnight allowed, your level and the rule's cap, the stop
@@ -66,11 +68,13 @@ Open positions keep their stops at Alpaca while it is stopped.
 
 ```
 cd ~/Projects/kaibot
-git status            # must say "nothing to commit"; if not, tell Product before going on
-git pull --ff-only
+git status                         # must say "nothing to commit"; if not, tell Product before going on
+./scripts/run_engine.sh --prepare  # the pinned release, or main; then its packages. Starts nothing
 ```
 
-If you pinned a release (`docs/ops/always_on.md`), ask Product which tag to pin instead.
+No `git pull` by hand in this folder ([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)):
+`--prepare` gets the code and refuses while an engine runs (step 1 stopped it). If you pinned a release
+(`docs/ops/always_on.md`), ask Product which tag to pin first.
 
 ## 3. Database (Product does this; you only confirm)
 
@@ -181,7 +185,8 @@ cd ~/Projects/kaibot
 ./scripts/run_engine.sh --check
 ```
 
-It must end with `ALL GOOD`, and the `multi_day` line must show:
+The check is read-only (#832): it tests the code and packages that step 2 made ready and changes nothing. It must
+end with `ALL GOOD`, and the `multi_day` line must show:
 
 - `"KAIBOT_MULTIDAY": "on"`
 - `"allow_overnight": true` (still `false` until step 5 is merged)

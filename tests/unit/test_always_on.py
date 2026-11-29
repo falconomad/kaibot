@@ -472,6 +472,13 @@ def built_sha(tmp):
     return build.split("CODE_SHA=")[1].split()[0]
 
 
+def built_or_started(tmp):
+    """docker build / docker run calls. (#832: the engine guard asks docker first, `info` and `ps`, before the
+    checkout is touched, so a refused start leaves those two questions behind and nothing else.)"""
+    f = tmp / "docker.calls"
+    return [c for c in (f.read_text().splitlines() if f.exists() else []) if c.startswith(("build", "run"))]
+
+
 def test_run_engine_default_is_unchanged(repo):
     """No pin: run_engine.sh pulls main as before (no remote here: it says so and runs what is there) and records
     the plain short sha, exactly as before #121."""
@@ -497,7 +504,7 @@ def test_run_engine_trades_the_pinned_tag(repo):
 def test_run_engine_stops_on_a_missing_release(repo):
     r, env, tmp = repo
     x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "KAIBOT_RELEASE": "v404"})
-    assert x.returncode == 1 and not (tmp / "docker.calls").exists()
+    assert x.returncode == 1 and built_or_started(tmp) == []
 
 
 # ---------------------------------------------------------------- audit 2 5.2 (#682): explicit releases
@@ -569,7 +576,7 @@ def test_follow_main_0_refuses_an_unpinned_start(repo, where):
     for extra in ({}, {"KAIBOT_RELEASE": "main"}):
         x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, **extra})
         assert x.returncode == 1 and "REFUSED" in x.stderr and "./scripts/release.sh --latest" in x.stderr
-    assert not (tmp / "docker.calls").exists() and not (r / "data/live/running_release").exists()
+    assert built_or_started(tmp) == [] and not (r / "data/live/running_release").exists()
     x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "KAIBOT_RELEASE": "v1"}, check=True)
     assert "UNPINNED" not in x.stderr and built_sha(tmp) == f"v1@{rev(r, 'v1')}"  # a pinned start is unaffected
 

@@ -25,9 +25,13 @@ the quote with no queue and no impact.
 1. **Measure.** Read-only; about seven minutes; it can run while the engine runs.
 
    ```
-   cd ~/Projects/kaibot && git pull
+   cd ~/Projects/kaibot
    ./scripts/calibrate_index_costs.sh
    ```
+
+   No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+   ([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If the script is
+   missing or older than this page, restart the engine outside market hours first.
 
    It prints a table and a block for `config/costs_index_bucket.yaml`, and writes
    `data/reports/index_cost_calibration.md` and `.json`. If the account has too few SPY fills it samples quotes

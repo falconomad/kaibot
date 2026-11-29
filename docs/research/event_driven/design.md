@@ -924,8 +924,12 @@ S100 and S102 the same night Backend-quant starts S96 to S98.
 
 Exact commands are in each issue. The one that exists today:
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](../../ops/always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named
+here is missing or older than this page, restart the engine outside market hours first.
+
 ```bash
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 .venv/bin/python scripts/trial_registry.py count      # the trial count before
 ./scripts/run_experiments.sh oneshots                 # S96: finished rules are skipped; 1 to 1.5 hours if none has run
 .venv/bin/python scripts/trial_registry.py count      # the trial count after

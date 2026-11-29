@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Start the Kaibot engine on this machine and keep it (and the Mac) awake while it runs.
 #   ./scripts/run_engine.sh            run (Docker if it's running, otherwise Python 3.12+)
-#   ./scripts/run_engine.sh --check    test keys and connections and the Mac's sleep setting, then exit
+#   ./scripts/run_engine.sh --check    test keys and connections and the Mac's sleep setting, then exit. READ-ONLY
+#                                      (#832): nothing is fetched, pulled, checked out, installed or built, and no
+#                                      file of this checkout or of its .venv is written. Safe beside a running engine
+#   ./scripts/run_engine.sh --prepare  make this checkout ready for a start, then exit: the pinned release (or main),
+#                                      its packages (or the image). Starts nothing; refused while an engine runs
 #   ./scripts/run_engine.sh --docker | --python   force one way
 # Trades the release pinned with scripts/release.sh (data/RELEASE, or KAIBOT_RELEASE=<tag|main>). Nothing pinned (or
 # `main`): pulls main only while KAIBOT_FOLLOW_MAIN=1 (default 1 for now, #600), with WARNING lines at every start;
@@ -9,12 +13,23 @@
 # Always-on (launchd, alarms, backups): scripts/install_service.sh, docs/ops/always_on.md.
 # Stop with Ctrl-C. Open trades keep their stop-loss at Alpaca either way.
 # With the always-on service running it refuses (but --check): use ./scripts/service.sh restart (#613).
+# The code in this folder changes only here, at a start or with --prepare: never `git pull` in it by hand (#832,
+# docs/ops/always_on.md, "New code reaches the engine's folder only at a start").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
-MODE=auto; ARGS=()
-for a in "$@"; do case "$a" in --docker) MODE=docker;; --python) MODE=python;; *) ARGS+=("$a");; esac; done
+MODE=auto; ARGS=(); PREPARE=0
+for a in "$@"; do case "$a" in
+  --docker) MODE=docker;; --python) MODE=python;; --prepare) PREPARE=1;; *) ARGS+=("$a");; esac; done
 CHECK=0; for a in ${ARGS[@]+"${ARGS[@]}"}; do [ "$a" = --check ] && CHECK=1; done
+if [ "$CHECK" = 1 ] && [ "$PREPARE" = 1 ]; then
+  echo "--check (read-only) and --prepare (changes the checkout) do not go together: run them one after the other." >&2
+  exit 2
+fi
+# #832 (audit 3, O-4): --check is read-only. Until then it pulled main into this checkout, rewrote the record of the
+# running commit and ran pip install into the live .venv, under an engine that imports about 33 modules lazily. Here:
+# git may not even refresh its index, and Python writes no .pyc file into src/ or .venv.
+if [ "$CHECK" = 1 ]; then export GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1; fi
 
 # #613: while the always-on service runs (scripts/install_service.sh), it already runs the engine and the watchdog:
 # refuse a second start by hand, before touching the checkout. The service's own run (scripts/service_run.sh) passes
@@ -38,6 +53,10 @@ if [ "$CHECK" = 0 ]; then
     fi
   fi
 fi
+# Never two engines at once (one paper account would trade twice): refuse if one already runs on this machine.
+# #832: asked here, before the checkout is touched. It was asked after the pull, so a start by hand that was refused
+# (and now a --prepare) would still have put new code under the engine that runs. --check starts nothing: not asked.
+if [ "$CHECK" = 0 ]; then ./scripts/engine_guard.sh || exit 1; fi
 
 [ -f "$ENV_FILE" ] || { echo "No .env found at $ENV_FILE (set KAIBOT_ENV_FILE=/path/to/.env)"; exit 1; }
 for k in ALPACA_API_KEY ALPACA_SECRET FRED_API_KEY; do
@@ -48,23 +67,40 @@ grep -qE "^SUPABASE_SERVICE(_ROLE)?_KEY=" "$ENV_FILE" || {
 # Pinned release (#121, docs/ops/always_on.md): with data/RELEASE or KAIBOT_RELEASE set, trade that tag (or main).
 # Nothing pinned: pull main, as before, but only while KAIBOT_FOLLOW_MAIN=1 (release.sh --apply refuses otherwise and
 # prints the WARNING lines when it goes on: #682).
-HEAD_BEFORE="$(git rev-parse HEAD 2>/dev/null || echo none)"
-RELEASE_LABEL="$(bash scripts/release.sh --apply)" || exit 1
-if [ -z "$RELEASE_LABEL" ]; then
-  git pull --ff-only -q 2>/dev/null || echo "(could not pull the latest code; running what is here)"
-elif [ "$(git rev-parse HEAD)" != "$HEAD_BEFORE" ] && [ -z "${KAIBOT_REEXEC:-}" ]; then
-  KAIBOT_REEXEC=1 exec bash scripts/run_engine.sh "$@"  # this script may have changed with the checkout
+CODE_NOTES=""
+if [ "$CHECK" = 1 ]; then
+  # #832: no release step, no pull, no record written. What is checked out, what the last start recorded and what is
+  # pinned are compared from what is on disk (release.sh --status: read-only) and said; the check then runs the code
+  # and the packages as they are.
+  CODE_NOTES="$(bash scripts/release.sh --status 2>&1)" || true
+  [ -z "$CODE_NOTES" ] || printf '%s\n' "$CODE_NOTES"
+  CODE_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+else
+  HEAD_BEFORE="$(git rev-parse HEAD 2>/dev/null || echo none)"
+  RELEASE_LABEL="$(bash scripts/release.sh --apply)" || exit 1
+  if [ -z "$RELEASE_LABEL" ]; then
+    git pull --ff-only -q 2>/dev/null || echo "(could not pull the latest code; running what is here)"
+  elif [ "$(git rev-parse HEAD)" != "$HEAD_BEFORE" ] && [ -z "${KAIBOT_REEXEC:-}" ]; then
+    KAIBOT_REEXEC=1 exec bash scripts/run_engine.sh "$@"  # this script may have changed with the checkout
+  fi
+  CODE_SHA="${RELEASE_LABEL:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"  # recorded with every decision
+  mkdir -p data/live
+  [ -n "$RELEASE_LABEL" ] && echo "Release: $RELEASE_LABEL"
+  if [ "$PREPARE" = 1 ]; then
+    # nothing starts, so nothing is recorded as running. No engine runs here (the guards above): a record of an
+    # earlier start that names another commit describes nothing any more, and --check would warn about it
+    [ "$(cat data/live/running_commit 2>/dev/null)" = "$(git rev-parse HEAD 2>/dev/null)" ] ||
+      rm -f data/live/running_commit
+  else
+    echo "$CODE_SHA $(date -u +%FT%TZ)" > data/live/running_release
+    # #682: the full commit this start runs. service_run.sh removes it before each start; the ticker-check worker and
+    # the price relay start only once it is here and equals the checkout's HEAD, so they run the engine's release,
+    # not a tree that moved (or was not checked out yet).
+    git rev-parse HEAD > data/live/running_commit 2>/dev/null || rm -f data/live/running_commit
+  fi
 fi
-CODE_SHA="${RELEASE_LABEL:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"  # recorded with every decision
-mkdir -p data/live
-[ -n "$RELEASE_LABEL" ] && echo "Release: $RELEASE_LABEL"
-echo "$CODE_SHA $(date -u +%FT%TZ)" > data/live/running_release
-# #682: the full commit this start runs. service_run.sh removes it before each start; the ticker-check worker and the
-# price relay start only once it is here and equals the checkout's HEAD, so they run the engine's release, not a tree
-# that moved (or was not checked out yet).
-git rev-parse HEAD > data/live/running_commit 2>/dev/null || rm -f data/live/running_commit
 # QA-Ops audit (25 Nov 2026): one WARNING line when this checkout has uncommitted changes or is ahead of or behind
-# origin/main (informational only; the start goes on either way)
+# origin/main as of the last fetch (informational only; the start goes on either way; it reads, never fetches)
 bash scripts/checkout_drift.sh "$PWD" || true
 
 awake() { if command -v caffeinate >/dev/null 2>&1; then caffeinate -is "$@"; else "$@"; fi; }
@@ -96,18 +132,37 @@ finish() {  # the engine through caffeinate; with --check, then the Mac's sleep 
     echo "Fix the FAILED line above (the Mac's sleep setting), then run --check again."
     [ "$rc" != 0 ] || rc=1
   fi
+  # #832: a WARNING about the code on disk is said again last, where "ALL GOOD" is read (the exit code is the check's)
+  if printf '%s\n' "$CODE_NOTES" | grep -q '^  WARNING:'; then
+    echo "Read the WARNING under 'code on disk' above: this check ran the code on disk, not what a running engine loaded."
+  fi
   exit "$rc"
 }
-# Never two engines at once (one paper account would trade twice): refuse if one already runs on this machine.
-if [ "$CHECK" = 0 ]; then ./scripts/engine_guard.sh || exit 1; fi
+prepared() {  # --prepare ends here: the code and its packages (or the image) are ready, nothing was started
+  echo "Prepared $CODE_SHA ($1): nothing was started."
+  echo "Check it with ./scripts/run_engine.sh --check; start it with ./scripts/service.sh start (or ./scripts/run_engine.sh)."
+  exit 0
+}
 # The watchdog (separate process, own broker client) is left running when the engine stops or crashes:
 # that is its job. It cancels entries if the engine goes quiet, keeps every multi-day stop and sells the intraday
 # shares at 15:55 (S80). One copy at a time.
 
 if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }; then
-  echo "Starting with Docker…"
-  docker build -q -t kaibot-engine --build-arg CODE_SHA="$CODE_SHA" \
-    --build-arg BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)" . >/dev/null
+  if [ "$CHECK" = 1 ]; then
+    # #832: the image as it is (the last start's build). Nothing is built: a build would replace the image the
+    # ticker-check worker and the price relay are restarted from
+    docker image inspect kaibot-engine >/dev/null 2>&1 || {
+      echo "No kaibot-engine image here yet, and --check builds nothing (#832). Build it with"
+      echo "./scripts/run_engine.sh --prepare --docker (no engine may be running), or start the engine once."
+      echo "(Docker is running, so this check chose Docker; an engine in Python mode is checked with --check --python.)"
+      exit 1; }
+    echo "Checking with Docker (the kaibot-engine image as it is: nothing is built)…"
+  else
+    [ "$PREPARE" = 1 ] && echo "Preparing with Docker…" || echo "Starting with Docker…"
+    docker build -q -t kaibot-engine --build-arg CODE_SHA="$CODE_SHA" \
+      --build-arg BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)" . >/dev/null
+  fi
+  [ "$PREPARE" = 0 ] || prepared "Docker: the kaibot-engine image is built"
   if [ "$CHECK" = 0 ] && ! docker ps -q -f name=^kaibot-watchdog$ | grep -q .; then
     docker run -d --rm --name kaibot-watchdog -e KAIBOT_ENV_FILE=/secrets/.env -v "$ENV_FILE:/secrets/.env:ro" \
       -v "$PWD/data/live:/data" kaibot-engine python -m kaibot.engine.watchdog >/dev/null && echo "Watchdog started (container kaibot-watchdog)."
@@ -119,17 +174,30 @@ if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 
   DAILY_HOST="${DAILY_HOST:-$PWD/data}"
   DAILY_MOUNT=()
   [ -d "$DAILY_HOST/daily" ] && DAILY_MOUNT=(-v "$DAILY_HOST/daily:/kaibot-daily/daily:ro" -e KAIBOT_DAILY_DATA=/kaibot-daily)
+  # #832: --check on a checkout that has no data/live yet mounts none (Docker would create the folder)
+  LIVE_MOUNT=(-v "$PWD/data/live:/data"); [ "$CHECK" = 0 ] || [ -d data/live ] || LIVE_MOUNT=()
   finish docker run --rm --name kaibot-engine -e KAIBOT_ENV_FILE=/secrets/.env ${DAILY_MOUNT[@]+"${DAILY_MOUNT[@]}"} \
-    -v "$ENV_FILE:/secrets/.env:ro" -v "$PWD/data/live:/data" kaibot-engine sh /app/scripts/engine_entry.sh \
+    -v "$ENV_FILE:/secrets/.env:ro" ${LIVE_MOUNT[@]+"${LIVE_MOUNT[@]}"} kaibot-engine sh /app/scripts/engine_entry.sh \
     ${ARGS[@]+"${ARGS[@]}"}  # #727: the image's entry (the promotion check, then python -m kaibot.engine)
 else
-  PY="$(command -v python3.13 || command -v python3.12 || command -v python3 || true)"
-  if [ -z "$PY" ] || ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; then
-    echo "Needs Python 3.12+ or Docker Desktop. Install one:  brew install python@3.13   (or Docker Desktop)"; exit 1
+  if [ "$CHECK" = 1 ]; then
+    # #832: the environment as it is (the last start's install). Nothing is created or installed: pip install into
+    # the live .venv changed the packages under the running engine
+    [ -x .venv/bin/python ] || {
+      echo "No Python environment here yet (.venv), and --check installs nothing (#832). Build it with"
+      echo "./scripts/run_engine.sh --prepare (no engine may be running), or start the engine once."
+      exit 1; }
+    echo "Checking with $(.venv/bin/python --version 2>&1) (.venv as it is: nothing is installed)…"
+  else
+    PY="$(command -v python3.13 || command -v python3.12 || command -v python3 || true)"
+    if [ -z "$PY" ] || ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; then
+      echo "Needs Python 3.12+ or Docker Desktop. Install one:  brew install python@3.13   (or Docker Desktop)"; exit 1
+    fi
+    [ "$PREPARE" = 1 ] && echo "Preparing with $("$PY" --version)…" || echo "Starting with $("$PY" --version)…"
+    [ -d .venv ] || "$PY" -m venv .venv
+    .venv/bin/pip install -q --disable-pip-version-check --require-hashes -r requirements-engine.txt  # locked (uv.lock export, #122)
   fi
-  echo "Starting with $("$PY" --version)…"
-  [ -d .venv ] || "$PY" -m venv .venv
-  .venv/bin/pip install -q --disable-pip-version-check --require-hashes -r requirements-engine.txt  # locked (uv.lock export, #122)
+  [ "$PREPARE" = 0 ] || prepared "Python: .venv holds the packages of requirements-engine.txt"
   # python.org's macOS Python has no root certificates until "Install Certificates.command" is run: use certifi's.
   export SSL_CERT_FILE="${SSL_CERT_FILE:-$(.venv/bin/python -m certifi)}"
   WD_PID=data/live/watchdog.pid

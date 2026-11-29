@@ -144,6 +144,24 @@ def test_the_image_is_built_from_the_tags_tree_with_its_build_named(repo):
     assert shown == "one\n"  # (the archive is the tag's tree, not the edited working copy)
 
 
+def test_a_release_not_on_disk_yet_is_fetched_by_the_build_not_by_the_question(repo):
+    """#832: `release.sh --verify` only reads what is on disk (it fetched tags when it did not find one). The host
+    that builds an image fetches the tag itself."""
+    r, env, tmp = repo
+    host = tmp / "host"
+    sh(["git", "clone", "-q", str(r), str(host)], tmp, env, check=True)
+    (r / "file.txt").write_text("three\n")
+    git(r, "commit", "-qam", "three")
+    git(r, "tag", "-a", "rel-20261201-3", "-m", "release 3")  # on the remote only
+    x = sh(["bash", "scripts/release.sh", "--verify", "rel-20261201-3"], host, env)
+    assert x.returncode == 1 and "no tag 'rel-20261201-3'" in x.stdout
+    assert "rel-20261201-3" not in git(host, "tag", "--list")  # asking fetched nothing
+    x = sh(["bash", "scripts/build_image.sh", "rel-20261201-3"], host, env, check=True)
+    build = [c for c in (tmp / "docker.calls").read_text().splitlines() if c.startswith("build")][-1]
+    assert f"--build-arg BUILD_COMMIT={commit_of(r, 'rel-20261201-3')}" in build
+    assert "rel-20261201-3" in git(host, "tag", "--list")
+
+
 @pytest.mark.parametrize("make", ["lightweight", "off_main", "missing"])
 def test_only_a_release_is_built(repo, make):
     r, env, tmp = repo

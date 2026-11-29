@@ -56,8 +56,9 @@ def repo(tmp_path):
          '[ "$1" = --list ] && printf "$live"\n[ -z "$live" ]')
     report = json.dumps(CHECK, indent=1)
     (tmp_path / "report.json").write_text(report + "\n")
-    _exe(r / "scripts" / "run_engine.sh",
+    _exe(r / "scripts" / "run_engine.sh",  # #832: --prepare (the code and packages), then the read-only --check
          f'{rec}\necho "env MULTIDAY=${{KAIBOT_MULTIDAY:-unset}} RELEASE=${{KAIBOT_RELEASE:-unset}}" >> {calls}\n'
+         '[ "$1" = --prepare ] && { echo "Prepared abc1234: nothing was started."; exit "${FAKE_PREPARE_CODE:-0}"; }\n'
          f'cat "${{FAKE_REPORT:-{tmp_path}/report.json}}"\necho "${{FAKE_CHECK:-ALL GOOD}}"\n'
          'exit "${FAKE_CHECK_CODE:-0}"')
     bin_ = tmp_path / "bin"
@@ -89,8 +90,11 @@ def test_the_happy_path_in_order_with_a_plain_summary_and_no_secret_printed(repo
     r, env, env_file, calls, tmp = repo
     x = run(r, env)
     assert x.returncode == 0, x.stdout + x.stderr
-    order = [c.split()[0] for c in calls_of(calls) if not c.startswith(("launchctl", "env ", "git symbolic-ref"))]
-    assert order == ["git", "alpaca_no_shorting.sh", "run_engine.sh", "install_service.sh"]
+    order = [c for c in calls_of(calls) if not c.startswith(("launchctl", "env ", "git symbolic-ref"))]
+    assert [c.split()[0] for c in order] == ["git", "alpaca_no_shorting.sh", "run_engine.sh", "run_engine.sh",
+                                             "install_service.sh"]
+    # #832: the check is read-only, so the code and its packages are made ready first, by a command of its own
+    assert order[2:4] == ["run_engine.sh --prepare", "run_engine.sh --check"]
     assert "git pull --ff-only -q" in calls_of(calls)
     lines = env_file.read_text().splitlines()
     assert lines.count("KAIBOT_MULTIDAY=on") == 1 and "KAIBOT_MULTIDAY=off" not in lines
@@ -133,6 +137,16 @@ def test_a_failed_check_installs_nothing(repo):
     x = run(r, env, FAKE_CHECK="Fix the FAILED lines above")
     assert x.returncode == 1 and "did not end with ALL GOOD" in x.stdout
     assert not any(c.startswith("install_service") for c in calls_of(calls))
+
+
+def test_a_failed_prepare_stops_before_the_check_and_installs_nothing(repo):
+    """#832: the pinned release cannot be checked out, or the packages do not install: no check, no service."""
+    r, env, _, calls, _ = repo
+    x = run(r, env, FAKE_PREPARE_CODE="1")
+    assert x.returncode == 1 and "could not be made ready" in x.stdout and "Nothing was installed" in x.stdout
+    c = calls_of(calls)
+    assert "run_engine.sh --prepare" in c and "run_engine.sh --check" not in c
+    assert not any(v.startswith("install_service") for v in c)
 
 
 def test_an_engine_started_by_hand_is_stopped_cleanly_first(repo):
@@ -252,7 +266,7 @@ def test_the_check_runs_as_the_service_will_without_this_shells_switches(repo):
     r, env, _, calls, _ = repo
     x = run(r, env, KAIBOT_MULTIDAY="off", KAIBOT_RELEASE="v2026.01.01")
     assert x.returncode == 0, x.stdout + x.stderr
-    assert "env MULTIDAY=unset RELEASE=unset" in calls_of(calls)
+    assert calls_of(calls).count("env MULTIDAY=unset RELEASE=unset") == 2  # the prepare and the check alike
 
 
 def test_a_release_pin_without_the_go_live_stops_before_anything_changes(repo):

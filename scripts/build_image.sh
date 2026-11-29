@@ -24,6 +24,8 @@ case "${1:-}" in
       REL="$(git tag --list 'rel-[0-9]*' --sort=-v:refname | head -n 1)"
       [ -n "$REL" ] || { echo "No rel-* tag yet: run the release workflow first." >&2; exit 1; }
     fi
+    # #832: `release.sh --verify` only reads what is on disk, so a tag that is not here yet is fetched here
+    git rev-parse -q --verify "refs/tags/$REL^{commit}" >/dev/null 2>&1 || git fetch -q --tags 2>/dev/null || true
     WHY="$(bash scripts/release.sh --verify "$REL")" || { echo "Refused: $WHY. No image was built." >&2; exit 1; }
     COMMIT="$(git rev-parse "refs/tags/$REL^{commit}")"; NAME="$REL"; LABEL="$REL@$(git rev-parse --short "$COMMIT")"
     TREE="refs/tags/$REL" ;;

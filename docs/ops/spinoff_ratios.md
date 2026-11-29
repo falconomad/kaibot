@@ -35,8 +35,12 @@ Finnhub, Tiingo and Massive were not checked for a spin-off endpoint on their fr
 
 ## What the stakeholder runs on the Mac
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named here is
+missing or older than this page, restart the engine outside market hours first.
+
 ```bash
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 ./scripts/fetch_spinoffs.sh --check262    # the 15 spin-offs of #262: a few minutes, a few hundred SEC requests
 ./scripts/fetch_spinoffs.sh               # afterwards: every spin-off in the daily store's corporate-actions table
 ```

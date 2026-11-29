@@ -9,5 +9,5 @@
 # Exit 0: OK; 1: FAIL.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -x .venv/bin/python ] || { echo "No .venv here: run ./scripts/run_engine.sh --check once (it builds .venv)"; exit 1; }
+[ -x .venv/bin/python ] || { echo "No .venv here: the first engine start builds it (or ./scripts/run_engine.sh --prepare while no engine runs)"; exit 1; }
 exec .venv/bin/python scripts/check_pit_store.py "$@"
