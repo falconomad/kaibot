@@ -304,6 +304,54 @@ describe("W-4: Home says how much of the pot is invested and how much is cash, n
   });
 });
 
+// #882's "Done when": at 360 px, with a book under 50% invested, Home shows the invested share and the same-amount figure
+// without opening Details, and the nine-session fixture reads +0.22%, −0.07% and −3.45%. The fixture is the run's nine
+// sessions with SPY's official close-to-close returns (13 Nov 754.37 to 27 Nov 728.32, the rows #902 books) and the
+// invested share each close had in production (kaibot.ledger_day.gross, read 29 Nov 2026).
+describe("#882: the nine sessions at official closes: pot +0.22%, the same amount in SPY −0.07%, SPY −3.45%", () => {
+  const DAYS = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27"];
+  const CLOSES = [95000, 95000, 94997.26, 94812.37, 94725.87, 94839.12, 95222.38, 95168.21, 95208.75];
+  const GROSS = [0, 0, 0.161325, 0.15969, 0.158923, 0.159927, 0.163308, 0.129446, 0.129818];
+  const OFFICIAL = [-0.019115, -0.010149, -0.003058, -0.019625, -0.036403, 0.047085, -0.00486, -0.002894, 0.016213];
+  const FRI = parseBook({ run_id: 7, session: "2026-11-27",
+    mtm: { ts: "2026-11-27T18:00:10Z", at_close: true, cash: 82848.94, invested: 12359.81, equity: 95208.75, equity_reported: 95208.75,
+      start_equity: 95168.21, prev_close_equity: 95168.21, open_equity: null, dividends_to_date: 0 },
+    positions: [pos("ABBV", 5, 286.16, 291.55), pos("APA", 26, 45.54, 46.055), pos("BBY", 23, 100.32, 104.13), pos("BIIB", 11, 251.48, 263.68),
+      pos("PFE", 59, 28.07, 28.48), pos("TMO", 4, 692.95, 682.21)],
+    exposure: { gross: 0.1298, overnight: 0.1298, cap: null, by_rule: [], market_filter: [] }, reconciled: { ok: true, ts: "2026-11-27T18:00:20Z", positions: {}, cash_diff: 0 } }, 7);
+  const series = parseSeries(DAYS.map((session, i) => ({ session, close_equity: CLOSES[i], marked: true, gross: GROSS[i] })));
+  const o = (): Overview => ({ ...emptyOverview(run),
+    daily: DAYS.map((session, i) => ({ session, pnl: 0, pnl_venue: 0, pnl_shadow: 0, spy_ret: OFFICIAL[i], trades: 0 })),
+    heartbeat: [{ process: "engine", ts: "2026-11-28T00:56:10Z", detail: { state: "market_closed", next_open: "2026-11-30T09:30:00-05:00" } }], ledger: null, today: null });
+  const page = () => render(<Live />, { ctx: ctxFor(run, { overview: o() }), seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } },
+    { key: ["book", 7], data: FRI }, { key: ["equity_series", 7], data: series }, { key: ["md-plan", 7], data: null }, { key: ["health"], data: null }, { key: ["marks"], data: null }] });
+
+  it("reads +0.22%, −0.07% and −3.45%", () => {
+    at("2026-11-28T22:30:00Z");
+    const t = text(page());
+    expect(t).toContain("kaibo $95,209 +0.22%");
+    expect(t).toContain("SPY, same start $91,719 −3.5%");
+    expect(t).toContain("S&P 500 (SPY), same start −3.45%");
+    expect(t).toContain("The same amount in SPY (at the pot's invested share) −0.07%");
+    // 95,208.75 against 95,000 × the matched SPY factor (94,933.53)
+    expect(t).toContain("Ahead of the same amount in SPY by $275.22");
+  });
+  it("on a phone the invested share and the same-amount figure are on Home, outside Details and outside any desktop-only element", () => {
+    at("2026-11-28T22:30:00Z");
+    const html = page();
+    const details = html.indexOf('<details class="home-details">');
+    for (const s of ["13% invested, 87% cash · the SPY line is fully invested", "Ahead of the same amount in SPY by $275.22"]) {
+      const i = html.indexOf(s);
+      expect(i, s).toBeGreaterThan(0);
+      expect(i, s).toBeLessThan(details);
+      const open: string[] = [];
+      for (const m of html.slice(0, i).matchAll(/<(\/?)(div|section|p|span|details|main|ul|li)\b([^>]*)>/g)) { if (m[1]) open.pop(); else open.push(m[3]); }
+      for (const attrs of open) expect(attrs, s).not.toMatch(/desk-only|hide-sm/);
+    }
+    expect(css).not.toMatch(/\.home-same\s*(,[^{}]*)?\{[^}]*(display: none|visibility: hidden)/);
+  });
+});
+
 describe("how it is drawn and asked for", () => {
   const rule = (sel: string) => new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
   it("the freshness cue is small and quiet, in text tokens; amber text only once stale; nothing animates", () => {

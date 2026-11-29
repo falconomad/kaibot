@@ -87,12 +87,14 @@ describe("W-6: no report in the next 30 days is not the same as no calendar data
     expect(c.later.map((r) => r.symbol)).toEqual(["PFE"]);
     expect(c.unlisted).toEqual(["ABBV", "APA", "BBY", "BIIB", "TMO"]);
     expect(clearText(c)).toBe("No report in the next 30 days for PFE (2 Feb).");
-    expect(missingText(c)).toBe("No calendar data for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. Their report dates are not known, so a report may be near.");
+    expect(missingText(c)).toBe("Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near.");
     const html = card(LIVE, HELD);
     expect(says(html)).toEqual([clearText(c), missingText(c)]);
     expect(html).not.toContain("<ul");
     // the audit's acceptance test: a held stock the calendar lacks is named, and the all-clear is never printed
     for (const s of c.unlisted) expect(html).toContain(s);
+    // #883's "Done when": the held stock the calendar lacks is named as "not listed"
+    expect(html).toMatch(/not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO\./);
     expect(html).not.toMatch(/No earnings reports/);
   });
   it("the old all-clear is gone from the code (its comment says what it was)", () => {
@@ -112,9 +114,9 @@ describe("W-6: no report in the next 30 days is not the same as no calendar data
   it("no holding has a row at all: no calendar data for any of them, and nothing reads as clear", () => {
     const c = coverage(answer([]), HELD);
     expect(clearText(c)).toBeNull();
-    expect(missingText(c)).toBe("No calendar data for your 6 holdings: ABBV, APA, BBY, BIIB, PFE, TMO. Their report dates are not known, so a report may be near.");
+    expect(missingText(c)).toBe("Report dates not listed in the calendar for your 6 holdings: ABBV, APA, BBY, BIIB, PFE, TMO. A report may be near.");
     expect(says(card(answer([]), HELD))).toEqual([missingText(c)]);
-    expect(missingText(coverage(answer([]), ["TMO"]))).toBe("No calendar data for the stock you hold: TMO. Its report date is not known, so a report may be near.");
+    expect(missingText(coverage(answer([]), ["TMO"]))).toBe("Report date not listed in the calendar for the stock you hold: TMO. A report may be near.");
   });
   it("a report inside the window is listed, and the stocks without data are still named under the list", () => {
     const d = answer([row("BBY", "2026-12-03", 6), row("PFE", "2027-02-02", 67)]);
@@ -122,7 +124,7 @@ describe("W-6: no report in the next 30 days is not the same as no calendar data
     expect(html).toContain("<ul");
     expect(html).toContain("in 6 days");
     expect(html).not.toContain("2 Feb"); // the list is the next 30 days; PFE's later date is not a row
-    expect(says(html)).toEqual(["No calendar data for 4 of your 6 holdings: ABBV, APA, BIIB, TMO. Their report dates are not known, so a report may be near."]);
+    expect(says(html)).toEqual(["Report dates not listed in the calendar for 4 of your 6 holdings: ABBV, APA, BIIB, TMO. A report may be near."]);
   });
   it("the window: day 30 is listed, day 31 is 'later'; the card asks the database for its longest window", () => {
     const d = answer([row("PFE", "2026-12-27", 30), row("TMO", "2026-12-28", 31)]);
@@ -153,6 +155,6 @@ describe("W-6: no report in the next 30 days is not the same as no calendar data
   });
   it("long lists stay short: the first eight names, then how many more", () => {
     const many = Array.from({ length: 12 }, (_, i) => `S${String.fromCharCode(65 + i)}`);
-    expect(missingText(coverage(answer([]), many))).toBe("No calendar data for your 12 holdings: SA, SB, SC, SD, SE, SF, SG, SH and 4 more. Their report dates are not known, so a report may be near.");
+    expect(missingText(coverage(answer([]), many))).toBe("Report dates not listed in the calendar for your 12 holdings: SA, SB, SC, SD, SE, SF, SG, SH and 4 more. A report may be near.");
   });
 });

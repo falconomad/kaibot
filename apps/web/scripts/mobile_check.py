@@ -41,8 +41,8 @@ the connection, "Can't reach kaibo's database" (N9).
 book like the live one (six stocks without a stop order by design, 13% invested) and the engine blocking buys while
 its `state` still says the entry window is open: the top bar's compact line is whole and amber ("Sell only · Open"),
 its name and tooltip say the block in plain words (no code); under the chart's legend one line says how much is
-invested and how much is cash, without opening Details; the "Next" line and the earnings card ("No calendar data for
-5 of your 6 holdings") fit; and "How kaibo decides" says the rule keeps no stop order at the broker.
+invested and how much is cash and the hero says the pot against the same amount in SPY, without opening Details; the
+"Next" line and the earnings card ("Report dates not listed in the calendar for 5 of your 6 holdings") fit; and "How kaibo decides" says the rule keeps no stop order at the broker.
 
 --stress also puts the daily note (#311) at its worst on Home after the close: a long note, a long template fallback
 with its reason, and text with nowhere to break (a link, a ticker list), on the card and in its sheet.
@@ -631,7 +631,7 @@ HONEST_JS = r"""() => { const t = document.querySelector('header.top'), c = t.qu
   return { rows: Math.round(t.getBoundingClientRect().height), headerWide: t.scrollWidth > t.clientWidth, chipWhole: c.scrollWidth <= c.clientWidth,
     chipRight: Math.round(c.getBoundingClientRect().right), tone: [...c.classList].filter((x) => ['ok', 'calm', 'warn', 'red'].includes(x))[0] || null,
     compact: shown, reason: d('.trading-reason'), name: c.getAttribute('aria-label'), tip: c.getAttribute('title'),
-    caption: box('.chart-caption'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()),
+    caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()),
     erInside: (() => { const e = document.querySelector('.er'); if (!e) return null; const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1; })(),
     overflow: document.documentElement.scrollWidth > innerWidth + 1, w: innerWidth }; }"""
 
@@ -666,10 +666,14 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         cap = m["caption"]
         if not cap or cap["hidden"] or not cap["inside"] or cap["lines"] != 1 or cap["text"] != "13% invested, 87% cash · the SPY line is fully invested":
             bad.append(f"the invested and cash line under the legend: {cap}")
+        # #882: the same-amount figure in the hero, on a phone, without opening Details
+        same = m["same"]
+        if not same or same["hidden"] or not same["inside"] or not re.fullmatch(r"(Ahead of|Behind) the same amount in SPY by \$[\d,]+\.\d\d", same["text"]):
+            bad.append(f"the same-amount line in the hero: {same}")
         # W-6: what the calendar knows, and which holdings it has no data for
         report = (now.date() + dt.timedelta(days=65)).strftime("%-d %b")
         if m["earnings"] != [f"No report in the next 30 days for PFE ({report}).",
-                             "No calendar data for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. Their report dates are not known, so a report may be near."] or not m["erInside"]:
+                             "Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near."] or not m["erInside"]:
             bad.append(f"the earnings card: {m['earnings']}, inside {m['erInside']}")
         if m["overflow"]:
             bad.append("Home is wider than the screen")

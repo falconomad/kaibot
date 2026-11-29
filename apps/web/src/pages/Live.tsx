@@ -207,7 +207,9 @@ export function Live() {
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
             {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
             <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>
-            {vsSame !== null && <span className="muted desk-only" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
+            {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
+                one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
+            {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
           </div>
           <FreshNote f={potFresh} what="Pot" />
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}

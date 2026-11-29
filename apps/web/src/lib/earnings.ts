@@ -106,13 +106,14 @@ export function clearText(c: Coverage): string | null {
   return `${head} ${listed(c.later.map((r) => `${r.symbol} (${shortDate(r.reportDate)})`))}.`;
 }
 
-/** What it does not say: "No calendar data for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. ..." Null when the
+/** What it does not say: "Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO.
+ *  A report may be near." (#883: a held stock without a row is named as not listed, never cleared.) Null when the
  *  calendar gave a date for every stock held, or the holdings are not known. */
 export function missingText(c: Coverage): string | null {
   if (!c.held || !c.unlisted.length) return null;
   const n = c.unlisted.length, m = c.held.length;
   const whose = m === 1 ? "the stock you hold" : n === m ? `your ${m} holdings` : `${n} of your ${m} holdings`;
-  return `No calendar data for ${whose}: ${listed(c.unlisted)}. ${n === 1 ? "Its report date is" : "Their report dates are"} not known, so a report may be near.`;
+  return `${n === 1 ? "Report date" : "Report dates"} not listed in the calendar for ${whose}: ${listed(c.unlisted)}. A report may be near.`;
 }
 
 /** "today", "tomorrow", "in 5 days". */
