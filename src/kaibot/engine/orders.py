@@ -235,6 +235,10 @@ class OrderManager:
         # #491: coid -> this process's last cancel request and how many it made (not folded)
         self.cancel_asked: dict[str, tuple[datetime, int]] = {}
         self.errors: list[tuple[str, str]] = []  # (coid, what failed) of the last calls, for the caller's events
+        # audit 3 E-7 (#855): a fail-safe sale's booking (`book_failsafe_sale`): activity id -> (its first entry,
+        # every sleeve it books, the sleeves journalled so far). A kill between two sleeves' entries leaves the rest
+        # here, and `finish_failsafe_sales` books it (folded)
+        self.failsafe_sales: dict[str, tuple[dict, list[tuple[str, float]], set[str]]] = {}
         for _, _t, kind, body in journal.entries(kinds=OM_KINDS):
             self._fold(kind, body)
 
@@ -293,6 +297,10 @@ class OrderManager:
             self.seen.add(b["activity"])
         elif kind in ("om_fill", "fill") and b.get("activity"):
             self.seen.add(b["activity"])
+            if kind == "fill" and isinstance(b.get("sleeves"), list):  # #855: one sleeve of a fail-safe sale
+                first, plan, done = self.failsafe_sales.setdefault(
+                    str(b["activity"]), (dict(b), [(str(x[0]), float(x[1])) for x in b["sleeves"]], set()))
+                done.add(str(b.get("strategy")))
             r = self.orders.get(b.get("coid") or "")
             if r is not None and str(b["activity"]).startswith(OWNER_FILL):
                 self.owner_booked.add(r.coid)
@@ -805,29 +813,57 @@ class OrderManager:
 
     # ---------------------------------------------------------------- 5.13 (#693): a fail-safe's sale, booked
     def book_failsafe_sale(self, aid: str, parts: Sequence[tuple[str, float]], *, session: str,
-                           reason: str) -> list[dict]:
+                           reason: str, by: str = "watchdog", client_order_id: str | None = None) -> list[dict]:
         """Audit 2, 5.13 (#693, #529's watchdog half): the fill `aid`, kept in `foreign` (an order this manager does
         not know), is a sale the watchdog made (its close record names the order): booked as the ledger's `fill`
         entries of this run, one per sleeve in `parts` [(strategy, shares)], at the activity's price, its fee
         shared by shares, under the activity's id (so it is read and booked once, also after a restart). Purpose
         `flatten`, like the engine's own flatten sales. The caller has checked that the sleeves hold the shares.
-        Returns the journalled bodies (the caller folds them into the engine's ledger)."""
+        Returns the journalled bodies (the caller folds them into the engine's ledger).
+        Audit 3 E-7 (#855): every entry names all the sale's sleeves (`sleeves`), so the first one written holds the
+        whole booking: a kill before the last is completed by `finish_failsafe_sales` (the activity is already
+        `seen` and is never read as foreign again). `by`: the fail-safe that sold (watchdog or deadman);
+        `client_order_id`: the sale's shared fail-safe id, when it is known."""
         a = self.foreign.get(aid)
         if a is None or a.get(payloads.INVALID) or self.run_id is None or str(a.get("side")) != "sell":
             return []
         total = sum(q for _, q in parts)
         if total <= 1e-9 or abs(total - float(a["qty"])) > 1e-9:
             return []
+        if len({st for st, _ in parts}) != len(parts):
+            return []  # one entry per sleeve: a sleeve named twice is not a booking this can complete
         fees = float(a.get("fees") or 0.0)
+        sleeves = [[str(st), float(q)] for st, q in parts]
         out = []
         for strategy, q in parts:
             body = {"run_id": self.run_id, "activity": aid, "strategy": strategy, "symbol": str(a["symbol"]),
                     "side": "sell", "qty": float(q), "px": float(a["price"]), "fees": fees * float(q) / total,
                     "ts": a.get("transaction_time"), "purpose": "flatten", "session": session,
-                    "order_id": str(a.get("order_id")), "by": "watchdog", "reason": str(reason)[:200]}
+                    "order_id": str(a.get("order_id")), "by": str(by), "reason": str(reason)[:200],
+                    "client_order_id": client_order_id, "sleeves": sleeves}
             self._append("fill", body)
             out.append({k: v for k, v in body.items() if v is not None})
         self.foreign.pop(aid, None)
+        return out
+
+    def finish_failsafe_sales(self) -> list[dict]:
+        """Audit 3 E-7 (#855): the sleeves of a fail-safe sale whose booking a kill cut short (its first entry is
+        in the journal, a later sleeve's is not), journalled now from the first entry's own facts (price, fee share,
+        time, order): nothing is read from the venue. Returns the bodies (the caller folds them into the ledger).
+        Without a run nothing is written."""
+        if self.run_id is None:
+            return []
+        out = []
+        for first, plan, done in list(self.failsafe_sales.values()):
+            if float(first.get("qty") or 0) <= 1e-9:
+                continue
+            per_share = float(first.get("fees") or 0.0) / float(first["qty"])  # the sale's fee, shared by shares
+            for strategy, q in plan:
+                if strategy in done:
+                    continue
+                body = {**first, "strategy": strategy, "qty": float(q), "fees": per_share * float(q)}
+                self._append("fill", body)
+                out.append({k: v for k, v in body.items() if v is not None})
         return out
 
     # ---------------------------------------------------------------- #529: the owner's word on an unbooked fill

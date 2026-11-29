@@ -85,6 +85,7 @@ def test_the_daily_path_books_a_watchdog_sale_only_once_the_ledger_holds_its_sha
     booked: list = []
     events: list = []
     me = SimpleNamespace(_watchdog_closes=lambda: {close["id"]: {"symbol": "A"}}, now=clock,
+                         _failsafe_sale_id=lambda oid, sym: None,
                          account=SimpleNamespace(holders=lambda s: list(held), book_fill=booked.append),
                          event=lambda name, body: events.append((name, body)))
     assert LiveDaily._book_failsafe_closes(me, om) == [] and sale in om.foreign  # nothing in the ledger yet

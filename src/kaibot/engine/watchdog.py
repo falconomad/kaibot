@@ -349,26 +349,29 @@ class Watchdog:
             with open(self.cancel_log, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
                 f.flush()
-                os.fsync(f.fileno())
+                _sync_file(f.fileno())
         except Exception:
             log.exception("cancel record not written for %s (the carry-over will not send it again)",
                           o.get("symbol"))
 
-    def _note_close(self, symbol: str, o: dict | None) -> None:
+    def _note_close(self, symbol: str, o: dict | None, coid: str | None = None) -> None:
         """Audit 2, 5.13 (#693): append the close's venue order id to the local close record (CLOSES_FILE, next to
         the cancel record), so the engine books its fill against the shares it sold, also when the ledger has them
         only later (a buy whose activity came late, #529). Written after the call: `close_position` carries no
         client id, so only its answer names the order. A lost answer, or a record not written, leaves the fill on
-        an unknown order (the owner accepts it, as before). Never stops the flatten."""
+        an unknown order (the owner accepts it, as before). Never stops the flatten.
+        Audit 3 E-7 (#855): a partial sale (`coid`: its shared fail-safe id, kbdm-intraday-...-x.g<n>) is recorded
+        too; the engine also books such a sale by that id alone (the dead-man's, or one whose answer was lost)."""
         if self.cancel_log is None or not isinstance(o, dict) or not o.get("id"):
             return
         try:
             line = json.dumps({"ts": self.now().isoformat(), "by": "watchdog", "order_id": str(o["id"]),
-                               "symbol": symbol, "qty": o.get("qty")})
+                               "symbol": symbol, "qty": o.get("qty"),
+                               **({"client_order_id": coid} if coid else {})})
             with open(self.cancel_log.parent / CLOSES_FILE, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
                 f.flush()
-                os.fsync(f.fileno())
+                _sync_file(f.fileno())
         except Exception:
             log.exception("close record not written for %s (its fill waits for the owner)", symbol)
 
@@ -564,7 +567,8 @@ class Watchdog:
                     if there is None:  # #585: our sale of this generation still working is left to work
                         for oid in cancel:
                             self.broker.cancel(oid)
-                        self.broker.submit(OrderRequest(sym, "sell", qty, "market", "day", coid))
+                        self._note_close(sym, self.broker.submit(OrderRequest(sym, "sell", qty, "market", "day",
+                                                                              coid)), coid)
                 out["closed"].append(sym)
             except Exception as e:
                 log.exception("close failed for %s", sym)
@@ -642,6 +646,21 @@ class Watchdog:
         except Exception:
             log.exception("halt write failed")
         self._event("halt", {"kind": kind, "reason": reason})
+
+
+def _sync_file(fd: int) -> None:
+    """Audit 3 E-7 (#855): force the close record to the disk. On macOS `fsync` leaves it in the drive's cache;
+    F_FULLFSYNC (as the journal's `fullfsync`) does not. Elsewhere, or if the drive refuses it: `fsync`."""
+    import fcntl
+
+    full = getattr(fcntl, "F_FULLFSYNC", None)
+    if full is not None:
+        try:
+            fcntl.fcntl(fd, full)
+            return
+        except OSError:
+            pass
+    os.fsync(fd)
 
 
 def failsafe_coid(strategy: str, symbol: str, now: datetime, purpose: str = STOP_PURPOSE, gen: int = 0) -> str:
