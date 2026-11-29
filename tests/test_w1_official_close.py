@@ -516,6 +516,34 @@ def test_past_sessions_marks_and_the_equity_chain_are_repaired_in_one_pass(two_d
     assert [e["session"] for e in w.events()] == [DAY1, DAY2]
 
 
+def test_a_machine_asleep_over_the_close_books_the_official_close_at_its_next_tick(two_days):
+    """The Mac sleeps from 14:30 on DAY1 to the next morning (as on 24 Nov 2026). The first tick closes the session
+    on the bars it holds, those of 14:29, and in the same pass marks it at the official close: the stale bar is
+    never the booked close."""
+    w = two_days()
+    spy0, spy1, b1 = w.feed.daily["SPY"][D0], w.feed.daily["SPY"][DAY1], w.feed.daily["B"][DAY1]
+    w.session(DAY1, 0, 30)
+    px = float(w.feed.history.last_close("B", w.clock()))
+    w.broker.pos["B"] = {"qty": QTY, "avg_entry_price": px}
+    w.eng._book("fill", {"run_id": w.rid, "strategy": MD, "symbol": "B", "side": "buy", "qty": QTY, "px": px,
+                         "fees": 0.0, "coid": f"kb{w.rid}-{MD}-B-20260803-buy-1", "session": DAY1})
+    w.session(DAY1, 30, 300)  # the last tick before the sleep: 14:30:07
+    stale = w.bar("B", DAY1, "14:29")
+    assert w.eng.market.last_close("B") == stale and not w.eng.day.finalized
+
+    st = w.at(DAY2, "08:00")  # awake again, before DAY2's open
+
+    first, = w.entries()
+    assert first["session"] == DAY1 and first["final"] is True  # read after 20:15 of its day: no second read
+    assert first["was"] == {KEY: stale} and first["prices"] == {KEY: b1}
+    assert first["spy"]["was"] == pytest.approx(w.bar("SPY", DAY1, "14:29") / spy0 - 1, abs=1e-12)
+    assert w.day_row(DAY1)["spy_ret"] == spy1 / spy0 - 1
+    assert w.position(DAY1)["mark"] == b1 and w.ledger_day(DAY1)["invested"] == round(QTY * b1, 2)
+    assert "closes_provisional" not in st
+    w.session(DAY2, 0, 2)
+    assert w.eng.day.start_equity == pytest.approx(w.eng.ledger.book(w.rid).cash + QTY * b1)
+
+
 # ---------------------------------------------------------------- a kill between the entry and what follows it
 @pytest.mark.parametrize("dies_at", ["_official_event", "_official_rows"])
 def test_a_kill_after_the_journal_entry_is_repaired_at_the_next_start(two_days, dies_at):
