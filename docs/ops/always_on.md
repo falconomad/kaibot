@@ -230,9 +230,24 @@ sends short pings (10 s timeout, in the background); it is not on the order path
 |---|---|
 | start | every engine start |
 | success | every 5 minutes while the engine process is alive and not stalled |
-| fail, with the log line | a halt (daily stop, drift, kill switch, …), lease lost or refused, a refused session, an incomplete flatten, an unclean paper account, the watchdog cancelling entries or flattening, the engine exiting with an error, the engine not ticking for 10 minutes during the session, the nightly job failing, an engine gap of more than an hour (`engine gap:`), and M9's alerts: a row skipped by the replica (`replica poison`), a replica backlog of ten minutes, the engine's clock differing from the broker's (`clock skew`), a yearly calendar ending within 30 days (at most once per kind per 30 minutes) |
+| fail, with the log line | **every event the engine's registry marks `critical`** (#833, below): a halt (daily stop, drift, kill switch, …), an unclean paper account, a sale the broker refused all through the send window (`multi_day_sale_refused`), books that differ from the broker (`ledger_mismatch`, `reconcile_blocked`), a multi-day step that failed with no orders sent (`multi_day_error`), the multi-day book reaching its stop line, a start while the database was unreachable (`engine_degraded_start`), the watchdog flattening. Also: lease lost or refused, a refused session, an incomplete flatten, the watchdog cancelling entries, the engine exiting with an error, the engine not ticking for 10 minutes during the session, the nightly job failing, an engine gap of more than an hour (`engine gap:`), and M9's alerts: a row skipped by the replica (`replica poison`), a replica backlog of ten minutes, the engine's clock differing from the broker's (`clock skew`), a yearly calendar ending within 30 days (at most once per kind per 30 minutes) |
 | log | the nightly job finished (shown on the check's page, does not change its state) |
 | fail, `disk low: ...` | less than 10 GB free on the disk holding the repo (checked once a minute; again every 30 minutes while it lasts). No success ping is sent while it stays low, so the check stays red until there is room. `scripts/healthcheck.py disk` runs the same check once |
+
+**Critical events are alarms, from the registry alone (#833; audit 3, O-18).** `src/kaibot/engine/event_names.py`
+gives every event a severity. When the engine or the watchdog writes one marked `critical`, it first logs one line,
+`critical event <name>: <the Health page's text> | <the event's detail>`, and the pinger turns every such line into
+a fail ping named after the event (the same event name at most once per 30 minutes). Nothing else is kept in step:
+an event raised to `critical` in the registry pages from its next occurrence, and
+`tests/test_critical_event_alarms.py` fails if a critical event would not. Until #833 a critical event paged only
+when a pattern had also been written for a log line near it: a sale the broker refused to the end of the send window
+had none, and the watchdog's flatten had lost its own when its log text changed. What you see: Healthchecks.io marks
+`kaibot engine` **down** with the line as the ping's body, for example
+`kaibot multi_day_sale_refused: … critical event multi_day_sale_refused: The broker refused a sale all through the
+send window: it is tried again next session | {"sales": [["trend_momentum", "XYZ", …]], "session": "2026-12-01"}`,
+and **up** again at the engine's next alive ping (within 5 minutes), because the engine itself is running: read the
+"down" message, and the event stays on the Health page. The weekly drill `refused sale alarm`
+([drills.md](drills.md)) plays it end to end against a stand-in for Healthchecks.io.
 
 No pings at all (Mac off, asleep, offline, service stopped) turns the check red after period + grace (about 20
 minutes). Without `HEALTHCHECKS_PING_URL` the alarms are off: one line in `healthcheck.log`, nothing else.

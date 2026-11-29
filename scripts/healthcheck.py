@@ -8,8 +8,10 @@ the engine's log file and makes short HTTP calls (10 s timeout, in a background 
     healthcheck.py start|success|fail|log [message]   one ping (fail/log carry the message)
     healthcheck.py watch --log FILE [--log FILE2] --pid PID
         start ping, then every 5 minutes a success ping while process PID is alive and the engine is not stalled;
-        a /fail ping (with the log line) on a halt, drift, lease loss, refused start or refused session, an
-        incomplete flatten, an unclean account or a watchdog trip; a /fail when the engine stops ticking mid-session;
+        a /fail ping (with the log line) on every event the engine's registry marks critical (#833: a halt, a sale
+        the broker refused all through the send window, books that differ from the broker, ...), and on a lease
+        loss, a refused start or refused session, an incomplete flatten or a watchdog trip; a /fail when the engine
+        stops ticking mid-session;
         a /fail when the disk holding --disk (default: the repo) has less than 10 GB free, and no success ping
         while it stays that low (so the check stays red), repeated at most every 30 minutes.
     healthcheck.py disk [--disk PATH] [--min-gb 10]
@@ -42,7 +44,18 @@ DISK_MIN_GB = 10  # audit 2 7.4 (#714): a full disk stops journal writes, and th
 DISK_EVERY_S = 60  # how often `watch` looks at the disk
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Log lines that mean "a person should look". Texts come from kaibot.engine (core, lease, __main__, watchdog).
+# #833 (audit 3, O-18): every event the registry (src/kaibot/engine/event_names.py) marks `critical` is an alarm, and
+# this one rule is all of it. The store that writes such an event logs `critical event <name>: <text> | <detail>`
+# first (event_names.note, alert_line), in engine.log or watchdog.log; the name is the alarm's kind. A new critical
+# event needs no line in this file (tests/test_critical_event_alarms.py holds the two ends together). Until #833 a
+# critical event paged only if someone had also added a pattern below for a log line near it: a sale the broker
+# refused to the end of the send window had none.
+CRITICAL = re.compile(r"critical event ([a-z0-9_]+)")
+# Log lines that mean "a person should look" and are not a critical event of the registry (the lease, a refused
+# session, the watchdog's trip, the warnings of M9), or that are logged before the event is written (a halt, an
+# unclean account: the same kind as the event's alarm, so the two lines of one occurrence are one ping). Texts come
+# from kaibot.engine (core, lease, __main__, watchdog); each must still be a line of that source
+# (tests/test_critical_event_alarms.py: the watchdog's flatten line had changed under its pattern).
 ALERTS = [
     ("halt", re.compile(r"entries halted: ")),  # every fail-closed halt, drift included ("entries halted: drift")
     ("lease_lost", re.compile(r"The engine lease is no longer ours|engine stopped: lease lost")),
@@ -51,7 +64,7 @@ ALERTS = [
     ("flatten_incomplete", re.compile(r"flatten \(.*\) incomplete")),
     ("account_not_clean", re.compile(r"account not clean: ")),
     ("watchdog_tripped", re.compile(r"engine heartbeat .* old: entries canceled")),
-    ("watchdog_flatten", re.compile(r"15:55 with the engine down")),
+    ("watchdog_flatten", re.compile(r"close minus 5 min with the engine down")),  # "15:55 ..." until #154
     # QA-Ops (#523): M9's alerts are ERROR lines and health events; without these they reach only someone who opens
     # the Health page. Each is logged once per occurrence (a poison cause at most hourly, a skew when it starts, a
     # calendar once per session), and the same kind pings at most once per 30 minutes.
@@ -157,6 +170,10 @@ class Monitor:
         if TICK.search(text):
             m = MINUTE.search(text)
             self.last_tick = (self.now(), int(m.group(1)) if m else -1)
+            return
+        crit = CRITICAL.search(text)
+        if crit:  # #833: any critical event of the registry; the event's name is the kind (one ping per 30 minutes)
+            self.alarm(crit.group(1), text)
             return
         for kind, pat in ALERTS:
             if pat.search(text):

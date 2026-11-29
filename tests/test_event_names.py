@@ -127,7 +127,7 @@ def test_at_run_time_the_plain_store_writes_one_warning_event_per_unregistered_n
 
 def test_the_registered_store_paths_call_note():
     for f in ("src/kaibot/engine/store.py", "src/kaibot/engine/journal.py", "tests/fakes.py"):
-        assert "event_names.note(kind)" in (ROOT / f).read_text(), f
+        assert "event_names.note(kind, detail)" in (ROOT / f).read_text(), f  # #833: with the detail (the alarm line)
 
 
 # ---------------------------------------------------------------- severity (name, severity, plain-English text)

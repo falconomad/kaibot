@@ -306,7 +306,7 @@ class FakeStore:
         self.beats[process] = detail
 
     def event(self, kind, detail, run_id=None):
-        event_names.note(kind)  # M10 1.22 (#447): strict in the tests (conftest): an unregistered name fails
+        event_names.note(kind, detail)  # M10 1.22 (#447): strict in the tests (conftest): an unregistered name fails
         self.insert("event", {"type": kind, "payload": detail, "run_id": run_id}, returning=False)
 
     def pending_commands(self):

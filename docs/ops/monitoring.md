@@ -10,7 +10,7 @@ cloud move, and the steps for that move.
 
 | Channel | Runs on | Says | Quiet when |
 |---|---|---|---|
-| `scripts/healthcheck.py watch` ([always_on.md](always_on.md#alarms-free-healthchecksio)) | the engine's host, next to the engine | start, alive every 5 min, `/fail` with the log line (halts, lease, refused start, stall, disk) | the host is off, asleep or offline: the check turns red only by its own silence |
+| `scripts/healthcheck.py watch` ([always_on.md](always_on.md#alarms-free-healthchecksio)) | the engine's host, next to the engine | start, alive every 5 min, `/fail` with the log line (every `critical` event of the engine's registry since #833: halts, a refused sale, books that differ; lease, refused start, stall, disk) | the host is off, asleep or offline: the check turns red only by its own silence |
 | SQL dead-man alerts, 0051 ([failsafe.md](failsafe.md#dead-man-alerts-audit-2-77-717)) | Supabase (pg_cron + pg_net) | success every minute 13:00-21:59 UTC on weekdays; `/fail` while it acts on a silent engine, on a halt row, on missing Vault keys | Supabase is down. Outside those hours, by design |
 | Research runner check ([research_runner.md](research_runner.md)) | the runner's machine | its own ticks | that machine is off |
 | **Heartbeat watcher** (this page, `scripts/heartbeat_watch.py`) | **any machine except the engine's host** | success while `kaibot.heartbeat` (process `engine`) is fresher than 180 s; `/fail` with the age when stale, or when the row cannot be read | the watcher's own machine or scheduler stops: its own check turns red |
