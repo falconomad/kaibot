@@ -513,9 +513,9 @@ class FaultyBroker(BrokerBase):
             rename = self._forced("ca_rename", s, day)
             if rename is not None and s not in self.renamed:
                 new = str(rename.param or f"{s}N")
-                f = self.sim.bars.frames.get(s)
-                if f is not None and new not in self.sim.bars.frames:
-                    self.sim.bars.frames[new] = f  # the same company, the same prints, under its new ticker
+                frames = self.sim.bars.frames
+                if isinstance(frames, dict) and s in frames and new not in frames:
+                    frames[new] = frames[s]  # the same company, the same prints, under its new ticker
                 self.sim.symbol_change(s, new, day=day)
                 self.renamed[s] = new
                 self._action({"kind": "symbol_change", "symbol": s, "new_symbol": new, "on": day, "ratio": 1.0})

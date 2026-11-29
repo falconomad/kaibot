@@ -2476,7 +2476,8 @@ class LiveDaily:
                                  "exit": exit_kind(r.name)}
                 notes.append(retired_note(ret))
                 continue
-            last, dec = None, None
+            last = None
+            dec: dict = {}
             for b in self._entries("md_decision"):
                 if b.get("strategy") == r.name:
                     last, dec = b.get("session"), b
@@ -2504,13 +2505,13 @@ class LiveDaily:
                 notes.append(f"{r.name}: {row['note']}")
             # audit 3, E-2: the run's latest decision sells a held name the daily prices do not have (read off the
             # journal, so a restart keeps it): named on its fill day, with the reason
-            out = None
-            if dec is not None and dec.get("target") is not None and dec.get("run_id") == self.account.run_id():
-                out = dec.get("outside_view")
-            if out and (today is None or dec.get("fill_session") == str(today)):
-                text = (", ".join(f"{s} ({str(w).replace('_', ' ')})" for s, w in out.items())
-                        + f": held but not in the daily prices of {dec['session']}, sold at the close of "
-                        + str(dec["fill_session"]))[:240]
+            stray: dict = {}
+            if dec.get("target") is not None and dec.get("run_id") == self.account.run_id():
+                stray = dec.get("outside_view") or {}
+            if stray and (today is None or dec.get("fill_session") == str(today)):
+                text = (", ".join(f"{s} ({str(w).replace('_', ' ')})" for s, w in stray.items())
+                        + f": held but not in the daily prices of {dec.get('session')}, sold at the close of "
+                        + str(dec.get("fill_session")))[:240]
                 row["note"] = f"{row['note']}; {text}" if "note" in row else text
                 notes.append(f"{r.name}: {text}")
             if r.name in self._waiting:  # the next decision cannot be taken yet
