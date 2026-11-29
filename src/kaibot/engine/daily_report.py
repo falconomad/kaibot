@@ -37,6 +37,7 @@ fixture.json.
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import time
 from dataclasses import asdict
@@ -52,6 +53,7 @@ from kaibot.engine.daily import DailyData, DailyRun, daily_returns, run_daily, s
 from kaibot.risk.profiles import load_profiles
 from kaibot.strategies import momentum as mom
 
+log = logging.getLogger(__name__)
 FIXTURE = ROOT / "tests" / "fixtures" / "daily_momentum"
 COSTS = (1.0, 2.0, 3.0, 0.0)
 EXPOSURES = (100.0, 60.0, 30.0)
@@ -138,6 +140,18 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
                              exclude=exclude, spin_offs=spins)
     m.notes["sectors"] = {"from_universe_file": sum(s in sectors for s in names),
                           "own_sector": sum(s not in sectors for s in names)}
+    if mode == "pit":
+        # #844: a current index member the store holds no key of is not in this view (never ranked or bought). The
+        # view still loads, so one missing key never stops a decision, and the member is named: here and in
+        # `notes["no_key"]` for the live path. ./scripts/check_pit_store.sh lists the same names
+        m.notes["no_key"] = no_key = ms.without_key(company.values())
+        if no_key:
+            log.warning("daily store %s: %d current S&P 500 member%s no key and %s held back from this view (never "
+                        "ranked or bought): %s. Run ./scripts/fetch_daily.sh (docs/ops/pit_universe.md); "
+                        "./scripts/check_pit_store.sh shows what the store lacks", root, len(no_key),
+                        " has" if len(no_key) == 1 else "s have", "is" if len(no_key) == 1 else "are",
+                        ", ".join(f"{c} ({' or '.join(ms.keys(c))})" for c in no_key[:20])
+                        + (f", ... and {len(no_key) - 20} more" if len(no_key) > 20 else ""))
     return m, {"bars": "daily store (data/daily): raw bars; signals split-adjusted without dividends, spin-offs "
                        "as value kept; orders, costs and share counts raw; dividends and spin-off value credited",
                "stocks": len(names), "excluded_split_basis": bad,

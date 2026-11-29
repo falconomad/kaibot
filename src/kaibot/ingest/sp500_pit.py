@@ -382,7 +382,11 @@ class Membership:
                 out[c] = j
                 continue
             syms = {t for sp in sps for t in sp.tickers}
-            other = sorted(k for t in syms for d, k in stored.get(t, ()) if any(sp.covers(d) for sp in sps))
+            # #844: only a key under a ticker the company HAD on that date is its key. PSKY@2026-11-05 (asked before
+            # the membership knew PSKY became SKYD on 6 Oct) is nobody's: with a bar file under it the renamed
+            # company's missing key was a "mismatch", and that stops every rule's decision
+            other = sorted(k for t in syms for d, k in stored.get(t, ())
+                           if any(sp.covers(d) for sp in sps) and self.company_of(t, d) == c)
             if other:
                 bad.append(f"{c}: expects {' or '.join(keys)}, the columns hold {', '.join(other)}")
             elif strict and sps[-1].end is None:
@@ -394,6 +398,12 @@ class Membership:
                 "./scripts/fetch_daily.sh, or check STORE_DAY): "
                 + "; ".join(bad[:10]) + (" ..." if len(bad) > 10 else ""))
         return out
+
+    def without_key(self, companies: Iterable[str]) -> list[str]:
+        """The current members that are not among `companies` (the ones a key map found a column for), sorted:
+        members the view holds back because the store has no key of theirs (#844: said by name, never silently)."""
+        have = set(companies)
+        return sorted(c for c in self.current() if c not in have)
 
     def mask(self, dates: Sequence, columns: Sequence[str]) -> np.ndarray:
         """(sessions x columns) bool: True where the column's company was in the S&P 500 that session.
