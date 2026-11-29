@@ -106,7 +106,9 @@ export function parseSold(raw: unknown): Sold[] {
 }
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the book reached its stop line",
-  run_drawdown: "the run reached its stop line", flatten_and_stop: "you flattened and stopped", flatten: "flattened" };
+  run_drawdown: "the run reached its stop line", flatten_and_stop: "you flattened and stopped", flatten: "flattened",
+  // #884 (W-7): the two sales a fail-safe makes while the engine is down (lib/tapesales.ts)
+  watchdog_close: "closed by the watchdog while the engine was down", failsafe_stop: "fail-safe stop filled while the engine was down" };
 export const reasonText = (code: string | null) => (code ? REASON[code] ?? code.replace(/_/g, " ") : "sold");
 /** Why the rule buys or adds: the entry codes, in words. */
 const BUY: Record<string, string> = { rank: "in the top ranks", size_check: "back to its size", resize: "back to its size" };

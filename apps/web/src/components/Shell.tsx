@@ -23,6 +23,7 @@ import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journal
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable, hostOf, lastSeenText } from "../lib/ownernotes";
+import { AHEAD_S, serverNow } from "../lib/serverclock";
 
 /** Required attribution for the company logos (AllInvestView's free ticker-logo CDN, stakeholder 18 Nov 2026): one
  *  visible, plain link on every screen that shows logos, phones included. Never hidden, never rel nofollow, sponsored
@@ -133,22 +134,35 @@ export interface EngineChip { dot: string; text: string; sub: string; live: bool
    *  asleep or off on purpose. */
   fresh?: Freshness;
   /** N6 (#724): the machine it was last seen on, while it is offline in market hours (the owner's screens only). */
-  host?: string }
+  host?: string;
+  /** #886 (W-11): not seen since the Mac's wake time, before the open (amber). */
+  late?: boolean }
 
-/** `events`: kb_health's events when the page has them (a damaged-journal stop is only visible there). */
-export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[]): EngineChip {
+/** `events`: kb_health's events when the page has them (a damaged-journal stop is only visible there). `nowMs`: the
+ *  server's clock (lib/serverclock.ts, #886 W-12), so a device clock set wrong never makes a live engine "offline". */
+export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[], nowMs = serverNow()): EngineChip {
   const beat = o?.heartbeat.find((h) => h.process === "engine");
   if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
   if (journalDamaged(events, beat))
     return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,
       note: `Stopped — ${JOURNAL_REASON}`, journal: true };
   const offline = "Engine offline · no new trades until it is back";
-  if (!beat) return { dot: "var(--stale)", text: "Engine offline", sub: "never connected", live: false, asleep: false, note: offline };
-  const now = new Date();
+  if (!beat) {
+    const c = engineClock(new Date(nowMs), null);
+    if (c.kind === "late") return { dot: "var(--stale)", text: "Engine late", sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
+    return { dot: "var(--stale)", text: "Engine offline", sub: "never connected", live: false, asleep: false, note: offline };
+  }
+  const now = new Date(nowMs);
   const age = (now.getTime() - new Date(beat.ts).getTime()) / 1000;
   const state = beat.detail?.state ?? "unknown";
+  // #886 (W-12): stamped ahead of the database's clock: not called live, since its age proves nothing
+  if (state !== "stopped" && age < -AHEAD_S)
+    return { dot: "var(--warn)", text: "Engine clock ahead", sub: "its heartbeat is dated in the future", live: false, asleep: false,
+      note: "The engine's clock is ahead of the database's, so this page cannot tell whether it is running" };
   if (state === "stopped" || age > 90) {
     const c = engineClock(now, beat);
+    // W-11: late before the open is amber, like offline in market hours
+    if (c.kind === "late") return { dot: "var(--stale)", text: "Engine late", sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
     if (c.kind !== "offline")
       return { dot: "var(--text-3)", text: c.kind === "asleep" ? "Engine asleep" : "Engine off", sub: c.wake ? `starts ${c.wake}` : "market closed",
         live: false, asleep: true, note: c.text };
@@ -198,6 +212,31 @@ function PhoneHaltBar({ items, stops }: { items: string[]; stops: StopFacts }) {
   );
 }
 
+/** #886 (W-12): re-read the clock every `ms`, so the line changes when a heartbeat ages past its limit even while no
+ *  answer arrives (an offline device, a paused poll). */
+function useTick(ms: number): void {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+}
+
+/** #886: whether this device has a connection (navigator.onLine and its events). */
+export function useOnline(): boolean {
+  const [on, set] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
+  useEffect(() => {
+    const up = () => set(true), down = () => set(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return on;
+}
+
+/** "14:05" on this device's clock, for "the figures are from 14:05". */
+const hm = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
+
 /** v4 PR 7: a detail page (two path segments: /positions/12, /strategy/fine-tune) is a push; a tab is a fade. */
 export const navKind = (path: string) => (path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
@@ -214,10 +253,12 @@ export function Shell() {
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: !!run && run.kind === "paper",
     staleTime: STALE.daily, ...poll(300_000) });
-  // N2 (ui_after_engine_v3): kb_health's events only while the engine is not live, so a damaged-journal stop never
-  // reads "asleep"; the cache is the one Engine and Activity use, so Home reads the same answer.
-  const offline = !!run && run.kind === "paper" && !engineChip(overview.data, run).live;
-  const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: offline, retry: false, ...poll(60_000) });
+  // N2 (ui_after_engine_v3): kb_health's events, so a damaged-journal stop never reads "asleep"; the cache is the one
+  // Engine and Activity use, so Home reads the same answer. #886 (W-12): asked for every paper run now, not only while
+  // the engine is not live: its `now` is the database's clock that every heartbeat age is measured on.
+  const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
+  const online = useOnline();
+  useTick(15_000);
   const tsm = useTradingState(run?.kind === "paper");
   // Focus order: after a navigation, move focus to the page so keyboard and screen-reader users start at the content.
   const { pathname } = useLocation();
@@ -242,7 +283,7 @@ export function Shell() {
   const o = overview.data;
   const events = healthQ.data?.events;
   const chip = engineChip(o, run, events);
-  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events) : null;
+  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events, serverNow(), online) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
@@ -282,9 +323,11 @@ export function Shell() {
           </select>
         )}
         {ts && tsm ? (
-          <Link to="/health" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}
-            aria-label={`Trading: ${tsm.tradingLine(ts)}${ts.needsYou ? " (needs you)" : ""}`}>
-            <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(Date.now(), o?.heartbeat.find((h) => h.process === "engine"))} />
+          // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
+          // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
+          // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
+          <Link to="/health" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
+            <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), o?.heartbeat.find((h) => h.process === "engine"))} />
             <FreshNote f={chip.fresh} what="Engine" inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
           </Link>
@@ -299,6 +342,13 @@ export function Shell() {
         )}
       </header>
       {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
+      {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
+      {!online && (
+        <div className="riskstrip warn offline-strip" role="status">
+          <b>This device is offline:</b> the figures below are from {overview.dataUpdatedAt ? hm(overview.dataUpdatedAt) : "the last answer"} and
+          do not update until the connection is back. The engine does not depend on this device.
+        </div>
+      )}
       {/* N9 (#724): the overview failed at the connection while older figures stay on screen: the database, not the engine */}
       {o && overview.isError && dbUnreachable(overview.error) && (
         <div className="riskstrip warn db-down" role="status">

@@ -1,17 +1,17 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Suspense, lazy, memo, useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Meter, engineChip, useRunCtx } from "../components/Shell";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
-import { BAR, LEVELS, curve, stats } from "../lib/model";
+import { LEVELS, curve, stats } from "../lib/model";
 import { R, dateEt, day, money, pct, px, signedMoney, timeBoth, timeEt, tone } from "../lib/fmt";
 import { exitText, ruleName } from "../lib/explain";
-import { etToday, evidenceVerdict } from "../lib/derive";
+import { etToday } from "../lib/derive";
 import { StockCell } from "../components/StockBadge";
 import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
-import { STALE, poll } from "../lib/poll";
+import { STALE } from "../lib/poll";
 import { RuleExperiment } from "../components/Experiment";
 import { Tick } from "../components/Tick";
 import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/Home";
@@ -21,7 +21,7 @@ import { mtmCurve } from "../lib/book";
 import { DailyNoteCard } from "../components/DailyNote";
 import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
-import { multiDayFrom } from "../lib/experiment";
+import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { useMarks } from "../components/Marks";
 import { SAME_AMOUNT_NOTE, homeLine, investedShare, potLive, vsSameText, vsSpyText } from "../lib/marks";
 import { FreshNote } from "../components/Fresh";
@@ -36,18 +36,6 @@ import { PRICE_SOURCE, lagFreshness } from "../lib/ownernotes";
 const Lines = lazy(() => import("../components/Lines"));
 // N10 (#724): "Since you last looked" is its own chunk with its CSS; nothing shows until it loads
 const SinceLastLook = lazy(() => import("../components/SinceLastLook"));
-
-// Memoised with plain values (the formats are fixed functions): a streamed price does not draw the evidence rows again.
-const [F0, F1, F2] = [0, 1, 2].map((d) => (v: number) => v.toFixed(d));
-const Progress = memo(function Progress({ label, now, bar, fmt = F0 }: { label: string; now: number; bar: number; fmt?: (v: number) => string }) {
-  return (
-    <>
-      <span>{label}</span>
-      <div className="prog" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, (now / bar) * 100))}%` }} /></div>
-      <span className="v">{fmt(now)} / {fmt(bar)}</span>
-    </>
-  );
-});
 
 export function TradeRows({ rows }: { rows: Trade[] }) {
   const nav = useNavigate();
@@ -106,7 +94,6 @@ export function StartBanner({ state: s }: { state: StartState }) {
 export function Live() {
   const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun } = useRunCtx();
   const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0) });
-  const evidence = useQuery({ queryKey: ["evidence", run.id], queryFn: () => api.evidence(run.id), ...poll(60_000) });
   // S48: chapter boundaries on the pot chart. Optional: if the RPC isn't there yet, the chart simply has no markers.
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, retry: false });
   // #130: the pot line marked to market (kb_equity_series) once the ledger has closes; before that, realised results.
@@ -168,6 +155,9 @@ export function Live() {
   const noteNow = run.kind === "paper" && !ended
     ? dailyNote(multiDayFrom(engineDetail(overview.heartbeat)), (healthCache.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id)) : null;
   const note = noteNow && showNote(noteNow) ? noteNow : null;
+  // W-8 (#885): the running rule's own limits (the heartbeat's experiment row at the run's level), not the day rules'
+  const runExps = experimentsFrom(engineDetail(overview.heartbeat));
+  const runRule = runExps.find((e) => e.level === run.level) ?? runExps[0] ?? null;
   const allTime = pot - run.amount_usd;
   const src = live?.fresh?.kind ?? "none";
   // #604: one freshness rule for the pot, the holdings and the headlines (lib/freshness.ts); words only when not live
@@ -246,7 +236,7 @@ export function Live() {
       )}
 
       <details className="home-details">
-        <summary><span>Details</span><span className="muted">vs S&amp;P 500, limits, evidence, rules</span></summary>
+        <summary><span>Details</span><span className="muted">vs S&amp;P 500, limits, go / no-go</span></summary>
         <div className="home-details-body">
           <div className="kv">
             <span>S&amp;P 500 (SPY), same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
@@ -263,29 +253,28 @@ export function Live() {
               <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
             </div>
           )}
+          {/* Third audit, W-8 (#885): the old "Evidence toward the go-live bar" counted the retired day rules' trades against
+              900, 3 months and t 3, and "Rules for <level>" listed the day rules' risk per trade and daily stop. The rule
+              that trades books no trade rows, so those figures never moved. The verdict is the engine's (Go / no-go), and
+              the limits shown are the running rule's own, from the heartbeat. */}
           <section aria-labelledby="bar-h">
-            <h3 id="bar-h">Evidence toward the go-live bar</h3>
-            <div className="kv">
-              <Progress label="Trades" now={evidence.data?.n ?? s.trades} bar={BAR.trades} />
-              <Progress label="Months" now={s.months} bar={BAR.months} fmt={F1} />
-              <Progress label="t-stat (net)" now={evidence.data?.t ?? s.t} bar={BAR.t} fmt={F2} />
-              <span>Max drawdown</span><span /><span className="v">{s.maxDdPct.toFixed(1)}% / {lv?.runDd ?? "—"}%</span>
-              <span>Hit rate</span><span /><span className="v">{(s.hitRate * 100).toFixed(1)}%</span>
-            </div>
-            {evidence.data && <p style={{ fontSize: 14, marginBottom: 0 }}>{evidenceVerdict(evidence.data).text}</p>}
+            <h3 id="bar-h">Go / no-go</h3>
+            <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test on its live paper record,
+              which the engine works out after each close. Where it stands: <Link to="/gate">Go / no-go</Link>.</p>
           </section>
-          {lv && (
+          {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
             <section aria-labelledby="rules-h">
-              <h3 id="rules-h">Rules for {lv.name}</h3>
+              <h3 id="rules-h">Limits of {ruleName(runRule.strategy)}{lv ? ` at ${lv.name}` : ""}</h3>
               <div className="kv">
-                <span>Risk per trade</span><span /><span className="v">{lv.risk}% of pot</span>
-                <span>Daily stop (flatten and halt)</span><span /><span className="v">−{lv.stop}%</span>
-                <span>Largest position</span><span /><span className="v">{lv.pos}%</span>
-                <span>Run ends at drawdown</span><span /><span className="v">{lv.runDd}% from peak</span>
+                {runRule.capPct !== null && <><span>Most it may hold</span><span /><span className="v">{runRule.capPct}% of the pot invested</span></>}
+                {runRule.retirePct !== null && <><span>Ends the rule</span><span /><span className="v">at a fall of {runRule.retirePct}% from the book&apos;s peak</span></>}
               </div>
             </section>
           )}
           {run.kind === "paper" && <p className="muted price-source" style={{ fontSize: 14, margin: 0 }}>{PRICE_SOURCE}</p>}
+          {/* Third audit, W-19 (#887): the pot is not the broker's account total */}
+          {run.kind === "paper" && <p className="muted pot-inside" style={{ fontSize: 14, margin: 0 }}>The pot is the {money(run.amount_usd).replace(/\.00$/, "")} this run
+            started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
           <p className="muted" style={{ fontSize: 14, margin: 0 }}><Link to="/how">How {NAME} decides</Link>, in plain words.</p>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
             {run.kind === "paper" && <> Pause or stop the run in <Link to="/settings">Run &amp; settings</Link>.</>}</p>

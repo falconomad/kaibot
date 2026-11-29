@@ -6,6 +6,7 @@
 // - Live marks (the paper account's prices, api/marks.ts) are asked for every 10 s, only while the market is open.
 import type { Overview, Run } from "./api";
 import { marketHours } from "./engineclock";
+import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 
 export const MIN = 60_000;
 
@@ -14,7 +15,7 @@ export const poll = (ms: number | false) => ({ refetchInterval: ms, refetchInter
 
 /** Overview poll for the shell: 5 s while the engine trades or manages positions, 30 s otherwise (so a returning
  *  engine shows within half a minute), never for a replay or an ended run. */
-export function overviewPollMs(run: Run | undefined, o: Overview | undefined, now = Date.now()): number | false {
+export function overviewPollMs(run: Run | undefined, o: Overview | undefined, now = serverNow()): number | false {
   if (!run || run.kind !== "paper") return false;
   if (!["scheduled", "running", "paused"].includes(run.status)) return 5 * MIN;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
@@ -31,7 +32,7 @@ export const MARKS_MS = 10_000;
 
 /** The live-marks poll: every 10 s while a paper run is trading and the market is open (lib/engineclock.ts
  *  marketHours), never otherwise. Outside market hours no call is made at all: the booked close is the truth then. */
-export function marksPollMs(run: Pick<Run, "kind" | "status"> | undefined, o: Pick<Overview, "heartbeat"> | undefined, now = new Date()): number | false {
+export function marksPollMs(run: Pick<Run, "kind" | "status"> | undefined, o: Pick<Overview, "heartbeat"> | undefined, now = new Date(serverNow())): number | false {
   if (!run || run.kind !== "paper" || !["running", "paused"].includes(run.status)) return false;
   return marketHours(now, o?.heartbeat.find((h) => h.process === "engine")) ? MARKS_MS : false;
 }

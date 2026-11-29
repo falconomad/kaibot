@@ -11,8 +11,7 @@ import {
 } from "../lib/config";
 import { money } from "../lib/fmt";
 import { RETIRED_TEXT } from "../lib/explain";
-import { DayBar, ExcludeEditor, LOCKED, LockIcon, reducedMotion, useStrategy, usd0, type Ctx } from "./StrategyShared";
-import { NAME } from "../brand/brand";
+import { DayBar, ExcludeEditor, LOCKED, LockIcon, OffNote, reducedMotion, useStrategy, usd0, type Ctx } from "./StrategyShared";
 
 /** Up/Down/Home/End move between the accordion's row headers (Enter/Space toggle them, as native buttons). */
 function rowKeys(e: KeyboardEvent<HTMLButtonElement>) {
@@ -72,6 +71,7 @@ export function FineTune() {
       <Link to="/strategy" className="kb-back">← Strategy</Link>
       <h1 className="kb-h1" tabIndex={-1}>Fine-tune</h1>
       <span className="muted">Every setting, one row each. Pickier or smaller, never riskier than {levelName}.</span>
+      <OffNote />
       <div className="num muted" style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", fontSize: 15 }}>
         <span><b style={{ color: "var(--ink)" }}>≈ {Math.round(est.perMonth)}</b> trades a month</span>
         <span><b style={{ color: "var(--ink)" }}>{usd0(usd.maxLoss)}</b> max loss a trade</span>
@@ -93,7 +93,7 @@ export function FineTune() {
       {row("run_drawdown_end_pct")}
     </Group>
 
-    <Group title="Strategies" sub="At least one stays on. Both rules are retired and trade on paper only as a systems test while Engine v3 is built.">
+    <Group title="Strategies" sub="At least one stays on. Both day rules are retired and switched off in the engine: neither trades, whatever is chosen here.">
       {(["dip_reversal", "spy_late_momentum"] as const).map((k) => {
         const allowed = b.strategies.includes(k);
         return (
@@ -237,8 +237,8 @@ function FocusEditor({ body, edit, ctx }: { body: ConfigBody; edit: (b: ConfigBo
         </ul>
       </>)}
       <span className={tooFew ? "kb-warn" : "muted"} style={{ fontSize: 14 }} role={tooFew ? "alert" : undefined}>
-        {tooFew ? `“Only these” needs at least ${MIN_FOCUS} stocks.` : body.focus.mode === "only" ? `${NAME} trades only these stocks.`
-          : body.focus.mode === "prefer" ? `${NAME} looks at your focus first, then the rest, when slots compete.` : "No focus: every stock is equal."}
+        {tooFew ? `“Only these” needs at least ${MIN_FOCUS} stocks.` : body.focus.mode === "only" ? "The day rules would trade only these stocks (they are switched off)."
+          : body.focus.mode === "prefer" ? "The day rules would look at your focus first, then the rest, when slots compete." : "No focus: every stock is equal."}
       </span>
       <ExcludeEditor body={body} edit={edit} universe={universe} />
     </section>

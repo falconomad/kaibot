@@ -6,7 +6,6 @@ import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type AttributionGroup } from "../lib/api";
 import { DIM_LABEL, FLAG_TEXT, dayVsBenchmarks, etToday, evidenceVerdict, flagged, fmtR, haltResolved, haltText } from "../lib/derive";
 import { MIN_VETOES, roomAbVerdict } from "../lib/roomview";
-import { BAR } from "../lib/model";
 import { R, day, money, pct, signedMoney, timeEt, tone } from "../lib/fmt";
 import { exitText, ruleLabel, ruleName, vetoText } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
@@ -108,18 +107,19 @@ function EvidenceCard({ runId }: { runId: number }) {
   const e = q.data;
   return (
     <section className="card" aria-labelledby="ev-h" aria-busy={q.isPending}>
-      <h2 id="ev-h">Evidence counter</h2>
+      <h2 id="ev-h">Day-trade evidence counter</h2>
+      {/* W-8 (#885): kb_evidence counts closed day trades (kaibot.trade) of the retired day rules only */}
+      <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>Closed day trades of the retired day rules. The rule that trades now holds stocks for
+        weeks and is not counted here; whether any rule may trade real money is on <Link to="/gate">Go / no-go</Link>.</p>
       {q.isError && <ErrorState compact what="The evidence counter" error={q.error} retry={() => q.refetch()} />}
       {q.isPending && <p className="skeleton" role="status">Loading…</p>}
       {/* Only real numbers: while loading or after an error the counter would read "0 / 900" and "No closed trades yet". */}
       {e && (<>
       <div className="kv">
-        <span>Closed trades</span>
-        <div className="prog" aria-hidden="true"><i style={{ width: `${v.frac * 100}%` }} /></div>
-        <span className="v">{e?.n ?? 0} / {BAR.trades}</span>
+        <span>Closed day trades</span><span /><span className="v">{e?.n ?? 0}</span>
         <span>Average trade</span><span /><span className="v">{fmtR(e?.mean_r)}</span>
         <span>95% interval</span><span /><span className="v">{e?.ci_lo === null || e?.ci_lo === undefined ? "—" : `${fmtR(e.ci_lo)} … ${fmtR(e.ci_hi)}`}</span>
-        <span>t-stat</span><span /><span className="v">{e?.t?.toFixed(2) ?? "—"} <span className="muted">/ {BAR.t}</span></span>
+        <span>t-stat</span><span /><span className="v">{e?.t?.toFixed(2) ?? "—"}</span>
         <span>Sessions</span><span /><span className="v">{e?.sessions ?? 0}</span>
       </div>
       <p className={tone(v.tone === "gain" ? 1 : v.tone === "loss" ? -1 : 0)} style={{ fontSize: 14, marginBottom: 0 }}>{v.text}</p>
@@ -288,14 +288,14 @@ export function Report() {
       <h1 className="page-title">Report</h1>
       {run.kind === "replay" && <p className="muted" style={{ margin: 0 }}>Replay: these numbers come from past data, not live paper trading.</p>}
       <DayCard runId={run.id} beat={overview?.heartbeat.find((h) => h.process === "engine")} />
-      <Accordion title="Evidence counter" hint={`toward ${BAR.trades}+ trades with t > ${BAR.t}`}><EvidenceCard runId={run.id} /></Accordion>
+      <Accordion title="Day-trade evidence counter" hint="retired day rules"><EvidenceCard runId={run.id} /></Accordion>
       <Accordion title="What worked, and what did not"><Attribution runId={run.id} /></Accordion>
       {run.kind === "paper" && <Accordion title="Agent room"><RoomAbCard runId={run.id} /></Accordion>}
       {run.kind === "paper" && <Accordion title="Chapters" hint="settings versions"><ChaptersCard runId={run.id} /></Accordion>}
       <Accordion title="How to read this">
         <p style={{ fontSize: 15, margin: 0 }}>The report is ready after each session closes (16:00 ET, 22:00 CET). Every number is after costs and uses the
-          worse of the broker's fills and {NAME}'s shadow cost model. Expect 4–5 losing days in 10; what matters is the evidence counter:
-          {" "}{BAR.trades}+ trades over {BAR.months}+ months with t &gt; {BAR.t}. Pot start {money(run.amount_usd)}.</p>
+          worse of the broker's fills and {NAME}'s shadow cost model. Expect 4–5 losing days in 10. Whether a rule may ever trade real money is
+          decided by the go / no-go test of its live paper record (<Link to="/gate">Go / no-go</Link>), not by one good day. Pot start {money(run.amount_usd)}.</p>
       </Accordion>
     </>
   );

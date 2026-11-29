@@ -1,4 +1,9 @@
 {
+ "A": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "AAPL": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png",
@@ -11,17 +16,142 @@
   "pad": 0,
   "sampled": true
  },
+ "ABNB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ABT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ACGL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ACN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "ADBE": {
   "bg": "#ED1C24",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ADBE.png",
   "pad": 0,
   "sampled": true
  },
+ "ADI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ADM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ADP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ADSK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AEE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AEP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AES": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AFL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AIG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AIZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AJG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AKAM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ALB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ALGN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ALL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ALLE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AMAT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AMCR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "AMD": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AMD.png",
   "pad": 0,
   "sampled": true
+ },
+ "AME": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AMGN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AMP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "AMT": {
   "bg": "#14171A",
@@ -35,11 +165,96 @@
   "pad": 0,
   "sampled": true
  },
+ "ANET": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AON": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AOS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "APA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "APD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "APH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "APO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "APP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "APTV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ARE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ARES": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ATO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "AVGO": {
   "bg": "#CC092F",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AVGO.png",
   "pad": 0,
   "sampled": true
+ },
+ "AVY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AWK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AXON": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AXP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "AZO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "BA": {
   "bg": "#0065B3",
@@ -53,11 +268,121 @@
   "pad": 0,
   "sampled": true
  },
+ "BALL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BAX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BBY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BDX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BEN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BF.B": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BIIB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "BKNG": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/BKNG.png",
   "pad": 0,
   "sampled": true
+ },
+ "BKR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BLK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BMY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BNY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BRK.B": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BRO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BSX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "BXP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "C": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CAH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CARR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CASY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "CAT": {
   "bg": "#08090D",
@@ -65,11 +390,161 @@
   "pad": 0,
   "sampled": true
  },
+ "CB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CBOE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CBRE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CCI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CCL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CDNS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CDW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CEG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CFG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CHD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CHRW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CHTR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CIEN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CINF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CLX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CMCSA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CME": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CMG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CMI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CMS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CNC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CNP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "COF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "COHR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "COIN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "COO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "COP": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/COP.png",
   "pad": 0,
   "sampled": true
+ },
+ "COR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "COST": {
   "bg": "#14171A",
@@ -77,11 +552,41 @@
   "pad": 0,
   "sampled": true
  },
+ "CPAY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CPRT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CPT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CRH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CRL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "CRM": {
   "bg": "#009CDB",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CRM.png",
   "pad": 0,
   "sampled": true
+ },
+ "CRWD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "CSCO": {
   "bg": "#1BA0D7",
@@ -89,11 +594,66 @@
   "pad": 0,
   "sampled": true
  },
+ "CSGP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CSX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CTAS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CTSH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CVNA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "CVS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "CVX": {
   "bg": "#F4F5F7",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CVX.png",
   "pad": 12,
   "sampled": true
+ },
+ "D": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DAL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DASH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DDOG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "DE": {
   "bg": "#FCE24C",
@@ -101,11 +661,81 @@
   "pad": 0,
   "sampled": true
  },
+ "DECK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DELL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DGX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DHI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DHR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "DIS": {
   "bg": "#187BE0",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/DIS.png",
   "pad": 0,
   "sampled": true
+ },
+ "DLR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DLTR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DOC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DOV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DOW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DPZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DRI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DTE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "DUK": {
   "bg": "#14171A",
@@ -113,11 +743,321 @@
   "pad": 0,
   "sampled": true
  },
+ "DVA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DVN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "DXCM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EBAY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ECHO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ECL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ED": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EFX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EIX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ELV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EME": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EMR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EOG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EQIX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EQT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ERIE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ES": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ESS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ETN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ETR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EVRG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EXC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EXE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EXPD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EXPE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "EXR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "F": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FANG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FAST": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FCX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FDS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FDX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FDXF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FFIV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FICO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FIS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FISV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FITB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FIX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FLEX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FOX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FOXA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FRT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FSLR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FTNT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "FTV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GDDY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "GE": {
   "bg": "#3B73B9",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GE.png",
   "pad": 0,
   "sampled": true
+ },
+ "GEHC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GEN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GEV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GILD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GIS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GLW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GNRC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GOOG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "GOOGL": {
   "bg": "#F4F5F7",
@@ -125,11 +1065,51 @@
   "pad": 12,
   "sampled": true
  },
+ "GPC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GPN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "GRMN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "GS": {
   "bg": "#64A8F0",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GS.png",
   "pad": 0,
   "sampled": true
+ },
+ "GWW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HAL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HAS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HBAN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HCA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "HD": {
   "bg": "#F6821F",
@@ -137,17 +1117,202 @@
   "pad": 0,
   "sampled": true
  },
+ "HIG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HII": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HLT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "HON": {
   "bg": "#DE1E34",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942965692746.png",
   "pad": 0,
   "sampled": true
  },
+ "HONA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HOOD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HPE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HPQ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HRL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HSIC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HST": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HSY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HUBB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HUM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "HWM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IBKR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IBM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ICE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IDXX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IEX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IFF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ILMN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "INCY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "INTC": {
   "bg": "#0071C5",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/INTC.png",
   "pad": 0,
   "sampled": true
+ },
+ "INTU": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "INVH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IQV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IRM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ISRG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ITW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "IVZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "J": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "JBHT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "JBL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "JCI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "JKHY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "JNJ": {
   "bg": "#E92431",
@@ -161,11 +1326,91 @@
   "pad": 0,
   "sampled": true
  },
+ "KDP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KEY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KEYS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KHC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KIM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KKR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KLAC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KMB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "KMI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "KO": {
   "bg": "#ED1C24",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/KO.png",
   "pad": 0,
   "sampled": true
+ },
+ "KR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "L": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LDOS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LEN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LHX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LII": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "LIN": {
   "bg": "#005590",
@@ -173,11 +1418,26 @@
   "pad": 0,
   "sampled": true
  },
+ "LITE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "LLY": {
   "bg": "#ED1D24",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/LLY.png",
   "pad": 0,
   "sampled": true
+ },
+ "LMT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LNT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "LOW": {
   "bg": "#004990",
@@ -185,11 +1445,56 @@
   "pad": 0,
   "sampled": true
  },
+ "LRCX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LULU": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LUV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LVS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LYB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "LYV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "MA": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MA.png",
   "pad": 0,
   "sampled": true
+ },
+ "MAA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MAR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MAS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "MCD": {
   "bg": "#BD0017",
@@ -197,11 +1502,86 @@
   "pad": 0,
   "sampled": true
  },
+ "MCHP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MCK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MCO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MDLZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MDT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MET": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "META": {
   "bg": "#F4F5F7",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/FB.png",
   "pad": 12,
   "sampled": true
+ },
+ "MGM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MKC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MLM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MMM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MNST": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MOS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MPC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MPWR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "MRK": {
   "bg": "#009394",
@@ -209,11 +1589,31 @@
   "pad": 0,
   "sampled": true
  },
+ "MRNA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MRSH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MRVL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "MS": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MS.png",
   "pad": 0,
   "sampled": true
+ },
+ "MSCI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "MSFT": {
   "bg": "#F4F5F7",
@@ -221,11 +1621,51 @@
   "pad": 12,
   "sampled": true
  },
+ "MSI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MTB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MTD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "MU": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NCLH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NDAQ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NDSN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "NEE": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NEE.png",
   "pad": 0,
   "sampled": true
+ },
+ "NEM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "NFLX": {
   "bg": "#14171A",
@@ -233,11 +1673,51 @@
   "pad": 0,
   "sampled": true
  },
+ "NI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "NKE": {
   "bg": "#14171A",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NKE.png",
   "pad": 0,
   "sampled": true
+ },
+ "NOC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NOW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NRG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NSC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NTAP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NTRS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NUE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "NVDA": {
   "bg": "#14171A",
@@ -245,11 +1725,96 @@
   "pad": 0,
   "sampled": true
  },
+ "NVR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NWS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NWSA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "NXPI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "O": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ODFL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "OKE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "OMC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ON": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "ORCL": {
   "bg": "#F80000",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ORCL.png",
   "pad": 0,
   "sampled": true
+ },
+ "ORLY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "OTIS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "OXY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PANW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PAYX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PCAR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PCG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PEG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "PEP": {
   "bg": "#28458E",
@@ -263,11 +1828,36 @@
   "pad": 12,
   "sampled": true
  },
+ "PFG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "PG": {
   "bg": "#003CAE",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/PG.png",
   "pad": 0,
   "sampled": true
+ },
+ "PGR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PHM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PKG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "PLD": {
   "bg": "#054D53",
@@ -275,11 +1865,146 @@
   "pad": 0,
   "sampled": true
  },
+ "PLTR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PNC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PNR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PNW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PODD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PPG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PPL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PRU": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PSA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PSX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PTC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PWR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "PYPL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "Q": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "QCOM": {
   "bg": "#3253DC",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/QCOM.png",
   "pad": 0,
   "sampled": true
+ },
+ "RCL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "REG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "REGN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "RF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "RJF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "RL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "RMD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ROK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ROL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ROP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ROST": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "RSG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "RTX": {
   "bg": "#E31937",
@@ -287,13 +2012,193 @@
   "pad": 0,
   "sampled": true
  },
+ "RVTY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SBAC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "SBUX": {
   "bg": "#14171A",
   "from": "https://static9.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959080056.png",
   "pad": 0,
   "sampled": true
  },
+ "SCHW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SHW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SJM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SLB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SMCI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SNA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SNDK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SNPS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SOLV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SPG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SPGI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "SPY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SRE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "STE": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "STLD": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "STT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "STX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "STZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SWK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SWKS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SYF": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SYK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "SYY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "T": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TDG": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TDY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TECH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TEL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TER": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TFC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TGT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TJX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TKO": {
   "bg": null,
   "pad": 12,
   "sampled": false
@@ -310,11 +2215,61 @@
   "pad": 0,
   "sampled": true
  },
+ "TPL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TPR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TRGP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TRMB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TROW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TRV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TSCO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "TSLA": {
   "bg": "#E82127",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/TSLA.png",
   "pad": 0,
   "sampled": true
+ },
+ "TSN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TTWO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "TXN": {
   "bg": "#14171A",
@@ -322,11 +2277,51 @@
   "pad": 0,
   "sampled": true
  },
+ "TXT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "TYL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "UAL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "UBER": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "UDR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "UHS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ULTA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "UNH": {
   "bg": "#1A4687",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/UNH.png",
   "pad": 0,
   "sampled": true
+ },
+ "UNP": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "UPS": {
   "bg": "#330000",
@@ -334,11 +2329,116 @@
   "pad": 0,
   "sampled": true
  },
+ "URI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "USB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "V": {
   "bg": "#22275E",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/V.png",
   "pad": 0,
   "sampled": true
+ },
+ "VEEV": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VICI": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VLO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VLTO": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VMC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VRSK": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VRSN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VRT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VRTX": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VST": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VTR": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VTRS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "VZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WAB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WAT": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WDAY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WDC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WEC": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WELL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "WFC": {
   "bg": "#E61B27",
@@ -346,11 +2446,56 @@
   "pad": 0,
   "sampled": true
  },
+ "WM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WMB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
  "WMT": {
   "bg": "#007DC3",
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/WMT.png",
   "pad": 0,
   "sampled": true
+ },
+ "WRB": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WSM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WST": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WTW": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WY": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "WYNN": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "XEL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  },
  "XLB": {
   "bg": null,
@@ -412,5 +2557,35 @@
   "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/960001797516.png",
   "pad": 0,
   "sampled": true
+ },
+ "XYL": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "XYZ": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "YUM": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ZBH": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ZBRA": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
+ },
+ "ZTS": {
+  "bg": null,
+  "pad": 12,
+  "sampled": false
  }
 }

@@ -9,7 +9,7 @@ import { LEVELS } from "../lib/model";
 import { money } from "../lib/fmt";
 import { Sheet } from "../components/Sheet";
 import { experimentsOf } from "../components/Experiment";
-import { experimentView } from "../lib/experiment";
+import { experimentView, verdictWords } from "../lib/experiment";
 import { ruleName } from "../lib/explain";
 
 const STEPS = ["Amount", "Level", "Contract", "Start"];
@@ -93,19 +93,19 @@ export function Onboarding() {
           <section className="card">
             <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>The contract</h1>
             {exps.length ? (
-              <p><b>What {NAME} does:</b> trades liquid US stocks with paper money, on its own. The intraday rule ends each day flat.
+              <p><b>What {NAME} does:</b> trades liquid US stocks with paper money, on its own.
                 {exps.map((e) => {
                   const v = experimentView(e), same = e.level === level;
                   const limits = same && (v.cap || v.stop) ? ` (at ${lv.name}: ${[v.cap, v.stop].filter(Boolean).join(", ")})` : "";
-                  return <span key={e.strategy}> The {ruleName(e.strategy)} paper experiment, which failed the ten-year test, holds stocks for weeks,
+                  return <span key={e.strategy}> The {ruleName(e.strategy)} paper experiment ({verdictWords(e)}) holds stocks for weeks,
                     overnight included, within the level's cap and stop line{limits}. It never trades real money.</span>;
                 })} No shorts or leverage, ever.</p>
             ) : (
-              <p><b>What {NAME} does:</b> trades liquid US stocks with paper money, on its own, ending every day flat. No overnight positions, shorts or leverage.</p>
+              <p><b>What {NAME} does:</b> trades liquid US stocks with paper money, on its own. No shorts or leverage.</p>
             )}
             <p><b>What to expect:</b> success means beating SPY and cash after costs, by a small margin. Expect 4–5 losing days in 10, and some red weeks.
               The replays so far show no reliable edge.</p>
-            <p><b>What it won't do:</b> promise profit, or go live on its own. That takes 900+ trades over 3+ months passing a test set in advance, then a conversation.</p>
+            <p><b>What it won't do:</b> promise profit, or go live on its own. That takes a rule passing the go / no-go test set in advance, on its live paper record, then a conversation.</p>
             <p><b>What you keep:</b> pause entries, and flatten and stop. Level changes apply from the next session.</p>
             <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />

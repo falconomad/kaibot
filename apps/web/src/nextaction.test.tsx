@@ -44,7 +44,8 @@ describe("Home: one 'Next' line under the pot", () => {
   it("after the close, nothing owed: the next decision (trend_momentum has no broker stops), from the market calendar", () => {
     vi.useFakeTimers({ now: new Date(EVENING), toFake: ["Date"] });
     const html = home(beat("2026-11-25T21:59:50Z", { rules: met }), [{ key: ["market-notices"], data: CAL }]);
-    expect(html).toContain('<p class="muted home-next">Next: next decision, orders on Wed 2 Dec at 15:50 ET</p>');
+    // #887 (W-14): the viewer's own time follows outside New York ("(21:50 your time)" in Berlin)
+    expect(html).toMatch(/<p class="muted home-next">Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/p>/);
     // under the pot, in the hero
     expect(html.indexOf("home-next")).toBeGreaterThan(html.indexOf('class="hero num"'));
     expect(html.indexOf("home-next")).toBeLessThan(html.indexOf("home-chart"));

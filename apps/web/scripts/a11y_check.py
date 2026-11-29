@@ -194,7 +194,7 @@ def run(a, theme: str) -> list[str]:
         threw: list[str] = []
 
         def open_page(path: str, signed_in: bool = True):
-            ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme=theme,
+            ctx = browser.new_context(viewport={"width": a.width, "height": 640 if a.width <= 360 else 844}, is_mobile=True, has_touch=True, color_scheme=theme,
                                       service_workers="block")  # #481: no app-shell store in this check
             if signed_in:
                 ctx.add_init_script(session)
@@ -330,4 +330,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--dist", required=True)
     ap.add_argument("--themes", default="dark,light", help="run every step in these themes (#720), comma-separated")
+    # #887 (W-18): the nightly job also runs every step at 360 px, the smallest phone
+    ap.add_argument("--width", type=int, default=390, help="the phone width every step runs at (390; the nightly job adds 360)")
     sys.exit(main(ap.parse_args()))

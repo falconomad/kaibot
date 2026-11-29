@@ -93,7 +93,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const [e] = experimentsFrom({ experiments: [{ strategy: "trend_momentum", evidence: "failed_gate_b", experiment: true,
       label: "Experiment: failed the ten-year test", real_money: false, level: "balanced", max_exposure_pct: 60, retire_drawdown_pct: 21 }] });
     const t = text(renderToStaticMarkup(<ExperimentSheetBody e={e} />));
-    expect(t.match(/Experiment · failed the ten-year test · paper only/g)).toHaveLength(1);
+    expect(t.match(/Experiment · ten-year test being re-run · paper only/g)).toHaveLength(1);
     expect(t).toContain("Most it may hold up to 60% invested Stop line retires if it falls 21% from its peak");
     expect(t).not.toMatch(/Paper experiment|Trend momentum/);
   });

@@ -5,7 +5,7 @@ import { dateEt, money, timeBoth } from "../lib/fmt";
 import sectors from "../data/symbols.json";
 export { useBook } from "./useBook";
 
-export const sectorOf = (symbol: string) => (sectors as Record<string, { industry?: string }>)[symbol]?.industry ?? null;
+export const sectorOf = (symbol: string) => (sectors as Record<string, { industry?: string | null }>)[symbol]?.industry ?? null;
 
 // ---------------------------------------------------------------- status strip (board 11 top, board 15 problems)
 

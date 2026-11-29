@@ -31,6 +31,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 PHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True, "device_scale_factor": 2}
+WIDTH = [390]  # #887 (W-18): --width 360 for the nightly job's smallest phone
 IGNORED = {"in-incognito"}  # Playwright's context is a private window; a real phone's browser is not
 
 
@@ -112,7 +113,8 @@ def run(dist: pathlib.Path) -> list[str]:
     app, other = f"http://127.0.0.1:{web.server_port}", f"http://localhost:{api.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        ctx = browser.new_context(**PHONE, color_scheme="dark")
+        view = {"width": WIDTH[0], "height": 640 if WIDTH[0] <= 360 else 844}
+        ctx = browser.new_context(**{**PHONE, "viewport": view}, color_scheme="dark")
         page = ctx.new_page()
         page.goto(app + "/", wait_until="load")
 
@@ -170,7 +172,10 @@ def run(dist: pathlib.Path) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dist", type=pathlib.Path, required=True)
-    fails = run(ap.parse_args().dist.resolve())
+    ap.add_argument("--width", type=int, default=390, help="the phone width (390; the nightly job adds 360)")
+    args = ap.parse_args()
+    WIDTH[0] = args.width
+    fails = run(args.dist.resolve())
     for f in fails:
         print(f"installable web app: {f}", file=sys.stderr)
     if not fails:

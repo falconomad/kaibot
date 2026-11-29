@@ -81,11 +81,14 @@ export function Gate() {
       <section className="card" aria-labelledby="gate-h">
         <h2 id="gate-h" className="sr-only">The verdict</h2>
         <p className="verdict">{latest ? gateOverallText(latest.overall) : "No gate report yet. The engine writes one after each session closes."}</p>
+        {/* W-8 (#885): no "N / 900" here: that bar counts closed trades, and the rule that trades now books none */}
         {latest && (
           <div className="kv" style={{ marginTop: 12 }}>
-            <Progress now={trades} bar={BAR.trades} />
+            <span>Closed trades on the current code</span><span /><span className="v num">{trades.toLocaleString("en-US")}</span>
           </div>
         )}
+        <p className="muted" style={{ fontSize: 14 }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
+          trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below).</p>
         <p style={{ fontSize: 15, marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; clearing the bar opens a written discussion.</span></p>
       </section>
       <V3Verdicts exps={exps} />
@@ -105,7 +108,7 @@ export function Gate() {
           </ul>
         </Accordion>
       )}
-      <Accordion title="How the bar was fixed">
+      <Accordion title="How the day rules' bar was fixed">
         <p style={{ margin: 0, fontSize: 15 }}>The bar was fixed before any forward data existed: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
           deflated Sharpe &gt; 0, above the {BAR.randomPct}th percentile of 1,000 random entries, a higher Sharpe than SPY, and drawdown within the cap.
           The engine computes this report and it can't be edited afterwards.</p>
@@ -116,16 +119,6 @@ export function Gate() {
           </p>
         )}
       </Accordion>
-    </>
-  );
-}
-
-function Progress({ now, bar }: { now: number; bar: number }) {
-  return (
-    <>
-      <span>Trades so far</span>
-      <div className="prog" role="img" aria-label={`${now} of ${bar} trades`}><i style={{ width: `${Math.min(100, (now / bar) * 100)}%` }} /></div>
-      <span className="v num">{now.toLocaleString("en-US")} / {bar.toLocaleString("en-US")}</span>
     </>
   );
 }

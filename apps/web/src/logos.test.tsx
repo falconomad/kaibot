@@ -310,3 +310,17 @@ describe("attribution: Logos by AllInvestView", () => {
     expect(indexHtml).toContain('<link rel="preconnect" href="https://cdn.tickerlogos.com" crossorigin />');
   });
 });
+
+// Third audit, W-17 (#887): symbols.json named 71 stocks; every current S&P 500 member it can name from the SEC filings
+// now has its company name (scripts/sp500_names.py), the holdings of 27 Nov 2026 among them
+describe("#887: names for the S&P 500", () => {
+  const all = symbols as Record<string, { name: string; logo: string | null; domain?: string | null }>;
+  it("the six holdings and the custom-list tickers' neighbours have names, not tickers", () => {
+    for (const [s, n] of [["APA", "APA Corp."], ["BBY", "Best Buy Co., Inc."], ["BIIB", "Biogen, Inc."], ["ABBV", "AbbVie Inc."], ["KLAC", "KLA Corp."]])
+      expect(all[s]?.name, s).toBe(n);
+    expect(Object.keys(all).length).toBeGreaterThanOrEqual(500);
+  });
+  it("a new entry claims no logo or domain it has not checked: both null, so the runtime lookup decides", () => {
+    expect(all.BBY).toEqual({ name: "Best Buy Co., Inc.", logo: null, industry: null, domain: null });
+  });
+});

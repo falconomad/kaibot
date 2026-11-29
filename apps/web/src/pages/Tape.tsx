@@ -12,7 +12,7 @@ import { RoomBySignal } from "../components/Room";
 import { fmtR, haltText } from "../lib/derive";
 import { roomOutcome } from "../lib/roomview";
 import { causeText, exitText, explainSignal, ruleName } from "../lib/explain";
-import { type Experiment, experimentView, findExperiment, haltTone } from "../lib/experiment";
+import { type Experiment, experimentTag, experimentView, findExperiment, haltTone } from "../lib/experiment";
 import { dateEt, day, money, px, signedMoney, timeEt } from "../lib/fmt";
 import { ExperimentSheetBody, experimentsOf } from "../components/Experiment";
 import { StatusRow } from "../components/Home";
@@ -28,12 +28,15 @@ import { useBook } from "../components/useBook";
 import { parsePlan, reasonText } from "../lib/multiday";
 import { carriedToday, lastPlan, sessionDate } from "../lib/plantoday";
 import { carriesFrom } from "../lib/carry";
+import { FAILSAFE_STOP, type Fill, eventsFrom, failsafeCoid, fillTime, healthSales, mergeSales } from "../lib/tapesales";
 
 const PAGE = 100;
 type Filter = "all" | "fills" | "skipped" | "room" | "alerts";
 const FILTERS: [Filter, string][] = [["all", "All"], ["fills", "Buys & sells"], ["skipped", "Skipped"], ["room", "Agent room"], ["alerts", "Alerts"]];
 type Signal = Extract<TapeItem, { kind: "signal" }>;
-type Row = { kind: "item"; it: TapeItem; ts: string } | { kind: "halt"; h: Halt; ts: string } | { kind: "ca"; c: CaEvent; ts: string }
+/** What the tape lists as a row of its own: a signal or a fill (0056's events become rows through their own kinds). */
+type Item = Exclude<TapeItem, { kind: "event" }>;
+type Row = { kind: "item"; it: Item; ts: string } | { kind: "halt"; h: Halt; ts: string } | { kind: "ca"; c: CaEvent; ts: string }
   | { kind: "unf"; u: Unfilled; ts: string };
 const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 
@@ -46,15 +49,18 @@ function roomWhy(it: Signal) {
   return blocked && out ? `${out.label}${room.cause ? `: ${causeText(room.cause)}` : ""}` : null;
 }
 
-type Fill = Extract<TapeItem, { kind: "fill" }>;
-/** Why a sale sold: a multi-day fill (0050) carries the rule's sell code, an intraday fill the trade's exit reason. */
+/** Why a sale sold: a multi-day fill (0050) carries the rule's sell code, an intraday fill the trade's exit reason.
+ *  #884: a fill of a fail-safe stop (its client id) is that, whatever the decision said for the stock; a sale the
+ *  watchdog made comes as `watchdog_close` (lib/tapesales.ts). */
 function fillWhy(it: Fill) {
-  if (it.source === "multi_day") return reasonText(it.exit_reason);
+  if (it.source === "multi_day") return reasonText(failsafeCoid(it.coid) ? FAILSAFE_STOP : it.exit_reason);
   return it.exit_reason ? exitText(it.exit_reason) : "sold";
 }
+/** A tape item's time to show and sort by: a fill's broker time when it has one (#884), else the item's own. */
+const itemTs = (it: Item) => (it.kind === "fill" ? fillTime(it).ts : it.ts);
 
 /** What one row says: the word for what happened, the stock, one plain sentence, one number. */
-function rowView(it: TapeItem) {
+function rowView(it: Item) {
   if (it.kind === "fill") {
     const sold = it.side === "sell";
     // 0050: a multi-day sale has no trade row, so no result: the row shows what it sold for instead
@@ -96,13 +102,16 @@ export function Tape() {
   // #266: buys the multi-day rule left out because of an announced corporate action (engine events, read through
   // kb_health; none until the engine and the RPC send them). The same query as Engine's, so it is shared.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: run.kind === "paper", retry: false, ...poll(60_000) });
-  const caRows: Row[] = caEvents((health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id))
+  const loaded = q.data?.pages.flat() ?? [];
+  // #884 (W-7): the tape's own events (0056) with kb_health's, once each; none of them is a tape row of its own
+  const events = eventsFrom(loaded, health.data?.events);
+  const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))
     .filter((c) => filter === "all" || (filter === "skipped" ? c.type === "multi_day_ca_skip" : filter === "alerts" ? c.tone !== "note"
       : filter === "fills" ? c.type === "spin_off_adopted" : false))
     .map((c) => ({ kind: "ca", c, ts: c.ts }));
   // #333: an order of the multi-day rule the venue let expire at the close with shares left (kb_health's events)
   const unfRows: Row[] = filter === "all" || filter === "fills"
-    ? unfilledFrom(health.data?.events, run.id).map((u) => ({ kind: "unf", u, ts: u.ts })) : [];
+    ? unfilledFrom(events, run.id).map((u) => ({ kind: "unf", u, ts: u.ts })) : [];
   // Product, 24 Nov 2026: a plan whose fill session is over is not shown as planned buys anywhere; here it is one quiet
   // line, how it ended (lib/plantoday.ts). Same queries as Positions', so they are shared.
   const paper = run.kind === "paper";
@@ -111,19 +120,21 @@ export function Tape() {
   const plans = parsePlan(planQ.data), today = sessionDate();
   const last = paper ? lastPlan(plans, unfilledFrom(health.data?.events, run.id), book.data, today,
     carriedToday(plans, carriesFrom(health.data?.events, run.id), today)) : null;
-  const all = q.data?.pages.flat() ?? [];
+  // #884: sales the watchdog made, from kb_health while the tape does not list them (before 0056)
+  const all: Item[] = [...loaded.filter((it): it is Item => it.kind !== "event"),
+    ...mergeSales(loaded, healthSales(health.data?.events, run.id), !q.hasNextPage)];
   const halts: Row[] = (overview?.halts_today ?? []).map((h) => ({ kind: "halt", h, ts: h.ts }));
   const items: Row[] = all.filter((it) => testOnly || !(it.kind === "signal" && it.mode === "shadow"))
     .filter((it) => filter === "all" || (filter === "fills" ? it.kind === "fill"
       : filter === "skipped" ? it.kind === "signal" && it.mode === "live" && !taken(it)
       : filter === "room" ? it.kind === "signal" && !!it.room : false))
-    .map((it) => ({ kind: "item", it, ts: it.ts }));
+    .map((it) => ({ kind: "item", it, ts: itemTs(it) }));
   const rows = [...(filter === "all" || filter === "alerts" ? halts : []), ...caRows, ...unfRows, ...items]
     .sort((a, b) => b.ts.localeCompare(a.ts));
   const loading = q.isPending || (paper && health.isPending);
   useEffect(() => {
     if (!at || loading) return;
-    const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at));
+    const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at) || (x.kind === "item" && Date.parse(x.it.ts) === Date.parse(at)));
     if (r) setOpen(r);
     setAt(null);
   }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,14 +154,14 @@ export function Tape() {
       </section>
       {last && <p className="muted last-plan" style={{ margin: "0 0 8px" }}>{last.text}</p>}
       {expShown && (
-        <StatusRow tone="exp" title={ruleName(expShown.strategy)} text={expShown.label}>
+        <StatusRow tone="exp" title={ruleName(expShown.strategy)} text={experimentTag(expShown)}>
           <ExperimentSheetBody e={expShown} />
         </StatusRow>
       )}
       {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
           : all.length ? "Nothing of this kind in the loaded part. Choose All, or load older entries."
-          : "Nothing yet. Setups are checked every 5 minutes from 09:35 to 15:45 ET."}</Empty>
+          : `Nothing yet. ${NAME}'s buys and sells are listed here as the broker fills them.`}</Empty>
       ) : (
         <ul className="rows act-rows" aria-label="Activity">
           {rows.map((r, i) => {
@@ -171,7 +182,7 @@ export function Tape() {
                       : <SystemTile size={36} tone={v.icon}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>;
                   })()}
                   <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{r.kind === "item" ? ` · ${timeEt(r.ts)}` : ""}</span>
-                    {exp && <span className="row-tag" aria-label={exp.label} title={exp.label}>Experiment</span>}</span>
+                    {exp && <span className="row-tag" aria-label={experimentTag(exp)} title={experimentTag(exp)}>Experiment</span>}</span>
                   {v.value && <span className={`row-end num ${v.valueTone}`}><b>{v.value}</b></span>}
                 </button>
               </li>
@@ -213,7 +224,21 @@ function CaSheet({ c }: { c: CaEvent }) {
 }
 
 
-function ItemSheet({ it, exp }: { it: TapeItem; exp: Experiment | null }) {
+/** #884: when the broker filled it, to the second, in ET and CET; an older row that has only the engine's booking
+ *  time says so instead of passing it off as the fill's time. */
+function FillTimeLine({ it }: { it: Fill }) {
+  const t = fillTime(it);
+  return (
+    <p className="muted" style={{ fontSize: 14 }}>
+      {t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
+        : `Booked by ${NAME} ${dateEt(t.ts)} ${timeEt(t.ts)} ET. The broker's own fill time was not sent with this row; it can be a minute earlier.`}
+    </p>
+  );
+}
+const secEt = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+const secCet = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+
+function ItemSheet({ it, exp }: { it: Item; exp: Experiment | null }) {
   const label = exp ? <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p> : null;
   if (it.kind === "fill") {
     // 0050: a multi-day fill has no shadow price or fees unless the engine sends them (null, or a key left out): those
@@ -234,7 +259,7 @@ function ItemSheet({ it, exp }: { it: TapeItem; exp: Experiment | null }) {
           {it.side === "sell" && (!md || it.pnl_usd != null) && <><span>Result</span><span /><span className={`v num ${tone(it.pnl_usd)}`}>{signedMoney(it.pnl_usd)}</span></>}
         </div>
         {md && it.side === "sell" && <p className="muted" style={{ fontSize: 14 }}>The result of the holding is under <Link to="/positions">Positions</Link>, Closed.</p>}
-        <p className="muted" style={{ fontSize: 14 }}>{dateEt(it.ts)} {timeEt(it.ts)} ET</p>
+        <FillTimeLine it={it} />
         {it.trade_id && <Link to={`/positions/${it.trade_id}`} className="btn sheet-cta">Full trade details</Link>}
       </>
     );

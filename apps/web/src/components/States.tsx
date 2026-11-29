@@ -46,7 +46,7 @@ export function Code({ text, code }: { text: string; code: string | null | undef
   return code ? <span title={`code: ${code}`}>{text}</span> : <>{text}</>;
 }
 
-/** A rule's plain name, with "retired, systems test only" (or "test only") as a tag when it applies. A rule the engine
+/** A rule's plain name, with "retired, switched off" (or "test only") as a tag when it applies. A rule the engine
  *  runs as a paper experiment (#210) carries the experiment badge instead (with its cap and stop line if `limits`). */
 /** `plain`: the experiment's label as words, not as the badge that opens a sheet. For a name that already sits inside a
  *  control (an accordion's summary): a button inside a control cannot be reached by keyboard or screen reader (#327). */

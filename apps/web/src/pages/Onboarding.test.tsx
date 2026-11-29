@@ -53,11 +53,12 @@ describe("Onboarding contract: what the engine runs now", () => {
     real_money: false, level: "balanced", max_exposure_pct: 60, retire_drawdown_pct: 21 };
   const health = (detail: Record<string, unknown>) => ({ key: ["health"], data: { now: "", halts: [], events: [], pending_commands: [],
     deadman: { armed: true, jobs: [], runs: [] }, heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail }] } });
-  it("multi-day on: the day rule ends flat, the experiment holds stocks overnight within the cap and stop line", () => {
+  it("multi-day on: the experiment holds stocks overnight within the cap and stop line; no 'ends each day flat' (#885)", () => {
     seed.states = [3, 5000, "balanced", true];
     const t = text(render(<Onboarding />, { ...at, seeds: [health({ state: "market_closed", experiments: [exp] })] }));
-    expect(t).toContain("The intraday rule ends each day flat.");
-    expect(t).toContain("The Trend momentum paper experiment, which failed the ten-year test, holds stocks for weeks, overnight included, within the level's cap and stop line (at Balanced: up to 60% invested, retires if it falls 21% from its peak).");
+    expect(t).not.toMatch(/ends each day flat|flat by 15:55|900/);
+    expect(t).toContain("That takes a rule passing the go / no-go test set in advance, on its live paper record, then a conversation.");
+    expect(t).toContain("The Trend momentum paper experiment (its ten-year test is being re-run) holds stocks for weeks, overnight included, within the level's cap and stop line (at Balanced: up to 60% invested, retires if it falls 21% from its peak).");
     expect(t).toContain("No shorts or leverage, ever.");
     expect(t).not.toContain("No overnight positions");
   });
@@ -67,11 +68,11 @@ describe("Onboarding contract: what the engine runs now", () => {
     expect(t).toContain("within the level's cap and stop line.");
     expect(t).not.toContain("60%");
   });
-  it("no experiments (multi-day off, older engine, no heartbeat): the day-only contract", () => {
+  it("no experiments (multi-day off, older engine, no heartbeat): no claim about ending the day flat (#885)", () => {
     seed.states = [3, 5000, "balanced", true];
-    expect(text(render(<Onboarding />, { ...at, seeds: [health({ state: "idle" })] }))).toContain("ending every day flat. No overnight positions, shorts or leverage.");
+    expect(text(render(<Onboarding />, { ...at, seeds: [health({ state: "idle" })] }))).toContain("trades liquid US stocks with paper money, on its own. No shorts or leverage.");
     seed.states = [3, 5000, "balanced", true];
-    expect(text(render(<Onboarding />, at))).toContain("No overnight positions");
+    expect(text(render(<Onboarding />, at))).not.toMatch(/ending every day flat|No overnight positions/);
   });
 });
 

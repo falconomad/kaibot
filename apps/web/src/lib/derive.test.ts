@@ -25,7 +25,11 @@ describe("evidenceVerdict (S29)", () => {
     expect(v.tone).toBe("flat");
     expect(v.frac).toBeCloseTo(187 / 900);
   });
-  it("above zero is still not the go-live bar", () => expect(evidenceVerdict(ev({ n: 400, ci_lo: 0.01, ci_hi: 0.2 })).text).toMatch(/t > 3/));
+  it("above zero is still not the go-live bar (#885: said without the 900-trade figure)", () => {
+    const t = evidenceVerdict(ev({ n: 400, ci_lo: 0.01, ci_hi: 0.2 })).text;
+    expect(t).toMatch(/lets no rule trade real money \(see Go \/ no-go\)/);
+    expect(t).not.toMatch(/900|t > 3/);
+  });
   it("below zero says it loses", () => expect(evidenceVerdict(ev({ n: 100, ci_lo: -0.3, ci_hi: -0.05 })).tone).toBe("loss"));
   it("caps progress at the bar", () => expect(evidenceVerdict(ev({ n: 2000, ci_lo: -1, ci_hi: 1 })).frac).toBe(1));
 });

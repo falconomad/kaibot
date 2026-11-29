@@ -232,3 +232,4 @@ dialog.kb-sheet::backdrop { background: var(--scrim); }
 /* Strategy on phones: hours and caution behind a tap; the card's own heading names the group for screen readers only */
 .kb-fold .acc-body .kb-card > .kb-h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .kb-chip-info { display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.kb-off-note { margin: 4px 0 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; line-height: 1.45; color: var(--slate); }

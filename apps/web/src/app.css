@@ -712,12 +712,14 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .trading-line .trading-ss, .trading-line .trading-st { color: var(--slate); white-space: pre; } /* a flex item would drop its leading space */
 @media (max-width: 760px) {
   header.top .ts-chip { padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
-  header.top .ts-chip .trading-reason { display: none; }
+  /* hidden on screen, kept in the chip's accessible name (no aria-label: #887) */
+  header.top .ts-chip .trading-reason { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header.top .ts-chip .trading-ss { display: inline; }
 }
 @media (max-width: 420px) {
   header.top .ts-chip { padding: 0 8px; }
-  header.top .ts-chip .trading-line > b { display: none; } header.top .ts-chip .trading-tl { display: inline; }
+  header.top .ts-chip .trading-line > b { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header.top .ts-chip .trading-tl { display: inline; }
 }
 @media (max-width: 400px) { header.top .ts-chip .trading-line { font-size: 12px; } }
 @media (max-width: 380px) { header.top .ts-chip .trading-ss { display: none; } header.top .ts-chip .trading-st { display: inline; } }

@@ -56,7 +56,8 @@ Not in CI (#673): a full run (--interact --stress) took about 4.5 minutes headle
 waits a fixed 1.2-1.8 s for its motion and data to settle (65 page loads at five widths, then about 60 more for
 --interact and --stress). With both themes (#720) it is 130 page loads before --interact: about 9 minutes (--themes
 dark for the old run). That is over the 2 minutes a check may add to the web job. Run it before a PR that changes
-layout.
+layout. Third audit, W-18 (#887): it runs every night instead (.github/workflows/web-nightly.yml), with check:a11y and
+check:pwa, and Home, Positions and Activity are also measured at 360x640 (SMALLEST).
 """
 # ruff: noqa: E501  (the browser scripts in this file are JavaScript inside strings; a few lines run past 120)
 from __future__ import annotations
@@ -81,6 +82,11 @@ import audit  # noqa: E402  (routes, init script, app and mock URLs)
 import mock_data  # noqa: E402
 
 PHONES = [(375, 812), (390, 844), (430, 932)]
+# Third audit, W-18 (#887): the smallest phone, 360x640, for the three pages the owner reads most (Home, Positions,
+# Activity); the header row was the only thing measured there before. The nightly job (.github/workflows/web-nightly.yml)
+# runs this check, so a layout that breaks at 360 px is found without anyone remembering to run it.
+SMALLEST = (360, 640)
+SMALLEST_ROUTES = {"home", "trades", "tape"}  # audit.ROUTES names: Home, Positions (/trades), Activity (/tape)
 DESKTOP = [(1280, 800), (1440, 900)]
 
 # The check's clock. No result may depend on when the check runs: Home shows the daily note only outside market hours
@@ -539,7 +545,9 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
                               "return [Math.round(r.height), t.scrollWidth > t.clientWidth, Math.max(...[...t.children].map((e) => e.getBoundingClientRect().right)), "
                               "!!t.querySelector('.ts-chip.red'), (() => { const l = t.querySelector('.ts-chip .trading-tl'); return !!l && l.scrollWidth <= l.clientWidth; })(), "
                               # 27 Nov 2026: the compact line ("Sell only · After"), whole, never the reason cut off
-                              "(() => { const c = t.querySelector('.ts-chip'); const d = (s) => getComputedStyle(c.querySelector(s)).display; "
+                              # #887: a piece kept only for the accessible name (1 px, clipped) counts as not shown
+                              "(() => { const c = t.querySelector('.ts-chip'); const d = (s) => { const e = c.querySelector(s); "
+                              "return e.getBoundingClientRect().width <= 1 ? 'none' : getComputedStyle(e).display; }; "
                               "return c.scrollWidth <= c.clientWidth && d('.trading-reason') === 'none' && d('.trading-tl') !== 'none' && d('.trading-st') !== 'none'; })()]; })()")
             print("360 px: header", top, hdr)
             if hdr["rows"] != 1 or top[0] != 72 or top[1] or top[2] > 344 or not top[3] or not top[4] or not top[5] or not 37 <= hdr["logo"] <= 38:
@@ -623,14 +631,14 @@ class HonestMock(mock_data.Mock):
 
 
 HONEST_JS = r"""() => { const t = document.querySelector('header.top'), c = t.querySelector('.ts-chip');
-  const d = (s) => { const e = c.querySelector(s); return e ? getComputedStyle(e).display : null; };
+  const d = (s) => { const e = c.querySelector(s); return e ? (e.getBoundingClientRect().width <= 1 ? 'none' : getComputedStyle(e).display) : null; };
   const box = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
     return { text: e.innerText.replace(/\s+/g, ' ').trim(), lines: Math.round(r.height / parseFloat(cs.lineHeight)), inside: r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1,
       hidden: cs.display === 'none' || cs.visibility === 'hidden' || !!e.closest('details:not([open])') }; };
-  const shown = [...c.querySelectorAll('.trading-line > *')].filter((e) => getComputedStyle(e).display !== 'none' && !e.matches('.sr-only, .trading-dot')).map((e) => e.textContent).join('');
+  const shown = [...c.querySelectorAll('.trading-line > *')].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 1 && !e.matches('.sr-only, .trading-dot')).map((e) => e.textContent).join('');
   return { rows: Math.round(t.getBoundingClientRect().height), headerWide: t.scrollWidth > t.clientWidth, chipWhole: c.scrollWidth <= c.clientWidth,
     chipRight: Math.round(c.getBoundingClientRect().right), tone: [...c.classList].filter((x) => ['ok', 'calm', 'warn', 'red'].includes(x))[0] || null,
-    compact: shown, reason: d('.trading-reason'), name: c.getAttribute('aria-label'), tip: c.getAttribute('title'),
+    compact: shown, reason: d('.trading-reason'), name: (() => { const x = c.cloneNode(true); x.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return x.textContent.replace(/\s+/g, ' ').trim(); })(), tip: c.getAttribute('title'),
     caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()),
     erInside: (() => { const e = document.querySelector('.er'); if (!e) return null; const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1; })(),
     overflow: document.documentElement.scrollWidth > innerWidth + 1, w: innerWidth }; }"""
@@ -660,7 +668,7 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         if re.search(r"_|Buying|nothing blocks|no new entries", f"{m['name']} {m['tip']} {m['compact']} {(m['next'] or {}).get('text', '')}"):
             bad.append(f"an engine code or the old all-clear is on the page: {m['name']!r} / {m['tip']!r} / {m['next']}")
         nx = m["next"]
-        if not nx or nx["hidden"] or not nx["inside"] or nx["text"] != "Next: orders go out today at 15:50 ET; buys on hold, daily prices failed a check":
+        if not nx or nx["hidden"] or not nx["inside"] or not re.fullmatch(r"Next: orders go out today at 15:50 ET( \(\d\d:\d\d your time\))?; buys on hold, daily prices failed a check", nx["text"]):
             bad.append(f"the 'Next' line: {nx}")
         # W-4: next to the comparison (the chart's legend), without opening Details, on one line
         cap = m["caption"]
@@ -1029,7 +1037,7 @@ def main(a) -> int:
     now = OPEN  # never the wall clock: see OPEN and CLOSED above
     want = set(a.routes.split(",")) if a.routes else None
     routes = [r for r in audit.ROUTES if want is None or r[0] in want]
-    sizes = [s for s in PHONES + DESKTOP if not a.widths or str(s[0]) in a.widths.split(",")]
+    sizes = [s for s in [SMALLEST] + PHONES + DESKTOP if not a.widths or str(s[0]) in a.widths.split(",")]
     themes = a.themes.split(",")
     session = signed_in(now)
     fails: list[str] = []
@@ -1038,6 +1046,8 @@ def main(a) -> int:
         browser = pw.chromium.launch()
         for theme, w, h in [(t, w, h) for t in themes for w, h in sizes]:
             for name, path, act in routes:
+                if (w, h) == SMALLEST and name not in SMALLEST_ROUTES:
+                    continue
                 phone = w <= 430
                 # #720: the theme is System by default, so the device's scheme picks it: each page in each theme
                 ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=phone, has_touch=phone,
@@ -1078,7 +1088,7 @@ def main(a) -> int:
         fails.append(f"a page threw: {e}")
     if a.json:
         pathlib.Path(a.json).write_text(json.dumps(rows, indent=1))
-    print("\n".join("FAIL " + f for f in fails) or f"PASS: no overflow, no tap target under 44 px at 375/390/430, no page threw or showed under {MIN_WORDS} words")
+    print("\n".join("FAIL " + f for f in fails) or f"PASS: no overflow, no tap target under 44 px at 360 (Home, Positions, Activity)/375/390/430, no page threw or showed under {MIN_WORDS} words")
     return 1 if fails else 0
 
 

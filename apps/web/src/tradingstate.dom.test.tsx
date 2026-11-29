@@ -58,7 +58,9 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
       multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "due", fill_session: "2026-11-23" } } } } } } as Heartbeat;
     const chip = chipHtml(shell(paperRun(), beat));
     expect(text(chip.replace(SHORT, ""))).toBe("Trading: Selling only — daily prices failed a check (needs you)");
-    expect(chip).toContain('aria-label="Trading: Selling only — daily prices failed a check (needs you)"');
+    expect(text(chip.replace(SHORT, ""))).toContain("Trading: Selling only — daily prices failed a check (needs you)");
+    // #887: the name is the chip's own text, so the phones' compact words never contradict an aria-label (axe)
+    expect(chip.slice(0, chip.indexOf(">"))).not.toMatch(/aria-label=/);
     expect(chip).toContain('title="Selling only — daily prices failed a check. The check that failed: SPY&#x27;s daily price for the last session has not arrived. '
       + "New buys are blocked until the daily prices pass their check again. Sales still go out. The block ends by itself once the prices are right. · Running · mac\"");
     expect(chip).toContain("ts-chip warn");
@@ -72,13 +74,13 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
     const b = (d: Record<string, unknown>) => ({ process: "engine", ts: at(OPEN, 5), detail: { state: "trading", lease: "ok", account_clean: true, ...d } }) as Heartbeat;
     const filter = chipHtml(shell(paperRun(), b({ trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: trend_momentum (read at the close before 2026-11-20): carried buys on hold" })));
-    expect(filter).toContain('aria-label="Trading: Holding — market filter off"');
+    expect(text(filter.replace(SHORT, ""))).toContain("Trading: Holding — market filter off");
     expect(filter).toContain('title="Holding — market filter off. The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked. · Running');
     const unknown = chipHtml(shell(paperRun(), b({ trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x_ray" })));
-    expect(unknown).toContain('aria-label="Trading: Selling only — buys blocked, reason not known here"');
+    expect(text(unknown.replace(SHORT, ""))).toContain("Trading: Selling only — buys blocked, reason not known here");
     expect(unknown).not.toMatch(/solar|x_ray/);
     const silent = chipHtml(shell(paperRun(), b({ multi_day: { book: "open", rules: { trend_momentum: {} } } })));
-    expect(silent).toContain('aria-label="Trading: Holding — the engine did not report whether buys are blocked"');
+    expect(text(silent.replace(SHORT, ""))).toContain("Trading: Holding — the engine did not report whether buys are blocked");
   });
   it("a replay keeps its own chip", () => {
     const run = paperRun({ kind: "replay", status: "ended" });
@@ -109,7 +111,7 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     vi.useFakeTimers({ now, toFake: ["Date"] });
     const chip = chipHtml(shell(paperRun(), b(now, d)));
     // what a screen reader hears: the full line, never the compact one (each compact piece is aria-hidden)
-    expect(chip).toContain(`aria-label="Trading: ${full}"`);
+    expect(text(chip.replace(SHORT, ""))).toContain(`Trading: ${full}`);
     // the tooltip starts with the same line; a block adds a sentence about it before the engine's own state
     expect(chip).toMatch(new RegExp(`title="${full}(\\. [^"·]+)? · `));
     expect(chip.match(SHORT)?.every((x) => x.includes('aria-hidden="true"'))).toBe(true);
@@ -122,19 +124,22 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
   it("a state that needs the owner says so in the name; the long states have a short word for small phones", () => {
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
     const chip = chipHtml(shell(paperRun(), b(OPEN, { state: "managing", lease: "degraded" })));
-    expect(chip).toContain('aria-label="Trading: Selling only — database unreachable at start (needs you)"');
+    expect(text(chip.replace(SHORT, ""))).toContain("Trading: Selling only — database unreachable at start (needs you)");
     expect(pieces(chip)).toEqual({ "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
     vi.useFakeTimers({ now: NIGHT, toFake: ["Date"] });
     const off = chipHtml(shell(paperRun(), { process: "engine", ts: at(NIGHT, 600), detail: { state: "stopped" } }));
-    expect(off).toContain('aria-label="Trading: Not running — asleep · starts ');
+    expect(text(off.replace(SHORT, ""))).toContain("Trading: Not running — asleep · starts ");
     expect(pieces(off)).toMatchObject({ "trading-tl": "Off", "trading-ss": " · After hours" });
   });
   it("at 760 px and under the compact form replaces the reason; wider screens keep the full line", async () => {
     const c = await css();
     expect(c).toMatch(/\.trading-line \.trading-short \{ display: none; white-space: nowrap; \}/);
-    const at760 = /@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \{ padding: 0 10px; \}[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ display: none; \}\n {2}header\.top \.ts-chip \.trading-ss \{ display: inline; \}\n\}/;
+    // #887: the reason and the long label are hidden on screen but stay in the chip's accessible name (no aria-label)
+    const hide = "\\{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\\(50%\\); white-space: nowrap; \\}";
+    const at760 = new RegExp(`@media \\(max-width: 760px\\) \\{\\n {2}header\\.top \\.ts-chip \\{ padding: 0 10px; \\}[^\\n]*\\n[^\\n]*\\n {2}header\\.top \\.ts-chip \\.trading-reason ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-ss \\{ display: inline; \\}\\n\\}`);
     expect(c).toMatch(at760);
-    expect(c).toMatch(/@media \(max-width: 420px\) \{[^}]*\}\n {2}header\.top \.ts-chip \.trading-line > b \{ display: none; \} header\.top \.ts-chip \.trading-tl \{ display: inline; \}\n\}/);
+    expect(c).toMatch(new RegExp(`@media \\(max-width: 420px\\) \\{[^}]*\\}\\n {2}header\\.top \\.ts-chip \\.trading-line > b ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-tl \\{ display: inline; \\}\\n\\}`));
+    expect(c).not.toMatch(/\.ts-chip \.trading-reason \{ display: none/);
     expect(c).toMatch(/@media \(max-width: 400px\) \{ header\.top \.ts-chip \.trading-line \{ font-size: 12px; \} \}/);
     expect(c).toMatch(/@media \(max-width: 380px\) \{ header\.top \.ts-chip \.trading-ss \{ display: none; \} header\.top \.ts-chip \.trading-st \{ display: inline; \} \}/);
     // the top bar's chip is never cut off on phones: no ellipsis, no max width, one line

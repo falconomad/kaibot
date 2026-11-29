@@ -33,7 +33,7 @@ describe("Positions (v4, Holdings folded in)", () => {
     expect(t).toContain("Positions 5 open · $5,121.70 invested · 51% of the pot");
     expect(t).toContain("NVDA 10 shares · in at $200.00 $2,070.00 +$70.00");
     expect(t).toContain("AAPL Trend momentum · 4 shares · 51 days");
-    expect(t).toContain("Trend momentum is an experiment: it failed the ten-year test");
+    expect(t).toContain("Trend momentum is an experiment: its ten-year test is being re-run");
     expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
     expect(html).not.toContain("<table");
     expect((html.match(/class="row"/g) ?? []).length).toBe(5);
@@ -65,7 +65,7 @@ describe("Activity (v4)", () => {
     const html = render(<Tape />, { ctx, seeds: [{ key: ["tape", 1], data: items, infinite: true }] });
     const t = text(html);
     expect(t).toContain("Sold NVDA target reached · 5 at $142.18");
-    expect(t).toContain("Experiment: failed the ten-year test");
+    expect(t).toContain("Experiment: ten-year test being re-run");
     expect(t).toContain("+$38.20");
     expect(t).toContain("Skipped AMD the company had news in the last 24 hours");
     expect(t).toContain("3 losses in a row: 60-minute pause");
@@ -82,7 +82,7 @@ describe("Home fixes (Product, 16 Nov 2026)", () => {
       note: "no decision today: daily store not refreshed (see logs/fetch_daily.log)" } } } }) });
     const html = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={o} engineLive book={undefined} risk={undefined} /></MemoryRouter>);
     expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">No decision today: Trend momentum skipped its decision/);
-    expect(html.indexOf("No decision today")).toBeLessThan(html.indexOf("Experiment: failed the ten-year test"));
+    expect(html.indexOf("No decision today")).toBeLessThan(html.indexOf("Experiment: ten-year test being re-run"));
     const yet = ov({ heartbeat: beat({ multi_day: { book: "open", rules: { trend_momentum: { note: "no decision yet: the first one is taken after a close" } } } }) });
     expect(renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={yet} engineLive book={undefined} risk={undefined} /></MemoryRouter>))
       .not.toContain("skipped its decision");

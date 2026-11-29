@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Overview, Run } from "../lib/api";
 import { type Book, bookChecks, holdingView } from "../lib/book";
 import { TEST_PHASE, ruleName } from "../lib/explain";
-import { experimentsFrom, multiDayFrom, noDecisionText, parseRetired, retiredText } from "../lib/experiment";
+import { experimentTag, experimentsFrom, multiDayFrom, noDecisionText, parseRetired, retiredText } from "../lib/experiment";
 import { money, px, signedMoney, timeBoth } from "../lib/fmt";
 import { LEVELS } from "../lib/model";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
@@ -59,7 +59,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
   /** kb_health's events when a page already fetched them (a `multi_day_data_late` while the engine is not live) */
   events?: LateEvents;
   /** The header chip's state (Shell.engineChip): asleep outside market hours is a calm row, not the warning. */
-  engine?: { asleep: boolean; note: string; journal?: boolean };
+  engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean };
 }) {
   const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   const exps = experimentsFrom(engineDetail(overview.heartbeat)).filter((e) => e.experiment);
@@ -95,14 +95,17 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
     rows.push(
       <StatusRow key="off" tone="neutral" title="The engine is asleep" text={engine.note}>
         <p>The market is closed, so nothing would trade now anyway. The Mac that runs the engine is off on purpose at night: it shuts down
-          at 22:20 CET and starts again on weekdays at 13:45 CET, before the market opens at 15:30 CET.</p>
+          at 22:20 CET and starts again on weekdays at 13:45 CET, before the US market opens (15:30 CET; 14:30 in the weeks when the US and
+          Europe change their clocks on different dates).</p>
         <p className="muted">The stocks held overnight stay as they are. The multi-day rule sells only at a close, by its own list.</p>
       </StatusRow>,
     );
   else if (active && !engineLive)
     rows.push(
-      <StatusRow key="off" tone="warn" title="The engine isn't running" text={engine?.note || "Engine offline · no new trades until it is back"}>
-        <p>The market is open, but nothing new trades until the engine runs again. Start it on your Mac: open Terminal in
+      <StatusRow key="off" tone="warn" title={engine?.late ? "The engine hasn't started" : "The engine isn't running"} text={engine?.note || "Engine offline · no new trades until it is back"}>
+        <p>{engine?.late
+          ? "The Mac should have started the engine by now, and it has not checked in. The market is not open yet: start it before the open."
+          : "The market is open, but nothing new trades until the engine runs again."} Start it on your Mac: open Terminal in
           the <code className="num">{REPO_DIR}</code> folder and run <code className="num">./scripts/run_engine.sh</code>.</p>
         <p className="muted">Stocks already held stay held. {holdingsLine(stops, NAME)}</p>
       </StatusRow>,
@@ -133,7 +136,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
     );
   } else if (exps.length) {
     rows.push(
-      <StatusRow key="exp" tone="exp" title={ruleName(exps[0].strategy)} text={exps[0].label}>
+      <StatusRow key="exp" tone="exp" title={ruleName(exps[0].strategy)} text={experimentTag(exps[0])}>
         <ExperimentSheetBody e={exps[0]} md={md} />
       </StatusRow>,
     );
@@ -146,7 +149,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
     );
   return rows.length ? <div className="status-rows">{rows}</div> : null;
 }, (a, b) => a.run === b.run && a.overview === b.overview && a.risk === b.risk && a.engineLive === b.engineLive && a.book === b.book
-  && a.events === b.events && a.engine?.asleep === b.engine?.asleep && a.engine?.note === b.engine?.note);
+  && a.events === b.events && a.engine?.asleep === b.engine?.asleep && a.engine?.note === b.engine?.note && a.engine?.late === b.engine?.late);
 
 type LateEvents = Parameters<typeof dataLate>[1];
 
@@ -266,7 +269,7 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh }
             <HoldRow key={r.key} r={r} waiting={waiting && !!r.book} from={from} />
           ))}
         </ul>
-      ) : <p className="muted" style={{ margin: 0, fontSize: 15 }}>Nothing held right now. {NAME} is flat by 15:55 every day; multi-day stocks show here once bought.</p>}
+      ) : <p className="muted" style={{ margin: 0, fontSize: 15 }}>Nothing held right now. The stocks {NAME} buys show here once the broker has filled them.</p>}
     </section>
   );
 }

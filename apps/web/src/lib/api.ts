@@ -1,3 +1,4 @@
+import { noteServerTime } from "./serverclock";
 import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
 import { coerce } from "./coerce";
 import { parseBook, parseSeries } from "./book";
@@ -81,7 +82,14 @@ export type TapeItem =
   // fees, trade or result unless the engine sends them; exit_reason is a multi-day sell code (lib/multiday reasonText)
   | { kind: "fill"; ts: string; side: "buy" | "sell"; qty: number; venue_px: number; shadow_px: number | null; fees: number | null; tag: string | null;
       symbol: string; strategy: string; trade_id: number | null; exit_reason: string | null; pnl_usd: number | null;
-      source?: "multi_day"; coid?: string | null };
+      source?: "multi_day"; coid?: string | null;
+      /** 0056 (#884): the broker's own fill time (its `transaction_time`), when the engine sent it; absent before. */
+      filled_at?: string | null;
+      /** 0056: the broker's activity id of a sale the watchdog made (`exit_reason: "watchdog_close"`). */
+      activity?: string | null }
+  // 0056 (#884): an engine event the Activity page lists (orders not filled at the close, corporate actions), paged
+  // with the tape instead of read from kb_health's newest 80 events (lib/tapesales.ts eventsFrom)
+  | { kind: "event"; ts: string; type: string; run_id?: number | null; payload: Record<string, unknown> };
 export interface Health {
   now: string; heartbeat: Heartbeat[]; halts: Halt[];
   events: { type: string; ts: string; run_id: number | null; payload: Record<string, unknown> }[];
@@ -302,7 +310,13 @@ export const api = {
   attribution: async (run: number, weeks = 4) => coerce(await rpc<Attribution>("kb_attribution", { p_run: run, p_weeks: weeks })),
   tape: async (run: number, limit = 100, before?: string) =>
     coerce(await rpc<TapeItem[]>("kb_tape", { p_run: run, p_limit: limit, p_before: before ?? null })),
-  health: async () => coerce(await rpc<Health>("kb_health")),
+  // #886 (W-12): kb_health's `now` is the database's clock; every heartbeat age is taken against it (lib/serverclock.ts)
+  health: async () => {
+    const sent = Date.now();
+    const h = coerce(await rpc<Health>("kb_health"));
+    noteServerTime(h?.now, sent, Date.now());
+    return h;
+  },
   room: async (signal: number) => {
     const r = await rpc<Room | null>("kb_room", { p_signal: signal });
     return r ? coerce(r) : null;
@@ -362,8 +376,10 @@ export const api = {
   marks: async (): Promise<Marks | null> => {
     const token = (await supa.auth.getSession()).data.session?.access_token;
     if (!token) return null;
+    const sent = Date.now();
     const r = await fetch("/api/marks", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
     const at = Date.now();
+    noteServerTime(r.headers.get("date"), sent, at); // #886: the server's clock for the heartbeat's age too
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
     return parseMarks(await r.json().catch(() => null), at, r.headers.get("date"));
   },
