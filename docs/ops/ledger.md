@@ -241,6 +241,10 @@ return can always be read back.
   run of the audit), oldest first. Nothing is applied to Supabase by hand, and no migration is needed: the rows
   are the journal's, and the replicator sends the updates. A hand-made update of Supabase would be undone by the
   journal's next write of the row.
+- **Rolling back.** A release from before this change does not know the `official_close` entry and folds the
+  journal without it: its books stand on the provisional marks again (start equity, the sleeves' marks, the equity
+  the next send sizes on), while the rows keep the official figures. The difference is the size of the corrections.
+  Rolling forward again puts the books back: the entries are still in the journal.
 - **Preview.** `python scripts/preview_official_closes.py --env <the engine's .env>` reads the journal read-only
   and prints what that pass would book: per session the SPY return booked and the official one, each holding's
   mark and its official close, the pot and "SPY, same start" before and after. `--closes <file>` reads the closes

@@ -110,7 +110,6 @@ class DailyCloses:
                 out[str(s)] = days
         return out
 
-
     def dividends(self, symbol: str, first: date, last: date) -> dict[date, float]:
         """The cash dividends per share of `symbol` with an ex-date in [first, last], by ex-date (regular and special
         together), from Alpaca's corporate actions (`GET /v1/corporate-actions`, the daily store's source). Alpaca
