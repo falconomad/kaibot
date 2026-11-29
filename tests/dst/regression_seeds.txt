@@ -22,3 +22,7 @@
 796863045 summer intraday          # #822 class 1: the same family (soak of 28 Nov)
 796779796 thanksgiving_no_calendar book_loop # #822 class 1: the stop on D (a 360 s heartbeat) held the early close's buy of B to 30 Nov
 796779069 thanksgiving book_loop   # #822 class 2: Flatten and stop at 15:51 after the 15:50 send; fills unbooked, run not ended (test_822_stop_and_flatten)
+796779451 october_gap book_loop    # #822 class 3: a 2-for-1 split under a resting watchdog stop; the ratio was inferred from share counts (test_822_split_and_failsafe_sale)
+796779001 march_gap book_loop      # #822 class 3: a kill after a submit, a partial fill, a watchdog stop, then a 2-for-1 split of the same stock
+796863339 october_gap book_loop    # #822 class 3: a 3-for-1 split, the stop sold 15 of 45, ratio 2 inferred; the split journalled at every pass (T-17)
+796779455 march_gap book_loop      # #822 class 4: the watchdog closed an unbooked buy; per the pre-registration it is not bought back before the next decision

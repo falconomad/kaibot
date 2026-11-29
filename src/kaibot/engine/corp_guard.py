@@ -187,6 +187,7 @@ class Link:
 
     kind: str  # "spin_off" | "symbol_change" | "cash_merger" (`ratio`: cash per share, `new_symbol` empty)
     # | "stock_merger" (#856: `new_symbol` the acquirer, `ratio` its shares per share of the acquired company)
+    # | "split" (audit 3, #822: a forward or reverse split, `ratio` new shares per old share, `new_symbol` empty)
     symbol: str  # the parent, or the old symbol
     new_symbol: str
     on: str
@@ -225,6 +226,15 @@ def parse_links(payload: dict) -> list[Link]:
         if old and new and old != new and len(on) == 10:
             out.append(Link("stock_merger", str(old).upper(), str(new).upper(), on, ar / er if ar and er else None,
                             f"alpaca-ca:{r.get('id') or f'{old}:{new}:{on}'}"))
+    # audit 3 (#822, #831): the announced split ratio, new shares per old share (Alpaca's `new_rate` / `old_rate`,
+    # both required in its schema): the ratio the ledger books, never one inferred from share counts
+    for name in ("forward_splits", "reverse_splits"):
+        for r in block.get(name) or []:
+            sym, nr, orate = r.get("symbol"), _rate(r, "new_rate"), _rate(r, "old_rate")
+            on = str(r.get("ex_date") or r.get("process_date") or "")[:10]
+            if sym and nr and orate and len(on) == 10:
+                out.append(Link("split", str(sym).upper(), "", on, nr / orate,
+                                f"alpaca-ca:{r.get('id') or f'{sym}:split:{on}'}"))
     for r in block.get("name_changes") or []:
         old, new = r.get("old_symbol"), r.get("new_symbol")
         on = str(r.get("process_date") or r.get("ex_date") or "")[:10]
@@ -236,7 +246,10 @@ def parse_links(payload: dict) -> list[Link]:
 
 class RecentActions:
     """`(today, symbols) -> [Link]` that went ex from LOOKBACK_DAYS before today up to today, for these symbols
-    (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger and stock_merger)."""
+    (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger, stock_merger and, audit 3 #822,
+    forward_split and reverse_split: the announced ratio a split is booked at)."""
+
+    TYPES = "spin_off,name_change,cash_merger,stock_merger,forward_split,reverse_split"
 
     LOOKBACK_DAYS = 10
 
@@ -248,6 +261,6 @@ class RecentActions:
         if not syms:
             return []
         start = np.datetime64(today, "D") - np.timedelta64(self.LOOKBACK_DAYS, "D")
-        p = {"symbols": ",".join(syms), "types": "spin_off,name_change,cash_merger,stock_merger", "start": str(start),
+        p = {"symbols": ",".join(syms), "types": self.TYPES, "start": str(start),
              "end": str(today), "limit": 1000}
         return [x for x in parse_links(self.get(CA_PATH, p)) if str(start) <= x.on <= str(today)]

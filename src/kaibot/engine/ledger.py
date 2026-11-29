@@ -39,8 +39,9 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from datetime import date
 
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
@@ -472,12 +473,38 @@ def fees_from_activities(rows: Iterable[dict]) -> list[dict]:
     return out
 
 
+SPLIT_MATCH_DAYS = 5  # audit 3 (#822): a SPLIT row and the announced record of the same symbol, ex dates this close
+
+
+def announced_split(announced: Mapping[str, Sequence[tuple[str, float]]], symbol: str, day: str) -> float | None:
+    """The announced ratio (new shares per old share) of `symbol`'s split nearest the SPLIT row's `day`, within
+    SPLIT_MATCH_DAYS; None when the record names none."""
+    best = None
+    for on, ratio in announced.get(symbol) or ():
+        try:
+            gap = abs((date.fromisoformat(str(on)[:10]) - date.fromisoformat(day)).days)
+        except ValueError:
+            continue
+        if gap <= SPLIT_MATCH_DAYS and ratio > 0 and math.isfinite(ratio) and (best is None or gap < best[0]):
+            best = (gap, float(ratio))
+    return None if best is None else best[1]
+
+
 def actions_from_activities(rows: Iterable[dict], ledger_qty: Mapping[str, float],
-                            broker_qty: Mapping[str, float]) -> list[Action]:
+                            broker_qty: Mapping[str, float],
+                            announced: Mapping[str, Sequence[tuple[str, float]]] | None = None,
+                            unbooked: list | None = None) -> list[Action]:
     """Live: Alpaca's non-trade account activities. A dividend books its `net_amount` (withholding and fees are
     their own negative rows). Alpaca does not document the fields of a split row (SPLIT, formerly SSP), so the
-    ratio is never read from it: it is the broker's share count after the split over the ledger's before. With
-    either count unknown the split is not booked here; the drift check then stops entries and says why."""
+    ratio is never read from it.
+    Audit 3 (#822, #831): with `announced` (symbol -> [(ex date, ratio)], Alpaca's corporate-actions record of
+    the last days, `corp_guard.RecentActions`), a split is booked at its ANNOUNCED ratio, and a SPLIT row the
+    record does not name is not booked (appended to `unbooked` as (symbol, day, why)): the drift check then stops
+    entries and says why, and the next read books it once the record is there. Inferring the ratio from the
+    broker's share count over the ledger's was wrong whenever anything else had moved the venue's shares (a
+    resting fail-safe stop that sold part of the position at the open: seeds 796779451, 796779001, 796863339).
+    Without `announced` (no record wired: older callers and tests) the inference stays: the broker's share count
+    after the split over the ledger's before; with either count unknown the split is not booked."""
     out = []
     for r in rows:
         t, sym = r.get("activity_type"), r.get("symbol")
@@ -491,6 +518,14 @@ def actions_from_activities(rows: Iterable[dict], ledger_qty: Mapping[str, float
                 log.error("dividend activity %s of %s not booked: %s", r.get("id"), sym, e)
                 continue
             out.append(Action(sym, day, "dividend", amount=amount, ref=ref))
+        elif t in SPLIT_ROW_TYPES and announced is not None:
+            ratio = announced_split(announced, sym, day)
+            if ratio is None:
+                if unbooked is not None:
+                    unbooked.append((sym, day, "Alpaca's corporate-actions record names no split of this symbol "
+                                               f"within {SPLIT_MATCH_DAYS} days"))
+            elif float(ledger_qty.get(sym) or 0) > 0 and ratio != 1.0:
+                out.append(Action(sym, day, "split", ratio=ratio, ref=ref))
         elif t in SPLIT_ROW_TYPES:
             before, after = float(ledger_qty.get(sym) or 0), float(broker_qty.get(sym) or 0)
             if before > 0 and after > 0 and after != before:

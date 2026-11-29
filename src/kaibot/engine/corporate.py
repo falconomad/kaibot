@@ -21,6 +21,7 @@ from kaibot.engine.ledger import (
     CORPORATE_ACTIVITIES,
     CORPORATE_ACTIVITY_GROUPS,
     FEE_ACTIVITIES,
+    SPLIT_ROW_TYPES,
     Action,
     actions_from_activities,
     fees_from_activities,
@@ -53,7 +54,10 @@ class CorporateActions:
                     self._accrue_dividends(b, today)
                 rows = self._match_dividend_payments(self._corporate_activities(today))
                 bq = {s: float(p["qty"]) for s, p in self.broker.positions().items()}
-                acts = actions_from_activities(rows, b.qty_by_symbol(), bq)
+                unbooked: list = []
+                acts = actions_from_activities(rows, b.qty_by_symbol(), bq, announced=self._announced_splits(
+                    today, rows), unbooked=unbooked)
+                self._say_split_not_booked(today, unbooked)
         except Exception as e:
             log.exception("corporate actions unavailable")
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200]}, self._rid())
@@ -64,6 +68,48 @@ class CorporateActions:
             self._adopt_actions(b, today)
         if self.daily is not None and {k: s.qty for k, s in b.sleeves.items()} != shares0:
             self._write_positions(b, today)
+
+    def _announced_splits(self, today: date, rows: list[dict]) -> dict[str, list[tuple[str, float]]] | None:
+        """Audit 3 (#822, #831): the announced ratios of the splits among `rows` (Alpaca's SPLIT activities), from
+        its corporate-actions record (`recent_actions`, the same read the spin-offs and symbol changes are adopted
+        by): symbol -> [(ex date, new shares per old share)]. None without a record wired (the ratio is then
+        inferred, as before). A failed read is an empty record: no split is booked this time (the drift check holds
+        buys), and the next read books it."""
+        if self.recent_actions is None:
+            return None
+        syms = sorted({str(r.get("symbol")) for r in rows if r.get("activity_type") in SPLIT_ROW_TYPES
+                       and r.get("symbol")})
+        if not syms:
+            return {}
+        try:
+            links = self.recent_actions(today, syms)
+        except Exception as e:
+            log.exception("splits: Alpaca's corporate-actions record unreadable")
+            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                         "action": "no split booked; read again at the next check"},
+                             self._rid())
+            return {}
+        out: dict[str, list[tuple[str, float]]] = {}
+        for x in links:
+            if x.kind == "split" and x.ratio:
+                out.setdefault(x.symbol, []).append((x.on, float(x.ratio)))
+        return out
+
+    def _say_split_not_booked(self, today: date, unbooked: list) -> None:
+        """One `corporate_action_not_adopted` event (kind `split`) per symbol and session: a SPLIT row whose ratio
+        Alpaca's record does not give."""
+        said = getattr(self, "_split_not_said", set())
+        for sym, day, why in unbooked:
+            if (str(today), sym) in said:
+                continue
+            said = said | {(str(today), sym)}
+            log.error("split of %s (%s) not booked: %s", sym, day, why)
+            self.store.event("corporate_action_not_adopted", {"kind": "split", "symbol": sym, "new_symbol": "",
+                                                              "day": day, "why": why,
+                                                              "action": "entries stay blocked until the record "
+                                                                        "names the split's ratio: check the paper "
+                                                                        "account"}, self._rid())
+        self._split_not_said = said
 
     def _account_fees(self, today: date) -> None:
         """#238: the fees the venue took apart from the fills, booked to the run's cash once each, so the ledger's
@@ -419,6 +465,8 @@ class CorporateActions:
     def _book_action(self, b, a: Action) -> None:
         if not b.holders(a.symbol):
             return
+        if a.kind == "split" and a.ref and a.ref in b.booked:
+            return  # audit 3 (#822): booked already (the late retry reads the same row again): not journalled twice
         div0, qty0 = b.dividends_total, b.qty_by_symbol().get(a.symbol, 0.0)
         self._book(*a.entry(b.run_id))
         if a.kind == "dividend" and self.day is not None:
