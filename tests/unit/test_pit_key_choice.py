@@ -209,3 +209,54 @@ def test_the_whole_check_on_the_mac_like_store(mac):
     assert {v[1] for v in RENAMED.values()} <= set(live["not_tradable"])
     assert not {v[0] for v in RENAMED.values()} & set(live["not_tradable"])
     assert rep["ok"] and rep["verdict"].startswith("OK: live path would trade ")
+
+
+# ---------------------------------------------------------------- the new code on the store the Mac holds today
+
+
+@pytest.fixture(scope="module")
+def old_store(tmp_path_factory):
+    """The Mac's store as it is before #845 reaches it: the 12 Nov fetch's keys (by the membership before #844, so
+    PSKY@2026-11-05 is the 27 Nov job's hole marker and SKYD@2026-11-05 is not fetched yet), the three retired
+    tickers' plain files stopping where the vendor's stop, and their dated keys reaching the last session."""
+    from test_pit_rename_states import OLD_KEY, PSKY_ENDS, old_membership
+
+    from kaibot.ingest import daily_bars as db
+
+    root = tmp_path_factory.mktemp("old_store_845")
+    keys = dict.fromkeys(k for k in h.store_keys_as_fetched(old_membership()) if k != OLD_KEY)
+    keys.update({"BK": BK_ENDS, "MMC": MMC_ENDS, "EQR": EQR_ENDS})
+    store = h.build_store(root, keys)
+    db._hole(store, db.Request("PSKY", D(2026, 11, 5)), "asof_not_covered", db.START, h.LAST, h.NOW,
+             first="2025-08-07", last=str(PSKY_ENDS))
+    db.write_holes(store)
+    return root
+
+
+def test_the_new_code_on_the_old_store_loads_decides_and_reads_the_renamed_members_from_their_live_keys(
+        old_store, monkeypatch):
+    """#845 released onto the store as it is (main's membership with SKYD, the SKYD key not fetched yet): the
+    real live loader loads the evening, every rule decides, BNY, MRSH and VMRK are columns read from their dated
+    keys with a bar of the session (held out of trading until those keys are mapped to tickers, E-1), and SKYD is
+    held back and named. Nothing stops the evening."""
+    from test_pit_rename_states import evening, new_membership
+
+    data = evening(old_store, new_membership(), monkeypatch)
+    assert data.dates[-1].astype(object) == h.LAST and data.notes["no_key"] == ["SKYD"]
+    for plain, dated in RENAMED.values():
+        assert dated in data.symbols and plain not in data.symbols  # one column per company: the live key
+        assert data.raw_c[-1, data.col(dated)] == data.raw_c[-1, data.col(dated)]  # a bar of the last session
+    assert set(data.notes["live_universe"]["not_mapped"]) >= {v[1] for v in RENAMED.values()}
+    m = new_membership()
+    cand, _ = _cand(old_store)
+    km = m.key_map(cand, last_bar=pit.store_last_bar(old_store / "daily"), end=h.LAST)
+    assert {c: cand[km[c]] for c in RENAMED} == {c: v[1] for c, v in RENAMED.items()}
+
+
+def test_the_store_check_on_the_old_store_names_only_the_member_without_a_key(old_store):
+    """Before the SKYD key job has run, the check names SKYD as the one current member without a key (#844's
+    job fills it) and no member as stale: the three renamed ones are read through their live keys."""
+    rep = psc.check(old_store, h.UNIVERSE, now=h.NOW)
+    assert "error" not in rep["live"], rep["live"]
+    assert rep["stale_current"] == [] and [r["company"] for r in rep["missing_current"]] == ["SKYD"]
+    assert not rep["ok"] and "1 current members have no key in the store" in rep["verdict"]
