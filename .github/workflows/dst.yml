@@ -9,7 +9,7 @@
 #                opens an issue (or adds a comment to the open one) with the seed and the command that runs it again.
 #                Its report's coverage section (audit 2 5.20) counts the weeks, the book stop's modes (band mode's
 #                checks and alerts), the corporate actions (split, spin-off, merger) and plays the exit-code-5 drill
-# A seed that fails is added to tests/dst/regression_seeds.txt and stays there.
+# A seed that fails is added to tests/dst/regression_seeds.txt with its week and engine build and stays there (#859).
 name: dst
 on:
   push:
@@ -108,7 +108,8 @@ jobs:
             echo
             echo "Run a seed again: \`PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py <seed> --trace\`"
             echo
-            echo "Then: add the seed to \`tests/dst/regression_seeds.txt\` (it stays there for ever). If it is an"
+            echo "Then: add the seed's \"regression line\" (\`seed week engine\`, from its report above) to"
+            echo "\`tests/dst/regression_seeds.txt\` (it stays there for ever; #859: in its own week and engine). If it is an"
             echo "engine defect: an issue in the engine's milestone with a hand-written scenario as the minimal case,"
             echo "a strict xfail in \`tests/dst/test_dst.py\` and an entry in \`KNOWN\` (\`tests/dst/world.py\`). If it is"
             echo "the simulation's own mistake (its oracle, its bars): fix it there."

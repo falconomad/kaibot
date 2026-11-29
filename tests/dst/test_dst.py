@@ -16,14 +16,34 @@ from pathlib import Path
 
 import pytest
 from scenarios import FINDINGS, quiet
-from world import D0, D1, D2, KNOWN, SUMMER, Outage, Scenario, et, run_scenario, run_seed
+from world import D0, D1, D2, KNOWN, WEEKS, Outage, Scenario, et, run_scenario, run_seed
 
 from kaibot.broker.faulty import Forced
 
 SEEDS = int(os.environ.get("KAIBOT_DST_SEEDS", "3"))
 FIRST = int(os.environ.get("KAIBOT_DST_FIRST", "1"))
-REGRESSION = [int(line.split("#")[0]) for line in (Path(__file__).parent / "regression_seeds.txt").read_text()
-              .splitlines() if line.split("#")[0].strip()]
+ENGINES = {"intraday": False, "book_loop": True}  # the engine build: Engine(intraday=...) as run_seed.py names it
+
+
+def regression_seeds(text: str) -> list[tuple[int, str, str]]:
+    """Audit 3, T-4 (#859): each line of regression_seeds.txt is `seed week engine  # why`, and the seed runs in
+    exactly that week on exactly that engine build: the ones it failed in. (Before, every seed ran in the summer
+    week on the retired intraday engine, where six of #822's nine pass unfixed.) A line without both is refused:
+    the file cannot silently fall back to a week the seed never failed in."""
+    weeks = {w.name for w in WEEKS}
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        body = line.split("#")[0].split()
+        if not body:
+            continue
+        if len(body) != 3 or not body[0].isdigit() or body[1] not in weeks or body[2] not in ENGINES:
+            raise ValueError(f"regression_seeds.txt line {n}: {line.strip()!r} is not `seed week engine` (week one "
+                             f"of {sorted(weeks)}, engine one of {sorted(ENGINES)})")
+        out.append((int(body[0]), body[1], body[2]))
+    return out
+
+
+REGRESSION = regression_seeds((Path(__file__).parent / "regression_seeds.txt").read_text())
 
 
 @pytest.mark.parametrize("seed", range(FIRST, FIRST + SEEDS))
@@ -32,12 +52,20 @@ def test_the_invariants_hold_under_seed(seed):
     assert res.ok, res.report()
 
 
-@pytest.mark.parametrize("seed", REGRESSION)
-def test_a_seed_that_once_failed_still_passes(seed):
-    # in the week and on the engine it failed in (the summer week, the intraday engine: before audit 2 5.16 every
-    # seed ran there; `week_of` may now draw another week for the same seed)
-    res = run_seed(seed, week=SUMMER, book_loop=False)
+@pytest.mark.parametrize(("seed", "week", "engine"), REGRESSION, ids=[f"{s}-{w}-{e}" for s, w, e in REGRESSION])
+def test_a_seed_that_once_failed_still_passes(seed, week, engine):
+    # in the week and on the engine build it failed in, as the line says (#859)
+    res = run_seed(seed, week=next(w for w in WEEKS if w.name == week), book_loop=ENGINES[engine])
     assert res.ok, res.report()
+
+
+def test_a_regression_line_needs_its_week_and_engine():
+    assert regression_seeds("796779069 thanksgiving book_loop  # why\n# a comment\n") == [
+        (796779069, "thanksgiving", "book_loop")]
+    for bad in ("796779069  # no week", "796779069 thanksgiving  # no engine", "796779069 summer live  # engine?",
+                "796779069 winter intraday", "x summer intraday"):
+        with pytest.raises(ValueError, match="is not `seed week engine`"):
+            regression_seeds(bad)
 
 
 def test_the_same_seed_gives_the_same_run():
@@ -161,13 +189,20 @@ def test_an_order_called_lost_that_fills_later_is_booked():
     assert res.ok, res.report()
 
 
+# The sale's activity is hidden 600 minutes: past the end of its New York day. (Audit 3, #822: within its own day
+# LiveDaily._sync now reads the activities every minute while a finished order's fill is unbooked, which books a
+# 300-minute delay even after the run has ended; the wait below is what covers a fill that comes the next day.)
+LATE_SALE_FLATTEN = quiet({D1: ("B",), D2: ()}, flatten=et(D2, "15:56"),
+                          forced=(Forced("fill_dropped", "|B|sell", 600),))
+
+
 def test_flatten_and_stop_waits_for_a_sale_whose_activity_is_late():
     """#591 (seed 796524965): D2's decision wants nothing, so B is sold at 15:50; the sale fills at once and its
-    activity is hidden for 300 minutes. The owner presses "Flatten and stop" at 15:56. The venue holds no B, so the
-    run used to end there, and with it every sync: the sale was never booked (the ledger kept 23 shares and missed
-    the proceeds). The command now waits for the booking, as it does for an unbooked buy (#533)."""
-    res = run_scenario(quiet({D1: ("B",), D2: ()}, flatten=et(D2, "15:56"),
-                             forced=(Forced("fill_dropped", "|B|sell", 300),)))
+    activity is hidden for 300 minutes (here 600, past its day). The owner presses "Flatten and stop" at 15:56. The
+    venue holds no B, so the run used to end there, and with it every sync: the sale was never booked (the ledger
+    kept 23 shares and missed the proceeds). The command now waits for the booking, as it does for an unbooked buy
+    (#533)."""
+    res = run_scenario(LATE_SALE_FLATTEN)
     assert res.ok, res.report()
 
 
@@ -176,8 +211,7 @@ def test_flatten_and_stop_ends_the_run_too_early_without_the_wait_for_a_late_sal
     from kaibot.engine.core import Engine
 
     monkeypatch.setattr(Engine, "_om_unbooked_sale", lambda self: False)
-    res = run_scenario(quiet({D1: ("B",), D2: ()}, flatten=et(D2, "15:56"),
-                             forced=(Forced("fill_dropped", "|B|sell", 300),)))
+    res = run_scenario(LATE_SALE_FLATTEN)
     assert not res.ok
     assert any("executions are not booked" in v for v in res.violations), res.report()
 
@@ -245,3 +279,15 @@ def test_without_the_close_record_the_watchdog_sale_waits_for_the_owner(monkeypa
     monkeypatch.setattr(wd.Watchdog, "_note_close", lambda self, symbol, o: None)
     res = run_scenario(WATCHDOG_529)
     assert any("foreign_fill" in v for v in res.violations), res.report()
+
+
+def test_the_hunt_counts_a_seed_only_against_its_baseline_and_the_plants_word():
+    """#859 (audit 3, T-4): on 27 Nov "lost cancel" was "found" at seed 796778659, which fails with no plant at all.
+    A seed counts for a plant only when it passes unplanted and breaks an invariant in the plant's own words."""
+    from soak import hunt_verdict
+
+    word = "the book holds ('B',)"
+    assert hunt_verdict(True, False, [f"at the end {word}; the latest decision wanted ()"], word) == "found"
+    assert hunt_verdict(False, False, [f"at the end {word}"], word) == "baseline"  # fails anyway: proves nothing
+    assert hunt_verdict(True, False, ["invariant 11: the decision ... was not sent"], word) == "missed"  # not its word
+    assert hunt_verdict(True, True, [], word) == "missed"
