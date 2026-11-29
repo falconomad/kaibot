@@ -120,8 +120,15 @@ def fixture() -> str:
     return f"""begin;
 set local client_min_messages = warning;
 truncate kaibot.event, kaibot.signal cascade;
-insert into kaibot.run (amount_usd, status) values (10000, 'stopped') returning id as r1 \\gset
-insert into kaibot.run (amount_usd, status) values (20000, 'running') returning id as r2 \\gset
+-- runs 1 and 2 whatever the worker's database already holds (the expected outputs name them): other SQL tests on the
+-- same database may have used those ids or moved the identity on; set aside inside this rolled-back transaction
+set local session_replication_role = replica;
+delete from kaibot.run where id in (1, 2);
+set local session_replication_role = origin;
+insert into kaibot.run (id, amount_usd, status) overriding system value values (1, 10000, 'stopped')
+  returning id as r1 \\gset
+insert into kaibot.run (id, amount_usd, status) overriding system value values (2, 20000, 'running')
+  returning id as r2 \\gset
 insert into kaibot.event (ts, run_id, type, payload, hash) values
 {rows};
 insert into kaibot.signal (run_id, strategy, mode, symbol, ts, features_hash, features) values

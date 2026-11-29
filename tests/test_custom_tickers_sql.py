@@ -53,7 +53,10 @@ def answer(sym, status, etf=None, reason=None, days_ago=0):
 @pytest.fixture(autouse=True)
 def clean():
     psql(SETUP, uid=None)
-    run = psql("select id from kaibot.run where status <> 'ended' order by id desc limit 1;", uid=None).stdout.strip()
+    # a run this module can configure: another SQL test on the same worker's database may leave a running run without
+    # a level (kaibot.run.level is nullable), which config_check refuses as "unknown level"
+    run = psql("select id from kaibot.run where status <> 'ended' and level is not null order by id desc limit 1;",
+               uid=None).stdout.strip()
     if not run:
         run = psql("insert into kaibot.run (amount_usd, level, status) values (5000, 'balanced', 'running') "
                    "returning id;", uid=None).stdout.strip()
