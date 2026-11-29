@@ -1,0 +1,179 @@
+"""#888 (audit 3 O-14, W-16): scripts/migration_record_check.py compares migrations/, docs/ops/migrations_pending.md
+and production's migration history, and prints every difference.
+
+No database and no network: the history comes from a list_migrations answer in a file, or from a stand-in `psql`
+on PATH that prints rows and records its own argv and environment (so the test can see no password is passed)."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("migration_record_check", ROOT / "scripts" / "migration_record_check.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+# production's history as list_migrations answered on 29 Nov 2026: it ends at 0047 (O-14)
+PRODUCTION_0047 = [
+    ("20261110132648", "kaibot_v2_init"), ("20261110150840", "lock_legacy_public_tables"),
+    ("20261110150953", "dashboard_access"), ("20261110153210", "revoke_legacy_public_grants"),
+    ("20261110154702", "engine_service_role_access"), ("20261110161115", "dashboard_controls"),
+    ("20261110182626", "failsafe"), ("20261111100738", "m2_dashboard"), ("20261111100811", "m2_dashboard_numeric_fix"),
+    ("20261111135614", "m3_room"), ("20261111142332", "0009_m3_dashboard"), ("20261111160036", "0010_m4_gate"),
+    ("20261111163203", "0011_m5_config"), ("20261111165628", "0012_m5_exclude_limit"),
+    ("20261111224645", "0013_engine_lease"), ("20261111231348", "0014_m5_custom_tickers_tables"),
+    ("20261111231429", "0014_m5_custom_tickers_validation"), ("20261111231532", "0014_m5_custom_tickers_rpcs_a"),
+    ("20261113090434", "m5_custom_tickers_remainder"), ("20261113090531", "m7_trial_registry"),
+    ("20261113090610", "m7_strategy_registry"), ("20261113090630", "deadman_early_close"),
+    ("20261113090705", "m7_ledger"), ("20261113174846", "deadman_overnight"),
+    ("20261117124851", "m7_multiday_dashboard"), ("20261117125316", "kb_health_multiday_events"),
+    ("20261117211612", "0022_deadman_exdate"), ("20261118144321", "0023_stock_summary"),
+    ("20261118153259", "0024_kb_ticker_check_answer"), ("20261118211645", "0025_llm_budget_caps"),
+    ("20261118211713", "0026_ai_lifetime_cap"), ("20261118223923", "0027_summary_over_reservation"),
+    ("20261119002957", "0028_stop_none_by_design"), ("20261119091555", "0029_kb_health_engine_followup_events"),
+    ("20261119092058", "0030_deadman_planned_row_not_gone"), ("20261119211239", "0031_kb_health_news_feed_events"),
+    ("20261120164547", "0032_price_stream_channel"), ("20261120235816", "0033_kb_health_engine_health_events"),
+    ("20261121004420", "0034_ledger_multi_day"), ("20261121005121", "0035_market_notices"),
+    ("20261121014146", "0036_kb_health_dynamic_events"), ("20261122090708", "0037_accept_reconcile_command"),
+    ("20261122090726", "0038_helper_role"), ("20261122090745", "0039_kb_health_m9_events"),
+    ("20261123210716", "0040_accept_unbooked"), ("20261123211000", "0041_engine_lease_machine"),
+    ("20261123211030", "0042_engine_lease_epoch"), ("20261124212900", "0043_headline_feed"),
+    ("20261124212930", "0044_deadman_idempotency_key"), ("20261124213000", "0045_invites"),
+    ("20261125194200", "0046_auth_followups"), ("20261125194230", "0047_helper_shadow_results"),
+]
+# the eight rows the backfill adds (scripts/backfill_migration_history.sql, timestamp form)
+BACKFILL = [
+    ("20261126154527", "0048_invite_hardening"), ("20261126154528", "0049_overview_engine_heartbeat"),
+    ("20261126154529", "0050_tape_multiday_fills"), ("20261126154530", "0051_deadman_alerts"),
+    ("20261126154531", "0052_stock_summary_licence"), ("20261126173926", "0053_helper_held_symbols"),
+    ("20261126212250", "0054_earnings_calendar"), ("20261126235013", "0055_kb_health_unregistered_event_alert"),
+]
+FILES_0055 = [f"{n:04d}" for n in range(1, 56)]
+RECORD_0055 = {n: "applied" for n in FILES_0055}
+
+
+def test_every_production_row_has_a_number():
+    assert all(mod.number_of(name) for _, name in PRODUCTION_0047 + BACKFILL)
+
+
+def test_production_as_the_audit_found_it_shows_the_eight_missing_rows():
+    """O-14 as it stood: 0048-0055 live and in the files, absent from the history."""
+    diffs = mod.compare(FILES_0055, PRODUCTION_0047, RECORD_0055)
+    assert diffs == [f"history: {n:04d} has no row in supabase_migrations.schema_migrations" for n in range(48, 56)] + [
+        f"record: {n:04d} is applied in migrations_pending.md but has no history row" for n in range(48, 56)]
+
+
+def test_the_backfill_brings_it_to_zero_differences():
+    assert mod.compare(FILES_0055, PRODUCTION_0047 + BACKFILL, RECORD_0055) == []
+
+
+def test_the_versions_the_backfill_script_writes_are_the_ones_tested_here():
+    sql = (ROOT / "scripts" / "backfill_migration_history.sql").read_text()
+    for version, name in BACKFILL:
+        num, slug = name[:4], name[5:]
+        t = f"{version[:4]}-{version[4:6]}-{version[6:8]} {version[8:10]}:{version[10:12]}:{version[12:]}+00"
+        assert f"('{num}', " in sql and f"'{slug}'," in sql and f"timestamptz '{t}'" in sql, name
+
+
+def test_the_old_record_saying_pending_is_a_difference_against_a_full_history():
+    record = {**RECORD_0055, "0055": "pending"}
+    assert mod.compare(FILES_0055, PRODUCTION_0047 + BACKFILL, record) == [
+        "record: 0055 is pending in migrations_pending.md but the history has it"]
+
+
+@pytest.mark.parametrize(("history", "files", "expect"), [
+    pytest.param([("1", "0001_a"), ("2", "mystery")], ["0001"], "history: row 2 mystery names no migration number",
+                 id="unplaceable-row"),
+    pytest.param([("1", "0001_a"), ("2", "0002_b")], ["0001"], "history: 0002 has a row (2) but no file",
+                 id="row-without-file"),
+    pytest.param([("1", "0002_b"), ("2", "0001_a")], ["0001", "0002"], "history: row 2 0001_a (0001) comes after 1",
+                 id="out-of-order"),
+    pytest.param([("1", "0001_a")], ["0001", "0002"], "history: 0002 has no row", id="gap"),
+])
+def test_it_catches(history, files, expect):
+    record = {n: "applied" for n in files}
+    diffs = mod.compare(files, history, record)
+    assert any(d.startswith(expect) for d in diffs), diffs
+
+
+def test_a_file_missing_from_the_record_is_a_difference():
+    diffs = mod.compare(["0001"], [("1", "0001_a")], {})
+    assert diffs == ["record: 0001 has no entry in docs/ops/migrations_pending.md"]
+
+
+def test_the_record_reader_reads_the_list_and_ranges():
+    text = ("x\n\n## What production has now\n\n- 0001-0003: applied.\n- 0004: **applied by Product**.\n"
+            "- 0005: **pending** (step 1 below).\n- 0006: not applied.\n\n## Apply in this order\n- 0007: applied.\n")
+    assert mod.record_status(text) == {"0001": "applied", "0002": "applied", "0003": "applied", "0004": "applied",
+                                       "0005": "pending", "0006": "pending"}
+
+
+def test_the_repo_record_and_files_agree_with_a_backfilled_production():
+    """The repository side of the ticket's done-when: with the backfill's rows, the comparison prints 0 differences."""
+    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL, mod.record_status(mod.RECORD.read_text()))
+    assert diffs == []
+
+
+# ---------------------------------------------------------------- main(): the two sources
+
+
+def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
+    f = tmp_path / "h.json"
+    f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
+    assert mod.main(["--json", str(f)]) == 1
+    out = capsys.readouterr().out
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 16 differences")
+    f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL]))
+    assert mod.main(["--json", str(f)]) == 0
+    assert "migration record: 0 differences" in capsys.readouterr().out
+
+
+def test_main_says_failed_when_the_history_cannot_be_read(tmp_path, capsys):
+    assert mod.main(["--json", str(tmp_path / "none.json")]) == 2
+    assert "FAILED to read the history" in capsys.readouterr().out
+
+
+def _fake_psql(tmp_path: Path, rows: list[tuple[str, str]], code: int = 0) -> Path:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    data = tmp_path / "rows.tsv"
+    data.write_text("".join(f"{v}\t{n}\n" for v, n in rows))
+    psql = bindir / "psql"
+    psql.write_text(f"""#!/bin/sh
+printf '%s\\n' "$@" > "{tmp_path}/argv"
+printf '%s|%s\\n' "${{PGOPTIONS:-}}" "${{PGPASSWORD:-unset}}" > "{tmp_path}/env"
+[ {code} -eq 0 ] || {{ echo 'psql: connection refused' >&2; exit {code}; }}
+cat "{data}"
+""")
+    psql.chmod(psql.stat().st_mode | stat.S_IXUSR)
+    return bindir
+
+
+def test_main_through_a_libpq_service_is_read_only_and_puts_no_password_in_argv(tmp_path, monkeypatch, capsys):
+    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("PGPASSWORD", "must-not-be-used")
+    assert mod.main(["--service", "kaibot-prod"]) == 0
+    argv = (tmp_path / "argv").read_text().splitlines()
+    assert argv[0] == "service=kaibot-prod" and not any("password" in a.lower() or "://" in a for a in argv)
+    assert (tmp_path / "env").read_text().strip() == "-c default_transaction_read_only=on|unset"
+    assert "0 differences" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("service", ["postgresql://postgres:pw@db.example/postgres", "host=x password=y", ""])
+def test_a_connection_string_is_refused_as_a_service(service, capsys):
+    assert mod.main(["--service", service]) == 2
+    assert "libpq service name" in capsys.readouterr().out
+
+
+def test_a_psql_failure_is_reported_as_failed(tmp_path, monkeypatch, capsys):
+    bindir = _fake_psql(tmp_path, [], code=2)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    assert mod.main(["--service", "kaibot-prod"]) == 2
+    assert "connection refused" in capsys.readouterr().out

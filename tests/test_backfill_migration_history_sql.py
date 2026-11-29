@@ -1,4 +1,5 @@
-"""Audit 2 ticket 5.6 (#686): scripts/backfill_migration_history.sql records 0041-0047 in Supabase's history.
+"""Audit 2 ticket 5.6 (#686) and audit 3 O-14 (#888): scripts/backfill_migration_history.sql records 0041-0055 in
+Supabase's history.
 
 The file checks run everywhere. The SQL checks need a scratch Postgres (KAIBOT_TEST_PG; CI and KAIBOT_TEST_PG_AUTO=1
 build one, tests/pg_scratch.py; skipped otherwise). They build Supabase's `supabase_migrations.schema_migrations`
@@ -30,10 +31,18 @@ def _code() -> str:
 # ---------------------------------------------------------------- the file
 
 
-def test_the_file_names_exactly_0041_to_0047_as_they_are_in_migrations():
-    listed = re.findall(r"\('(\d{4})', '([a-z0-9_]+)',", SQL.read_text())
-    files = sorted(p.stem for p in (ROOT / "migrations").glob("004[1-7]_*.sql"))
-    assert [f"{n}_{s}" for n, s in listed] == files and len(files) == 7
+LAST = 55  # the newest migration the file records
+
+
+def test_the_file_names_exactly_0041_to_0055_as_they_are_in_migrations():
+    listed = re.findall(r"\('(\d{4})', +'([a-z0-9_]+)',", SQL.read_text())
+    files = sorted(p.stem for p in (ROOT / "migrations").glob("00*.sql") if 41 <= int(p.stem[:4]) <= LAST)
+    assert [f"{n}_{s}" for n, s in listed] == files and len(files) == LAST - 40
+
+
+def test_the_versions_written_in_the_file_run_in_number_order():
+    times = re.findall(r"timestamptz '([0-9: +-]+)'", SQL.read_text())
+    assert len(times) == LAST - 40 and times == sorted(times) and len(set(times)) == len(times)
 
 
 def test_the_file_writes_only_the_history_table():
@@ -68,7 +77,7 @@ def history() -> list[tuple[str, str]]:
     return [tuple(line.split("|", 1)) for line in out.splitlines()]
 
 
-NAMES = [p.stem for p in sorted((ROOT / "migrations").glob("00[0-4][0-9]_*.sql"))]
+NAMES = [p.stem for p in sorted((ROOT / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql")) if int(p.stem[:4]) <= LAST]
 
 
 def seed(form: str, upto: int = 40) -> None:
@@ -95,13 +104,13 @@ def _clean():
 
 
 @needs_pg
-def test_number_form_gets_0041_to_0047_and_a_second_run_adds_nothing():
+def test_number_form_gets_0041_to_0055_and_a_second_run_adds_nothing():
     seed("num")
     out = ok(file=SQL)
     rows = history()
-    assert rows[-7:] == [(f"{n:04d}", NAMES[n - 1][5:]) for n in range(41, 48)]
-    assert rows[-1] == ("0047", "helper_shadow_results") and len(rows) == 47
-    assert out.splitlines()[0] == "0047|helper_shadow_results"  # the closing query shows the end
+    assert rows[-(LAST - 40):] == [(f"{n:04d}", NAMES[n - 1][5:]) for n in range(41, LAST + 1)]
+    assert rows[-1] == ("0055", "kb_health_unregistered_event_alert") and len(rows) == LAST
+    assert out.splitlines()[0] == "0055|kb_health_unregistered_event_alert"  # the closing query shows the end
     ok(file=SQL)
     assert history() == rows
 
@@ -111,11 +120,13 @@ def test_timestamp_form_gets_ordered_versions_after_0040():
     seed("ts")
     ok(file=SQL)
     rows = history()
-    assert [n for _, n in rows[-7:]] == NAMES[40:47]
+    assert [n for _, n in rows[-(LAST - 40):]] == NAMES[40:LAST]
     versions = [v for v, _ in rows]
-    assert versions == sorted(versions) and len(set(versions)) == 47
+    assert versions == sorted(versions) and len(set(versions)) == LAST
     assert all(re.fullmatch(r"\d{14}", v) for v in versions)
-    assert dict((n, v) for v, n in rows)["0047_helper_shadow_results"] == "20261125194230"  # 20:42:30 CET
+    by_name = dict((n, v) for v, n in rows)
+    assert by_name["0047_helper_shadow_results"] == "20261125194230"  # 20:42:30 CET
+    assert by_name["0051_deadman_alerts"] == "20261126154530"  # between the cron job's 15:45 and 15:46 runs
     ok(file=SQL)
     assert history() == rows
 
@@ -126,8 +137,8 @@ def test_timestamps_stay_after_a_0040_written_later_than_0041s_time():
     ok(f"update {TABLE} set version = '20261124000000' where name = '0040_accept_unbooked';")  # a later clock
     ok(file=SQL)
     versions = [v for v, _ in history()]
-    assert versions == sorted(versions) and versions[-8] == "20261124000000"
-    assert versions[-7] == "20261124000001"
+    assert versions == sorted(versions) and versions[-(LAST - 39)] == "20261124000000"
+    assert versions[-(LAST - 40)] == "20261124000001"
 
 
 @needs_pg
@@ -135,7 +146,7 @@ def test_a_partly_recorded_history_gets_only_the_missing_rows():
     seed("num", upto=43)
     ok(file=SQL)
     rows = history()
-    assert [v for v, _ in rows] == [f"{n:04d}" for n in range(1, 48)]
+    assert [v for v, _ in rows] == [f"{n:04d}" for n in range(1, LAST + 1)]
 
 
 @needs_pg

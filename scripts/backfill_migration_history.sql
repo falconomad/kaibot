@@ -1,25 +1,33 @@
--- Audit 2 ticket 5.6 (#686): record migrations 0041-0047 in Supabase's migration history.
+-- Record migrations in Supabase's migration history: 0041-0047 (audit 2 ticket 5.6, #686) and 0048-0055 (audit 3
+-- O-14, W-16, #888).
 --
--- Production has every migration 0001-0047 (docs/ops/migrations_pending.md), but Supabase's history table
--- supabase_migrations.schema_migrations ends at 0040: 0041-0047 were applied by hand with psql, which writes no
--- history row. This file adds the seven rows, and nothing else. It changes no kaibot object, no function and no
--- data the engine or the dashboard reads; it runs no migration.
+-- Production has every migration 0001-0055 (docs/ops/migrations_pending.md), but Supabase's history table
+-- supabase_migrations.schema_migrations ended at 0040, then again at 0047: those migrations were applied by hand
+-- with psql, which writes no history row. This file adds the missing rows, and nothing else. It changes no kaibot
+-- object, no function and no data the engine or the dashboard reads; it runs no migration.
 --
 -- The owner runs it (the stakeholder applies everything on the production database), any time, also while the
 -- engine runs. From the repo root, one transaction, stops at the first error:
 --
 --   psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -P pager=off -f scripts/backfill_migration_history.sql
 --
--- (DATABASE_URL: Supabase, Project settings > Database > URI; psql: brew install libpq.) Then `list_migrations`
--- (or the last query below) ends at 0047.
+-- (DATABASE_URL: Supabase, Project settings > Database > URI; psql: brew install libpq.) Product may instead paste
+-- the whole file into Supabase's SQL editor or `execute_sql`: it is one DO block and one select. Then
+-- `list_migrations` (or the last query below) ends at 0055, and
+-- `python3 scripts/migration_record_check.py --json <list_migrations answer>` prints 0 differences.
 --
 -- Idempotent: a migration that already has a row (same number as version, or its name with or without the number)
 -- is skipped, so a second run adds nothing. It copies the form of the existing 0040 row, whatever tool wrote it:
 --   - version: the number itself ('0040') or a 14-digit UTC timestamp ('20261123210500', the Supabase CLI and MCP
 --     form). For a timestamp, each row gets the time it was applied (below, from migrations_pending.md), kept
---     strictly after the row before it. 0043 and 0044: the time was not recorded (Product's word on 25 Nov 2026: 0001-0045
---     applied), so they get versions just before 0045's. In that form the version is an ordering key, not a record
---     of when;
+--     strictly after the row before it. Where the time was not recorded the version is an ordering key, not a
+--     record of when:
+--       0043, 0044: Product's word on 25 Nov 2026 (0001-0045 applied), so versions just before 0045's;
+--       0051: live between 26 Nov 15:45:00 and 15:46:00 UTC (the dead-man's pg_cron job ran its old command at
+--             15:45 and kaibot.deadman_tick() from 15:46: cron.job_run_details, read 29 Nov 2026);
+--       0048-0050: just before 0051 (numbered before it; when they were applied is not recorded);
+--       0052: just after 0051; 0053, 0054, 0055: the time their file was committed, the earliest they can have
+--             been applied (all eight were live at the third audit's catalogue read, 28 Nov 2026 22:37 UTC);
 --   - name: with the number ('0040_accept_unbooked') or without ('accept_unbooked').
 -- It refuses, and writes nothing, when the table is missing, when no 0040 row is there, or when the version form is
 -- neither of the two.
@@ -66,7 +74,15 @@ begin
       ('0044', 'deadman_idempotency_key',  timestamptz '2026-11-24 21:29:30+00'),  -- time not recorded
       ('0045', 'invites',                  timestamptz '2026-11-24 21:30:00+00'),  -- owner, 22:30 CET
       ('0046', 'auth_followups',           timestamptz '2026-11-25 19:42:00+00'),  -- owner, about 20:42 CET
-      ('0047', 'helper_shadow_results',    timestamptz '2026-11-25 19:42:30+00')   -- the same psql sitting
+      ('0047', 'helper_shadow_results',    timestamptz '2026-11-25 19:42:30+00'),  -- the same psql sitting
+      ('0048', 'invite_hardening',         timestamptz '2026-11-26 15:45:27+00'),  -- not recorded: before 0051
+      ('0049', 'overview_engine_heartbeat', timestamptz '2026-11-26 15:45:28+00'), -- not recorded: before 0051
+      ('0050', 'tape_multiday_fills',      timestamptz '2026-11-26 15:45:29+00'),  -- not recorded: before 0051
+      ('0051', 'deadman_alerts',           timestamptz '2026-11-26 15:45:30+00'),  -- cron: 15:45-15:46 UTC
+      ('0052', 'stock_summary_licence',    timestamptz '2026-11-26 15:45:31+00'),  -- not recorded: after 0051
+      ('0053', 'helper_held_symbols',      timestamptz '2026-11-26 17:39:26+00'),  -- not before its commit
+      ('0054', 'earnings_calendar',        timestamptz '2026-11-26 21:22:50+00'),  -- not before its commit
+      ('0055', 'kb_health_unregistered_event_alert', timestamptz '2026-11-26 23:50:13+00')  -- not before its commit
     ) as t(num, slug, applied_at)
     order by num
   loop
@@ -94,5 +110,5 @@ begin
   raise notice 'backfill_migration_history: % row(s) added', added;
 end $$;
 
--- the end of the history: the last row should be 0047
-select version, name from supabase_migrations.schema_migrations order by version desc limit 9;
+-- the end of the history: the last row should be 0055
+select version, name from supabase_migrations.schema_migrations order by version desc limit 17;
