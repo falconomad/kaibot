@@ -44,3 +44,4 @@ MMC,2026-01-13,MRSH,rename,Marsh & McLennan ticker change
 BK,2026-05-20,BNY,rename,Bank of New York Mellon ticker change
 SATS,2026-06-23,ECHO,rename,EchoStar ticker change
 EQR,2026-08-17,VMRK,rename,Equity Residential acquired AvalonBay and was renamed Vivmark Residential
+PSKY,2026-10-05,SKYD,rename,Paramount Skydance closed its merger with Warner Bros. Discovery on 2026-10-06 and was renamed Skydance (NYSE: SKYD; same CUSIP; Alpaca name_change processed 2026-10-06; PSKY's last bar is 2026-10-05)

@@ -7,7 +7,7 @@
                                               ticker is requested as of that date, so a retired or reused ticker
                                               returns the company that had it then; stored as SYMBOL@DATE
     python scripts/fetch_daily.py --symbols NBIS,CRWV    SPY plus exactly these instead of the universe
-    python scripts/fetch_daily.py --key PSKY@2026-11-05 --retry-holes
+    python scripts/fetch_daily.py --key SKYD@2026-11-05 --retry-holes
                                               exactly this point-in-time store key (#812), and nothing else: it
                                               must be a key sp500_pit.Membership names (as-of pinned to STORE_DAY),
                                               run under data/fetch_daily.lock (the research runner's job)

@@ -138,10 +138,10 @@ second free source.
 | Source | Used for | Limits |
 |---|---|---|
 | [fja05680/sp500](https://github.com/fja05680/sp500), file "S&P 500 Historical Components & Changes (Updated).csv" (fetched 12 Nov 2026, last row 18 Aug 2026) | the full list on every date it changed | 1996-2019 is Andreas Clenow's list (from *Trading Evolved*). From 2019 the maintainer updates it from Wikipedia's change table and checks it against news. Some old tickers are relabelled with later names (BKNG for Priceline in 2016, KDP for Dr Pepper Snapple, TT/IR); these stay inside one company, so the set is right, but an as-of request under a later ticker may return nothing (a hole). Two duplicates were found and fixed: CPRI listed beside KORS in 2016-2018, and CCEP beside CCE in 2016 |
-| S&P Dow Jones Indices press releases (press.spglobal.com) | changes 21 Sep to 4 Nov 2026 (`supplement.csv`) | entered by hand from four releases; checked against a second listing (tickericons.com/changes) |
+| S&P Dow Jones Indices press releases (press.spglobal.com) | changes 21 Sep to 4 Nov 2026 (`supplement.csv`) | entered by hand from four releases; checked against a second listing (tickericons.com/changes); a member's ticker change after the upstream file's last date is entered in the same file (PSKY to SKYD on 6 Oct 2026, #844: see "After an index change") |
 | Wikipedia "List of S&P 500 companies" | not fetched directly (blocked from our network); it is fja's source from 2019 | its table is "selected changes"; renames are not changes |
 | IVV holdings (iShares Core S&P 500 ETF) from SEC EDGAR: N-Q for 31 Dec 2016, N-PORT-P for 30 Sep 2019, 31 Dec 2021, 31 Dec 2023, 30 Jun 2026 | cross-check | ishares.com is blocked from our network; the SEC filings carry names and CUSIPs, no tickers, so matching is by issuer name (`ivv_names.csv`). Quarter-end dates only |
-| Renames and reused tickers (`ticker_map.csv`, 39 rows) | linking FB to META, telling Dow Chemical (DOW to 2017) apart from Dow Inc. (DOW from 2019), and so on | hand-made from the change table; renames before 2019 inside Clenow's list are not visible there |
+| Renames and reused tickers (`ticker_map.csv`, 40 rows) | linking FB to META, telling Dow Chemical (DOW to 2017) apart from Dow Inc. (DOW from 2019), and so on | hand-made from the change table; renames before 2019 inside Clenow's list are not visible there |
 
 **Cross-check against IVV (five dates).** The result is an exact match on all five dates, after the two duplicate
 fixes:
@@ -176,5 +176,37 @@ stores no bars under the old names, the second-chance lines cover them. Fix the 
 | `scripts/fetch_sp500_history.py` | builder: default build, `--holes`, `--report`, `--crosscheck`, `--update` (Data team: re-download fja's file and rebuild the log) |
 | `data/universe/former_members.csv`, `spells.csv`, `holes.csv` | generated on the Mac (`data/` is not in git) |
 
-To refresh after new index changes, add a row to `supplement.csv` from the S&P DJI release (or wait for fja's next
-update), then run `--update` and commit `changes.csv`.
+## After an index change or a member's ticker change
+
+The membership is read by the live daily path every evening (the members of the decision day), so a missing row is a
+live-trading fault: PSKY became SKYD on 6 Oct 2026, nobody entered it, and one of 500 members had no bars and
+`./scripts/check_pit_store.sh` was red (#844, audit 3 finding D-2). The steps, in one pull request:
+
+1. **The change log.** Add the row to `supplement.csv` from the S&P DJI release (date = first session in effect), or
+   wait for fja's next update. A **ticker change** of a member is entered the way the upstream file writes one: the
+   new ticker added and the old one removed on its first session, in the row of that date (one row per date), plus a
+   `rename` row in `ticker_map.csv` (`OLD,<last day under the old ticker>,NEW,rename,<what happened and the source>`).
+   Without the `rename` row the old and the new ticker are two companies.
+2. **Regenerate.** `.venv/bin/python scripts/fetch_sp500_history.py --update` rewrites `changes.csv` from the upstream
+   file plus the supplement; commit it. A test fails when the two disagree.
+3. **Ask the vendor, and record the answer.** For each new or renamed member, read Alpaca's daily bars for the
+   ticker as of the date `Membership.request(company)` names (read-only market data) and add the row to
+   `tests/fixtures/pit_members/alpaca_asof_2026-11-05.csv`. `tests/unit/test_pit_members_resolve.py` fails for a
+   current member whose last ticker has no recorded bar within 10 days of its as-of date: that is the test PSKY
+   would have failed on 6 Oct. Never fill the row from the membership itself.
+4. **On the Mac, after the merge:** rebuild the fetch list and fetch the new keys, then check:
+
+   ```bash
+   cd ~/Projects/kaibot && git pull
+   .venv/bin/python scripts/fetch_sp500_history.py     # offline: data/universe/former_members.csv
+   ./scripts/fetch_daily.sh                            # only the new keys are downloaded
+   ./scripts/check_pit_store.sh                        # last line: "OK: live path would trade N stocks"
+   ```
+
+   One key can also be fetched by the research runner (`scripts/fetch_daily.py --key SYMBOL@ASOF`, a job in
+   `ops/runner/queue.yaml`), as `daily-key-skyd-2026-11-29` does for `SKYD@2026-11-05`.
+
+A rename also changes what other readers ask for: the Alpha Vantage earnings universe
+(`scripts/fetch_av_earnings.py`) is the current members' last tickers, so it asks for SKYD, no longer PSKY. The IVV
+cross-check matches issuer names (`ivv_names.csv`): a cross-check on a date after a rename needs the fund's name for
+the new ticker added there first.
