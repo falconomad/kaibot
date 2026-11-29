@@ -23,6 +23,46 @@ ticket's test, "the relay's key cannot place an order", holds because the accoun
 the key is weaker. `scripts/data_key_check.py` checks exactly that (below). Each account also has its own single IEX
 stream connection, so the relay no longer competes with anything on the trading account's connection.
 
+## File modes (#842)
+
+Every file in `~/Projects/kaibot-secrets/` is the owner's with mode 600 (`-rw-------`), and the folder is 700
+(`drwx------`). Since #842 (audit 3 O-13) `run_engine.sh` checks the `.env` it is given and `helper.env`, `data.env`,
+`staging.env`, `runner_gh_token` and `backup.pass` next to it. An engine start is **refused** with a `FAILED` line
+naming the file and the `chmod` that fixes it, and `run_engine.sh --check` prints the same line and exits 1, when:
+the file belongs to another user, or has any group or other bit; or the folder is writable by group or others. A
+folder others can only list gives a `WARNING`. (The research runner refuses its token file the same way.)
+
+```bash
+chmod 700 ~/Projects/kaibot-secrets && chmod 600 ~/Projects/kaibot-secrets/*  ~/Projects/kaibot-secrets/.env
+ls -la ~/Projects/kaibot-secrets/      # good: drwx------ for ., -rw------- for every file
+```
+
+## The database password
+
+The `postgres` password (Supabase > Project settings > Database) can read everything, Vault's decrypted secrets
+included. It never goes on a command line: a process list shows a command line, connection string and all, to every
+process of the same user while it runs (#842, audit 3 O-13). Not `psql "$DATABASE_URL"`, and not `-c password=`.
+Instead, once, on the Mac:
+
+1. `~/.pg_service.conf`:
+   ```ini
+   [kaibot-prod]
+   host=db.dosdkdlxejqynbgkjhup.supabase.co
+   port=5432
+   dbname=postgres
+   user=postgres
+   sslmode=require
+   ```
+   The direct host answers over IPv6 only; on an IPv4-only network use the session pooler's host, port and user
+   from Supabase > Connect (user `postgres.dosdkdlxejqynbgkjhup`), here and in step 2.
+2. `~/.pgpass`, one line, then `chmod 600 ~/.pgpass` (libpq ignores the file when others can read it):
+   `db.dosdkdlxejqynbgkjhup.supabase.co:5432:postgres:postgres:<the database password>`
+3. Use it: `PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -f migrations/<file>` (a migration), or
+   `PGSERVICE=kaibot-prod ./scripts/shadow_results.sh`. Check while one runs: `ps -Ao command | grep [p]sql` shows
+   no password.
+
+Remove any `DATABASE_URL=` line from the shell's profile and from `.env`: no script reads it any more.
+
 ## Every process and the secret it reads
 
 | Process | How it runs | Reads | Never reads |

@@ -416,6 +416,7 @@ def repo(tmp_path):
     (bin_ / "docker").chmod(0o755)
     env_file = tmp_path / "secret.env"
     env_file.write_text("ALPACA_API_KEY=a\nALPACA_SECRET=b\nFRED_API_KEY=c\nSUPABASE_SERVICE_KEY=d\n")
+    env_file.chmod(0o600)  # #842: run_engine.sh refuses a secrets file others can read
     env = {"PATH": f"{bin_}:{os.environ['PATH']}", "KAIBOT_ENV_FILE": str(env_file), **g}
     return r, env, tmp_path
 
@@ -492,6 +493,73 @@ def test_run_engine_default_is_unchanged(repo):
     assert (r / "data/live/running_release").read_text().split()[0] == rev(r)
     run = [c for c in (tmp / "docker.calls").read_text().splitlines() if c.startswith("run --rm --name kaibot-engine")]
     assert run and run[-1].endswith("sh /app/scripts/engine_entry.sh")  # #727: the image's entry, then the engine
+
+
+# ---------------------------------------------------------------- #842 (audit 3 O-13): secrets files' modes
+def _engine_ran(tmp) -> bool:
+    calls = tmp / "docker.calls"
+    return calls.exists() and any(c.startswith("run --rm --name kaibot-engine") for c in calls.read_text().splitlines())
+
+
+@pytest.mark.parametrize("mode", [0o644, 0o640, 0o604, 0o660])
+def test_a_secrets_file_others_can_read_is_refused_and_check_says_failed(repo, mode):
+    """The ticket's acceptance test: `chmod 644 .env` makes `run_engine.sh --check` print a FAILED line, and no
+    engine starts on it."""
+    r, env, tmp = repo
+    envf = Path(env["KAIBOT_ENV_FILE"])
+    envf.chmod(mode)
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env)
+    assert x.returncode == 1 and f"FAILED: {envf} has mode {mode:o}: others can read it" in x.stderr
+    assert "Refused: a secrets file others can read" in x.stderr and not _engine_ran(tmp)
+    c = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, env)
+    assert c.returncode == 1 and f"  FAILED: {envf} has mode {mode:o}" in c.stdout
+    assert f'chmod 600 "{envf}"' in c.stdout and "an engine start is refused until then" in c.stdout
+
+
+@pytest.mark.parametrize("name", ["helper.env", "data.env", "staging.env", "runner_gh_token", "backup.pass"])
+def test_a_readable_secrets_file_next_to_the_env_is_refused_too(repo, name):
+    r, env, tmp = repo
+    other = Path(env["KAIBOT_ENV_FILE"]).parent / name
+    other.write_text("x\n")
+    other.chmod(0o644)
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env)
+    assert x.returncode == 1 and f"FAILED: {other} has mode 644" in x.stderr and not _engine_ran(tmp)
+    other.chmod(0o600)
+    assert sh(["bash", "scripts/run_engine.sh", "--docker"], r, env).returncode == 0 and _engine_ran(tmp)
+
+
+def test_private_files_pass_and_check_says_ok(repo):
+    r, env, tmp = repo
+    (Path(env["KAIBOT_ENV_FILE"]).parent / "helper.env").write_text("x\n")
+    (Path(env["KAIBOT_ENV_FILE"]).parent / "helper.env").chmod(0o400)
+    c = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, env)
+    assert "secrets_files (#842: only you may read them):" in c.stdout
+    assert "every secrets file is yours with mode 600 or stricter: ok" in c.stdout
+    assert "FAILED: " + str(tmp) not in c.stdout
+
+
+def test_a_folder_others_can_list_warns_and_one_they_can_write_is_refused(repo):
+    r, env, tmp = repo
+    folder = Path(env["KAIBOT_ENV_FILE"]).parent
+    try:
+        folder.chmod(0o755)
+        x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env)
+        assert x.returncode == 0 and f"WARNING: the folder {folder} has mode 755: others can list it" in x.stderr
+        folder.chmod(0o777)
+        x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env)
+        assert x.returncode == 1 and f"FAILED: the folder {folder} has mode 777: others can replace" in x.stderr
+    finally:
+        folder.chmod(0o700)
+
+
+def test_a_secrets_file_of_another_user_is_refused(repo):
+    """`id -u` says another uid (a stand-in `id`): the file is not ours, whatever its mode."""
+    r, env, tmp = repo
+    bin_ = tmp / "bin"
+    (bin_ / "id").write_text('#!/bin/sh\n[ "$1" = -un ] && { echo someone; exit 0; }\necho 4242\n')
+    (bin_ / "id").chmod(0o755)
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env)
+    assert x.returncode == 1 and "not to you (uid 4242)" in x.stderr and not _engine_ran(tmp)
 
 
 def test_run_engine_trades_the_pinned_tag(repo):

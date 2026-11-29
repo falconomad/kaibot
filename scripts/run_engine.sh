@@ -59,6 +59,38 @@ fi
 if [ "$CHECK" = 0 ]; then ./scripts/engine_guard.sh || exit 1; fi
 
 [ -f "$ENV_FILE" ] || { echo "No .env found at $ENV_FILE (set KAIBOT_ENV_FILE=/path/to/.env)"; exit 1; }
+# #842 (audit 3 O-13): a secrets file that another user can read is refused, as the runner's token file is
+# (research_runner.py: a regular file of this user, mode 600). Checked: the .env and the secrets files next to it
+# (docs/ops/secrets.md). A file must belong to this user with no group or other bits; the folder must not be
+# writable by group or others (a FAILED line) and should not be listable by them (a WARNING line).
+stat_mode() { stat -L -c %a "$1" 2>/dev/null || stat -L -f %Lp "$1"; }  # GNU first: BSD stat -f means another thing
+stat_uid() { stat -L -c %u "$1" 2>/dev/null || stat -L -f %u "$1"; }
+secrets_modes() {  # one "FAILED: ..." or "WARNING: ..." line per problem; nothing when every file is private
+  local dir f m u me; me="$(id -u)"; dir="$(dirname "$ENV_FILE")"
+  for f in "$ENV_FILE" "$dir/helper.env" "$dir/data.env" "$dir/staging.env" "$dir/runner_gh_token" \
+           "$dir/backup.pass"; do
+    [ -e "$f" ] || continue
+    m="$(stat_mode "$f")"; u="$(stat_uid "$f")"
+    if [ "$u" != "$me" ]; then
+      echo "FAILED: $f belongs to uid $u, not to you (uid $me): chown $(id -un) \"$f\" && chmod 600 \"$f\""
+    elif (( 8#$m & 8#077 )); then
+      echo "FAILED: $f has mode $m: others can read it. Fix: chmod 600 \"$f\""
+    fi
+  done
+  m="$(stat_mode "$dir")"
+  if (( 8#$m & 8#022 )); then
+    echo "FAILED: the folder $dir has mode $m: others can replace its files. Fix: chmod 700 \"$dir\""
+  elif (( 8#$m & 8#077 )); then
+    echo "WARNING: the folder $dir has mode $m: others can list it. Fix: chmod 700 \"$dir\""
+  fi
+}
+SECRETS_MODES="$(secrets_modes)"
+if [ "$CHECK" = 0 ] && printf '%s\n' "$SECRETS_MODES" | grep -q '^FAILED'; then
+  printf '%s\n' "$SECRETS_MODES" >&2
+  echo "Refused: a secrets file others can read (docs/ops/secrets.md, 'File modes'). Fix the line(s) above." >&2
+  exit 1
+fi
+[ "$CHECK" = 1 ] || [ -z "$SECRETS_MODES" ] || printf '%s\n' "$SECRETS_MODES" >&2
 for k in ALPACA_API_KEY ALPACA_SECRET FRED_API_KEY; do
   grep -q "^$k=" "$ENV_FILE" || { echo "Missing $k in $ENV_FILE"; exit 1; }
 done
@@ -124,10 +156,20 @@ mac_sleep() {
   echo "  (heartbeat, nightly bar refresh). Fix: sudo pmset -c sleep 0 disksleep 0 (docs/ops/always_on.md)."
   return 1
 }
-finish() {  # the engine through caffeinate; with --check, then the Mac's sleep settings
+finish() {  # the engine through caffeinate; with --check, then the Mac's sleep settings and the secrets' modes
   [ "$CHECK" = 1 ] || { awake "$@"; return; }
   local rc=0
   awake "$@" || rc=$?
+  echo "secrets_files (#842: only you may read them):"
+  if [ -z "$SECRETS_MODES" ]; then
+    echo "  every secrets file is yours with mode 600 or stricter: ok"
+  else
+    printf '%s\n' "$SECRETS_MODES" | sed 's/^/  /'
+    if printf '%s\n' "$SECRETS_MODES" | grep -q '^FAILED'; then
+      echo "Fix the FAILED line above (a secrets file others can read): an engine start is refused until then."
+      [ "$rc" != 0 ] || rc=1
+    fi
+  fi
   if ! mac_sleep; then
     echo "Fix the FAILED line above (the Mac's sleep setting), then run --check again."
     [ "$rc" != 0 ] || rc=1

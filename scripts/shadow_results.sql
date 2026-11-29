@@ -3,7 +3,7 @@
 -- file and that section the same, and runs every query on a scratch Postgres with rows shaped like engine/shadow.py's).
 --
 -- Run (read-only on the server side as well: the session refuses any write):
---   ./scripts/shadow_results.sh                      # DATABASE_URL = the Supabase Postgres connection string
+--   PGSERVICE=kaibot-prod ./scripts/shadow_results.sh   # a libpq service; the password in ~/.pgpass (#842)
 -- or paste one query at a time into the Supabase SQL editor.
 --
 -- How to read the output: design.md section 5, "How many sessions before the numbers mean anything", and the
