@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 
-from world import D0, D1, D2, D3, THANKSGIVING_NO_CALENDAR, Outage, Scenario, Week, et
+from world import D0, D1, D2, D3, SUMMER, THANKSGIVING_NO_CALENDAR, Outage, Scenario, Week, et
 
 from kaibot.broker.faulty import NO_FAULTS, Forced
 from kaibot.broker.sim import NY
@@ -193,6 +193,12 @@ def flatten_outside_the_order_manager(mp) -> None:
     mp.setattr(Engine, "_md_exit_submit", direct)
 
 
+def held_names_looked_up_in_the_view(mp) -> None:
+    """Audit 3, E-2's fix taken away: the rule is given every held name again, also one the evening's view has no
+    column for, and its look-up raises (the frozen rule's own, and the scripted rule's since E-2: world.Scripted)."""
+    mp.setattr(ld.LiveDaily, "_outside_view", lambda self, rule, held, data: {})
+
+
 # ---------------------------------------------------------------- one scenario per finding
 FINDINGS: dict[str, tuple] = {
     # name: (the scenario, the planted bug, a word the violation must contain)
@@ -234,6 +240,12 @@ FINDINGS: dict[str, tuple] = {
         # the close comes from the engine's local table (#733). The decision of 25 Nov wants C as well
         quiet_in(THANKSGIVING_NO_CALENDAR, {"2026-11-25": ("B",), "2026-11-27": ("B", "C")}),
         calendar_fallback_regular_close, "was not sent in its window"),
+    "renamed holding on a decision evening": (
+        # audit 3, E-2: B is bought on D1 and Alpaca renames it to BN before D2's open (`ca_rename`; the ledger adopts
+        # the change, the daily store keeps the old ticker). D2 is no decision's fill session, so nothing sells BN
+        # there, and D2's evening decides for D3 with BN in the book: the decision used to raise KeyError('BN')
+        quiet_in(SUMMER, {D1: ("B",), D3: ("C",)}, forced=(Forced("ca_rename", f"B|{D2}", "BN"),)),
+        held_names_looked_up_in_the_view, "the latest decision wanted ('C',)"),
     "flatten partial fill": (
         # the owner flattens on D2; half of the sale fills, the rest never does that day
         quiet({D1: ("B",)}, flatten=et(D2, "11:00"), forced=(Forced("partial_fill", "|B|sell", 0.5),)),

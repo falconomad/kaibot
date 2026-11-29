@@ -43,6 +43,11 @@ session), at most one per symbol and session, applied to the account as Alpaca a
     ca_merger                 a cash merger at a premium (5 or 20% over the last close): the position is removed, the
                               cash posted (Alpaca's two MA rows), and the venue refuses every later buy of the symbol
                               (the asset is no longer active)
+    ca_rename                 a ticker change: the position is renamed (an NC row), the venue trades the company under
+                              the new ticker (the same bars) and refuses every later buy of the old one. Only when a
+                              hand-written scenario names it (`Forced("ca_rename", "<symbol>|<session>", "<new>")`,
+                              never drawn by the dice: no seed's run changes); the new ticker is `param`, else
+                              `<symbol>N` (audit 3, E-2)
     Each is in `actions` (the sourced record a test serves the engine as Alpaca's corporate actions) and goes to
     `on_action(action)`, for the test's own data (the daily store).
 
@@ -253,6 +258,7 @@ class FaultyBroker(BrokerBase):
         self.actions: list[dict] = []  # corporate actions applied (audit 2, 5.20), the venue's sourced record
         self.on_action: Callable[[dict], None] = lambda action: None
         self.merged: set[str] = set()  # symbols a cash merger removed: no longer tradable
+        self.renamed: dict[str, str] = {}  # old ticker -> new (audit 3, E-2): the old one is no longer an asset
         self._ca_day: str | None = None  # the last session the corporate actions were drawn for
 
     def __getattr__(self, name: str):
@@ -304,6 +310,8 @@ class FaultyBroker(BrokerBase):
             self._limited("submit")
             also = (order.symbol, order.side)
             if order.symbol in self.merged and order.side == "buy":  # (not a fault: what a merger leaves)
+                raise BrokerError(422, f'{{"code":42210000,"message":"asset {order.symbol} is not active"}}')
+            if order.symbol in self.renamed and order.side == "buy":  # (nor this: the ticker is no longer one)
                 raise BrokerError(422, f'{{"code":42210000,"message":"asset {order.symbol} is not active"}}')
             refuse = self._forced("submit_refused", coid, *also) if self.armed else None
             if refuse is not None:
@@ -492,7 +500,8 @@ class FaultyBroker(BrokerBase):
     # ---------------------------------------------------------------- corporate actions (audit 2, 5.20)
     def _corporate_actions(self, day: str, bar: datetime) -> None:
         """Alpaca's corporate actions of `day`, applied before its first bar to the positions held then: at most one
-        per symbol, decided by the dice on (fault, symbol, day) and in this order: merger, spin-off, split."""
+        per symbol, decided by the dice on (fault, symbol, day) and in this order: merger, spin-off, split. A
+        ticker change (`ca_rename`) only when a hand-written scenario names it, before the others."""
         if not self.armed:
             return
         for s in sorted(self.sim.pos):
@@ -500,6 +509,16 @@ class FaultyBroker(BrokerBase):
                 continue
             px = self.sim.bars.last_close(s, bar)
             if px is None:
+                continue
+            rename = self._forced("ca_rename", s, day)
+            if rename is not None and s not in self.renamed:
+                new = str(rename.param or f"{s}N")
+                frames = self.sim.bars.frames
+                if isinstance(frames, dict) and s in frames and new not in frames:
+                    frames[new] = frames[s]  # the same company, the same prints, under its new ticker
+                self.sim.symbol_change(s, new, day=day)
+                self.renamed[s] = new
+                self._action({"kind": "symbol_change", "symbol": s, "new_symbol": new, "on": day, "ratio": 1.0})
                 continue
             if self._hit("ca_merger", s, day):
                 price = round(px * self._param("ca_merger", MERGER_PREMIUMS, s, day), 2)
@@ -534,7 +553,8 @@ class FaultyBroker(BrokerBase):
     def _action(self, a: dict) -> None:
         a["ref"] = f"faulty-ca:{a['kind']}:{a['symbol']}:{a['on']}"
         self.actions.append(a)
-        self._note({"cash_merger": "ca_merger", "spin_off": "ca_spinoff", "split": "ca_split"}[a["kind"]],
+        self._note({"cash_merger": "ca_merger", "spin_off": "ca_spinoff", "split": "ca_split",
+                    "symbol_change": "ca_rename"}[a["kind"]],
                    f"{a['symbol']} {a['ratio']:g}" + (f" {a['new_symbol']}" if a["new_symbol"] else ""))
         self.on_action(a)
 

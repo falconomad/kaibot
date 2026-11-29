@@ -407,6 +407,12 @@ class Scripted(mom.TrendMomentum):
         want = dict(self.plan).get(str(ctx.fill_session))
         if want is None:
             return None
+        # audit 3, E-2: the frozen rule looks up the column of every name it is given as held
+        # (strategies/momentum.py), and so does this one: a held name the evening's view has no column for (a ticker
+        # change, a spin-off's shares not sold yet) raises here as it raised there, unless the daily path keeps it
+        # from the rule (LiveDaily._outside_view)
+        for s in ctx.held:
+            ctx.view.col(s)
         # always a list on a decision day, as the real rule gives one: the book the rule reads here can lack a fill
         # the ledger has not booked yet, and it is the list (a held name missing from it is sold), not this
         # moment's holdings, that the send works from
@@ -751,7 +757,9 @@ class World:
         venue's own bars), and the oracle's targets are in the new shares. The store never gets a spin-off's new
         symbol (a new ticker outside the universe, as at Alpaca): #780's rule is that its shares are a due sale of
         that session's window (the window's holdings include them and no decision wants them: invariant 12a), and
-        the session's other orders go out in it too (invariant 11)."""
+        the session's other orders go out in it too (invariant 11). Nor does it follow a ticker change (audit 3,
+        E-2): it keys by the old ticker until a person edits the universe file, so the renamed holding has no
+        column in any later view, and the next decision sells it (`not_in_daily_view`)."""
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
@@ -1231,6 +1239,9 @@ class Checker:
                 self.fills_qty[sym] = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
             elif kind == "spinoff":  # the spun-off shares, adopted (no cash: the cost basis moves)
                 self.fills_qty[b["new_symbol"]] = self.fills_qty.get(b["new_symbol"], 0.0) + float(b["qty"])
+            elif kind == "symbol_change":  # audit 3, E-2: the same shares under the new ticker (no cash)
+                self.fills_qty[b["new_symbol"]] = (self.fills_qty.get(b["new_symbol"], 0.0)
+                                                   + self.fills_qty.pop(b["symbol"], 0.0))
             elif kind == "fill" and b.get("reason") == "cash_merger":  # the venue's cash for the merged shares
                 self.fills_cash += float(b["qty"]) * float(b["px"]) - float(b.get("fees") or 0.0)
                 self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) - float(b["qty"])
@@ -1531,8 +1542,9 @@ class Checker:
                 if a != b:
                     w.bad(f"at quiescence the replica's table {table} differs from the journal's")
         held = tuple(sorted(mine))
-        # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more
-        wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged)
+        # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more; audit 3, E-2:
+        # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
+        wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed)
         if held != tuple(sorted(wanted)):
             w.bad(f"at the end the book holds {held}; the latest decision wanted {tuple(sorted(wanted))}"
                   + (" (the owner flattened)" if w.s.flatten is not None else ""))
