@@ -218,7 +218,13 @@ class CorporateActions:
           shares (checked against the record's ratio when it has one: whole shares, +-1) are booked to the parent's
           holders at Alpaca's cost basis, which moves from the parent (`spinoff`); `origin` makes the daily path
           sell them at the next closing auction;
-        - a symbol change: the old symbol is gone at the broker, the new one holds exactly the ledger's shares.
+        - a symbol change: the old symbol is gone at the broker, the new one holds exactly the ledger's shares;
+        - a stock-for-stock merger (#856, audit 3 E-9): the acquired company is gone at the broker and the record
+          names the acquirer and its share ratio; the acquirer's shares the venue credited (whole shares, the
+          record's ratio +-1) are booked to the sleeves in place of the old ones, their cost kept, and Alpaca's
+          cash in lieu of a fraction (its MA cash row) as a sale of the fraction (`stock_merger`). The acquirer is
+          then a holding like any other: the rule's next decision keeps or sells it, as decided (trend_momentum.md
+          Amendment 6, item 3: no sale because of the announcement).
         Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said."""
         try:
             bpos = self.broker.positions()
@@ -242,6 +248,10 @@ class CorporateActions:
         for x in [y for y in links if y.kind == "cash_merger" and y.symbol in gone]:
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
+        for x in [y for y in links if y.kind == "stock_merger" and y.symbol in gone]:
+            if self._book_stock_merger(b, x, today, bpos, mine):
+                gone.discard(x.symbol)
+                foreign.pop(x.new_symbol, None)
         for x in links:
             p = foreign.get(x.new_symbol)
             why = None
@@ -283,6 +293,51 @@ class CorporateActions:
                                                                   "new_symbol": x.new_symbol, "why": why,
                                                                   "action": "entries stay blocked: check the "
                                                                             "paper account"}, self._rid())
+
+    def _book_stock_merger(self, b, x, today: date, bpos: Mapping, mine: Mapping) -> bool:
+        """#856 (audit 3 E-9): adopt a stock-for-stock merger the venue applied (see `_adopt_actions`). True when it
+        was booked; else it is said once a session and the books stay as they are (entries blocked)."""
+        p = bpos.get(x.new_symbol)
+        had = float(mine.get(x.symbol, 0.0))
+        credited = float(p.get("qty") or 0) - float(mine.get(x.new_symbol, 0.0)) if p is not None else 0.0
+        why = None
+        if x.ratio is None:
+            why = f"the record gives no share ratio for {x.new_symbol}: the venue's shares cannot be checked"
+        elif p is None or credited <= 0:
+            why = f"the venue holds no new shares of {x.new_symbol} for the {had:g} of {x.symbol}"
+        elif abs(credited - math.floor(had * x.ratio + 1e-9)) > 1:
+            why = (f"the venue credited {credited:g} shares of {x.new_symbol}, "
+                   f"the record's ratio gives {had * x.ratio:g}")
+        if why is not None:
+            said = getattr(self, "_not_adopted_said", set())
+            if (str(today), x.ref, why) not in said:
+                self._not_adopted_said = said | {(str(today), x.ref, why)}
+                self.store.event("corporate_action_not_adopted", {"kind": x.kind, "symbol": x.symbol,
+                                                                  "new_symbol": x.new_symbol, "why": why,
+                                                                  "action": "entries stay blocked: check the "
+                                                                            "paper account"}, self._rid())
+            return False
+        cash = 0.0
+        if had * x.ratio - credited > 1e-9:  # a fraction: Alpaca's cash in lieu, when it has posted it
+            try:
+                for r in self.broker.activities(self.now() - timedelta(days=10), types=("MA",)):
+                    if r.get("symbol") in (x.symbol, x.new_symbol) and float(r.get("qty") or 0) == 0:
+                        amt = payloads.number(r.get("net_amount"), "net_amount")
+                        cash += amt if amt > 0 else 0.0
+            except Exception:
+                log.exception("stock merger %s: Alpaca's MA rows unreadable (no cash in lieu booked)", x.symbol)
+                cash = 0.0
+        self._book("stock_merger", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": x.new_symbol,
+                                    "ex_date": x.on, "ratio": float(x.ratio), "qty": credited,
+                                    "cash": round(cash, 6), "ref": x.ref})
+        # the registered event of an adopted ticker change (event_names, kb_health 0055), with the kind said
+        self.store.event("symbol_change_adopted", {"kind": "stock_merger", "symbol": x.symbol,
+                                                   "new_symbol": x.new_symbol, "qty": credited,
+                                                   "ratio": float(x.ratio), "cash_in_lieu": round(cash, 2),
+                                                   "ex_date": x.on, "ref": x.ref,
+                                                   "action": "held as the acquirer; the rule's next decision "
+                                                             "keeps or sells it"}, self._rid())
+        return True
 
     def _book_cash_merger(self, b, x, today: date) -> None:
         """#266: Alpaca removed a held position and paid cash for it under a sourced cash-merger record: every

@@ -186,6 +186,7 @@ class Link:
     symbol change (old -> new) that went ex recently: the sourced record the engine adopts a venue change by."""
 
     kind: str  # "spin_off" | "symbol_change" | "cash_merger" (`ratio`: cash per share, `new_symbol` empty)
+    # | "stock_merger" (#856: `new_symbol` the acquirer, `ratio` its shares per share of the acquired company)
     symbol: str  # the parent, or the old symbol
     new_symbol: str
     on: str
@@ -217,6 +218,13 @@ def parse_links(payload: dict) -> list[Link]:
         if sym and rate and len(on) == 10:  # `ratio` here: the cash paid per share
             out.append(Link("cash_merger", str(sym).upper(), "", on, rate,
                             f"alpaca-ca:{r.get('id') or f'{sym}:cash:{on}'}"))
+    for r in block.get("stock_mergers") or []:  # #856 (audit 3 E-9): a merger paid in the acquirer's shares only
+        old, new = r.get("acquiree_symbol"), r.get("acquirer_symbol")
+        on = str(r.get("effective_date") or r.get("ex_date") or r.get("process_date") or "")[:10]
+        ar, er = _rate(r, "acquirer_rate"), _rate(r, "acquiree_rate")
+        if old and new and old != new and len(on) == 10:
+            out.append(Link("stock_merger", str(old).upper(), str(new).upper(), on, ar / er if ar and er else None,
+                            f"alpaca-ca:{r.get('id') or f'{old}:{new}:{on}'}"))
     for r in block.get("name_changes") or []:
         old, new = r.get("old_symbol"), r.get("new_symbol")
         on = str(r.get("process_date") or r.get("ex_date") or "")[:10]
@@ -228,7 +236,7 @@ def parse_links(payload: dict) -> list[Link]:
 
 class RecentActions:
     """`(today, symbols) -> [Link]` that went ex from LOOKBACK_DAYS before today up to today, for these symbols
-    (Alpaca GET /v1/corporate-actions, types spin_off, name_change and cash_merger)."""
+    (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger and stock_merger)."""
 
     LOOKBACK_DAYS = 10
 
@@ -240,6 +248,6 @@ class RecentActions:
         if not syms:
             return []
         start = np.datetime64(today, "D") - np.timedelta64(self.LOOKBACK_DAYS, "D")
-        p = {"symbols": ",".join(syms), "types": "spin_off,name_change,cash_merger", "start": str(start),
+        p = {"symbols": ",".join(syms), "types": "spin_off,name_change,cash_merger,stock_merger", "start": str(start),
              "end": str(today), "limit": 1000}
         return [x for x in parse_links(self.get(CA_PATH, p)) if str(start) <= x.on <= str(today)]
