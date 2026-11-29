@@ -553,3 +553,33 @@ def test_the_start_says_nothing_without_keys_and_never_fails_on_the_count(data, 
     h.live.startup()  # the count fails: logged, no event, the start goes on
     assert not [k for k, _ in h.events if k == "multi_day_not_tradable"]
     assert ld.StoreLoader(tmp_path, tmp_path / "universe.yaml", mode="today").not_tradable() is None
+
+
+def _coverage_view(plain: int, keyed: int, plain_missing: int, keyed_missing: int):
+    """A view's last two rows for `incomplete`: `plain` ticker columns and `keyed` SYMBOL@ASOF columns, every one a
+    member with a close at k - 1; the last `plain_missing` / `keyed_missing` of each have none at k."""
+    import types
+
+    import numpy as np
+
+    syms = [f"T{i:03d}" for i in range(plain)] + [f"K{i:03d}@{ASOF}" for i in range(keyed)]
+    c = np.ones((2, len(syms)))
+    c[1, plain - plain_missing:plain] = np.nan
+    c[1, len(syms) - keyed_missing:] = np.nan
+    return types.SimpleNamespace(sig_unfilled_c=c, raw_c=c, dates=np.array(["2026-11-23", "2026-11-24"],
+                                 dtype="datetime64[D]"), stocks=list(range(len(syms))),
+                                 member=np.ones(c.shape, dtype=bool), symbols=syms)
+
+
+def test_the_completeness_rule_holds_for_the_tradable_stocks_alone_as_before_the_widening():
+    """QA-Ops review of #824: the 97% rule is also judged on the tickers alone, as 06b4ad8 judged them (the keys were
+    not in its view). 275 tickers and 225 keys: 10 tickers without k are 98% of all 500 but 96.4% of the tickers, so
+    the decision waits (06b4ad8 waited; without this the 10 would be unbuyable and a held one sold by rank). All
+    present but 16 keys: the all-member rule waits, as #824 has it."""
+    why = ld.StoreLoader.incomplete(_coverage_view(275, 225, 10, 0))
+    assert why is not None and "265 of 275 tradable stocks (tickers)" in why
+    assert ld.StoreLoader.incomplete(_coverage_view(275, 225, 8, 0)) is None  # 96.7% would fail: 267/275 = 97.1%
+    assert "484 of 500 stocks" in ld.StoreLoader.incomplete(_coverage_view(275, 225, 0, 16))
+    assert ld.StoreLoader.incomplete(_coverage_view(275, 225, 0, 15)) is None
+    assert ld.StoreLoader.incomplete(_coverage_view(275, 0, 8, 0)) is None  # no key: one judgement, as before
+    assert "for only 266 of 275 stocks" in ld.StoreLoader.incomplete(_coverage_view(275, 0, 9, 0))

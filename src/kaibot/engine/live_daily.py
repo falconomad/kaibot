@@ -473,7 +473,7 @@ class StoreLoader:
         data = DailyData.from_market(m)
         if data.dates[-1].astype(object) != k:
             raise DataNotReady(f"the daily view ends {data.dates[-1]}, not {k}")
-        why = self.incomplete(data)  # judged on every member, before any is held back: the whole refresh is in
+        why = self.incomplete(data)  # on every member and on the tickers alone (06b4ad8), before any is held back
         if why:
             raise DataNotReady(why)
         data.terminal = {}
@@ -509,11 +509,23 @@ class StoreLoader:
         """QA-Ops review of #207: SPY's bar of k says only that the refresh got as far as SPY. A refresh that stopped
         part-way (HTTP error, budget) leaves most stocks without k, and the view would carry their last close
         forward: a decision on yesterday's prices. So the view is ready only when at least MIN_COVERAGE of the stocks
-        that had an (unfilled) close at k - 1 also have one at k; otherwise DataNotReady (no decision)."""
+        that had an (unfilled) close at k - 1 also have one at k; otherwise DataNotReady (no decision).
+
+        Audit 3, E-1 (QA-Ops review of #824): judged twice, on every stock and on the tradable ones alone (tickers,
+        the set the live path traded until #817). The second keeps the bar of 06b4ad8: the 225 keys held back
+        (`tickers_only`) must not let the decision go ahead while more than 3% of the stocks it can trade lack k."""
         c = data.sig_unfilled_c if data.sig_unfilled_c is not None else data.raw_c
         if c is None or len(data.dates) < 2 or not len(data.stocks):
             return None
         cols = np.asarray(data.stocks, dtype=int)
+        why = cls._coverage(data, c, cols, "stocks")
+        tick = np.asarray([j for j in cols.tolist() if is_ticker(data.symbols[j])], dtype=int)
+        if why is None and 0 < len(tick) < len(cols):
+            why = cls._coverage(data, c, tick, "tradable stocks (tickers)")
+        return why
+
+    @classmethod
+    def _coverage(cls, data: DailyData, c: np.ndarray, cols: np.ndarray, what: str) -> str | None:
         before = np.isfinite(c[-2, cols])
         if data.member is not None:
             before &= np.asarray(data.member[-2, cols], dtype=bool)
@@ -522,7 +534,7 @@ class StoreLoader:
             return None
         have = int((before & np.isfinite(c[-1, cols])).sum())
         if have < cls.MIN_COVERAGE * n:
-            return (f"the daily store holds {data.dates[-1]} for only {have} of {n} stocks: the refresh has not "
+            return (f"the daily store holds {data.dates[-1]} for only {have} of {n} {what}: the refresh has not "
                     "finished (run ./scripts/fetch_daily.sh again)")
         return None
 
