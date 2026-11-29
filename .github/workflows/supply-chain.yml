@@ -4,6 +4,9 @@
 #             rules below for the workflows, are also pinned by tests/unit/test_ci_supply_chain.py in the `ci` run)
 #   pip-audit known vulnerabilities in what the engine image installs, in the research and ml sets and in the dev tools
 #   zizmor    the workflows themselves: actions pinned by commit, read-only token, no credentials left behind
+#   dependabot-alerts  (weekly and by hand only; audit 3 O-21, #839) the Dependabot alerts endpoint answers 200 (alerts
+#             are on: a repository setting only the owner can change) and no high or critical alert is open. Not on
+#             pull requests: a setting nobody can change from a branch must not turn every pull request red.
 # The two tools are locked with hashes in .github/audit/uv.lock. No job here, or anywhere in CI, has a secret.
 name: supply-chain
 on:
@@ -12,6 +15,7 @@ on:
   pull_request:
   schedule:
     - cron: "17 5 * * 1"  # Mondays 05:17 UTC
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -41,3 +45,24 @@ jobs:
           done
       - name: zizmor (workflow audit)
         run: uv run --project .github/audit --locked zizmor --offline --min-severity low .github/workflows
+  dependabot-alerts:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      security-events: read  # lists the repository's Dependabot alerts; nothing is written
+    steps:
+      - name: Dependabot alerts are on and none high or critical is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          if ! out="$(gh api "repos/$GITHUB_REPOSITORY/dependabot/alerts?state=open&per_page=100" 2>&1)"; then
+            echo "::error::the Dependabot alerts endpoint did not answer 200 (${out:0:200}). Owner: Settings > Advanced Security > Dependabot alerts and Dependabot security updates: Enable (docs/ops/hygiene.md)"
+            exit 1
+          fi
+          total="$(jq length <<<"$out")"
+          bad="$(jq '[.[] | select(.security_advisory.severity == "high" or .security_advisory.severity == "critical")] | length' <<<"$out")"
+          echo "Dependabot alerts: on; open $total, high or critical $bad" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | "- \(.security_advisory.severity) \(.dependency.package.ecosystem)/\(.dependency.package.name): \(.security_advisory.summary)"' <<<"$out" >> "$GITHUB_STEP_SUMMARY"
+          [ "$bad" -eq 0 ] || { echo "::error::$bad open high or critical Dependabot alert(s): see the job summary"; exit 1; }
