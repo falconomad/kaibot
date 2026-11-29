@@ -59,7 +59,9 @@ def test_0050_reads_the_payload_keys_the_engine_writes():
     m = re.search(r'self\.event\("multi_day_fill", \{(.*?)\}\)', src, re.S)
     assert m, "live_daily.py no longer emits multi_day_fill"
     sent = set(re.findall(r'"(\w+)":', m.group(1)))
+    # 0056 (#884): the engine also sends the broker's time and the purpose (`**extra`); 0050 reads the six it had
     assert sent == {"strategy", "symbol", "side", "qty", "px", "coid"}
+    assert "**extra" in m.group(1)
     read = set(re.findall(r"e\.payload->>?'(\w+)'", "\n".join(_body(M50))))
     # every key the engine sends is read; the optional ones are read only if a later engine adds them
     assert sent <= read
@@ -78,10 +80,11 @@ def test_0050_is_additive_and_keeps_the_grants():
     assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M50.read_text().splitlines())
 
 
-def test_0050_is_the_latest_definition_of_kb_tape():
+def test_0056_is_the_only_later_definition_of_kb_tape():
+    """0056 (#884) re-creates kb_tape on 0050's body (tests/test_tape_broker_time_sql.py diffs the two)."""
     later = sorted(p.name for p in (ROOT / "migrations").glob("*.sql")
                    if p.name > M50.name and "function public.kb_tape(" in p.read_text())
-    assert later == []
+    assert later == ["0056_tape_every_sale_broker_time.sql"]
 
 
 # ---------------------------------------------------------------- on a scratch Postgres
@@ -140,7 +143,7 @@ def test_a_multi_day_fill_event_is_a_fill_item_and_another_runs_is_not():
     assert x == {"kind": "fill", "source": "multi_day", "side": "sell", "qty": 20,
                  "venue_px": 158.862, "shadow_px": None, "fees": None, "tag": None, "symbol": "XOM",
                  "strategy": "trend_momentum", "coid": XOM["coid"], "trade_id": None, "exit_reason": None,
-                 "pnl_usd": None}
+                 "pnl_usd": None, "filled_at": None}  # 0056: the broker's time, null for an event without one
     assert items[1]["exit_reason"] is None  # a buy has no exit reason
 
 

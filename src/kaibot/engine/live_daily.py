@@ -828,8 +828,12 @@ class LiveDaily:
                 "symbol": f.symbol, "side": f.side, "qty": f.qty, "px": f.px, "fees": f.fees, "ts": f.ts,
                 "purpose": f.purpose, "session": r.session}
         self.account.book_fill({k: v for k, v in body.items() if v is not None})
+        # Audit 3, W-7 (#884): the broker's own fill time (`ts`, the activity's transaction_time) and the order's
+        # purpose ride along, so the dashboard's Activity shows when the broker filled it (not when it was booked) and
+        # says a fail-safe stop's fill as that (kb_tape, migration 0056). Display only: the engine never reads them.
+        extra = {k: v for k, v in (("ts", f.ts), ("purpose", f.purpose)) if v is not None}
         self.event("multi_day_fill", {"strategy": f.strategy, "symbol": f.symbol, "side": f.side, "qty": f.qty,
-                                      "px": f.px, "coid": f.coid})
+                                      "px": f.px, "coid": f.coid, **extra})
 
     def _entries(self, kind: str) -> list[dict]:
         return [b for _, _, _, b in self.journal.entries(kinds=(kind,))]
@@ -1220,10 +1224,13 @@ class LiveDaily:
                 out.append(aid)
                 log.warning("%s sale of %s (%g shares, order %s) booked to %s", by, sym, want, oid,
                             [f"{st}:{q:g}" for st, q in parts])
+                # W-7 (#884): the broker's fill time and fee too, for Activity's "Buys & sells" (kb_tape, 0056)
+                when = {"ts": str(a["transaction_time"])} if a.get("transaction_time") else {}
                 self.event("watchdog_close_booked", {"symbol": sym, "qty": want, "px": float(a["price"]),
                                                      "order_id": oid, "activity": aid, "by": by,
                                                      **({"client_order_id": coid} if coid else {}),
-                                                     "sleeves": {st: q for st, q in parts}})
+                                                     "sleeves": {st: q for st, q in parts},
+                                                     "fees": float(a.get("fees") or 0.0), **when})
         return out
 
     def _failsafe_sale_id(self, order_id: str, symbol: str) -> str | None:
