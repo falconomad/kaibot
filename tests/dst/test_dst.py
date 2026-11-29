@@ -200,7 +200,8 @@ def test_flatten_and_stop_waits_for_a_sale_whose_activity_is_late():
     """#591 (seed 796524965): D2's decision wants nothing, so B is sold at 15:50; the sale fills at once and its
     activity is hidden for 300 minutes (here 600, past its day). The owner presses "Flatten and stop" at 15:56. The
     venue holds no B, so the run used to end there, and with it every sync: the sale was never booked (the ledger
-    kept 23 shares and missed the proceeds). The command now waits for the booking, as it does for an unbooked buy (#533)."""
+    kept 23 shares and missed the proceeds). The command now waits for the booking, as it does for an unbooked buy
+    (#533)."""
     res = run_scenario(LATE_SALE_FLATTEN)
     assert res.ok, res.report()
 
