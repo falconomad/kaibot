@@ -10,10 +10,14 @@ step, two mixed states exist, in either order:
   (b) OLD membership (the company is PSKY) + NEW store (the runner has fetched SKYD@2026-11-05).
 
 Neither may stop the evening's decision: a view never stops for one member without a key. It holds that member back
-(no column: never ranked, never bought) and says so by name."""
+(no column: never ranked, never bought) and says so by name. Each evening here ends in a decision of every rule.
+
+  (c) the night fetch and `fetch_sp500_history.py` change no existing entry of the store, in every order of "merge
+      -> runner fetch -> engine release", with the owner's rebuild of the fetch list done or forgotten."""
 
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import shutil
@@ -23,11 +27,13 @@ from pathlib import Path
 import numpy as np
 import pit_store_helpers as h
 import pytest
-from daily_helpers import START, FakeAlpaca, bars, run, sessions
+from daily_helpers import START, FakeAlpaca, bars, load_script, run, sessions
 
 from kaibot.engine import live_daily
+from kaibot.engine.daily import decide_after_close
 from kaibot.ingest import daily_bars as db
 from kaibot.ingest import sp500_pit as pit
+from kaibot.strategies.momentum import VERSIONS
 
 OLD_KEY, NEW_KEY = "PSKY@2026-11-05", "SKYD@2026-11-05"
 PSKY_ENDS = date(2026, 10, 5)  # the vendor's PSKY series as of 2026-11-05 stops here
@@ -74,9 +80,28 @@ def variant(old_store: Path, tmp_path: Path, *, psky_file=False, skyd=False) -> 
 
 
 def evening(root: Path, m: pit.Membership, monkeypatch):
-    """The live loader's view of the store's last session, with `m` as the membership its checkout holds."""
+    """The live loader's view of the store's last session, with `m` as the membership its checkout holds. Also asks
+    the loader's start-of-path report where the release has one (#824's `not_tradable`): it must not raise either."""
     monkeypatch.setattr(pit.Membership, "load", classmethod(lambda cls, *a, **k: m))
-    return live_daily.StoreLoader(root, h.UNIVERSE)(h.LAST, h.NOW)
+    loader = live_daily.StoreLoader(root, h.UNIVERSE)
+    if hasattr(loader, "not_tradable"):
+        loader.not_tradable()
+    data = loader(h.LAST, h.NOW)
+    decides(data)
+    return data
+
+
+# A Wednesday fill: the Friday view's own fill (Monday) is no decision day for any rule, so the decision core is
+# asked as on a decision evening. Each rule ranks the view and returns its list; a held name is kept or sold by name
+DECISION_FILL = date(2026, 12, 2)
+
+
+def decides(data) -> None:
+    k = len(data.dates) - 1
+    for name, rule in VERSIONS.items():
+        tl = decide_after_close(rule, data, k, DECISION_FILL, {"AAPL": 10.0})
+        assert tl is not None and tl.features["ranked"] > 0, name
+        assert "AAPL" in tl.features["keep"] or "AAPL" in tl.features["sell"], name
 
 
 def test_a_new_membership_on_the_old_store_loads_and_names_the_member_it_holds_back(old_store, tmp_path,
@@ -164,3 +189,108 @@ def test_rebuilding_the_fetch_list_writes_two_files_and_swaps_one_line(tmp_path)
     pit.write_symbols_file(old_membership().former_members(), tmp_path / "old.csv")
     old = set((tmp_path / "old.csv").read_text().splitlines())
     assert new - old == {"SKYD,2026-11-05"} and old - new == {"PSKY,2026-11-05"} and len(new) == len(old) == 443
+
+
+# ---------------------------------------------------------------- every order of merge, runner fetch, engine release
+
+STEPS = ("merge", "runner_fetch", "engine_release")
+
+
+def _files(store: Path) -> dict[str, tuple[int, int, int]]:
+    """Every bar file and hole marker of the store, by name: (inode, size, mtime_ns). A rewrite changes the inode
+    (daily_bars writes a temporary file and replaces), so an equal entry is the same file, untouched."""
+    out = {}
+    for f in (store / "bars").glob("symbol=*"):
+        st = f.stat()
+        out[f.name] = (st.st_ino, st.st_size, st.st_mtime_ns)
+    return out
+
+
+@pytest.fixture(scope="module")
+def views() -> dict:
+    """The evening views of the ordering test, by state (engine has the new membership, store has the new key)."""
+    return {}
+
+
+@pytest.mark.parametrize("rebuild", [True, False], ids=["list_rebuilt", "list_not_rebuilt"])
+@pytest.mark.parametrize("order", list(itertools.permutations(STEPS)), ids="-".join)
+def test_any_order_of_merge_runner_fetch_and_release_keeps_every_entry_and_every_evening_decides(
+        old_store, views, tmp_path, monkeypatch, order, rebuild):
+    """(c) on the Mac's store, in every order of the three events, with a night fetch and an evening after each:
+
+    - merge: the checkout (the runner's, and the owner's after `git pull`) holds the new membership; with
+      `list_rebuilt` the owner also runs `fetch_sp500_history.py` (data/universe/former_members.csv: SKYD, not PSKY);
+    - runner_fetch: the runner's job `fetch_daily.py --key SKYD@2026-11-05 --retry-holes` from its checkout (before
+      the merge that checkout does not know the key and refuses it, writing nothing);
+    - engine_release: the engine's pinned checkout holds the new membership.
+
+    After every step: no bar file or hole marker that existed is changed or removed (the 741 keys and the PSKY
+    marker), the evening view loads, ends on the last session, never loses a column it had, names any member it
+    holds back, and every rule decides."""
+    root = variant(old_store, tmp_path)
+    store = root / "daily"
+    universe = root / "universe"
+    pit.write_symbols_file(old_membership().former_members(), universe / "former_members.csv")
+    hist = load_script("fetch_sp500_history")
+
+    days = h.nyse_sessions.sessions(date(2024, 1, 1), h.LAST)[-h.SESSIONS:]
+    start = db.START.isoformat()  # the night fetch's own start, as the store's files record it: they are all fresh
+    fake = FakeAlpaca()
+    monkeypatch.setattr("urllib.request.urlopen", fake)
+    fake.add("SKYD", bars(days, [8.0 + i * 0.01 for i in range(len(days))]), asof="2026-11-05")
+
+    state = {"checkout": old_membership(), "engine": old_membership()}
+
+    def as_checkout(m):
+        monkeypatch.setattr(pit.Membership, "load", classmethod(lambda cls, *a, **k: m))
+
+    def night():
+        as_checkout(state["checkout"])
+        assert run(root.parent, "--symbols-file", str(universe / "former_members.csv"), "--no-actions",
+                   now=h.NOW, start=start) == 0
+
+    def evening_view():
+        # one load per state for all twelve orders: every file but the new key's is asserted untouched after each
+        # step, and the new key's file is the same vendor answer in every order, so equal states read equal stores
+        key = ("SKYD" in state["engine"].spells, f"symbol={NEW_KEY}.parquet" in _files(store))
+        if key not in views:
+            views[key] = evening(root, state["engine"], monkeypatch)
+        return views[key]
+
+    before = _files(store)
+    cols = set(evening_view().symbols)
+    assert len(before) == 742 and f"symbol={OLD_KEY}.empty" in before
+    for step in order:
+        if step == "merge":
+            state["checkout"] = new_membership()
+            if rebuild:
+                assert hist.build(state["checkout"], universe) == 0
+        elif step == "runner_fetch":
+            as_checkout(state["checkout"])
+            if "SKYD" in state["checkout"].spells:
+                assert run(root.parent, "--key", NEW_KEY, "--retry-holes", "--no-actions", "--per-min", "40",
+                           now=h.NOW, start=start) == 0
+            else:  # the runner's checkout before the merge: the key is not one the membership names
+                n = len(fake.requests)
+                with pytest.raises(SystemExit, match="not a key of the point-in-time universe"):
+                    run(root.parent, "--key", NEW_KEY, "--retry-holes", "--no-actions", now=h.NOW, start=start)
+                assert len(fake.requests) == n
+        else:
+            state["engine"] = new_membership()
+        night()
+        after = _files(store)
+        assert {f: after.get(f) for f in before} == before, f"after {step}: an existing entry changed"
+        assert set(after) - set(before) <= {f"symbol={NEW_KEY}.parquet"}
+        before = after
+        data = evening_view()
+        assert data.dates[-1].astype(object) == h.LAST
+        assert cols <= set(data.symbols), f"after {step}: the view lost {sorted(cols - set(data.symbols))}"
+        cols = set(data.symbols)
+        held_back = data.notes["no_key"]
+        assert held_back == (["SKYD"] if "SKYD" in state["engine"].spells else ["PSKY"]) or held_back == []
+        assert (held_back == []) == (NEW_KEY in data.symbols)
+    # in step at the end, unless the list was never rebuilt and the runner asked before the merge: then the member
+    # is still held back and named, and the next `fetch_sp500_history.py` (or --key job) fills it
+    stuck = not rebuild and order.index("runner_fetch") < order.index("merge")
+    assert evening_view().notes["no_key"] == (["SKYD"] if stuck else [])
+    assert all(r[0].endswith("/SKYD/bars") for r in fake.requests)  # nothing but the new key was ever asked

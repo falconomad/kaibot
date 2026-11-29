@@ -70,7 +70,7 @@ def build_store(root: Path, keys: Iterable[str] | Mapping[str, date | None], las
         days = [d for d in cal if d <= (end or last)][-sessions:]
         req = db.parse_key(key)
         meta = {"schema": db.SCHEMA_VERSION, "key": key, "symbol": req.symbol,
-                "asof": req.asof.isoformat() if req.asof else None, "start": days[0].isoformat(),
+                "asof": req.asof.isoformat() if req.asof else None, "start": db.START.isoformat(),  # as the fetch asks
                 "through": last.isoformat(), "first": days[0].isoformat(), "last": days[-1].isoformat(),
                 "rows": len(days), "fetched_at": NOW.isoformat(timespec="seconds"), "feed": "sip",
                 "reference": "none", "adjustment": "raw"}
