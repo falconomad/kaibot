@@ -203,6 +203,39 @@ def test_job_logs_and_links_are_left_alone(tmp_path):
     assert rr.rotate_logs(tmp_path, max_bytes=1000) == []
 
 
+def test_job_logs_older_than_90_days_are_pruned_and_nothing_else(tmp_path):
+    """Audit 3 O-10 (#892): data/runner/logs/<id>.log, one per job id, was never pruned."""
+    assert rr.JOB_LOG_KEEP_DAYS == 90
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    now_s = time.time()
+    for name, age_days in (("old-job.log", 91), ("recent-job.log", 89), ("old-notes.txt", 200)):
+        (logs / name).write_text("x")
+        os.utime(logs / name, (now_s - age_days * 86400,) * 2)
+    (tmp_path / "keep.log").write_text("not a job log")
+    os.utime(tmp_path / "keep.log", (now_s - 365 * 86400,) * 2)
+    (logs / "link.log").symlink_to(tmp_path / "keep.log")
+    assert rr.prune_job_logs(tmp_path, now_s=now_s) == ["old-job.log"]
+    assert sorted(p.name for p in logs.iterdir()) == ["link.log", "old-notes.txt", "recent-job.log"]
+    assert (tmp_path / "keep.log").exists()
+    assert rr.prune_job_logs(tmp_path / "no-state", now_s=now_s) == []
+
+
+def test_a_tick_prunes_old_job_logs_under_its_lock(tmp_path):
+    state = tmp_path / "state"
+    (state / "logs").mkdir(parents=True)
+    old = state / "logs" / "gone-2026-01-01.log"
+    old.write_text("x")
+    os.utime(old, (time.time() - 100 * 86400,) * 2)
+    root = tmp_path / "repo"
+    root.mkdir()
+    q = tmp_path / "queue.yaml"
+    q.write_text("jobs: []\n")
+    rr.tick(root=root, state=state, queue=q, pull=False, run=_no_git, python="/p", engines=[])
+    assert not old.exists()
+    assert "1 job log(s) older than 90 days deleted" in (state / "runner.log").read_text()
+
+
 def test_a_tick_rotates_under_its_lock(tmp_path):
     state = tmp_path / "state"
     state.mkdir()

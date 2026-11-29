@@ -409,6 +409,7 @@ def own_checkout_problem(root: Path, engines: list[Path]) -> str | None:
 
 LOG_MAX_BYTES = 10 * 1024 * 1024  # rotate data/runner/*.log at 10 MB
 LOG_KEEP = 5  # runner.log.1 (newest) .. runner.log.5
+JOB_LOG_KEEP_DAYS = 90  # data/runner/logs/<id>.log, one per job id: older ones go (audit 3 O-10, #892)
 PING_ENV = "HEALTHCHECKS_RUNNER_PING_URL"
 PING_FILE = "healthchecks_url"  # in data/runner: one line, the runner check's ping URL (chmod 600)
 KEEPALIVE_S = 600  # success ping while a tick runs a long job (a heavy job may take 240 minutes)
@@ -446,6 +447,24 @@ def rotate_logs(state: Path, max_bytes: int = LOG_MAX_BYTES, keep: int = LOG_KEE
         except OSError as e:  # a rotation problem must never stop the tick
             print(f"{now()} log rotation of {path.name} failed: {type(e).__name__}", file=sys.stderr, flush=True)
     return done
+
+
+def prune_job_logs(state: Path, keep_days: int = JOB_LOG_KEEP_DAYS, now_s: float | None = None) -> list[str]:
+    """Delete data/runner/logs/<id>.log files not written for `keep_days` days (one file per job id, never rotated,
+    so the folder only grew: audit 3 O-10). A job's result is in its issue comment and out/<id>.md; the log is the
+    detail behind it. Only regular *.log files directly in logs/; never a link. Returns the names deleted."""
+    folder = state / "logs"
+    cutoff = (time.time() if now_s is None else now_s) - keep_days * 86400
+    gone = []
+    for path in sorted(folder.glob("*.log")) if folder.is_dir() else []:
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_mtime >= cutoff:
+                continue
+            path.unlink()
+            gone.append(path.name)
+        except OSError as e:  # pruning must never stop the tick
+            print(f"{now()} job log pruning of {path.name} failed: {type(e).__name__}", file=sys.stderr, flush=True)
+    return gone
 
 
 def ping_url(state: Path, env: dict | None = None) -> str:
@@ -1071,6 +1090,8 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
             return {"_locked": "busy"}
         for name in rotate_logs(state):
             log(state, f"{name} reached {LOG_MAX_BYTES // 2**20} MB: rotated ({LOG_KEEP} kept)")
+        if gone := prune_job_logs(state):
+            log(state, f"{len(gone)} job log(s) older than {JOB_LOG_KEEP_DAYS} days deleted from logs/")
         if why := paused_reason(root, state, run):  # before the pull: a dirty checkout is never pulled or run in
             log(state, f"paused: {why}; no job runs until it is clean")
             return {"_paused": why}

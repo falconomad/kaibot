@@ -296,3 +296,19 @@ def test_the_runner_may_run_it_heavy_with_strict_flags_and_the_queued_jobs_are_v
         rr.check_job(bad, cfg)
     with pytest.raises(rr.JobError):
         rr.check_job({**bad, "args": ["--end", "2025-06-30"]}, cfg)
+
+
+@pytest.mark.parametrize(("rate", "allowed"), [("1", True), ("9", True), ("10", True), ("39", True), ("40", True),
+                                              ("41", False), ("50", False), ("99", False), ("0", False),
+                                              ("040", False)])
+def test_the_queued_rate_is_at_most_40_a_minute(rate, allowed):
+    """Audit 3 O-10 (#892): the `alpaca` budget is per process, so the runner's rate beside the engine is capped by the
+    allow-list at 40, as for fetch_daily.py (it allowed up to 99)."""
+    cfg = rr.load_allowed()
+    job = {"id": "rate-794", "script": "scripts/fetch_minute_pit.py", "args": ["--per-min", rate],
+           "posts_to_issue": 794}
+    if allowed:
+        assert rr.check_job(job, cfg).id == "rate-794"
+    else:
+        with pytest.raises(rr.JobError):
+            rr.check_job(job, cfg)
