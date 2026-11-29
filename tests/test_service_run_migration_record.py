@@ -29,7 +29,8 @@ def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, 
     shutil.copytree(ROOT / "migrations", repo / "migrations")
     shutil.copy2(ROOT / "docs" / "ops" / "migrations_pending.md", repo / "docs" / "ops" / "migrations_pending.md")
     (repo / "data" / "live").mkdir(parents=True)
-    (repo / "data" / "live" / f"daily_job.{dt.date.today():%Y-%m-%d}").touch()  # the backup ran today
+    today = dt.datetime.now(dt.UTC).date()  # the script runs with TZ=UTC below: the same day as its `date`
+    (repo / "data" / "live" / f"daily_job.{today:%Y-%m-%d}").touch()  # the backup ran today
     env_file = tmp_path / ".env"
     env_file.write_text("")
     env_file.chmod(0o600)
@@ -41,7 +42,7 @@ def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, 
     psql.chmod(psql.stat().st_mode | stat.S_IXUSR)
     env = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
            "KAIBOT_ENV_FILE": str(env_file), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_DAILY_FETCH": "0",
-           "KAIBOT_MIGRATIONS_WEEKDAY": str(dt.date.today().isoweekday()), "PSQL_ARGV": str(tmp_path / "argv")}
+           "KAIBOT_MIGRATIONS_WEEKDAY": str(today.isoweekday()), "PSQL_ARGV": str(tmp_path / "argv"), "TZ": "UTC"}
     return repo, env
 
 
