@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Compare the repo's migrations/ with production's migration history (third audit O-14, W-16; #888).
+
+Three records of the schema exist: the files in `migrations/`, the record `docs/ops/migrations_pending.md`, and
+Supabase's history table `supabase_migrations.schema_migrations`. They drifted twice (#686, then O-14: 0048-0055
+were live, absent from the history and "pending" in the record). This check reads all three and prints every
+difference, then `migration record: N differences`. Exit 0 for none, 1 for one or more, 2 when the history
+could not be read.
+
+Where the history comes from (read-only either way):
+  --json FILE   the answer of Supabase's `list_migrations` ({"migrations": [{"version", "name"}, ...]}) or a plain
+                list of such rows. Product's and QA-Ops' agents use this one.
+  --service S   psql through the libpq service S (~/.pg_service.conf; the password in ~/.pgpass, mode 600), in a
+                read-only transaction. No connection string and no password is ever passed on a command line
+                (O-13). The Mac's daily job runs this one on Saturdays (scripts/service_run.sh,
+                KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md "The weekly comparison").
+
+A history row counts for a migration when its name is `NNNN_<anything>`, or when it is one of the early rows
+written without a number (ALIASES: the names the history holds for 0001-0008 and 0014-0021, read live on
+29 Nov 2026). Any other row is a difference: the check cannot tell which file it is.
+
+Differences:
+  - a file in migrations/ with no history row (the history is behind: O-14);
+  - a history row for no file, or a row it cannot place (production has something the repo does not);
+  - a numbered row whose version does not grow with its number (recorded out of order; the early unnumbered rows
+    are exempt: production recorded 0003 before 0002 on 10 Nov 2026);
+  - the record says a migration is applied and the history has no row, or says pending and the history has one.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATIONS = ROOT / "migrations"
+RECORD = ROOT / "docs" / "ops" / "migrations_pending.md"
+
+FILE_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+NUMBERED_RE = re.compile(r"^(\d{4})_")
+ENTRY_RE = re.compile(r"^- (\d{4})(?:-(\d{4}))?: \**(applied|pending|not applied)", re.I)
+
+# The history's rows written without a number, as production has them (list_migrations, 29 Nov 2026). A migration
+# applied in parts has several rows; each part names its file's number.
+ALIASES = {
+    "kaibot_v2_init": "0001",
+    "dashboard_access": "0002",
+    "lock_legacy_public_tables": "0003",
+    "revoke_legacy_public_grants": "0003",
+    "engine_service_role_access": "0004",
+    "dashboard_controls": "0005",
+    "failsafe": "0006",
+    "m2_dashboard": "0007",
+    "m2_dashboard_numeric_fix": "0007",
+    "m3_room": "0008",
+    "m5_custom_tickers_remainder": "0014",
+    "m7_trial_registry": "0015",
+    "m7_strategy_registry": "0016",
+    "deadman_early_close": "0017",
+    "m7_ledger": "0018",
+    "deadman_overnight": "0019",
+    "m7_multiday_dashboard": "0020",
+    "kb_health_multiday_events": "0021",
+}
+
+HISTORY_SQL = "select version, name from supabase_migrations.schema_migrations order by version"
+
+
+def repo_numbers(folder: Path = MIGRATIONS) -> list[str]:
+    return sorted(m[1] for p in folder.iterdir() if (m := FILE_RE.match(p.name)))
+
+
+def record_status(text: str) -> dict[str, str]:
+    """migrations_pending.md's list: number -> 'applied' | 'pending'."""
+    out: dict[str, str] = {}
+    lines = text.splitlines()
+    try:
+        start = lines.index("## What production has now") + 1
+    except ValueError:
+        return out
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        m = ENTRY_RE.match(line)
+        if not m:
+            continue
+        status = "applied" if m[3].lower() == "applied" else "pending"
+        for n in range(int(m[1]), int(m[2] or m[1]) + 1):
+            out[f"{n:04d}"] = status
+    return out
+
+
+def number_of(name: str) -> str | None:
+    m = NUMBERED_RE.match(name)
+    return m[1] if m else ALIASES.get(name)
+
+
+def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, str]) -> list[str]:
+    """Every difference between the files, the history rows (version, name) and the record."""
+    out: list[str] = []
+    placed: dict[str, list[str]] = {}
+    last_num, last_version = "", ""
+    for version, name in sorted(history):
+        num = number_of(name)
+        if num is None:
+            out.append(f"history: row {version} {name} names no migration number (not NNNN_..., not a known alias)")
+            continue
+        placed.setdefault(num, []).append(version)
+        if not NUMBERED_RE.match(name):  # the early rows (ALIASES) were recorded in their own order (0003 before 0002)
+            continue
+        if num < last_num:
+            out.append(f"history: row {version} {name} ({num}) comes after {last_version} ({last_num}): out of order")
+        else:
+            last_num, last_version = num, version
+    for num in files:
+        if num not in placed:
+            out.append(f"history: {num} has no row in supabase_migrations.schema_migrations")
+    for num in sorted(set(placed) - set(files)):
+        out.append(f"history: {num} has a row ({', '.join(placed[num])}) but no file in migrations/")
+    for num in files:
+        status = record.get(num)
+        if status is None:
+            out.append(f"record: {num} has no entry in docs/ops/migrations_pending.md")
+        elif status == "applied" and num not in placed:
+            out.append(f"record: {num} is applied in migrations_pending.md but has no history row")
+        elif status == "pending" and num in placed:
+            out.append(f"record: {num} is pending in migrations_pending.md but the history has it")
+    return out
+
+
+def history_from_json(text: str) -> list[tuple[str, str]]:
+    data = json.loads(text)
+    rows = data["migrations"] if isinstance(data, dict) else data
+    return [(str(r["version"]), str(r["name"])) for r in rows]
+
+
+def history_from_service(service: str) -> list[tuple[str, str]]:
+    """psql through a libpq service, read-only. The password stays in ~/.pgpass; nothing secret is in argv."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", service):
+        raise ValueError("the service must be a libpq service name (letters, digits, . _ -), not a connection string")
+    env = dict(os.environ, PGOPTIONS="-c default_transaction_read_only=on")
+    env.pop("PGPASSWORD", None)  # the password comes from ~/.pgpass only
+    out = subprocess.run(["psql", f"service={service}", "-X", "-q", "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1",
+                          "-c", HISTORY_SQL], capture_output=True, text=True, env=env, timeout=60, check=False)
+    if out.returncode != 0:
+        raise RuntimeError(f"psql exited {out.returncode}: {out.stderr.strip()[:300]}")
+    rows = []
+    for line in out.stdout.splitlines():
+        if line.strip():
+            version, _, name = line.partition("\t")
+            rows.append((version, name))
+    return rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--json", type=Path, help="list_migrations answer saved as a file")
+    src.add_argument("--service", help="libpq service name (password in ~/.pgpass)")
+    a = ap.parse_args(argv)
+    try:
+        history = history_from_json(a.json.read_text()) if a.json else history_from_service(a.service)
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as e:
+        print(f"migration record: FAILED to read the history: {e}")
+        return 2
+    diffs = compare(repo_numbers(), history, record_status(RECORD.read_text()))
+    for d in diffs:
+        print(d)
+    files = repo_numbers()
+    print(f"migration record: {len(diffs)} differences ({len(files)} files, {len(history)} history rows, "
+          f"last file {files[-1] if files else 'none'})")
+    return 1 if diffs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

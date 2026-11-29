@@ -4,7 +4,7 @@
 #                           (scripts/run_ticker_checks.py, read-only, log ticker_checks.log) beside it, and the price
 #                           relay (scripts/price_stream.py) when KAIBOT_PRICE_STREAM=on
 #   service_run.sh daily    nightly job: rotate logs, back up local files, refresh the daily bar store (a second run
-#                           the same day only refreshes the store)
+#                           the same day only refreshes the store); on Saturdays also the migration record check (#888)
 # Settings (written into the plist by install_service.sh): KAIBOT_SERVICE_MODE (docker|python), KAIBOT_ENV_FILE,
 # KAIBOT_LOG_DIR. KAIBOT_PRICE_STREAM=on adds the price relay (scripts/price_stream.py, log price_stream.log; off by
 # default; read like the others, on/off or 1/0). KAIBOT_TICKER_CHECKS=0 turns the worker off and KAIBOT_DAILY_FETCH=0 skips the nightly bar refresh,
@@ -459,6 +459,23 @@ run_engine() {
   exit 1
 }
 
+# #888 (audit 3 O-14, W-16): once a week, compare migrations/ and docs/ops/migrations_pending.md with production's
+# migration history (scripts/migration_record_check.py, read-only; log logs/migration_record.log). It reads the
+# history with psql through the libpq service KAIBOT_MIGRATIONS_PGSERVICE (~/.pg_service.conf; the password in
+# ~/.pgpass, mode 600; never on a command line). A difference, or no service set up, fails the daily job, so the
+# alarm says so: the record drifted twice while nothing compared it (docs/ops/migrations_pending.md).
+migration_record() {
+  local svc py=.venv/bin/python; [ -x "$py" ] || py=python3
+  svc="$(setting KAIBOT_MIGRATIONS_PGSERVICE '')"
+  if [ -z "$svc" ]; then
+    say "daily job: migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md)"
+    return 1
+  fi
+  say "daily job: migration record against production (scripts/migration_record_check.py; log logs/migration_record.log)"
+  { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/migration_record_check.py --service "$svc" </dev/null; } \
+    >>logs/migration_record.log 2>&1
+}
+
 run_daily() {
   command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &  # -s too: as the engine (keep_awake)
   local failed=() done_mark="data/live/daily_job.$(date +%F)"
@@ -481,6 +498,9 @@ run_daily() {
     say "daily job: market notices (scripts/publish_notices.py; log logs/notices.log)"
     { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/publish_notices.py --write --env "$ENV_FILE" </dev/null; } \
       >>logs/notices.log 2>&1 || say "market notices not published (see logs/notices.log); the daily job goes on"
+  fi
+  if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
+    migration_record || failed+=(migration_record)
   fi
   if [ "${#failed[@]}" -eq 0 ]; then say "daily job finished"; hc log "kaibot daily job finished on $(hostname -s)"
   else say "daily job FAILED: ${failed[*]}"; hc fail "kaibot daily job failed: ${failed[*]}"; exit 1; fi
