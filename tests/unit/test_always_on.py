@@ -231,7 +231,10 @@ def test_success_pings_every_five_minutes_not_at_once():
     ("ERROR flatten (time) incomplete after 30.0 s, still open: ['AAPL']", "flatten_incomplete"),
     ("WARNING account not clean: {'foreign_positions': ['X']}", "account_not_clean"),
     ("ERROR watchdog engine heartbeat 120 s old: entries canceled ['AAPL']", "watchdog_tripped"),
-    ("ERROR watchdog 15:55 with the engine down: closed ['AAPL']", "watchdog_flatten"),
+    # #833: the watchdog's line as it is logged since #154 (the pattern still said "15:55 with the engine down")
+    ("ERROR watchdog close minus 5 min with the engine down: closed ['AAPL'], kept (multi-day) []", "watchdog_flatten"),
+    ("ERROR watchdog close minus 5 min with the engine down, flatten attempt 2 incomplete: closed [], failed ['AAPL']; "
+     "retrying until the dead-man time", "watchdog_flatten"),
     # QA-Ops (#523): M9's alerts, as the engine logs them
     ("ERROR replica poison: Supabase refuses halt entry 7 for good (POST halt -> 400: ...); skipped, the journal "
      "keeps it", "replica_poison"),

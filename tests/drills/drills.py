@@ -23,6 +23,10 @@ test_drills.py fails when a sentence is no longer in its document, so a changed 
                                multi-day sleeve: every start exits with code 5 before any order call and gives the lease
                                back, the launcher tries again after the service's back-off (scripts/service_run.sh), the
                                watchdog keeps the sleeve's stop; with the switch on again, the next start trades
+    refused sale alarm         audit 3, O-18 (#833): the venue refuses a due sale at every try of the send window; the
+                               engine's log goes to a file as the service writes engine.log, the real alarm pinger
+                               (scripts/healthcheck.py watch, its own process) follows it, and a failure ping for the
+                               critical event reaches a stand-in for Healthchecks.io on this machine
 
 A drill returns its checks (what was expected, what happened, pass or fail); scripts/run_drills.py writes the record.
 Nothing here edits or patches the engine: the drills own only the world around it.
@@ -31,12 +35,15 @@ Nothing here edits or patches the engine: the drills own only the world around i
 from __future__ import annotations
 
 import contextlib
+import http.server
 import inspect
 import json
 import logging
 import os
 import sqlite3
+import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -829,6 +836,126 @@ def refused_start_loop(tmp: Path) -> list[Check]:
     return out
 
 
+# ---------------------------------------------------------------- 9. a refused sale reaches the alarm (#833)
+ENGINE_LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"  # engine/__main__.py's, what the service's engine.log holds
+ALARM_WAIT_S = 30.0  # real seconds for the pinger's process to start, and later to read the last lines and stop
+
+
+class _AlarmServer:
+    """A stand-in for Healthchecks.io on this machine: it records every ping (the path and the body) and answers OK."""
+
+    def __init__(self) -> None:
+        self.pings: list[tuple[str, str]] = []
+        got = self.pings
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802 (http.server's name)
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
+                got.append((self.path, body))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"OK")
+
+            def log_message(self, *a):  # quiet
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/drill-check"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def wait_for(self, suffix: str, limit_s: float = ALARM_WAIT_S) -> bool:
+        end = time.monotonic() + limit_s
+        while time.monotonic() < end:
+            if any(path.endswith(suffix) for path, _ in self.pings):
+                return True
+            time.sleep(0.05)
+        return False
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def refused_sale_alarm(tmp: Path) -> list[Check]:
+    """B is bought in D1's window; D2's decision drops it, and the venue refuses the sale at every try of D2's send
+    window. The alarm path is the Mac's, end to end: the engine's log lines go to a file in the engine's own format
+    (the service's engine.log), `scripts/healthcheck.py watch` runs as its own process on that file (as
+    scripts/service_run.sh starts it, here with a stand-in process for the engine's pid), and its pings go to a
+    local server instead of Healthchecks.io. Nothing here names the event to the pinger: the registry's severity is
+    the only link (engine/event_names.py)."""
+    from kaibot.engine import event_names
+
+    out: list[Check] = []
+    root = tmp / "world"
+    root.mkdir()
+    log_file = tmp / "engine.log"
+    log_file.write_text("")
+    server = _AlarmServer()
+    holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])  # stands for the engine's pid
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("KAIBOT_", "HEALTHCHECKS_"))}
+    watcher = subprocess.Popen(
+        [sys.executable, str(ROOT / "scripts" / "healthcheck.py"), "watch", "--pid", str(holder.pid),
+         "--log", str(log_file), "--min-gb", "0"],  # (the disk of the machine that plays the drill is not its subject)
+        env={**env, "HEALTHCHECKS_PING_URL": server.url}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    to_file = logging.FileHandler(log_file, encoding="utf-8")
+    to_file.setFormatter(logging.Formatter(ENGINE_LOG_FORMAT))
+    to_file.setLevel(logging.INFO)
+    w = res = None
+    code = None
+    try:
+        started = server.wait_for("/start")  # the pinger is up and follows the log from here on
+        s = Scenario(0, {D1: ("B",), D2: (), D3: None}, ON_TIME, profile=NO_FAULTS, book_loop=True,
+                     forced=(Forced("submit_refused", "|B|sell", 99),))
+        w = DrillWorld(s, root)
+        logging.getLogger("kaibot").addHandler(to_file)
+        try:
+            res = play(w)
+        finally:
+            logging.getLogger("kaibot").removeHandler(to_file)
+            to_file.close()
+        holder.kill()  # the "engine" has exited: the pinger reads what is left of the log, sends, and stops
+        holder.wait()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            code = watcher.wait(timeout=ALARM_WAIT_S)
+    finally:
+        for proc in (holder, watcher):
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        logging.getLogger("kaibot").removeHandler(to_file)
+        server.close()
+    name = "multi_day_sale_refused"
+    d2 = D2.replace("-", "")
+    tries = [t for t in res.trace if " om_intent " in t and f"-B-{d2}-sell-" in t]
+    check(out, "the venue refused the sale of B at every minute of D2's send window (15:50 to 15:56)",
+          [t[6:11] for t in tries] == [f"15:5{m}" for m in range(7)], [t[6:11] for t in tries])
+    events = [e for e in w.replica.tables.get("event", []) if e.get("type") == name]
+    check(out, "the engine wrote one multi_day_sale_refused event, which the registry marks critical",
+          len(events) == 1 and event_names.severity(name) == "critical"
+          and [x[1] for x in events[0]["payload"]["sales"]] == ["B"],
+          f"{len(events)} event(s), severity {event_names.severity(name)}")
+    lines = [ln for ln in log_file.read_text().splitlines() if f"{event_names.ALERT_MARK} {name}" in ln]
+    check(out, "the engine's log holds the event's alarm line, once", len(lines) == 1 and " ERROR " in lines[0],
+          lines[:2] or "no such line in the engine's log")
+    check(out, "the alarm pinger ran as its own process on that log and ended with the engine",
+          started and code == 0 and server.pings[:1] and server.pings[0][0].endswith("/start"),
+          f"start ping {started}, exit code {code}")
+    fails = [body for path, body in server.pings if path.endswith("/fail")]
+    mine = [b for b in fails if b.startswith(f"kaibot {name}: ")]
+    check(out, "a failure ping for the refused sale reached the alarm server",
+          len(mine) == 1 and '"B"' in mine[0] and "refused a sale all through the send window" in mine[0],
+          (mine or fails or ["no failure ping"])[0][:240])
+    check(out, "no other failure ping was sent (nothing else was wrong that day)", fails == mine,
+          [b[:80] for b in fails if b not in mine] or "none")
+    d3 = D3.replace("-", "")
+    sold = [o for o in w.sim.orders.values() if o["symbol"] == "B" and o["side"] == "sell"]
+    check(out, "the alarm changes no trade: the sale goes out once, at the next session, and fills",
+          len(sold) == 1 and f"-B-{d3}-sell-1" in sold[0]["client_order_id"] and sold[0]["status"] == "filled",
+          [(o["client_order_id"], o["status"]) for o in sold])
+    check(out, "the simulation's invariants hold", res.ok, res.violations or "ok")
+    return out
+
+
 DRILLS: dict[str, tuple] = {
     # name: (function, the documents' sentences it holds the engine to, an open engine issue it fails on)
     "watchdog takeover": (watchdog_takeover, [
@@ -879,6 +1006,13 @@ DRILLS: dict[str, tuple] = {
         ("docs/ops/run_engine.md", "Waits 5 minutes before it exits (`KAIBOT_REFUSED_BACKOFF_S`, 300 s)"),
         ("docs/ops/always_on.md", "The service waits 5 minutes between tries; the next one starts by itself once it "
                                   "is fixed."),
+    ], None),
+    "refused sale alarm": (refused_sale_alarm, [
+        ("docs/ops/always_on.md", "every event the engine's registry marks `critical`"),
+        ("docs/ops/always_on.md", "a sale the broker refused all through the send window "
+                                  "(`multi_day_sale_refused`)"),
+        ("docs/ops/failsafe.md", "A sale the venue still refuses when the window ends is a `multi_day_sale_refused` "
+                                 "event and a Healthchecks.io fail ping"),
     ], None),
 }
 

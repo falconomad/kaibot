@@ -21,6 +21,14 @@ Each event has a severity (`SEVERITIES`, M10 1.22 follow-up): `info` (routine or
 or the books disagree: the owner should look). It is declared here once and generated into eventNames.ts
 (`EVENT_SEVERITY`) with the names and the text. No page reads it yet, so the dashboard shows exactly what it showed.
 
+#833 (audit 3, O-18): a `critical` event is an alarm, from this registry alone. `note` logs one ERROR line in a
+fixed form, `critical event <name>: <text> | <detail>` (`alert_line`), for every critical event a store is about to
+write, and the alarm pinger beside the engine (scripts/healthcheck.py, `CRITICAL`) turns that line into a
+Healthchecks.io `/fail` ping whatever the event is. So a new critical event, or one raised to critical, needs no
+pattern anywhere: its line in this file is its alarm (tests/test_critical_event_alarms.py). Before, a critical event
+reached the owner's phone only when someone had also written a pattern for a log line near it: a sale the broker
+refused all through the send window had none, and the watchdog's flatten had lost its own when its log text changed.
+
 At run time `note` never stops the engine: an unregistered name is written as before and logged once (the event
 is the record; losing it would be worse). Audit 2, 5.13 (#693): the first time a name is seen, the store also writes
 one visible `unregistered_event` warning (a health event) naming it, so a name the registry lacks shows on the
@@ -32,6 +40,7 @@ tests make it an error (`STRICT`).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 from dataclasses import dataclass
@@ -206,10 +215,34 @@ class UnregisteredEvent(ValueError):
     pass
 
 
-def note(name: str) -> bool:
+ALERT_MARK = "critical event"  # scripts/healthcheck.py matches `critical event <name>` (its CRITICAL pattern)
+ALERT_MAX = 600  # characters of one alarm line: the name, the registry's text, then as much of the detail as fits
+
+
+def alert_line(name: str, detail: object = None) -> str:
+    """#833: the one log line of a critical event, `critical event <name>: <the registry's text> | <detail>`. One
+    line whatever the detail holds (the pinger reads the log line by line), at most ALERT_MAX characters."""
+    text = _LABEL.get(name) or name.replace("_", " ")
+    body = ""
+    if detail:
+        try:
+            body = json.dumps(detail, default=str)  # in the event's own order: what it names first survives the cut
+        except Exception:
+            body = str(detail)
+    line = f"{ALERT_MARK} {name}: {text}" + (f" | {body}" if body else "")
+    return " ".join(line.split())[:ALERT_MAX]
+
+
+def note(name: str, detail: object = None) -> bool:
     """Called by every store's `event` before it writes. Unregistered: logged once (STRICT: raised). True the first
-    time an unregistered name is seen in this process: the store then writes one `unregistered_event` after it."""
+    time an unregistered name is seen in this process: the store then writes one `unregistered_event` after it.
+
+    #833: a registered `critical` event is logged here as its alarm line (`alert_line`), before the write, so a write
+    that fails still raises the alarm. Logging only: it never raises and changes nothing that is written."""
     if name in NAMES:
+        if _SEVERITY.get(name) == "critical":
+            with contextlib.suppress(Exception):  # an alarm line must never cost the event it announces
+                log.error("%s", alert_line(name, detail))
         return False
     if STRICT:
         raise UnregisteredEvent(f"event {name!r} is not in kaibot.engine.event_names: add it (HEALTH or ROUTINE)")
@@ -243,6 +276,8 @@ def severity(name: str) -> Severity | None:
 
 _check_registry()
 _SEVERITY: dict[str, Severity] = {e.name: e.severity for e in (*HEALTH, *PENDING, *ROUTINE)}
+_LABEL: dict[str, str] = {e.name: e.label for e in (*HEALTH, *PENDING, *ROUTINE) if e.label}
+CRITICAL_NAMES: tuple[str, ...] = tuple(n for n, sev in _SEVERITY.items() if sev == "critical")
 
 
 def health_sql(indent: str = "          ") -> str:

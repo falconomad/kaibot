@@ -135,7 +135,8 @@ class Store:
 
     def event(self, kind: str, detail: dict, run_id: int | None = None) -> None:
         """Append to the hash-chained event log (append-only in Postgres)."""
-        first = event_names.note(kind)  # M10 1.22 (#447): one registry of names; never stops a write here
+        # M10 1.22 (#447): one registry of names; never stops a write here. #833: a critical event's alarm line
+        first = event_names.note(kind, detail)
         if not self._chain_loaded:
             last = self.select("event", {"select": "hash", "order": "id.desc", "limit": "1"})
             self._prev_hash = last[0]["hash"] if last else None

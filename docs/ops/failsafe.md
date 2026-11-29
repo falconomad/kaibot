@@ -184,6 +184,12 @@ Another halt raised while `engine_errors` is set takes the kill over (its own ro
 Also enforced per entry by `risk/gate.py`: quote older than 5 s, missing bars, buying power (the smaller of the pot
 and the paper account's own figure), the ±30 min event blackout (FOMC 14:00; CPI 08:30 is pre-open), and VIX > 35.
 
+**A sale the venue refuses (audit 2 5.9; its alarm: audit 3 O-18, #833).** A multi-day sale the venue refuses is
+sent again at every minute of the send window. A sale the venue still refuses when the window ends is a
+`multi_day_sale_refused` event and a Healthchecks.io fail ping: the event is `critical` in the engine's registry,
+and every critical event pages ([always_on.md](always_on.md#alarms-free-healthchecksio)). The shares stay held and
+the sale goes out again at the next session; look at the reason at the broker (the event and the ping carry it).
+
 ## Setup
 - The watchdog starts automatically with `./scripts/run_engine.sh` (Docker: container `kaibot-watchdog`;
   Python: `logs/watchdog.log`, pid in `data/live/watchdog.pid`). It keeps running when the engine stops: that is

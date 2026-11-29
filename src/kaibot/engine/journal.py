@@ -854,7 +854,8 @@ class JournalStore:
 
     def event(self, kind: str, detail: dict, run_id: int | None = None) -> None:
         """The hash-chained event log, chained in the journal (the chain is this engine's own)."""
-        first = event_names.note(kind)  # M10 1.22 (#447): one registry of names; never stops a write here
+        # M10 1.22 (#447): one registry of names; never stops a write here. #833: a critical event's alarm line
+        first = event_names.note(kind, detail)
         payload = canon(detail)
         ts = datetime.now(UTC)
         h = hashlib.sha256(
