@@ -1,0 +1,667 @@
+"""Auto-release: CI makes releases only from proven commits; the Mac pins and starts them by itself (docs/ops/
+auto_release.md; audit 3 O-2, T-2, T-3, #841).
+
+- the time window (scripts/auto_release.py `window`): New York time and the NYSE calendar, across holidays, early
+  closes and both daylight-saving changes (the US's and Europe's, on different dates);
+- the choice of tag: newest first, newer than the pinned release and its descendant, annotated, with the release
+  workflow's record, accepted by `release.sh --verify` (on main), not refused before;
+- the whole job against a real git checkout with the real release.sh and service.sh, a fake `launchctl` that plays
+  the engine's start, and a local stand-in for Healthchecks.io: a healthy promotion, a roll-back when the new
+  release does not start healthy, the kill switch, the dry run (prints the plan, changes nothing), the locks;
+- the release workflow's two jobs, run with a fake `gh`: a red soak, failed seeds, too few seeds, a red check, a
+  second release on one day, an older commit are all refused; the tag it makes is accepted by `release.sh --verify`
+  and by the Mac's job;
+- the installer's plist.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import http.server
+import importlib.util
+import io
+import json
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import threading
+import zipfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+
+
+def load_ar():
+    spec = importlib.util.spec_from_file_location("kaibot_auto_release", SCRIPTS / "auto_release.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["kaibot_auto_release"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ar = load_ar()
+
+
+def sh(args, cwd, env=None, check=False, timeout=120):
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("KAIBOT_", "HEALTHCHECKS_"))}
+    e.update(env or {})
+    r = subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=timeout)
+    if check:
+        assert r.returncode == 0, r.stdout + r.stderr
+    return r
+
+
+def git(r, *args):
+    return sh(["git", *args], r, G, check=True).stdout.strip()
+
+
+def at(text: str) -> datetime:
+    return datetime.fromisoformat(text)
+
+
+# ---------------------------------------------------------------- the time window
+@pytest.mark.parametrize("when, ok", [
+    ("2026-12-07T16:29:00-05:00", False),  # Monday, a trading day: before 16:30
+    ("2026-12-07T16:30:00-05:00", True),
+    ("2026-12-07T20:59:00-05:00", True),
+    ("2026-12-07T21:00:00-05:00", False),
+    ("2026-12-07T12:00:00-05:00", False),  # in the session
+    ("2026-12-07T08:00:00-05:00", False),  # a weekday morning is outside the evening window
+    ("2026-12-07T15:52:00-05:00", False),  # the send window
+    ("2026-12-05T12:00:00-05:00", True),  # Saturday
+    ("2026-12-06T23:59:00-05:00", True),  # Sunday night
+    ("2026-12-07T00:30:00-05:00", False),  # Monday 00:30: a weekday, not the weekend any more
+    ("2026-11-26T12:00:00-05:00", False),  # Thanksgiving (a holiday): a weekday's rule, no daytime promotion
+    ("2026-11-26T17:00:00-05:00", True),
+    ("2026-11-27T12:52:00-05:00", False),  # the day after Thanksgiving closes 13:00: its send window is 12:50-12:57
+    ("2026-11-27T13:30:00-05:00", False),  # closed already, but 09:00-16:15 on a trading day stays quiet
+    ("2026-11-27T16:45:00-05:00", True),
+    ("2026-12-24T12:55:00-05:00", False),  # Christmas Eve, early close
+    ("2026-12-25T18:00:00-05:00", True),  # Christmas (a Friday holiday), evening
+    ("2027-03-26T11:00:00-04:00", False),  # Good Friday: no session, still a weekday
+])
+def test_the_window_in_new_york_time(when, ok):
+    assert ar.window(at(when))[0] is ok, ar.window(at(when))
+
+
+def test_the_window_reasons_name_the_calendar():
+    assert ar.window(at("2026-11-27T12:52:00-05:00"))[1] == "the engine's send window (an early-close trading day)"
+    assert "a weekday holiday" in ar.window(at("2026-11-26T17:00:00-05:00"))[1]
+    assert ar.window(at("2026-12-05T03:00:00-05:00")) == (True, "a weekend")
+
+
+@pytest.mark.parametrize("when, ok", [
+    # the US spring change (14 Mar 2027): the same UTC minute is 15:31 EST on Friday and 16:31 EDT on Monday
+    ("2027-03-12T20:31:00+00:00", False),
+    ("2027-03-15T20:31:00+00:00", True),
+    ("2027-03-15T20:20:00+00:00", False),  # 16:20 EDT
+    # the weeks the two clocks differ by 5 hours: Berlin 21:31 is 16:31 in New York in March (US already on EDT) ...
+    ("2027-03-22T21:31:00+01:00", True),
+    ("2027-03-29T21:31:00+02:00", False),  # ... and 15:31 a week later, once Berlin is on CEST too
+    # the autumn change: Europe on 25 Oct 2026, the US on 1 Nov 2026
+    ("2026-10-26T21:31:00+01:00", True),  # 16:31 EDT
+    ("2026-11-02T21:31:00+01:00", False),  # 15:31 EST
+    ("2026-11-01T01:30:00-04:00", True),  # Sunday, the hour that repeats: a weekend
+])
+def test_the_window_across_daylight_saving(when, ok):
+    assert ar.window(at(when))[0] is ok, (when, ar.window(at(when)))
+
+
+def test_the_whole_promotion_must_fit_in_the_window():
+    assert ar.fits(at("2026-12-07T17:00:00-05:00"), 30)
+    assert not ar.fits(at("2026-12-07T20:40:00-05:00"), 30)  # 21:00 comes first
+    assert not ar.fits(at("2026-12-06T23:50:00-05:00"), 30)  # Monday comes first
+    assert ar.fits(at("2026-12-05T12:00:00-05:00"), 30)
+    assert ar.next_opening(at("2026-12-07T10:00:00-05:00"), 30) == at("2026-12-07T16:30:00-05:00")
+    assert ar.next_opening(at("2026-12-04T20:45:00-05:00"), 30) == at("2026-12-05T00:00:00-05:00")
+
+
+def test_the_ci_record():
+    sha = "a" * 40
+    good = f"kaibot release rel-20261201-1\n\ncommit: {sha}\nsoak-run: 123 (url)\nsoak-seeds: 1302 (0 failed)\n"
+    assert ar.ci_record(good, sha) is None
+    assert "by hand" in ar.ci_record("Last code that traded", sha)
+    assert "names commit" in ar.ci_record(good, "b" * 40)
+    assert "seed count" in ar.ci_record(good.replace("(0 failed)", "(2 failed)"), sha)
+    assert "seed count" in ar.ci_record(good.replace("1302", "0"), sha)
+
+
+# ---------------------------------------------------------------- the job on a real checkout
+FAKE_LAUNCHCTL = r"""#!/bin/bash
+# a stand-in for launchd's com.kaibot.engine: "kickstart" plays run_engine.sh's start of the pinned release
+F="$FAKE_DIR"
+case "$1" in
+  print) [ "$(cat "$F/state")" = running ] && echo "state = running" || echo "state = not running"; exit 0 ;;
+  kill) echo stopped > "$F/state"; echo "$(date +%T) service stop requested" >> "$KAIBOT_LOG_DIR/engine.log" ;;
+  kickstart)
+    tag="$(head -n1 data/RELEASE)"; c="$(git rev-parse "refs/tags/$tag^{commit}")"; s="$(git rev-parse --short "$c")"
+    echo "kickstart $tag" >> "$F/calls"
+    git -c advice.detachedHead=false checkout -q --detach "$c"
+    if grep -qx "$tag" "$F/bad" 2>/dev/null; then
+      L="$KAIBOT_LOG_DIR/engine.log"
+      { echo "Release: $tag@$s"; echo "Traceback: ImportError"
+        echo "2026-12-05 12:00:00 service engine exited with code 1: launchd starts it again"; } >> "$L"
+      echo stopped > "$F/state"
+    else
+      mkdir -p data/live; echo "$c" > data/live/running_commit
+      echo "$tag@$s 2026-12-05T17:00:00Z" > data/live/running_release
+      { echo "Release: $tag@$s"; echo "x INFO engine up (code $tag@$s). Ctrl-C to stop"
+        echo "x INFO engine lease confirmed and journal verified: fully active (entries allowed)"
+      } >> "$KAIBOT_LOG_DIR/engine.log"
+      echo running > "$F/state"
+    fi ;;
+esac
+exit 0
+"""
+
+
+def ci_message(name: str, sha: str, run: int = 777, seeds: int = 1302) -> str:
+    return (f"kaibot release {name}\n\ncommit: {sha}\nsoak-run: {run} (https://x/runs/{run})\n"
+            f"soak-seeds: {seeds} (0 failed)\nchecks: every required check passed\nmade-by: release workflow run 1\n")
+
+
+class Pings(http.server.BaseHTTPRequestHandler):
+    got: list = []
+
+    def do_POST(self):  # noqa: N802
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        Pings.got.append((self.path, body))
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture
+def pings():
+    Pings.got = []
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Pings)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}/check", Pings.got
+    srv.shutdown()
+
+
+@pytest.fixture
+def mac(tmp_path, pings):
+    """origin (bare, as GitHub), the engine's checkout cloned from it and pinned to rel-20261130-1 (a hand-made tag,
+    as today), CI-made tags on origin, a fake launchctl and an engine that started on the pin 10 minutes ago."""
+    origin, work, eng = tmp_path / "origin.git", tmp_path / "work", tmp_path / "kaibot"
+    sh(["git", "init", "-q", "--bare", "-b", "main", str(origin)], tmp_path, check=True)
+    (work / "scripts").mkdir(parents=True)
+    for n in ("release.sh", "service.sh", "auto_release.py", "healthcheck.py"):
+        shutil.copy(SCRIPTS / n, work / "scripts" / n)
+    (work / ".gitignore").write_text("data/\n")
+    git(work.parent, "init", "-q", "-b", "main", str(work))
+    shas = {}
+
+    def commit(name):
+        (work / "f.txt").write_text(name + "\n")
+        git(work, "add", "-A")
+        git(work, "commit", "-qm", name)
+        shas[name] = git(work, "rev-parse", "HEAD")
+        return shas[name]
+
+    commit("c0")
+    git(work, "tag", "-a", "rel-20261129-1", "-m", ci_message("rel-20261129-1", shas["c0"]))  # older than the pin
+    commit("c1")
+    git(work, "tag", "-a", "rel-20261130-1", "-m", "Last code that traded (27 Nov), before #817")  # the pin
+    commit("c2")
+    git(work, "tag", "-a", "rel-20261201-1", "-m", ci_message("rel-20261201-1", shas["c2"]))  # good
+    commit("c3")
+    git(work, "tag", "-a", "rel-20261202-1", "-m", ci_message("rel-20261202-1", shas["c3"]))  # good, newest good
+    commit("c4")
+    git(work, "tag", "-a", "rel-20261203-1", "-m", "made by hand, no record")  # unverified
+    commit("c5")
+    git(work, "tag", "rel-20261204-1")  # lightweight, with nothing to say
+    git(work, "push", "-q", str(origin), "main")
+    git(work, "checkout", "-q", "-b", "side", shas["c3"])
+    side = commit("side")
+    git(work, "tag", "-a", "rel-20261205-1", "-m", ci_message("rel-20261205-1", side))  # off main
+    git(work, "push", "-q", str(origin), "--tags")
+    sh(["git", "clone", "-q", str(origin), str(eng)], tmp_path, G, check=True)
+    git(eng, "fetch", "-q", "--tags")
+    git(eng, "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", "rel-20261130-1")
+    (eng / "data/live").mkdir(parents=True)
+    (eng / "data/RELEASE").write_text("rel-20261130-1\n")
+    (eng / "data/live/running_commit").write_text(shas["c1"] + "\n")
+    (eng / "data/live/running_release").write_text(f"rel-20261130-1@{shas['c1'][:7]} 2026-12-05T16:50:00Z\n")
+    old = datetime.now().timestamp() - 600
+    os.utime(eng / "data/live/running_release", (old, old))
+    fake = tmp_path / "fake"
+    (fake / "bin").mkdir(parents=True)
+    (fake / "state").write_text("running\n")
+    (fake / "bin/launchctl").write_text(FAKE_LAUNCHCTL)
+    (fake / "bin/launchctl").chmod(0o755)
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "engine.log").write_text("earlier lines\n")
+    env_file = tmp_path / "secret.env"
+    env_file.write_text("ALPACA_SECRET=do-not-print-me\nKAIBOT_FOLLOW_MAIN=0\n")
+    url, got = pings
+    env = {**G, "PATH": f"{fake / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(fake), "HOME": str(tmp_path / "home"),
+           "KAIBOT_LOG_DIR": str(logs), "KAIBOT_ENV_FILE": str(env_file), "HEALTHCHECKS_PING_URL": url,
+           "KAIBOT_RUNNER_CHECKOUT": str(tmp_path / "kaibot-runner"), "KAIBOT_FAKE_ET": "6 1200",
+           "KAIBOT_AUTO_RELEASE_NOW": "2026-12-05T12:00:00-05:00",  # a Saturday
+           "KAIBOT_AUTO_RELEASE_HEALTH_MIN": "0.05", "KAIBOT_AUTO_RELEASE_SETTLE_S": "0.3",
+           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1"}
+    return {"eng": eng, "origin": origin, "work": work, "env": env, "fake": fake, "logs": logs, "shas": shas,
+            "got": got, "tmp": tmp_path}
+
+
+def job(m, *args, env=None):
+    return sh([sys.executable, str(SCRIPTS / "auto_release.py"), "--repo", str(m["eng"]), *args], m["eng"],
+              {**m["env"], **(env or {})}, timeout=180)
+
+
+def history(m):
+    p = m["eng"] / "data/release_history.log"
+    return p.read_text() if p.exists() else ""
+
+
+def test_the_choice_ignores_unverified_lightweight_older_and_off_main_tags(mac):
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1")}
+    assert list(found) == ["rel-20261205-1", "rel-20261204-1", "rel-20261203-1", "rel-20261202-1", "rel-20261201-1"]
+    assert "rel-20261129-1" not in found  # older than the pin
+    assert "not on main" in found["rel-20261205-1"].why and not found["rel-20261205-1"].ok
+    assert "lightweight" in found["rel-20261204-1"].why
+    assert "no release-workflow record" in found["rel-20261203-1"].why
+    assert found["rel-20261202-1"].ok and found["rel-20261201-1"].ok
+    assert "soak run 777, 1302 seeds, 0 failed" in found["rel-20261202-1"].why
+    (mac["eng"] / "data/auto_release").mkdir(parents=True)
+    (mac["eng"] / "data/auto_release/refused").write_text("rel-20261202-1 2026-12-05T17:00:00Z no healthy start\n")
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1")}
+    assert "did not start healthy here before" in found["rel-20261202-1"].why
+    assert found["rel-20261201-1"].ok
+
+
+def test_the_choice_needs_a_descendant_of_the_pin(mac):
+    """A CI tag on main that is not a descendant of the pinned commit (a pin on a newer commit) is skipped."""
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261129-1")}
+    assert found["rel-20261202-1"].ok
+    eng = mac["eng"]
+    git(eng, "tag", "-a", "rel-20261206-1", "-m", ci_message("rel-20261206-1", mac["shas"]["c0"]), mac["shas"]["c0"])
+    found = {v.tag: v for v in ar.candidates(eng, "rel-20261202-1")}
+    assert "not a descendant of the pinned rel-20261202-1" in found["rel-20261206-1"].why
+
+
+def test_dry_run_prints_the_plan_and_changes_nothing(mac):
+    eng = mac["eng"]
+    before = (git(eng, "rev-parse", "HEAD"), git(eng, "show-ref"), sorted(p.name for p in (eng / "data").rglob("*")))
+    r = job(mac, "--dry-run")
+    assert r.returncode == 0, r.stdout + r.stderr
+    o = r.stdout
+    assert "dry run: nothing is fetched, pinned, restarted or written" in o
+    assert "inside the window (a weekend)" in o and "pinned:   rel-20261130-1" in o
+    assert "rel-20261202-1: OK, verified (soak run 777, 1302 seeds, 0 failed)" in o
+    assert "rel-20261204-1: skipped: a lightweight tag" in o
+    assert "decision: WOULD PIN rel-20261202-1 and restart the engine" in o and "re-pin rel-20261130-1" in o
+    assert (git(eng, "rev-parse", "HEAD"), git(eng, "show-ref"),
+            sorted(p.name for p in (eng / "data").rglob("*"))) == before
+    assert not (mac["fake"] / "calls").exists() and not (mac["logs"] / "auto_release.log").exists()
+    assert "do-not-print-me" not in o + r.stderr
+
+
+def test_dry_run_outside_the_window_names_the_next_one(mac):
+    r = job(mac, "--dry-run", env={"KAIBOT_AUTO_RELEASE_NOW": "2026-12-07T11:00:00-05:00"})
+    assert "outside the window (09:00-16:15 New York on a trading day)" in r.stdout
+    assert "next window: Mon 2026-12-07 16:30 EST" in r.stdout
+    assert "decision: WAIT, then pin rel-20261202-1" in r.stdout
+
+
+def test_a_healthy_promotion(mac):
+    eng = mac["eng"]
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261202-1"
+    assert git(eng, "rev-parse", "HEAD") == mac["shas"]["c3"]
+    h = history(mac)
+    assert "auto-release: promoting rel-20261202-1" in h and "auto-release: pinned rel-20261202-1" in h
+    assert "auto-release: restart for rel-20261202-1: done" in h and "auto-release: rel-20261202-1 is healthy" in h
+    assert " rel-20261202-1 " in h  # release.sh's own promotion line
+    log = (mac["logs"] / "auto_release.log").read_text()
+    assert "rel-20261202-1 is healthy" in log
+    assert (mac["fake"] / "calls").read_text().split("\n")[0] == "kickstart rel-20261202-1"
+    assert [p for p, _ in mac["got"]] == ["/check/log"]  # no alarm, one log ping
+    # nothing newer is verified now: the next tick does nothing (and the engine's start is too fresh anyway)
+    r = job(mac, env={"KAIBOT_AUTO_RELEASE_MIN_AGE_S": "0"})
+    assert r.returncode == 0 and (mac["fake"] / "calls").read_text().count("kickstart") == 1
+    note = (eng / "data/auto_release/note").read_text()
+    assert "nothing to do: no newer verified release than rel-20261202-1" in note
+
+
+def test_a_failed_start_is_rolled_back_and_alarmed(mac):
+    eng = mac["eng"]
+    (mac["fake"] / "bad").write_text("rel-20261202-1\n")
+    r = job(mac)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261130-1"
+    assert git(eng, "rev-parse", "HEAD") == mac["shas"]["c1"]
+    assert (mac["fake"] / "calls").read_text().split() == ["kickstart", "rel-20261202-1", "kickstart", "rel-20261130-1"]
+    h = history(mac)
+    assert "rel-20261202-1 FAILED: the start failed: 2026-12-05 12:00:00 service engine exited with code 1" in h
+    assert "auto-release: rollback to rel-20261130-1: healthy" in h
+    assert (eng / "data/auto_release/refused").read_text().startswith("rel-20261202-1 ")
+    fails = [b for p, b in mac["got"] if p == "/check/fail"]
+    assert len(fails) == 1 and "rel-20261202-1 did not start healthy" in fails[0] and "rolled back" in fails[0]
+    # the next tick skips the refused release and promotes the next verified one
+    old = datetime.now().timestamp() - 600
+    os.utime(eng / "data/live/running_release", (old, old))
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261201-1"
+
+
+def test_no_health_within_the_limit_is_a_failure_too(mac):
+    """The start says nothing (hangs): after KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes it is rolled back."""
+    fake = mac["fake"] / "bin/launchctl"
+    fake.write_text(FAKE_LAUNCHCTL.replace('if grep -qx "$tag" "$F/bad"', 'if [ "$tag" = rel-20261202-1 ] && true; '
+                                           'then echo running > "$F/state"; elif false'))
+    r = job(mac)
+    assert r.returncode == 1
+    assert "no healthy start within 0.05 min (missing: Release line, engine up, lease confirmed)" in history(mac)
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261130-1"
+
+
+@pytest.mark.parametrize("how", ["file", "env", "env file", "a typo"])
+def test_the_kill_switch(mac, how):
+    eng, extra = mac["eng"], {}
+    if how == "file":
+        (eng / "data/AUTO_RELEASE_OFF").write_text("")
+    elif how == "env":
+        extra = {"KAIBOT_AUTO_RELEASE": "0"}
+    elif how == "env file":
+        Path(mac["env"]["KAIBOT_ENV_FILE"]).write_text("KAIBOT_AUTO_RELEASE=off  # holiday\n")
+    else:
+        extra = {"KAIBOT_AUTO_RELEASE": "of"}
+    r = job(mac, env=extra)
+    assert r.returncode == 0
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261130-1" and not (mac["fake"] / "calls").exists()
+    assert "off: " in (eng / "data/auto_release/note").read_text() and history(mac) == ""
+    assert "decision: OFF" in job(mac, "--dry-run", env=extra).stdout
+
+
+@pytest.mark.parametrize("busy", ["fetch", "hold", "stopped", "fresh start", "weekday", "two runs"])
+def test_it_waits_while_something_else_is_going_on(mac, busy):
+    eng, extra, held = mac["eng"], {}, None
+    if busy == "fetch":
+        held = os.open(eng / "data/fetch_daily.lock", os.O_RDWR | os.O_CREAT)
+        fcntl.flock(held, fcntl.LOCK_EX)
+    elif busy == "two runs":
+        (eng / "data/auto_release").mkdir()
+        held = os.open(eng / "data/auto_release/lock", os.O_RDWR | os.O_CREAT)
+        fcntl.flock(held, fcntl.LOCK_EX)
+    elif busy == "hold":
+        (eng / "data/HOLD").write_text("x")
+    elif busy == "stopped":
+        (mac["fake"] / "state").write_text("stopped\n")
+    elif busy == "fresh start":
+        os.utime(eng / "data/live/running_release")
+    else:
+        extra = {"KAIBOT_AUTO_RELEASE_NOW": "2026-12-07T15:00:00-05:00"}
+    try:
+        r = job(mac, env=extra)
+    finally:
+        if held is not None:
+            os.close(held)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261130-1" and not (mac["fake"] / "calls").exists()
+    note = (eng / "data/auto_release/note").read_text()
+    assert {"fetch": "a daily bar fetch is running", "hold": "on hold", "stopped": "is not running",
+            "fresh start": "waiting until its start has settled", "weekday": "waiting for the window",
+            "two runs": "another auto-release run is active"}[busy] in note
+
+
+def test_the_runner_checkout_and_the_engine_checkout_stay_apart(mac):
+    for runner in (mac["eng"], mac["eng"] / "sub", mac["tmp"]):
+        r = job(mac, env={"KAIBOT_RUNNER_CHECKOUT": str(runner)})
+        assert r.returncode == 2 and not (mac["fake"] / "calls").exists()
+    plist = mac["tmp"] / "engine.plist"
+    plist.write_bytes(plistlib.dumps({"WorkingDirectory": str(mac["tmp"] / "elsewhere")}))
+    r = job(mac, "--dry-run", env={"KAIBOT_ENGINE_PLIST": str(plist)})
+    assert "is not the engine's checkout" in r.stdout and r.returncode == 2
+    plist.write_bytes(plistlib.dumps({"WorkingDirectory": str(mac["eng"])}))
+    assert job(mac, "--dry-run", env={"KAIBOT_ENGINE_PLIST": str(plist)}).returncode == 0
+
+
+def test_the_runner_never_links_the_jobs_state():
+    text = (SCRIPTS / "install_runner.sh").read_text()
+    private = next(ln for ln in text.splitlines() if ln.startswith("PRIVATE="))
+    assert " auto_release " in private.replace('"', " ") and "AUTO_RELEASE_OFF" in private
+
+
+# ---------------------------------------------------------------- the installer
+def test_the_installers_plist(tmp_path):
+    out = tmp_path / "agents"
+    r = sh(["bash", str(SCRIPTS / "install_auto_release.sh"), "--write-plist", str(out)], ROOT,
+           {"HOME": str(tmp_path), "PATH": os.environ["PATH"]}, check=True)
+    p = plistlib.loads((out / "com.kaibot.auto-release.plist").read_bytes())
+    assert p["Label"] == "com.kaibot.auto-release" and p["StartInterval"] == 1800 and p["RunAtLoad"] is False
+    assert p["ProgramArguments"][1:] == [f"{tmp_path}/Library/Application Support/kaibot/auto-release/auto_release.py",
+                                         "--repo", str(ROOT)]
+    assert "kaibot-secrets" in p["EnvironmentVariables"]["KAIBOT_ENV_FILE"]
+    assert "Wrote" in r.stdout
+
+
+def test_the_installer_refuses_off_a_mac():
+    r = sh(["bash", str(SCRIPTS / "install_auto_release.sh")], ROOT, {"PATH": os.environ["PATH"]})
+    if sys.platform != "darwin":
+        assert r.returncode == 1 and "macOS only" in r.stderr
+
+
+# ---------------------------------------------------------------- the release workflow, with a fake gh
+FAKE_GH = r'''#!/usr/bin/env python3
+import json, os, subprocess, sys
+args = sys.argv[2:]  # after "api"
+routes = json.load(open(os.environ["FAKE_GH_ROUTES"]))
+jq, method, fields, path = None, "GET", {}, None
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "--jq": jq = args[i + 1]; i += 2; continue
+    if a == "--method": method = args[i + 1]; i += 2; continue
+    if a == "-f": k, v = args[i + 1].split("=", 1); fields[k] = v; i += 2; continue
+    if a in ("--paginate", "--silent"): i += 1; continue
+    path = a; i += 1
+with open(os.environ["FAKE_GH_LOG"], "a") as f:
+    f.write(json.dumps({"method": method, "path": path, "fields": fields}) + "\n")
+key = f"{method} {path.split('?')[0]}"
+if key not in routes:
+    sys.stderr.write(f"404 {key}\n"); sys.exit(1)
+body = routes[key]
+if isinstance(body, dict) and "__file__" in body:
+    sys.stdout.buffer.write(open(body["__file__"], "rb").read()); sys.exit(0)
+text = json.dumps(body)
+if jq:
+    r = subprocess.run(["jq", "-r", jq], input=text, capture_output=True, text=True)
+    sys.stdout.write(r.stdout); sys.exit(r.returncode)
+sys.stdout.write(text)
+'''
+WF = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+R = "falconomad/kaibot"
+SHA = "c" * 40
+OLD = "b" * 40
+
+
+def routes(tmp, **over):
+    now = datetime.now(UTC)
+    day = now.strftime("%Y%m%d")
+    soak = {"format": 1, "commit": SHA, "seeds": 1302, "failed": 0, "failed_seeds": [], "drills": {},
+            "drills_ok": True, "green": True}
+    soak.update(over.pop("soak", {}))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("soak.json", json.dumps(soak))
+        z.writestr("soak.md", "x")
+    (tmp / "fixture-artifact.zip").write_bytes(buf.getvalue())
+    checks = {n: "success" for n in ("python", "python-tests (1/2)", "python-tests (2/2)", "web", "seeds", "image")}
+    checks.update(over.pop("checks", {}))
+    r = {
+        f"GET repos/{R}/actions/workflows/dst.yml/runs": {"workflow_runs": [
+            {"id": 50, "head_sha": OLD, "conclusion": "success", "event": "schedule",
+             "created_at": (now - timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"id": 60, "head_sha": SHA, "conclusion": over.pop("conclusion", "success"), "event": "schedule",
+             "created_at": (now - timedelta(hours=over.pop("age_h", 2))).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"id": 70, "head_sha": "d" * 40, "conclusion": "cancelled", "event": "push",
+             "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}]},
+        f"GET repos/{R}/actions/runs/60/jobs": {"jobs": [{"name": "nightly-soak", "status": "completed",
+                                                          "conclusion": "success"}]},
+        f"GET repos/{R}/actions/runs/60/artifacts": {"artifacts": [{"id": 9, "name": "dst-soak", "expired": False}]},
+        f"GET repos/{R}/actions/artifacts/9/zip": {"__file__": str(tmp / "fixture-artifact.zip")},
+        f"GET repos/{R}/compare/{SHA}...main": {"status": over.pop("on_main", "ahead")},
+        f"GET repos/{R}/rules/branches/main": [{"type": "pull_request"}, {"type": "required_status_checks",
+            "parameters": {"required_status_checks": [{"context": "python"}, {"context": "web"},
+                                                      *over.pop("ruleset_extra", [])]}}],
+        f"GET repos/{R}/commits/{SHA}/check-runs": {"check_runs": [
+            {"name": n, "status": "completed", "conclusion": c} for n, c in checks.items()]},
+        f"GET repos/{R}/actions/workflows/ci.yml/runs": {"workflow_runs": [{"status": "completed",
+                                                                            "conclusion": "success"}]},
+        f"GET repos/{R}/actions/workflows/supply-chain.yml/runs": {"workflow_runs": [
+            {"status": "completed", "conclusion": over.pop("supply", "success")}]},
+        f"GET repos/{R}/git/matching-refs/tags/rel-{day}-": over.pop("today", []),
+        f"GET repos/{R}/git/matching-refs/tags/rel-": [{"ref": "refs/tags/rel-20261130-1"},
+                                                       {"ref": "refs/tags/rel-20261129-1"}],
+        f"GET repos/{R}/git/ref/tags/rel-20261130-1": {"object": {"type": "tag", "sha": "t" * 40}},
+        f"GET repos/{R}/git/tags/{'t' * 40}": {"object": {"sha": OLD}},
+        f"GET repos/{R}/compare/{OLD}...{SHA}": {"status": over.pop("newer", "ahead")},
+        f"POST repos/{R}/git/tags": {"sha": "e" * 40},
+        f"POST repos/{R}/git/refs": {},
+    }
+    assert not over, over
+    return r
+
+
+def play(tmp, job_name, env, **over):
+    if not shutil.which("jq") or not shutil.which("unzip"):
+        pytest.skip("needs jq and unzip (the runner has both)")
+    bin_ = tmp / "bin"
+    bin_.mkdir(exist_ok=True)
+    (bin_ / "gh").write_text(FAKE_GH)
+    (bin_ / "gh").chmod(0o755)
+    (tmp / "routes.json").write_text(json.dumps(routes(tmp, **over)))
+    outp, summ, log = tmp / "out.txt", tmp / "summary.md", tmp / "gh.log"
+    for p in (outp, summ, log):
+        p.write_text("")
+    (step,) = WF["jobs"][job_name]["steps"]
+    step_env = {k: v for k, v in step["env"].items() if "${{" not in str(v)}
+    r = sh(["bash", "-e", "-c", step["run"]], tmp, {
+        "PATH": f"{bin_}:{os.environ['PATH']}", "FAKE_GH_ROUTES": str(tmp / "routes.json"), "FAKE_GH_LOG": str(log),
+        "GITHUB_OUTPUT": str(outp), "GITHUB_STEP_SUMMARY": str(summ), "REPO": R, "GH_TOKEN": "x",
+        **step_env, **env})
+    calls = [json.loads(ln) for ln in log.read_text().splitlines()]
+    outputs = dict(ln.split("=", 1) for ln in outp.read_text().splitlines())
+    return r, outputs, summ.read_text(), calls
+
+
+def test_the_workflow_shape():
+    on = WF.get(True, WF.get("on"))
+    assert set(on) == {"schedule", "workflow_dispatch"} and WF["permissions"] == {"contents": "read"}
+    cand, tag = WF["jobs"]["candidate"], WF["jobs"]["tag"]
+    assert cand["permissions"] == {"contents": "read", "actions": "read", "checks": "read"}
+    assert tag["permissions"] == {"contents": "write"} and tag["needs"] == "candidate"
+    assert tag["if"] == "github.ref == 'refs/heads/main' && needs.candidate.outputs.go == 'true'"
+    for j in (cand, tag):
+        (step,) = j["steps"]
+        assert "${{" not in step["run"]  # inputs only through env
+    assert WF["concurrency"] == {"group": "release", "cancel-in-progress": False}
+
+
+def test_a_proven_commit_is_the_candidate(tmp_path):
+    r, o, summary, calls = play(tmp_path, "candidate", {})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert f"Candidate: `{SHA}` (soak run 60, 1302 seeds, 0 failed)." in summary
+    assert not [c for c in calls if c["method"] != "GET"]  # the candidate job writes nothing
+
+
+@pytest.mark.parametrize("over, why", [
+    ({"conclusion": "failure"}, "the newest nightly soak (run 60 on ccccccc) is failure, not green"),
+    ({"conclusion": "cancelled"}, "is cancelled, not green"),
+    ({"age_h": 60}, "is 60 hours old"),
+    ({"soak": {"failed": 2}}, "the soak of run 60 failed 2 of 1302 seeds"),
+    ({"soak": {"seeds": 40}}, "ran 40 seeds, fewer than 100"),
+    ({"soak": {"commit": OLD}}, "names commit"),
+    ({"soak": {"drills_ok": False}}, "a drill of the soak of run 60 did not pass"),
+    ({"on_main": "diverged"}, "is not on main"),
+    ({"checks": {"python-tests (2/2)": "failure"}}, "the required check 'python-tests (2/2)' is 'completed failure'"),
+    ({"checks": {"seeds": "cancelled"}}, "the required check 'seeds'"),
+    ({"ruleset_extra": [{"context": "replay"}]}, "the required check 'replay' is 'missing'"),
+    ({"supply": "failure"}, "supply-chain.yml has not passed"),
+    ({"today": [{"ref": "refs/tags/rel-x-1"}]}, "already has a release: at most one a day"),
+    ({"newer": "behind"}, "is not newer than rel-20261130-1"),
+])
+def test_an_unproven_commit_is_refused(tmp_path, over, why):
+    r, o, summary, calls = play(tmp_path, "candidate", {}, **over)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "false"} and "No release: " in summary and why in summary, summary
+
+
+def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    r, _, summary, calls = play(tmp_path, "tag", env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    posts = [c for c in calls if c["method"] == "POST"]
+    assert [c["path"] for c in posts] == [f"repos/{R}/git/tags", f"repos/{R}/git/refs"]
+    day = datetime.now(UTC).strftime("%Y%m%d")
+    f = posts[0]["fields"]
+    assert f["tag"] == f"rel-{day}-1" and f["object"] == SHA and f["type"] == "commit"
+    msg = f["message"]
+    assert f"commit: {SHA}" in msg and "soak-run: 60 (https://github.com/falconomad/kaibot/actions/runs/60)" in msg
+    assert "soak-seeds: 1302 (0 failed)" in msg and "made-by: release workflow run 99" in msg
+    assert posts[1]["fields"] == {"ref": f"refs/tags/rel-{day}-1", "sha": "e" * 40}
+    # the same message on a real tag: release.sh --verify accepts it, and so does the Mac's job
+    repo = tmp_path / "r"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(SCRIPTS / "release.sh", repo / "scripts/release.sh")
+    git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "x")
+    sha = git(repo, "rev-parse", "HEAD")
+    git(repo, "tag", "-a", f["tag"], "-m", msg.replace(SHA, sha))
+    sh(["bash", "scripts/release.sh", "--verify", f["tag"]], repo, check=True)
+    assert ar.ci_record(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{f['tag']}"), sha) is None
+
+
+def test_the_tag_job_makes_no_second_release_on_one_day(tmp_path):
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    day = datetime.now(UTC).strftime("%Y%m%d")
+    r, _, summary, calls = play(tmp_path, "tag", env, today=[{"ref": f"refs/tags/rel-{day}-1"}])
+    assert r.returncode == 0 and "at most one release a day" in summary
+    assert not [c for c in calls if c["method"] == "POST"]
+
+
+@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}])
+def test_the_tag_job_refuses_a_bad_record(tmp_path, bad):
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99", **bad}
+    r, _, _, calls = play(tmp_path, "tag", env)
+    assert r.returncode == 1 and not [c for c in calls if c["method"] == "POST"]
+
+
+# ---------------------------------------------------------------- the soak's record and DST's concurrency
+def test_the_soak_writes_its_record():
+    sys.path.insert(0, str(ROOT / "tests/dst"))
+    from soak import result_record
+
+    g = result_record(SHA, 5, 1302, [], {"refused start loop": "PASS x"})
+    assert g["green"] and g["seeds"] == 1302 and g["failed"] == 0 and g["commit"] == SHA
+    assert not result_record(SHA, 5, 1302, [7, 9], {})["green"]
+    assert not result_record(SHA, 5, 0, [], {})["green"]
+    assert not result_record(SHA, 5, 10, [], {"d": "FAIL y"})["green"]
+    dst = (ROOT / ".github/workflows/dst.yml").read_text()
+    assert "--json soak.json --commit \"$GITHUB_SHA\"" in dst and "            soak.json\n" in dst
+
+
+def test_a_push_never_cancels_the_soak_or_mains_dst():
+    doc = yaml.safe_load((ROOT / ".github/workflows/dst.yml").read_text())
+    c = doc["concurrency"]
+    assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    g = c["group"]
+    assert "format('dst-push-{0}', github.sha)" in g and "format('dst-soak-{0}', github.ref)" in g

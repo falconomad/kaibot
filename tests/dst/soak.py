@@ -6,7 +6,9 @@
 Seeds run in `--jobs` processes from `--first` on (default: a start drawn from the clock, printed, so that every
 night searches seeds nobody has run). Exit code 1 when a seed breaks an invariant; `--out` gets a Markdown report
 with each failing seed, its violations, the end of its trace and the command that runs it again (the nightly job
-puts it into an issue).
+puts it into an issue). `--json` gets the same result for machines (auto-release, audit 3 T-2): the commit, the
+seeds run and failed, the drills; the release workflow reads it from the night's artifact and tags only a commit
+whose soak ran at least its minimum of seeds with none failing.
 
 Coverage (audit 2, 5.20): the report says what the night reached besides the faults: the weeks, the book stop's
 modes (`band`: seeds judged by a band table, with the passes it judged and the alerts it raised), the corporate
@@ -25,8 +27,10 @@ teeth tests require. A seed that fails anyway proves nothing about the plant; th
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import multiprocessing as mp
+import os
 import sys
 import time
 from pathlib import Path
@@ -87,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hunt", type=int, default=0, metavar="N")
     ap.add_argument("--max-seeds", type=int, default=None, help="stop after this many seeds (tests)")
     ap.add_argument("--drills", nargs="*", default=[], metavar="NAME", help="fail-safe drills to play once (5.20)")
+    ap.add_argument("--json", type=Path, default=None, help="the result for the release workflow (soak.json)")
+    ap.add_argument("--commit", default=os.environ.get("GITHUB_SHA", ""), help="the commit (default $GITHUB_SHA)")
     a = ap.parse_args(argv)
     first = a.first if a.first is not None else 1_000_000 + int(time.time()) % 1_000_000_000
     deadline = time.monotonic() + a.minutes * 60
@@ -146,7 +152,20 @@ def main(argv: list[str] | None = None) -> int:
             lines.append(line)
     if a.out is not None:
         a.out.write_text("\n".join(lines) + "\n")
-    return 1 if failed or any(not v.startswith("PASS") for v in drilled.values()) else 0
+    drills_ok = all(v.startswith("PASS") for v in drilled.values())
+    if a.json is not None:
+        a.json.write_text(json.dumps(result_record(a.commit, first, done, [s for s, _ in failed], drilled), indent=1)
+                          + "\n")
+    return 1 if failed or not drills_ok else 0
+
+
+def result_record(commit: str, first: int, seeds: int, failed: list[int], drills: dict[str, str]) -> dict:
+    """The soak's result as the release workflow reads it (soak.json in the `dst-soak` artifact): `green` only when
+    seeds ran, none failed and every drill passed. The workflow checks `commit` against the run's own commit."""
+    drills_ok = all(v.startswith("PASS") for v in drills.values())
+    return {"format": 1, "commit": commit, "first_seed": first, "seeds": seeds, "failed": len(failed),
+            "failed_seeds": sorted(failed)[:200], "drills": drills, "drills_ok": drills_ok,
+            "green": seeds > 0 and not failed and drills_ok}
 
 
 class Coverage:

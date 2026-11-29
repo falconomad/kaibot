@@ -143,13 +143,16 @@ Without a `.venv` (Python mode) or a `kaibot-engine` image (Docker mode) the che
 
 The engine should trade a **tagged release**, not whatever is on `main` (#121; audit 2 5.2, #682).
 
-**Making a release (CI).** GitHub > Actions > **release** > Run workflow (branch `main`), or
-`gh workflow run release.yml --ref main`. The workflow (`.github/workflows/release.yml`) tags main's head commit
-with an annotated tag `rel-YYYYMMDD-N` (N counts that UTC day's releases from 1), and **only** when the `ci` and
-`supply-chain` runs of that commit's push to main both completed with success; otherwise it fails and tags nothing.
-If the newest `rel-*` tag already names main's head it makes no second tag. It runs no repository code (only
-`gh api`). You may also make one by hand, annotated or signed: `git tag -s rel-20261126-1 -m "..." <sha>` then
-`git push origin rel-20261126-1`.
+**Making a release (CI).** The release workflow (`.github/workflows/release.yml`) makes every `rel-YYYYMMDD-N`
+annotated tag itself, twice a day after the nightly soak, and **only** from a proven commit: the newest nightly soak
+on `main` green with 0 failed seeds (its `soak.json`), every required check and DST's `seeds` passed on the same
+commit, at most one release a day, never older than the newest release. The tag's message records the commit, the
+soak run and its seed count. Details, and the proposed tag ruleset for `rel-*`: [auto_release.md](auto_release.md).
+
+**Auto-release (installed once by the owner).** `com.kaibot.auto-release` pins the newest verified release by
+itself, only on a weekday 16:30-21:00 New York or at a weekend, restarts the engine, and re-pins the previous
+release with a fail ping if the new one does not start healthy: [auto_release.md](auto_release.md). Off at once:
+`touch data/AUTO_RELEASE_OFF`.
 
 **Pinning it on the Mac (one command), outside market hours:**
 
@@ -275,7 +278,7 @@ dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
 | `kaibot stalled` | Process alive but no tick for 10 minutes. `./scripts/service.sh restart`. |
 | `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -c sleep 0 disksleep 0`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
 | "waiting for Docker Desktop" in the log | Open Docker Desktop; the service starts within a minute after it is up. |
-| A bad release | `./scripts/release.sh <previous rel-* tag> --force` then `./scripts/service.sh restart`. The previous tags are in `./scripts/release.sh --show` and `git tag --list 'rel-*'`. |
+| A bad release | `touch data/AUTO_RELEASE_OFF` (so the auto-release job does not promote it again), then `./scripts/release.sh <previous rel-* tag> --force` and `./scripts/service.sh restart`. The previous tags are in `./scripts/release.sh --show` and `git tag --list 'rel-*'`. |
 | Restore local files | Backups are in `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` (30 days), and encrypted off the Mac once set up. `./scripts/restore_drill.sh --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |
 
 ## Backups

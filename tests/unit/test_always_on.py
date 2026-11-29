@@ -658,20 +658,24 @@ def test_a_follow_main_value_that_is_not_0_or_1_keeps_the_default(repo):
     assert "KAIBOT_FOLLOW_MAIN='off' is not 0 or 1" in x.stderr and "WARNING: UNPINNED ENGINE" in x.stderr
 
 
-def test_the_release_workflow_tags_only_a_green_main_and_runs_no_code():
-    """The CI side of #682: workflow_dispatch only, from main's copy, checks ci and supply-chain on main's head, makes
-    an annotated tag (a tag object, then its ref) named rel-YYYYMMDD-N; contents write and nothing else that writes."""
+def test_the_release_workflow_tags_only_a_proven_commit_and_runs_no_code():
+    """The CI side of #682, made strict by auto-release (audit 3 T-2, T-3): a read-only `candidate` job picks the
+    commit of the newest green soak whose required checks and ci/supply-chain passed; the `tag` job (contents write,
+    no repository code) makes the annotated tag rel-YYYYMMDD-N, at most one a day. The behaviour is played with a
+    fake gh in tests/unit/test_auto_release.py."""
     doc = __import__("yaml").safe_load((ROOT / ".github/workflows/release.yml").read_text())
     on = doc.pop(True, doc.get("on"))
-    assert set(on) == {"workflow_dispatch"} and doc["permissions"] == {"contents": "read"}
-    job = doc["jobs"]["tag"]
-    assert job["if"] == "github.ref == 'refs/heads/main'"
-    assert job["permissions"] == {"contents": "write", "actions": "read"}
+    assert set(on) == {"schedule", "workflow_dispatch"} and doc["permissions"] == {"contents": "read"}
+    cand, job = doc["jobs"]["candidate"], doc["jobs"]["tag"]
+    assert cand["if"] == "github.ref == 'refs/heads/main'" and job["if"].startswith("github.ref == 'refs/heads/main'")
+    assert job["permissions"] == {"contents": "write"}
+    (pick,) = cand["steps"]
+    run = pick["run"]
+    assert "for wf in ci.yml supply-chain.yml" in run and "head_sha=$sha&branch=main&event=push" in run
+    assert "actions/workflows/dst.yml/runs" in run and "soak.json" in run
     (step,) = job["steps"]
     run = step["run"]
-    assert "for wf in ci.yml supply-chain.yml" in run and '"completed success "*) ;;' in run
-    assert "head_sha=$sha&branch=main&event=push" in run
-    assert run.index("completed success") < run.index("repos/$REPO/git/tags") < run.index("repos/$REPO/git/refs")
+    assert run.index("repos/$REPO/git/tags") < run.index("repos/$REPO/git/refs")
     assert 'name="rel-$day-$(( ${n:-0} + 1 ))"' in run and "${{" not in run  # inputs only through env
 
 

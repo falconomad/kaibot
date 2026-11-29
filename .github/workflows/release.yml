@@ -1,74 +1,166 @@
 name: release
-# Audit 2 5.2 (#682): a release is an annotated tag `rel-YYYYMMDD-N` on a commit of main that passed CI. Made on demand
-# (Actions > release > Run workflow, or `gh workflow run release.yml --ref main`), and only when the `ci` and
-# `supply-chain` runs of main's head commit (the push to main) both completed with success. N counts the releases of
-# that UTC day from 1. Nothing here deploys: the Mac pins a tag with `./scripts/release.sh --latest` (or a named tag),
-# which again refuses a lightweight tag or one whose commit is not on main. Runbook: docs/ops/always_on.md.
+# Releases are made by this workflow, never by a person (audit 2 5.2, #682; audit 3 O-2, T-2, T-3, #841). A release
+# is an annotated tag `rel-YYYYMMDD-N` on a commit of main that is PROVEN:
+#   - the newest completed nightly soak of the deterministic simulation (dst.yml, job `nightly-soak`, a schedule or
+#     dispatch run on main) finished green on that commit, and its soak.json (artifact `dst-soak`) names the same
+#     commit, at least MIN_SEEDS seeds, 0 failed and every drill passed;
+#   - every required check of main's ruleset (python, python-tests (1/2), python-tests (2/2), web: read from the
+#     ruleset too, so a check added there is required here) and DST's `seeds` passed on that commit, and the `ci` and
+#     `supply-chain` runs of its push to main completed with success;
+#   - it is on main and newer than (a descendant of) the newest release.
+# At most one release a UTC day: when a rel-<today>-* tag exists, nothing is made. The tag's message records the
+# commit, the soak run, its seed count and this run. Made twice a day after the soak (the cron below; a day whose
+# soak was not green has no release) or on demand: Actions > release > Run workflow (main), `gh workflow run
+# release.yml --ref main`. Nothing here deploys: the Mac's auto-release job (docs/ops/auto_release.md) or
+# `./scripts/release.sh --latest` pins a tag, and `release.sh --verify` checks it again (annotated, on main).
 #
-# The one job holds a token that can write the repository's contents (to create the tag), so it runs no repository
-# code: no checkout, no install, only `gh api` calls to the REST API (tests/unit/test_ci_supply_chain.py). It can
-# only run from main's own copy of this file (the `if:` below): a dispatch on another branch does nothing.
+# Two jobs. `candidate` reads (actions, checks) and writes nothing; `tag` holds the only write token (contents, to
+# create the tag object and its ref) and runs no repository code: no checkout, no install, only `gh api` calls to
+# the REST API (tests/unit/test_ci_supply_chain.py). Both run only from main's own copy of this file (the `if:`).
 on:
+  schedule:
+    - cron: "47 13 * * *"  # the soak's cron is 02:41 UTC but GitHub starts it hours late (10:50-12:55 UTC so far)
+    - cron: "17 20 * * *"  # a second try, before the Mac's evening window opens (16:30 New York = 21:30 UTC)
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:  # one at a time, so two dispatches never pick the same N
+concurrency:  # one at a time, so two runs never pick the same N
   group: release
   cancel-in-progress: false
 jobs:
-  tag:
+  candidate:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      contents: write  # to create the tag object and its ref: the only thing this job writes
-      actions: read  # to read whether ci and supply-chain passed on the commit
+      contents: read
+      actions: read  # the soak run, its jobs and its artifact; the ci and supply-chain runs
+      checks: read  # the check runs of the candidate commit
+    outputs:
+      go: ${{ steps.pick.outputs.go }}
+      sha: ${{ steps.pick.outputs.sha }}
+      soak_run: ${{ steps.pick.outputs.soak_run }}
+      seeds: ${{ steps.pick.outputs.seeds }}
     steps:
-      - name: tag main's head when ci and supply-chain passed on it
+      - name: the commit of the newest green soak, when every required check passed on it
+        id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ACTOR: ${{ github.actor }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MIN_SEEDS: "100"  # a soak that ran fewer seeds proves too little (20 minutes run about 1,000-1,400)
+          MAX_AGE_H: "48"  # an older soak is not "the night before"
+          REQUIRED: "python;python-tests (1/2);python-tests (2/2);web;seeds"
         run: |
           set -euo pipefail
-          sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
-          case "$sha" in *[!0-9a-f]*|"") echo "::error::could not read main's head commit"; exit 1 ;; esac
-          echo "main is at $sha"
+          echo "go=false" >> "$GITHUB_OUTPUT"
+          no() { echo "No release: $*" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          # 1. the newest completed nightly soak on main (a schedule or dispatch run of dst.yml)
+          gh api "repos/$REPO/actions/workflows/dst.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")]
+                  | sort_by(.created_at) | last // empty
+                  | "\(.id) \(.head_sha) \(.conclusion) \(.created_at)"' > soak_run.txt
+          read -r run sha conclusion created < soak_run.txt || no "no completed nightly soak on main yet"
+          case "$run" in ""|*[!0-9]*) no "could not read the newest soak run" ;; esac
+          case "$sha" in *[!0-9a-f]*|"") no "could not read the soak's commit" ;; esac
+          echo "newest nightly soak: run $run on $sha, $conclusion, started $created"
+          [ "$conclusion" = success ] || no "the newest nightly soak (run $run on ${sha:0:7}) is $conclusion, not green"
+          age=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 3600 ))
+          [ "$age" -le "$MAX_AGE_H" ] || no "the newest nightly soak (run $run) is $age hours old"
+          job=$(gh api "repos/$REPO/actions/runs/$run/jobs" \
+                  --jq '[.jobs[] | select(.name == "nightly-soak")] | first | "\(.status) \(.conclusion)"')
+          [ "$job" = "completed success" ] || no "the soak job of run $run is '$job', not green"
+          # 2. its soak.json: the same commit, enough seeds, none failed, every drill passed
+          art=$(gh api "repos/$REPO/actions/runs/$run/artifacts" \
+                  --jq '[.artifacts[] | select(.name == "dst-soak" and (.expired | not))] | first | .id // empty')
+          case "$art" in ""|*[!0-9]*) no "run $run has no dst-soak artifact to read" ;; esac
+          gh api "repos/$REPO/actions/artifacts/$art/zip" > soak.zip || no "could not download the artifact of run $run"
+          unzip -p soak.zip soak.json > soak.json 2>/dev/null || no "run $run's artifact has no soak.json (an older soak)"
+          jq -e 'type == "object"' soak.json >/dev/null 2>&1 || no "run $run's soak.json is not readable"
+          s_commit=$(jq -r '.commit // ""' soak.json)
+          seeds=$(jq -r '.seeds // -1' soak.json)
+          failed=$(jq -r '.failed // -1' soak.json)
+          drills=$(jq -r '.drills_ok // false' soak.json)
+          [ "$s_commit" = "$sha" ] || no "run $run's soak.json names commit '$s_commit', not the run's $sha"
+          case "$seeds$failed" in *[!0-9]*) no "run $run's soak.json has no seed counts" ;; esac
+          [ "$failed" = 0 ] || no "the soak of run $run failed $failed of $seeds seeds"
+          [ "$seeds" -ge "$MIN_SEEDS" ] || no "the soak of run $run ran $seeds seeds, fewer than $MIN_SEEDS"
+          [ "$drills" = true ] || no "a drill of the soak of run $run did not pass"
+          echo "soak run $run: $seeds seeds, 0 failed, drills passed"
+          # 3. on main
+          rel=$(gh api "repos/$REPO/compare/$sha...main" --jq .status)
+          case "$rel" in ahead|identical) ;; *) no "${sha:0:7} is not on main (compare: $rel)" ;; esac
+          # 4. every required check passed on it: main's ruleset's list, the fixed list, and DST's seeds
+          { gh api "repos/$REPO/rules/branches/main" \
+              --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' \
+              2>/dev/null || true; printf '%s\n' "$REQUIRED" | tr ';' '\n'; } | sed '/^$/d' | sort -u > required.txt
+          gh api --paginate "repos/$REPO/commits/$sha/check-runs?filter=latest&per_page=100" \
+            --jq '.check_runs[] | "\(.name)\t\(.status) \(.conclusion)"' > checks.txt
+          while IFS= read -r name; do
+            got=$(awk -F '\t' -v n="$name" '$1 == n {print $2}' checks.txt | head -n 1)
+            [ "$got" = "completed success" ] || no "the required check '$name' is '${got:-missing}' on ${sha:0:7}"
+          done < required.txt
           for wf in ci.yml supply-chain.yml; do
             got=$(gh api "repos/$REPO/actions/workflows/$wf/runs?head_sha=$sha&branch=main&event=push&per_page=1" \
-                    --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.html_url)"')
-            echo "$wf on $sha: $got"
-            case "$got" in
-              "completed success "*) ;;
-              *) echo "::error::$wf has not passed on main's head $sha ($got): no release. Wait for it, or fix main."
-                 exit 1 ;;
-            esac
+                    --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"')
+            [ "$got" = "completed success" ] || no "$wf has not passed on ${sha:0:7} ($got)"
           done
-          # the newest rel-* tag already names this commit: nothing to do (no second name for the same code)
+          echo "every required check passed on $sha: $(paste -sd, required.txt), ci.yml, supply-chain.yml"
+          # 5. one release a day, never a second name for the same code, never older than the newest release
+          day=$(date -u +%Y%m%d)
+          today=$(gh api "repos/$REPO/git/matching-refs/tags/rel-$day-" --jq 'length')
+          [ "$today" = 0 ] || no "today ($day) already has a release: at most one a day"
           newest=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/rel-" --jq '.[].ref' \
-                     | sed 's|^refs/tags/||' | sort -V | tail -n 1)
+                     | sed -n 's|^refs/tags/\(rel-[0-9]\{8\}-[0-9]\{1,\}\)$|\1|p' | sort -V | tail -n 1)
           if [ -n "$newest" ]; then
             obj=$(gh api "repos/$REPO/git/ref/tags/$newest" --jq '"\(.object.type) \(.object.sha)"')
             at=${obj#* }
             [ "${obj%% *}" = tag ] && at=$(gh api "repos/$REPO/git/tags/$at" --jq .object.sha)
-            if [ "$at" = "$sha" ]; then
-              echo "$newest already names $sha: no new tag. Pin it with ./scripts/release.sh --latest" \
-                | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
+            [ "$at" != "$sha" ] || no "$newest already names ${sha:0:7}"
+            rel=$(gh api "repos/$REPO/compare/$at...$sha" --jq .status)
+            [ "$rel" = ahead ] || no "${sha:0:7} is not newer than $newest (${at:0:7}; compare: $rel)"
           fi
+          { echo "go=true"; echo "sha=$sha"; echo "soak_run=$run"; echo "seeds=$seeds"; } >> "$GITHUB_OUTPUT"
+          echo "Candidate: \`$sha\` (soak run $run, $seeds seeds, 0 failed)." | tee -a "$GITHUB_STEP_SUMMARY"
+  tag:
+    needs: candidate
+    if: github.ref == 'refs/heads/main' && needs.candidate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # to create the tag object and its ref: the only thing this job writes
+    steps:
+      - name: make the annotated tag rel-YYYYMMDD-N on the candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.candidate.outputs.sha }}
+          SOAK_RUN: ${{ needs.candidate.outputs.soak_run }}
+          SEEDS: ${{ needs.candidate.outputs.seeds }}
+          SERVER: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          case "$SHA" in *[!0-9a-f]*|"") echo "::error::bad commit '$SHA'"; exit 1 ;; esac
+          case "$SOAK_RUN$SEEDS" in *[!0-9]*|"") echo "::error::bad soak record"; exit 1 ;; esac
+          [ "${#SHA}" = 40 ] || { echo "::error::not a full commit: $SHA"; exit 1; }
           day=$(date -u +%Y%m%d)
           n=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/rel-$day-" --jq '.[].ref' \
                 | sed -n "s|^refs/tags/rel-$day-\([0-9][0-9]*\)$|\1|p" | sort -n | tail -n 1)
+          if [ -n "$n" ]; then echo "rel-$day-$n exists: at most one release a day" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           name="rel-$day-$(( ${n:-0} + 1 ))"
-          message="kaibot release $name: main at $sha; ci and supply-chain passed on it. Made by $ACTOR ($RUN_URL)."
-          tag=$(gh api --method POST "repos/$REPO/git/tags" -f tag="$name" -f message="$message" -f object="$sha" \
+          message="kaibot release $name
+
+          commit: $SHA
+          soak-run: $SOAK_RUN ($SERVER/$REPO/actions/runs/$SOAK_RUN)
+          soak-seeds: $SEEDS (0 failed)
+          checks: every required check of main and DST seeds passed; ci and supply-chain passed
+          made-by: release workflow run $RUN_ID ($SERVER/$REPO/actions/runs/$RUN_ID)"
+          tag=$(gh api --method POST "repos/$REPO/git/tags" -f tag="$name" -f message="$message" -f object="$SHA" \
                   -f type=commit --jq .sha)
           gh api --method POST "repos/$REPO/git/refs" -f ref="refs/tags/$name" -f sha="$tag" --silent
           {
-            echo "Made the annotated tag \`$name\` on \`$sha\`."
+            echo "Made the annotated tag \`$name\` on \`$SHA\` (soak run $SOAK_RUN, $SEEDS seeds, 0 failed)."
             echo
-            echo "On the Mac, outside 09:30-16:00 New York time: \`./scripts/release.sh --latest\` then"
-            echo "\`./scripts/service.sh restart\` (docs/ops/always_on.md)."
+            echo "The Mac's auto-release job pins it in its next window (docs/ops/auto_release.md); by hand, outside"
+            echo "09:30-16:00 New York time: \`./scripts/release.sh --latest\` then \`./scripts/service.sh restart\`."
           } | tee -a "$GITHUB_STEP_SUMMARY"

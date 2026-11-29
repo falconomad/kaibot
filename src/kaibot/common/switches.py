@@ -118,7 +118,7 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        default=False, field_name="test_writer"),
     # ---- where things are, and names
     _s("KAIBOT_ENV_FILE", "path", "qa-ops", "the .env file to read the keys from (each script keeps its own "
-       "fallback when unset)", readers=("scripts/healthcheck.py",)),
+       "fallback when unset)", readers=("scripts/healthcheck.py", "scripts/auto_release.py")),
     _s("KAIBOT_DATA_DIR", "path", "qa-ops", "the engine's data folder (default data/live)", empty_ok=False),
     _s("KAIBOT_DAILY_DATA", "path", "data", "the daily store's root (default data)"),
     _s("KAIBOT_TRIALS_FILE", "path", "backend-quant", "the trial registry file"),
@@ -144,6 +144,26 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
     _s("KAIBOT_CODE_SHA", "text", "qa-ops", "the code version the heartbeat reports (Docker builds set it)"),
     _s("KAIBOT_SEC_USER_AGENT", "text", "data", "fetch_sec_fundamentals.py: the declared SEC User-Agent "
        "(\"Name email\"); the fetch refuses to run without it"),
+    _s("KAIBOT_RUNNER_CHECKOUT", "path", "qa-ops", "the research runner's own checkout (install_runner.sh; default "
+       "~/Projects/kaibot-runner); the auto-release job refuses a checkout that overlaps it", scope="script",
+       readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_LOG_DIR", "path", "qa-ops", "the service's log folder (default ~/Library/Logs/kaibot)", scope="script",
+       readers=("scripts/auto_release.py",)),
+    # ---- the Mac's auto-release job (docs/ops/auto_release.md): its installed copy imports nothing of the package
+    _s("KAIBOT_AUTO_RELEASE", "text", "qa-ops", "the auto-release job's switch: 0/off stops it (also the .env's "
+       "line; any value but 0/1/on/off is off)", scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_HEALTH_MIN", "text", "qa-ops", "minutes a new release has to start healthy (10)",
+       scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_SETTLE_S", "text", "qa-ops", "seconds a healthy start must last (60)", scope="script",
+       readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_POLL_S", "text", "qa-ops", "how often the health wait reads the log (10 s)",
+       scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_MIN_AGE_S", "text", "qa-ops", "how old the engine's start must be before a promotion "
+       "(300 s)", scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_NOW", "text", "qa-ops", "the auto-release job's test clock (an ISO time)",
+       scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_ENGINE_PLIST", "path", "qa-ops", "com.kaibot.engine's plist, whose WorkingDirectory the auto-release "
+       "job must run in (tests)", scope="script", readers=("scripts/auto_release.py",)),
     # ---- read only by scripts under scripts/ (declared with their owner; not parsed here)
     *(_s(n, "text", owner, what, scope="script") for n, owner, what in (
         ("KAIBOT_RELEASE", "qa-ops", "the pinned release (scripts/release.sh)"),
@@ -153,8 +173,6 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
          "promoted (1, the VM) or any build (0, the default); engine_entry.sh, from the environment or the .env"),
         ("KAIBOT_BUILD_COMMIT", "qa-ops", "M20 9.3 (#727): the full commit an engine image was built from (the "
          "Dockerfile's BUILD_COMMIT, set by build_image.sh); engine_entry.sh compares it with data/live/promoted"),
-        ("KAIBOT_RUNNER_CHECKOUT", "qa-ops", "the research runner's own checkout (install_runner.sh; default "
-         "~/Projects/kaibot-runner)"),
         ("KAIBOT_MIGRATIONS_PGSERVICE", "qa-ops", "#888 (audit 3 O-14): the libpq service (~/.pg_service.conf, "
          "password in ~/.pgpass) through which the daily job's Saturday check reads production's migration history "
          "(scripts/migration_record_check.py --service); unset: the check fails as not set up"),
@@ -162,9 +180,11 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_REEXEC", "qa-ops", "run_engine.sh's re-exec guard after a release switch"),
         ("KAIBOT_SERVICE_RUN", "qa-ops", "#613: the service run's pid, so run_engine.sh lets the service start it"),
         ("KAIBOT_FAKE_ET", "qa-ops", "release.sh's test clock"),
+        ("KAIBOT_AUTO_RELEASE_HOME", "qa-ops", "where install_auto_release.sh copies the job (default "
+         "~/Library/Application Support/kaibot/auto-release)"),
+        ("KAIBOT_AUTO_RELEASE_EVERY_S", "qa-ops", "the auto-release job's interval (1800 s)"),
         ("KAIBOT_SERVICE_MODE", "qa-ops", "the always-on service's mode (install_service.sh)"),
         ("KAIBOT_START_HOUR", "qa-ops", "the service's daily start hour"),
-        ("KAIBOT_LOG_DIR", "qa-ops", "the service's log folder"),
         ("KAIBOT_LOG_KEEP", "qa-ops", "how many logs the service keeps"),
         ("KAIBOT_REFUSED_BACKOFF_S", "qa-ops", "the service's wait after a start refused with exit code 5 (300 s)"),
         ("KAIBOT_LAUNCH_AGENTS_DIR", "qa-ops", "where uninstall_service.sh looks for the launch agents"),
