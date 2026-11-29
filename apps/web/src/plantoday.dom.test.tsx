@@ -25,6 +25,8 @@ const PLAN = (fills: string) => ({ rules: [{ rule: "trend_momentum", decided_aft
 const unf = (symbol: string) => ({ type: "multi_day_unfilled", ts: "2026-11-18T21:01:00Z", run_id: 7,
   payload: { strategy: "trend_momentum", symbol, side: "buy", qty: 10, filled: 0, left: 10, session: "2026-11-18", status: "expired" } });
 const beat: Heartbeat = { process: "engine", ts: new Date(NOW.getTime() - 5000).toISOString(), detail: { state: "managing", lease: "ok", account_clean: true,
+  // the engine's own report (#446): nothing in the engine blocks; the filter holds the carried buys
+  trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold",
   multi_day: { rules: { trend_momentum: { note: "carried buys dropped: market filter off", waiting: "18 Nov plan: 30 buys carried, market filter off" } } } } as Heartbeat["detail"] };
 const overview = { ...emptyOverview(run), heartbeat: [beat] };
 const health: HealthResp = { now: NOW.toISOString(), heartbeat: [beat], halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] },

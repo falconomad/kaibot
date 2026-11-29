@@ -238,6 +238,120 @@ describe("Positions", () => {
   });
 });
 
+// Third audit, W-4 (28 Nov 2026): the pot was 13% invested and Home compared it with SPY fully invested. Both lines
+// that said so were desktop only, and the chart's own line was dropped after four sessions, so on a phone the gap read
+// as stock picking. Home now says, under the legend at every width, how much is invested and how much is cash.
+describe("W-4: Home says how much of the pot is invested and how much is cash, next to the comparison", () => {
+  const DAYS = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27"];
+  const CLOSES = [95000, 95000, 94997.26, 94812.37, 94725.87, 94839.12, 95222.38, 95168.21, 95208.75];
+  const SPY = [-0.013967, -0.012294, -0.009749, -0.026762, -0.037854, 0.035943, -0.005552, -0.001052, 0.014427];
+  // the book of Fri 27 Nov 2026 as production had it: 12,359.81 of 95,208.75 in six stocks
+  const FRI = parseBook({ run_id: 7, session: "2026-11-27",
+    mtm: { ts: "2026-11-27T18:00:10Z", at_close: true, cash: 82848.94, invested: 12359.81, equity: 95208.75, equity_reported: 95208.75,
+      start_equity: 95168.21, prev_close_equity: 95168.21, open_equity: null, dividends_to_date: 0 },
+    positions: [pos("ABBV", 5, 286.16, 291.55), pos("APA", 26, 45.54, 46.055), pos("BBY", 23, 100.32, 104.13), pos("BIIB", 11, 251.48, 263.68),
+      pos("PFE", 59, 28.07, 28.48), pos("TMO", 4, 692.95, 682.21)],
+    exposure: { gross: 0.1298, overnight: 0.1298, cap: null, by_rule: [], market_filter: [] }, reconciled: { ok: true, ts: "2026-11-27T18:00:20Z", positions: {}, cash_diff: 0 } }, 7);
+  const series = parseSeries(DAYS.map((session, i) => ({ session, close_equity: CLOSES[i], marked: true, gross: i > 1 ? 0.13 : 0 })));
+  const o9 = (o: Partial<Overview> = {}): Overview => ({ ...emptyOverview(run),
+    daily: DAYS.map((session, i) => ({ session, pnl: 0, pnl_venue: 0, pnl_shadow: 0, spy_ret: SPY[i], trades: 0 })),
+    heartbeat: [{ process: "engine", ts: "2026-11-28T00:56:10Z", detail: { state: "market_closed", next_open: "2026-11-30T09:30:00-05:00" } }], ledger: null, today: null, ...o });
+  const page = (o: Overview, m: Marks | null = null) => render(<Live />, { ctx: ctxFor(run, { overview: o }), seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } },
+    { key: ["book", 7], data: FRI }, { key: ["equity_series", 7], data: series }, { key: ["md-plan", 7], data: null }, { key: ["health"], data: null }, { key: ["marks"], data: m }] });
+  const LINE = '<p class="chart-caption">13% invested, 87% cash · the SPY line is fully invested</p>';
+
+  it("at the weekend, nine sessions in: the line is under the legend, beside 'SPY, same start'", () => {
+    at("2026-11-28T22:30:00Z"); // Sat 28 Nov 2026
+    const html = page(o9()), t = text(html);
+    expect(t).toContain("Paper pot $95,208.75");
+    expect(t).toContain("SPY, same start $89,563 −5.7%");
+    expect(html).toContain(LINE);
+    // right after the legend, inside the chart every width shows
+    expect(html).toMatch(/<section aria-label="Pot over time" class="home-chart"><div class="potchart compact"><div class="legend chart-legend">(?:(?!<\/section>).)*<\/div><p class="chart-caption">13% invested, 87% cash/s);
+  });
+  it("it needs no tap and no wide screen: not in Details, not in a desktop-only element, and no rule hides the chart on a phone", () => {
+    at("2026-11-28T22:30:00Z");
+    const html = page(o9());
+    const i = html.indexOf(LINE);
+    expect(i).toBeGreaterThan(0);
+    expect(i).toBeLessThan(html.indexOf('<details class="home-details">'));
+    // every element still open at the line: none is desktop only
+    const before = html.slice(0, i);
+    const open: string[] = [];
+    for (const m of before.matchAll(/<(\/?)(div|section|p|span|details|main|ul|li)\b([^>]*)>/g)) { if (m[1]) open.pop(); else open.push(m[3]); }
+    expect(open.length).toBeGreaterThan(1);
+    for (const attrs of open) expect(attrs).not.toMatch(/desk-only|hide-sm/);
+    // no rule whose selector ends in one of these (the element itself, at any width) takes it off the screen
+    for (const sel of [".home-chart", ".chart-caption", ".potchart.compact", ".chart-legend"])
+      expect(css, sel).not.toMatch(new RegExp(`${sel.replace(/\./g, "\\.")}\\s*(,[^{}]*)?\\{[^}]*(display: none|visibility: hidden)`));
+    // the two comparison sentences in the hero are still desktop only: on a phone this line is what says it
+    expect(html).toMatch(/<span class="muted desk-only">Ahead of the S&amp;P 500 by/);
+  });
+  it("in a session with live prices the share is the live one, and nothing says 'last close'", () => {
+    at("2026-11-30T17:40:04Z"); // Mon 30 Nov 2026, 12:40 in New York
+    const live: Marks = { at: Date.parse("2026-11-30T17:40:00Z"), by: Object.fromEntries(FRI.positions.map((p) => [p.symbol, { qty: p.qty, price: p.mark * 1.5, prevClose: p.mark }])) };
+    const o = o9({ heartbeat: [{ process: "engine", ts: "2026-11-30T17:39:55Z", detail: { state: "trading" } }], today: { trades: 0, pnl: 0 } });
+    const t = text(page(o, live));
+    // the six stocks at one and a half times Friday's marks: 18,539.72 of 101,388.66
+    expect(t).toContain("18% invested, 82% cash · the SPY line is fully invested");
+    expect(t).not.toMatch(/invested, \d+% cash at the last close/);
+  });
+  it("a pot from the engine's minute row that cannot say its invested part: Friday's share, said as 'at the last close'", () => {
+    at("2026-11-30T17:40:04Z");
+    const o = o9({ heartbeat: [{ process: "engine", ts: "2026-11-30T17:39:55Z", detail: { state: "trading" } }], today: { trades: 0, pnl: 0 },
+      ledger: { ts: "2026-11-30T17:39:21Z", cash: 95400, positions: {}, equity_venue: 95400, equity_shadow: 95400 } });
+    expect(text(page(o))).toContain("13% invested, 87% cash at the last close · the SPY line is fully invested");
+  });
+});
+
+// #882's "Done when": at 360 px, with a book under 50% invested, Home shows the invested share and the same-amount figure
+// without opening Details, and the nine-session fixture reads +0.22%, −0.07% and −3.45%. The fixture is the run's nine
+// sessions with SPY's official close-to-close returns (13 Nov 754.37 to 27 Nov 728.32, the rows #902 books) and the
+// invested share each close had in production (kaibot.ledger_day.gross, read 29 Nov 2026).
+describe("#882: the nine sessions at official closes: pot +0.22%, the same amount in SPY −0.07%, SPY −3.45%", () => {
+  const DAYS = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27"];
+  const CLOSES = [95000, 95000, 94997.26, 94812.37, 94725.87, 94839.12, 95222.38, 95168.21, 95208.75];
+  const GROSS = [0, 0, 0.161325, 0.15969, 0.158923, 0.159927, 0.163308, 0.129446, 0.129818];
+  const OFFICIAL = [-0.019115, -0.010149, -0.003058, -0.019625, -0.036403, 0.047085, -0.00486, -0.002894, 0.016213];
+  const FRI = parseBook({ run_id: 7, session: "2026-11-27",
+    mtm: { ts: "2026-11-27T18:00:10Z", at_close: true, cash: 82848.94, invested: 12359.81, equity: 95208.75, equity_reported: 95208.75,
+      start_equity: 95168.21, prev_close_equity: 95168.21, open_equity: null, dividends_to_date: 0 },
+    positions: [pos("ABBV", 5, 286.16, 291.55), pos("APA", 26, 45.54, 46.055), pos("BBY", 23, 100.32, 104.13), pos("BIIB", 11, 251.48, 263.68),
+      pos("PFE", 59, 28.07, 28.48), pos("TMO", 4, 692.95, 682.21)],
+    exposure: { gross: 0.1298, overnight: 0.1298, cap: null, by_rule: [], market_filter: [] }, reconciled: { ok: true, ts: "2026-11-27T18:00:20Z", positions: {}, cash_diff: 0 } }, 7);
+  const series = parseSeries(DAYS.map((session, i) => ({ session, close_equity: CLOSES[i], marked: true, gross: GROSS[i] })));
+  const o = (): Overview => ({ ...emptyOverview(run),
+    daily: DAYS.map((session, i) => ({ session, pnl: 0, pnl_venue: 0, pnl_shadow: 0, spy_ret: OFFICIAL[i], trades: 0 })),
+    heartbeat: [{ process: "engine", ts: "2026-11-28T00:56:10Z", detail: { state: "market_closed", next_open: "2026-11-30T09:30:00-05:00" } }], ledger: null, today: null });
+  const page = () => render(<Live />, { ctx: ctxFor(run, { overview: o() }), seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } },
+    { key: ["book", 7], data: FRI }, { key: ["equity_series", 7], data: series }, { key: ["md-plan", 7], data: null }, { key: ["health"], data: null }, { key: ["marks"], data: null }] });
+
+  it("reads +0.22%, −0.07% and −3.45%", () => {
+    at("2026-11-28T22:30:00Z");
+    const t = text(page());
+    expect(t).toContain("kaibo $95,209 +0.22%");
+    expect(t).toContain("SPY, same start $91,719 −3.5%");
+    expect(t).toContain("S&P 500 (SPY), same start −3.45%");
+    expect(t).toContain("The same amount in SPY (at the pot's invested share) −0.07%");
+    // 95,208.75 against 95,000 × the matched SPY factor (94,933.53)
+    expect(t).toContain("Ahead of the same amount in SPY by $275.22");
+  });
+  it("on a phone the invested share and the same-amount figure are on Home, outside Details and outside any desktop-only element", () => {
+    at("2026-11-28T22:30:00Z");
+    const html = page();
+    const details = html.indexOf('<details class="home-details">');
+    for (const s of ["13% invested, 87% cash · the SPY line is fully invested", "Ahead of the same amount in SPY by $275.22"]) {
+      const i = html.indexOf(s);
+      expect(i, s).toBeGreaterThan(0);
+      expect(i, s).toBeLessThan(details);
+      const open: string[] = [];
+      for (const m of html.slice(0, i).matchAll(/<(\/?)(div|section|p|span|details|main|ul|li)\b([^>]*)>/g)) { if (m[1]) open.pop(); else open.push(m[3]); }
+      for (const attrs of open) expect(attrs, s).not.toMatch(/desk-only|hide-sm/);
+    }
+    expect(css).not.toMatch(/\.home-same\s*(,[^{}]*)?\{[^}]*(display: none|visibility: hidden)/);
+  });
+});
+
 describe("how it is drawn and asked for", () => {
   const rule = (sel: string) => new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
   it("the freshness cue is small and quiet, in text tokens; amber text only once stale; nothing animates", () => {

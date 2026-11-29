@@ -7,7 +7,8 @@
 //  N7  the engine's record is ahead of this screen: the heartbeat's `replication.backlog_alarm` (engine/journal.py
 //      Replicator.status: rows waiting ten minutes and not getting fewer). A poll 5 s old can show figures an hour old.
 //  N9  "Can't reach kaibo's database": when the page's own RPCs fail at the connection (a network error, a gateway
-//      or pooler error, a timeout), it is the database and not the engine, and stops stay at the broker.
+//      or pooler error, a timeout), it is the database and not the engine. Nothing is said here about stop orders:
+//      whether a holding has one is read from the book (lib/stopfacts.ts), and this state may have no book at all.
 //  N12 where prices come from: live ticks are from one exchange; the stop line and P&L use confirmed closing marks.
 import { NAME } from "../brand/brand";
 import type { Freshness } from "./freshness";
@@ -49,7 +50,7 @@ export function dbUnreachable(e: unknown): boolean {
   return /failed to fetch|load failed|fetch failed|networkerror|network request failed|timed? ?out|timeout|\b50[234]\b|bad gateway|service unavailable|gateway time/i.test(msg);
 }
 export const DB_DOWN = `Can't reach ${NAME}'s database`;
-export const DB_DOWN_WHY = "This is the connection to the database, not the engine. The engine runs on its own, and stops stay at the broker.";
+export const DB_DOWN_WHY = "This is the connection to the database, not the engine. The engine runs on its own.";
 
 /** N12: one line in the position sheet and Home's details. */
 export const PRICE_SOURCE = "Live prices are from one exchange (IEX). The stop line and P&L use confirmed closing marks.";

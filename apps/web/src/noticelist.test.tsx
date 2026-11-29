@@ -91,7 +91,7 @@ describe("owner only", () => {
   });
 
   it("Home names its viewer, and Lines takes no default", () => {
-    expect(liveSrc).toMatch(/<Lines viewer="owner" headlines=\{!ended\} fresh=\{newsFresh\} \/>/);
+    expect(liveSrc).toMatch(/<Lines viewer="owner" headlines=\{!ended\} fresh=\{newsFresh\} held=\{[^}]+\} \/>/);
     expect(linesSrc).toMatch(/\{ viewer: Viewer; headlines: boolean/);
     expect(linesSrc).toMatch(/viewer === "owner" && <ErrorBoundary name="Market notices"><MarketNotices \/><\/ErrorBoundary>/);
     expect(linesSrc).toMatch(/<Headlines viewer=\{viewer\}/);

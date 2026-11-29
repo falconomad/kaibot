@@ -14,6 +14,8 @@ afterEach(() => { vi.useRealTimers(); });
 // the line is a lazy chunk: the shell shows it once loaded (before that, the engine chip)
 beforeAll(async () => { await loadTradingState(); });
 
+// What the engine reports on every beat (#446): its trading state and the entry block, null when nothing blocks.
+const FREE = { trading_state: "active", entry_block: null, entry_block_why: null };
 const NIGHT = new Date("2026-11-23T22:30:00Z"); // Mon 23:30 CET: the Mac's night
 const OPEN = new Date("2026-11-23T16:00:00Z"); // Mon 11:00 ET
 const at = (d: Date, s: number) => new Date(d.getTime() - s * 1000).toISOString();
@@ -40,13 +42,43 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
   });
   it("Buying, Holding and Selling only read as words, not only a colour", () => {
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
-    const b = (d: Record<string, unknown>) => ({ process: "engine", ts: at(OPEN, 5), detail: { lease: "ok", account_clean: true, ...d } }) as Heartbeat;
+    const b = (d: Record<string, unknown>) => ({ process: "engine", ts: at(OPEN, 5), detail: { lease: "ok", account_clean: true, ...FREE, ...d } }) as Heartbeat;
     expect(text(topChip(shell(paperRun(), b({ state: "trading" }))))).toBe("Trading: Buying — nothing blocks new buys");
     expect(text(topChip(shell(paperRun(), b({ state: "managing" }))))).toBe("Trading: Holding — reason not reported");
     const paused = topChip(shell(paperRun({ status: "paused" }), b({ state: "managing" })));
     expect(text(paused)).toBe("Trading: Selling only — paused by you");
     expect(paused).toContain('data-kind="selling_only"');
     expect(text(topChip(shell(paperRun(), b({ state: "managing", lease: "degraded" }))))).toBe("Trading: Selling only — database unreachable at start (needs you)");
+  });
+  // Third audit, W-3: the chip, its tooltip and its accessible name read the engine's own block, in plain words.
+  it("state says the entry window is open, but the engine blocks buys: the chip, its name and its tooltip say the block", () => {
+    vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
+    const beat = { process: "engine", ts: at(OPEN, 5), detail: { state: "trading", lease: "ok", account_clean: true, host: "mac",
+      trading_state: "reducing_only", entry_block: "data_check", entry_block_why: "data check benchmark_bar_missing SPY: no daily bar for 2026-11-20",
+      multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "due", fill_session: "2026-11-23" } } } } } } as Heartbeat;
+    const chip = chipHtml(shell(paperRun(), beat));
+    expect(text(chip.replace(SHORT, ""))).toBe("Trading: Selling only — daily prices failed a check (needs you)");
+    expect(chip).toContain('aria-label="Trading: Selling only — daily prices failed a check (needs you)"');
+    expect(chip).toContain('title="Selling only — daily prices failed a check. The check that failed: SPY&#x27;s daily price for the last session has not arrived. '
+      + "New buys are blocked until the daily prices pass their check again. Sales still go out. The block ends by itself once the prices are right. · Running · mac\"");
+    expect(chip).toContain("ts-chip warn");
+    expect(chip).toContain('data-kind="selling_only"');
+    // no code, none of the engine's text, and never the old all-clear
+    expect(chip).not.toMatch(/data_check|benchmark_bar_missing|Buying|nothing blocks|no new entries/);
+    // phones: the compact pieces still say the state and the session (#823)
+    expect(pieces(chip)).toEqual({ "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
+  });
+  it("the market filter and an unknown block read as words on the chip too", () => {
+    vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
+    const b = (d: Record<string, unknown>) => ({ process: "engine", ts: at(OPEN, 5), detail: { state: "trading", lease: "ok", account_clean: true, ...d } }) as Heartbeat;
+    const filter = chipHtml(shell(paperRun(), b({ trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: trend_momentum (read at the close before 2026-11-20): carried buys on hold" })));
+    expect(filter).toContain('aria-label="Trading: Holding — market filter off"');
+    expect(filter).toContain('title="Holding — market filter off. The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked. · Running');
+    const unknown = chipHtml(shell(paperRun(), b({ trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x_ray" })));
+    expect(unknown).toContain('aria-label="Trading: Selling only — buys blocked, reason not known here"');
+    expect(unknown).not.toMatch(/solar|x_ray/);
+    const silent = chipHtml(shell(paperRun(), b({ multi_day: { book: "open", rules: { trend_momentum: {} } } })));
+    expect(silent).toContain('aria-label="Trading: Holding — the engine did not report whether buys are blocked"');
   });
   it("a replay keeps its own chip", () => {
     const run = paperRun({ kind: "replay", status: "ended" });
@@ -56,7 +88,8 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
 
 describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 2026)", () => {
   const CLOSED_NIGHT = new Date("2026-11-24T02:30:00Z"); // Mon 21:30 ET: closed, after after-hours
-  const b = (now: Date, d: Record<string, unknown>) => ({ process: "engine", ts: at(now, 5), detail: { lease: "ok", account_clean: true, ...d } }) as Heartbeat;
+  const b = (now: Date, d: Record<string, unknown>) => ({ process: "engine", ts: at(now, 5), detail: { lease: "ok", account_clean: true, ...FREE, ...d } }) as Heartbeat;
+  const BOOK = { multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "met", fill_session: "2026-11-18" } } } } };
   const css = async () => (await import("./app.css?raw")).default;
   it.each([
     [CLOSED_NIGHT, { state: "market_closed" }, "Holding — market closed", "Holding · Closed", "Holding · Closed"],
@@ -65,12 +98,20 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     [new Date("2026-11-23T22:00:00Z"), { state: "managing" }, "Holding — reason not reported", "Holding · After hours", "Holding · After"],
     [new Date("2026-11-27T16:00:00Z"), { state: "trading" }, "Buying — nothing blocks new buys", "Buying · Early close", "Buying · Early"],
     [new Date("2026-11-26T16:00:00Z"), { state: "market_closed" }, "Holding — market closed", "Holding · Holiday", "Holding · Holiday"],
+    // W-3: the book's engine in a session, and the engine's own blocks, keep the compact form
+    [OPEN, { state: "trading", ...BOOK }, "Holding — nothing blocks new buys", "Holding · Open", "Holding · Open"],
+    [OPEN, { state: "trading", ...BOOK, trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: x" }, "Holding — market filter off", "Holding · Open", "Holding · Open"],
+    [OPEN, { state: "trading", ...BOOK, trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x" },
+      "Selling only — buys blocked, reason not known here", "Selling only · Open", "Sell only · Open"],
+    [new Date("2026-11-23T20:52:00Z"), { state: "managing", multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "due", fill_session: "2026-11-23" } } } } },
+      "Buying — orders are going out now", "Buying · Open", "Buying · Open"],
   ] as const)("at %s: the full line is the chip's name, the compact one what a phone shows", (now, d, full, phone, tiny) => {
     vi.useFakeTimers({ now, toFake: ["Date"] });
     const chip = chipHtml(shell(paperRun(), b(now, d)));
     // what a screen reader hears: the full line, never the compact one (each compact piece is aria-hidden)
     expect(chip).toContain(`aria-label="Trading: ${full}"`);
-    expect(chip).toMatch(new RegExp(`title="${full} · `));
+    // the tooltip starts with the same line; a block adds a sentence about it before the engine's own state
+    expect(chip).toMatch(new RegExp(`title="${full}(\\. [^"·]+)? · `));
     expect(chip.match(SHORT)?.every((x) => x.includes('aria-hidden="true"'))).toBe(true);
     // what a phone shows: the label, then the session (the reason is hidden there, so nothing is cut off)
     const p = pieces(chip);

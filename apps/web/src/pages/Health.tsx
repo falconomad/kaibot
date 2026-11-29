@@ -27,6 +27,7 @@ import { lagFreshness } from "../lib/ownernotes";
 import { reconLine, reconcileFrom } from "../lib/reconcile";
 import { ReconcileAccept } from "../components/ReconcileAccept";
 import { EVENT_LABELS } from "../lib/eventNames";
+import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -35,7 +36,8 @@ const ageText = (s: number) =>
 
 const PROC: Record<string, { name: string; what: string; staleS: number }> = {
   engine: { name: "Engine", what: "trades the run: reads prices, decides, places bracket orders", staleS: 90 },
-  watchdog: { name: "Watchdog", what: "separate process: cancels entries if the engine goes quiet, flattens at 15:55 ET", staleS: 60 },
+  // third audit, W-2: since #120 the watchdog never sells a multi-day stock (engine/watchdog.py, engine/failsafe.py)
+  watchdog: { name: "Watchdog", what: "separate process: if the engine goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none", staleS: 60 },
 };
 
 function Proc({ h }: { h: Heartbeat }) {
@@ -59,6 +61,18 @@ function Proc({ h }: { h: Heartbeat }) {
     </tr>
   );
 }
+
+/** What the two fail-safes do while the engine is silent (third audit, W-2: "flattens at 15:55 ET" and "closes every
+ *  paper position" were the plan before #120). Since then neither sells a multi-day stock: they cancel unfilled buys,
+ *  put an emergency stop order under each multi-day stock that has no stop order (10% below the last price:
+ *  engine/failsafe.py EMERGENCY_STOP_PCT, migration 0019) and sell day-trade shares only before the close. What they
+ *  would do, not an order that exists now: whether a holding has a stop order is the book's to say (lib/stopfacts.ts). */
+export const WATCHDOG_TEXT = "A separate process on the same Mac. If the engine goes quiet while the market is open, it cancels buys that have not filled "
+  + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. "
+  + "At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
+export const SAFETY_NET_TEXT = "If the engine's heartbeat is more than 3 minutes old while the market is open, the database does the watchdog's job by itself, even if your Mac is off: "
+  + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. "
+  + "At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 
 // M10 1.22 (#447): generated from src/kaibot/engine/event_names.py (one registry of event names)
 const EV: Record<string, string> = EVENT_LABELS;
@@ -159,7 +173,7 @@ type HealthData = Awaited<ReturnType<typeof api.health>>;
  *  operations log) behind one "Technical details" row. */
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
-  const { run, overview, risk } = useRunCtx();
+  const { run, overview, risk, stops = UNKNOWN_STOPS } = useRunCtx();
   // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
   const [books, setBooks] = useState(false);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setBooks(true); };
@@ -192,13 +206,15 @@ export function Health() {
       </div>
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
+      {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
+      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 12px", fontSize: 15 }}>{ts.detail}</p>}
       {/* N6 and N7 (#724): which machine to look at, and a record the dashboard has not caught up with */}
       {!chip.live && chip.host && <p className="muted last-seen" style={{ margin: 0 }}>Last seen on <span className="num">{chip.host}</span>{beatTs ? `, ${timeBoth(beatTs)}` : ""}</p>}
       <FreshNote f={lagFreshness(engine?.detail)} what="Figures" />
       {chip.journal && (
         <div className="status-rows">
           <StatusRow tone="breach" title="Stopped: its journal is damaged" text={<>{NAME} stopped because its journal is damaged · needs you at the Mac</>}>
-            <JournalSteps />
+            <JournalSteps stops={stops} />
           </StatusRow>
         </div>
       )}
@@ -208,26 +224,28 @@ export function Health() {
             title={risk.severity === "breach" || risk.red?.length ? "Limit or safety halt in force" : "Heads up"}
             text={<>{risk.items[0]}{risk.items.length > 1 ? <span className="muted"> · {risk.items.length - 1} more</span> : null}</>}>
             <ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul>
-            <p className="muted">{NAME} applies its limits by itself. Open trades keep their stop at the broker.</p>
+            <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
           </StatusRow>
         )}
-        {noDecisionRows(md, chip.live ? null : h.events)}
+        {noDecisionRows(md, chip.live ? null : h.events, stops)}
       </div>
 
       <h2 className="section-h">Safety checks</h2>
       <ul className="rows">
+        {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
+            retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
         <CheckRow ok={chip.live || chip.asleep} name="Engine" line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
-          : `${String(d.state ?? "—")} · ${String(d.host ?? "").slice(0, 16) || "host unknown"}`}>
+          : `${chip.text} · ${String(d.host ?? "").slice(0, 16) || "host unknown"}`}>
           <p>{PROC.engine.what}.</p>
-          <div className="kv"><span>State</span><span /><span className="v">{String(d.state ?? "—")}</span>
+          <div className="kv"><span>Heartbeat state (the engine's own word)</span><span /><span className="v">{String(d.state ?? "—")}</span>
             <span>Last heartbeat</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
             {typeof d.code_sha === "string" && <><span>Code version</span><span /><span className="v num">{d.code_sha}</span></>}</div>
         </CheckRow>
         <CheckRow ok={wdOk} name="Watchdog" line={watchdog ? `${String(wd.state ?? "watching")} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
-          <p>A separate process: it cancels entries if the engine goes quiet and flattens at 15:55 ET.</p>
+          <p>{WATCHDOG_TEXT}</p>
         </CheckRow>
         <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${timeEt(lastDead.start)} ET` : "15:56 ET"}` : "Not armed"}>
-          <p>If the engine's heartbeat is more than 3 minutes old at 15:56 ET, Supabase closes every paper position by itself, even if your Mac is off.</p>
+          <p>{SAFETY_NET_TEXT}</p>
           <div className="kv">
             <span>Armed (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
             <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>

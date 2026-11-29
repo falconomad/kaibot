@@ -21,7 +21,9 @@ export const LOCKED = [
   "News veto: no entry on company news in the last 24 h",
   "Sell everything at 15:55 ET, every day",
   "No shorts, no leverage, no overnight holds",
-  "Broker-side stop and target on every trade, fresh quotes only",
+  // "day trade": these four are the day rules' locks. A multi-day holding has no broker-side stop unless its rule
+  // has one (third audit, W-2; lib/stopfacts.ts says what the holdings have).
+  "Broker-side stop and target on every day trade, fresh quotes only",
 ];
 export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 

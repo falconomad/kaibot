@@ -10,6 +10,7 @@ import { parseSummary } from "../lib/summary";
 import { FineTune } from "../pages/FineTune";
 import { Gate } from "../pages/Gate";
 import { Health } from "../pages/Health";
+import { HowItDecides } from "../pages/HowItDecides";
 import { Live } from "../pages/Live";
 import { More } from "../pages/More";
 import { Onboarding } from "../pages/Onboarding";
@@ -152,6 +153,7 @@ export const PAGES: Page[] = [
     empty: [tapeSeed([]), { key: ["health"], data: health0 }],
     loaded: [tapeSeed(tape), { key: ["health"], data: health1() }] },
   { name: "More", el: <More />, keys: [], empty: [], loaded: [] },
+  { name: "How it decides", el: <HowItDecides />, path: "/how", route: "/how", keys: [], empty: [], loaded: [] },
   { name: "Report", el: <Report />, keys: [["evidence", 1], ["chapters", 1], ["report", 1, undefined], ["room_ab", 1, 13], ["attribution", 1, 4]],
     empty: [{ key: ["evidence", 1], data: evidence0 }, { key: ["chapters", 1], data: [] }, { key: ["report", 1, undefined], data: report0 },
       { key: ["room_ab", 1, 13], data: roomAb0 }, { key: ["attribution", 1, 4], data: attribution0 }],

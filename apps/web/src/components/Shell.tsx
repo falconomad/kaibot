@@ -10,8 +10,9 @@ import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import { engineClock } from "../lib/engineclock";
 import { exitKinds } from "../lib/engineevents";
-import { multiDayFrom } from "../lib/experiment";
+import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { engineDetail } from "./Experiment";
+import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { preloadRoute } from "../routes";
 import { anchorFor, useGlow } from "../lib/glow";
@@ -47,6 +48,9 @@ export interface RunCtx {
   red?: string[];
   /** v4: pick another run (the picker lives in More on phones). */
   pickRun?: (id: number) => void;
+  /** W-2: what the holdings have at the broker, from the book's own stop state (lib/stopfacts.ts). Absent or not
+   *  `known`: the book has not been read, and no page says anything about stop orders. */
+  stops?: StopFacts;
   /** Set when the overview failed and has no data to show; pages show an error with a retry instead of a skeleton. */
   overviewError?: unknown; retryOverview?: () => void;
 }
@@ -110,8 +114,11 @@ export const Meter = memo(function Meter({ label, value, frac }: { label: string
   );
 });
 
+// `managing` is the heartbeat's word for "outside the retired intraday entry window" (engine/core.py _may_enter): it
+// says nothing about the rule that runs, so it reads as "Running" too (third audit, W-3). What blocks buys is the
+// trading-state line's to say (lib/tradingstate.ts, from trading_state and entry_block).
 const STATE_TEXT: Record<string, string> = {
-  trading: "Running", managing: "Running · no new entries", market_closed: "Market closed", idle: "Idle",
+  trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle",
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
 };
 
@@ -174,7 +181,7 @@ export function livePot(run: Run, o: Overview | undefined, book?: Book | null, s
 
 /** Phones (Product, 16 Nov 2026): a red halt or safety problem shows on every page as one slim line under the header
  *  (36 px to see, 44 px to tap). It opens the list in a sheet. Amber and info states keep the Engine dot and rows. */
-function PhoneHaltBar({ items }: { items: string[] }) {
+function PhoneHaltBar({ items, stops }: { items: string[]; stops: StopFacts }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="haltbar-wrap" role="alert">
@@ -184,7 +191,7 @@ function PhoneHaltBar({ items }: { items: string[] }) {
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
         <ul className="sheet-list">{items.map((t) => <li key={t}>{t}</li>)}</ul>
-        <p className="muted">{NAME} applies its limits by itself. Open trades keep their stop at the broker.</p>
+        <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
         <p><Link to="/health" onClick={() => setOpen(false)}>Engine health</Link></p>
       </Sheet>
     </div>
@@ -245,7 +252,12 @@ export function Shell() {
   const dayPct = live ? (live.today ? live.dayPct : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
   const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   const risk = active ? riskStatus(run, o, dayPct, dd) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
-  const checks = bookQ.data?.session ? bookChecks(bookQ.data, exitKinds(multiDayFrom(engineDetail(o?.heartbeat)))) : null;
+  const md = multiDayFrom(engineDetail(o?.heartbeat));
+  const kinds = exitKinds(md);
+  const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
+  // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
+  const stops = stopFacts(run.kind === "paper" ? bookQ.data : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
+    experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null);
   const red = [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
@@ -270,7 +282,7 @@ export function Shell() {
           </select>
         )}
         {ts && tsm ? (
-          <Link to="/health" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}
+          <Link to="/health" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}
             aria-label={`Trading: ${tsm.tradingLine(ts)}${ts.needsYou ? " (needs you)" : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(Date.now(), o?.heartbeat.find((h) => h.process === "engine"))} />
             <FreshNote f={chip.fresh} what="Engine" inline className="hide-sm" />
@@ -286,11 +298,11 @@ export function Shell() {
           </Link>
         )}
       </header>
-      {red.length > 0 && <PhoneHaltBar items={red} />}
+      {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
       {/* N9 (#724): the overview failed at the connection while older figures stay on screen: the database, not the engine */}
       {o && overview.isError && dbUnreachable(overview.error) && (
         <div className="riskstrip warn db-down" role="status">
-          <b>{DB_DOWN}:</b> the figures below may be behind. {DB_DOWN_WHY}
+          <b>{DB_DOWN}:</b> the figures below may be behind. {DB_DOWN_WHY} {holdingsLine(stops, NAME)}
           {" "}<button type="button" className="link-btn" onClick={() => { void overview.refetch(); }}>Try again</button>
         </div>
       )}
@@ -309,7 +321,7 @@ export function Shell() {
         <div className="body" key="ready">
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
             <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
-              retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red } satisfies RunCtx} />
+              retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
           </main>
         </div>
       )}

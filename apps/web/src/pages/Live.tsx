@@ -23,7 +23,7 @@ import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
 import { multiDayFrom } from "../lib/experiment";
 import { useMarks } from "../components/Marks";
-import { SAME_AMOUNT_NOTE, homeLine, potLive, vsSameText, vsSpyText } from "../lib/marks";
+import { SAME_AMOUNT_NOTE, homeLine, investedShare, potLive, vsSameText, vsSpyText } from "../lib/marks";
 import { FreshNote } from "../components/Fresh";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { bookFreshness, holdingsFreshness, newsFreshness } from "../lib/freshness";
@@ -178,9 +178,12 @@ export function Live() {
   const next = nextAction({ run, detail: beat?.detail, engine: chip, held: book?.positions.length ?? 0,
     events: (healthCache.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id), calendar: calendar.data?.sessions });
   const chartStart = range === "ALL" ? run.amount_usd : shown[0]?.pot ?? run.amount_usd;
-  // fewer than 5 closes: say why the line barely moves (the share of the pot in stocks at the last close)
-  const caption = run.kind === "paper" ? chartCaption(c.filter((p) => !p.live).length,
-    book?.session && book.invested !== null && book.equity ? book.invested / book.equity : null) : null;
+  // W-4 (third audit): under the legend at every width, how much of the pot is in stocks and how much is cash (the SPY
+  // line beside it is fully invested). The share of the pot on screen, from the same source as the pot (lib/marks.ts);
+  // "at the last close" only when the pot is today's and the share could only be read from the last booked close.
+  const inv = run.kind === "paper" ? investedShare(book, live, overview) : null;
+  const caption = run.kind === "paper" ? chartCaption(c.filter((p) => !p.live).length, inv?.share ?? null,
+    inv?.at === "close" && src !== "close" && src !== "none") : null;
 
   return (
     <>
@@ -190,7 +193,7 @@ export function Live() {
         <ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary>
       )}
       <StartBanner state={startState(run, overview)} />
-      {run.kind === "paper" && <Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} /></Suspense>}
+      {run.kind === "paper" && <Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense>}
 
       {/* #738: each card has its own error boundary, so one broken card leaves the others on the page */}
       <ErrorBoundary name="Pot">
@@ -204,7 +207,9 @@ export function Live() {
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
             {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
             <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>
-            {vsSame !== null && <span className="muted desk-only" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
+            {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
+                one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
+            {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
           </div>
           <FreshNote f={potFresh} what="Pot" />
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}

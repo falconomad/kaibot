@@ -27,7 +27,8 @@ describe("Engine: status first", () => {
     const t = text(html);
     // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
     expect(t).toMatch(/^Engine Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today/);
-    expect(t).toContain("Safety checks Engine trading · mac OK Watchdog watching");
+    // W-3: the row says "Running", not the heartbeat's raw `state` ("trading": the retired intraday entry window)
+    expect(t).toContain("Safety checks Engine Running · mac OK Watchdog watching");
     expect(t).toContain("Safety net Armed");
     expect(t).toContain("Paper account Clean");
     expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: failed the ten-year test Go / no-go");

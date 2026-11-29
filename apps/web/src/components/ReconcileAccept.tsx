@@ -34,7 +34,7 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
       <>
         <p>{NAME}'s books and the broker's account agree{state.ts ? ` (checked ${timeBoth(state.ts)})` : ""}. Nothing to do.</p>
         <p className="muted">{NAME} compares its own record of shares and cash with the broker at every start, at every session start and through the day.
-          If they differ it stops new buys until they agree again or you accept the difference. Sales and stops always go on.</p>
+          If they differ it stops new buys until they agree again or you accept the difference. Sales always go on.</p>
       </>
     );
   }
@@ -49,7 +49,7 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
   const ready = can && engineLive && checked && reason.trim().length >= REASON_MIN && !cmd.isPending && !sent;
   return (
     <>
-      <p><b>{NAME}'s books and the broker don't agree, so new buys are stopped.</b> Sales, stops and "sell everything" still work.</p>
+      <p><b>{NAME}'s books and the broker don't agree, so new buys are stopped.</b> Sales and "sell everything" still work.</p>
       {state.refused && !sent && <p role="alert" className="loss">{refusedText(state.refused.why)}</p>}
       <ul className="recon-list" aria-label="Differences">{views.map((v, i) => (
         <li key={`${state.diffs[i].kind}-${state.diffs[i].symbol ?? ""}-${i}`}>

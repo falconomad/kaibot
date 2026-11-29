@@ -93,12 +93,14 @@ describe("N9: the database out of reach is its own state", () => {
       new Error("not authorised"), null, undefined, 42])
       expect(dbUnreachable(e)).toBe(false);
   });
-  it("the shared error state says it is the connection, not the engine, and that stops stay at the broker", () => {
+  // W-2: it said "and stops stay at the broker". This state may have no book at all, so it says nothing about stops.
+  it("the shared error state says it is the connection, not the engine, and claims nothing about stop orders", () => {
     const html = renderToStaticMarkup(<ErrorState what="The run overview" error={net} retry={() => {}} />);
     expect(html).toContain('data-state="db-unreachable"');
     const t = text(html);
     expect(t).toContain(`${DB_DOWN}.`);
-    expect(t).toContain("The run overview couldn't load. This is the connection to the database, not the engine. The engine runs on its own, and stops stay at the broker.");
+    expect(t).toContain("The run overview couldn't load. This is the connection to the database, not the engine. The engine runs on its own.");
+    expect(t).not.toMatch(/stop/i);
     expect(t).toContain("Try again");
   });
   it("another error keeps the old words", () => {
@@ -220,11 +222,15 @@ describe("N12: where prices come from", () => {
 });
 
 describe("How kaibo decides", () => {
-  it("a static page in plain words, lazy, reached from More and Home's details", () => {
+  it("a page in plain words, lazy, reached from More and Home's details", () => {
     const t = text(renderToStaticMarkup(<MemoryRouter><HowItDecides /></MemoryRouter>));
     expect(t).toContain("How kaibo decides");
     for (const s of ["A language model never picks a stock, a price, a size, a stop or the moment to sell.", "It may hold back a buy or halve it, and nothing else.",
-      "The stop stays there when the engine, the Mac or this dashboard is down.", "Paper trading only"]) expect(t).toContain(s);
+      "Paper trading only"]) expect(t).toContain(s);
+    // W-2 (third audit): no stop order is stated as a fixed fact. Without the book (as here) the page says it does not
+    // know; what it says with a book is in stopfacts.test.tsx.
+    expect(t).toContain("This page could not read the holdings just now, so it does not say whether stop orders are at the broker.");
+    expect(t).not.toMatch(/Every holding has a safety stop|has a stop order waiting at the broker|The stop stays there/);
     expect(t).not.toMatch(/\byou should\b|\bgood time to\b|kaibo thinks/i);
     expect(ROUTE_LOADERS["/how"]).toBeTypeOf("function");
     expect(mainSrc).toContain('<Route path="how" element={page("How it decides", <HowItDecides />)} />');

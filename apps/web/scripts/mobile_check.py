@@ -37,6 +37,13 @@ offline in market hours and the dashboard's copy behind: "last seen on <host>" (
 on Engine that opens a sheet with the engine's words, "How kaibo decides" from More, and with kb_overview failing at
 the connection, "Can't reach kaibo's database" (N9).
 
+--interact also checks the honest texts of the third audit (W-2, W-3, W-4, W-6), at 360, 375, 390 and 430 px, with a
+book like the live one (six stocks without a stop order by design, 13% invested) and the engine blocking buys while
+its `state` still says the entry window is open: the top bar's compact line is whole and amber ("Sell only · Open"),
+its name and tooltip say the block in plain words (no code); under the chart's legend one line says how much is
+invested and how much is cash and the hero says the pot against the same amount in SPY, without opening Details; the
+"Next" line and the earnings card ("Report dates not listed in the calendar for 5 of your 6 holdings") fit; and "How kaibo decides" says the rule keeps no stop order at the broker.
+
 --stress also puts the daily note (#311) at its worst on Home after the close: a long note, a long template fallback
 with its reason, and text with nowhere to break (a link, a ticker list), on the card and in its sheet.
 
@@ -55,6 +62,7 @@ layout.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import mimetypes
@@ -558,6 +566,131 @@ class OwnerNotesMock(mock_data.Mock):
         return rows
 
 
+class HonestMock(mock_data.Mock):
+    """Third audit (W-2, W-3, W-4, W-6): the book of 27 Nov 2026 as production had it. Six stocks of a rule that sells by
+    its list (`stop_state: none_by_design`, no stop order), 13% of the pot invested after nine sessions, a calendar with
+    a date for one of the six, and an engine that blocks buys (a daily-data check) while `state` says "trading"."""
+    HELD = [("ABBV", 5, 286.16, 291.55), ("APA", 26, 45.54, 46.055), ("BBY", 23, 100.32, 104.13), ("BIIB", 11, 251.48, 263.68),
+            ("PFE", 59, 28.07, 28.48), ("TMO", 4, 692.95, 682.21)]
+    CLOSES = [95000, 95000, 94997.26, 94812.37, 94725.87, 94839.12, 95222.38, 95168.21, 95208.75]
+    SPY = [-0.013967, -0.012294, -0.009749, -0.026762, -0.037854, 0.035943, -0.005552, -0.001052, 0.014427]
+
+    def __init__(self, scenario: str, now: dt.datetime):
+        super().__init__(scenario, now)
+        self.days = self.days[-len(self.CLOSES):]
+        self.run = {**self.run, "amount_usd": "95000", "peak_equity": "95303.71", "started_on": str(self.days[0])}
+        self.daily = [{"session": str(d), "pnl": "0", "pnl_venue": "0", "pnl_shadow": "0", "spy_ret": r, "cash_ret": 0.0001, "trades": 0}
+                      for d, r in zip(self.days, self.SPY, strict=True)]
+
+    def heartbeat(self):
+        last = str(self.days[-1])
+        detail = {"state": "trading", "minute": 190, "host": "kai-macbook.local", "lease": "ok", "account_clean": True, "entries_today": 0, "halted": False,
+                  "code_sha": "06b4ad8", "next_open": mock_data.iso(self.now + dt.timedelta(hours=18)), "scan": None,
+                  # the engine's own report (#446): buys are blocked, whatever `state` says
+                  "trading_state": "reducing_only", "entry_block": "data_check",
+                  "entry_block_why": f"data check benchmark_bar_missing SPY: no daily bar for {last}",
+                  "experiments": [{"strategy": "trend_momentum", "label": "Experiment: failed the ten-year test", "evidence": "failed_gate_b",
+                                   "experiment": True, "real_money": False, "level": "balanced", "max_exposure_pct": 100, "retire_drawdown_pct": 27}],
+                  "multi_day": {"book": "open", "note": "", "exits": {"trend_momentum": "target_list"}, "rules": {"trend_momentum": {
+                      "retired": False, "note": None, "exit": "target_list", "last_decision": last, "waiting": None,
+                      "standing": {"state": "due", "decided": last, "fill_session": str(self.today), "sent_on": None}}}}}
+        return [{"process": "engine", "ts": mock_data.iso(self.now - dt.timedelta(seconds=6)), "detail": detail},
+                {"process": "watchdog", "ts": mock_data.iso(self.now - dt.timedelta(seconds=20)), "detail": {"state": "watching", "engine_heartbeat_age_s": 6}}]
+
+    def overview(self, run_id):
+        return {"run": self.run, "daily": self.daily, "heartbeat": self.heartbeat(), "pending_commands": [], "ledger": None,
+                "today": {"trades": 0, "pnl": 0}, "segments": [{"level": "balanced", "from_session": str(self.days[0])}], "halts_today": []}
+
+    def rpc(self, fn: str, a: dict):
+        last = str(self.days[-1])
+        if fn == "kb_book":
+            return {"run_id": 1, "session": last,
+                    "mtm": {"ts": mock_data.iso(self.now - dt.timedelta(hours=20)), "at_close": True, "cash": 82848.94, "invested": 12359.81, "equity": 95208.75,
+                            "equity_reported": 95208.75, "start_equity": 95168.21, "prev_close_equity": 95168.21, "open_equity": None, "dividends_to_date": 0},
+                    "positions": [{"rule": "trend_momentum", "symbol": s, "qty": q, "avg_cost": c, "last": m, "mark": m, "opened_session": str(self.days[2]),
+                                   "dividends": 0, "stop": None, "stop_state": "none_by_design", "exit": "target_list"} for s, q, c, m in self.HELD],
+                    "exposure": {"gross": 0.1298, "overnight": 0.1298, "cap": None, "by_rule": [{"rule": "trend_momentum", "value": 12359.81, "share": 0.1298}]},
+                    "reconciled": {"ok": True, "ts": mock_data.iso(self.now - dt.timedelta(hours=20)), "positions": {}, "cash_diff": 0}}
+        if fn == "kb_equity_series":
+            return [{"session": str(d), "close_equity": e, "marked": True, "gross": 0.13 if i > 1 else 0} for i, (d, e) in enumerate(zip(self.days, self.CLOSES, strict=True))]
+        if fn == "kb_upcoming_earnings":  # asked for 90 days: the calendar has a date for one of the six stocks held
+            return {"as_of": mock_data.iso(self.now), "today": str(self.today), "source": "alphavantage", "fetched_at": mock_data.iso(self.now - dt.timedelta(hours=7)),
+                    "items": [{"symbol": "PFE", "report_date": str(self.today + dt.timedelta(days=65)), "days_until": 65, "report_time": "pre-market",
+                               "estimate": "0.61", "currency": "USD"}]}
+        if fn == "kb_trades":
+            return {"total": 0, "rows": []}
+        return super().rpc(fn, a)
+
+
+HONEST_JS = r"""() => { const t = document.querySelector('header.top'), c = t.querySelector('.ts-chip');
+  const d = (s) => { const e = c.querySelector(s); return e ? getComputedStyle(e).display : null; };
+  const box = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    return { text: e.innerText.replace(/\s+/g, ' ').trim(), lines: Math.round(r.height / parseFloat(cs.lineHeight)), inside: r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1,
+      hidden: cs.display === 'none' || cs.visibility === 'hidden' || !!e.closest('details:not([open])') }; };
+  const shown = [...c.querySelectorAll('.trading-line > *')].filter((e) => getComputedStyle(e).display !== 'none' && !e.matches('.sr-only, .trading-dot')).map((e) => e.textContent).join('');
+  return { rows: Math.round(t.getBoundingClientRect().height), headerWide: t.scrollWidth > t.clientWidth, chipWhole: c.scrollWidth <= c.clientWidth,
+    chipRight: Math.round(c.getBoundingClientRect().right), tone: [...c.classList].filter((x) => ['ok', 'calm', 'warn', 'red'].includes(x))[0] || null,
+    compact: shown, reason: d('.trading-reason'), name: c.getAttribute('aria-label'), tip: c.getAttribute('title'),
+    caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()),
+    erInside: (() => { const e = document.querySelector('.er'); if (!e) return null; const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1; })(),
+    overflow: document.documentElement.scrollWidth > innerWidth + 1, w: innerWidth }; }"""
+
+
+def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails: list[str]) -> None:
+    """Third audit, W-2, W-3, W-4 and W-6 on phones, the smallest (360 px) included. See the module's notes."""
+    for w, h in [(360, 640)] + PHONES:
+        ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(session)
+        ctx.route("**/*", serve(HonestMock("running", now), dist, now))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        with contextlib.suppress(Exception):  # the earnings card is in a lazy chunk: measured below, missing or not
+            pg.wait_for_selector(".er", timeout=6000)
+        pg.wait_for_timeout(1500)
+        m = pg.evaluate(HONEST_JS)
+        print(f"honest texts {w}: {json.dumps(m, ensure_ascii=False)}")
+        bad = []
+        # W-3: the compact line of #823, whole on one 72 px row, saying the block and never "Buying"
+        want = "Selling only · Open" if w > 420 else "Sell only · Open"
+        if m["rows"] != 72 or m["headerWide"] or not m["chipWhole"] or m["chipRight"] > w - 8 or m["reason"] != "none" or m["compact"] != want or m["tone"] != "warn":
+            bad.append(f"the top bar's line must read {want!r}, whole, amber, on one 72 px row: {m['compact']!r}, tone {m['tone']}, rows {m['rows']}, whole {m['chipWhole']}")
+        if m["name"] != "Trading: Selling only — daily prices failed a check (needs you)" or "The check that failed: SPY's daily price for the last session has not arrived." not in (m["tip"] or ""):
+            bad.append(f"the chip's name and tooltip must say the block in plain words: {m['name']!r} / {m['tip']!r}")
+        if re.search(r"_|Buying|nothing blocks|no new entries", f"{m['name']} {m['tip']} {m['compact']} {(m['next'] or {}).get('text', '')}"):
+            bad.append(f"an engine code or the old all-clear is on the page: {m['name']!r} / {m['tip']!r} / {m['next']}")
+        nx = m["next"]
+        if not nx or nx["hidden"] or not nx["inside"] or nx["text"] != "Next: orders go out today at 15:50 ET; buys on hold, daily prices failed a check":
+            bad.append(f"the 'Next' line: {nx}")
+        # W-4: next to the comparison (the chart's legend), without opening Details, on one line
+        cap = m["caption"]
+        if not cap or cap["hidden"] or not cap["inside"] or cap["lines"] != 1 or cap["text"] != "13% invested, 87% cash · the SPY line is fully invested":
+            bad.append(f"the invested and cash line under the legend: {cap}")
+        # #882: the same-amount figure in the hero, on a phone, without opening Details
+        same = m["same"]
+        if not same or same["hidden"] or not same["inside"] or not re.fullmatch(r"(Ahead of|Behind) the same amount in SPY by \$[\d,]+\.\d\d", same["text"]):
+            bad.append(f"the same-amount line in the hero: {same}")
+        # W-6: what the calendar knows, and which holdings it has no data for
+        report = (now.date() + dt.timedelta(days=65)).strftime("%-d %b")
+        if m["earnings"] != [f"No report in the next 30 days for PFE ({report}).",
+                             "Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near."] or not m["erInside"]:
+            bad.append(f"the earnings card: {m['earnings']}, inside {m['erInside']}")
+        if m["overflow"]:
+            bad.append("Home is wider than the screen")
+        # W-2: the page that said "Every holding has a safety stop at the broker"
+        pg.goto(audit.APP + "/how", wait_until="load")
+        pg.wait_for_selector("main h1")
+        pg.wait_for_timeout(900)
+        how = pg.evaluate("[[...document.querySelectorAll('main section h2')].map((e) => e.innerText)[5], document.querySelector('main').innerText.replace(/\\s+/g, ' '), "
+                          "document.documentElement.scrollWidth > innerWidth + 1]")
+        if how[0] != "6. This rule keeps no stop order at the broker" or "keeps no stop order at the broker for the 6 stocks it holds now" not in how[1] or how[2]:
+            bad.append(f"How kaibo decides, step 6: {how[0]!r}, overflow {how[2]}")
+        if re.search(r"Every holding has|safety stop|stop order waiting at the broker", how[1]):
+            bad.append("How kaibo decides still claims a stop order for every holding")
+        fails.extend(f"honest texts at {w} px: {b}" for b in bad)
+        ctx.close()
+
+
 class DbDownMock(mock_data.Mock):
     """#724 N9: kb_overview cannot reach the database (PostgREST's 503, PGRST002)."""
     FAIL = {"kb_overview"}
@@ -936,6 +1069,7 @@ def main(a) -> int:
             interact(browser, dist, now, session, fails)
             theme_choice(browser, dist, now, session, fails)
             owner_notes(browser, dist, now, session, fails)
+            honest_texts(browser, dist, now, session, fails)
         if a.stress:
             stress(browser, dist, metrics, fails)
         browser.close()
