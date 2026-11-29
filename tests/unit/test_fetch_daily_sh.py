@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[2]
 STUB = """#!/bin/sh
 case "$*" in
   *"-m certifi"*) echo /dev/null; exit 0 ;;
+  *check_pit_store*) [ "${PIT_RC:-0}" = 0 ] && echo "OK: live path would trade 2 stocks" \
+                     || echo "FAIL: live path would trade only 437 stocks — 63 current members have no key in the store"
+                     exit "${PIT_RC:-0}" ;;
+  *healthcheck*) echo "$*" >> pinged.txt; exit 0 ;;
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
              cat data/daily/check/integrity.txt; exit "${CHECK_RC:-0}" ;;
@@ -39,8 +43,8 @@ def repo(tmp_path):
     return tmp_path
 
 
-def sh(repo: Path, *args: str, rc: int = 0, stdout=None) -> subprocess.CompletedProcess:
-    env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc),
+def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0) -> subprocess.CompletedProcess:
+    env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -81,3 +85,19 @@ def test_the_nightly_job_keeps_earlier_nights_and_logs_the_summary_once(repo):
 def test_check_runs_without_an_env_file(repo):
     (repo / ".env").unlink()
     assert sh(repo, "--check").returncode == 0
+
+
+def test_the_pit_store_check_runs_after_every_fetch_and_a_fail_is_pinged(repo):
+    """#843 (audit 3, T-1): the store check after each fetch, with its verdict in the log and a /fail ping on FAIL;
+    the script's exit code stays the integrity check's."""
+    (repo / "scripts" / "healthcheck.py").write_text("# stand-in: the stub python records the call\n")
+    p = sh(repo)
+    assert p.returncode == 0 and "OK: live path would trade 2 stocks" in p.stdout
+    log = (repo / "logs" / "fetch_daily.log").read_text()
+    assert "== pit store check" in log and "(exit 0): OK: live path would trade 2 stocks" in log
+    assert not (repo / "pinged.txt").exists()  # OK: nothing is sent
+    p = sh(repo, pit=1)
+    assert p.returncode == 0, "the guard in the engine blocks buys; the fetch itself did not fail"
+    (call,) = (repo / "pinged.txt").read_text().splitlines()
+    assert "scripts/healthcheck.py --env-file" in call
+    assert " fail daily store: FAIL: live path would trade only 437" in call

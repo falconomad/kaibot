@@ -230,9 +230,9 @@ def store(tmp_path):
 
 
 def test_the_store_checks_block_until_the_refresh_writes_the_bar_and_the_action(store):
-    chk = ec.DailyEntryChecks(store.root, frozenset(switches.value("KAIBOT_DAILY_CHECKS_BLOCK",
-                                                                   {"KAIBOT_DAILY_CHECKS_BLOCK": "on"})),
-                              changes=store.changes)
+    on = frozenset(switches.value("KAIBOT_DAILY_CHECKS_BLOCK", {"KAIBOT_DAILY_CHECKS_BLOCK": "on"}))
+    assert "universe_incomplete" in on  # #843; a two-stock store is no S&P 500: test_universe_guard.py has it
+    chk = ec.DailyEntryChecks(store.root, on - {"universe_incomplete"}, changes=store.changes)
     now = _at(date(2026, 11, 25), time(9, 0))
     exp = ec.expected_session(now, _prev)
     assert [b.code for b in chk.market_blocks(now, exp)] == ["benchmark_bar_missing"]
