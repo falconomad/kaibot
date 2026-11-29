@@ -49,12 +49,18 @@ def _store(tmp_path: Path, key: str | None) -> tuple[Path, list[str]]:
     return uni, meta["stocks"]
 
 
+STOPPED = "P28"  # the fixture's delisting: its last NYSE session is 2024-01-12, the store's is 2024-02-23
+LEFT = pit.Change(date(2024, 1, 16), (), (STOPPED,))  # ... and it left the index the day after its last bar
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
-    def make(key, today=date(2026, 11, 27)):
+    def make(key, today=date(2026, 11, 27), stopped_left=True):
+        """`stopped_left` False: the company whose bars stopped is still a member in the change log (#845)."""
         uni, stocks = _store(tmp_path, key)
         listed = [s for s in stocks if s != OUTSIDE]
-        ms = pit.Membership([pit.Change(date(2016, 1, 1), tuple(stocks))], {}, listed, today)
+        log = [pit.Change(date(2016, 1, 1), tuple(stocks)), *([LEFT] if stopped_left else [])]
+        ms = pit.Membership(log, {}, listed, today)
         monkeypatch.setattr(pit.Membership, "load", classmethod(lambda cls, *a, **k: ms))
         return uni, ms
     return make
@@ -72,14 +78,34 @@ def test_ok_when_the_store_holds_every_key(world, tmp_path):
     assert "error" not in live and live["stocks"] == 30 and live["tradable"] > 0
     # audit 3, E-1: the member the store holds under a key is not tradable yet (the venue knows no such asset): it
     # is counted apart, never among the stocks the live path would trade (29 before, with the key among them)
-    assert live["members"] == 30 and live["tradable"] == 28 and live["not_tradable"] == [KEY]
-    assert live["no_bar"] == ["P28"]  # its bars stop before the last session: not tradable either, and named
+    assert live["members"] == 29 and live["tradable"] == 28 and live["not_tradable"] == [KEY]
+    assert live["no_bar"] == []  # the company whose bars stopped left the index with them
+    assert rep["last_session"] == "2024-02-23" and rep["stale_current"] == []
     assert rep["ok"] and rep["verdict"] == ("OK: live path would trade 28 stocks; 1 member not tradable yet: "
                                            "store key not mapped")
     text = psc.render(rep).splitlines()
     assert text[-1] == rep["verdict"]
     assert f"  1 member not tradable yet: store key not mapped ({KEY})" in text
-    assert "  1 member with no bar of 2024-02-23 (not tradable: a series that stopped?): P28" in text
+    assert not any("with no bar of" in ln or "without a bar of" in ln for ln in text)
+
+
+def test_fail_when_a_current_member_s_key_has_no_bar_of_the_last_session(world, tmp_path):
+    """#845 (audit 3, D-3): a company the change log still calls a member whose bars stopped (a ticker the vendor
+    retired, a refresh that missed the key) is not tradable that evening. The check names it with its key and last
+    bar and fails; before, it was a line under an OK verdict at best."""
+    uni, _ = world(KEY, stopped_left=False)
+    rep = psc.check(tmp_path, uni)
+    assert rep["stale_current"] == [{"company": STOPPED, "key": STOPPED, "last_bar": "2024-01-12"}]
+    assert not rep["ok"] and rep["verdict"] == ("FAIL: live path would trade only 28 stocks — 1 current members have "
+                                               "no bar of 2024-02-23 under the key the view reads")
+    text = psc.render(rep).splitlines()
+    assert text[-1] == rep["verdict"]
+    assert "Current members without a bar of 2024-02-23 under the key the view reads: 1" in text
+    assert f"  - {STOPPED}: key {STOPPED}, last bar 2024-01-12" in text
+    assert rep["live"]["no_bar"] == [STOPPED]  # the live view's own count (audit 3, E-1) agrees
+    w = psc.engine_warning(tmp_path, uni)
+    assert isinstance(w, str) and w.startswith("WARNING: FAIL: live path would trade only 28 stocks") \
+        and "FAILED" not in w
 
 
 def test_ok_without_a_keyed_member_says_nothing_about_keys(world, tmp_path, monkeypatch):
@@ -89,7 +115,7 @@ def test_ok_without_a_keyed_member_says_nothing_about_keys(world, tmp_path, monk
         tmp_path / "daily" / "bars" / f"symbol={OUTSIDE}.parquet")
     stocks = json.loads((dr.FIXTURE / "fixture.json").read_text())["stocks"]
     uni.write_text(json.dumps({"sectors": {"XLK": stocks}, "market": "SPY"}))
-    ms = pit.Membership([pit.Change(date(2016, 1, 1), tuple(stocks))], {}, stocks, date(2026, 11, 27))
+    ms = pit.Membership([pit.Change(date(2016, 1, 1), tuple(stocks)), LEFT], {}, stocks, date(2026, 11, 27))
     monkeypatch.setattr(pit.Membership, "load", classmethod(lambda cls, *a, **k: ms))
     rep = psc.check(tmp_path, uni)
     assert rep["live"]["not_tradable"] == [] and rep["live"]["tradable"] == 29
@@ -145,7 +171,7 @@ def test_engine_warning_summary_when_ok(world, tmp_path):
     w = psc.engine_warning(tmp_path, uni)
     assert isinstance(w, dict) and w["verdict"].startswith("OK:") and w["keys_matched"] == 31
     # audit 3, E-1: `--check`'s line for the members the live path holds back
-    assert w["not_tradable"] == "1 member not tradable yet: store key not mapped" and w["no_bar"] == ["P28"]
+    assert w["not_tradable"] == "1 member not tradable yet: store key not mapped" and "no_bar" not in w
 
 
 def test_the_script_exits_1_on_fail_and_prints_the_verdict_last(world, tmp_path, capsys):

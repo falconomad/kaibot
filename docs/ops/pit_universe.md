@@ -167,8 +167,49 @@ What the cross-check does not prove:
 - 2016 before December: CCE/CCEP was fixed from the company history, not from a holdings file.
 
 **Remaining risks.** Alpaca's as-of lookup for retired tickers is not verified until the Mac run, and the hole log
-will show how good it is. The 288 config still lists BK, MMC and EQR, which now trade as BNY, MRSH and VMRK. If #124
-stores no bars under the old names, the second-chance lines cover them. Fix the config in a later universe story.
+will show how good it is.
+
+## Which key a company is read from (#845, audit 3 finding D-3)
+
+A company can have two keys in the store: its universe-file ticker (a plain key) and `SYMBOL@ASOF`. The preference
+order is the plain key first. That alone went wrong for three members: the universe file lists **BK, MMC and EQR**,
+which trade as **BNY, MRSH and VMRK** since 2026, the store holds bars under the old names (they stop on 2026-05-20,
+2026-01-13 and 2026-08-17) and under `BNY@2026-11-05`, `MRSH@2026-11-05`, `VMRK@2026-11-05` (whole histories), and
+the view read the dead files: no bar of the session, never bought, nothing said.
+
+`Membership.choose_key` now looks at the stored bars (`sp500_pit.store_last_bar`, the footer of each bar file):
+
+- a key without bars gives way to a key with bars;
+- a key whose last bar is more than 10 days (`KEY_DEAD_DAYS`) before the last day the view needs gives way to a key
+  that reaches further. That day is the earliest of the newest bar any of the company's keys holds, the view's end
+  and the company's last membership day;
+- among the keys left, the preference order decides. Keys a night apart never swap, and a company that left the
+  index keeps its plain key.
+
+So the live view (it ends today) reads BNY, MRSH and VMRK from their dated keys, and **a view that ends while the
+retired ticker was alive reads what it read before**: every research window on record ends on 2024-12-31, before the
+first of the three was retired, so no research result changes. A view of `daily_report.load_store` that reaches into
+2026 no longer closes a held BK, MMC or EQR at the hole policy's -30%. The 15:50 minute targets
+(`ingest/minute_pit.targets`) and the hole log choose the same way. The research harness's own loader
+(`scripts/momentum_core.py`) still takes the first preferred key: inside the research window the two agree, and it
+needs the same argument before any run of it may read 2026. `./scripts/check_pit_store.sh` names every current member whose chosen key has no bar of the
+store's last session (company, key, last bar) and ends with `FAIL: ... K current members have no bar of <session>
+under the key the view reads`: the next rename of a universe-file name shows there the evening it happens. A member
+without a trade that day (a halt) fails it too, for that day; the listed last bar tells the two apart.
+
+**The universe file still lists BK, MMC and EQR.** Its own rule is "today's list", so they should read BNY, MRSH and
+VMRK, but the file is also the key list of four stores, and renaming a ticker in it is a data migration, not an
+edit:
+
+| Reader of the file | What a rename to BNY, MRSH, VMRK changes |
+|---|---|
+| Nightly `fetch_daily.sh` | fetches the plain keys BNY, MRSH, VMRK (whole histories since 2016: checked at the vendor, 29 Nov 2026) and stops refreshing BK, MMC, EQR |
+| Live daily view | from the first evening after that fetch the three are plain-ticker columns with the sectors XLF, XLF, XLRE: tradable, and inside the 40% sector cap. Sizing does not read the list (ATR and prices per stock); the sector cap and the plain-key names do |
+| Research, daily store (`pit` and `today`) | the three companies are read from the new plain keys in every window: the same bars, but their cash dividends before the rename are no longer credited (corporate actions are joined by ticker string, audit 3 finding D-9: BK's dividends are listed under BK), so re-runs differ slightly from the runs on record |
+| 15:50 minutes (`data/bars_1550`), minute history (`data/bars_1m`) | both hold the three under BK, MMC, EQR: the new keys have no minutes until `fetch_minute_pit.py` and `fetch_history.sh` run again |
+
+It is not done in #845 for the research rows. Do it together with the fix of D-9 (actions by company), with the
+two minute fetches queued in the same pull request.
 
 ## Files
 

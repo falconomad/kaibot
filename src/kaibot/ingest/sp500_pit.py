@@ -32,7 +32,7 @@ import bisect
 import contextlib
 import csv
 import io
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -64,6 +64,10 @@ ASOF_LAG_DAYS = 7  # the as-of date sits this far before the last membership day
 # silently left the point-in-time view after 12 Nov 2026). Moving it renames every such key: refetch after it.
 STORE_DAY = date(2026, 11, 12)
 DEFAULT_TERMINAL_RETURN = -0.30  # hole policy: a held company whose bars stop, without a known outcome
+# #845 (audit 3, D-3): a key whose last bar is more than this many days before the day a view needs has ended (the
+# ticker was retired: BK on 2026-05-20, now BNY). The same span as daily_bars.DEAD_AFTER_DAYS: a night's refresh
+# that reached one key of a company and not yet the other never moves the company to another column.
+KEY_DEAD_DAYS = 10
 
 
 def _rows(path: Path) -> list[dict[str, str]]:
@@ -358,8 +362,43 @@ class Membership:
         departed 288 names as a second chance), as (symbol, asof_date), sorted."""
         return sorted(self.request(c) for c in self.spells if self.needs_request(c))
 
-    def key_map(self, columns: Iterable[str], strict: bool = False) -> dict[str, int]:
-        """company -> column index in `columns` (DailyBars.symbols), first preferred key that is present.
+    def choose_key(self, company: str, present: Iterable[str],
+                   last_bar: Callable[[str], date | None] | None = None, end: date | None = None) -> str | None:
+        """The key a company's bars are read from: the first of `keys(company)` that is in `present`.
+
+        #845 (audit 3, D-3). The preference order alone took a retired ticker's dead file over the live one: BNY,
+        MRSH and VMRK were read through the plain keys BK, MMC and EQR, whose bars stop in 2026, so they had no bar
+        of the session, were never bought, and nothing said so; any later rename of a universe-file name would go
+        stale the same way. With `last_bar` (key -> the date of its last stored bar, None when it has no bars) the
+        choice looks at the bars: a key without bars gives way to one with bars, and a key whose series ended more
+        than KEY_DEAD_DAYS before the last day the view needs gives way to a key that reaches further. That day is
+        the earliest of the newest bar any of the company's keys holds, `end` (the view's last session, when given)
+        and the company's last membership day. Among the keys left the preference order decides, so a view that
+        ends while the retired key was still alive reads exactly what it read before (research windows to 2024),
+        and keys a night apart never swap. The price of that: a retired ticker's file is given up KEY_DEAD_DAYS
+        after its last bar, not the day after; until then the member has no bar and the store check names it."""
+        present = present if isinstance(present, (set, frozenset, dict)) else set(present)
+        keys = [k for k in self.keys(company) if k in present]
+        if len(keys) < 2 or last_bar is None:
+            return keys[0] if keys else None
+        last = {k: last_bar(k) for k in keys}
+        have = [k for k in keys if last[k] is not None]
+        if len(have) < 2:
+            return have[0] if have else keys[0]
+        need = max(last[k] for k in have)
+        if end is not None:
+            need = min(need, end)
+        left = self.spells[company][-1].last_day
+        if left is not None:
+            need = min(need, left)
+        alive = [k for k in have if last[k] >= need - timedelta(days=KEY_DEAD_DAYS)]
+        return alive[0]
+
+    def key_map(self, columns: Iterable[str], strict: bool = False, *,
+                last_bar: Callable[[str], date | None] | None = None, end: date | None = None) -> dict[str, int]:
+        """company -> column index in `columns` (DailyBars.symbols): the key `choose_key` picks among the columns
+        (the first preferred key that is present; with `last_bar`, never a key whose series ended before the view's
+        `end` needs it while another key of the company reaches further: #845).
 
         Raises KeyMismatchError instead of dropping a company silently (#812) when `columns` hold a SYMBOL@ASOF key of
         the company (its symbol, an as-of date inside one of its spells) but none of the keys `keys()` names: the
@@ -376,11 +415,11 @@ class Membership:
         out: dict[str, int] = {}
         bad: list[str] = []
         for c, sps in self.spells.items():
-            keys = self.keys(c)
-            j = next((col[k] for k in keys if k in col), None)
-            if j is not None:
-                out[c] = j
+            k = self.choose_key(c, col, last_bar, end)
+            if k is not None:
+                out[c] = col[k]
                 continue
+            keys = self.keys(c)
             syms = {t for sp in sps for t in sp.tickers}
             # #844: only a key under a ticker the company HAD on that date is its key. PSKY@2026-11-05 (asked before
             # the membership knew PSKY became SKYD on 6 Oct) is nobody's: with a bar file under it the renamed
@@ -525,6 +564,35 @@ HOLE_COLUMNS = ["company", "key", "spell_start", "spell_end", "first_bar", "last
 HOLE_SLACK_DAYS = 10  # bars this close to a spell's start / end count as covering it (holidays, last trading day)
 
 
+def store_last_bar(store: Path) -> Callable[[str], date | None]:
+    """key -> the date of its last stored bar in the daily store `store` (`<data>/daily`), None when the key has no
+    bar file (or no bar, or a file that cannot be read). From the footer `ingest/daily_bars` writes, without reading
+    bars; a file without that footer (not written by the fetch) has its date column read instead. Each key is read
+    once. What `Membership.choose_key` and `key_map` take as `last_bar`."""
+    from kaibot.ingest.daily_bars import bars_path, read_meta
+
+    seen: dict[str, date | None] = {}
+
+    def last(key: str) -> date | None:
+        if key not in seen:
+            try:
+                seen[key] = date.fromisoformat(str(read_meta(bars_path(store, key))["last"]))
+            except (KeyError, TypeError, ValueError):
+                try:
+                    days = _store_dates(store, key)
+                except (OSError, ValueError, KeyError):  # an unreadable file: the integrity gate says so, loudly
+                    days = None
+                seen[key] = days[-1] if days else None
+        return seen[key]
+
+    return last
+
+
+def view_end(end) -> date | None:
+    """A loader's `end` argument (a date, a date string, or nothing: "to the newest bar") as a date or None."""
+    return _day(end) if end else None
+
+
 def _store_dates(store: Path, key: str) -> list[date] | None:
     p = Path(store) / "bars" / f"symbol={key}.parquet"
     if not p.is_file():
@@ -545,7 +613,10 @@ def hole_log(m: Membership, store: Path, outcomes: Mapping[str, tuple[float, str
     slack = timedelta(days=HOLE_SLACK_DAYS)
     rows: list[dict] = []
     for c, sps in m.spells.items():
-        key, days = next(((k, ds) for k in m.keys(c) if (ds := _store_dates(store, k))), (m.keys(c)[-1], None))
+        # #845: the key the view reads (never a retired ticker's dead file while another key reaches further)
+        dates = {k: ds for k in m.keys(c) if (ds := _store_dates(store, k))}
+        key = m.choose_key(c, dates, {k: ds[-1] for k, ds in dates.items()}.get) or m.keys(c)[-1]
+        days = dates.get(key)
         tr, why = outcomes.get(c, (DEFAULT_TERMINAL_RETURN, "no known outcome: default"))
         for sp in sps:
             s, e = max(sp.start, START), sp.last_day or m.today
