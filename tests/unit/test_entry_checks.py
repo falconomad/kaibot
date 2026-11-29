@@ -118,19 +118,30 @@ def test_a_zero_negative_or_missing_spy_price_in_the_newest_bars_blocks(bad):
     assert _market(old) == []
 
 
-def test_a_change_log_46_days_old_blocks_buys_and_45_does_not(tmp_path):
-    """#847 (audit 3, D-4/E-8): the limit was 120 days, so the 21 Dec 2026 change would have gone unseen until March."""
+@pytest.mark.parametrize("age, blocked", [(44, False), (45, False), (94, False), (95, True)])
+def test_the_change_log_blocks_buys_from_95_days_of_age(tmp_path, age, blocked):
+    """#847 (audit 3, D-4/E-8; Product's numbers): warn at 45 days, block at 95 (was 120: the 21 Dec 2026
+    rebalance would have gone unseen until March). 95 lies past the longest gap since 2016 (91 days)."""
     f = tmp_path / "changes.csv"
     f.write_text("# header\ndate,added,removed,source\n2016-01-04,A,,x\n2026-11-04,B,C,x\n")
-    assert ec.UNIVERSE_MAX_AGE_DAYS == 45 and ec.UNIVERSE_WARN_DAYS == 30
-    assert ec.universe_age(f, date(2026, 12, 20)) == (46, date(2026, 11, 4))
-    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2026, 12, 20))) == ["universe_stale"]
-    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2026, 12, 19))) == []  # 45 days: still passes
-    assert ec.change_log_expiry(f) == (date(2026, 12, 20), date(2026, 11, 4))  # the first day it blocks
-    (b,) = [b for b in ec.market_findings(_bars(_walk()), date(2026, 11, 24), today=date(2026, 12, 21),
-                                          changes_age=ec.universe_age(f, date(2026, 12, 21)))
-            if b.code == "universe_stale"]
-    assert "2026-11-04, 47 days ago (limit 45)" in b.detail
+    assert (ec.UNIVERSE_WARN_DAYS, ec.UNIVERSE_BLOCK_DAYS, ec.UNIVERSE_MAX_AGE_DAYS) == (45, 95, 94)
+    today = date(2026, 11, 4) + timedelta(days=age)
+    assert ec.universe_age(f, today) == (age, date(2026, 11, 4))
+    assert (_market(_bars(_walk()), age=ec.universe_age(f, today)) == ["universe_stale"]) is blocked
+    assert ec.change_log_expiry(f) == (date(2027, 2, 7), date(2026, 11, 4))  # the first day it blocks: + 95 days
+    if blocked:
+        (b,) = [b for b in ec.market_findings(_bars(_walk()), date(2026, 11, 24), today=today,
+                                              changes_age=ec.universe_age(f, today)) if b.code == "universe_stale"]
+        assert "2026-11-04, 95 days ago (buys are blocked from 95 days)" in b.detail
+
+
+def test_the_longest_quiet_stretch_on_record_would_not_have_blocked():
+    """The gaps between changes since 2016 reach 91 days (23 Dec 2024 to 24 Mar 2025): none of them blocks."""
+    from kaibot.ingest import sp500_pit as pit
+
+    days = [ch.date for ch in pit.read_changes()]
+    longest = max((b - a).days for a, b in zip(days[1:], days[2:], strict=False))
+    assert longest == 91 and longest < ec.UNIVERSE_BLOCK_DAYS
 
 
 def test_a_checked_row_with_no_change_resets_the_age_and_changes_no_member(tmp_path):

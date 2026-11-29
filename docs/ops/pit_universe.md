@@ -2,7 +2,7 @@
 
 **Live data, not research data only** (audit 3, D-18). The live engine reads this membership every evening: the multi-day
 decision ranks the index members of that day, and the daily-data check `universe_stale` blocks every buy when the
-change log is more than 45 days old. An edit of `src/kaibot/ingest/sp500/` is a live-trading change: it takes effect at
+change log has had no new row for 95 days. An edit of `src/kaibot/ingest/sp500/` is a live-trading change: it takes effect at
 the next evening's load of the checkout the engine runs, so it goes through the same review as code (see "An index
 change is a release step" below). Audit finding E3, why it exists: the research universe
 (`config/universe_history.yaml`) is today's 288 large caps applied back to 2016. Today's large caps are the decade's
@@ -279,15 +279,20 @@ A rename also changes what other readers ask for: the Alpha Vantage earnings uni
 cross-check matches issuer names (`ivv_names.csv`): a cross-check on a date after a rename needs the fund's name for
 the new ticker added there first.
 
-**The log expires.** `universe_stale` (on by default, `docs/ops/switches.md`) blocks every buy, never a sale, when the
-newest row of `changes.csv` is more than **45 days** old (was 120 days, which would have let the 21 Dec 2026 change go
-unseen until 5 March 2027). From **30 days** of age the engine writes `calendar_expiring` for the change log at every
-session start, with the day the block begins. The log has had quiet stretches longer than 45 days in most years since
-2020 (91 days from 23 Dec 2024 to 24 Mar 2025), so **a check that finds no change is recorded too**: a supplement row
-with no ticker added or removed, dated the day of the check, its source the release or page that was checked
-(`2027-01-15,,,checked: no S&P 500 change since 2026-12-21`). It changes no membership and resets the age.
+**The log expires.** From **45 days** of age the engine writes `calendar_expiring` for the change log at every
+session start, with the day the block begins. From **95 days** `universe_stale` (on by default, `docs/ops/switches.md`)
+blocks every buy, never a sale. Before #847 the only limit was 120 days, with no warning: the 21 Dec 2026 change could
+have gone unseen until 5 March 2027.
 
-With the committed log (newest row 4 Nov 2026) the warning starts on 4 Dec 2026 and buys are blocked from Sun 20 Dec
-2026, so the 21 Dec rebalance must be entered (or a checked row added) before that Monday's buys.
+Why 45 and 95 (Product, 29 Nov 2026), not the audit's 45-day block: the log has had quiet stretches longer than 45 days
+in most years since 2020, up to 91 days (23 Dec 2024 to 24 Mar 2025), because a quarter often brings no index change.
+A 45-day block would have stopped buys in those quarters unless someone wrote a "checked, no change" row each time,
+and nothing obliges anyone to. 95 days lies past every gap on record; the warning at 45 days still reaches the owner
+well before. A check that finds no change may still be recorded as a supplement row with no ticker added or removed
+(`2027-01-15,,,checked: no S&P 500 change since 2026-12-21`): it changes no membership and resets the age.
+
+With the committed log (newest row 4 Nov 2026) the warning starts on 19 Dec 2026 and buys would be blocked from
+7 Feb 2027. The 21 Dec 2026 rebalance is entered as a normal data change once #900, #901 and #906 are merged, not before
+(D-6: before #906 a row dated in the future makes keys drift).
 
 To refresh after new index changes from fja's next update instead: run `--update` and commit `changes.csv`.
