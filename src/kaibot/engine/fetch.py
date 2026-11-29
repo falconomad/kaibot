@@ -20,6 +20,17 @@ What the engine decides and sends does not change: the decision is taken as befo
 earlier store is the only difference), and `multi_day_data_late` still raises the alarm at the deadline. Without
 the script (the Docker image has no scripts/), with KAIBOT_ENGINE_FETCH=0, or without the multi-day path, nothing
 is started. Events: `daily_fetch` (started, finished) and `daily_fetch_failed` (a non-zero exit or the timeout).
+
+Audit 3 E-6 / D-15 (#854, M24 10D.3): the start and a wake were the only times the engine asked. A night job that
+failed twice (21:15 and 01:45 ET) left an awake engine waiting for a person. Now, once the first check is made (the
+start), the engine asks again on its own: when a new session's bars fall due (the deadline, 03:30 ET, the moment
+`multi_day_data_late` fires) and every RECHECK_EVERY (30 minutes) after its last check, so a failed or killed fetch
+is started again while the decision can still be sent; at most MAX_STARTS per session (the fetch skips what it has
+stored, so a retry costs only what is missing). A check that finds the store complete starts nothing, as before.
+The Docker image ships the fetch (decision 11: the same image anywhere): without scripts/fetch_daily.sh (and its
+Mac .venv) the engine runs scripts/fetch_daily.py with its own interpreter under scripts/fetch_lock.py, then its
+offline check, into the store the engine reads (KAIBOT_DAILY_DATA, else <repo>/data). The engine's fetch itself not
+being made at start-up is said in the log (it was swallowed without a line).
 """
 
 from __future__ import annotations
@@ -27,8 +38,10 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import shlex
 import signal
 import subprocess
+import sys
 import time as _time
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
@@ -43,7 +56,27 @@ FETCH_TIMEOUT_S = 45 * 60  # a full refresh at 40 requests a minute takes about 
 FULL_CHECK_BEFORE = timedelta(minutes=20)
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "fetch_daily.sh"
+PY_SCRIPT = ROOT / "scripts" / "fetch_daily.py"  # #854: what the image ships (no .sh, no .venv there)
+LOCK_SCRIPT = ROOT / "scripts" / "fetch_lock.py"
 LOG = ROOT / "logs" / "fetch_daily.log"
+RECHECK_EVERY = timedelta(minutes=30)  # #854: a check again this long after the last one (D-15's 30 minutes)
+MAX_STARTS = 6  # #854: fetches the engine starts for one session's bars at most (each resumes the last)
+ENGINE_PER_MIN = 40  # requests a minute while the engine runs (fetch_daily.sh's own rule)
+
+
+def default_cmd(data: Path | None = None) -> list[str]:
+    """The command that fetches: the Mac's scripts/fetch_daily.sh where it is; else (the Docker image, #854) the
+    downloader itself with this interpreter, under the night job's lock, then the offline check, into `data` (the
+    folder holding daily/, as the engine reads it)."""
+    if SCRIPT.exists():
+        return ["/bin/bash", str(SCRIPT)]
+    d = Path(data) if data is not None else ROOT / "data"
+    py, dl = shlex.quote(sys.executable), shlex.quote(str(PY_SCRIPT))
+    q = shlex.quote(str(d))
+    former = d / "universe" / "former_members.csv"  # as fetch_daily.sh adds it (story S83), when it is there
+    extra = f" --symbols-file {shlex.quote(str(former))}" if former.exists() else ""
+    both = f"{py} {dl} --data {q} --per-min {ENGINE_PER_MIN}{extra} && {py} {dl} --data {q} --check"
+    return [sys.executable, str(LOCK_SCRIPT), str(d / "fetch_daily.lock"), "--", "/bin/sh", "-c", both]
 
 
 class EngineFetch:
@@ -61,7 +94,7 @@ class EngineFetch:
         self.missing, self.prev_session, self.next_session, self.send_from = (missing, prev_session, next_session,
                                                                               send_from)
         self.event, self.now, self.clock = event, now, clock
-        self.cmd = list(cmd) if cmd is not None else ["/bin/bash", str(SCRIPT)]
+        self.cmd = list(cmd) if cmd is not None else default_cmd()
         self.cwd, self.log_path, self.timeout_s, self.popen = Path(cwd), log_path, timeout_s, popen
         self.proc: subprocess.Popen | None = None
         self._started: float | None = None
@@ -69,6 +102,9 @@ class EngineFetch:
         self._asked: str | None = None
         self._log = None
         self._last_step: datetime | None = None  # the wall clock at the last pass (a jump: the Mac slept)
+        self._checked_at: datetime | None = None  # #854: the last check (None: none yet, nothing is asked alone)
+        self._checked_for: date | None = None  # the session whose bars were due at that check
+        self.starts: dict[str, int] = {}  # #854: session -> fetches started for its bars
 
     def wake(self, why: str) -> None:
         self._asked = why
@@ -87,11 +123,23 @@ class EngineFetch:
                 self.wake("waking")  # the loop was frozen for over an hour: the Mac asleep, as engine/gap.py says
             self._last_step = now
             self._poll()
+            if self._asked is None and self.proc is None and self._checked_at is not None:
+                self._ask_again(now)
             if self._asked is not None and self.proc is None:
                 why, self._asked = self._asked, None
                 self._maybe_start(why)
         except Exception:  # a fetch must never cost the engine a pass
             log.exception("engine fetch step failed")
+
+    def _ask_again(self, now: datetime) -> None:
+        """#854: a check of its own: a new session's bars have fallen due since the last check (the deadline), or
+        RECHECK_EVERY has passed since it."""
+        from kaibot.ingest.entry_checks import expected_session
+
+        if expected_session(now, self.prev_session) != self._checked_for:
+            self.wake("deadline")
+        elif now - self._checked_at >= RECHECK_EVERY:
+            self.wake("late")
 
     # ------------------------------------------------------------------
     def due(self, now: datetime) -> tuple[date, str] | None:
@@ -107,11 +155,20 @@ class EngineFetch:
         return (k, why) if why else None
 
     def _maybe_start(self, asked: str) -> None:
+        from kaibot.ingest.entry_checks import expected_session
+
         now = self.now()
+        self._checked_at, self._checked_for = now, expected_session(now, self.prev_session)
         due = self.due(now)
         if due is None:
             return
         k, why = due
+        if self.starts.get(str(k), 0) >= MAX_STARTS:
+            if self.starts[str(k)] == MAX_STARTS:  # said once
+                self.starts[str(k)] += 1
+                log.error("daily bars of %s still missing (%s) after %d fetches by the engine: none started again; "
+                          "see logs/fetch_daily.log", k, why[:160], MAX_STARTS)
+            return
         if self.cmd[0] == "/bin/bash" and not Path(self.cmd[-1]).exists():
             log.warning("daily bars of %s missing (%s) and no %s here: not fetched by the engine", k, why[:160],
                         self.cmd[-1])
@@ -125,7 +182,9 @@ class EngineFetch:
         self.proc = self.popen(self.cmd, cwd=str(self.cwd), stdin=subprocess.DEVNULL, stdout=out,
                                stderr=subprocess.STDOUT, start_new_session=True, env=dict(os.environ))
         self._started, self._for = self.clock(), str(k)
-        body = {"state": "started", "session": str(k), "why": why[:200], "asked": asked, "pid": self.proc.pid}
+        self.starts[str(k)] = self.starts.get(str(k), 0) + 1
+        body = {"state": "started", "session": str(k), "why": why[:200], "asked": asked, "pid": self.proc.pid,
+                "attempt": self.starts[str(k)]}
         log.warning("daily bars of %s missing at %s (%s): the engine starts ./scripts/fetch_daily.sh (pid %s; "
                     "log logs/fetch_daily.log)", k, asked, why[:160], self.proc.pid)
         self.event("daily_fetch", body)
@@ -159,7 +218,8 @@ class EngineFetch:
             self.event("daily_fetch", {"state": "finished", **body})
         else:
             log.error("the engine's daily fetch failed (exit %s after %s s): see logs/fetch_daily.log; "
-                      "multi_day_data_late raises the alarm at the deadline", rc, body["took_s"])
+                      "multi_day_data_late raises the alarm at the deadline; the engine tries again in %d minutes",
+                      rc, body["took_s"], RECHECK_EVERY.seconds // 60)
             self.event("daily_fetch_failed", body)
 
 
@@ -188,5 +248,7 @@ def for_engine(eng) -> EngineFetch | None:
             return str(e)
         return None
 
+    data = switches.get("KAIBOT_DAILY_DATA") or ROOT / "data"  # the store the engine reads (engine/__main__.py)
     return EngineFetch(missing, daily.prev_session, daily.next_session, daily.send_from,
-                       event=lambda kind, body: eng.store.event(kind, body, eng._rid()), now=eng.now)
+                       event=lambda kind, body: eng.store.event(kind, body, eng._rid()), now=eng.now,
+                       cmd=default_cmd(Path(data)))

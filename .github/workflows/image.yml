@@ -15,6 +15,10 @@ on:
       - scripts/engine_entry.sh
       - scripts/build_image.sh
       - scripts/release.sh
+      - scripts/fetch_daily.py
+      - scripts/fetch_history.py
+      - scripts/fetch_lock.py
+      - src/kaibot/engine/fetch.py
       - .github/workflows/image.yml
   workflow_dispatch:
     inputs:
@@ -63,6 +67,9 @@ jobs:
           echo "$NAME $commit" > "$d/promoted"
           run
           docker run --rm "$img" python -c "import kaibot.engine.__main__, kaibot.engine.watchdog"
+          # audit 3 E-6 (#854): the engine's own daily-bars fetch ships in the image and runs there
+          docker run --rm "$img" python -c "from kaibot.engine import fetch; import pathlib; c = fetch.default_cmd(); assert c[1].endswith('fetch_lock.py') and all(pathlib.Path(p).exists() for p in (fetch.PY_SCRIPT, fetch.LOCK_SCRIPT)), c"
+          docker run --rm "$img" python /app/scripts/fetch_daily.py --status --data /app/data
       - name: summary
         run: |
           set -euo pipefail
