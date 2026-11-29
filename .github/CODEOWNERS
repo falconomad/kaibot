@@ -8,3 +8,11 @@
 /scripts/install_runner.sh      @falconomad
 # CI, the release workflow, Dependabot and this file
 /.github/                       @falconomad
+# Audit 3 O-21 (#839): what gets installed. Every change to a lock file, a hash-pinned export, a dependency manifest
+# or the engine image's base needs the owner's review (once main's ruleset requires code-owner review)
+/uv.lock                        @falconomad
+/pyproject.toml                 @falconomad
+/requirements-*.txt             @falconomad
+/apps/web/package.json          @falconomad
+/apps/web/package-lock.json     @falconomad
+/Dockerfile                     @falconomad

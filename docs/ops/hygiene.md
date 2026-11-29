@@ -31,6 +31,27 @@ used it), the `nlp` extra (transformers, torch) and the dev packages pytest-asyn
   `uv`, not `pip`: `pip` would rewrite the requirements exports without `uv.lock`. A Python update's PR is red on
   `lock_deps.sh --check` until `./scripts/lock_deps.sh` is run on its branch and the three exports are pushed. Its
   alerts and security updates (Settings > Code security) are repository settings: the owner's.
+- **A week's wait, and the owner's review (audit 3 O-21, #839).** On 26 Nov 2026 four update pull requests were
+  merged the day they were opened, and the engine installed the Python ones at its next start. Now:
+  - every entry of `dependabot.yml` has `cooldown: {default-days: 7}`: Dependabot proposes no version younger than
+    seven days. Security updates are not delayed (the cooldown covers version updates only);
+  - `.github/CODEOWNERS` names `uv.lock`, `pyproject.toml`, `requirements-*.txt`, `apps/web/package.json`,
+    `apps/web/package-lock.json`, `Dockerfile` and `.github/` (the audit tools' lock included): such a change needs
+    the owner's review once main's ruleset requires code-owner review;
+  - `supply-chain.yml` job `dependabot-alerts` (Mondays, and Actions > supply-chain > Run workflow) fails when the
+    alerts endpoint does not answer 200 (alerts off) or a high or critical alert is open, and lists the open ones in
+    the job summary. It does not run on pull requests: a setting no branch can change must not turn them red;
+  - the engine gets a dependency change only through a promoted release (`KAIBOT_FOLLOW_MAIN=0`, `release.sh`).
+- **Owner steps for #839** (repository settings; no file can change them):
+  1. Settings > Advanced Security (Code security): **Dependabot alerts: Enable**, **Dependabot security updates:
+     Enable** (and "Grouped security updates" if offered).
+  2. Actions > supply-chain > Run workflow (branch `main`): the `dependabot-alerts` job is green. Check from any
+     machine: `gh api repos/falconomad/kaibot --jq .security_and_analysis.dependabot_security_updates.status` prints
+     `enabled`, and `gh api repos/falconomad/kaibot/dependabot/alerts --jq length` prints a number.
+  3. Settings > Rules > the `main` ruleset (#681): **Require review from Code Owners**. It can only bind once the
+     agents open pull requests under their own account (audit 3 O-6): GitHub does not let an author approve their
+     own pull request, so with today's single account it would block every merge.
+  4. Optional, free on a public repository: Secret scanning > non-provider patterns and validity checks.
 - **npm audit** (`ci.yml`, job `web`): `npm audit --omit=dev --audit-level=high` blocks, so nothing with a high or
   critical advisory ships to the browser. The same audit of the dev tools runs but does not block yet: on 25 Nov 2026
   vitest 2 pulled in tinypool (critical), vite-node, vite and esbuild with open advisories, fixed only by
