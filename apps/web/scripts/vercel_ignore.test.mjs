@@ -118,23 +118,28 @@ describe("the ignored build step", () => {
     expect(config.ignoreCommand).toBe("bash scripts/vercel_ignore.sh");
   });
 
-  // git.deploymentEnabled: a branch that matches a `false` pattern gets no deployment at all, so it cannot use up the
-  // day's deployments. Every rule here is `team/<name>/**: false`, which is why a prefix check is a faithful reading.
-  describe("the branches Vercel does not deploy", () => {
+  // git.deploymentEnabled (audit 3 O-24, #892): only `main` deploys, and a branch pushed under `preview/` when a preview
+  // is wanted; every other branch gets no deployment at all, so pushes cannot use up the free plan's 100 a day.
+  // Vercel's rule (docs, "Git configuration"): a branch matching several patterns deploys when at least one is true;
+  // a branch matching none deploys. Patterns are minimatch globs: `**` crosses `/`, `*` does not.
+  describe("the branches Vercel deploys", () => {
     const rules = JSON.parse(readFileSync(resolve(here, "../vercel.json"), "utf8")).git.deploymentEnabled;
-    const off = (branch) => Object.keys(rules).some((pattern) => branch.startsWith(pattern.slice(0, -2)));
+    const glob = (p) => new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*")}$`);
+    const deploys = (branch) => {
+      const hits = Object.entries(rules).filter(([p]) => glob(p).test(branch)).map(([, on]) => on);
+      return hits.length === 0 || hits.some(Boolean);
+    };
 
-    it("are listed only as whole team folders switched off", () => {
-      for (const [pattern, on] of Object.entries(rules)) {
-        expect(pattern).toMatch(/^team\/[a-z-]+\/\*\*$/);
-        expect(on).toBe(false);
-      }
+    it("are main and preview branches only", () => {
+      expect(rules).toEqual({ main: true, "preview/**": true, "**": false });
     });
-    it.each(["main", "team/frontend/health-labels", "team/design/logo", "team/product/status", "fe/night-pot"])("%s is still deployed", (branch) => {
-      expect(off(branch)).toBe(false);
+    it.each(["main", "preview/home-card", "preview/a/b"])("%s is deployed", (branch) => {
+      expect(deploys(branch)).toBe(true);
     });
-    it.each(["team/backend-quant/m9-1.2", "team/quant/x", "team/platform/y", "team/data/383", "team/agents-ai/360", "team/qa-ops/drill", "team/test-eng/z"])("%s is not deployed", (branch) => {
-      expect(off(branch)).toBe(true);
+    it.each(["team/frontend/health-labels", "team/design/logo", "team/product/status", "fe/night-pot",
+      "team/backend-quant/m9-1.2", "team/qa-ops/drill", "fix/w1-official-closes", "dependabot/npm_and_yarn/x",
+      "runner/gate-v3-1", "mainline", "release/main"])("%s is not deployed", (branch) => {
+      expect(deploys(branch)).toBe(false);
     });
   });
 });
