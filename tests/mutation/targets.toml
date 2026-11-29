@@ -24,7 +24,8 @@ tests = ["tests/test_journal.py", "tests/test_journal_followups.py", "tests/test
 [risk_caps]
 source = "src/kaibot/risk/gate.py"
 tests = ["tests/unit/test_gate.py", "tests/unit/test_gate_book.py", "tests/unit/test_gate_book_drawdown.py",
-         "tests/test_limits_one_source.py", "tests/unit/test_gate_survivors.py"]
+         "tests/test_limits_one_source.py", "tests/unit/test_gate_survivors.py",
+         "tests/unit/test_gate_policy_finite.py"]
 
 [reconcile]
 source = "src/kaibot/engine/reconcile.py"
