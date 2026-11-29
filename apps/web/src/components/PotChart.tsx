@@ -31,12 +31,20 @@ export function changePct(to: number, from: number): string {
   return `${p > 0 ? "+" : "−"}${a.toFixed(dp)}%`;
 }
 
-/** While there are fewer than 5 sessions, why the line barely moves: "3 days so far · 16% invested, the rest in cash". */
-export function chartCaption(sessions: number, investedShare: number | null): string | null {
-  if (sessions >= 5 || sessions < 1) return null;
-  const days = `${sessions} day${sessions === 1 ? "" : "s"} so far`;
-  return investedShare !== null && Number.isFinite(investedShare) && investedShare >= 0
-    ? `${days} · ${Math.round(investedShare * 100)}% invested${investedShare < 0.995 ? ", the rest in cash" : ""}` : days;
+/** The line under the legend, at every width: how much of the pot is in stocks and how much is cash, because the SPY
+ *  line beside it is the whole amount in SPY (third audit, W-4: at 13% invested the gap to SPY read as stock picking,
+ *  and on a phone nothing said otherwise; before, this line was dropped after four sessions).
+ *  "13% invested, 87% cash · the SPY line is fully invested"; in the first four sessions the days come first and say
+ *  why the line barely moves ("3 days so far · 16% invested, 84% cash"). `atClose`: the share is the last booked
+ *  close's while the pot on screen is today's, and the line says so. Null without a session; the days alone without a
+ *  share. */
+export function chartCaption(sessions: number, investedShare: number | null, atClose = false): string | null {
+  if (sessions < 1) return null;
+  const days = sessions < 5 ? `${sessions} day${sessions === 1 ? "" : "s"} so far` : null;
+  if (investedShare === null || !Number.isFinite(investedShare) || investedShare < 0) return days;
+  const p = Math.min(100, Math.round(investedShare * 100));
+  const split = `${p}% invested, ${100 - p}% cash${atClose ? " at the last close" : ""}`;
+  return days ? `${days} · ${split}` : p < 100 ? `${split} · the SPY line is fully invested` : split;
 }
 
 /** `compact` (v4 Home): no table button on phones and the SVG's own axis text is hidden there (the chart stretches);

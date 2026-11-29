@@ -1,6 +1,7 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): the trading-state line and the damaged-journal steps. A lazy chunk:
 // the shell loads it after the first screen (components/Shell.tsx, useTradingState), Engine imports it directly.
 import { NAME } from "../brand/brand";
+import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, type MarketSession, type TradingState } from "../lib/tradingstate";
 
 export { marketSession, shortLine, tradingLine, tradingState } from "../lib/tradingstate";
@@ -28,15 +29,16 @@ export function TradingLine({ s, className = "", market }: { s: TradingState; cl
   );
 }
 
-/** N2: what the owner does at the Mac after a damaged-journal stop (docs/ops/ledger.md, "The journal"). */
-export function JournalSteps() {
+/** N2: what the owner does at the Mac after a damaged-journal stop (docs/ops/ledger.md, "The journal").
+ *  `stops`: what the holdings have at the broker, from the book (lib/stopfacts.ts); nothing is said when unknown. */
+export function JournalSteps({ stops = UNKNOWN_STOPS }: { stops?: StopFacts }) {
   return (
     <>
       <p>An entry in {NAME}'s local journal failed its check, so the engine stopped and will refuse every start until the
         file is dealt with. This is not the engine's night: it will not start by itself.</p>
       <p>At the Mac: move the damaged journal file aside, then restore last night's backup, or start a fresh journal from
         Supabase ("Taking over" in docs/ops/ledger.md). Do not edit the file.</p>
-      <p className="muted">Stops already at the broker stay there, and the watchdog keeps watching meanwhile.</p>
+      {stops.known && <p className="muted">{holdingsLine(stops, NAME)}</p>}
     </>
   );
 }

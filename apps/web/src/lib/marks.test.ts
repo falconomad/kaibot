@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Overview } from "./api";
 import { type Book, holdingView, parseBook, parseSeries } from "./book";
-import { STALE_MS, liveBook, markOf, parseMarks, potLive, type Marks } from "./marks";
+import { STALE_MS, investedShare, liveBook, markOf, parseMarks, potLive, type Marks } from "./marks";
 import { MARKS_MS, marksPollMs, poll } from "./poll";
 
 // The book at Wednesday 18 Nov 2026's close (run 7, as kb_book answers), and the same seven holdings at the broker.
@@ -220,5 +220,61 @@ describe("when the page asks for marks", () => {
     expect(marksPollMs({ kind: "replay", status: "ended" }, undefined, open)).toBe(false);
     for (const status of ["scheduled", "ended", "halted", "stopped"]) expect(marksPollMs({ kind: "paper", status }, undefined, open), status).toBe(false);
     expect(marksPollMs(undefined, undefined, open)).toBe(false);
+  });
+});
+
+// Third audit, W-4: how much of the pot is in stocks, the rest being cash, from the same source as the pot on screen.
+describe("the invested share of the pot (W-4)", () => {
+  const pct = (x: { share: number } | null) => (x ? Math.round(x.share * 10000) / 100 : null);
+  it("a booked close: the book's invested over its equity", () => {
+    const late = new Date("2026-11-18T23:00:00Z"); // the evening of the close: no session running
+    const p = potLive(run, ov({ ledger: null }), BOOK, SERIES, null, late);
+    expect(p.fresh).toEqual({ kind: "close", session: SESSION });
+    const x = investedShare(BOOK, p, ov({ ledger: null }));
+    expect(x?.at).toBe("close");
+    expect(pct(x)).toBe(16.13); // 15,325.48 of 94,997.26
+  });
+  it("live prices: the holdings at those prices over the live pot", () => {
+    const p = potLive(run, ov(), BOOK, SERIES, marks(), new Date(NOW));
+    expect(p.fresh?.kind).toBe("live");
+    const x = investedShare(BOOK, p, ov());
+    expect(x?.at).toBe("now");
+    const invested = Object.values(PRICES).reduce((a, [q, price]) => a + q * price, 0);
+    expect(x!.share).toBeCloseTo(invested / p.pot, 10);
+    expect(pct(x)).toBe(15.93);
+  });
+  it("the engine's minute row with the book's own holdings: priced at the row's marks", () => {
+    const md = { v: 1, cash_ledger: 79671.79, invested: 15125.15, settling: [],
+      positions: POSITIONS.map((q) => ({ rule: q.rule, symbol: q.symbol, qty: q.qty, avg_cost: q.avg_cost, mark: q.mark * 0.99, value: q.qty * q.mark * 0.99 })) };
+    const o = ov({ ledger: { ...ledger("2026-11-19T17:39:21Z"), multi_day: md } });
+    const p = potLive(run, o, BOOK, SERIES, null, new Date(NOW));
+    expect([p.fresh?.kind, !!p.engine]).toEqual(["engine", true]);
+    const x = investedShare(BOOK, p, o);
+    expect(x?.at).toBe("now");
+    expect(x!.share).toBeCloseTo((15325.48 * 0.99) / 94796.94, 4);
+  });
+  it("after a fill the row holds other stocks than the book: the row's own invested figure, not last night's", () => {
+    // 15:58 New York on a fill day: the engine has bought, the close is not booked yet
+    const md = { v: 1, cash_ledger: 18900.5, invested: 75896.44, settling: [], positions: [{ rule: "trend_momentum", symbol: "NEW", qty: 100, avg_cost: 10, mark: 10.1, value: 1010 }] };
+    const o = ov({ ledger: { ...ledger("2026-11-19T20:58:21Z"), multi_day: md }, today: { trades: 0, pnl: 0 } });
+    const p = potLive(run, o, BOOK, SERIES, null, new Date("2026-11-19T20:58:30Z"));
+    expect([p.fresh?.kind, p.engine]).toEqual(["engine", null]);
+    const x = investedShare(BOOK, p, o);
+    expect(x?.at).toBe("now");
+    expect(pct(x)).toBe(80.06); // 75,896.44 of 94,796.94: not the 16% of the last booked close
+  });
+  it("orders still settling, or a row without the multi-day block: the last close's share, marked as that", () => {
+    const settling = { v: 1, cash_ledger: 1, invested: 40000, settling: ["NEW"], positions: [] };
+    for (const multi_day of [settling, undefined]) {
+      const o = ov({ ledger: { ...ledger("2026-11-19T17:39:21Z"), ...(multi_day ? { multi_day } : {}) } });
+      const p = potLive(run, o, BOOK, SERIES, null, new Date(NOW));
+      expect(p.fresh?.kind).toBe("engine");
+      const x = investedShare(BOOK, p, o);
+      expect([x?.at, pct(x)]).toEqual(["close", 16.13]); // the page then says "at the last close"
+    }
+  });
+  it("no book and no row: nothing is said", () => {
+    expect(investedShare(null, null)).toBeNull();
+    expect(investedShare(parseBook({ run_id: 7, session: null, mtm: null, positions: [], exposure: null, reconciled: null }, 7), null)).toBeNull();
   });
 });

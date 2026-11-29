@@ -5,6 +5,17 @@
 // Source: Alpha Vantage's EARNINGS_CALENDAR, fetched once a day by scripts/fetch_av_earnings.py. Its free key is for
 // personal, non-commercial use, so the database answers the owner only, and the card says where the data comes from.
 // Untrusted values: every field is checked here and rendered as text only.
+//
+// Third audit, W-6 (28 Nov 2026): with nothing to list the card said "No earnings reports for your holdings in the next
+// 30 days." while the calendar had no row at all for five of the six stocks held. An empty answer has two causes that
+// must never read the same:
+// - the calendar HAS a date for the stock and it is later than the window: "no report in the next 30 days", known;
+// - the calendar gave NO date for the stock: not known. That is missing data, never an all-clear.
+// The card tells them apart without a new database function: it asks kb_upcoming_earnings for its longest window
+// (LOOKAHEAD_DAYS, the function's own limit and about as far as the source's three-month calendar reaches), lists the
+// reports of the next WINDOW_DAYS, and compares the rest with the stocks the page already knows are held (kb_book,
+// loaded by Home). A held stock with a later date is named as clear; one with no row is named as "no calendar data".
+// Worded as what this card was given, so it stays true if the table holds a date further out than the function returns.
 import { supa } from "./api";
 
 export interface UpcomingReport {
@@ -15,11 +26,18 @@ export interface UpcomingReport {
 }
 export interface Upcoming { today: string; fetchedAt: string | null; items: UpcomingReport[] }
 
+/** The card lists the reports of the next 30 days. */
 export const WINDOW_DAYS = 30;
+/** What the card asks the database for: kb_upcoming_earnings' longest window (migration 0054 clamps p_days to 1..90). */
+export const LOOKAHEAD_DAYS = 90;
 /** Data older than this gets a muted "last updated" note. */
 export const STALE_MS = 2 * 24 * 3_600_000;
-export const EMPTY_TEXT = `No earnings reports for your holdings in the next ${WINDOW_DAYS} days.`;
 export const SOURCE_TEXT = "Data: Alpha Vantage";
+/** The calendar has never been fetched: nothing is known, about any stock. */
+export const NOT_LOADED_TEXT = "The earnings calendar has not been loaded yet, so no report dates are known.";
+/** The page could not say which stocks are held: the card can list dates, and cannot say what is missing. */
+export const HELD_UNKNOWN_TEXT = `No report dates were listed for the next ${WINDOW_DAYS} days. This card could not read your holdings, so it cannot say whether the calendar covers them.`;
+export const NOTHING_HELD_TEXT = "No stocks are held, so there are no reports to list.";
 export const TIME_LABEL = { "pre-market": "before market", "post-market": "after market" } as const;
 
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,9}$/;
@@ -52,6 +70,51 @@ export function parseUpcoming(data: unknown): Upcoming | null {
   return { today: typeof d.today === "string" ? d.today : "", fetchedAt: Number.isFinite(t) ? new Date(t).toISOString() : null, items };
 }
 
+// ---------------------------------------------------------------- what the calendar covers (W-6)
+
+export interface Coverage {
+  /** the stocks held, as the page knows them; null when it does not (the book is not read) */
+  held: string[] | null;
+  /** the reports of the next WINDOW_DAYS: the card's list */
+  soon: UpcomingReport[];
+  /** held stocks whose next report in the calendar is after the window (their earliest date): known, and not soon */
+  later: UpcomingReport[];
+  /** held stocks the calendar gave no date for: not known */
+  unlisted: string[];
+}
+
+/** `held`: the symbols of the book's positions (undefined or null: not read). A stock counts once. */
+export function coverage(d: Upcoming, held?: readonly string[] | null): Coverage {
+  const soon = d.items.filter((r) => r.daysUntil <= WINDOW_DAYS);
+  if (!held) return { held: null, soon, later: [], unlisted: [] };
+  const mine = [...new Set(held.filter((s) => SYMBOL.test(s)))].sort();
+  const next = new Map<string, UpcomingReport>();
+  for (const r of d.items) if (!next.has(r.symbol)) next.set(r.symbol, r); // items are soonest first
+  const later = mine.flatMap((s) => { const r = next.get(s); return r && r.daysUntil > WINDOW_DAYS ? [r] : []; });
+  return { held: mine, soon, later, unlisted: mine.filter((s) => !next.has(s)) };
+}
+
+const shortDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+const listed = (xs: string[], max = 8) => (xs.length > max ? `${xs.slice(0, max).join(", ")} and ${xs.length - max} more` : xs.join(", "));
+
+/** What the calendar does say when nothing is due: "No report in the next 30 days for PFE (2 Feb)." Null when the
+ *  list has rows, when the holdings are not known, or when the calendar has a later date for none of them. */
+export function clearText(c: Coverage): string | null {
+  if (c.soon.length || !c.held || !c.later.length) return null;
+  const head = `No report in the next ${WINDOW_DAYS} days for`;
+  if (c.later.length === c.held.length && c.held.length > 4) return `${head} your ${c.held.length} holdings.`;
+  return `${head} ${listed(c.later.map((r) => `${r.symbol} (${shortDate(r.reportDate)})`))}.`;
+}
+
+/** What it does not say: "No calendar data for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. ..." Null when the
+ *  calendar gave a date for every stock held, or the holdings are not known. */
+export function missingText(c: Coverage): string | null {
+  if (!c.held || !c.unlisted.length) return null;
+  const n = c.unlisted.length, m = c.held.length;
+  const whose = m === 1 ? "the stock you hold" : n === m ? `your ${m} holdings` : `${n} of your ${m} holdings`;
+  return `No calendar data for ${whose}: ${listed(c.unlisted)}. ${n === 1 ? "Its report date is" : "Their report dates are"} not known, so a report may be near.`;
+}
+
 /** "today", "tomorrow", "in 5 days". */
 export const untilText = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 
@@ -76,7 +139,7 @@ export function staleText(fetchedAt: string | null, now: number): string | null 
 
 /** null before migration 0054 (the card shows nothing); any other error is thrown. */
 export async function fetchUpcoming(): Promise<Upcoming | null> {
-  const { data, error } = await supa.rpc("kb_upcoming_earnings", { p_days: WINDOW_DAYS });
+  const { data, error } = await supa.rpc("kb_upcoming_earnings", { p_days: LOOKAHEAD_DAYS });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883" || /could not find the function|does not exist/i.test(error.message ?? "")) return null;
     throw Object.assign(new Error(error.message), { code: error.code });

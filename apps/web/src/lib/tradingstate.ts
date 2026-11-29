@@ -2,10 +2,19 @@
 // Not running, with the reason in plain words. Pure: unit-tested in tradingstate.test.ts.
 //
 // Only data the dashboard already gets: the engine's heartbeat row from kb_overview (`state`, `lease`, `halted`,
-// `account_clean`, `reconcile`, `multi_day`), today's halt rows, the unapplied commands, the run's status and, when a
-// page has them, kb_health's events (`engine_error` with "JournalCorrupt: ...", `engine_start`, `halt_cleared`,
-// `clock_skew`). The heartbeat does not carry the engine's own `entry_block()` reason (ticket E1 / #446): where a
-// reason cannot be read from these, the line says "reason not reported" instead of guessing.
+// `account_clean`, `reconcile`, `multi_day`, and the engine's own `trading_state`, `entry_block` and
+// `entry_block_why`, #446), today's halt rows, the unapplied commands, the run's status and, when a page has them,
+// kb_health's events (`engine_error` with "JournalCorrupt: ...", `engine_start`, `halt_cleared`, `clock_skew`).
+// Where a reason cannot be read from these, the line says "reason not reported" instead of guessing.
+//
+// Third audit, W-3 (28 Nov 2026): the line said "Buying — nothing blocks new buys" from the heartbeat's `state` alone.
+// `state: trading` only means "inside the retired intraday entry window" (engine/core.py _may_enter): it does not know
+// the daily-data checks, the market filter or unread positions, which the engine reports as `trading_state` and
+// `entry_block`. So `state` no longer decides Buying or Holding:
+// - "nothing blocks new buys" is said only when the engine says so (`trading_state: active`, `entry_block: null`);
+// - a block the engine names is shown in plain words, never as its code (lib/entryblock.ts), whatever `state` says;
+// - "Buying" is shown while a multi-day rule's orders are due and today's send window is open (15:50-15:57 ET), not
+//   all day: the rule that runs sends orders only then.
 //
 // Rules, first match wins:
 //  1. journal damaged: the latest `engine_error` says JournalCorrupt and no `engine_start` came after it (and no
@@ -13,6 +22,7 @@
 //  2. the run ended -> Stopped (by you / the run's end reason)
 //  3. no engine heartbeat, a stale one, or `state: stopped` -> Not running: in market hours amber with "reason not
 //     reported", outside them calm ("asleep" / "off")
+//  3b. the engine itself says `trading_state: halted` -> Stopped, red: it may send no order at all, not even a sale
 //  4. lease `degraded` -> Selling only, database unreachable at start; lease `unverified` / `lost` / missing on a
 //     live engine -> Selling only, lease not verified
 //  5. a halt today that is not cleared (or `halted`) -> Selling only, the halt in words (a `three_stops` halt on a
@@ -24,14 +34,23 @@
 // 10. a pending "Flatten and stop" / new run -> Selling only, selling the book
 // Rules 5-8 (red, and the amber clock skew) come before the calm reasons 9-10: a pause or a pending flatten must
 // never hide a halt or a broker problem behind a calm line (#607 QA; false reassurance, ui_after_engine_v3 section 4).
-// 11. `state: trading` -> Buying
-// 12. `state: managing` -> Holding: "market filter off" when a rule's note says so, else "reason not reported";
-//     `market_closed` -> Holding, market closed; `starting` / `preparing` -> Holding, starting up; `error` -> Holding,
-//     amber, an error the engine is retrying; `idle` -> Holding, no run trading; anything else -> Holding, state not
-//     reported
+// 11. the multi-day book ended, or every rule is retired -> Selling only, the book reached its end
+// 12. the engine names a block (`entry_block`), or says `reducing_only` -> its plain words (lib/entryblock.ts):
+//     Holding for the market filter (carried buys wait, nothing else is blocked) and for an engine without a run;
+//     Selling only for every other block, an unknown one included
+// 13. `error` -> Holding, amber, an error the engine is retrying; `starting` / `preparing` -> Holding, starting up;
+//     `idle` -> Holding, no run trading; `market_closed` -> Holding, market closed; a state that is neither
+//     `trading` nor `managing` -> Holding, state not reported
+// 14. in a session (`trading` or `managing`), and only when the engine reports `active` with `entry_block: null`:
+//     a rule's orders due in today's send window -> Buying, orders are going out now; a rule's note says the market
+//     filter is off -> Holding, market filter off; otherwise Holding, nothing blocks new buys (calm, as every Holding:
+//     ui_after_engine_v3 N1, "outside the window, nothing blocks: calm"). An engine without the multi-day block keeps
+//     `state`'s meaning (its entry window is the truth there): `trading` -> Buying.
+//     Not reported (no `trading_state`, or no `entry_block` key) -> Holding, amber, the engine did not report it
 import type { Halt, Overview, Run } from "./api";
 import { engineClock } from "./engineclock";
-import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin } from "./nyse";
+import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
+import { blockDetail, blockWords, engineBlock } from "./entryblock";
 import { haltText } from "./derive";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
@@ -54,12 +73,18 @@ export interface TradingState {
   journal?: boolean;
   /** rule 5: the halt in force, so a page can open its reason with a tap (components/HaltChip, #724) */
   halt?: Halt;
+  /** rule 12: a sentence or two more about the block, for the chip's tooltip and the Engine page */
+  detail?: string;
 }
 
 export const LABEL: Record<TradingKind, string> = {
   buying: "Buying", holding: "Holding", selling_only: "Selling only", stopped: "Stopped", not_running: "Not running",
 };
 export const UNKNOWN = "reason not reported";
+export const NOTHING_BLOCKS = "nothing blocks new buys";
+/** The heartbeat has no `trading_state`, or no `entry_block` key: the engine could not read it (engine/core.py
+ *  trading_detail leaves an unreadable part out). Never read as "nothing blocks". */
+export const NOT_REPORTED = "the engine did not report whether buys are blocked";
 
 const FRESH_S = 90; // the engine chip's limit (Shell.engineChip, startstate.ENGINE_FRESH_S)
 const t = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) : NaN);
@@ -84,6 +109,10 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
     if (c.kind === "offline") return make("not_running", beat ? `${UNKNOWN} · market open` : "never connected · market open", "warn", true);
     return make("not_running", c.kind === "asleep" ? `asleep · starts ${c.wake}` : "engine off · market closed", "calm");
   }
+
+  // rule 3b: the engine's own word that no order may leave (today: its lease was taken; engine/state.py LEASE_LOST)
+  const eb = engineBlock(d);
+  if (eb.state === "halted") return make("stopped", "the engine may send no order, not even a sale", "red", true);
 
   const lease = d.lease;
   if (lease === "degraded") return make("selling_only", "database unreachable at start", "warn", true);
@@ -116,13 +145,54 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   const state = d.state;
   if (lease === undefined && (state === "trading" || state === "managing"))
     return make("holding", `lease not reported · ${UNKNOWN}`, "warn");
-  if (state === "trading") return make("buying", "nothing blocks new buys", "ok");
-  if (state === "managing") return make("holding", marketFilterOff(d.multi_day) ? "market filter off" : UNKNOWN, "calm");
-  if (state === "market_closed") return make("holding", "market closed", "calm");
-  if (state === "starting" || state === "preparing") return make("holding", "starting up", "calm");
+
+  // rule 11: the book's end (the heartbeat's multi_day block): nothing new is bought in this run
+  const md = obj(d.multi_day);
+  const rules = Object.values(obj(md?.rules) ?? {}).map((r) => obj(r) ?? {});
+  if (md?.book === "ended") return make("selling_only", "the book reached its end · no new buys in this run", "warn");
+  if (rules.length && rules.every((r) => r.retired === true)) return make("selling_only", "the rule is retired · no new buys until you switch it back on", "warn");
+
+  // rule 12: the engine's own block, in plain words, whatever `state` says
+  const words = blockWords(eb);
+  if (eb.code !== null && words) {
+    const more = blockDetail(eb);
+    const out = eb.code === "market_filter_off" ? make("holding", words, "calm")
+      : eb.code === "no_run" || eb.code === "run_not_running" ? make("holding", words, "calm")
+      : eb.code === "paused" || eb.code === "command_selling" ? make("selling_only", words, "calm")
+      : RED_BLOCKS.includes(eb.code) ? make("selling_only", words, "red", true)
+      : make("selling_only", words, "warn", eb.code !== "positions_unread" && eb.code !== "unknown");
+    return more ? { ...out, detail: more } : out;
+  }
+
   if (state === "error") return make("holding", "an engine error, retrying", "warn");
+  if (state === "starting" || state === "preparing") return make("holding", "starting up", "calm");
   if (state === "idle") return make("holding", "no run trading", "calm");
-  return make("holding", "state not reported", "warn");
+  if (state === "market_closed") return make("holding", "market closed", "calm");
+  if (state !== "trading" && state !== "managing") return make("holding", "state not reported", "warn");
+
+  // rule 14: in a session. "Nothing blocks" is the engine's to say, never this page's guess.
+  if (eb.state !== "active" || !eb.reported) return make("holding", NOT_REPORTED, "warn");
+  if (!md) return state === "trading" ? make("buying", NOTHING_BLOCKS, "ok") : make("holding", UNKNOWN, "calm");
+  if (sendingNow(rules, now)) return make("buying", "orders are going out now", "ok");
+  if (marketFilterOff(d.multi_day)) return make("holding", "market filter off", "calm");
+  return make("holding", NOTHING_BLOCKS, "calm");
+}
+
+/** Blocks that are a problem for the owner to look at, not a state the owner chose. */
+const RED_BLOCKS: readonly string[] = ["account_not_clean", "reconcile_difference", "halted", "daily_stop"];
+
+/** A rule's orders are due and today's send window is open (engine/live_daily.py SEND_FROM / SEND_UNTIL: the close
+ *  minus 10 to minus 3 minutes, 15:50-15:57 ET, 12:50-12:57 on an early close). `standing.state` "due" with a fill
+ *  session of today or earlier (a late one goes out in today's window too, lib/nextaction.ts). */
+function sendingNow(rules: Record<string, unknown>[], now: number): boolean {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const today = `${p.year}-${p.month}-${p.day}`, min = Number(p.hour) * 60 + Number(p.minute);
+  if (!isTradingDay(today) || min < sendFromMin(today) || min >= sendUntilMin(today)) return false;
+  return rules.some((r) => {
+    const st = obj(r.standing);
+    return r.retired !== true && st?.state === "due" && typeof st.fill_session === "string" && st.fill_session <= today;
+  });
 }
 
 /** A rule's note in the heartbeat's `multi_day` block says the market filter is off (the carry-over writes it). */

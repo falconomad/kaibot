@@ -1,0 +1,99 @@
+// What the engine itself says about buying (third audit, W-3, 28 Nov 2026): the heartbeat's `trading_state`,
+// `entry_block` and `entry_block_why` (#446: engine/core.py trading_detail, engine/state.py BLOCK_CODES), in plain words.
+// Pure: unit-tested in entryblock.test.ts. Read by the trading-state line (lib/tradingstate.ts) and Home's "Next" line
+// (lib/nextaction.ts), so the two never say different things about the same block.
+//
+// The heartbeat, on every beat:
+// - `trading_state`: "active" | "reducing_only" (no buy; sales, stops and cancels go) | "halted" (cancels only);
+// - `entry_block`: a short code, or null when nothing blocks. The KEY is absent when the engine could not read it
+//   (trading_detail leaves an unreadable part out): absent is "not reported", never "nothing blocks";
+// - `entry_block_why`: the engine's own words for the block. They are engine text ("data check
+//   benchmark_bar_missing SPY: ...") and are never shown as they are: a code no screen may print (the audit found
+//   "buys on hold, data_check" on Home). Only the data check's sub-code is read from them.
+// An older shape is still read (a text, a list of texts or of {code, text}; `trading_state` as {state, why}): nothing
+// in it is printed either, it only says that buys are blocked.
+import { NAME } from "../brand/brand";
+
+export type EngineTrading = "active" | "reducing_only" | "halted";
+
+export interface EngineBlock {
+  /** the engine's trading state; null when the heartbeat does not carry one this page knows */
+  state: EngineTrading | null;
+  /** the heartbeat carries `entry_block` (null there means: nothing blocks new buys) */
+  reported: boolean;
+  /** the block's code; "unknown" for a block whose code this page has no words for; null when nothing blocks */
+  code: BlockCode | "unknown" | null;
+  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it */
+  check: string | null;
+}
+
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** engine/state.py BLOCK_CODES, each with the reason in plain words (it follows "Selling only — " or "buys on hold: ")
+ *  and, where one line is not enough, a sentence for the tooltip and the Engine page. No word here is an engine code. */
+const WORDS = {
+  // Short, the telling word first: on a 1280 px screen the top bar cuts a long reason off (the tooltip has it whole).
+  no_run: ["no run to trade"],
+  run_not_running: ["the run is not running"],
+  paused: ["the run is paused"],
+  command_selling: ["selling everything, as asked"],
+  account_not_clean: [`account holds positions or orders ${NAME} didn't place`],
+  reconcile_difference: ["books and broker disagree"],
+  halted: ["a safety halt is in force"],
+  lease_unverified: ["engine lease not verified"],
+  clock_skew: ["the engine's clock and the broker's disagree"],
+  daily_stop: ["daily stop reached"],
+  config_refused: ["strategy settings refused", "The engine could not use your strategy settings, so it buys nothing new this session. Sales still go out."],
+  data_check: ["daily prices failed a check", "New buys are blocked until the daily prices pass their check again. Sales still go out. The block ends by itself once the prices are right."],
+  market_filter_off: ["market filter off", "The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked."],
+  positions_unread: ["can't read the broker's positions", "The engine could not read what the broker holds, so it buys nothing until it can. Sales still go out."],
+  unknown: ["buys blocked, reason not known here", "The engine blocks new buys and gave a reason this page has no words for. Sales still go out. The Engine page has the log."],
+} as const satisfies Record<string, readonly [string] | readonly [string, string]>;
+export type BlockCode = Exclude<keyof typeof WORDS, "unknown">;
+export const BLOCK_CODES = Object.keys(WORDS).filter((c) => c !== "unknown") as BlockCode[];
+
+/** The daily-data checks (ingest/entry_checks.py REASONS), each as a plain clause. */
+const CHECKS: Record<string, string> = {
+  benchmark_bar_missing: "SPY's daily price for the last session has not arrived",
+  daily_bar_stale: "a stock's daily prices end before SPY's",
+  price_not_positive: "a daily price is zero or missing",
+  split_not_applied: "a price step the size of a split has no split recorded",
+  universe_stale: "the list of S&P 500 members has not been updated",
+  price_jump: "a price moved far out of its usual range",
+  checks_failed: "the checks themselves could not run",
+};
+const CHECK_PREFIX = "data check ";
+
+const isCode = (c: string): c is BlockCode => c !== "unknown" && Object.prototype.hasOwnProperty.call(WORDS, c);
+
+/** The engine's own report in the heartbeat's `detail`. */
+export function engineBlock(detail: unknown): EngineBlock {
+  const d = obj(detail) ?? {};
+  const t = d.trading_state;
+  const s = typeof t === "string" ? t : str(obj(t)?.state);
+  const state = s === "active" || s === "reducing_only" || s === "halted" ? s : null;
+  const reported = Object.prototype.hasOwnProperty.call(d, "entry_block");
+  const raw = Array.isArray(d.entry_block) ? d.entry_block[0] : d.entry_block;
+  const first = str(raw) ?? str(obj(raw)?.code) ?? str(obj(raw)?.text);
+  const why = str(d.entry_block_why) ?? str(obj(raw)?.text) ?? first ?? "";
+  // a block is there when the engine names one, or when it says "reducing only" or "halted" without naming it
+  const blocked = first !== null || state === "reducing_only" || state === "halted";
+  const code = !blocked ? null : first !== null && isCode(first) ? first : why.startsWith(CHECK_PREFIX) ? "data_check" : "unknown";
+  const sub = code === "data_check" && why.startsWith(CHECK_PREFIX) ? why.slice(CHECK_PREFIX.length).split(/[\s:]/, 1)[0] : "";
+  return { state, reported, code, check: sub in CHECKS ? sub : null };
+}
+
+/** The reason in a few plain words, or null when nothing blocks. Never an engine code. */
+export function blockWords(b: EngineBlock): string | null {
+  return b.code === null ? null : WORDS[b.code][0];
+}
+
+/** One or two plain sentences for the tooltip and the Engine page; null when the short words say it all. */
+export function blockDetail(b: EngineBlock): string | null {
+  if (b.code === null) return null;
+  const w: readonly string[] = WORDS[b.code];
+  const more = w[1] ?? null;
+  if (b.code === "data_check" && b.check) return `The check that failed: ${CHECKS[b.check]}. ${more}`;
+  return more;
+}

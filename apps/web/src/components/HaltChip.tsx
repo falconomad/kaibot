@@ -3,13 +3,15 @@
 // words, the engine's own reason, when it began (ET and CET), whether it is over, and its code. Used on Engine (the
 // trading-state line and "Recent halts") and by Activity's halt rows. Lazy with those pages, CSS included.
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import type { Halt } from "../lib/api";
 import { haltText } from "../lib/derive";
 import { haltTone } from "../lib/experiment";
 import { dateEt, timeBoth, timeEt } from "../lib/fmt";
 import { NAME } from "../brand/brand";
+import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
+import type { RunCtx } from "./Shell";
 import "./haltchip.css";
 
 const TAG = { breach: "veto", ended: "downgrade", note: "info", info: "info" } as const;
@@ -17,6 +19,9 @@ const TAG = { breach: "veto", ended: "downgrade", note: "info", info: "info" } a
 /** The sheet's body: what the halt is, in words, then the engine's own reason, when, and whether it is over. */
 export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; cleared?: string | null; resolved?: boolean; link?: boolean }) {
   const words = haltText(h);
+  // W-2: what the holdings have at the broker comes from the book's stop state (the shell reads it, RunCtx.stops),
+  // never a fixed claim. The type import only: the shell's module stays out of this chunk's imports.
+  const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS;
   const over = cleared ? `Over: the engine cleared it at ${timeBoth(cleared)}.` : resolved ? "Over: the engine's heartbeat came back after it." : null;
   return (
     <>
@@ -28,7 +33,7 @@ export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; 
         <span>Code</span><span /><span className="v num">{h.kind}</span>
       </div>
       {over && <p className="muted">{over}</p>}
-      <p className="muted">{NAME} applies its limits by itself. Open trades keep their stop at the broker.</p>
+      <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
       {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {timeEt(h.ts)} ET · <Link to="/health">Engine health</Link></p>}
     </>
   );

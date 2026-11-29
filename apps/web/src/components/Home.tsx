@@ -21,6 +21,7 @@ import { NAME, REPO_DIR } from "../brand/brand";
 import type { Freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
 import { dataLate, dayText, lateText } from "../lib/nextaction";
+import { type StopFacts, UNKNOWN_STOPS, holdingsLine, salesLine, stopFacts } from "../lib/stopfacts";
 
 type Tone = "breach" | "warn" | "info" | "neutral" | "exp";
 
@@ -65,6 +66,9 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
   const md = multiDayFrom(engineDetail(overview.heartbeat));
   const retired = md?.rules.find((r) => r.retired) ?? null;
   const checks = book && book.session ? bookChecks(book, exitKinds(md)) : null;
+  // W-2 (third audit): what the holdings have at the broker, from the book's own stop state; never a fixed sentence
+  const stops = stopFacts(run.kind === "paper" ? book : null, exitKinds(md), (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
+    exps.find((e) => e.retirePct !== null)?.retirePct ?? null);
   const unprotected = checks ? checks.missing : [];
   const offBooks = checks?.reconciled && !checks.reconciled.ok;
   const rows: ReactNode[] = [];
@@ -75,7 +79,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
         title={risk.severity === "breach" || risk.red?.length ? "Limit or safety halt in force" : "Heads up"}
         text={<>{first}{risk.items.length > 1 ? <span className="muted"> · {risk.items.length - 1} more</span> : null}</>}>
         <ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul>
-        <p className="muted">{NAME} applies its limits by itself. Open trades keep their stop at the broker.</p>
+        <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
         <p><Link to="/health">Engine health</Link></p>
       </StatusRow>,
     );
@@ -83,7 +87,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
   if (active && engine?.journal)
     rows.push(
       <StatusRow key="off" tone="breach" phoneDup title="Stopped: its journal is damaged" text={engine.note}>
-        <Suspense fallback={null}><JournalSteps /></Suspense>
+        <Suspense fallback={null}><JournalSteps stops={stops} /></Suspense>
         <p><Link to="/health">Engine health</Link></p>
       </StatusRow>,
     );
@@ -100,7 +104,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
       <StatusRow key="off" tone="warn" title="The engine isn't running" text={engine?.note || "Engine offline · no new trades until it is back"}>
         <p>The market is open, but nothing new trades until the engine runs again. Start it on your Mac: open Terminal in
           the <code className="num">{REPO_DIR}</code> folder and run <code className="num">./scripts/run_engine.sh</code>.</p>
-        <p className="muted">Stocks already held stay held. Stops already at the broker stay there.</p>
+        <p className="muted">Stocks already held stay held. {holdingsLine(stops, NAME)}</p>
       </StatusRow>,
     );
   if (unprotected.length || offBooks)
@@ -112,7 +116,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
         <p><Link to="/positions">Positions</Link></p>
       </StatusRow>,
     );
-  rows.push(...noDecisionRows(md, engineLive ? null : events));
+  rows.push(...noDecisionRows(md, engineLive ? null : events, stops));
   if (run.kind === "replay")
     rows.push(
       <StatusRow key="replay" tone="neutral" title="Replay, not live trading" text="Replay on past data, not live trading">
@@ -150,27 +154,28 @@ type LateEvents = Parameters<typeof dataLate>[1];
  *  `multi_day.data_late`, or a `multi_day_data_late` event while the engine is not live. One amber row per session; it
  *  replaces the rule's own "no decision today: daily store not refreshed" row, which says the same (one row per
  *  cause). Home and Engine. */
-function lateRows(md: ReturnType<typeof multiDayFrom>, events?: LateEvents): { rows: ReactNode[]; late: boolean } {
+function lateRows(md: ReturnType<typeof multiDayFrom>, events: LateEvents | undefined, stops: StopFacts): { rows: ReactNode[]; late: boolean } {
   const late = md ? dataLate(md.raw, events) : [];
   return { late: late.length > 0, rows: late.slice(0, 1).map((l) => (
     <StatusRow key={`late-${l.session}`} tone="warn" title="Waiting for the daily prices" text={lateText(l)}>
       <p>{NAME} decides after a close from that day's prices. The prices for {dayText(l.session)} were due by 03:30 ET and are not in yet,
-        so the multi-day rule makes no new decision until they arrive. Sales and safety stops go on as usual.</p>
+        so the multi-day rule makes no new decision until they arrive. {salesLine(stops)}</p>
       <p className="muted">At the Mac: run <code className="num">./scripts/fetch_daily.sh</code> and see <code className="num">logs/fetch_daily.log</code>.</p>
     </StatusRow>
   )) };
 }
 
 /** Product, 16 Nov 2026: a skipped decision (the daily prices were not refreshed, or their check failed) is a fact the
- *  stakeholder sees without a tap: the rule's decision for that session did not happen. Home and Engine. */
-export function noDecisionRows(md: ReturnType<typeof multiDayFrom>, events?: LateEvents): ReactNode[] {
-  const late = lateRows(md, events);
-  return [...caRows(md), ...late.rows, ...(md?.rules ?? []).filter((r) => !r.retired && r.note && /^no decision today/i.test(r.note)
+ *  stakeholder sees without a tap: the rule's decision for that session did not happen. Home and Engine.
+ *  `stops`: what the holdings have at the broker (lib/stopfacts.ts); unknown says nothing about stop orders. */
+export function noDecisionRows(md: ReturnType<typeof multiDayFrom>, events?: LateEvents, stops: StopFacts = UNKNOWN_STOPS): ReactNode[] {
+  const late = lateRows(md, events, stops);
+  return [...caRows(md, stops), ...late.rows, ...(md?.rules ?? []).filter((r) => !r.retired && r.note && /^no decision today/i.test(r.note)
     && !(late.late && /daily store not refreshed/i.test(r.note))).map((r) => (
     <StatusRow key={`nd-${r.rule}`} tone="warn" title="No decision today" text={`No decision today: ${ruleName(r.rule)} skipped its decision`}>
       <p>{noDecisionText(r.note!)}</p>
       <p className="muted">{ruleName(r.rule)} decides after a close and trades at the next close. This session's decision was skipped, so it bought and
-        sold nothing new; its stocks keep their safety stops.</p>
+        sold nothing new. {holdingsLine(stops)}</p>
       <p className="muted" style={{ fontSize: 14 }} title="engine note">{r.note}</p>
     </StatusRow>
   ))];
@@ -178,19 +183,19 @@ export function noDecisionRows(md: ReturnType<typeof multiDayFrom>, events?: Lat
 
 /** #266: a held stock with a split, spin-off, merger or ticker change announced, and a session the list couldn't be
  *  read (no new buys then). Amber: something to know, not a halt. */
-function caRows(md: ReturnType<typeof multiDayFrom>): ReactNode[] {
+function caRows(md: ReturnType<typeof multiDayFrom>, stops: StopFacts): ReactNode[] {
   const { held, unread } = caNotes(md?.raw);
   return [
     ...held.map((a) => (
       <StatusRow key={`ca-${a.symbol}`} tone="warn" title={`${a.symbol}: ${a.action} coming`} text={`${a.symbol}: ${a.action} on ${onDay(a.on)}`}>
         <p>{a.symbol}, which {NAME} holds, has a {a.action} announced for {onDay(a.on)}. The engine does not handle this yet, so check the holding before then.</p>
-        <p className="muted">{CA_REASON} It keeps the stocks it already holds, with their safety stops.</p>
+        <p className="muted">{CA_REASON} It keeps the stocks it already holds. {holdingsLine(stops)}</p>
         <p className="muted" style={{ fontSize: 14 }} title="engine note">{a.line}</p>
       </StatusRow>
     )),
     ...unread.slice(0, 1).map((u) => (
       <StatusRow key="ca-unread" tone="warn" title="No new buys this session" text="No new buys this session: corporate actions couldn't be read">
-        <p>The list of announced corporate actions couldn't be read, so the multi-day rule buys nothing new this session. Sales and stops go on.</p>
+        <p>The list of announced corporate actions couldn't be read, so the multi-day rule buys nothing new this session. {salesLine(stops)}</p>
         <p className="muted" style={{ fontSize: 14 }} title="engine note">{u}</p>
       </StatusRow>
     )),

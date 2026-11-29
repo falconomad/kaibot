@@ -1,6 +1,7 @@
 // #604 "Next action" (ui_after_engine_v3 N5) and #645's late daily prices (lib/nextaction.ts).
 import { describe, expect, it } from "vitest";
-import { dataLate, dayText, entryBlock, engineTrading, lateText, nextAction, nextDecisionFill, sessionsFrom, type NextInput } from "./nextaction";
+import { dataLate, dayText, lateText, nextAction, nextDecisionFill, sessionsFrom, type NextInput } from "./nextaction";
+import { BLOCK_CODES } from "./entryblock";
 
 const at = (iso: string) => Date.parse(iso);
 const MORNING = at("2026-11-25T14:00:00Z");  // Wed 25 Nov, 09:00 New York (before the open)
@@ -103,15 +104,56 @@ describe("the next action, from the standing targets (multi_day.rules.<rule>.sta
 
 describe("what comes first, and when there is nothing to say", () => {
   const due = { standing: { state: "due", fill_session: "2026-11-25" } };
-  it("the engine's own entry block and trading state (#446) when the heartbeat carries them", () => {
-    expect(next(detail(due, { entry_block: "lease unverified" }))).toBe("Next: orders go out today at 15:50 ET; buys on hold, lease unverified");
+  // third audit, W-3: the line printed the engine's code ("buys on hold, data_check"). It says the block in plain words.
+  const block = (code: string | null, why: string | null = null, state = "reducing_only") => ({ trading_state: state, entry_block: code, entry_block_why: why });
+  it("the engine's own entry block (#446), in plain words, never its code or its text", () => {
+    expect(next(detail(due, block("data_check", "data check benchmark_bar_missing SPY: no daily bar for 2026-11-24"))))
+      .toBe("Next: orders go out today at 15:50 ET; buys on hold, daily prices failed a check");
+    expect(next(detail(due, block("lease_unverified", "lease unverified")))).toBe("Next: orders go out today at 15:50 ET; buys on hold, engine lease not verified");
+    expect(next(detail(due, block("positions_unread", "positions unread: TimeoutError")))).toBe("Next: orders go out today at 15:50 ET; buys on hold, can't read the broker's positions");
+    expect(next(detail(due, block("config_refused", "config refused: bad")))).toBe("Next: orders go out today at 15:50 ET; buys on hold, strategy settings refused");
+    expect(next(detail(due, { trading_state: "active", entry_block: null, entry_block_why: null }))).toBe("Next: orders go out today at 15:50 ET");
+    expect(next(detail(due))).toBe("Next: orders go out today at 15:50 ET"); // a heartbeat without the fields: what the others say
+  });
+  it("a block this page has no words for, or 'reducing only' with no reason: said as unknown, the engine's text not shown", () => {
+    const unknown = "Next: orders go out today at 15:50 ET; buys on hold, reason not known here";
+    expect(next(detail(due, block("solar_flare", "solar_flare: x_ray_class M5")))).toBe(unknown);
+    expect(next(detail(due, { trading_state: "reducing_only" }))).toBe(unknown);
+    // the shapes an earlier design allowed (a text, a list of {code, text}): read, never printed
+    expect(next(detail(due, { entry_block: "lease unverified" }))).toBe(unknown);
     expect(next(detail(due, { entry_block: [{ code: "data_check", text: "data check daily_bar_stale XOM" }] })))
-      .toBe("Next: orders go out today at 15:50 ET; buys on hold, data check daily_bar_stale XOM");
-    expect(next(detail(due, { trading_state: { state: "halted", why: "daily stop" } }))).toBe("Next: nothing new, trading is halted (daily stop)");
-    expect(next(detail(due, { trading_state: "reducing_only" }))).toBe("Next: orders go out today at 15:50 ET; buys on hold, buys blocked");
-    expect(next(detail(due, { trading_state: "active", entry_block: null }))).toBe("Next: orders go out today at 15:50 ET");
-    expect(entryBlock({ entry_block: [] })).toBeNull();
-    expect(engineTrading({ trading_state: "sideways" })).toBeNull();
+      .toBe("Next: orders go out today at 15:50 ET; buys on hold, daily prices failed a check");
+    expect(next(detail(due, { entry_block: [] }))).toBe("Next: orders go out today at 15:50 ET");
+  });
+  it("every block code of the engine has words, and no line carries a code", () => {
+    for (const code of BLOCK_CODES) {
+      const line = next(detail(due, block(code, `${code}: engine text here`, code === "market_filter_off" ? "active" : "reducing_only")))!;
+      expect(line, code).toMatch(/^Next: /);
+      expect(line, code).not.toMatch(/_|engine text here/); // no code (every multi-word code has an underscore), no engine text
+    }
+  });
+  it("the market filter holds the carried buys only: a new decision's orders are not 'on hold'", () => {
+    const off = block("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active");
+    expect(next(detail(due, off))).toBe("Next: orders go out today at 15:50 ET");
+    expect(next(detail({ standing: { state: "sent", fill_session: "2026-11-24", short: [["APA", 10, 0]] } }, off))).toBe("Next: carried buys on hold, market filter off");
+  });
+  it("a block while the next orders are days away is said as 'now'; with nothing else to say, on its own", () => {
+    const met = { standing: { state: "met", decided: "2026-11-24", fill_session: "2026-11-25", sent_on: "2026-11-25" } };
+    const check = block("data_check", "data check benchmark_bar_missing SPY: no bar");
+    expect(next(detail({ ...met, exit: "target_list" }, check), { now: at("2026-11-27T16:00:00Z") }))
+      .toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET; buys are on hold now, daily prices failed a check");
+    expect(next(detail({ ...met, exit: "target_list" }), { now: at("2026-11-27T16:00:00Z") })).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET");
+    expect(next(detail({ exit: "target_list" }, check))).toBe("Next: no new buys for now, daily prices failed a check");
+    expect(next(detail({ exit: "target_list" }))).toBeNull();
+  });
+  it("a heartbeat from before the engine's night says nothing about a block now", () => {
+    const check = block("data_check", "data check benchmark_bar_missing SPY: no bar");
+    expect(next(detail(due, check), { engine: { live: false, asleep: true } })).toBe("Next: orders go out today at 15:50 ET");
+    expect(next(detail(due, block("lease_unverified", "lease unverified", "halted")), { engine: { live: false, asleep: true } })).toBe("Next: orders go out today at 15:50 ET");
+  });
+  it("a halted engine sends nothing", () => {
+    expect(next(detail(due, block("lease_unverified", "lease unverified", "halted")))).toBe("Next: no order goes out while the engine is halted");
+    expect(next(detail(due, { trading_state: { state: "halted", why: "daily stop" } }))).toBe("Next: no order goes out while the engine is halted");
   });
   it("late daily prices come before the standing targets", () => {
     expect(next(detail(due, {}, { data_late: [{ session: "2026-11-24", deadline: "2026-11-25T03:30:00-05:00", rules: ["trend_momentum"] }] })))
@@ -120,7 +162,8 @@ describe("what comes first, and when there is nothing to say", () => {
   it("an engine that should run and does not; a paused run", () => {
     expect(next(detail(due), { engine: { live: false, asleep: false } })).toBe("Next: nothing new until the engine runs again");
     expect(next(detail(due), { engine: { live: false, asleep: true } })).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail(due), { run: { kind: "paper", status: "paused" } })).toBe("Next: no new buys while the run is paused; stops stay at the broker");
+    // W-2: no word about stop orders here (the momentum rules have none; lib/stopfacts.ts says what the holdings have)
+    expect(next(detail(due), { run: { kind: "paper", status: "paused" } })).toBe("Next: no new buys while the run is paused; sales still go out");
   });
   it("nothing: a replay, an ended run, a damaged journal, no multi-day book, its end, every rule retired", () => {
     expect(next(detail(due), { run: { kind: "replay", status: "ended" } })).toBeNull();

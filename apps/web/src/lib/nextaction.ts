@@ -5,9 +5,10 @@
 // - the engine heartbeat's `detail`: `state`, `next_open`, and `multi_day` {book, rules.<rule>: {retired, waiting,
 //   note, last_decision, standing: {state, decided, fill_session, sent_on, late_of, short, replaced_by}}, data_late:
 //   [{session, deadline, rules, why}]} (engine/live_daily.py `status`, engine/standing.py `summary`);
-// - when the heartbeat carries them (#446, being added): `entry_block` (why buys are blocked: a text, a list of texts
-//   or of {code, text}) and `trading_state` ("active" | "reducing_only" | "halted", or {state, why}). Absent: the
-//   line falls back to what the other fields say;
+// - the engine's own `trading_state`, `entry_block` and `entry_block_why` (#446), read through lib/entryblock.ts: why
+//   buys are blocked, in plain words. Third audit, W-3: the line printed the block's code ("buys on hold,
+//   data_check"); no engine code or engine text is printed here any more. Absent: the line falls back to what the
+//   other fields say;
 // - kb_health's events when a page already fetched them: the latest `multi_day_carry` (risk_off: the market filter
 //   holds the carried buys) and `multi_day_data_late` {session, strategy, deadline, why};
 // - the market calendar: kb_market_notices' `sessions` (today when it trades, then the next ones; no early closes)
@@ -16,6 +17,7 @@
 // early-close day (lib/nyse.ts EARLY_CLOSES) the window is the close minus 10 to minus 3 minutes: 12:50-12:57 ET.
 import { NAME } from "../brand/brand";
 import { needsStop } from "./exits";
+import { blockWords, engineBlock } from "./entryblock";
 import { OPEN_MIN as OPEN, addDays, closeMin, hm, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 
 type Ev = { type: string; ts: string; payload: Record<string, unknown> | null; run_id?: number | null };
@@ -85,21 +87,6 @@ export const lateText = (l: Late) => `The prices for ${dayText(l.session)} haven
 
 // ---------------------------------------------------------------- the next action
 
-/** Why buys are blocked, from the heartbeat's `entry_block` (#446) when it says; null when it does not. */
-export function entryBlock(detail: unknown): string | null {
-  const b = obj(detail)?.entry_block;
-  const first = Array.isArray(b) ? b[0] : b;
-  return str(typeof first === "string" ? first : obj(first)?.text ?? obj(first)?.code, 80);
-}
-
-/** The engine's own trading state (#446) when the heartbeat carries it: {state, why}; null otherwise. */
-export function engineTrading(detail: unknown): { state: "active" | "reducing_only" | "halted"; why: string | null } | null {
-  const t = obj(detail)?.trading_state;
-  const state = typeof t === "string" ? t : str(obj(t)?.state, 20);
-  if (state !== "active" && state !== "reducing_only" && state !== "halted") return null;
-  return { state, why: str(obj(t)?.why ?? obj(t)?.reason, 80) };
-}
-
 export interface NextInput {
   run: { kind: string; status: string };
   /** the engine heartbeat's `detail` */
@@ -142,12 +129,19 @@ export function nextAction(x: NextInput): string | null {
   const stops = rules.some(([name, r]) => needsStop(name, str(r.exit, 40)));
   const stopsLine = () => (x.held && openDay && stops ? `Next: stops checked at the open, ${dayText(openDay)} 09:30 ET` : null);
 
-  const ts = engineTrading(detail);
-  if (ts?.state === "halted") return `Next: nothing new, trading is halted${ts.why ? ` (${ts.why})` : ""}`;
-  if (run.status === "paused") return "Next: no new buys while the run is paused; stops stay at the broker";
+  // the engine's own report counts while it is live: a heartbeat from before its night says nothing about now
+  const eb = engineBlock(engine.live ? detail : null);
+  if (eb.state === "halted") return "Next: no order goes out while the engine is halted";
+  // W-2: nothing is said here about stop orders (whether a holding has one is the book's to say, lib/stopfacts.ts)
+  if (run.status === "paused") return "Next: no new buys while the run is paused; sales still go out";
   const late = dataLate(md, engine.live ? null : x.events);
   if (late.length) return `Next: decision once the prices for ${dayText(late[0].session)} arrive`;
-  const block = entryBlock(detail) ?? (ts?.state === "reducing_only" ? ts.why ?? "buys blocked" : null);
+  // the engine's block in plain words; the market filter is not a block of every buy (it holds the carried buys only)
+  const filterOff = eb.code === "market_filter_off";
+  // (an unknown block's words already start with "buys blocked": here the line has said "buys on hold")
+  const block = filterOff ? null : eb.code === "unknown" ? "reason not known here" : blockWords(eb);
+  // a block that is in force while the next orders are still days away: said as "now" (it may be over by then)
+  const holdNow = block ? `; buys are on hold now, ${block}` : "";
 
   for (const [name, r] of rules) {
     const st = obj(r.standing);
@@ -165,7 +159,7 @@ export function nextAction(x: NextInput): string | null {
     if (state === "sent" && short > 0) {
       const carry = [...(x.events ?? [])].filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
         && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0];
-      const hold = block ?? (carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
+      const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
         ? "market filter off" : null);
       if (hold) return `Next: carried buys on hold, ${hold}`;
       if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}`;
@@ -174,10 +168,10 @@ export function nextAction(x: NextInput): string | null {
     if ((state === "sent" || state === "met") && fill) {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
       const nextFill = nextDecisionFill(name, fill, sessions);
-      if (nextFill) return `Next: next decision, orders ${at(nextFill)}`;
+      if (nextFill) return `Next: next decision, orders ${at(nextFill)}${holdNow}`;
     }
   }
-  return marketOpen ? null : stopsLine();
+  return (marketOpen ? null : stopsLine()) ?? (block ? `Next: no new buys for now, ${block}` : null);
 }
 
 /** The fill session of a rule's next decision after the one that filled on `fill`: trend_momentum decides weekly and

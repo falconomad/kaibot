@@ -203,6 +203,36 @@ export function engineMarks(book: Book | null | undefined, o: Pick<Overview, "le
   return { at, by, pot: Math.min(l.equity_venue, l.equity_shadow) };
 }
 
+/** W-4 (third audit): the share of the pot on screen that is in stocks, the rest being cash, from what the page has
+ *  already loaded. It follows the pot's own source (`p`: potLive's answer), so the two never disagree:
+ *  - the book priced live or at the engine's minute marks (the account holds exactly the book): the holdings at those
+ *    prices over that pot;
+ *  - the engine's minute row with other holdings than the book's (a fill since the close): the row's own
+ *    `multi_day.invested` plus its day positions over the row's equity, unless an order is still settling;
+ *  - a booked close: kb_book's invested over its equity.
+ *  `at: "close"` with a pot that is not that close (none of the above could be read): the caller says "at the last
+ *  close". Null when nothing says. */
+export function investedShare(book: Book | null | undefined, p: { pot: number; live: PricedBook | null; engine: PricedBook | null; fresh: Fresh | null } | null | undefined,
+  o?: Pick<Overview, "ledger">): { share: number; at: "now" | "close" } | null {
+  const share = (invested: number, pot: number) => (fin(invested) && invested >= 0 && pot > 0 ? Math.min(1, invested / pot) : null);
+  const priced = p?.live ?? p?.engine;
+  if (book && priced) {
+    const x = share(book.positions.reduce((a, q) => a + q.qty * (priced.by[q.symbol]?.price ?? NaN), 0), priced.pot);
+    if (x !== null) return { share: x, at: "now" };
+  }
+  const l = o?.ledger;
+  if (p?.fresh?.kind === "engine" && l) {
+    const raw = l.multi_day as { invested?: unknown } | null | undefined;
+    const m = parseMinuteBook(l.multi_day);
+    const day = Object.values(l.positions ?? {}).reduce((a, q) => a + q.qty * (q.last ?? q.fill ?? 0), 0);
+    const x = m && !m.settling.length && fin(raw?.invested) ? share(raw.invested + day, p.pot) : null;
+    if (x !== null) return { share: x, at: "now" };
+  }
+  const closeEq = book?.session ? book.equityReported ?? book.equity : null; // the close the pot shows (potNow)
+  const x = book && closeEq !== null && book.invested !== null ? share(book.invested, closeEq) : null;
+  return x !== null ? { share: x, at: "close" } : null;
+}
+
 /** One stock's live price for lib/book.holdingView; null when the page is not live. */
 export function markOf(live: PricedBook | null | undefined, symbol: string): LiveMark | null {
   const m = live?.by[symbol];

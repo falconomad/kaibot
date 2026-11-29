@@ -46,11 +46,37 @@ describe("the Home chart is readable with three flat sessions", () => {
     expect(t).toContain("Nov 18, 2026");
   });
   it("the caption while there are fewer than 5 sessions", () => {
-    expect(chartCaption(3, 0.1613)).toBe("3 days so far · 16% invested, the rest in cash");
+    expect(chartCaption(3, 0.1613)).toBe("3 days so far · 16% invested, 84% cash");
     expect(chartCaption(1, null)).toBe("1 day so far");
-    expect(chartCaption(5, 0.16)).toBeNull();
+    expect(chartCaption(0, 0.16)).toBeNull();
     const t = text(renderToStaticMarkup(<PotChart data={DATA} start={95000} compact caption={chartCaption(3, 0.1613)} />));
-    expect(t).toContain("3 days so far · 16% invested, the rest in cash");
+    expect(t).toContain("3 days so far · 16% invested, 84% cash");
+  });
+  // Third audit, W-4: the line was dropped after four sessions, and on a phone nothing else said that the gap to SPY
+  // comes mostly from holding cash. It stays, under the legend (the comparison a phone shows), at every width.
+  it("W-4: from the fifth session on, one line says how much is invested and how much is cash", () => {
+    expect(chartCaption(5, 0.16)).toBe("16% invested, 84% cash · the SPY line is fully invested");
+    expect(chartCaption(9, 0.1298)).toBe("13% invested, 87% cash · the SPY line is fully invested");
+    expect(chartCaption(250, 0.6)).toBe("60% invested, 40% cash · the SPY line is fully invested");
+    expect(chartCaption(9, 0)).toBe("0% invested, 100% cash · the SPY line is fully invested");
+    // fully invested: nothing to explain against a fully invested SPY
+    expect(chartCaption(9, 1)).toBe("100% invested, 0% cash");
+    expect(chartCaption(9, 1.02)).toBe("100% invested, 0% cash");
+    // the share is the last booked close's while the pot on screen is today's: said
+    expect(chartCaption(9, 0.1298, true)).toBe("13% invested, 87% cash at the last close · the SPY line is fully invested");
+    expect(chartCaption(3, 0.1613, true)).toBe("3 days so far · 16% invested, 84% cash at the last close");
+    // nothing known: no line, never a guess
+    for (const v of [null, Number.NaN, -0.1]) expect(chartCaption(9, v)).toBeNull();
+  });
+  it("W-4: the line sits right under the legend, in the chart at every width (never in a desktop-only or a closed block)", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => ({ session: `2026-11-${String(16 + i).padStart(2, "0")}`, pot: 95000 + i * 20, spy: 95000 - i * 600 }));
+    const html = renderToStaticMarkup(<PotChart data={nine} start={95000} compact caption={chartCaption(9, 0.1298)} />);
+    expect(html).toMatch(/<\/div><p class="chart-caption">13% invested, 87% cash · the SPY line is fully invested<\/p>/);
+    expect(html.indexOf("SPY, same start")).toBeLessThan(html.indexOf("chart-caption"));
+    expect(html.indexOf("chart-caption")).toBeLessThan(html.indexOf("<svg"));
+    // no rule hides it: not at 760 px and under, not in the compact chart
+    expect(css).toMatch(/\.chart-caption \{ margin: 0 0 6px; font-size: var\(--t-cap\); color: var\(--text-2\); \}/);
+    expect(css.match(/\.chart-caption/g)).toHaveLength(1);
   });
   it("the fill is a short fade under the line, never a block down to the baseline", () => {
     const html = renderToStaticMarkup(<PotChart data={DATA} start={95000} compact />);

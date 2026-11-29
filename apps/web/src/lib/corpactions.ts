@@ -63,7 +63,7 @@ export function caEvent(e: Ev): CaEvent | null {
   if (e.type === "multi_day_ca_unread") {
     const why = words(p.why, 200);
     return { ts: e.ts, type: e.type, symbol: null, head: "Couldn't read upcoming splits and spin-offs: no new buys today", tone: "warn", icon: "halt",
-      line: "Multi-day rule", detail: `The list of announced corporate actions couldn't be read, so the multi-day rule bought nothing new this session. Sales and stops went on.${why ? ` (${why})` : ""}` };
+      line: "Multi-day rule", detail: `The list of announced corporate actions couldn't be read, so the multi-day rule bought nothing new this session. Sales went on.${why ? ` (${why})` : ""}` };
   }
   if (e.type === "spin_off_adopted") {
     const parent = words(p.parent, 10), symbol = words(p.symbol, 10), q = qtyOf(p.qty);
