@@ -81,3 +81,31 @@ def test_a_spin_off_splits_the_last_mark_so_the_marked_value_is_kept():
     p, n = b.sleeves[("trend_momentum", "P")], b.sleeves[("trend_momentum", "N")]
     assert abs(p.mark - 82.5) < 1e-9 and abs(n.mark - 55.0) < 1e-9
     assert abs(p.qty * p.mark + n.qty * n.mark - 40 * 110.0) < 1e-9
+
+
+def merger(qty, ratio=0.35, cash=0.0, ref="sm:1"):
+    return ("stock_merger", {"run_id": RUN, "symbol": "OLD", "new_symbol": "ACQ", "ex_date": "2026-08-04",
+                             "ratio": ratio, "qty": qty, "cash": cash, "ref": ref})
+
+
+def test_a_stock_merger_moves_the_sleeves_to_the_acquirer_with_their_cost_and_books_the_cash_in_lieu():
+    """#856 (audit 3 E-9): 30 + 10 OLD at 0.35 is 14 ACQ exactly; 0.35 of 23 is 8.05: 8 whole shares and the 0.05
+    paid in cash, realised against its share of the cost. Folded once by ref."""
+    lg = fold(run(), buy("OLD", 30, 100.0, "a"), buy("OLD", 10, 100.0, "b"), merger(14), merger(14))
+    b = lg.book(RUN)
+    assert b.qty_by_symbol() == {"ACQ": 14}
+    assert b.sleeves[("a", "ACQ")].qty == 10.5 and b.sleeves[("a", "ACQ")].cost == 3000.0
+    assert b.sleeves[("b", "ACQ")].qty == 3.5 and b.sleeves[("b", "ACQ")].cost == 1000.0
+    assert b.cash == 10_000.0 - 4_000.0
+    lg = fold(run(), buy("OLD", 23, 100.0), merger(8, cash=14.01))
+    b = lg.book(RUN)
+    s = b.sleeves[("trend_momentum", "ACQ")]
+    assert s.qty == 8 and abs(s.cost - 2300.0 * 8 / 8.05) < 1e-6
+    assert abs(b.cash - (10_000.0 - 2300.0 + 14.01)) < 1e-9
+    assert abs(b.realized_venue - (14.01 - 2300.0 * 0.05 / 8.05)) < 1e-6
+
+
+def test_a_stock_merger_into_a_name_the_rule_already_holds_adds_to_that_sleeve():
+    lg = fold(run(), buy("OLD", 20, 100.0), buy("ACQ", 5, 300.0), merger(7))
+    s = lg.book(RUN).sleeves[("trend_momentum", "ACQ")]
+    assert s.qty == 12 and s.cost == 2000.0 + 1500.0
