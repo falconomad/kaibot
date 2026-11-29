@@ -201,7 +201,7 @@ live-trading fault: PSKY became SKYD on 6 Oct 2026, nobody entered it, and one o
 4. **On the Mac, after the merge:** rebuild the fetch list and fetch the new keys, then check:
 
    ```bash
-   cd ~/Projects/kaibot && git pull
+   cd ~/Projects/kaibot     # no pull here: if a script above is missing or older than this page, restart the engine first
    .venv/bin/python scripts/fetch_sp500_history.py     # offline: data/universe/former_members.csv
    ./scripts/fetch_daily.sh                            # only the new keys are downloaded
    ./scripts/check_pit_store.sh                        # last line: "OK: live path would trade N stocks"
