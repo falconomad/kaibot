@@ -9,9 +9,10 @@
 -- The owner runs it (the stakeholder applies everything on the production database), any time, also while the
 -- engine runs. From the repo root, one transaction, stops at the first error:
 --
---   psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -P pager=off -f scripts/backfill_migration_history.sql
+--   PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -P pager=off -f scripts/backfill_migration_history.sql
 --
--- (DATABASE_URL: Supabase, Project settings > Database > URI; psql: brew install libpq.) Product may instead paste
+-- (PGSERVICE: the libpq service of docs/ops/migrations_pending.md, "The weekly comparison", the password in
+-- ~/.pgpass and never on a command line, audit 3 O-13; psql: brew install libpq.) Product may instead paste
 -- the whole file into Supabase's SQL editor or `execute_sql`: it is one DO block and one select. Then
 -- `list_migrations` (or the last query below) ends at 0055, and
 -- `python3 scripts/migration_record_check.py --json <list_migrations answer>` prints 0 differences.

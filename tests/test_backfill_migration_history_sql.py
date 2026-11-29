@@ -52,8 +52,10 @@ def test_the_file_writes_only_the_history_table():
 
 
 def test_the_header_gives_the_owners_psql_command():
-    assert ('psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 -P pager=off -f scripts/backfill_migration_history.sql'
-            in SQL.read_text())
+    text = SQL.read_text()
+    assert ("PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -P pager=off -f scripts/backfill_migration_history.sql"
+            in text)
+    assert "DATABASE_URL" not in text  # audit 3 O-13: no connection string, so no password, on a command line
 
 
 # ---------------------------------------------------------------- the database
