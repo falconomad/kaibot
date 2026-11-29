@@ -2,6 +2,8 @@
 # Does the daily store hold the point-in-time keys the live daily path reads (#812)? Read-only: no network, no
 # writes, no broker. Loads the view as the live daily path does and ends with
 #   "OK: live path would trade N stocks"  or  "FAIL: live path would stop (no orders) — missing keys" (or why).
+# Audit 3, E-1: members the store holds under a SYMBOL@ASOF key are not in N; the OK line ends with
+#   "; M members not tradable yet: store key not mapped".
 #   ./scripts/check_pit_store.sh            the store at $KAIBOT_DAILY_DATA (default data/)
 #   ./scripts/check_pit_store.sh --json     the full report first
 # Exit 0: OK; 1: FAIL.

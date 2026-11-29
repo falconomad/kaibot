@@ -9,9 +9,15 @@ No network, no writes, no broker: the store's parquet files and the committed me
 
 The last line is one of
   OK: live path would trade N stocks
+  OK: live path would trade N stocks; M members not tradable yet: store key not mapped
   FAIL: live path would stop (no orders) — missing keys          (a key mismatch: KeyMismatchError)
   FAIL: live path would stop (no orders) — <the loader's reason>  (any other reason the loader refuses the view)
   FAIL: live path would trade only N stocks — K current members have no key in the store
+
+Audit 3, E-1: N counts only stocks the live path can name at the broker. A current index member the store holds
+under a SYMBOL@ASOF key is not tradable until that key is mapped to its ticker (the live loader holds it back,
+`engine/live_daily.tickers_only`): it is counted apart ("M members not tradable yet: store key not mapped"), never in
+N. The report also lists the members that have no bar of the last session (a series that stopped): not in N either.
 """
 
 from __future__ import annotations
@@ -58,9 +64,9 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping) -> dict:
 
 def live_view(root: Path, universe_file: Path, now: datetime | None = None) -> dict:
     """Load the evening view of the store's last session as `live_daily.StoreLoader` does. Returns
-    {"session", "stocks", "members", "tradable", "dropped"} or {"session", "error"}; nothing is written."""
-    import numpy as np
-
+    {"session", "stocks", "members", "tradable", "dropped", "not_tradable", "no_bar"} or {"session", "error"};
+    nothing is written. `not_tradable`: the members the live path holds back because their store key is not a
+    ticker (audit 3, E-1); `no_bar`: the other members without a bar of that session. Neither is in `tradable`."""
     from kaibot.engine import live_daily
     from kaibot.ingest.daily_store import DailyStore
 
@@ -85,12 +91,9 @@ def live_view(root: Path, universe_file: Path, now: datetime | None = None) -> d
         data = loader(k, now)
     except live_daily.DataNotReady as e:
         return {"session": str(k), "error": str(e)}
-    cols = np.asarray(data.stocks, dtype=int)
-    member = data.member[-1, cols] if data.member is not None else np.ones(len(cols), dtype=bool)
-    dropped = {data.col(s) for s in data.dropped if s in data._col}
-    ok = [j for j in cols[data.ok[-1, cols]].tolist() if j not in dropped]
-    return {"session": str(k), "stocks": len(cols), "members": int(member.sum()), "tradable": len(ok),
-            "dropped": dict(data.dropped)}
+    uni = live_daily.universe_counts(data)
+    return {"session": str(k), "stocks": uni["stocks"], "members": uni["members"], "tradable": uni["tradable"],
+            "dropped": dict(data.dropped), "not_tradable": uni["not_mapped"], "no_bar": uni["no_bar"]}
 
 
 def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = None) -> dict:
@@ -120,7 +123,14 @@ def verdict(rep: Mapping) -> tuple[bool, str]:
     if rep["missing_current"]:
         return False, (f"FAIL: live path would trade only {live['tradable']} stocks — "
                        f"{len(rep['missing_current'])} current members have no key in the store")
-    return True, f"OK: live path would trade {live['tradable']} stocks"
+    held_back = not_tradable_line(live)
+    return True, f"OK: live path would trade {live['tradable']} stocks" + (f"; {held_back}" if held_back else "")
+
+
+def not_tradable_line(live: Mapping) -> str | None:
+    """Audit 3, E-1: "M members not tradable yet: store key not mapped" (None: every member's key is a ticker)."""
+    n = len(live.get("not_tradable") or [])
+    return f"{n} member{'' if n == 1 else 's'} not tradable yet: store key not mapped" if n else None
 
 
 def render(rep: Mapping) -> str:
@@ -146,6 +156,16 @@ def render(rep: Mapping) -> str:
         out.append(f"Live view of {live['session']}: {live['stocks']} stocks loaded, {live['members']} members that "
                    f"session, {live['tradable']} tradable (price, liquidity, member, not dropped), "
                    f"{len(live['dropped'])} dropped by the integrity gate")
+        held_back = not_tradable_line(live)
+        if held_back:
+            names = live["not_tradable"]
+            out.append(f"  {held_back} ({', '.join(names[:MAX_LISTED])}"
+                       + (f", ... and {len(names) - MAX_LISTED} more" if len(names) > MAX_LISTED else "") + ")")
+        if live.get("no_bar"):
+            names = live["no_bar"]
+            out.append(f"  {len(names)} member{'' if len(names) == 1 else 's'} with no bar of {live['session']} "
+                       f"(not tradable: a series that stopped?): {', '.join(names[:MAX_LISTED])}"
+                       + (f", ... and {len(names) - MAX_LISTED} more" if len(names) > MAX_LISTED else ""))
     out.append(rep["verdict"])
     return "\n".join(out)
 
@@ -158,5 +178,9 @@ def engine_warning(root: Path, universe_file: Path = UNIVERSE) -> dict | str:
         return f"WARNING: pit store check could not run: {str(e)[:160]}"
     if not rep["ok"]:
         return f"WARNING: {rep['verdict']} (run ./scripts/check_pit_store.sh)"
+    live = rep["live"]
     return {"verdict": rep["verdict"], "companies_matched": rep["companies_matched"],
-            "keys_matched": rep["keys_matched"], "keys_expected": rep["keys_expected"]}
+            "keys_matched": rep["keys_matched"], "keys_expected": rep["keys_expected"],
+            # audit 3, E-1: `--check`'s line for the members the live path holds back (None: there is none)
+            "not_tradable": not_tradable_line(live),
+            **({"no_bar": list(live["no_bar"][:MAX_LISTED])} if live.get("no_bar") else {})}

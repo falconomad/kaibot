@@ -20,6 +20,8 @@ from datetime import date, timedelta
 
 import numpy as np
 
+from kaibot.broker.protocol import is_ticker
+
 CA_PATH = "/v1/corporate-actions"
 GUARD_SESSIONS = 35
 # QA-Ops (#271): the window's end is the 35th NYSE session after the fill session on the exchange calendar, and never
@@ -128,7 +130,10 @@ class CorporateActionGuard:
 
     def lookup(self, evening: date, session: date, symbols: Iterable[str]) -> tuple[dict[str, Announced],
                                                                                      str | None]:
-        syms = sorted({str(s).upper() for s in symbols if s})
+        # audit 3, E-1: only tickers are asked for. A name that is not one (a daily-store key such as
+        # `APP@2026-11-05`) has no announced action to find: Alpaca ignores it without a word, so asking for it
+        # would look like "nothing announced". Such a name is never bought (the live path refuses the target).
+        syms = sorted({str(s).upper() for s in symbols if s and is_ticker(str(s).upper())})
         if evening not in self._cache:
             self._cache = {evening: {}}
         seen = self._cache[evening]
@@ -231,7 +236,7 @@ class RecentActions:
         self.get = get or getattr(data, "get", None) or data._d
 
     def __call__(self, today: date, symbols: Sequence[str]) -> list[Link]:
-        syms = sorted({str(s).upper() for s in symbols if s})
+        syms = sorted({str(s).upper() for s in symbols if s and is_ticker(str(s).upper())})  # audit 3, E-1
         if not syms:
             return []
         start = np.datetime64(today, "D") - np.timedelta64(self.LOOKBACK_DAYS, "D")

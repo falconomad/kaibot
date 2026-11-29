@@ -18,6 +18,7 @@ from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-ex
     BrokerBase,
     BrokerError,
     OrderRequest,
+    not_sendable,
     unknown_activity_types,
 )
 from kaibot.common.ratelimit import Budget, get_budget
@@ -185,7 +186,14 @@ class AlpacaPaper(BrokerBase):
 
     def submit(self, order: OrderRequest) -> dict:
         """Place the order. Adopts the existing order on a duplicate client_order_id, so a retried or repeated
-        submission (lost response, restart) never places a second one."""
+        submission (lost response, restart) never places a second one.
+
+        Audit 3, E-1: an order whose symbol is not a ticker (a buy of a daily-store key such as `APP@2026-11-05`) is
+        refused here as Alpaca would refuse it (422), without a request (`protocol.not_sendable`; as `activities`
+        does for an unknown type, #392). The order manager books a 422 as rejected and never looks for the order."""
+        why = not_sendable(order.symbol, order.side)
+        if why:
+            raise AlpacaError(422, json.dumps({"message": why, "source": "kaibot: refused before sending"}))
         try:
             return self._t("POST", "/v2/orders", body=order.body())
         except AlpacaError as e:
