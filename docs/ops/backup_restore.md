@@ -1,4 +1,4 @@
-# Backups, the off-box copy and the restore drill (audit 2 ticket 7.5, #715)
+# Backups, the off-box copy and the restore drill (audit 2 ticket 7.5, #715; audit 3 O-20, #890)
 
 The second engine audit found three gaps. The backups sat on the same disk as what they protect. They left out the
 research stores and the runner's `done.json`. And nobody had ever restored one. This page covers what is backed up, the
@@ -16,11 +16,18 @@ writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and
 | `data/live/` (the journal `journal.sqlite` copied with `sqlite3 .backup`, `engine_holder_id`, the trial log, the running release) | the engine's checkout | the engine's own record; without the holder id a restored engine starts as a stranger to its lease |
 | `data/RELEASE`, `data/release_history.log` | the engine's checkout | which release ran |
 | `data/fundamentals/` without `raw/` | `scripts/fetch_sec_fundamentals.py` | the point-in-time SEC store (about 996,000 rows). `raw/` is the download cache. `--build` re-reads it, and a fetch downloads it again in 3-5 minutes |
-| `data/listings/`, `data/reports/`, `data/alarm/` | the research scripts | listings and first bars, every results report, the market alarm's `top10.csv` (the live alarm reads it) |
-| `data/trials.jsonl` | every replay, walk-forward and ablation | the gate's trial counts read it; it exists only on the Mac |
-| `runner/data/runner/done.json` | `~/Projects/kaibot-runner` (`KAIBOT_RUNNER_CHECKOUT`) | if it is lost, every queued job runs again |
+| `data/listings/`, `data/reports/`, `data/alarm/` | the engine's checkout | listings and first bars, the reports of hand runs, the market alarm's `top10.csv` (the live alarm reads this one) |
+| `data/trials.jsonl` | the engine's checkout | the registry that hand runs in `~/Projects/kaibot` append to (two registries exist until O-8 is fixed; both are kept) |
+| `runner/data/trials.jsonl` | `~/Projects/kaibot-runner` (`KAIBOT_RUNNER_CHECKOUT`) | **the live registry**: every runner job's trial rows since #733 (25 Nov 2026); the gate re-scores read it; it exists only on the Mac |
+| `runner/data/reports/`, `runner/data/alarm/`, `runner/data/fundamentals/` without `raw/` | the runner's checkout | what the runner's jobs write: every results report since #733, its alarm files, its SEC store |
+| `runner/data/runner/done.json` | the runner's checkout | if it is lost, every queued job runs again |
 | `logs/`, `service-logs/` | the checkout, `~/Library/Logs/kaibot` | what happened |
 | `MANIFEST.sha256` | written last | the restore drill checks every file against it |
+
+Before #890 the archive took the research stores from the engine's checkout only, where they stopped changing when
+the runner moved to its own checkout (#733): the runner's trial rows and reports were in no backup (audit 3 O-20).
+The folders the runner only links to (`daily/`, `bars_1m/`, ...) are the engine's and are not taken twice. Without a
+runner checkout the script prints a `WARNING` line and goes on.
 
 Some things are left out on purpose. The price-history caches (`data/live/history`, `data/daily`) download again. The
 runner's `healthchecks_url` is left out, and so is every file in `~/Projects/kaibot-secrets`: **a backup never holds a
@@ -28,11 +35,14 @@ secret** (see [Secrets](#secrets-a-second-copy-off-the-mac)). Results, trades an
 
 ## The encrypted off-box copy
 
-When it is set up, the same archive is also encrypted and written to a folder you choose. That can be iCloud Drive
-or an external disk. A plain copy never leaves the Mac. If the copy is set up and cannot be written, the script exits
-1. The causes are: no key, a key inside a checkout, the disk not mounted, or no access. The daily job then sends
-a Healthchecks `fail` ("kaibot daily job failed: backup"). The local archive is kept either way. Off-box copies are
-kept 14 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`).
+The same archive is also encrypted and written to a folder off the Mac: iCloud Drive or an external disk. **Since
+#890 this is the default, not an option.** The folder is `KAIBOT_BACKUP_OFFBOX_DIR`; when that is not set, it is
+`~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups` (iCloud Drive) if iCloud Drive is on. A plain copy
+never leaves the Mac. If the copy cannot be written, the script exits 1. The causes are: no folder and no iCloud
+Drive ("not set up"), no key, a key inside a checkout, the disk not mounted, or no access. The daily job then sends
+a Healthchecks `fail` ("kaibot daily job failed: backup") every night until it is fixed: an archive on the same disk
+as what it protects is not a backup (audit 3 O-20). The local archive is kept either way. Off-box copies are kept
+14 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`).
 
 `./scripts/backup_local.sh --setup` prints these commands and the current state. It changes nothing.
 
@@ -52,7 +62,8 @@ kept 14 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`).
      `openssl rand -base64 48 > ~/Projects/kaibot-secrets/backup.pass && chmod 600 ~/Projects/kaibot-secrets/backup.pass`.
      The copy is AES-256-CBC with PBKDF2 (200,000 rounds). It has no built-in integrity check, so the drill's manifest
      check is the one that catches damage. age is used whenever its recipients file exists.
-2. **The folder**: one line in `~/Projects/kaibot-secrets/.env`. The quotes are needed because of the spaces:
+2. **The folder**: one line in `~/Projects/kaibot-secrets/.env` (without it, iCloud Drive is used when it is on). The
+   quotes are needed because of the spaces:
    - iCloud Drive: `KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"`
    - an external disk: `KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"` (a disk that is unplugged
      at night fails the job each night; leave it plugged in, or use iCloud Drive)
@@ -89,11 +100,34 @@ What it does and checks (exit 0 when every check passes, 1 when one fails):
    the last entry. The holder id must be there.
 4. **The research stores.** `trials.jsonl` is read as the gate reads it: rows, configurations, unreadable lines.
    The fundamentals parquet row count is taken, and the files in listings, reports and alarm are counted.
-5. **The runner.** `<tmp>/kaibot-runner/data/runner/done.json` must parse, and its job ids are counted.
-6. When it picks the newest backup itself (no `--archive`), that backup must be under 36 hours old.
+5. **The runner.** Its stores are laid into `<tmp>/kaibot-runner/data/`. `done.json` must parse, and its job ids
+   are counted. Its `trials.jsonl`, `reports/`, `alarm/` and `fundamentals/` are checked as in step 4. An archive
+   without them (one from before #890) fails here.
+6. **Each registry against the live one** (#890), read only: the restored `runner/data/trials.jsonl` against
+   `~/Projects/kaibot-runner/data/trials.jsonl` (`KAIBOT_RUNNER_CHECKOUT`), and the engine's against
+   `~/Projects/kaibot/data/trials.jsonl`. The registry is append-only, so the restored file must be the live file or
+   its start (rows written since the backup are counted). Any other content fails: the archive holds another
+   registry than the one in use. Rows and the first 16 hex of the sha256 are printed.
+7. When it picks the newest backup itself (no `--archive`), that backup must be under 36 hours old.
 
-It prints one block (`restore drill <date>: PASSED`, one line per check) to paste into the drill record. Run it once
-after setting up the off-box copy, then once a month with the USB key.
+It prints one block (`restore drill <date>: PASSED`, one line per check). `--record FILE` also writes it, dated, to
+a new file, with `~` in place of the home folder (the record goes into a public repository). Run it once after
+setting up the off-box copy, then once a month with the USB key.
+
+### The drill record
+
+Records live in [`drill_records/`](drill_records/), one file per drill, `YYYY-MM-DD-restore.md`. On the Mac:
+
+```bash
+cd ~/Projects/kaibot
+./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey \
+  --record ~/Desktop/$(date +%F)-restore.md
+```
+
+Send the file to Product, who commits it to `docs/ops/drill_records/`. (Writing it into the engine's checkout would
+leave an uncommitted file there, which `checkout_drift.sh` reports at every start.) A record is written for a FAILED
+drill too: it is the finding. Audit 3's acceptance test is a dated PASSED record from the Mac in which the runner's
+`trials.jsonl` line says "the same as" the runner's file (or names the rows appended since).
 `tests/unit/test_backup_restore.py` runs the drill on every pull request with a synthetic Mac. That covers age (a
 stand-in when the binary is missing), openssl, a damaged journal, a changed file and an archive that tries to write
 outside its folder.
@@ -102,8 +136,9 @@ outside its folder.
 1. Clone the repository and install (`docs/ops/always_on.md`).
 2. Put the secrets back from their second copy.
 3. Run the drill with `--keep --into ~/kaibot-restore`.
-4. With no engine running anywhere, copy `~/kaibot-restore/kaibot/data/` into `~/Projects/kaibot/data/`, and
-   `~/kaibot-restore/kaibot-runner/data/runner/done.json` into the runner's checkout.
+4. With no engine running anywhere, copy `~/kaibot-restore/kaibot/data/` into `~/Projects/kaibot/data/`. Install
+   the runner (`scripts/install_runner.sh`), then copy `~/kaibot-restore/kaibot-runner/data/` (its `trials.jsonl`,
+   `reports/`, `alarm/`, `fundamentals/` and `runner/done.json`) over the runner checkout's own copies.
 5. Start the engine. The lease and the journal identity check against Supabase decide whether it may run
    ([run_engine.md](run_engine.md#engine-lease-one-engine-whatever-the-machine)). A journal older than the one
    Supabase has seen is refused by design (`IdentityError`).

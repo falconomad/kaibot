@@ -4,7 +4,7 @@
 # live install: no engine, watchdog or runner is started, nothing in this checkout's data/ is written.
 #   ./scripts/restore_drill.sh                                   the newest local archive
 #   ./scripts/restore_drill.sh --offbox --identity <age key>     the newest encrypted off-box copy
-#   ./scripts/restore_drill.sh --archive <file> [--passfile F] [--keep] [--into DIR] [--no-code]
+#   ./scripts/restore_drill.sh --archive <file> [--passfile F] [--keep] [--into DIR] [--no-code] [--record FILE]
 # The folders come from KAIBOT_BACKUP_DIR and KAIBOT_BACKUP_OFFBOX_DIR (the environment, else the .env), as
 # backup_local.sh reads them. Exit 0: every check passed; 1: one failed; 2: usage.
 set -euo pipefail
@@ -29,6 +29,7 @@ DEST="$(setting KAIBOT_BACKUP_DIR "$HOME/Projects/kaibot-backups")"
 OFFBOX="$(setting KAIBOT_BACKUP_OFFBOX_DIR "")"
 PASSFILE="$(setting KAIBOT_BACKUP_PASSFILE "$HOME/Projects/kaibot-secrets/backup.pass")"
 py=.venv/bin/python; [ -x "$py" ] || py=python3
-args=(--backup-dir "$DEST" --passfile "$PASSFILE")
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+args=(--backup-dir "$DEST" --passfile "$PASSFILE" --runner-checkout "$RUNNER")
 [ -n "$OFFBOX" ] && args+=(--offbox-dir "$OFFBOX")
 exec "$py" scripts/restore_drill.py "${args[@]}" "$@"

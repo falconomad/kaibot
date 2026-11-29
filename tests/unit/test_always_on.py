@@ -712,7 +712,9 @@ def test_backup_archives_local_files_and_prunes_old_ones(tmp_path):
     old.write_text("x")
     os.utime(old, (time.time() - 40 * 86400,) * 2)
     env = {"HOME": str(tmp_path), "KAIBOT_BACKUP_DIR": str(dest), "KAIBOT_LOG_DIR": str(tmp_path / "svc")}
-    x = sh(["bash", "scripts/backup_local.sh"], r, env, check=True)
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    # #890: no off-box folder and no iCloud Drive: the archive is written and pruned, then the script fails
+    assert x.returncode == 1 and "off-box copy FAILED: not set up" in x.stderr, x.stdout + x.stderr
     assert "deleted old backup" in x.stdout and not old.exists()
     (arch,) = dest.glob("kaibot-*.tar.gz")
     with tarfile.open(arch) as t:
