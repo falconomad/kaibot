@@ -6,6 +6,12 @@
                                               ... plus every line `symbol,asof_date` of that file (story S83): the
                                               ticker is requested as of that date, so a retired or reused ticker
                                               returns the company that had it then; stored as SYMBOL@DATE
+    python scripts/fetch_daily.py --pit-universe
+                                              ... plus every company of the point-in-time S&P 500 that the universe
+                                              file does not cover, built from the checkout's membership itself
+                                              (sp500_pit.Membership.former_members, #847): what fetch_daily.sh asks
+                                              every night, so a committed index change is fetched the next night
+                                              without rebuilding data/universe/former_members.csv by hand
     python scripts/fetch_daily.py --symbols NBIS,CRWV    SPY plus exactly these instead of the universe
     python scripts/fetch_daily.py --key SKYD@2026-11-05 --retry-holes
                                               exactly this point-in-time store key (#812), and nothing else: it
@@ -21,8 +27,9 @@
 A key that is already complete is skipped, so stopping and starting again costs nothing. Per key: one request for
 the raw bars and one for Alpaca's own adjusted series (used only by the check; --no-reference skips it). The
 corporate actions of every stored key are fetched again on every run (a few dozen requests).
-Writes only under <data>/daily, which the live engine does not read. Data: Alpaca SIP history >= 15 min old under
-the shared `alpaca` budget (config/sources.yaml). Never prints key values.
+Writes only under <data>/daily. The live engine reads that store every evening (its multi-day decision and the
+daily-data checks): a key fetched here is live data, not research data only (audit 3, D-18). Data: Alpaca SIP
+history >= 15 min old under the shared `alpaca` budget (config/sources.yaml). Never prints key values.
 """
 
 from __future__ import annotations
@@ -60,8 +67,9 @@ def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
         raise SystemExit(f"--start {a.start} is not in the past")
     reqs: dict[str, db.Request] = {}
     if getattr(a, "key", None):
-        if a.symbols or a.symbols_file or a.no_universe:
-            raise SystemExit("--key downloads exactly those keys: not with --symbols, --symbols-file or --no-universe")
+        if a.symbols or a.symbols_file or a.no_universe or a.pit_universe:
+            raise SystemExit("--key downloads exactly those keys: not with --symbols, --symbols-file, --pit-universe "
+                             "or --no-universe")
         known = pit_keys()
         for k in a.key:
             try:
@@ -89,8 +97,11 @@ def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
                 reqs.setdefault(r.key, r)
         except ValueError as e:
             raise SystemExit(f"--symbols-file: {e}") from None
+    if getattr(a, "pit_universe", False):
+        for r in pit_requests(start, today):
+            reqs.setdefault(r.key, r)
     if not reqs:
-        raise SystemExit("nothing to download (--no-universe without --symbols-file)")
+        raise SystemExit("nothing to download (--no-universe without --symbols-file or --pit-universe)")
     return list(reqs.values())
 
 
@@ -100,6 +111,30 @@ def pit_keys() -> set[str]:
 
     m = Membership.load()
     return {k for c in m.spells for k in m.keys(c) if "@" in k}
+
+
+def pit_requests(start: date, today: date) -> list[db.Request]:
+    """#847 (audit 3, D-4): every company of the point-in-time S&P 500 the universe file does not download, as
+    `fetch_sp500_history.py` writes them into data/universe/former_members.csv, but from the checkout's committed
+    membership on `today` itself: an index change is fetched the night after it is committed, and a forgotten
+    rebuild of the CSV can no longer leave a new member without bars. Checked like a --symbols-file line (a plain
+    ticker, an as-of date between `start` and today); a line that fails names itself and nothing is sent."""
+    from kaibot.ingest.sp500_pit import Membership
+
+    rows = Membership.load(today=today).former_members()
+    bad = [f"{s}@{d}" for s, d in rows if not (start <= d <= today)]
+    out: dict[str, db.Request] = {}
+    for s, d in rows:
+        try:
+            (sym,) = db.parse_symbols(s)
+        except ValueError:
+            bad.append(s)
+            continue
+        req = db.Request(sym, d)
+        out.setdefault(req.key, req)
+    if bad:
+        raise SystemExit(f"--pit-universe: {len(bad)} lines of the membership cannot be asked: {', '.join(bad[:10])}")
+    return list(out.values())
 
 
 @contextmanager
@@ -155,6 +190,9 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
     ap.add_argument("--symbols", default="", help="comma-separated tickers: SPY + exactly these, not the universe")
     ap.add_argument("--symbols-file", action="append", help="CSV with the header symbol,asof_date: each ticker is "
                                                              "requested as of that date (may be given more than once)")
+    ap.add_argument("--pit-universe", action="store_true",
+                    help="also every point-in-time S&P 500 company outside the universe file, from the membership "
+                         "itself (#847; what fetch_daily.sh asks every night)")
     ap.add_argument("--no-universe", action="store_true", help="download only the --symbols-file lines")
     ap.add_argument("--key", action="append", help="exactly this point-in-time store key SYMBOL@YYYY-MM-DD and "
                                                     "nothing else (may be given more than once; #812)")

@@ -547,7 +547,7 @@ def test_wrapper_is_valid_shell_and_never_reads_the_secrets_aloud():
     sh = ROOT / "scripts" / "fetch_daily.sh"
     assert subprocess.run(["bash", "-n", str(sh)], capture_output=True).returncode == 0
     text = sh.read_text()
-    assert "--symbols-file" in text and "data/universe/former_members.csv" in text
+    assert "--pit-universe" in text and "--symbols-file" in text  # #847: the membership, or a named CSV
     for line in text.splitlines():
         if "ENV_FILE" in line and not line.lstrip().startswith("#"):
             assert not any(w in line for w in ("cat ", "source ", "set -x", "echo \"$(")), line

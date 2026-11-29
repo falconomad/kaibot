@@ -1,5 +1,6 @@
 """Read the daily bar store (story S84, issue #124, audit E4): raw prices for orders and costs, prices adjusted
-at read time for signals. Research data only: nothing in the engine imports this module.
+at read time for signals. Live data too (audit 3,
+D-18): the live engine's daily view and its daily-data checks read the store through this module.
 
 Two views of the same stored bars:
 

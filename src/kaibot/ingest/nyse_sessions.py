@@ -1,4 +1,5 @@
-"""NYSE regular sessions from rules, offline (story S85, #125). Research data only.
+"""NYSE regular sessions from rules, offline (story S85, #125). Read by the live engine too (audit 3, D-18:
+engine/live_daily, engine/corp_guard).
 
 Full-day closures: New Year's Day, Martin Luther King Jr. Day, Washington's Birthday, Good Friday, Memorial Day,
 Juneteenth (from 2022), Independence Day, Labor Day, Thanksgiving, Christmas, with NYSE's observance rule (a

@@ -1,6 +1,10 @@
 # Point-in-time universe: S&P 500 membership by date (story S83, #123)
 
-Research data only. The live engine does not read any of it. Audit finding E3: the research universe
+**Live data, not research data only** (audit 3, D-18). The live engine reads this membership every evening: the multi-day
+decision ranks the index members of that day, and the daily-data check `universe_stale` blocks every buy when the
+change log is more than 45 days old. An edit of `src/kaibot/ingest/sp500/` is a live-trading change: it takes effect at
+the next evening's load of the checkout the engine runs, so it goes through the same review as code (see "An index
+change is a release step" below). Audit finding E3, why it exists: the research universe
 (`config/universe_history.yaml`) is today's 288 large caps applied back to 2016. Today's large caps are the decade's
 winners by construction, so that universe flatters every rule that buys strength. Holding all 288 equal-weight made
 +246% against SPY's +209%. This story builds the universe as it was on each day: S&P 500 members on day T, including
@@ -14,15 +18,16 @@ missing or older than this page, restart the engine outside market hours first.
 
 ```bash
 cd ~/Projects/kaibot
-.venv/bin/python scripts/fetch_sp500_history.py            # 2 seconds, offline: writes data/universe/former_members.csv
-./scripts/fetch_daily.sh                                   # #124's fetcher; reads that file by itself
+./scripts/fetch_daily.sh                                   # every key, the list built from the membership itself
+.venv/bin/python scripts/fetch_sp500_history.py            # 2 seconds, offline: data/universe/former_members.csv
 .venv/bin/python scripts/fetch_sp500_history.py --holes    # 1 minute, offline: data/universe/holes.csv
 ```
 
-`./scripts/fetch_daily.sh` comes from #124 (daily bar store, PR open). Once #124 is merged it picks up
-`data/universe/former_members.csv` with no extra option, which is the same as
-`fetch_daily.py --symbols-file data/universe/former_members.csv`. If the store already holds today's 300 symbols, only
-the 442 new keys are downloaded.
+Since #847 `./scripts/fetch_daily.sh` builds its list of point-in-time keys from the checkout's membership
+(`fetch_daily.py --pit-universe`, the same lines `fetch_sp500_history.py` writes into `former_members.csv`), so a
+committed index change is fetched the next night and no rebuild of the CSV can be forgotten. The CSV is still written
+for the research scripts that read it (`run_experiments.sh`); `KAIBOT_FORMER_MEMBERS=<csv>` makes the fetch ask that
+file's lines instead. If the store already holds today's 300 symbols, only the 442 point-in-time keys are added.
 
 | | Today's 300 only (#124) | Plus the 442 lines of this story |
 |---|---|---|
@@ -240,39 +245,49 @@ loaded 651 of 714 companies without a word. Three things now say it:
 | `scripts/fetch_sp500_history.py` | builder: default build, `--holes`, `--report`, `--crosscheck`, `--update` (Data team: re-download fja's file and rebuild the log) |
 | `data/universe/former_members.csv`, `spells.csv`, `holes.csv` | generated on the Mac (`data/` is not in git) |
 
-## After an index change or a member's ticker change
+## An index change is a release step (#847, audit 3 findings D-4, E-8, D-18)
 
-The membership is read by the live daily path every evening (the members of the decision day), so a missing row is a
+S&P rebalances the index every quarter (third Friday of March, June, September and December, effective the Monday
+after) and changes it in between for mergers and spin-offs. The membership is read by the live daily path every evening (the members of the decision day), so a missing row is a
 live-trading fault: PSKY became SKYD on 6 Oct 2026, nobody entered it, and one of 500 members had no bars and
-`./scripts/check_pit_store.sh` was red (#844, audit 3 finding D-2). The steps, in one pull request:
+`./scripts/check_pit_store.sh` was red (#844, audit 3 finding D-2).
+Each change is a pull request by the Data team:
 
-1. **The change log.** Add the row to `supplement.csv` from the S&P DJI release (date = first session in effect), or
-   wait for fja's next update. A **ticker change** of a member is entered the way the upstream file writes one: the
-   new ticker added and the old one removed on its first session, in the row of that date (one row per date), plus a
-   `rename` row in `ticker_map.csv` (`OLD,<last day under the old ticker>,NEW,rename,<what happened and the source>`).
-   Without the `rename` row the old and the new ticker are two companies.
-2. **Regenerate.** `.venv/bin/python scripts/fetch_sp500_history.py --update` rewrites `changes.csv` from the upstream
-   file plus the supplement; commit it. A test fails when the two disagree.
-3. **Ask the vendor, and record the answer.** For each new or renamed member, read Alpaca's daily bars for the
-   ticker as of the date `Membership.request(company)` names (read-only market data) and add the row to
-   `tests/fixtures/pit_members/alpaca_asof_2026-11-05.csv`. `tests/unit/test_pit_members_resolve.py` fails for a
-   current member whose last ticker has no recorded bar within 10 days of its as-of date: that is the test PSKY
+1. Add the row to `supplement.csv` from the S&P DJI release (date = the first session it is in effect). A **ticker
+   change** of a member is entered the way the upstream file writes one: the new ticker added and the old one removed
+   on its first session, in the row of that date (one row per date), plus a `rename` row in `ticker_map.csv`
+   (`OLD,<last day under the old ticker>,NEW,rename,<what happened and the source>`). Without the `rename` row the old
+   and the new ticker are two companies. Run `scripts/fetch_sp500_history.py --update` and commit `changes.csv`. The
+   tests check the log is the upstream file plus the supplement.
+   **Ask the vendor, and record the answer** in the same pull request: for each new or renamed member, read Alpaca's
+   daily bars for the ticker as of the date `Membership.request(company)` names (read-only market data) and add the
+   row to `tests/fixtures/pit_members/alpaca_asof_2026-11-05.csv`. `tests/unit/test_pit_members_resolve.py` fails for
+   a current member whose last ticker has no recorded bar within 10 days of its as-of date: that is the test PSKY
    would have failed on 6 Oct. Never fill the row from the membership itself.
-4. **On the Mac, once a release holds the merge** (the auto-release job promotes it, [auto_release.md](auto_release.md);
-   by hand, outside 09:30-16:00 New York: `./scripts/release.sh --latest` and `./scripts/service.sh restart`; never
-   `git pull` in this folder): rebuild the fetch list and fetch the new keys, then check:
-
-   ```bash
-   cd ~/Projects/kaibot     # no pull here: if a script above is missing or older than this page, restart the engine first
-   .venv/bin/python scripts/fetch_sp500_history.py     # offline: data/universe/former_members.csv
-   ./scripts/fetch_daily.sh                            # only the new keys are downloaded
-   ./scripts/check_pit_store.sh                        # last line: "OK: live path would trade N stocks"
-   ```
-
-   One key can also be fetched by the research runner (`scripts/fetch_daily.py --key SYMBOL@ASOF`, a job in
-   `ops/runner/queue.yaml`), as `daily-key-skyd-2026-11-29` does for `SKYD@2026-11-05`.
+2. Merge it **on or after its effective date**, before that evening's load: a row dated in the future still makes
+   the keys of the members it removes drift every day until the date (D-6) until #846 is in. With #846 a row may be
+   merged when it is announced: it changes nothing before its date.
+3. **Once a release holds the merge** (the auto-release job promotes it, [auto_release.md](auto_release.md); by hand,
+   outside 09:30-16:00 New York: `./scripts/release.sh --latest` and `./scripts/service.sh restart`; never `git pull`
+   in this folder), the night after, `./scripts/fetch_daily.sh` fetches the new members by itself (the list comes
+   from the membership); `./scripts/check_pit_store.sh` the next morning must end in `OK`. One key can also be
+   fetched by the research runner (`scripts/fetch_daily.py --key SYMBOL@ASOF`, a job in `ops/runner/queue.yaml`), as
+   `daily-key-skyd-2026-11-29` does for `SKYD@2026-11-05`.
 
 A rename also changes what other readers ask for: the Alpha Vantage earnings universe
 (`scripts/fetch_av_earnings.py`) is the current members' last tickers, so it asks for SKYD, no longer PSKY. The IVV
 cross-check matches issuer names (`ivv_names.csv`): a cross-check on a date after a rename needs the fund's name for
 the new ticker added there first.
+
+**The log expires.** `universe_stale` (on by default, `docs/ops/switches.md`) blocks every buy, never a sale, when the
+newest row of `changes.csv` is more than **45 days** old (was 120 days, which would have let the 21 Dec 2026 change go
+unseen until 5 March 2027). From **30 days** of age the engine writes `calendar_expiring` for the change log at every
+session start, with the day the block begins. The log has had quiet stretches longer than 45 days in most years since
+2020 (91 days from 23 Dec 2024 to 24 Mar 2025), so **a check that finds no change is recorded too**: a supplement row
+with no ticker added or removed, dated the day of the check, its source the release or page that was checked
+(`2027-01-15,,,checked: no S&P 500 change since 2026-12-21`). It changes no membership and resets the age.
+
+With the committed log (newest row 4 Nov 2026) the warning starts on 4 Dec 2026 and buys are blocked from Sun 20 Dec
+2026, so the 21 Dec rebalance must be entered (or a checked row added) before that Monday's buys.
+
+To refresh after new index changes from fja's next update instead: run `--update` and commit `changes.csv`.

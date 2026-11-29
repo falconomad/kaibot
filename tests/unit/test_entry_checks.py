@@ -118,12 +118,36 @@ def test_a_zero_negative_or_missing_spy_price_in_the_newest_bars_blocks(bad):
     assert _market(old) == []
 
 
-def test_a_change_log_without_a_change_for_120_days_blocks(tmp_path):
+def test_a_change_log_46_days_old_blocks_buys_and_45_does_not(tmp_path):
+    """#847 (audit 3, D-4/E-8): the limit was 120 days, so the 21 Dec 2026 change would have gone unseen until March."""
     f = tmp_path / "changes.csv"
-    f.write_text("# header\ndate,added,removed,source\n2016-01-04,A,,x\n2026-07-01,B,C,x\n")
-    assert ec.universe_age(f, date(2026, 11, 25)) == (147, date(2026, 7, 1))
-    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2026, 11, 25))) == ["universe_stale"]
-    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2026, 10, 25))) == []
+    f.write_text("# header\ndate,added,removed,source\n2016-01-04,A,,x\n2026-11-04,B,C,x\n")
+    assert ec.UNIVERSE_MAX_AGE_DAYS == 45 and ec.UNIVERSE_WARN_DAYS == 30
+    assert ec.universe_age(f, date(2026, 12, 20)) == (46, date(2026, 11, 4))
+    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2026, 12, 20))) == ["universe_stale"]
+    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2026, 12, 19))) == []  # 45 days: still passes
+    assert ec.change_log_expiry(f) == (date(2026, 12, 20), date(2026, 11, 4))  # the first day it blocks
+    (b,) = [b for b in ec.market_findings(_bars(_walk()), date(2026, 11, 24), today=date(2026, 12, 21),
+                                          changes_age=ec.universe_age(f, date(2026, 12, 21)))
+            if b.code == "universe_stale"]
+    assert "2026-11-04, 47 days ago (limit 45)" in b.detail
+
+
+def test_a_checked_row_with_no_change_resets_the_age_and_changes_no_member(tmp_path):
+    """A quarter without a change is recorded as a row that adds and removes nothing (docs/ops/pit_universe.md)."""
+    from kaibot.ingest import sp500_pit as pit
+
+    base = pit.read_changes()
+    checked = pit.Change(date(2026, 12, 21), (), (), "checked: no S&P 500 change since 2026-11-04")
+    merged, skipped = pit.merge_supplement(base, [checked])
+    assert skipped == [] and merged[-1] == checked
+    f = tmp_path / "changes.csv"
+    pit.write_changes(merged, f)
+    assert ec.universe_age(f, date(2027, 1, 30)) == (40, date(2026, 12, 21))
+    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2027, 1, 30))) == []
+    a = pit.Membership(base, pit.read_ticker_map(), pit.read_universe(), date(2027, 1, 30))
+    b = pit.Membership(pit.read_changes(f), pit.read_ticker_map(), pit.read_universe(), date(2027, 1, 30))
+    assert a.current() == b.current() and a.spells == b.spells
     from kaibot.ingest.sp500_pit import CHANGES
 
     days, _ = ec.universe_age(CHANGES, date(2026, 11, 25))
