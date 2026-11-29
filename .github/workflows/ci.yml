@@ -106,12 +106,11 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci --no-audit --no-fund
-      # audit 2 7.3 (#713): what ships to the browser has no high or critical advisory (blocking). The dev tools are
-      # audited too, not blocking yet: vitest 2 pulls in tinypool, vite-node and esbuild with open advisories, and
-      # the fix is the major upgrade to vitest 4.1.11 or later (a frontend story). Make it blocking after that.
+      # audit 2 7.3 (#713): what ships to the browser has no high or critical advisory (blocking). The dev tools
+      # too since audit 3 O-23 (#892): vitest is 5.x (#756), past the 4.1.11 this step waited for, and the audit of
+      # every package found 0 vulnerabilities on 29 Nov 2026. The dev tools run in CI and in Vercel's build.
       - run: npm audit --omit=dev --audit-level=high
-      - name: npm audit (dev tools, not blocking yet)
-        continue-on-error: true
+      - name: npm audit (dev tools)
         run: npm audit --audit-level=high
       - run: npx vitest run
       - run: npm run build

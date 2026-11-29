@@ -32,9 +32,9 @@ used it), the `nlp` extra (transformers, torch) and the dev packages pytest-asyn
   `lock_deps.sh --check` until `./scripts/lock_deps.sh` is run on its branch and the three exports are pushed. Its
   alerts and security updates (Settings > Code security) are repository settings: the owner's.
 - **npm audit** (`ci.yml`, job `web`): `npm audit --omit=dev --audit-level=high` blocks, so nothing with a high or
-  critical advisory ships to the browser. The same audit of the dev tools runs but does not block yet: on 25 Nov 2026
-  vitest 2 pulled in tinypool (critical), vite-node, vite and esbuild with open advisories, fixed only by
-  vitest 4.1.11 or later (a major upgrade, a frontend story). Make that step blocking once it is done.
+  critical advisory ships to the browser. The same audit of the dev tools blocks too since audit 3 O-23 (#892): it
+  waited for vitest 4.1.11 or later, and vitest is 5.x since #756 (0 vulnerabilities on 29 Nov 2026). The dev tools
+  run in CI and in Vercel's production build, which holds the production secrets.
 - **Content-Security-Policy** (`apps/web/vercel.json`, every path): sent as `Content-Security-Policy-Report-Only`,
   so a violation is a console line and nothing is blocked. It names what the browser uses: our files; the Inter
   sheet's inline `onload` by hash; Google Fonts; the logo hosts (tickerlogos, Finnhub, FMP); the Supabase project
@@ -50,6 +50,34 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
 |---|---|---|
 | Leaked-password protection off (Auth) | Supabase offers it on the Pro plan and above; the project is on the free plan. Sign-up is by invite only (0045) and the owner's account is the only one that trades | Nothing on the free plan. On a paid plan: Authentication > Providers > Email > "Prevent use of leaked passwords" on |
 | `pg_net` installed in schema `public` (lint 0014) | pg_net cannot be moved with `alter extension ... set schema`: it must be dropped and created again, which drops `net._http_response` and any request in flight. The dead-man (0019) reads that table every minute 13:00-21:59 UTC on weekdays | In a planned window outside 13:00-22:00 UTC on a weekday (or at a weekend): `drop extension pg_net; create extension pg_net with schema extensions;`, then the dead-man drill of `failsafe.md` (`select kaibot.deadman_check(force => true);` twice a minute apart, engine stopped) and the advisor again |
+
+## Hygiene of the third audit (#892: O-10, O-16, O-23, O-24)
+
+- **Deployments for `main` only (O-24).** Every push to a side branch created a Vercel deployment, even when
+  `vercel_ignore.sh` skipped the build (a cancelled deployment still counts), and busy days hit the free plan's 100
+  a day. `apps/web/vercel.json` now has `"deploymentEnabled": {"main": true, "preview/**": true, "**": false}`:
+  Vercel deploys a branch when any matching pattern is true. **A preview on request:** push the commit to a branch
+  under `preview/` (`git push origin HEAD:preview/<name>`), and delete that branch afterwards.
+  `tests/test_ci_and_deploy_hygiene.py` checks the patterns against the branch names in use. Keep the Vercel status
+  out of the required checks.
+- **Runner (O-10).** `fetch_minute_pit.py --per-min` may be queued at 1-40 only (it allowed 99); the `alpaca`
+  budget of `config/sources.yaml` is per process, so 40 is the rate beside the engine, as for `fetch_daily.py`.
+  Per-job logs `data/runner/logs/<id>.log` older than 90 days are deleted at each tick (`prune_job_logs`).
+- **Default rights (O-16).** `tests/test_default_rights_sql.py` builds a scratch database with Supabase's default
+  grants (EXECUTE on new functions in `public` for `anon` and `authenticated`; pg_net's `net` usable by both),
+  applies every migration, and checks that `anon` can run only `public.kb_invite_check` in `public` and `kaibot`,
+  reaches no table, and has no usage on `kaibot`, `vault` or `cron`. Two checks wait for a Backend-quant migration
+  (strict xfails): `net` closed to `anon` and `authenticated`, and no EXECUTE for them on a function added later.
+- **Owner steps** (settings no pull request can change):
+  1. Settings > General > Pull Requests: tick "Automatically delete head branches" (477 branches on 28 Nov 2026).
+  2. Actions > the workflow `ci-experiment-221` (still active from a branch of 16 Nov) > "..." > Disable workflow.
+  3. Supabase > Authentication > Users: delete the unconfirmed account of 24 Nov 2026 if it is not the helper
+     about to be set up (it takes one of the five seats).
+  4. Supabase > Authentication > Multi-Factor: enable TOTP and enrol the owner's account (O-26). Leaked-password
+     protection: see the table above (Pro plan).
+- **Left for other teams.** A report address for the CSP needs a receiving function in `apps/web/api/` (Frontend):
+  see the pull request for #892. The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
+  never apply (no USAGE on `kaibot` for `authenticated`): harmless, Backend-quant's to drop or explain.
 
 ## Types and import rules (non-blocking)
 
