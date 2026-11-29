@@ -11,6 +11,8 @@
 #                                       symbols (about 17 minutes while the engine runs); 50 MB on disk
 #   ./scripts/fetch_daily.sh --status   show what is stored and exit
 #   ./scripts/fetch_daily.sh --check    only the offline checks (no keys, no network, no .env)
+#   ./scripts/fetch_daily.sh --write-manifest   list the store's keys in data/daily/keys.csv from its own files
+#                                       (#846; offline, no keys, read-only towards the bars; every download does it too)
 # Exit code of a run or --check: 0 fine (warnings, and errors older than the engine's 600-day window, are listed
 # only), 3 a bar inside that window fails a hard integrity check, anything else the download or check stopped.
 # Alpaca allows 200 requests/min per account. This uses 120/min, or 40/min while the engine is running.
@@ -41,8 +43,9 @@ if [ -z "$FORMER" ]; then ARGS+=(--pit-universe); elif [ -f "$FORMER" ]; then AR
 case "${1:-}" in
   --status) exec .venv/bin/python scripts/fetch_daily.py --status ${ARGS[@]+"${ARGS[@]}"} ;;
   --check)  exec .venv/bin/python scripts/fetch_daily.py --check ;;
+  --write-manifest) exec .venv/bin/python scripts/fetch_daily.py --write-manifest ;;
   "") ;;
-  *) echo "Usage: ./scripts/fetch_daily.sh [--status|--check]"; exit 2 ;;
+  *) echo "Usage: ./scripts/fetch_daily.sh [--status|--check|--write-manifest]"; exit 2 ;;
 esac
 
 [ -f "$ENV_FILE" ] || { echo "No .env found at $ENV_FILE (set KAIBOT_ENV_FILE=/path/to/.env)"; exit 1; }

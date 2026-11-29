@@ -102,20 +102,17 @@ def targets(store_keys: Iterable[str], membership, cfg: dict, start: date, end: 
 
     A company's key is the one `membership.choose_key` picks among the store's keys for a view ending `end`, as
     `key_map` picks it for the daily view (`last_bar`: key -> its last stored bar, `sp500_pit.store_last_bar`; #845:
-    never a retired ticker's dead file when the window needs later days; None: the first preferred key). A current
-    member without that key (a store built on another day than `sp500_pit.STORE_DAY`) is matched to the store's
-    newest key of its symbol; such keys have `seen_by_runs` False (pit runs stop with KeyMismatchError, #812)."""
+    never a retired ticker's dead file when the window needs later days; None: the first preferred key). #846: the
+    store names its keys, so a key written on another day than a first fetch would propose is the company's key
+    like any other, and every target is a key the pit runs read (`seen_by_runs`; before, such a key stopped them
+    with KeyMismatchError, #812)."""
     have = set(store_keys)
     plain = [*cfg["sectors"], cfg["market"]]
     days = full_sessions(start, end)
     out: list[Target] = []
+    chosen = membership.choose_keys(have, last_bar, end)
     for company, spells in membership.spells.items():
-        exact = membership.choose_key(company, have, last_bar, end)
-        key = exact
-        if key is None and spells[-1].end is None:
-            sym = membership.request(company)[0]
-            alts = sorted(k for k in have if k.startswith(f"{sym}@"))
-            key = alts[-1] if alts else None
+        key = chosen.get(company)
         if key is None:
             continue
         member, need = set(), set()
@@ -127,7 +124,7 @@ def targets(store_keys: Iterable[str], membership, cfg: dict, start: date, end: 
         if not need:
             continue
         sym, asof = split_key(key)
-        out.append(Target(key, sym, asof, company, exact is not None, sorted(member), sorted(need)))
+        out.append(Target(key, sym, asof, company, True, sorted(member), sorted(need)))
     seen = {t.key for t in out}
     for k in plain:
         if k in have and k not in seen:

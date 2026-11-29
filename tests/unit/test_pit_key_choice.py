@@ -93,12 +93,12 @@ def test_a_key_without_bars_gives_way_and_one_key_is_never_second_guessed():
     assert m.choose_key("ZZZ", cols, lambda k: calls.append(k), TODAY) == "ZZZ" and calls == []  # nothing is read
 
 
-def test_key_map_still_fails_loudly_on_a_key_under_another_date():
+def test_key_map_reads_a_key_under_another_date_and_strict_names_a_member_without_one():
     m = toy()
-    last = {"BK": BK_ENDS}
-    with pytest.raises(pit.KeyMismatchError, match="AAL: expects AAL or AAL@2024-09-15"):
-        m.key_map(["BK", "AAL@2024-09-01"], last_bar=last.get, end=TODAY)
-    with pytest.raises(pit.KeyMismatchError, match="ZZZ: a current member"):
+    last = {"BK": BK_ENDS, "AAL@2024-09-01": TODAY}
+    # #846: the store's key of a company is its key whatever as-of date a first fetch would propose
+    assert m.key_map(["BK", "AAL@2024-09-01"], last_bar=last.get, end=TODAY) == {"BNY": 0, "AAL": 1}
+    with pytest.raises(pit.KeyMismatchError, match=r"ZZZ \(a first fetch asks ZZZ or ZZZ@2026-11-05\)"):
         m.key_map(["BK", "AAL"], strict=True, last_bar=last.get, end=TODAY)
 
 
@@ -185,7 +185,7 @@ def test_the_store_check_fails_on_the_old_choice_and_passes_on_the_new_one(mac, 
     rep = psc.key_report(m, keys, cfg, last)
     assert rep["last_session"] == str(h.LAST) and rep["stale_current"] == [] and not rep["missing_current"]
 
-    def first_present(self, company, present, last_bar=None, end=None):
+    def first_present(self, company, present, last_bar=None, end=None, named=None):
         return next((k for k in self.keys(company) if k in present), None)
 
     monkeypatch.setattr(pit.Membership, "choose_key", first_present)

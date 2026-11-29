@@ -25,12 +25,19 @@ Names used here:
               another company (DOW#2017 is Dow Chemical; DOW is Dow Inc., spun off in 2019)
   key         the column / file name of the company in the daily bar store: today's research-universe ticker for the
               288 names, else SYMBOL@ASOF (the ticker requested as of a date inside its membership; #124's contract)
+
+Who names a key (#846, audit 3 findings D-5 and D-6): the store. A SYMBOL@ASOF key is written once, by the first
+fetch of the company, and from then on it IS the company's key: the fetch lists its keys in a manifest
+(`<data>/daily/keys.csv`, `ingest/daily_bars`), `Membership.load(store=...)` / `attach()` read it, and `keys()`,
+`request()` and `key_map()` answer with the store's own key. Nothing here recomputes a stored key: not from today's
+date, not from a constant in this file, not when the company is renamed or leaves the index. Only a company the
+store has no key for gets a proposal (`request`), a pure function of the change log. And a row of the change log
+dated after `today` is not in force yet: it changes nothing until its date.
 """
 
 from __future__ import annotations
 
 import bisect
-import contextlib
 import csv
 import io
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -59,10 +66,12 @@ FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with S84 (#
 # liquid class). Dropping them keeps one column, one position and one vote per company.
 SECONDARY_CLASSES = {"GOOG": "GOOGL", "FOX": "FOXA", "NWS": "NWSA", "UA": "UAA", "DISCK": "DISCA"}
 ASOF_LAG_DAYS = 7  # the as-of date sits this far before the last membership day (inside the spell, before delisting)
-# The day the daily store's SYMBOL@ASOF keys were written (data/universe/former_members.csv, #124's fetch on the Mac).
-# A current member has no last membership day, so its as-of date is pinned to this day, not to today: the key it gets
-# is the key the store holds on every later run date (#812: built from today, 225 current members outside the 288
-# silently left the point-in-time view after 12 Nov 2026). Moving it renames every such key: refetch after it.
+# The day the Mac's daily store got its SYMBOL@ASOF keys (#124's fetch). A current member has no last membership day,
+# so the key a FIRST fetch proposes for it is asked as of ASOF_LAG_DAYS before this day (or the day its last ticker
+# began, if later): never as of today (#812: built from today, 225 current members outside the 288 silently left the
+# point-in-time view after 12 Nov 2026). #846: this date decides nothing the store already holds. A key in the store
+# stays the company's key whatever this says (moving it used to rename 225 keys and stop every decision), and a
+# store built from nothing on another machine gets the same keys as the Mac's.
 STORE_DAY = date(2026, 11, 12)
 DEFAULT_TERMINAL_RETURN = -0.30  # hole policy: a held company whose bars stop, without a known outcome
 # #845 (audit 3, D-3): a key whose last bar is more than this many days before the day a view needs has ended (the
@@ -224,6 +233,7 @@ class Spell:
     start: date
     end: date | None
     tickers: tuple[str, ...]  # point-in-time tickers used during the spell, in order
+    since: date | None = None  # the first day of its last ticker (None: the spell's start)
 
     def covers(self, d: date) -> bool:
         return self.start <= d and (self.end is None or d < self.end)
@@ -245,26 +255,43 @@ class Membership:
     changes: list[Change]
     aliases: dict[str, list[Alias]] = field(default_factory=dict)
     universe: Sequence[str] = ()  # today's research universe (288): their keys are plain tickers
-    today: date | None = None
-    store_day: date = STORE_DAY  # the as-of anchor of current members' store keys (see STORE_DAY)
+    today: date | None = None  # the day this view of the log stands on: later rows are not in force yet (`pending`)
+    store_day: date = STORE_DAY  # the as-of anchor of a current member's FIRST fetch (see STORE_DAY)
 
     def __post_init__(self) -> None:
         self.today = self.today or date.today()
         self._dates: list[date] = []
         self._lists: list[frozenset[str]] = []
+        # #846 (D-6): a row entered before its effective date is ignored until that date. Before, an announced
+        # removal made the member's key drift every day and stop every decision until the date came
+        self.pending: list[Change] = [ch for ch in self.changes if ch.date > self.today]
         cur: set[str] = set()
         for ch in self.changes:
+            if ch.date > self.today:
+                continue
             cur = (cur - set(ch.removed)) | set(ch.added)
             self._dates.append(ch.date)
             self._lists.append(frozenset(cur))
+        if not self._dates:
+            raise ValueError(f"no row of the change log is in force on {self.today} (it begins "
+                             f"{min(ch.date for ch in self.changes) if self.changes else 'nowhere'})")
         self._universe = set(self.universe)
         self.spells: dict[str, list[Spell]] = self._build_spells()
+        self.stored: dict[str, list[str]] = {}  # company -> the SYMBOL@ASOF keys the store names for it (`attach`)
 
     @classmethod
     def load(cls, changes: Path = CHANGES, ticker_map: Path = TICKER_MAP, universe: Path | None = UNIVERSE,
-             today: date | None = None, store_day: date = STORE_DAY) -> Membership:
+             today: date | None = None, store_day: date = STORE_DAY, store: Path | None = None) -> Membership:
+        """The committed membership. `store` (a data root holding `daily/`, or the daily store itself): the keys
+        that store names are attached (`attach`), so every key answered is the store's own (#846)."""
         uni = read_universe(universe) if universe is not None and Path(universe).is_file() else []
-        return cls(read_changes(changes), read_ticker_map(ticker_map), uni, today, store_day)
+        m = cls(read_changes(changes), read_ticker_map(ticker_map), uni, today, store_day)
+        if store is not None:
+            from kaibot.ingest.daily_bars import named_keys
+
+            root = Path(store)
+            m.attach(named_keys(root / "daily" if (root / "daily").is_dir() else root))
+        return m
 
     # ------------------------------------------------------------ point-in-time lists
 
@@ -302,7 +329,7 @@ class Membership:
         return {self.company_of(t, d) for t in self.members_on(d) if t not in SECONDARY_CLASSES}
 
     def _build_spells(self) -> dict[str, list[Spell]]:
-        open_: dict[str, tuple[date, list[str]]] = {}
+        open_: dict[str, tuple[date, list[str], list[date]]] = {}  # company -> start, tickers, day the last began
         out: dict[str, list[Spell]] = {}
         for d, lst in zip(self._dates, self._lists, strict=True):
             now: dict[str, str] = {}
@@ -310,15 +337,16 @@ class Membership:
                 if t not in SECONDARY_CLASSES and not self._dup(t, d, lst):
                     now.setdefault(self.company_of(t, d), t)
             for c in [c for c in open_ if c not in now]:
-                s, ts = open_.pop(c)
-                out.setdefault(c, []).append(Spell(c, s, d, tuple(ts)))
+                s, ts, since = open_.pop(c)
+                out.setdefault(c, []).append(Spell(c, s, d, tuple(ts), since[0]))
             for c, t in now.items():
                 if c not in open_:
-                    open_[c] = (d, [t])
+                    open_[c] = (d, [t], [d])
                 elif open_[c][1][-1] != t:
                     open_[c][1].append(t)
-        for c, (s, ts) in open_.items():
-            out.setdefault(c, []).append(Spell(c, s, None, tuple(ts)))
+                    open_[c][2][0] = d
+        for c, (s, ts, since) in open_.items():
+            out.setdefault(c, []).append(Spell(c, s, None, tuple(ts), since[0]))
         return dict(sorted(out.items()))
 
     def current(self) -> set[str]:
@@ -326,16 +354,51 @@ class Membership:
 
     # ------------------------------------------------------------ bar-store keys
 
-    def request(self, company: str) -> tuple[str, date]:
-        """(symbol, as-of date) to download a company's bars: its last ticker in the index, as of a date inside its
-        last spell (ASOF_LAG_DAYS before the last membership day, so before any delisting).
+    def attach(self, store_keys: Iterable[str]) -> Membership:
+        """#846: take the keys the daily store names (its manifest and files, `daily_bars.named_keys`, in that
+        order). Every SYMBOL@ASOF key that denotes a company of this membership becomes that company's key, the
+        first named first; plain keys and keys that denote nobody are left alone. Returns self."""
+        self.stored = {}
+        for k in store_keys:
+            c = self.company_of_key(k)
+            if c is not None and k not in self.stored.setdefault(c, []):
+                self.stored[c].append(k)
+        return self
 
-        A current member has no last membership day: its as-of date counts from `store_day` (or today, if earlier),
-        never from a later today, so the key does not depend on the run date (#812)."""
+    def company_of_key(self, key: str) -> str | None:
+        """The company a SYMBOL@ASOF key denotes: the one that had the ticker on that date and was an index member
+        then. None for a plain key, a malformed one, a ticker never in the index, or a date outside the company's
+        spells. A key keeps denoting its company when the company is renamed or leaves the index afterwards."""
+        sym, at, asof = key.partition("@")
+        if not at:
+            return None
+        try:
+            d = date.fromisoformat(asof)
+        except ValueError:
+            return None
+        c = self.company_of(sym, d)
+        return c if any(sp.covers(d) for sp in self.spells.get(c, ())) else None
+
+    def proposal(self, company: str) -> tuple[str, date]:
+        """(symbol, as-of date) a FIRST fetch asks a company's bars under: its last ticker in the index, as of a
+        date inside its last spell on which that ticker was its ticker. A company that left: ASOF_LAG_DAYS before
+        its last membership day (so before any delisting). A current member: ASOF_LAG_DAYS before `store_day`, or
+        the day its last ticker began, if later. A pure function of the change log in force: today's date is not
+        read (#812, #846), so the proposal is the same on every run date."""
         sp = self.spells[company][-1]
-        last = sp.last_day or min(self.today, self.store_day)
-        asof = max(sp.start, START, last - timedelta(days=ASOF_LAG_DAYS))
-        return sp.tickers[-1], min(asof, self.today)
+        if sp.last_day is not None:
+            return sp.tickers[-1], max(sp.start, START, sp.last_day - timedelta(days=ASOF_LAG_DAYS))
+        return sp.tickers[-1], max(sp.start, START, sp.since or sp.start,
+                                   self.store_day - timedelta(days=ASOF_LAG_DAYS))
+
+    def request(self, company: str) -> tuple[str, date]:
+        """(symbol, as-of date) to download a company's bars. #846: the store's own key when it has named one
+        (`attach`), whatever happened to the company since (a rename, a removal, a new `store_day`): a member's key
+        never changes once written, so nothing is fetched again under another name. Otherwise the `proposal`."""
+        for k in self.stored.get(company, ()):
+            sym, _, asof = k.partition("@")
+            return sym, date.fromisoformat(asof)
+        return self.proposal(company)
 
     def universe_ticker(self, company: str) -> str | None:
         """The research-universe (288) ticker of a company, if it is one of them."""
@@ -347,10 +410,14 @@ class Membership:
         return seen[-1] if seen else None
 
     def keys(self, company: str) -> list[str]:
-        """Bar-store keys for a company, preferred first: the 288 ticker (if any), then SYMBOL@ASOF."""
-        sym, asof = self.request(company)
+        """Bar-store keys for a company, preferred first: the 288 ticker (if any), then the SYMBOL@ASOF keys the
+        store names for it (`attach`), or, when it names none, the key a first fetch would write (`proposal`)."""
         u = self.universe_ticker(company)
-        return ([u] if u else []) + [f"{sym}@{asof.isoformat()}"]
+        dated = self.stored.get(company)
+        if not dated:
+            sym, asof = self.proposal(company)
+            dated = [f"{sym}@{asof.isoformat()}"]
+        return ([u] if u else []) + list(dated)
 
     def needs_request(self, company: str) -> bool:
         """Every company except a current member downloaded under the same ticker with today's universe."""
@@ -363,9 +430,29 @@ class Membership:
         departed 288 names as a second chance), as (symbol, asof_date), sorted."""
         return sorted(self.request(c) for c in self.spells if self.needs_request(c))
 
+    def named_in(self, present: Iterable[str]) -> dict[str, list[str]]:
+        """company -> the SYMBOL@ASOF keys among `present` that denote it, the earlier as-of first. How a store is
+        read whose manifest was not attached (#846): its keys still name their companies by themselves."""
+        out: dict[str, list[str]] = {}
+        for k in sorted(k for k in present if "@" in k):
+            c = self.company_of_key(k)
+            if c is not None:
+                out.setdefault(c, []).append(k)
+        return out
+
+    def candidates(self, company: str, present, named: Mapping[str, Sequence[str]] | None = None) -> list[str]:
+        """A company's keys among `present`, preferred first: its 288 ticker, the keys the store named for it
+        (`attach`), then any other SYMBOL@ASOF key in `present` that denotes it (`named`: `named_in(present)`,
+        computed here when not given)."""
+        named = self.named_in(present) if named is None else named
+        keys = self.keys(company)
+        keys += [k for k in named.get(company, ()) if k not in keys]
+        return [k for k in keys if k in present]
+
     def choose_key(self, company: str, present: Iterable[str],
-                   last_bar: Callable[[str], date | None] | None = None, end: date | None = None) -> str | None:
-        """The key a company's bars are read from: the first of `keys(company)` that is in `present`.
+                   last_bar: Callable[[str], date | None] | None = None, end: date | None = None,
+                   named: Mapping[str, Sequence[str]] | None = None) -> str | None:
+        """The key a company's bars are read from: the first of its `candidates` in `present`.
 
         #845 (audit 3, D-3). The preference order alone took a retired ticker's dead file over the live one: BNY,
         MRSH and VMRK were read through the plain keys BK, MMC and EQR, whose bars stop in 2026, so they had no bar
@@ -379,7 +466,7 @@ class Membership:
         and keys a night apart never swap. The price of that: a retired ticker's file is given up KEY_DEAD_DAYS
         after its last bar, not the day after; until then the member has no bar and the store check names it."""
         present = present if isinstance(present, (set, frozenset, dict)) else set(present)
-        keys = [k for k in self.keys(company) if k in present]
+        keys = self.candidates(company, present, named)
         if len(keys) < 2 or last_bar is None:
             return keys[0] if keys else None
         last = {k: last_bar(k) for k in keys}
@@ -395,48 +482,41 @@ class Membership:
         alive = [k for k in have if last[k] >= need - timedelta(days=KEY_DEAD_DAYS)]
         return alive[0]
 
+    def choose_keys(self, present: Iterable[str], last_bar: Callable[[str], date | None] | None = None,
+                    end: date | None = None) -> dict[str, str]:
+        """company -> the key `choose_key` picks among `present`, for every company that has one."""
+        present = present if isinstance(present, (set, frozenset, dict)) else set(present)
+        named = self.named_in(present)
+        out = {}
+        for c in self.spells:
+            k = self.choose_key(c, present, last_bar, end, named)
+            if k is not None:
+                out[c] = k
+        return out
+
     def key_map(self, columns: Iterable[str], strict: bool = False, *,
                 last_bar: Callable[[str], date | None] | None = None, end: date | None = None) -> dict[str, int]:
         """company -> column index in `columns` (DailyBars.symbols): the key `choose_key` picks among the columns
         (the first preferred key that is present; with `last_bar`, never a key whose series ended before the view's
         `end` needs it while another key of the company reaches further: #845).
 
-        Raises KeyMismatchError instead of dropping a company silently (#812) when `columns` hold a SYMBOL@ASOF key of
-        the company (its symbol, an as-of date inside one of its spells) but none of the keys `keys()` names: the
-        store and this module disagree on the key. With `strict` (columns that are a whole store), every current
-        member must also have a key."""
+        #846 (audit 3, D-5): the columns name their own companies. A SYMBOL@ASOF column is the key of the company
+        that had the ticker on that date, whatever as-of date this module would propose today and whatever became
+        of the company since. So a store whose keys were written on another day, a member that was renamed and a
+        member that left the index all keep their column: before, each of them raised KeyMismatchError and no rule
+        decided until the store was fetched again by hand. With `strict` (columns that are a whole store), every
+        current member must have a key: KeyMismatchError names the ones without."""
         columns = list(columns)
         col = {s: j for j, s in enumerate(columns)}
-        stored: dict[str, list[tuple[date, str]]] = {}
-        for s in columns:
-            sym, at, asof = s.partition("@")
-            if at:
-                with contextlib.suppress(ValueError):
-                    stored.setdefault(sym, []).append((date.fromisoformat(asof), s))
-        out: dict[str, int] = {}
-        bad: list[str] = []
-        for c, sps in self.spells.items():
-            k = self.choose_key(c, col, last_bar, end)
-            if k is not None:
-                out[c] = col[k]
-                continue
-            keys = self.keys(c)
-            syms = {t for sp in sps for t in sp.tickers}
-            # #844: only a key under a ticker the company HAD on that date is its key. PSKY@2026-11-05 (asked before
-            # the membership knew PSKY became SKYD on 6 Oct) is nobody's: with a bar file under it the renamed
-            # company's missing key was a "mismatch", and that stops every rule's decision
-            other = sorted(k for t in syms for d, k in stored.get(t, ())
-                           if any(sp.covers(d) for sp in sps) and self.company_of(t, d) == c)
-            if other:
-                bad.append(f"{c}: expects {' or '.join(keys)}, the columns hold {', '.join(other)}")
-            elif strict and sps[-1].end is None:
-                bad.append(f"{c}: a current member, expects {' or '.join(keys)}, no such column")
-        if bad:
-            raise KeyMismatchError(
-                f"{len(bad)} S&P 500 members have no matching store key (#812; rebuild "
-                "data/universe/former_members.csv with scripts/fetch_sp500_history.py and run "
-                "./scripts/fetch_daily.sh, or check STORE_DAY): "
-                + "; ".join(bad[:10]) + (" ..." if len(bad) > 10 else ""))
+        out = {c: col[k] for c, k in self.choose_keys(col, last_bar, end).items()}
+        if strict:
+            bad = [f"{c} (a first fetch asks {' or '.join(self.keys(c))})" for c in sorted(self.current())
+                   if c not in out]
+            if bad:
+                raise KeyMismatchError(
+                    f"{len(bad)} current S&P 500 members have no key in the daily store (run "
+                    "./scripts/fetch_daily.sh; docs/ops/pit_universe.md): "
+                    + "; ".join(bad[:10]) + (" ..." if len(bad) > 10 else ""))
         return out
 
     def without_key(self, companies: Iterable[str]) -> list[str]:
