@@ -27,6 +27,10 @@ cd ~/Projects/kaibot
 - Start it at least 30 minutes before the open: it loads ~70 sessions of history first (a few minutes the
   first time, seconds afterwards).
 - `caffeinate` keeps the Mac awake on power. Closing the lid still sleeps a MacBook unless an external screen is attached.
+- `--check` is read-only (#832): it fetches, pulls, checks out and installs nothing and writes no file in this folder
+  or its `.venv`, so it may run beside the running engine. It starts with `code on disk`: what is checked out, what
+  the last start recorded and what is pinned ([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)).
+  The very first time, before any start, build the environment with `./scripts/run_engine.sh --prepare`.
 - `--check` ends with `mac_sleep`: the `pmset -g` settings, and a FAILED line (exit code 1) while system sleep on AC
   power is not 0. Fix: `sudo pmset -c sleep 0 disksleep 0` (`docs/ops/always_on.md`).
 - After more than an hour without the engine (no clean stop: the Mac asleep, a power cut, a crash), the next start or

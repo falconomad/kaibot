@@ -253,7 +253,8 @@ the broker, and needs no `.env`. Every number is **PROVISIONAL**: a small SPY-on
 
 The momentum core of section 7 on the S&P 500 as it was on each day (#123), with every price from the raw daily
 store (#124) and Gate B of decision 15 judged where its inputs exist. Research only. The exact sequence on the Mac,
-from the repo root (`git pull` first):
+from the repo root (no `git pull` in the engine's folder `~/Projects/kaibot`: its code changes only at an engine
+start, [always_on.md](../ops/always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)):
 
 ```
 .venv/bin/python scripts/fetch_sp500_history.py

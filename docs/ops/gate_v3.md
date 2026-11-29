@@ -30,10 +30,13 @@ print(g3.render_sleeve(report))
 
 ## Re-scoring what already exists (no rule is re-run)
 
-On the research Mac, where `data/reports` is:
+On the research Mac, where `data/reports` is.
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named here is
+missing or older than this page, restart the engine outside market hours first.
 
 ```
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 .venv/bin/python scripts/fetch_tbill.py --env ~/Projects/kaibot-secrets/.env    # once; without it cash is at 0%
 .venv/bin/python scripts/gate_v3_rescore.py
 ```

@@ -16,8 +16,12 @@ Research data only: the engine never reads it. Free tier only (stakeholder, 26 N
 2. Check it (prints "configured (not shown)", never the key; sends no request):
 
    ```bash
-   cd ~/Projects/kaibot && git pull && ./scripts/fetch_av_earnings.sh --check-key
+   cd ~/Projects/kaibot && ./scripts/fetch_av_earnings.sh --check-key
    ```
+
+   No `git pull` in `~/Projects/kaibot` (#832): it is the engine's folder, and its code changes only at an engine
+   start ([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If the script
+   is missing or older than this page, restart the engine outside market hours first.
 
 3. Schedule the nightly batch at 02:00 local time (launchd, far from the 15:30-16:10 ET quiet window):
 

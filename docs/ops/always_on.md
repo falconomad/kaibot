@@ -27,11 +27,12 @@ engine by itself, restart it after a crash, raise an alarm when something is wro
 4. **Install once**, outside 09:30-16:00 New York time (15:30-22:00 Berlin), with no engine running in a terminal:
    ```
    cd ~/Projects/kaibot
-   git pull
    ./scripts/install_service.sh          # or --docker / --python to choose, as with run_engine.sh
    ./scripts/service.sh status
    ```
-   It starts the engine at once. Within 15 minutes the Healthchecks.io check turns green.
+   It starts the engine at once, and that start gets the code (the pinned release, or `main`): no `git pull` by
+   hand in this folder ([below](#new-code-reaches-the-engines-folder-only-at-a-start-832)). Within 15 minutes the
+   Healthchecks.io check turns green.
 5. Optional, recommended: pin a release (next section) so the engine stops following `main`.
 
 ## What runs, and when
@@ -82,6 +83,8 @@ Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (Python mode; Do
 | I want to… | Command |
 |---|---|
 | see what is going on | `./scripts/service.sh status` / `./scripts/service.sh logs` |
+| test keys, connections and the Mac's sleep setting | `./scripts/run_engine.sh --check` (read-only: at any time, also beside the running engine) |
+| run newer code | `./scripts/release.sh --latest` (when you pin), then `./scripts/service.sh restart`, outside 09:30-16:00 New York. Never `git pull` in this folder |
 | stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released, broker-held stops stay). It starts again next weekday at 15:00 or at the next login. |
 | stop until I say so | `./scripts/service.sh hold` (survives reboots), later `./scripts/service.sh unhold` |
 | start now | `./scripts/service.sh start` |
@@ -89,6 +92,52 @@ Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (Python mode; Do
 
 A clean stop also stops the pings, so Healthchecks.io e-mails "down" after about 20 minutes. That is expected; pause
 the check on the website if you stop on purpose for longer.
+
+## New code reaches the engine's folder only at a start (#832)
+
+`~/Projects/kaibot` is the folder the running engine reads its code from, and it imports lazily (about 33 imports
+inside functions): a file that changes on disk while it runs is loaded later, next to older modules already in
+memory, for example at the 15:50 send. So the code in this folder and the packages in its `.venv` change in two
+places only:
+
+- **At an engine start.** `run_engine.sh` checks out the pinned release (or pulls `main` while nothing is pinned and
+  `KAIBOT_FOLLOW_MAIN=1`), installs its packages and starts the engine on them. To run newer code:
+  `./scripts/release.sh --latest` when you pin, then `./scripts/service.sh restart`, outside 09:30-16:00 New York.
+- **With `./scripts/run_engine.sh --prepare`, while no engine runs.** The same checkout and install, and nothing is
+  started (a first setup; `go_live_paper.sh` uses it before its check). It refuses while the service or an engine
+  runs, before it touches anything.
+
+**Never `git pull`, `git checkout` or `pip install` by hand in this folder.** When a runbook names a script that is
+missing here or older than the page, the engine's code is older than the page: restart the engine outside market
+hours (pin the newer release first, when you pin) and the script is there.
+
+**`./scripts/run_engine.sh --check` is read-only** (audit 3, O-4; until #832 it pulled `main` into this folder,
+rewrote `data/live/running_commit` and ran `pip install` into the live `.venv`). It fetches, pulls, checks out,
+installs and builds nothing and writes no file of the checkout or of `.venv` (not even git's index or a `.pyc`), so
+it may run at any time, also beside the running engine. It tests the code and the packages as they are on disk, and
+says first how they stand, from what is on disk:
+
+```
+code on disk (--check fetches, pulls, checks out and installs nothing):
+  checked out: rel-20261130-1 (abc1234)
+  last start:  abc1234 (rel-20261130-1@abc1234 2026-11-30T14:00:02Z): the checkout has not moved since: ok
+  pinned:      rel-20261130-1 (abc1234): checked out: ok
+```
+
+| Line | Meaning |
+|---|---|
+| `last start: …: the checkout has not moved since: ok` | The folder is at the commit the last engine start recorded (`data/live/running_commit`). |
+| `WARNING: the checkout has moved since that start …` | Someone pulled or checked out here after the engine started. An engine still running from that start can mix old and new files. Outside market hours: `./scripts/service.sh restart`. The line is said again as the last line of the check. |
+| `last start: none recorded here` | No engine start has written its record in this folder (a new folder, or after `--prepare` moved the code). |
+| `pinned: <tag> (…): not checked out (… behind it …); the next engine start switches to it` | Normal after `./scripts/release.sh <tag>`: the running engine keeps its code until its next start. |
+| `pinned: <tag>: not among the tags on disk …` | The tag has not been fetched yet; nothing is fetched by a check. The next engine start fetches it. |
+| `pinned: nothing: the next engine start pulls main (KAIBOT_FOLLOW_MAIN=1)` | Unpinned (see below). |
+| `WARNING: the engine's checkout … is not origin/main as reviewed: N commit(s) behind origin/main` | As of the last fetch, which is the last engine start: a check does not ask GitHub. |
+
+Without a `.venv` (Python mode) or a `kaibot-engine` image (Docker mode) the check stops with one line that names
+`--prepare`: it does not build one. The engine's own part of the check is unchanged: it still writes its
+`engine-check` heartbeat row to Supabase (the write test) and opens the journal in `data/live` to report on it.
+`./scripts/release.sh --show`, `--status` and `--verify <tag>`, and `./scripts/service.sh status`, only read too.
 
 ## Pinned releases
 
@@ -113,7 +162,7 @@ Or a named tag: `./scripts/release.sh rel-20261126-1`. `release.sh` refuses a ta
 annotated or signed) or whose commit is not on `main` (`origin/main`), at the pin and again at every start.
 
 - The pin is stored in `data/RELEASE` (not in git); `data/release_history.log` lists every promotion.
-- At every start `run_engine.sh` checks out the pinned tag and records it: `Release: rel-20261126-1@abc1234` in the
+- At every start (never at a `--check`, #832) `run_engine.sh` checks out the pinned tag and records it: `Release: rel-20261126-1@abc1234` in the
   log, in `data/live/running_release`, and as `code_sha` on the `engine_start` event, every heartbeat and every
   risk-gate decision (`gate_run`). The full commit goes to `data/live/running_commit`.
 - **The ticker-check worker and the price relay follow the same pin.** They run from the same checkout, and
@@ -125,8 +174,8 @@ annotated or signed) or whose commit is not on `main` (`origin/main`), at the pi
 - A tag that does not exist, is lightweight or is off main, or local edits in `~/Projects/kaibot`, stop the start with
   a message (nothing trades).
 - `./scripts/release.sh --show` shows the pin, the follow-main setting, the newest `rel-*` tag and the history.
-- With a pin, `~/Projects/kaibot` is on a detached HEAD. That is normal; `git checkout main` gets you back for
-  reading code, and the next start checks the pin out again.
+- With a pin, `~/Projects/kaibot` is on a detached HEAD. That is normal. Read newer code on GitHub or in another
+  clone: a `git checkout main` here changes the files under the running engine (#832, the section above).
 
 **Engine images: only the promoted build starts (M20 9.3, #727; the VM).** On a host that runs the engine as a
 Docker image instead of from a checkout, the pin above is not enough: a container could run any image. So:

@@ -6,8 +6,11 @@
 #   ./scripts/release.sh main                 follow main again (git pull at every start; needs KAIBOT_FOLLOW_MAIN)
 #   ./scripts/release.sh --clear              remove the pin: follow main (same as main)
 #   ./scripts/release.sh --show               print the pin, what is checked out and the history
+#   ./scripts/release.sh --status             used by run_engine.sh --check: the checkout against the last start's
+#                                             record and the pin
 #   ./scripts/release.sh --apply              used by run_engine.sh: check out the pin, print its label
 #   ./scripts/release.sh --verify <tag>       is <tag> a release (annotated, on main)? exit 0, or 1 and the reason
+# --show, --status and --verify only read what is on disk (#832): they fetch, check out and write nothing.
 # The pin lives in data/RELEASE (not tracked by git); KAIBOT_RELEASE=<tag|main> overrides it for one start.
 # A tag is accepted only when it is annotated (or signed) and its commit is on main (origin/main when there is one).
 # Unpinned (no pin, or `main`) the engine follows main only while KAIBOT_FOLLOW_MAIN=1 (the service's environment,
@@ -124,14 +127,56 @@ apply() {  # stdout: the label to record ("" when nothing is pinned); messages o
   echo "$rel@$(git rev-parse --short HEAD)"
 }
 
+status() {  # --status (#832, audit 3 O-4): read-only. What is checked out against what the last engine start recorded
+  # (data/live/running_commit, written by run_engine.sh at a start) and against the pin, from what is on disk: nothing
+  # is fetched, checked out or written. A line that needs the owner's eye starts with "  WARNING:".
+  local head short rec label rel target behind ahead
+  head="$(git rev-parse HEAD 2>/dev/null || true)"
+  short="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "code on disk (--check fetches, pulls, checks out and installs nothing):"
+  echo "  checked out: $(git describe --tags --always 2>/dev/null || echo unknown) ($short)"
+  rec="$(head -n1 data/live/running_commit 2>/dev/null | tr -d '[:space:]' || true)"
+  label="$(head -n1 data/live/running_release 2>/dev/null || true)"
+  if [ -z "$rec" ]; then
+    echo "  last start:  none recorded here (no data/live/running_commit)"
+  elif [ "$rec" = "$head" ]; then
+    echo "  last start:  ${rec:0:7}${label:+ ($label)}: the checkout has not moved since: ok"
+  else
+    echo "  last start:  ${rec:0:7}${label:+ ($label)}"
+    echo "  WARNING: the checkout has moved since that start: it is at $short, the start ran ${rec:0:7}. An engine still"
+    echo "  running from that start loads the files of $short for whatever it has not imported yet. Never git pull or"
+    echo "  git checkout in this folder. Outside 09:30-16:00 New York: ./scripts/service.sh restart"
+  fi
+  rel="$(pin || true)"
+  if [ -z "$rel" ] || [ "$rel" = main ]; then
+    if [ "$(follow_main_value 2>/dev/null)" = 1 ]; then
+      echo "  pinned:      ${rel:-nothing}: the next engine start pulls main (KAIBOT_FOLLOW_MAIN=1)"
+    else
+      echo "  pinned:      ${rel:-nothing}: the next engine start is refused (KAIBOT_FOLLOW_MAIN=0): ./scripts/release.sh --latest"
+    fi
+    return 0
+  fi
+  target="$(git rev-parse -q --verify "refs/tags/$rel^{commit}" 2>/dev/null || true)"
+  if [ -z "$target" ]; then
+    echo "  pinned:      $rel: not among the tags on disk (nothing is fetched here); the next engine start fetches it"
+  elif [ "$target" = "$head" ]; then
+    echo "  pinned:      $rel (${target:0:7}): checked out: ok"
+  else
+    behind="$(git rev-list --count "HEAD..$target" 2>/dev/null || echo '?')"
+    ahead="$(git rev-list --count "$target..HEAD" 2>/dev/null || echo '?')"
+    echo "  pinned:      $rel (${target:0:7}): not checked out (the checkout is $behind commit(s) behind it and $ahead" \
+         "ahead); the next engine start switches to it"
+  fi
+}
+
 case "${1:-}" in
   --apply) apply; exit ;;
-  --verify)
+  --status) export GIT_OPTIONAL_LOCKS=0; status; exit 0 ;;
+  --verify)  # #832: a question only. A tag that is not here yet is fetched by the caller that needs it
     [ -n "${2:-}" ] || { echo "usage: release.sh --verify <tag>"; exit 2; }
-    git rev-parse -q --verify "refs/tags/$2^{commit}" >/dev/null 2>&1 \
-      || git fetch -q --tags 2>/dev/null || true
     check_tag "$2"; exit ;;
   --show)
+    export GIT_OPTIONAL_LOCKS=0
     echo "pinned:      $(pin || true)${KAIBOT_RELEASE:+ (from KAIBOT_RELEASE)}"
     [ -n "$(pin)" ] || echo "             (nothing pinned: every start pulls main while KAIBOT_FOLLOW_MAIN=1)"
     echo "follow main: KAIBOT_FOLLOW_MAIN=$(follow_main_value 2>/dev/null) (1: an unpinned start follows main; 0: refused)"
@@ -145,7 +190,7 @@ case "${1:-}" in
     rm -f "$PIN_FILE" "$PROMOTED"; mkdir -p data
     echo "$(date -u +%FT%TZ) cleared by $(id -un)" >> "$HISTORY"
     echo "Pin removed: the engine follows main at every start (only while KAIBOT_FOLLOW_MAIN=1)."; exit 0 ;;
-  ""|-h|--help) sed -n '2,17p' "$0"; exit 2 ;;
+  ""|-h|--help) sed -n '2,20p' "$0"; exit 2 ;;
 esac
 
 REL="$1"; FORCE=0

@@ -68,8 +68,12 @@ twice. M2 runs only when an engine + `SimBroker` point-in-time run of `trend_mom
 
 ## On the Mac
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](../../ops/always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named
+here is missing or older than this page, restart the engine outside market hours first.
+
 ```bash
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 .venv/bin/python scripts/market_alarm_report.py --start 2016-01-01      # minutes; reads data/daily, data/earnings
 cat data/reports/market_alarm_backfill.md                                 # paste into #377
 ```

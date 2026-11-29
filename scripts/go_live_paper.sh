@@ -6,7 +6,8 @@
 #   2. ./scripts/alpaca_no_shorting.sh (shorting off on the paper account; stops here if Alpaca does not confirm)
 #   3. KAIBOT_MULTIDAY=on in the engine's .env (the one line added or replaced, a timestamped backup kept)
 #   4. stops an engine already running on this Mac (never two engines at once)
-#   5. ./scripts/run_engine.sh --check (must end with ALL GOOD)
+#   5. ./scripts/run_engine.sh --prepare (the code and packages a start will run; no engine runs after step 4), then
+#      ./scripts/run_engine.sh --check (read-only since #832; must end with ALL GOOD)
 #   6. ./scripts/install_service.sh (launchd: the engine at login and boot, kept alive; the nightly daily-bar refresh)
 #   7. a short summary: shorting, multi-day, overnight, level and cap, the stop line, the next decision, how to stop
 set -uo pipefail
@@ -17,8 +18,9 @@ STOP_WAIT="${GO_LIVE_STOP_WAIT:-60}"
 PY="$(command -v .venv/bin/python 2>/dev/null || command -v python3.13 || command -v python3.12 || command -v python3)"
 say() { echo "== $*"; }
 stop_here() { echo; echo "STOPPED: $*"; exit 1; }
-# QA-Ops second key on #218: the helper is run from a copy, so a release checkout by the check (step 5) cannot take
-# it away; the check runs as the service will (no KAIBOT_RELEASE, no KAIBOT_MULTIDAY from this shell).
+# QA-Ops second key on #218: the helper is run from a copy, so a release checkout in step 5 (run_engine.sh --prepare;
+# the check itself is read-only since #832) cannot take it away; both run as the service will (no KAIBOT_RELEASE, no
+# KAIBOT_MULTIDAY from this shell).
 HELPER_DIR="$(mktemp -d)"; trap 'rm -rf "$HELPER_DIR"' EXIT
 cp scripts/go_live_paper.py "$HELPER_DIR/go_live_paper.py"
 HELPER="$HELPER_DIR/go_live_paper.py"
@@ -91,6 +93,10 @@ done < <(./scripts/engine_guard.sh --list 2>/dev/null)
 
 say "5/7 check (keys, connections, the multi-day switches)"
 CHECK_OUT="$HELPER_DIR/check.out"
+# #832: --check is read-only (no checkout, no install), so the code and the packages the service will start on are
+# made ready first. No engine runs now (step 4), which --prepare itself requires.
+env -u KAIBOT_RELEASE -u KAIBOT_MULTIDAY ./scripts/run_engine.sh --prepare ||
+  stop_here "the code or its packages could not be made ready (see the message above). Nothing was installed.$STOPPED_NOTE"
 env -u KAIBOT_RELEASE -u KAIBOT_MULTIDAY ./scripts/run_engine.sh --check 2>&1 | tee "$CHECK_OUT"
 CHECK_CODE="${PIPESTATUS[0]}"
 { [ "$CHECK_CODE" = 0 ] && grep -qx "ALL GOOD" "$CHECK_OUT"; } ||

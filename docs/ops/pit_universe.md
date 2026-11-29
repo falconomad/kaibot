@@ -8,8 +8,12 @@ the companies that later left the index, were taken over or failed.
 
 ## What the stakeholder runs on the Mac
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named here is
+missing or older than this page, restart the engine outside market hours first.
+
 ```bash
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 .venv/bin/python scripts/fetch_sp500_history.py            # 2 seconds, offline: writes data/universe/former_members.csv
 ./scripts/fetch_daily.sh                                   # #124's fetcher; reads that file by itself
 .venv/bin/python scripts/fetch_sp500_history.py --holes    # 1 minute, offline: data/universe/holes.csv

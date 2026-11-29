@@ -70,8 +70,12 @@ resolves the same way (about 2,000 more requests the first time).
 
 ## Run it on the Mac
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](../ops/always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named
+here is missing or older than this page, restart the engine outside market hours first.
+
 ```bash
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 # once: add the declared User-Agent to the env file (the same value as SEC_USER_AGENT is fine)
 echo 'KAIBOT_SEC_USER_AGENT="Your Name you@example.com"' >> ~/Projects/kaibot-secrets/.env
 PYTHONPATH=src python3 scripts/fetch_sec_fundamentals.py --env ~/Projects/kaibot-secrets/.env --limit 5   # trial

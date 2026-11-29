@@ -10,8 +10,12 @@ and no path of the Mac is written (the data folder is `data/`), so a rerun on th
 The research runner can run the export (`ops/runner/queue.yaml`); it does not commit, so the branch below is
 still made by hand.
 
+No `git pull` in `~/Projects/kaibot`: it is the engine's folder, and its code changes only at an engine start
+([always_on.md](../../ops/always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)). If a script named
+here is missing or older than this page, restart the engine outside market hours first.
+
 ```
-cd ~/Projects/kaibot && git pull
+cd ~/Projects/kaibot
 .venv/bin/python scripts/fetch_tbill.py --env ~/Projects/kaibot-secrets/.env    # once: the Treasury-bill rate
 .venv/bin/python scripts/export_results.py                                       # one page per pre-registration
 .venv/bin/python scripts/gate_v3_rescore.py                                      # the gate v3 table
