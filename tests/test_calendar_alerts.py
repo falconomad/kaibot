@@ -102,3 +102,62 @@ def test_a_holiday_table_that_cannot_be_read_stops_nothing_and_is_tried_again_ne
 def test_an_empty_or_missing_table_is_not_an_expiry(tmp_path):
     a = _session_start(tmp_path, None)
     assert _alerts(a) == []
+
+
+# ---------------------------------------------------------------- audit 3, #847 (E-8): the S&P 500 change log
+
+
+class _Checks:  # the daily-data checks as the multi-day path holds them (ingest/entry_checks.DailyEntryChecks)
+    def __init__(self, changes, blocking=frozenset({"universe_stale"})):
+        self.changes, self.blocking, self.max_universe_age_days = changes, blocking, 45
+
+
+def _with_log(tmp_path, newest: str, blocking=frozenset({"universe_stale"})) -> Account:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    f = tmp_path / "changes.csv"
+    f.write_text(f"date,added,removed,source\n2016-01-04,A,,x\n{newest},B,C,x\n")
+    a = Account(tmp_path)
+    a.eng.daily = type("Daily", (), {"entry_checks": _Checks(f, blocking)})()
+    return a
+
+
+def _log_alerts(a, today: date) -> list[dict]:
+    before = len(_alerts(a))
+    a.eng._calendar_alerts(today)
+    return [e for e in _alerts(a)[before:] if e["calendar"] == "sp500_change_log"]
+
+
+def test_with_the_clock_at_4_feb_2027_the_engine_writes_an_expiry_warning_for_the_change_log(tmp_path):
+    """E-8's acceptance: the committed log's newest row is 4 Nov 2026; with nothing entered the block began on
+    20 Dec, and every session start says so (and with the 21 Dec rebalance entered, 4 Feb is its last day)."""
+    (e,) = _log_alerts(_with_log(tmp_path, "2026-11-04"), date(2027, 2, 4))
+    assert e["until"] == "2026-12-19" and e["days_left"] == -47
+    assert "supplement.csv" in e["action"]
+    assert "from 2026-12-20 the daily-data check universe_stale blocks" in e["action"]
+    (e,) = _log_alerts(_with_log(tmp_path / "b", "2026-12-21"), date(2027, 2, 4))
+    assert e["until"] == "2027-02-04" and e["days_left"] == 0
+
+
+@pytest.mark.parametrize("age, alert", [(29, False), (30, True), (45, True), (46, True)])
+def test_the_change_log_is_announced_from_its_thirtieth_day(tmp_path, age, alert):
+    newest = date(2026, 11, 4)
+    a = _with_log(tmp_path, newest.isoformat())
+    got = _log_alerts(a, newest + timedelta(days=age))
+    assert bool(got) is alert
+    if alert:
+        assert got[0]["days_left"] == 45 - age and a.eng.kill is None, "an alert only: nothing is halted here"
+
+
+def test_no_change_log_alert_when_its_check_does_not_block(tmp_path):
+    a = _with_log(tmp_path, "2026-11-04", blocking=frozenset({"benchmark_bar_missing"}))
+    assert _log_alerts(a, date(2027, 2, 4)) == []
+    b = Account(tmp_path / "b")  # no multi-day path: nothing to announce
+    assert _log_alerts(b, date(2027, 2, 4)) == []
+
+
+def test_an_unreadable_change_log_stops_nothing(tmp_path, caplog):
+    a = _with_log(tmp_path, "2026-11-04")
+    a.eng.daily.entry_checks.changes = tmp_path / "missing.csv"
+    with caplog.at_level(logging.WARNING):
+        assert _log_alerts(a, date(2027, 2, 4)) == []
+    assert "change log could not be read" in caplog.text
