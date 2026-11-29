@@ -588,6 +588,8 @@ class Result:
                  f"week {s.week.name}  engine {'book loop' if s.book_loop else 'intraday'}  book stop {s.book_stop}",
                  f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed} --week "
                  f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}",
+                 f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
+                 f"{'book_loop' if s.book_loop else 'intraday'}  # why",
                  f"the last {tail} lines of the trace:", *[f"  {t}" for t in self.trace[-tail:]]]
         return "\n".join(lines)
 
@@ -1335,8 +1337,16 @@ class Checker:
                 self.held_at[day] = {s for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
             if self._chance(now):
                 om = eng.daily.om if eng.daily is not None else None
-                waiting = frozenset(r.symbol for r in (om.orders.values() if om is not None else ())
-                                    if r.state in UNCONFIRMED and r.session == day)
+                orders = list(om.orders.values()) if om is not None else []
+                waiting = frozenset(r.symbol for r in orders if r.state in UNCONFIRMED and r.session == day)
+                # audit 3 (#822, #831): a name whose shares an open stop still holds AT THE VENUE, a stop the engine
+                # has asked to cancel (and the venue lost or delayed the request), cannot be sold: the venue refuses
+                # a sale of held shares. It waits for that cancel, as for an unconfirmed order; the rest of the send
+                # must go out (invariant 11). The venue's own state decides: a stop the venue has already cancelled
+                # is no excuse, nor is one the engine never asked to cancel
+                waiting |= frozenset(r.symbol for r in orders if r.state is St.PENDING_CANCEL and r.side == "sell"
+                                     and r.purpose == "stop" and r.order_id is not None
+                                     and (w.sim.orders.get(r.order_id) or {}).get("status") in WORKING)
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:

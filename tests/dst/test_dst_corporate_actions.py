@@ -194,8 +194,8 @@ def test_a_band_config_is_written_as_the_engine_reads_it(tmp_path):
 
 
 # ---------------------------------------------------------------- seeds that draw each action (in their own week)
-# found with the new kinds (run in the week and on the engine the seed draws: tests/dst/regression_seeds.txt runs the
-# summer week, which draws no corporate action)
+# found with the new kinds (run in the week and on the engine the seed draws; tests/dst/regression_seeds.txt names
+# each seed's week and engine since #859, these are kept here for the action they reach)
 CA_SEEDS = {40: "spin_off", 79: "cash_merger", 88: "split", 130: "spin_off"}
 
 

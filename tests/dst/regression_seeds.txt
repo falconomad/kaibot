@@ -1,14 +1,24 @@
-# Seeds of the deterministic simulation (tests/dst/) that once failed. One per line: the seed, then why it is here.
+# Seeds of the deterministic simulation (tests/dst/) that once failed. One per line: the seed, the week and the
+# engine build it failed in, then why it is here: `seed week engine  # why`. The week is a name of world.WEEKS
+# (summer, thanksgiving, thanksgiving_no_calendar, march_gap, october_gap); the engine is `book_loop` (the live
+# process's Engine(intraday=False)) or `intraday` (the retired intraday build). The nightly soak's report gives
+# both ("week ... engine ..."); a line without them is refused (#859: a seed run in another week than its own
+# proves nothing; six of #822's nine passed unfixed in the summer week on the intraday build).
 # They run on every pull request, for ever: a seed is never removed, also not when the generator has changed and
 # the seed no longer draws the scenario that failed (then the hand-written scenario named here is what guards it).
-# The nightly soak's issue names the seed to add.
-4    # first run of the suite: a submit without an answer, then a kill at md_sent with the watchdog acting
-54   # the missed window's late send bought nothing: the test's own bars had left the name "not buyable: trend"
-66   # found #533 (Flatten and stop with a fill activity a day late); now test_flatten_and_stop_sells_a_filled_buy...
-196  # a partly filled sale stays a sale although a newer decision wants the name (by design, builder_sizing)
-796328380  # the soak's first night: an engine down from before a decision until after its fill session (the oracle)
-796358683  # #577: a run started after the close is scheduled and decides nothing that evening; the oracle counted it (#561's dispatch)
-796432438  # #591: the late decision at D1 09:31, a kill right after it, its late send on D2; the oracle wanted nothing (test_a_late_decision_journalled_then_killed_is_still_expected)
-796432719  # #591: the same oracle mistake (a kill at 09:33, two minutes after the late decision)
-796525694  # #591: the same oracle mistake (killed at after journal.md_decision, 09:31)
-796524965  # #591: Flatten and stop ended the run while a filled sale's activity was late; never booked (test_flatten_and_stop_waits_for_a_sale_whose_activity_is_late)
+# The seeds before #859 failed in the summer week on the intraday engine (every seed ran there before audit 2 5.16).
+4 summer intraday                  # first run of the suite: a submit without an answer, then a kill at md_sent with the watchdog acting
+54 summer intraday                 # the missed window's late send bought nothing: the test's own bars had left the name "not buyable: trend"
+66 summer intraday                 # found #533 (Flatten and stop with a fill activity a day late); now test_flatten_and_stop_sells_a_filled_buy...
+196 summer intraday                # a partly filled sale stays a sale although a newer decision wants the name (by design, builder_sizing)
+796328380 summer intraday          # the soak's first night: an engine down from before a decision until after its fill session (the oracle)
+796358683 summer intraday          # #577: a run started after the close is scheduled and decides nothing that evening; the oracle counted it (#561's dispatch)
+796432438 summer intraday          # #591: the late decision at D1 09:31, a kill right after it, its late send on D2; the oracle wanted nothing (test_a_late_decision_journalled_then_killed_is_still_expected)
+796432719 summer intraday          # #591: the same oracle mistake (a kill at 09:33, two minutes after the late decision)
+796525694 summer intraday          # #591: the same oracle mistake (killed at after journal.md_decision, 09:31)
+796524965 summer intraday          # #591: Flatten and stop ended the run while a filled sale's activity was late; never booked (test_flatten_and_stop_waits_for_a_sale_whose_activity_is_late)
+796778659 summer intraday          # #822 class 1: a watchdog stop on C whose cancel is lost all window held the whole send (test_822_stop_and_flatten)
+796778852 summer intraday          # #822 class 1: B's stop cancelled, C's not; B's due sale waited behind C's stop
+796863045 summer intraday          # #822 class 1: the same family (soak of 28 Nov)
+796779796 thanksgiving_no_calendar book_loop # #822 class 1: the stop on D (a 360 s heartbeat) held the early close's buy of B to 30 Nov
+796779069 thanksgiving book_loop   # #822 class 2: Flatten and stop at 15:51 after the 15:50 send; fills unbooked, run not ended (test_822_stop_and_flatten)

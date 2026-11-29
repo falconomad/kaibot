@@ -17,6 +17,9 @@ loop, exit code 5). A drill that fails is a failure of the soak.
 `--hunt N`: afterwards, for each planted bug of scenarios.py, random seeds are run with the bug planted until one
 breaks an invariant, at most N. How many seeds each took says how far the random search reaches (the hand-written
 scenarios of test_dst.py find each for certain); a bug no seed found is listed, and is not a failure.
+Audit 3, T-4 (#859): a seed counts as finding a plant only when it passes without the plant (its baseline, run
+once) and one of its violations with the plant carries the plant's own word (`FINDINGS`), as the hand-written
+teeth tests require. A seed that fails anyway proves nothing about the plant; the report says how many were skipped.
 """
 
 from __future__ import annotations
@@ -52,6 +55,27 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
 
         return seed, False, f"seed {seed}: the simulation raised {type(e).__name__}: {e}\n{traceback.format_exc()}", {}
     return seed, res.ok, res.report(tail=80), res.stats
+
+
+def _hunt_run(seed: int) -> tuple[int, bool, list[str]]:
+    """The hunt's run of a seed (#859): its violations, so the caller can look for the plant's word."""
+    from world import run_seed
+
+    try:
+        res = run_seed(seed)
+    except Exception as e:
+        return seed, False, [f"the simulation raised {type(e).__name__}: {e}"]
+    return seed, res.ok, list(res.violations)
+
+
+def hunt_verdict(baseline_ok: bool, ok: bool, violations: list[str], word: str) -> str:
+    """#859: "found" only for a seed that passes unplanted and whose planted run breaks an invariant in the plant's
+    own words; "baseline" for a seed that fails without the plant (it proves nothing); otherwise "missed"."""
+    if not baseline_ok:
+        return "baseline"
+    if not ok and any(word in v for v in violations):
+        return "found"
+    return "missed"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,15 +125,23 @@ def main(argv: list[str] | None = None) -> int:
         from scenarios import FINDINGS
 
         lines += ["### Planted bugs found by random seeds", ""]
+        hunted = range(first, first + a.hunt)
+        with ctx.Pool(a.jobs, initializer=_init, initargs=(None,)) as pool:  # #859: the baseline, unplanted
+            baseline = {seed: ok for seed, ok, _ in pool.imap(_hunt_run, hunted)}
+        bad = sorted(s for s, ok in baseline.items() if not ok)
+        if bad:
+            lines += [f"Seeds that fail without any plant, not counted for any plant: {', '.join(map(str, bad))}", ""]
         for name in sorted(FINDINGS):
             found, n = None, 0
+            word = FINDINGS[name][2]
             with ctx.Pool(a.jobs, initializer=_init, initargs=(name,)) as pool:
-                for seed, ok, _report, _ in pool.imap(_run, range(first, first + a.hunt)):
+                for seed, ok, violations in pool.imap(_hunt_run, hunted):
                     n += 1
-                    if not ok:
+                    if hunt_verdict(baseline[seed], ok, violations, word) == "found":
                         found = seed
                         break
-            line = f"- {name}: " + (f"seed {found}, the {n}th tried" if found else f"none of {a.hunt} seeds")
+            line = f"- {name}: " + (f"seed {found}, the {n}th tried" if found else f"none of {a.hunt} seeds") \
+                + (f" ({len(bad)} failing unplanted skipped)" if bad else "")
             print(line, flush=True)
             lines.append(line)
     if a.out is not None:

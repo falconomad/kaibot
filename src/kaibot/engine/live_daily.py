@@ -228,6 +228,7 @@ RETIRE_KINDS = ("md_retired", "md_reenabled")
 REENABLE_FLAG = "KAIBOT_REENABLE"
 FOREIGN_MAX_AGE = timedelta(days=3)  # see LiveDaily._prune
 AUCTION, POLL_EVERY = time(15, 59), timedelta(minutes=15)  # see LiveDaily.sync
+SETTLE_EVERY = timedelta(minutes=1)  # audit 3 (#822): a finished order of today whose fill is not booked yet
 # M9 1.3: a session that opened without its decision record (the engine was off after the last close) takes it
 # during the session; before the send window a failed try (the daily store not refreshed) is repeated this often
 LATE_EVERY = timedelta(minutes=5)
@@ -879,10 +880,18 @@ class LiveDaily:
         if om is None:
             return
         watch = not om.live and om.watching()  # #535: a fill of an order called lost is looked for, every POLL_EVERY
-        if not (om.live or force or watch):
-            return
         now = self.now()
-        if watch and not force and self._synced is not None and now - self._synced < POLL_EVERY:
+        # audit 3 (#822, #831): an order that finished at the venue (filled) while no order of this path is open any
+        # more, its fill not booked yet: the activities are read again every SETTLE_EVERY for the rest of its day.
+        # A cancel's own poll (a "Flatten and stop" right after the 15:50 send) can see an order filled before any
+        # sync has read its fill; without this read the fills waited for the next session, and so did the flatten
+        from kaibot.engine.orders import _day_over
+
+        settle = not om.live and any(not _day_over(r, now) for r in list(om.settling.values()))
+        if not (om.live or force or watch or settle):
+            return
+        if (watch or settle) and not force and self._synced is not None \
+                and now - self._synced < (SETTLE_EVERY if settle else POLL_EVERY):
             return
         # looked up at every call: an unconfirmed order, or any order that can fill before the closing auction (a
         # protective or fail-safe stop): its fill must be in the ledger before the next drift check
@@ -1489,8 +1498,9 @@ class LiveDaily:
                 self._read_shorting(session)
             self.gate.shorting = self.shorting
             self.gate.open_unread = False  # read again below, at every tick
-            if not self._drop_failsafe_stops(r.name, session):
-                continue  # a fail-safe stop still holds shares (or blocks a buy): the next tick goes on
+            # a fail-safe stop still holds a name's shares (or would block its buy): that name waits for the cancel,
+            # the rest of the send goes out (audit 3, #822: never the whole send behind one stuck stop)
+            stuck = self._drop_failsafe_stops(r.name, session)
             planned = self._send_entry(r.name, session)
             if planned is None:
                 if self.review is not None and self._review_record(r.name, session) is None \
@@ -1532,8 +1542,8 @@ class LiveDaily:
             refused = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "buy"
                        and x.state is St.REJECTED and not str(x.reason or "").startswith("lost")
                        and not unproved(x.reason)}
-            targets = [t for t in targets if t.symbol not in refused]
-            held_now = {(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
+            targets = [t for t in targets if t.symbol not in refused and t.symbol not in stuck]
+            held_now ={(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
             try:
                 mine = {i for x in om.live.values() if x.purpose != "stop" for i in x.ids}  # a stop counts
                 self.gate.opposite = opposite_orders(self.broker.open_orders(), mine)
@@ -1561,7 +1571,7 @@ class LiveDaily:
             # holding the shares, a cancel under way, or a target the loop skipped (entries blocked, an unresolved
             # reconciliation difference): the next tick runs the loop again on the same journalled targets
             # (audit 2 5.8: or a buy the lease's fence refused for a failed renewal: it never reached the venue)
-            retry = bool(res.deferred or res.canceled or skipped or withheld) \
+            retry = bool(stuck or res.deferred or res.canceled or skipped or withheld) \
                 or any(x.state in UNCONFIRMED or (x.state is St.REJECTED and (unproved(x.reason) or x.side == "sell"))
                        for x in res.sent)  # (audit 2 5.9: a refused sale keeps the send open to the window's end)
             aged = [[k[1], why] for k, why in res.aged]  # QA-Ops (#524): a sale that no longer waits for an old fill
@@ -1834,37 +1844,43 @@ class LiveDaily:
             started.append(r.name)
         return started
 
-    def _drop_failsafe_stops(self, rule: str, session: date) -> bool:
+    def _drop_failsafe_stops(self, rule: str, session: date) -> set[str]:
         """QA-Ops review of #207: a stop the watchdog or the dead-man placed while the engine was silent (hung, not
         restarted) is adopted into the order manager and, because the rule's pre-registration has no stop
         (`PREREG_STOP_ATR`), cancelled, before anything is sent: it would hold the shares of a sale and make
-        Alpaca refuse a buy of the same stock (wash trade). True once no such stop is open (or none existed)."""
+        Alpaca refuse a buy of the same stock (wash trade). Returns the symbols whose stop is still open (or not
+        confirmed yet): empty once no such stop is open (or none existed).
+        Audit 3 (#822, #831): only those symbols wait for their stop's cancel; the rest of the send goes out (one
+        cancel the venue keeps losing held back the whole send, its other sales and buys included)."""
         sleeves = {(rule, s): q for s, (q, _) in self.account.held(rule).items()}
         if not sleeves:
-            return True
+            return set()
         if self.stops.adopt(sleeves, str(session)) is None:
             # open orders unreadable: a fail-safe stop the manager does not know yet cannot be adopted (nor
             # cancelled) now, so the buys wait; the sales go out (a stop still holding the shares makes the venue
             # refuse a sale: nothing to double, sent again at the next tick)
             self.gate.open_unread = True
-        left = []
+        left, stuck = [], set()
         for key in sleeves:
             for x in self.stops.stops_of(key):
                 if x.state in UNCONFIRMED:
                     left.append(x.coid)
+                    stuck.add(key[1])
                     continue
                 if x.state is not St.PENDING_CANCEL and x.order_id is not None:
                     self.om.cancel(x.coid)
                 if x.open:
                     left.append(x.coid)
+                    stuck.add(key[1])
         if left:
             said = repr(left)
             if self._said.get(f"{rule}:stops") != said:
                 self._said[f"{rule}:stops"] = said
                 self.event("multi_day_stops_cancelled", {"strategy": rule, "session": str(session), "coids": left,
                                                          "why": "the rule has no stop: a fail-safe stop is cancelled "
-                                                                "before the rule's orders go out"})
-        return not left
+                                                                "before the rule's orders go out",
+                                                         "held": sorted(stuck)})
+        return stuck
 
     def _note_open_unread(self, rule: str, session: date) -> None:
         """One `multi_day_waiting` event per spell of unreadable open orders (not one per tick)."""
