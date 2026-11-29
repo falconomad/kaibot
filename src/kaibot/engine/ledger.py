@@ -21,7 +21,11 @@ Entries (kind, body), every body carries `run_id`:
     fee       {amount, date, ref, sub_type?}                    #238: a fee the venue took apart from any fill
               (Alpaca's FEE activities: TAF, SEC, CAT), `amount` negative; the run's cash and equity, no sleeve
     mark      {session, prices {(strategy, symbol) | "strategy|symbol": px}, pnl_venue, pnl_shadow, ts?}
-              the session's close: every open sleeve is marked, the day is closed
+              the session's close: every open sleeve is marked, the day is closed. Live, these marks are
+              provisional (the last minute bar before the close, or the broker's price) until:
+    official_close {session, prices {"strategy|symbol": px}, was?, spy?, moved?, source?, ts?}
+              third audit, W-1 / W-5: the same session's close marked again at its official closing prices (the
+              SIP daily bars, engine/official_close.py), once they can be read. A correction, never a new day
 
 Two equity figures per close:
 
@@ -49,7 +53,7 @@ from kaibot.broker.payloads import PayloadError
 log = logging.getLogger(__name__)
 
 LEDGER_KINDS = ("run", "position", "fill", "dividend", "split", "spinoff", "symbol_change", "stock_merger", "mark",
-                "fee")
+                "fee", "official_close")
 
 
 @dataclass
@@ -82,6 +86,9 @@ class Close:
     dividends: float  # the day's
     positions: list[dict] = field(default_factory=list)
     ts: str | None = None
+    # W-5: False while the marks are the provisional ones of the `mark` entry (the last minute bar before the close,
+    # or the broker's price); True once an `official_close` entry has marked the session at its official closes
+    official: bool = False
 
     @property
     def change(self) -> float:
@@ -354,6 +361,50 @@ class Ledger:
         b.closes.append(Close(str(e["session"]), start, b.equity({}), b.cash + invested, b.cash, invested,
                               b.day_realized, venue, shadow, b.day_dividends, positions, e.get("ts")))
         b.day_realized = b.day_dividends = 0.0
+
+    def _official_close(self, b: Book, e: dict) -> None:
+        """Third audit, W-5: a closed session marked again at its official closing prices. Each position of that
+        close with a price takes it; the close's invested value and both equity figures move by the difference, and
+        the session after it starts where this one now closed. When it is the last close, the sleeves take the new
+        mark too: by the same ratio, so a split booked since the close stays applied. Cash, shares, cost and the
+        day's reported result do not change. A session this book never closed, a position without a price and a
+        price that is not a positive number are left as they are; a second entry for the same session corrects the
+        first.
+
+        The figures are computed the way `_mark` computes them (the invested value as the sum over the positions,
+        the venue equity as cash plus that sum, and, for the last close with nothing booked since, the reported
+        equity as `Book.equity`), so a close marked again is, to the last bit, the close a `mark` at these prices
+        would have been: the next session's equity arithmetic does not pick up a rounding difference."""
+        session = str(e.get("session"))
+        i = next((k for k, c in enumerate(b.closes) if c.session == session), None)
+        if i is None:
+            return
+        c = b.closes[i]
+        prices = {_key(k): float(v) for k, v in (e.get("prices") or {}).items() if v is not None}
+        last = i == len(b.closes) - 1
+        delta = 0.0
+        for p in c.positions:
+            key = (p["strategy"], p["symbol"])
+            px, old = prices.get(key), float(p["mark"])
+            if px is None or not (math.isfinite(px) and px > 0):
+                continue
+            delta += float(p["qty"]) * (px - old)
+            p["mark"], p["priced"] = px, True
+            s = b.sleeves.get(key) if last else None
+            if s is not None and s.mark is not None:
+                s.mark = px if s.mark == old or not old > 0 else s.mark * px / old
+        c.official = True
+        if delta == 0.0:
+            return
+        c.invested = sum(p["qty"] * p["mark"] for p in c.positions)
+        c.close_equity_venue = c.cash + c.invested
+        c.close_equity += delta
+        if last:
+            fresh = b.equity({})  # what a `mark` at these prices gives now
+            if abs(fresh - c.close_equity) < 1e-6:  # nothing was booked since the close
+                c.close_equity = fresh
+        else:
+            b.closes[i + 1].start_equity = c.close_equity
 
     # ---------------------------------------------------------------- helpers
     @staticmethod

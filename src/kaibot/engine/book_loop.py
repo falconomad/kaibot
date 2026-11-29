@@ -1,7 +1,9 @@
 """The multi-day book's own loop (M10 1.19, #444; engine audit, Stage 1B): one pass per completed minute.
 
-    clock      the broker's clock, compared with this machine's (M9 1.10); closed: the day is finalised and the
-               rules decide for the next session (`Engine._tick_closed`)
+    clock      the broker's clock, compared with this machine's (M9 1.10); closed: the day is finalised, its
+               provisional close is marked again at the official closes once the daily bars are in (third audit,
+               W-1 / W-5: `Engine._official_closes`), and the rules decide for the next session
+               (`Engine._tick_closed`)
     sync       the order manager books the venue's fills (`LiveDaily.sync`)
     send       standing targets (engine/standing.py): the decision in force is taken if it is missing, sent if it
                was not, and its short buys are carried (`LiveDaily.send`); with the pre-open review when it is on

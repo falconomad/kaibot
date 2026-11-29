@@ -220,6 +220,13 @@ provider limit (Alpaca: 150 + `--per-min` < 200/min). Nightly alt-data collectio
 - Whole shares only (bracket orders don't take fractions): with a small pot, expensive stocks can size to 0 and are skipped.
 - The agent room is off in M1 (rules only).
 
+## Which closes are provisional? (read-only preview)
+`python scripts/preview_official_closes.py --env <the engine's .env>` reads the local journal and Alpaca's daily
+bars and prints what the engine's next pass with the market closed would book as official closes: per session the
+SPY return booked and the official one, each holding's mark and its official close, and the pot and "SPY, same
+start" before and after (docs/ops/ledger.md, "The official close"). `--closes <file>` reads the closes from a CSV
+instead of Alpaca. Nothing is written.
+
 ## What will the next send window do? (read-only preview)
 `python scripts/preview_next_send.py --env <the engine's .env>` (with the checkout's `.venv`) reads the local journal
 and the daily store and says, per multi-day rule, what the next 15:50-15:57 ET window would do: the decision's own

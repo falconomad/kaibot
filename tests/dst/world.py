@@ -39,6 +39,9 @@ cases"), in the form this engine gives them:
       the future
    11 a pass without an error inside a fill session's window, with its decision journalled, has journalled the send
       (audit 2 5.16: an engine that takes an early close for a regular one waits for 15:50 and misses it; #733)
+   13 on the live process's engine, at quiescence: every session's close is official (third audit, W-1 / W-5: its
+      SPY return is the daily close over the close before it, never a minute bar's), read from the complete bar, and
+      the replica's rows of the day and of its positions say what the ledger says (`Checker.official_closes`)
 
 and one liveness check at the end: after the healed last session the book holds exactly the names the latest
 decision wanted (or nothing, when the owner flattened).
@@ -95,6 +98,7 @@ from kaibot.engine.journal import (
 )
 from kaibot.engine.lease import LeaseLost
 from kaibot.engine.market import LiveMarket
+from kaibot.engine.official_close import DailyCloses
 from kaibot.engine.orders import TERMINAL, UNCONFIRMED, St
 from kaibot.engine.store import StoreError
 from kaibot.engine.watchdog import Watchdog, book_reader
@@ -734,7 +738,11 @@ class World:
                                 lambda: pd.Series(18.0, index=pd.date_range("2025-01-01", "2026-12-31")))
             # the live process builds `Engine(intraday=False)` (engine/book_loop.py, no intraday strategies); the
             # world's default stays the engine it was written for, which drives the same daily path
-            extra = {"intraday": False, "strategies": {lv: [] for lv in load_profiles()}} if self.s.book_loop else {}
+            # third audit, W-1 / W-5: and with the official-close source over its market data, as __main__.build
+            # wires it: every session's provisional close is marked again from its daily bar, 30 minutes after the
+            # close and once more at 20:15 New York (engine/official_close.py), kills and faults included
+            extra = {"intraday": False, "strategies": {lv: [] for lv in load_profiles()},
+                     "official_closes": DailyCloses(self.data)} if self.s.book_loop else {}
             eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.clock,
                          daily=lambda e: ld.for_engine(e, self.load, rules=[self.rule]),
                          recent_actions=self.recent_actions, **extra)
@@ -1597,6 +1605,7 @@ class Checker:
                                       default=str) for r in remote)
                 if a != b:
                     w.bad(f"at quiescence the replica's table {table} differs from the journal's")
+        self.official_closes(book)
         # audit 3 (#822, seed 796779455): a name a fail-safe sold at the venue since the latest decision (the
         # watchdog's close, an emergency stop) "is not bought back before the next decision" (trend_momentum
         # pre-registration, Amendment 11 item 2 and Amendment 13 item 3): the book must not hold it then, and the
@@ -1616,6 +1625,49 @@ class Checker:
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is not None and eng.run is not None:
             w.bad("the owner pressed Flatten and stop and the run has not ended")
+
+
+    def official_closes(self, book) -> None:
+        """Invariant 13 (third audit, W-1 / W-5), on the live process's engine (the official-close source wired) with
+        its run still active. The run ends after 20:15 New York of its last session, so every session's close is
+        official and read from the complete bar; each session's SPY return is the world's own daily close over the
+        close before it; and the replica's rows say what the ledger says: the close's equity figures and the
+        positions' marks, to the cent, after every kill on the way."""
+        w, eng = self.w, self.eng
+        if eng.official_closes is None or eng.run is None:
+            return
+        left = eng.closes_provisional(self.rid)
+        if left:
+            w.bad(f"at quiescence the closes of {left} are still provisional (no official close booked)")
+        entries = eng._official_entries(self.rid)
+        early = sorted(s for s, e in entries.items() if not e.get("final"))
+        if early:
+            w.bad(f"at quiescence the official closes of {early} were never read from the complete bar")
+        mine = lambda rows: [r for r in rows if r.get("run_id") == self.rid]  # noqa: E731
+        daily, spy = w.daily_all, w.daily_all.col("SPY")
+        for r in mine(w.replica.tables.get("daily_result", [])):
+            s = str(r["session"])
+            if s not in entries:
+                continue
+            i = daily.index_of(date.fromisoformat(s))
+            want = float(daily.raw_c[i, spy]) / float(daily.raw_c[i - 1, spy]) - 1
+            if r.get("spy_ret") is None or abs(float(r["spy_ret"]) - want) > 1e-9:
+                w.bad(f"at quiescence the replica's SPY return of {s} is {r.get('spy_ret')}, the daily closes "
+                      f"give {want:.8f}")
+        days = {str(r["session"]): r for r in mine(w.replica.tables.get("ledger_day", []))}
+        rows = {(str(r["session"]), r["strategy"], r["symbol"]): r
+                for r in mine(w.replica.tables.get("ledger_position", []))}
+        for c in book.closes:
+            r = days.get(c.session)
+            for k, v in (("start_equity", c.start_equity), ("close_equity", c.close_equity),
+                         ("close_equity_venue", c.close_equity_venue), ("invested", c.invested)):
+                if r is not None and abs(float(r[k]) - v) > 0.0051:
+                    w.bad(f"at quiescence the replica's ledger_day {c.session} has {k} {r[k]}, the ledger {v:.4f}")
+            for p in c.positions if c.session in entries else ():
+                row = rows.get((c.session, p["strategy"], p["symbol"]))
+                if row is not None and abs(float(row["mark"]) - float(p["mark"])) > 0.00006:
+                    w.bad(f"at quiescence the replica marks {p['symbol']} of {c.session} at {row['mark']}, the "
+                          f"ledger at {p['mark']:.4f}")
 
 
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,

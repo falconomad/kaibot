@@ -201,8 +201,17 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         recent_actions=None,
         market_alarm=None,
         intraday: bool | None = None,
+        official_closes=None,
     ):
         self.broker, self.market, self.store = broker, market, store
+        # Third audit, W-1 / W-5: the source of a session's official closes (engine/official_close.Closes; the live
+        # process wires the SIP daily bars). With it the close booked at the end of a session is provisional and is
+        # marked again once the daily bars are in (`_official_closes`). None (tests, replays, SimBroker research):
+        # the close stays what the session's last minute bars gave, exactly as before.
+        self.official_closes = official_closes
+        self._official_next: datetime | None = None  # no read of the official closes before then (a retry's wait)
+        self._official_error: str | None = None
+        self._official_synced: int | None = None  # the run whose rows were checked against its entries
         if not self.intraday:  # the book's engine: a level that lists an intraday rule would never run it
             listed = sorted({n for names in (strategies or {}).values() for n in names
                              if n not in registry.RESEARCH_ONLY})
@@ -655,6 +664,14 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         #439: every heartbeat also carries `reconcile` (the last ledger/broker check) once a check has run."""
         if self.recon.checked:
             st["reconcile"] = self._recon_status()
+        if self.official_closes is not None:  # W-5: absent unless a booked close still waits for its daily bars
+            try:
+                prov = self.closes_provisional()
+            except Exception:  # a note in the heartbeat: it must never cost the heartbeat
+                log.exception("provisional closes unreadable (heartbeat)")
+                prov = []
+            if prov:
+                st["closes_provisional"] = prov
         if registry.multi_day_enabled() and "experiments" not in st:
             if not self.experiments:  # e.g. a start with the market closed: no session start yet
                 self.experiments = self._experiments()
@@ -1152,6 +1169,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._finalize_day()
         elif self.day is None:
             self._finalize_missed(now)  # S77 (audit D8): a restart after the close still closes the day
+        self._official_closes(now)  # W-1 / W-5: the provisional close marked again at the official closes
         self._daily_step("after_close", lambda: self._daily_after_close(now))  # #206: decide for the next session
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
             self._daily_step("preopen", lambda: self.daily.preopen())  # the pre-open review, from 08:30 ET
