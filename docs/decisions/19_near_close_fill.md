@@ -1,9 +1,13 @@
 # Decision 19 (for the owner): which fill is the official one for a daily rule's buys, the close or 15:50
 
-- **Status:** **open, for the owner** (#731, row "Send buys as market-on-close"). Backend-quant prepared it on
-  26 Nov 2026 for M17 ticket 6.7 (#707). **Nothing is implemented.** No order, setting, pre-registration or gate
-  changes when this file is merged. Whichever option the owner picks gets its own pull request, tests and
-  amendments.
+- **Status:** **option B in research, for the owner to confirm** (#731, row "Send buys as market-on-close").
+  Backend-quant prepared it on 26 Nov 2026 for M17 ticket 6.7 (#707). Product chose option B on 26 Nov 2026 in a
+  [comment on #707](https://github.com/falconomad/kaibot/issues/707#issuecomment-7198049318), under the
+  stakeholder's permission on #600. Since #876 (M26 12.7, decision 18 section 12) gate v3.1's `final_requires`
+  names `fill: at_1550`: a daily rule's or a book's run whose source does not say the 15:50 fill is provisional.
+  No order, send window or live setting changed, and no pre-registration has been amended yet (each daily rule
+  needs its amendment before its next run). #731 lists this choice among the owner's; if the owner picks option
+  A, decision 18 section 12 is reversed by decision record.
 - **Evidence:** the re-run of #454 (job `near-close-1550-2026-11-25`, report
   `near_close_1550_trend_momentum_balanced_pit_20261125T182333.json`, Amendment 31 of `docs/prereg/trend_momentum.md`);
   #333 and #619 (the closing auction on Alpaca paper); decision 15 section 12, question 1; the second engine audit,

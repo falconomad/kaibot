@@ -25,7 +25,8 @@ GATE = g3.GateV3.load(ROOT)
 MOMENTUM = len(GATE.families["cross_sectional_momentum"]["rules"])  # grows with each new pre-registration
 IDX = pd.bdate_range("2017-05-01", "2026-11-06")  # reaches into the hold-out on purpose
 RESEARCH = IDX[IDX <= "2024-12-31"]
-FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return"}
+FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
+         "fill": "at_1550"}  # #876: decision 19 option B
 RNG = np.random.default_rng(16)
 SPY = pd.Series(RNG.normal(0.0005, 0.011, len(IDX)), index=IDX)
 BILLS = pd.Series(4.0, index=pd.bdate_range("2017-01-02", "2026-11-06"))
@@ -101,7 +102,9 @@ def test_marks_are_those_of_decision_16():
     # the absolute test is gate v2's mark 2, number for number
     assert b["b2_spy"] == g2.GateV2.load(ROOT).cfg["gate_b"]["mark_2"]
     assert b["b3_costs"]["costs_multiple"] == 2.0 and b["cash"] == "zero"
-    assert s["final_requires"] == b["final_requires"] == g2.GateV2.load(ROOT).cfg["gate_b"]["final_requires"]
+    # gate v2's requirements, and since #876 (decision 18 s.12) the 15:50 fill of decision 19 option B
+    v2_need = g2.GateV2.load(ROOT).cfg["gate_b"]["final_requires"]
+    assert s["final_requires"] == b["final_requires"] == {**v2_need, "fill": "at_1550"}
     assert c["holdout_check"]["band"] == 0.05 and c["bootstrap"]["runs"] == 2000 and c["bootstrap"]["seed"] == 16
     for phrase in ("Holm", "500 runs", "0.90", "0.75", "5 of 8", "5th percentile", "twelve families"):
         assert phrase in text, phrase

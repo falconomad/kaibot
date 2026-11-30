@@ -78,6 +78,8 @@ sleeve:
     cost_model: v2
     data_repairs: true
     benchmark: spy_total_return
+    fill: at_1550                  # #876 (decision 18 s.12, decision 19 option B): near-close orders judged at the
+                                   # 15:50 price the paper account gets; not asked of timing sleeves (intraday fills)
 
 # ---------------------------------------------------------------- Gate B, part 2: the book test
 # A book is the whole account that would trade: an index core, its overlays and the sleeves at fixed weights, run
@@ -122,6 +124,7 @@ book:
     cost_model: v2
     data_repairs: true
     benchmark: spy_total_return
+    fill: at_1550                  # #876: a book's daily orders, as the sleeve's above
 
 # ---------------------------------------------------------------- evidence-based sleeves (decision 16 s.14)
 # Product, 21 Nov 2026: a sleeve whose signal has strong published, replicated evidence may join a book without

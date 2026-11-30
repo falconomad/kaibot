@@ -176,7 +176,8 @@ def main(argv: list[str] | None = None) -> dict:
     reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     bills = tbill_mod.find(data_dir)
     source = {"engine": "simbroker", "cost_model": COST_MODEL, "data_repairs": universe == "pit",
-              "benchmark": "spy_total_return" if have_tr else "spy_price_only"}
+              "benchmark": "spy_total_return" if have_tr else "spy_price_only",
+              "fill": "close"}  # #876: run_daily's near-close orders fill at the closing print (not at_1550)
     run_at = datetime.now(UTC)
     rep = g3.evaluate_book(gate, book=RULE, account=acc, neighbours=nb, sleeves={}, prereg=pre, source=source,
                            registry=reg, first_run_at=run_at, tbill=bills, as_of=run_at,

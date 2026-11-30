@@ -217,6 +217,8 @@ def engine_run(frame: pd.DataFrame, cal: dict, days: list[str], version: str, sc
                           "traded": sum(f["price"] * f["qty"] for f in fills)})
             if progress and (k + 1) % 250 == 0:
                 progress(f"    {version} | {scenario}: {k + 1} of {len(days)} sessions, {time.time() - t0:.0f}s")
+        for d, e in zip(daily, intraday_exposure(costs.log, daily), strict=True):
+            d["exposure_intraday"] = e  # #876 (audit 3 S-7, #703): the timing benchmark's time in SPY
         t = store.tables
         trades = [r for r in t.get("trade", []) if r["strategy"] == version]
         halts = [r.get("kind") for r in t.get("halt", [])]
@@ -240,6 +242,51 @@ def _job(x: dict) -> dict:
     log(f"   start {x['version']} | {x['scenario']} ({len(days)} sessions)")
     return engine_run(frame, calendar_of(sd), days, x["version"], x["scenario"], level=x["level"], vix=vix,
                       events=events, covers=covers, adv={"SPY": adv_table(frame)}, cash=x["equity"], progress=log)
+
+
+SESSION_MINUTES = 390  # 09:30 to 16:00 ET; an early close is charged the full session (the stricter benchmark)
+
+
+def intraday_exposure(fills: list[dict], daily: list[dict], session_minutes: int = SESSION_MINUTES) -> list[float]:
+    """#876 (audit 3 S-7, #703): each session's time-weighted share of equity in SPY, from the venue's fills: per
+    position, the minutes it was held that session over the session's minutes, times its cost at entry over the
+    session's starting equity; a position carried overnight counts to the close and again from the open. What the
+    harness writes as `exposure_intraday` (replay/spy_noise_band.py), so gate v3's timing benchmark sees an
+    intraday rule's time in the market on the engine path too. Capped at 1."""
+    days = [str(d["date"]) for d in daily]
+    pos = {d: i for i, d in enumerate(days)}
+    start = [float(d["start"]) for d in daily]
+    out = [0.0] * len(days)
+
+    def add(day: str, m0: int, m1: int, notional: float) -> None:
+        i = pos.get(day)
+        if i is not None and start[i] > 0 and m1 > m0:
+            out[i] += (min(m1, session_minutes) - max(m0, 0)) / session_minutes * notional / start[i]
+
+    buy = None
+    for f in sorted(fills, key=lambda f: f["t"]):
+        if f["side"] == "buy":
+            buy = f
+            continue
+        if buy is None:
+            continue
+        tb, ts = _et(buy["t"]), _et(f["t"])
+        notional = float(buy["price"]) * float(buy["qty"])
+        mb = _minute(tb)
+        ms = session_minutes if f.get("venue") == "close" else _minute(ts)
+        d0, d1 = str(tb.date()), str(ts.date())
+        if d0 == d1:
+            add(d0, mb, ms, notional)
+        else:
+            add(d0, mb, session_minutes, notional)
+            for d in days[pos.get(d0, len(days)) + 1:pos.get(d1, 0)]:
+                add(d, 0, session_minutes, notional)
+            add(d1, 0, ms, notional)
+        buy = None
+    if buy is not None:  # still open at the end of the window: held to the last close
+        tb = _et(buy["t"])
+        add(str(tb.date()), _minute(tb), session_minutes, float(buy["price"]) * float(buy["qty"]))
+    return [round(min(1.0, x), 6) for x in out]
 
 
 def _equity(broker) -> float:

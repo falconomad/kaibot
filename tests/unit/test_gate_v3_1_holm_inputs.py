@@ -15,7 +15,8 @@ from kaibot.evaluation import gate_v3 as g3
 from kaibot.evaluation import results
 
 GATE = g3.GateV3.load(ROOT)
-FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return"}
+FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
+         "fill": "at_1550"}  # #876: decision 19 option B
 RULE = "trend_momentum_gbm"  # cross_sectional_momentum: several rules, 2,000 runs needed
 
 
