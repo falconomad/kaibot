@@ -3,7 +3,9 @@ quietly drop them. `zizmor` and `pip-audit` run in the `supply-chain` workflow; 
 
 - actions are pinned by commit (40 hex digits), with the tag in a comment;
 - every workflow sets `permissions` at the top, read-only; every write permission is listed here by name;
-- no workflow uses a secret or names a production key (Alpaca, Supabase service role, Anthropic);
+- no workflow uses a secret or names a production key (Alpaca, Supabase service role, Anthropic). One exception,
+  by name: the outside heartbeat watcher (audit 3 10D.1, #852) reads its two narrow secrets, only on a schedule or
+  by hand, in a job with a read-only token that installs nothing and checks out only its one script;
 - a checkout keeps no credentials; a `pull_request_target` workflow never checks out or runs anything;
 - everything installed is installed from a lock: hash-pinned requirements, `npm ci`, a base image by digest.
 """
@@ -27,6 +29,8 @@ WRITE_ALLOWED = {("labeler.yml", "label"): {"pull-requests": "write"},
                  ("mutation.yml", "report"): {"issues": "write"},  # rewrites the mutation tracking issue
                  ("drills.yml", "report"): {"issues": "write"},  # the same, for a failing fail-safe drill
                  ("release.yml", "tag"): {"contents": "write"}}  # #682: the rel-YYYYMMDD-N tag, gh api only
+# the only secrets any workflow may read: workflow file -> (job, the secrets it reads)
+SECRETS_ALLOWED = {"heartbeat-watch.yml": ("watch", {"HEARTBEAT_MONITOR_KEY", "HEALTHCHECKS_HEARTBEAT_URL"})}
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}\s+#\s*v?\d[\w.]*\s*$")
 PRODUCTION_KEYS = re.compile(r"APCA|ALPACA|SERVICE_ROLE|SERVICE_KEY|ANTHROPIC_API_KEY|SUPABASE_ACCESS|VERCEL_TOKEN",
                              re.I)
@@ -94,7 +98,18 @@ def test_a_job_that_writes_runs_no_repository_code(path):
 def test_no_secret_and_no_production_key_is_used(path):
     text = "\n".join(line.split("#", 1)[0] for line in path.read_text().splitlines())  # comments may name them
     secrets = set(re.findall(r"secrets\.([A-Za-z0-9_]+)", text)) - {"GITHUB_TOKEN"}
-    assert not secrets, f"{path.name}: secrets in CI: {sorted(secrets)}"
+    job, allowed = SECRETS_ALLOWED.get(path.name, ("", set()))
+    assert secrets <= allowed, f"{path.name}: secrets in CI: {sorted(secrets - allowed)}"
+    if secrets:  # the exception's conditions
+        doc = _load(path)
+        assert set(doc["on"]) <= {"schedule", "workflow_dispatch"}, f"{path.name}: a secret under {doc['on']}"
+        assert list(doc["jobs"]) == [job] and not doc["jobs"][job].get("permissions")
+        assert doc["permissions"] == {"contents": "read"}
+        for _, step in _steps(doc):
+            assert not str(step.get("uses", "")).startswith(("astral-sh/setup-uv@", "actions/setup-")), step
+            assert not re.search(r"\b(pip3?|uv|npm)\b", str(step.get("run", ""))), step
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
+                assert step["with"].get("sparse-checkout") == "scripts/heartbeat_watch.py"
     assert "secrets: inherit" not in text
     assert not PRODUCTION_KEYS.search(text), f"{path.name}: names a production key: {PRODUCTION_KEYS.search(text)[0]}"
 

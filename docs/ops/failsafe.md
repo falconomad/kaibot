@@ -43,7 +43,7 @@ Restart and recovery (crash, 10-minute outage, API outage, half-written order, t
   **Every autumn** add the next year's holidays and early closes to that table, next to `macro_calendar.yaml`.
   Check (read-only): `select day, close_et from kaibot.market_calendar_exception where day between '2026-11-26' and
   '2026-11-27';` gives the holiday (`close_et` null) and the 13:00 close, and `select jobname, schedule from cron.job
-  where jobname like 'kaibot_deadman%';` gives the one row `kaibot_deadman`, `* 13-21 * * 1-5`.
+  where jobname like 'kaibot_deadman%';` gives the row `kaibot_deadman`, `* 13-21 * * 1-5` (and, once 0057 is applied, the alert-only `kaibot_deadman_watch`, `* * * * *`).
 
 ## A heartbeat the watchdog cannot read (M9 1.6)
 The heartbeat lives in Supabase. When the watchdog cannot **read** it (Supabase unreachable from the Mac), it asks
@@ -234,8 +234,9 @@ queue is dropped and never stops the dead-man. Without the URL in Vault nothing 
 and nothing more.
 
 **Setup (owner, once, after applying 0051; about 5 minutes):**
-1. On healthchecks.io, add a check named `kaibot dead-man`. Schedule: **Cron**, expression `* 13-21 * * 1-5`, time zone
-   **UTC**, grace **10 minutes**. Under Integrations keep e-mail on and add the phone. The Healthchecks.io app,
+1. On healthchecks.io, add a check named `kaibot dead-man`. Schedule: **Simple**, period **1 minute**, grace
+   **10 minutes** (since 0057 it is pinged every minute at all hours; a check made earlier with the cron
+   `* 13-21 * * 1-5` is switched to that). Under Integrations keep e-mail on and add the phone. The Healthchecks.io app,
    Pushover, ntfy or Telegram give a push on the phone; any webhook integration works too. Copy its ping URL.
 2. In the Supabase SQL editor (never in chat or the repo):
    ```sql
@@ -259,6 +260,17 @@ select kaibot.deadman_tick();   -- 'market closed'; the check turns green
 `unregistered_event` row (the engine wrote an event name `src/kaibot/engine/event_names.py` lacks: a code fault, tell
 the team); the next run's success ping turns the check green again. The engine's own check (`scripts/healthcheck.py`)
 sends a `/fail` for the same log line, also before 0055 is applied.
+
+**The alert-only tick at all hours (0057, #852).** A second pg_cron job, `kaibot_deadman_watch` (`* * * * *`), runs
+`kaibot.deadman_watch()`. It never acts. Outside the acting job's hours (13:00-21:59 UTC on weekdays) it pings the
+same check by the liveness rule of [monitoring.md](monitoring.md#alive-means-a-clean-pass-audit-3-o-18-852):
+success while the engine is alive or stopped as planned (`service.sh stop|hold`), `/fail` while its heartbeat is
+older than 180 s, missing, or its state has been `error` for 180 s or more (up, but failing every pass). Inside those
+hours it sends nothing and the acting tick answers; that tick's success ping is now `/fail` too when the rule says
+down (before, a silent engine at 13:00-14:29 UTC or after the close, and an engine failing every pass, were green).
+Each minute it also keeps the mark `kaibot.deadman_mark` `engine_error` (since when the state is `error`).
+Drills, on every pull request: `tests/test_alarms_off_the_mac_sql.py` (a 25-minute unplanned stop on a Saturday
+pings `/fail`, a planned one does not; five minutes of failing passes make the dead-man send `/fail`).
 
 Record the time the alert reached the phone on #717. `tests/test_deadman_alerts.py` runs the same drill, and every
 ping above, on every pull request against a throwaway Postgres.

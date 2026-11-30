@@ -7,14 +7,22 @@
 #   ./scripts/service.sh hold      stop and stay stopped until "unhold" (survives reboots and 15:00 starts)
 #   ./scripts/service.sh unhold    remove the hold and start
 #   ./scripts/service.sh logs      follow the engine log
+# stop and hold record a planned stop in Supabase first (scripts/planned_stop.py, #852), so the alarms off the Mac do
+# not page for it; start, restart and unhold clear it. Not recorded (no key, no network): said, and the stop goes on.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 DOMAIN="gui/$(id -u)"; JOB="$DOMAIN/com.kaibot.engine"
 LOG_DIR="${KAIBOT_LOG_DIR:-$HOME/Library/Logs/kaibot}"
 running() { launchctl print "$JOB" 2>/dev/null | grep -q 'state = running'; }
 loaded() { launchctl print "$JOB" >/dev/null 2>&1 || { echo "Not installed: run ./scripts/install_service.sh"; exit 1; }; }
-stop() {
+planned() {  # planned stop|clear [--hold]: never fatal
+  local py=.venv/bin/python; [ -x "$py" ] || py=python3
+  "$py" scripts/planned_stop.py "$@" --env-file "${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}" \
+    --start-hour "${KAIBOT_START_HOUR:-15}" || true
+}
+stop() {  # stop [--hold]
   running || { echo "The service engine is not running."; return 0; }
+  planned stop "$@"
   echo "Stopping cleanly (up to 90 s)…"; launchctl kill SIGINT "$JOB"
   for _ in $(seq 90); do running || { echo "Stopped."; return 0; }; sleep 1; done
   echo "Still running after 90 s: see ./scripts/service.sh logs"; return 1
@@ -40,10 +48,12 @@ case "${1:-status}" in
     bash scripts/release.sh --show | sed -n '1,3p'
     echo "--- last lines of $LOG_DIR/engine.log"; tail -n 8 "$LOG_DIR/engine.log" 2>/dev/null ;;
   stop) loaded; stop ;;
-  start) loaded; rm -f data/live/service.note; launchctl kickstart "$JOB" && echo "Started: ./scripts/service.sh logs" ;;
-  restart) loaded; stop && launchctl kickstart "$JOB" && echo "Restarted." ;;
-  hold) loaded; mkdir -p data; date -u +%FT%TZ > data/HOLD; stop; echo "On hold until ./scripts/service.sh unhold" ;;
-  unhold) loaded; rm -f data/HOLD data/live/service.note; launchctl kickstart "$JOB" && echo "Hold removed, started." ;;
+  start) loaded; rm -f data/live/service.note; launchctl kickstart "$JOB" && planned clear &&
+         echo "Started: ./scripts/service.sh logs" ;;
+  restart) loaded; stop && launchctl kickstart "$JOB" && planned clear && echo "Restarted." ;;
+  hold) loaded; mkdir -p data; date -u +%FT%TZ > data/HOLD; stop --hold; echo "On hold until ./scripts/service.sh unhold" ;;
+  unhold) loaded; rm -f data/HOLD data/live/service.note; launchctl kickstart "$JOB" && planned clear &&
+          echo "Hold removed, started." ;;
   logs) tail -n 50 -F "$LOG_DIR/engine.log" ;;
   *) sed -n '2,9p' "$0"; exit 2 ;;
 esac
