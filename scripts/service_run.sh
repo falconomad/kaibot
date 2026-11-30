@@ -478,13 +478,20 @@ migration_record() {
 
 run_daily() {
   command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &  # -s too: as the engine (keep_awake)
-  local failed=() done_mark="data/live/daily_job.$(date +%F)"
+  local failed=() warned=() rc done_mark="data/live/daily_job.$(date +%F)"
   mkdir -p logs
   if [ ! -f "$done_mark" ]; then  # the 07:45 catch-up run does only the refresh
     say "daily job: rotate logs"
     for f in "$LOG_DIR"/*.log logs/*.log; do [ -f "$f" ] && rotate "$f" 1; done
     say "daily job: backup"
-    ./scripts/backup_local.sh || failed+=(backup)
+    # #890 follow-up: exit 3 is a local archive without its off-box copy because none is set up yet: a warning
+    # (Healthchecks /log), not a failure. Once a folder is set up, a copy that fails is exit 1: the /fail alarm.
+    rc=0; ./scripts/backup_local.sh || rc=$?
+    case "$rc" in
+      0) ;;
+      3) warned+=("backup without off-box copy (not set up: ./scripts/backup_local.sh --setup)") ;;
+      *) failed+=(backup) ;;
+    esac
     rm -f data/live/daily_job.*; : > "$done_mark"
   fi
   if switch KAIBOT_DAILY_FETCH 1; then  # the service's environment or the .env; an explicit 0 or 1
@@ -502,8 +509,11 @@ run_daily() {
   if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
     migration_record || failed+=(migration_record)
   fi
-  if [ "${#failed[@]}" -eq 0 ]; then say "daily job finished"; hc log "kaibot daily job finished on $(hostname -s)"
-  else say "daily job FAILED: ${failed[*]}"; hc fail "kaibot daily job failed: ${failed[*]}"; exit 1; fi
+  local warn=""
+  if [ "${#warned[@]}" -gt 0 ]; then warn="; WARNING: $(IFS=';'; echo "${warned[*]}")"; fi
+  if [ "${#failed[@]}" -eq 0 ]; then
+    say "daily job finished$warn"; hc log "kaibot daily job finished on $(hostname -s)$warn"
+  else say "daily job FAILED: ${failed[*]}$warn"; hc fail "kaibot daily job failed: ${failed[*]}$warn"; exit 1; fi
 }
 
 case "${1:-}" in
