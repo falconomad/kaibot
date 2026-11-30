@@ -11,7 +11,11 @@
 # default; read like the others, on/off or 1/0). KAIBOT_TICKER_CHECKS=0 turns the worker off and KAIBOT_DAILY_FETCH=0 skips the nightly bar refresh,
 # each read from the service's environment or the .env (`switch`: an explicit 0 or 1). Exit codes for launchd
 # (KeepAlive restarts only after a non-zero exit; the worker never changes them):
-#   0  clean stop (service.sh stop, logout) or on hold (data/HOLD): launchd leaves it stopped
+#   0  clean stop (service.sh stop, logout) or on hold (data/HOLD): launchd leaves it stopped. An engine that exits
+#      cleanly with no stop request outside a session too (09:30-16:00 New York time, weekdays)
+#   1  an engine that exits cleanly with no stop request INSIDE a session (audit 3 O-18, #852): the 24 Nov
+#      outage began so, and launchd restarts only after a non-zero exit. Its alarm says so. The session clock is
+#      `TZ=America/New_York date`; KAIBOT_SESSION_NOW="<ISO weekday> <HHMM>" sets it (tests)
 #   1  failed, refused or waiting for something (Docker, another engine): launchd tries again after 60 s
 #      (an engine that refused its journal, its exit code 4, is tried again too and says so each time: the alarm
 #      names the journal; it starts by itself once the journal is fixed)
@@ -375,6 +379,18 @@ refused_backoff() {
   return 0
 }
 
+# #852 (audit 3 O-18): is New York in a regular session now (weekdays 09:30-16:00; a holiday counts as a session,
+# so a clean exit on a holiday is restarted too, which is harmless)? KAIBOT_SESSION_NOW="<ISO weekday> <HHMM>"
+# replaces the clock, so the tests do not depend on the time of day.
+in_session() {
+  local now="${KAIBOT_SESSION_NOW:-}" d t
+  [ -n "$now" ] || now="$(TZ=America/New_York date '+%u %H%M')"
+  d="${now%% *}"; t="${now##* }"
+  case "$d$t" in ''|*[!0-9]*) say "KAIBOT_SESSION_NOW='$now' is not '<weekday> <HHMM>': taken as outside a session"
+                              return 1 ;; esac
+  [ "$d" -ge 1 ] && [ "$d" -le 5 ] && [ "$((10#$t))" -ge 930 ] && [ "$((10#$t))" -lt 1600 ]
+}
+
 run_engine() {
   if [ -f data/HOLD ]; then note_once "on hold (data/HOLD exists): not starting. ./scripts/service.sh unhold"; exit 0; fi
   # Local pid lock: one service engine per machine, even while run_engine.sh is still installing or building.
@@ -454,6 +470,11 @@ run_engine() {
   if [ "$code" = 5 ] && [ "$stopping" = 0 ]; then refused_backoff; fi  # keeps the pid lock while it waits
   rm -f "$lock"
   if [ "$stopping" = 1 ]; then say "engine stopped (on request)"; exit 0; fi
+  if [ "$code" = 0 ] && in_session; then  # #852: nobody asked it to stop, and the market is open: start it again
+    say "engine exited cleanly without a stop request inside a session: launchd starts it again in about a minute"
+    hc fail "kaibot engine exited cleanly without a stop request inside a session on $(hostname -s); restarting"
+    exit 1
+  fi
   if [ "$code" = 0 ]; then say "engine exited cleanly"; exit 0; fi
   if [ "$code" = 5 ]; then exit 1; fi  # refused_backoff said it and waited: launchd tries again in about a minute
   if [ "$code" = 4 ]; then  # QA-Ops (#511): the journal was refused; a restart does not cure it, so say what it is
