@@ -816,8 +816,10 @@ def main() -> None:
     with contextlib.suppress(Exception):
         gaps.after_start()  # one engine_gap event if the engine was down more than an hour without a clean stop
     fetch = None  # audit 2, 5.12 (#692): the daily-bars fetch the engine starts itself (engine/fetch.py)
-    with contextlib.suppress(Exception):
+    try:
         fetch = engine_fetch.for_engine(eng)
+    except Exception:  # audit 3 E-6 (#854): never able to stop a start, but said (it was swallowed silently)
+        log.exception("the engine's own daily-bars fetch is not set up: only the night job refreshes the store")
     if fetch is not None:
         fetch.wake("start")
     write_pid_file(settings.data_dir, host)

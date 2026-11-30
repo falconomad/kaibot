@@ -188,11 +188,16 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         raise SystemExit("--per-min must be positive")
 
     if api is None:
+        import os
+
         env_path = Path(a.env).expanduser()
-        if not env_path.is_file():
+        if env_path.is_file():
+            env = load_env(env_path)
+        elif os.environ.get("ALPACA_API_KEY"):  # #854: env-only settings (decision 11), as the engine's image runs
+            env = dict(os.environ)
+        else:
             print(f"No .env found at {env_path} (set KAIBOT_ENV_FILE=/path/to/.env or pass --env)")
             return 2
-        env = load_env(env_path)
         key, secret = env.get("ALPACA_API_KEY"), env.get("ALPACA_API_SECRET") or env.get("ALPACA_SECRET")
         if not key or not secret:
             print("ALPACA_API_KEY and ALPACA_API_SECRET (or ALPACA_SECRET) must be set in the .env")

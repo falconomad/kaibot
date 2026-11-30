@@ -8,6 +8,11 @@ RUN pip install --no-cache-dir --require-hashes -r requirements-engine.txt  # ha
 COPY src ./src
 COPY config ./config
 COPY scripts/engine_entry.sh ./scripts/engine_entry.sh
+# audit 3 E-6 (#854): the engine's own daily-bars fetch (engine/fetch.py) runs these when the night job has not
+# brought the bars; its log and the daily store it writes (unless KAIBOT_DAILY_DATA names a mounted one) are the
+# engine user's
+COPY scripts/fetch_daily.py scripts/fetch_history.py scripts/fetch_lock.py ./scripts/
+RUN mkdir -p /app/logs /app/data && chown 1000:1000 /app/logs /app/data
 # M20 9.3 (#727): scripts/build_image.sh builds from a rel-* tag and passes both. CODE_SHA is what every heartbeat and
 # decision records ("<tag>@<short>"); BUILD_COMMIT is the full commit the entry compares with the host's promotion.
 ARG CODE_SHA=unknown
