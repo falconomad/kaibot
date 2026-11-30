@@ -96,8 +96,12 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
      about to be set up (it takes one of the five seats).
   4. Supabase > Authentication > Multi-Factor: enable TOTP and enrol the owner's account (O-26). Leaked-password
      protection: see the table above (Pro plan).
-- **Left for other teams.** A report address for the CSP needs a receiving function in `apps/web/api/` (Frontend):
-  see the pull request for #892. The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
+- **CSP reports (O-16, #892).** The Report-Only policy sends its violations to `/api/csp-report`
+  (`apps/web/api/csp-report.ts`; `report-uri` and the Reporting API's `report-to csp`). Each violation is one line
+  in Vercel's function logs, `csp-report: <directive> blocked <origin>`, with nothing else (no path, query, page,
+  sample or address). It accepts POST only, the two report formats only, at most 8 KB, under a per-instance rate
+  limit. Read those lines before switching the policy to enforcing.
+- **Left for other teams.** The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
   never apply (no USAGE on `kaibot` for `authenticated`): harmless, Backend-quant's to drop or explain.
 
 ## Types and import rules (non-blocking)
