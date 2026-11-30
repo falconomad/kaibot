@@ -86,9 +86,12 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
   Per-job logs `data/runner/logs/<id>.log` older than 90 days are deleted at each tick (`prune_job_logs`).
 - **Default rights (O-16).** `tests/test_default_rights_sql.py` builds a scratch database with Supabase's default
   grants (EXECUTE on new functions in `public` for `anon` and `authenticated`; pg_net's `net` usable by both),
-  applies every migration, and checks that `anon` can run only `public.kb_invite_check` in `public` and `kaibot`,
-  reaches no table, and has no usage on `kaibot`, `vault` or `cron`. Two checks wait for a Backend-quant migration
-  (strict xfails): `net` closed to `anon` and `authenticated`, and no EXECUTE for them on a function added later.
+  applies every migration, and checks that `anon` can run only `public.kb_invite_check` and, since 0057 (#852),
+  `public.kb_monitor_engine` in `public` and `kaibot`, reaches no table, and has no usage on `kaibot`, `vault` or
+  `cron`. Since migration 0059: `net` is closed to `anon` and `authenticated`, and a function a later migration
+  adds is executable by neither, nor by PUBLIC, until the migration grants it (`service_role` keeps new `public`
+  and `kaibot` functions). In production the `net` part may be a no-op, because its objects are
+  `supabase_admin`'s; 0059's NOTICE says which, and moving pg_net out of `public` is then the route.
 - **Owner steps** (settings no pull request can change):
   1. Settings > General > Pull Requests: tick "Automatically delete head branches" (477 branches on 28 Nov 2026).
   2. Actions > the workflow `ci-experiment-221` (still active from a branch of 16 Nov) > "..." > Disable workflow.
@@ -96,8 +99,12 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
      about to be set up (it takes one of the five seats).
   4. Supabase > Authentication > Multi-Factor: enable TOTP and enrol the owner's account (O-26). Leaked-password
      protection: see the table above (Pro plan).
-- **Left for other teams.** A report address for the CSP needs a receiving function in `apps/web/api/` (Frontend):
-  see the pull request for #892. The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
+- **CSP reports (O-16, #892).** The Report-Only policy sends its violations to `/api/csp-report`
+  (`apps/web/api/csp-report.ts`; `report-uri` and the Reporting API's `report-to csp`). Each violation is one line
+  in Vercel's function logs, `csp-report: <directive> blocked <origin>`, with nothing else (no path, query, page,
+  sample or address). It accepts POST only, the two report formats only, at most 8 KB, under a per-instance rate
+  limit. Read those lines before switching the policy to enforcing.
+- **Left for other teams.** The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
   never apply (no USAGE on `kaibot` for `authenticated`): harmless, Backend-quant's to drop or explain.
 
 ## Types and import rules (non-blocking)

@@ -649,6 +649,8 @@ class OrderManager:
             if e.status == 404:
                 o = None
             else:
+                if r.state is St.PENDING_CANCEL and self._gone_from_open(r, e):
+                    return  # #926: the open orders, the activities and the position confirmed it instead
                 self.errors.append((r.coid, f"poll: {e.status}: {_reason(e)}"))
                 return
         if o is None:
@@ -673,6 +675,53 @@ class OrderManager:
             return
         self.cancel_asked.pop(r.coid, None)
         self._adopt(r, o)
+
+    def _gone_from_open(self, r: OrderRecord, e: BrokerError) -> bool:
+        """#926: the single-order read failed for an order whose cancel was asked. Before, the cancel waited for that
+        one endpoint: a down `GET /v2/orders/{id}` held every due sale whose fail-safe stop the venue had already
+        cancelled (the rule of #737 is the opposite: one failing read must not hold a due sale behind it). The other
+        reads decide instead, as `_lost_evidence` does for an unconfirmed order:
+        - the open orders (Alpaca's `status=open` lists `pending_cancel` too): the order, a leg of it or one of its
+          client ids listed there is still working, and the cancel waits (the next pass reads again);
+        - not listed: it is canceled or filled, and the account activities say which: its fills since the intent
+          (an activity is the venue's record; booking stays with `read_fills`). Filled when they cover its shares,
+          else canceled (after a partial fill: `cum` is what was filled);
+        - the venue's position against the ledger: a sale's shares the ledger still has but the venue no longer
+          does may be a fill whose activity is late, so a sale's order is not called canceled then.
+        Any of these reads failing (or an answer that cannot be used) keeps the order `pending_cancel`, as before:
+        never confirmed on a guess. True when the order was confirmed (its state is terminal now)."""
+        ids, cids = {i for i in (r.order_id, *r.ids) if i}, {r.coid, *r.client_ids}
+        try:
+            for o in self.broker.open_orders():
+                for x in (o, *(o.get("legs") or [])):
+                    if x.get("id") in ids or x.get("client_order_id") in cids:
+                        return False  # still working (or its cancel is still under way)
+            after = _ts(r.created) - FILL_LOOKBACK if r.created else None
+            filled = sum(float(a.get("qty") or 0) for a in self.broker.activities(after, types=("FILL",))
+                         if isinstance(a, dict) and str(a.get("order_id") or "") in ids)
+            want = self.position(r.symbol) if self.position is not None and r.side == "sell" else None
+            if want is not None:
+                have = float((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0)
+                late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
+                           if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
+                late -= max(filled - r.booked, 0.0)  # this order's own fills the ledger has not booked yet
+                if have < float(want) + late - 1e-9:
+                    log.warning("%s: not among the open orders, but the venue holds %g %s and the ledger %g: its "
+                                "cancel waits for the order's own view", r.coid, have, r.symbol, float(want) + late)
+                    return False
+        except Exception as x:  # BrokerError, or an answer of the wrong shape: nothing is confirmed
+            log.warning("%s: cancel not confirmed: the order read failed (%s) and so did the open orders, the "
+                        "activities or the position (%s)", r.coid, e.status, str(x)[:120])
+            return False
+        cum = max(filled, r.cum)
+        state = St.FILLED if cum >= r.qty - 1e-9 else St.CANCELED
+        self.cancel_asked.pop(r.coid, None)
+        self._state(r, state, venue=str(state), cum=cum,
+                    reason=(f"{state}: not among the open orders, {cum:g} of {r.qty:g} filled by the activities (the "
+                            f"order read failed: {e.status})")[:200])
+        log.warning("%s: confirmed %s from the open orders and the activities (the order read failed: %s)",
+                    r.coid, state, e.status)
+        return True
 
     def _miss(self, r: OrderRecord) -> None:
         """A lookup by client id found nothing."""
