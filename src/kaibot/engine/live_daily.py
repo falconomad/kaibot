@@ -738,6 +738,7 @@ class LiveDaily:
         self.store = store  # the Supabase replica: a second, durable record of a retirement (halt rows)
         self.reenable = reenable  # KAIBOT_REENABLE as read from the environment at start-up (used once)
         self._store_cache: dict[str, dict | None] = {}
+        self._failsafe_ids: dict[str, str | None] = {}  # #855: venue order id -> its fail-safe sale id, or None
         self.shorting: bool | None = None  # the paper account's shorting_enabled, read at start-up and each session
         self._shorting_day: date | None = None
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
@@ -1171,16 +1172,34 @@ class LiveDaily:
         `foreign` until the ledger holds at least its shares in the stock, and is then booked to those sleeves
         (`OrderManager.book_failsafe_sale`; the smallest sleeve names first, by rule). A sale larger than what the
         ledger holds is never booked here (it would book a short): it waits, and after FOREIGN_MAX_AGE it is the
-        owner's, as before. One `watchdog_close_booked` warning per sale. Returns the activity ids booked."""
-        closes = self._watchdog_closes()
-        if not closes or not om.foreign:
-            return []
-        holders = getattr(self.account, "holders", None)
+        owner's, as before. One `watchdog_close_booked` warning per sale. Returns the activity ids booked.
+        Audit 3 E-7 (#855): every fail-safe sale, by one shared record: the close record (the watchdog's closes and
+        partial sales), or else the sale's own fail-safe id (kbdm-intraday-<symbol>-<session>-x.g<n>, #585), which
+        the watchdog's partial sales and the database dead-man's sales carry; the venue is asked for a foreign
+        sale's client id once per order (`_failsafe_sale_id`). The event says who sold (`by`: watchdog, or failsafe
+        for a sale known by its id only). A booking a kill cut short between two sleeves is completed first
+        (`OrderManager.finish_failsafe_sales`)."""
         out = []
+        for b in om.finish_failsafe_sales():
+            self.account.book_fill(b)
+            log.warning("fail-safe sale %s of %s: sleeve %s booked after a restart", b.get("activity"),
+                        b.get("symbol"), b.get("strategy"))
+        if not om.foreign:
+            return out
+        closes = self._watchdog_closes()
+        holders = getattr(self.account, "holders", None)
         for aid, a in sorted(om.foreign.items()):
             oid, sym = str(a.get("order_id")), str(a.get("symbol"))
-            if a.get(payloads.INVALID) or str(a.get("side")) != "sell" or closes.get(oid, {}).get("symbol") != sym:
+            if a.get(payloads.INVALID) or str(a.get("side")) != "sell":
                 continue
+            rec = closes.get(oid)
+            if rec is not None and rec.get("symbol") == sym:
+                by, coid = "watchdog", rec.get("client_order_id")
+            else:
+                coid = self._failsafe_sale_id(oid, sym)
+                if coid is None:
+                    continue  # not a fail-safe's sale (or not known yet): the owner's, as before
+                by = "failsafe"  # the id names no sender: the dead-man, or the watchdog (answer lost)
             have = holders(sym) if holders is not None else []
             want = float(a.get("qty") or 0)
             if want <= 1e-9 or sum(q for _, q in have) + 1e-9 < want:
@@ -1193,17 +1212,37 @@ class LiveDaily:
                     left -= take
             t = datetime.fromisoformat(str(a.get("transaction_time") or self.now().isoformat()).replace("Z", "+00:00"))
             session = str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY).date())
-            bodies = om.book_failsafe_sale(aid, parts, session=session, reason="watchdog close")
+            bodies = om.book_failsafe_sale(aid, parts, session=session, by=by, client_order_id=coid,
+                                           reason="watchdog close" if by == "watchdog" else "fail-safe sale")
             for b in bodies:
                 self.account.book_fill(b)
             if bodies:
                 out.append(aid)
-                log.warning("watchdog close of %s (%g shares, order %s) booked to %s", sym, want, oid,
+                log.warning("%s sale of %s (%g shares, order %s) booked to %s", by, sym, want, oid,
                             [f"{st}:{q:g}" for st, q in parts])
                 self.event("watchdog_close_booked", {"symbol": sym, "qty": want, "px": float(a["price"]),
-                                                     "order_id": oid, "activity": aid,
+                                                     "order_id": oid, "activity": aid, "by": by,
+                                                     **({"client_order_id": coid} if coid else {}),
                                                      "sleeves": {st: q for st, q in parts}})
         return out
+
+    def _failsafe_sale_id(self, order_id: str, symbol: str) -> str | None:
+        """Audit 3 E-7 (#855): the fail-safe sale id (failsafe.is_failsafe_sale) of the venue order `order_id`, or
+        None. A FILL activity carries no client id, so the venue is asked, once per order: the answer is kept for
+        the life of the process (an order's client id never changes). A failed read is not kept (asked again at the
+        next check); nothing is booked on it."""
+        cache = self._failsafe_ids
+        if order_id in cache:
+            return cache[order_id]
+        try:
+            o = self.broker.order(order_id)
+        except Exception as e:
+            log.warning("order %s (a sale of %s on an unknown order) not read: %s", order_id, symbol, e)
+            return None
+        coid = str((o or {}).get("client_order_id") or "") if isinstance(o, dict) else ""
+        cache[order_id] = coid if failsafe.is_failsafe_sale(coid, symbol) and str(o.get("symbol")) == symbol \
+            else None
+        return cache[order_id]
 
     def _watchdog_closes(self) -> dict[str, dict]:
         """Audit 2, 5.13 (#693): the watchdog's position closes (its local record, next to the journal file). An
@@ -1261,6 +1300,7 @@ class LiveDaily:
         if len(om.errors) > n:  # the activities were not read: the check cannot say "no such fill" (fail closed)
             raise RuntimeError(f"fill activities not read ({om.errors[-1][1]})")
         self._report_refused(om)
+        self._book_failsafe_closes(om)  # #855: also when this path has no open order (its sync then reads nothing)
         self._prune()
 
         def judged(a: dict) -> bool:

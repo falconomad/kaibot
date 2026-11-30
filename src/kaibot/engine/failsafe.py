@@ -55,11 +55,23 @@ COID = re.compile(r"^kb(\d+)-([A-Za-z0-9_.]+)-([A-Za-z0-9_.]+)-(\d{8})-([A-Za-z0
 # the stops the fail-safes re-create: kbwd-... (watchdog), kbdm-... (database dead-man, migration 0019)
 FAILSAFE_COID = re.compile(r"^kb(wd|dm)-([A-Za-z0-9_.]+)-([A-Za-z0-9_.]+)-(\d{8,14})-([A-Za-z0-9_.]+)$")
 EPS = 1e-9
+# Audit 3 E-7 (#855): the purpose part of a fail-safe's SALE of intraday shares, kbdm-intraday-<symbol>-<session>-x.g<n>
+# (#585: the watchdog and the dead-man, migration 0044, send it under the same id; before 0044 `-x` with a timestamp)
+SALE_PURPOSE = re.compile(r"^x(\.g\d+)?$")
 
 
 def clean(x) -> str:
     """As engine/orders.client_order_id writes a name into a client id."""
     return re.sub(r"[^A-Za-z0-9_.]", "", str(x))
+
+
+def is_failsafe_sale(coid: str | None, symbol: str | None) -> bool:
+    """Audit 3 E-7 (#855): `coid` is a fail-safe's sale of `symbol`'s intraday shares, the shared id of the watchdog
+    and the dead-man (kbdm-intraday-<symbol>-<session>-x.g<n>; kbwd- and the pre-0044 `-x` read too). A stop
+    (`dmstop`), an engine id, an owner's order or another symbol's sale is not one."""
+    m = FAILSAFE_COID.match(str(coid or ""))
+    return bool(m and symbol and m.group(2) == "intraday" and m.group(3) == clean(symbol)[:12]
+                and SALE_PURPOSE.match(m.group(5)))
 
 
 def multi_day_names() -> tuple[str, ...]:
@@ -377,7 +389,8 @@ def watchdog_cancels(path: str | Path | None) -> set[str]:
 
 def watchdog_closes(path: str | Path | None) -> dict[str, dict]:
     """Audit 2, 5.13 (#693): the venue order ids of the position closes the watchdog made, from the local file it
-    appends to after each close (engine/watchdog.py, CLOSES_FILE): order id -> {symbol, ts}. A close whose answer
+    appends to after each close (engine/watchdog.py, CLOSES_FILE): order id -> {symbol, ts}; since audit 3 E-7
+    (#855) also its partial sales, with their shared fail-safe id (`client_order_id`). A close whose answer
     was lost (no order id) is not there: its fill stays a fill on an unknown order, for the owner. No file, or a
     torn last line: what can be read."""
     import json
@@ -395,7 +408,9 @@ def watchdog_closes(path: str | Path | None) -> dict[str, dict]:
         except ValueError:
             continue
         if isinstance(b, dict) and b.get("order_id") and b.get("symbol"):
-            out[str(b["order_id"])] = {"symbol": str(b["symbol"]), "ts": b.get("ts")}
+            out[str(b["order_id"])] = {"symbol": str(b["symbol"]), "ts": b.get("ts"),
+                                       **({"client_order_id": str(b["client_order_id"])}
+                                          if b.get("client_order_id") else {})}
     return out
 
 
