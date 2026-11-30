@@ -437,6 +437,42 @@ def test_xlc_before_its_first_bar_continues_with_spy(tmp_path, alpaca):
     np.testing.assert_array_equal(a.spliced_close("SPY", "XLC"), a.c[:, 1]), "nothing to fill: unchanged"
 
 
+def test_a_split_after_the_minute_download_leaves_the_mismatch_at_zero(tmp_path, alpaca):
+    """#878 (audit 3 D-13): minute bars downloaded on 23 Oct, BEFORE the 4-for-1 split of 27 Oct, are on the raw
+    basis of that day. With their download day as `basis` the store puts them back with its factor as of that day:
+    nothing is dropped. Without it (the old reading, factor as of the store's last session) every one is."""
+    alpaca.add("SPY", spy_bars()[1])
+    alpaca.add("ZZZ", FIX_RAW["bars"], FIX_ALL["bars"])
+    alpaca.act("forward_split", symbol="ZZZ", new_rate=4, old_rate=1, ex_date="2026-10-27", process_date="2026-10-27")
+    s = stored(tmp_path, alpaca, "ZZZ")
+    raw_c = np.array([b["c"] for b in FIX_RAW["bars"]])
+    days = pd.to_datetime([b["t"][:10] for b in FIX_RAW["bars"]])
+    before = days <= pd.Timestamp("2026-10-23")
+    minute = pd.DataFrame({"symbol": "ZZZ", "date": days[before], "c": raw_c[before] * 1.0005,
+                           "c1555": raw_c[before] * 0.999, "v_first": 30_000.0, "v_last": 50_000.0})
+    old = s.panel(["ZZZ"], intraday=minute)
+    assert old.notes["intraday_scale_mismatch"] == int(before.sum()), "the defect: every pre-split session dropped"
+    p = s.panel(["ZZZ"], intraday=minute.assign(basis=pd.Timestamp("2026-10-23")))
+    assert p.notes["intraday_scale_mismatch"] == 0 and p.notes["intraday_rows"] == int(before.sum())
+    np.testing.assert_allclose(p.c1555[np.asarray(before), 0], raw_c[before] * 0.999)
+    np.testing.assert_allclose(p.v_last[np.asarray(before), 0], 50_000.0)
+    late = s.panel(["ZZZ"], intraday=minute.assign(basis=pd.NaT))
+    assert late.notes["intraday_scale_mismatch"] == int(before.sum()), "no basis: the old reading"
+
+
+def test_month_files_carry_their_download_day(tmp_path):
+    import pyarrow.parquet as pq
+
+    from kaibot.ingest import minute_pit
+    from kaibot.replay import minute_1550
+
+    t = minute_pit.with_basis_date(minute_pit._table([]), date(2026, 10, 23))
+    pq.write_table(t, tmp_path / "2026-10.parquet")
+    assert minute_1550.basis_date(tmp_path / "2026-10.parquet") == pd.Timestamp("2026-10-23")
+    pq.write_table(minute_pit._table([]), tmp_path / "2026-09.parquet")  # an older file: its modification day
+    assert minute_1550.basis_date(tmp_path / "2026-09.parquet") == pd.Timestamp(pd.Timestamp.now("UTC").date())
+
+
 def test_minute_fields_are_put_back_on_the_raw_basis_or_dropped(tmp_path, alpaca):
     alpaca.add("SPY", spy_bars()[1])
     alpaca.add("ZZZ", FIX_RAW["bars"], FIX_ALL["bars"])

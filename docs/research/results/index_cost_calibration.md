@@ -4,6 +4,8 @@ Measured 2026-11-23T12:28:12+00:00 with `scripts/calibrate_index_costs.py` at co
 
 The paper venue fills at the quote with no queue and no impact. What a fill paid beyond the quote is shown and is not used for the bucket.
 
+**Hold-out-derived (#878, audit 3 S-15).** The quotes and fills are from 2026 sessions, which lie inside the hold-out period (`config/holdout.yaml`: every session from 2025-01-01). A bucket from this page applied to 2017 to 2024 is calibrated on hold-out-period market data, not on the research window: a run that uses it says so.
+
 | Symbol | Source | Rows | Sessions | Window | Mean price | Quoted half-spread, bp: mean | median | 90th pct | max |
 |---|---|---|---|---|---|---|---|---|---|
 | SPY | at the account's fills | 0 | 0 | - to - | - | - | - | - | - |

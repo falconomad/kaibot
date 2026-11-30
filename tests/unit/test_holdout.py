@@ -17,7 +17,8 @@ from kaibot.evaluation import holdout as ho
 
 SCRIPTS = ROOT / "scripts"
 NOW = datetime(2027, 2, 1, 12, 0, tzinfo=UTC)
-OPENING = {"id": "2027-02-01.my_rule.final", "rule": "my_rule", "purpose": "final_check",
+# gate_c_tracking: two reads allowed (#878: a final_check allows exactly one, tested below)
+OPENING = {"id": "2027-02-01.my_rule.final", "rule": "my_rule", "purpose": "gate_c_tracking",
            "scripts": ["momentum_core.py"], "max_runs": 2, "decided_by": "Product", "decided_on": "2027-02-01",
            "reason": "passed gate v3 on the research window; the final check its pre-registration declared"}
 
@@ -89,7 +90,7 @@ def test_an_opening_lets_the_run_read_and_logs_it(tmp_path: Path, capsys):
     assert ho.read_log(tmp_path) == [row]
     assert "HOLD-OUT OPENED" in capsys.readouterr().err
     stamp = ho.stamp(row, cfg(OPENING))
-    assert stamp["read"] is True and stamp["opening"] == OPENING["id"] and stamp["purpose"] == "final_check"
+    assert stamp["read"] is True and stamp["opening"] == OPENING["id"] and stamp["purpose"] == "gate_c_tracking"
     assert ho.stamp(None, cfg(OPENING)) == {"holdout_from": "2025-01-01", "holdout_sha256": cfg(OPENING).sha,
                                             "read": False}
 
@@ -140,6 +141,7 @@ def test_a_read_that_cannot_be_logged_does_not_happen(tmp_path: Path):
     (lambda o: o.update(purpose="research"), "purpose must be one of"),
     (lambda o: o.update(max_runs=0), "max_runs"),
     (lambda o: o.update(max_runs=True), "max_runs"),
+    (lambda o: o.update(purpose="final_check"), "a final_check allows exactly one read"),  # #878: max_runs 2
     (lambda o: o.update(scripts=[]), "needs its scripts"),
     (lambda o: o.update(decided_on="soon"), "not a date"),
 ])
@@ -172,12 +174,17 @@ EXEMPT = {
     "fetch_minute_pit.py": "data collection (#794): reads only the store's keys; refuses an --end in the hold-out "
                            "itself and its coverage report gives no rule result",
     "fetch_spinoffs.py": "data collection; no rule result",
+    "fetch_sec_fundamentals.py": "data collection (SEC company facts into the fundamentals store); no rule result",
     "fetch_spread_calibration.py": "plans and summarises a quote sample; no rule result",
     "news_coverage.py": "counts stored headlines",
     "spinoff_exposure_check.py": "a data check on corporate actions",
 }
+# #878 (audit 3 D-16): also the point-in-time loader (engine.daily_report), the research data package and the
+# point-in-time stores a script can read history through
 RESEARCH_IMPORTS = ("kaibot.replay", "kaibot.engine.runner", "kaibot.engine.daily", "kaibot.engine.shadow",
-                    "kaibot.ingest.daily_store")
+                    "kaibot.ingest.daily_store", "kaibot.engine.daily_report", "kaibot.data",
+                    "kaibot.ingest.minute_pit", "kaibot.ingest.earnings_pit", "kaibot.ingest.filings_pit",
+                    "kaibot.ingest.sec_fundamentals")
 
 
 def _imports(tree: ast.AST) -> set[str]:
@@ -196,15 +203,32 @@ def _calls_enforce(tree: ast.AST) -> bool:
                and isinstance(n.func.value, ast.Name) and n.func.value.id == "holdout" for n in ast.walk(tree))
 
 
-def test_every_script_that_reads_history_is_guarded_or_exempt_with_a_reason():
+def _scan(folder: Path) -> tuple[list[str], list[str]]:
+    """(unguarded, guarded): the scripts of `folder` that import a research module, without and with the guard."""
     unguarded, guarded = [], []
-    for f in sorted(SCRIPTS.glob("*.py")):
+    for f in sorted(folder.glob("*.py")):
         tree = ast.parse(f.read_text())
         reads = any(i == m or i.startswith(m + ".") for i in _imports(tree) for m in RESEARCH_IMPORTS)
         if _calls_enforce(tree):
             guarded.append(f.name)
         elif reads and f.name not in EXEMPT:
             unguarded.append(f.name)
+    return unguarded, guarded
+
+
+@pytest.mark.parametrize("module", ["kaibot.engine.daily_report", "kaibot.data.fundamentals",
+                                    "kaibot.ingest.minute_pit", "kaibot.ingest.earnings_pit"])
+def test_a_dummy_script_that_imports_a_loader_without_the_guard_fails_the_scan(tmp_path, module):
+    """#878's check (D-16): the scan sees a script that reads history only through the point-in-time loader."""
+    (tmp_path / "dummy_study.py").write_text(f"from {module} import something\nprint(something)\n")
+    (tmp_path / "guarded_study.py").write_text(f"from {module} import something\nfrom kaibot.evaluation import "
+                                               "holdout\nholdout.enforce(script=__file__, end='2024-12-31', "
+                                               "rule='r', opening=None, data='data')\n")
+    assert _scan(tmp_path) == (["dummy_study.py"], ["guarded_study.py"])
+
+
+def test_every_script_that_reads_history_is_guarded_or_exempt_with_a_reason():
+    unguarded, guarded = _scan(SCRIPTS)
     assert unguarded == [], f"research scripts without holdout.enforce: {unguarded}"
     assert {"momentum_core.py", "oneshots.py", "spy_engine.py", "spy_trend.py", "spy_noise_band.py",
             "walk_forward.py", "walk_forward_multiday.py", "run_replay.py", "run_shadow_replay.py",

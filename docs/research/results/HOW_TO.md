@@ -49,3 +49,18 @@ How to read a page:
 For `trend_momentum` (ticket 2.2) the page answers, from runs already made: how much of the account was
 invested, its beta and alpha, and what each of the five neighbours did (`reg60` and `reg125` for the lookback,
 `exit30` for the exit band, `nofilter` for the index filter, `risk15` for the size).
+
+## Known hindsight conventions of the research runs (#878, third engine audit D-20)
+
+Two conventions of the point-in-time research harness use knowledge a trader would not have had on the day. Both
+are small, both are disclosed in every report, and neither is used by the live engine. They stay as they are; any
+claim drawn from a research run carries them.
+
+| Convention | Where | What it knows early | How big, and where it is printed |
+|---|---|---|---|
+| A key whose split basis is disputed is sold at the close **before** the first disputed session | `kaibot.replay.multiday_core` (the `disputed` keys; `DailyStore.adjustment_report`) | that a data dispute about that company's split will start the next day | the number of keys is printed in each report as `excluded_split_basis` |
+| S&P 500 membership changes between the five IVV cross-check dates (31 Dec 2016, 30 Sep 2019, 31 Dec 2021, 31 Dec 2023, 30 Jun 2026) are not verified day by day | `kaibot.ingest.sp500_pit`, `docs/ops/pit_universe.md` | a change recorded a few days early is a few days of look-ahead in membership | not measured; the cross-check is an exact match on all five dates |
+
+Also hold-out-derived, and said where it is used: the index-fund cost bucket (`index_cost_calibration.md`), measured
+on 2026 sessions, and the dashboard's what-if replays (`scripts/run_config_replays.py`), whose window lies inside the
+hold-out and whose trial rows say `holdout_read: true`.

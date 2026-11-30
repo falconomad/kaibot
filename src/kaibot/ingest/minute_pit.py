@@ -277,10 +277,19 @@ def _table(rows: list[dict]) -> pa.Table:
     }, schema=SCHEMA)
 
 
+BASIS_KEY = b"kaibot_split_basis_date"  # #878 (D-13): Alpaca's split adjustment is as of the download day
+
+
+def with_basis_date(table: pa.Table, day) -> pa.Table:
+    """The table with the day its bars were downloaded in its schema metadata (`adjustment=split` is as of that
+    day: DailyStore puts the bars back on the raw basis with the store's split factor as of it)."""
+    return table.replace_schema_metadata({**(table.schema.metadata or {}), BASIS_KEY: str(day).encode()})
+
+
 def _write(data: Path, key: str, month: str, rows: list[dict], reason: str, now: datetime) -> int:
     folder = data / STORE / f"symbol={key}"
     folder.mkdir(parents=True, exist_ok=True)
-    table = _table(rows)
+    table = with_basis_date(_table(rows), now.date())
     if table.num_rows:
         tmp = folder / f".{month}.parquet.tmp"
         pq.write_table(table, tmp)
