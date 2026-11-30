@@ -216,7 +216,9 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   allow-list. Changes to `allowed.yaml` and `scripts/research_runner.py` need the QA-Ops key, and the owner should
   see them before they merge: `.github/CODEOWNERS` (#711) makes `ops/runner/**`, `scripts/research_runner.py`,
   `scripts/runner_token.sh`, `scripts/install_runner.sh` and `.github/**` owner-reviewed, which GitHub enforces once
-  main's ruleset requires a code owner's review (step 4 below).
+  main's ruleset requires a code owner's review (step 4 below). Since #840 the list also covers the release and start scripts and the agents' instructions, and a code
+  owner's review means something only once the agents have their own GitHub identity:
+  [github_identity.md](github_identity.md).
 
 ## Its own GitHub token (audit 2 7.1, #711)
 
