@@ -278,8 +278,8 @@ def test_a_restart_does_each_step_exactly_once(data, tmp_path, where):
 @pytest.mark.parametrize("when", ["before_venue", "after_venue"])
 def test_a_crash_in_the_middle_of_a_send_sends_every_order_once(data, tmp_path, when):
     """The process dies inside the target loop: before the venue got the third order (the intent is journalled,
-    no order exists: looked up by client id, found lost, sent again under the next attempt's id) or after it (the
-    order exists, its answer is lost: adopted by client id, never sent twice)."""
+    no order exists: looked up by client id, not found, sent again under its OWN client id, #775; #944: never under
+    a new attempt's id) or after it (the order exists, its answer is lost: adopted by client id, never sent twice)."""
     s = mom.VERSIONS["trend_momentum"]
     lim = momentum_limits(s, POL, 100.0)
     ref = reference(data, s, ld.live_builder(s, lim))
@@ -301,8 +301,11 @@ def test_a_crash_in_the_middle_of_a_send_sends_every_order_once(data, tmp_path, 
     assert seen["crashed"] and h.restarts == 1
     assert venue_orders(h.broker) == venue_orders(ref.broker)
     assert venue_fills(h.broker) == venue_fills(ref.broker)
-    states = [b for *_, b in h.journal.entries(kinds=("om_state",)) if b.get("reason", "").startswith("lost")]
-    assert (len(states) == 1) == (when == "before_venue")
+    # #944: one client id per order, whichever way the crash fell: no second attempt id, ever
+    intents = [b["coid"] for *_, b in h.journal.entries(kinds=("om_intent",))]
+    assert len(intents) == len(set(intents)) and not any(c.endswith("-2") for c in intents), intents
+    resent = [b for *_, b in h.journal.entries(kinds=("om_state",)) if str(b.get("reason", "")).startswith("resent")]
+    assert bool(resent) == (when == "before_venue"), resent  # the orphan sent again under its own id (#775)
 
 
 # ---------------------------------------------------------------- the book's limits

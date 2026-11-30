@@ -256,6 +256,7 @@ class FaultyBroker(BrokerBase):
         self.log: list[tuple[str, str, str]] = []
         self._lag: dict[str, int] = {}  # client order id -> reads by client id that still find nothing
         self._unlisted: set[str] = set()  # client order ids missing from the open-orders list while they lag
+        self._tries: dict[str, int] = {}  # #944: client order id -> submits under it (a retry draws its own faults)
         self._late_cancels: dict[str, datetime] = {}  # order id -> when the cancel was asked
         self._cancel_n: dict[str, int] = {}  # order id -> cancel requests seen
         self._refused_n: dict[tuple[str, str], int] = {}  # (symbol, side) -> forced refusals given (submit_refused)
@@ -329,18 +330,29 @@ class FaultyBroker(BrokerBase):
             if order.side == "sell" and order.type == "market" and self._hit("sale_refused", coid, also=also):
                 self._note("sale_refused", coid)
                 raise BrokerError(403, '{"code":40310000,"message":"faulty: the venue refused the sale"}')
-            if self.sim.order_by_client_id(coid) is None:  # the faults of an order are decided once, at its first try
-                if self._hit("submit_timeout_lost", coid, also=also):
+            had = self.sim.order_by_client_id(coid)
+            if had is not None and self._lag.get(coid, 0) > 0 and self.armed:
+                # #944: a client id the venue already has is refused (Alpaca: 422, unique per account). The paper
+                # adapter then reads the order back by client id, which lags as long as the lookup does: the
+                # refusal reaches the engine without the order (broker/alpaca.py raises the 422 itself)
+                self._note("duplicate_refused", coid)
+                raise BrokerError(422, '{"code":40010001,"message":"client_order_id must be unique"}')
+            # the faults of an order are decided at its first try; #944: an order sent again under the same client
+            # id that the venue never had is a new try (its own draw: a lost submit is not lost for ever)
+            n = self._tries[coid] = self._tries.get(coid, 0) + 1
+            key = coid if n == 1 else f"{coid}#{n}"
+            if had is None:
+                if self._hit("submit_timeout_lost", key, also=also):
                     self._note("submit_timeout_lost", coid)
                     raise BrokerError(0, f"faulty: the order for {order.symbol} never reached the venue")
-                if order.type == "market" and self._hit("partial_fill", coid, also=also):
-                    share = self._param("partial_fill", (0.25, 0.5, 0.75), coid, also=also)
+                if order.type == "market" and self._hit("partial_fill", key, also=also):
+                    share = self._param("partial_fill", (0.25, 0.5, 0.75), key, also=also)
                     part = max(1.0, float(int(float(order.qty) * share)))
                     if part < float(order.qty):
                         self._note("partial_fill", f"{coid} {part:g} of {order.qty:g}")
                         self.sim.script.fills(order.symbol, [part])
-                elif self._hit("hold", coid, also=also):
-                    bars = self._param("hold", HOLD_BARS, coid, also=also)
+                elif self._hit("hold", key, also=also):
+                    bars = self._param("hold", HOLD_BARS, key, also=also)
                     bars = None if bars == "never" else bars
                     self._note("hold", f"{coid} {bars} bars")
                     self.sim.script.hold(order.symbol, bars)
@@ -348,12 +360,12 @@ class FaultyBroker(BrokerBase):
                 o = self.sim.submit(order)
             finally:
                 self.sim.script._plans.clear()  # a plan the venue refused the order before taking must not leak
-            if self._hit("submit_timeout_accepted", coid, also=also):
+            if had is None and self._hit("submit_timeout_accepted", key, also=also):
                 self._note("submit_timeout_accepted", coid)
-                if self._hit("lookup_lag", coid, also=also):
-                    self._lag[coid] = self._param("lookup_lag", LAG_READS, coid, also=also)
+                if self._hit("lookup_lag", key, also=also):
+                    self._lag[coid] = self._param("lookup_lag", LAG_READS, key, also=also)
                     self._note("lookup_lag", f"{coid} {self._lag[coid]} reads")
-                    if self._hit("listing_lag", coid, also=also):
+                    if self._hit("listing_lag", key, also=also):
                         self._note("listing_lag", coid)
                         self._unlisted.add(coid)
                 raise BrokerError(0, f"faulty: no answer to the order for {order.symbol}")
