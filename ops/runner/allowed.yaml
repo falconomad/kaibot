@@ -9,6 +9,11 @@
 #   heavy:       true = started under `nice -n 10` (market hours are allowed, #600, 24 Nov 2026).
 #   sec:         true = calls SEC EDGAR in bulk: never two at once (see sec_process_patterns).
 #   timeout_min: the job is killed (its whole process group) after this many minutes.
+#   holdout_opening: (#874) one committed gate_c_tracking opening of config/holdout.yaml that names the script. The
+#                runner appends `--open-holdout <it>` itself (no job can name an opening), runs the script ONLY as a
+#                weekly job (queue.yaml `weekly:`) and only while the opening has reads left: one weekly run, one read.
+#   engine_journal: (#874) true = the runner appends `--journal <engine checkout>/data/live/journal.sqlite` (the path
+#                only; the script copies the journal read-only with SQLite's backup API, the runner never opens it).
 #   writes:      folders under docs/ (ending in "/") the job may change in the checkout. After the job, changes only
 #                there are committed on runner/<job id> and opened as a pull request (never pushed to main), and the
 #                checkout goes back to clean main. Any change anywhere else pauses the runner until it is clean.
@@ -240,3 +245,21 @@ scripts:
       --limit: '[1-9][0-9]{0,4}'
       --status: null
       --report: null
+
+  # #874 (M26 12.5, audit 3 S-2): the weekly Gate C tracking page of the paper experiment, a weekly job only
+  # (queue.yaml `weekly:`). It reads the paper record (kaibot.run and kaibot.ledger_day, read only, through the .env:
+  # `env`) and a read-only copy of the engine journal's md_decision entries (`engine_journal`), and replays the same
+  # sessions through the engine's daily path with SimBroker; the replay reads daily bars inside the hold-out, so the
+  # runner appends the one opening Product committed for it (#938, max_runs 13): one read per weekly run, and none
+  # once the 13 are used. It places no order, changes no setting and logs no trial. Writes the page and its JSON
+  # under docs/research/results/tracking/ only (the runner's results pull request). No flags: never --data, --out,
+  # --run-id, --universe-file, --fixture or --open-holdout from a queued job; the defaults are the newest run, the
+  # runner's data/ (the daily store) and the committed universe file. heavy: never in the quiet window.
+  scripts/tracking_report.py:
+    env: true
+    heavy: true
+    timeout_min: 60
+    holdout_opening: 2026-11-30.trend_momentum.gate_c_tracking
+    engine_journal: true
+    writes: [docs/research/results/tracking/]
+    flags: {}

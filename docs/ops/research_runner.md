@@ -57,6 +57,30 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
        needs: [index-core-book-80-after812-rerun-2026-11-30]
    ```
 
+6. **Weekly jobs (#874).** A job that must run every week goes under `weekly:` at the end of `queue.yaml`, with a
+   `weekday` (New York time) instead of `needs`. The runner runs it once per ISO week, on the first tick on or after
+   that weekday, under the id `<id>-<YYYY>-w<NN>` (`gate-c-tracking-2026-w49`), so `done.json` still runs each id
+   once; a week the Mac is off from that weekday to Sunday is not made up later. Its results PR is
+   `runner/<id>-<YYYY>-w<NN>`. Heavy weekly jobs keep out of the quiet window like any other.
+
+   ```yaml
+   weekly:
+     - id: gate-c-tracking                 # max 52 characters: the week is added to it
+       script: scripts/tracking_report.py
+       args: []
+       weekday: saturday
+       posts_to_issue: 874
+   ```
+
+   A script whose allow-list entry names a `holdout_opening` (the weekly Gate C tracking, `scripts/tracking_report.py`)
+   runs **only** as a weekly job; a one-off job of it is rejected. The runner appends `--open-holdout <that opening>`
+   itself (`--open-holdout` stays a flag no job may pass) and starts the run only while the opening has reads left in
+   the runner checkout's `data/holdout_access.jsonl`: one weekly run is one read, so the 13 reads of
+   `2026-11-30.trend_momentum.gate_c_tracking` cover 13 weeks. Once they are used the week's run is `exhausted`: not
+   started, one comment on the issue; a further read needs a new opening in `config/holdout.yaml` and in
+   `allowed.yaml`. The owner no longer runs `tracking_report.py` by hand: a hand run in the engine's checkout would
+   log its read in that checkout's `data/` instead, out of the runner's count.
+
 Allowed scripts and flags (the full patterns are in `allowed.yaml`):
 
 | Script | Flags | Notes |
@@ -73,6 +97,7 @@ Allowed scripts and flags (the full patterns are in `allowed.yaml`):
 | `scripts/market_alarm_report.py` | `--start --end --flags-only --rankings-only` | heavy, 60 min |
 | `kaibot.agents.evalset.golden` | none | the stub run only (`--live` costs money, `--record` writes a tracked file) |
 | `scripts/shadow_results.py` | none | 10 min; the helper's sign-in only, no `--env` (below) |
+| `scripts/tracking_report.py` | none | #874: **weekly job only**; gets `--env` (the paper record, read only), `--journal` (the engine journal's path; the script copies it read-only) and `--open-holdout 2026-11-30.trend_momentum.gate_c_tracking` from the runner; heavy, 60 min; `writes: docs/research/results/tracking/` |
 
 `scripts/shadow_results.py` (#371) prints the same four tables as `scripts/shadow_results.sh` without any
 write-capable key: it signs in as the helper (`~/Projects/kaibot-secrets/helper.env`, `docs/ops/helper_role.md`) and

@@ -6,6 +6,9 @@
 #     script: scripts/fetch_sec_fundamentals.py   # must be a key of ops/runner/allowed.yaml
 #     args: ["--status"]                 # only the flags allowed.yaml lists for that script
 #     posts_to_issue: 600
+#
+# Weekly jobs (#874) are under `weekly:` at the end: each runs once per ISO week (New York time), on the first tick
+# on or after its `weekday`, under the id `<id>-<YYYY>-w<NN>`; a week the Mac misses is not made up later.
 jobs:
   - id: index-core-2026-11-24
     script: scripts/index_core.py
@@ -275,3 +278,15 @@ jobs:
     args: []
     posts_to_issue: 812
     note: "re-run after #812 (726-key universe)"
+
+# #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
+# the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one
+# read of the hold-out opening 2026-11-30.trend_momentum.gate_c_tracking (max_runs 13, the runner adds it and stops
+# once the 13 are used); the page comes back as the runner's results pull request and a comment on #874.
+weekly:
+  - id: gate-c-tracking
+    script: scripts/tracking_report.py
+    args: []
+    weekday: saturday
+    posts_to_issue: 874
+    note: "weekly Gate C tracking of the paper experiment (#874)"
