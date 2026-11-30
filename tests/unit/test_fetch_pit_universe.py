@@ -66,12 +66,12 @@ def test_the_night_fetch_asks_the_membership_unless_a_csv_is_named(repo):  # noq
     p = subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh")], cwd=repo, env=env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=60)
     assert p.returncode == 0, p.stdout
-    (line,) = [x for x in p.stdout.splitlines() if x.startswith("ARGS:")]
+    (line,) = [x for x in p.stdout.splitlines() if x.startswith("ARGS: scripts/fetch_daily.py")]  # #843: also the check
     assert "--pit-universe" in line and "--symbols-file" not in line
     (repo / "mine.csv").write_text("symbol,asof_date\nACGL,2026-11-05\n")
     p = subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh")], cwd=repo,
                        env={**env, "KAIBOT_FORMER_MEMBERS": str(repo / "mine.csv")}, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=60)
-    (line,) = [x for x in p.stdout.splitlines() if x.startswith("ARGS:")]
+    (line,) = [x for x in p.stdout.splitlines() if x.startswith("ARGS: scripts/fetch_daily.py")]  # #843: also the check
     assert f"--symbols-file {repo / 'mine.csv'}" in line and "--pit-universe" not in line
     assert sh(repo).returncode == 0  # a CSV that does not exist: today's universe only, as before
