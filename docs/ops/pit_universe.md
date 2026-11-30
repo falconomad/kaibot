@@ -231,6 +231,9 @@ loaded 651 of 714 companies without a word. Three things now say it:
   are in the heartbeat (`multi_day.data_checks.universe`: companies, current, with_key, missing).
 - **After every fetch**: `./scripts/fetch_daily.sh` runs `scripts/check_pit_store.py` and writes its verdict into
   `logs/fetch_daily.log`; a `FAIL` is a `/fail` ping on the engine's Healthchecks check (`scripts/healthcheck.py`).
+  The line before the verdict counts the keys (`Keys: 726 of 726 (complete)`, or what is missing). The verdict lets
+  a former member without bars and a missing sector ETF pass (the live path loads without them);
+  `./scripts/check_pit_store.sh --complete` also fails on those, which is #844's done-when (726 of 726, exit 0).
 - **In CI**: the committed universe loads to the same 714 companies and 726 keys at four run dates (the store day,
   14 days later, 2 Jan 2027, 110 days later), and the planted bug (every eighth member's key removed) is refused by
   name (`tests/unit/test_universe_guard.py`).
