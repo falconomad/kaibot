@@ -202,13 +202,20 @@ def summarise(symbol: str, rows: list[dict]) -> dict:
     return out
 
 
+# #878: what the bucket is calibrated on, said on the page and in every run that uses it (spy_cost_rerun.py)
+HOLDOUT_NOTE = ("**Hold-out-derived (#878, audit 3 S-15).** The quotes and fills are from 2026 sessions, which "
+                "lie inside the hold-out period (`config/holdout.yaml`: every session from 2025-01-01). A bucket "
+                "from this page applied to 2017 to 2024 is calibrated on hold-out-period market data, not on the "
+                "research window: a run that uses it says so.")
+
+
 def render(res: dict) -> str:
     out = ["# Index-fund cost calibration (cost model v2, ticket 2.3)", "",
            f"Measured {res['measured_at']} with `scripts/calibrate_index_costs.py` at code `{res['code_sha']}`. "
            f"Read-only: {res['requests']} GET requests, feed `{res['feed']}`. Fills: the paper account's, last "
            f"{res['days']} days. Quote sample: the rule's check times on the last {res['sessions']} sessions.", "",
            "The paper venue fills at the quote with no queue and no impact. What a fill paid beyond the quote is "
-           "shown and is not used for the bucket.", "",
+           "shown and is not used for the bucket.", "", HOLDOUT_NOTE, "",
            "| Symbol | Source | Rows | Sessions | Window | Mean price | Quoted half-spread, bp: mean | median | "
            "90th pct | max |", "|---|---|---|---|---|---|---|---|---|---|"]
     for s in res["symbols"]:

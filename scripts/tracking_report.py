@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Gate C tracking of the paper experiment, once a week (M26 ticket 12.5, #874; audit 3 S-2, D-19).
+
+    .venv/bin/python scripts/tracking_report.py --env ~/Projects/kaibot-secrets/.env \\
+        --open-holdout 2026-11-30.trend_momentum.gate_c_tracking         # the Mac, in the ENGINE's checkout
+    .venv/bin/python scripts/tracking_report.py --fixture --out /tmp/t  # CI: the committed fixture, seconds
+
+What it does:
+1. reads the paper account's own record: `kaibot.run` (pot, level, start) and `kaibot.ledger_day` (each session's
+   start and close equity) through the service key in the .env (read only), and the engine journal's `md_decision`
+   entries (their target lists and, since #874, the universe each decision ranked), from a read-only copy of
+   `data/live/journal.sqlite`. Reading the paper record needs no hold-out opening: it is the experiment itself;
+2. replays the same sessions through the engine's daily path with `SimBroker` (`engine.daily.run_daily`, the one
+   decision core), from the run's first session, with its pot, level and the rule's exposure cap at that level, on
+   the universe each session had (D-19: the 288 plain keys before the universe break, every point-in-time member
+   after). That reads daily bars from inside the hold-out, so `holdout.enforce` requires the committed opening of
+   purpose `gate_c_tracking` and logs every run as one read;
+3. writes docs/research/results/tracking/<rule>.md and .json: per universe segment the daily difference in bp, its
+   rolling-20 mean absolute value and the state of decision 15's stop rule 2; and the journalled target lists
+   against the replay's, name by name (the replay must reproduce them, or it measures something else).
+
+It places no order, changes no setting, logs no trial (a replay of a configuration already counted). The replay
+fills near-close orders at the closing print: 15:50 minute bars are not fetched inside the hold-out.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kaibot.engine import daily_report as dr  # noqa: E402
+from kaibot.engine.daily import DailyData, run_daily, sessions_window  # noqa: E402
+from kaibot.evaluation import holdout, tracking  # noqa: E402
+from kaibot.risk.profiles import load_profiles, rule_exposure_pct  # noqa: E402
+from kaibot.strategies import momentum as mom  # noqa: E402
+
+RULE = "trend_momentum"
+OUT = ROOT / "docs" / "research" / "results" / "tracking"
+# D-19 (audit 3): the live rule ranked only the 288 plain keys until the #817 code reached the engine; the first
+# decision on the fixed code is the first one with a recorded universe (#874) or, failing that, this session
+KNOWN_BREAKS = ("2026-12-01",)
+
+
+# ---------------------------------------------------------------- the paper record (read only)
+
+
+def _env(path: str) -> dict:
+    env = {}
+    if path and Path(path).exists():
+        for line in Path(path).read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.split(" #")[0].strip().strip('"').strip("'")
+    return {**env, **os.environ}
+
+
+def paper_record(env_file: str, run_id: int | None) -> tuple[dict, list[dict]]:
+    from kaibot.engine.store import Store
+
+    env = _env(env_file)
+    key = env.get("SUPABASE_SERVICE_KEY") or env.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not key:
+        sys.exit(f"no SUPABASE_SERVICE_KEY in {env_file}: the paper record cannot be read")
+    store = Store(env.get("SUPABASE_URL", "https://dosdkdlxejqynbgkjhup.supabase.co"), key)
+    q = {"select": "id,label,level,amount_usd,started_on,status", "order": "id.desc", "limit": "1"}
+    if run_id is not None:
+        q["id"] = f"eq.{run_id}"
+    runs = store.select("run", q)
+    if not runs:
+        sys.exit("no paper run found")
+    run = runs[0]
+    days = store.select("ledger_day", {"select": "session,start_equity,close_equity", "run_id": f"eq.{run['id']}",
+                                       "order": "session.asc", "limit": "1000"})
+    return run, days
+
+
+def journal_decisions(journal: Path, rule: str) -> dict[str, dict]:
+    """session -> the md_decision body, from a copy of the journal made with SQLite's backup API (the engine's file
+    is opened read only and never written)."""
+    from kaibot.engine.journal import Journal
+
+    if not journal.exists():
+        return {}
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "journal.sqlite"
+        src = sqlite3.connect(f"file:{journal}?mode=ro", uri=True)
+        dst = sqlite3.connect(copy)
+        try:
+            src.backup(dst)
+        finally:
+            src.close()
+            dst.close()
+        j = Journal(copy)
+        try:
+            return {b["session"]: b for b in j.find("md_decision", strategy=rule) if b.get("target") is not None}
+        finally:
+            j.db.close()
+
+
+# ---------------------------------------------------------------- the replay of the same sessions
+
+
+def plain_key(key: str) -> bool:
+    """A store key without an as-of date: one of the 288 keys the live view could rank before #817 (D-19)."""
+    return "@" not in key
+
+
+def replay(data: DailyData, rule: str, level: str, equity: float, first: str, last: str,
+           breaks: list[pd.Timestamp]) -> tuple[pd.Series, dict[str, dict], dict[str, int]]:
+    """(daily returns, decision session -> target list as JSON, session -> universe size) of one continuous
+    SimBroker account over the live sessions, each session on the universe it had: before the first break only
+    plain keys are tradable."""
+    from kaibot.engine.live_daily import target_to_json
+
+    i0, i1 = sessions_window(data, first, last)
+    if breaks:
+        cut = int(np.searchsorted(data.dates, np.datetime64(breaks[0].date(), "D"), side="left"))
+        plain = np.array([plain_key(s) for s in data.symbols])
+        data.ok[:cut, ~plain] = False  # D-19: not in the live view before the break
+    strategy = mom.VERSIONS[rule]
+    r = run_daily(strategy, data, load_profiles()[level], i0, i1, exposure_pct=rule_exposure_pct(rule, level),
+                  equity0=equity)
+    daily = pd.DataFrame(r.book.daily)
+    ret = pd.Series((daily["pnl"] / daily["start"]).to_numpy(),
+                    index=pd.DatetimeIndex(pd.to_datetime(daily["date"].astype(str))))
+    targets, sizes = {}, {}
+    for fill_i, tl in r.targets.items():
+        session = str(data.dates[fill_i - 1]) if fill_i > 0 else str(data.dates[fill_i])
+        targets[session] = target_to_json(tl)
+        sizes[session] = int(data.ok[fill_i - 1, data.stocks].sum()) if fill_i > 0 else None
+    return ret, targets, sizes
+
+
+# ---------------------------------------------------------------- the page
+
+
+def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_targets: dict,
+           breaks: list[pd.Timestamp], universe_of: dict[str, int | None], as_of: str, notes: list[str]) -> dict:
+    parts = []
+    for a, b in tracking.segments(live.index, breaks):
+        seg = live[(live.index >= a) & (live.index <= b)]
+        sizes = sorted({n for d, n in universe_of.items() if n is not None and a <= pd.Timestamp(d) <= b})
+        uni = ("the 288 plain keys (before #817)" if breaks and b < breaks[0] else
+               "every point-in-time member") + (f"; recorded sizes {sizes[0]} to {sizes[-1]}" if sizes else "")
+        parts.append({"first": a.date().isoformat(), "last": b.date().isoformat(), "universe": uni,
+                      "tracking": tracking.tracking(seg, rep)})
+    targets = tracking.compare_targets(live_targets, rep_targets)
+    return {"rule": RULE, "run": run, "as_of": as_of, "breaks": [b.date().isoformat() for b in breaks],
+            "segments": parts, "targets": targets, "notes": notes,
+            "page": tracking.render(RULE, run, parts, targets, as_of, notes)}
+
+
+def main(argv: list[str] | None = None) -> dict:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--env", default=str(Path("~/Projects/kaibot-secrets/.env").expanduser()))
+    ap.add_argument("--data", default=str(ROOT / "data"))
+    ap.add_argument("--journal", default=None, help="the engine journal (default: <data>/live/journal.sqlite)")
+    ap.add_argument("--run-id", type=int, default=None, help="default: the newest paper run")
+    ap.add_argument("--universe-file", default=str(ROOT / "config" / "universe_history.yaml"))
+    ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--fixture", action="store_true", help="CI: the committed fixture and a synthetic record")
+    holdout.add_argument(ap)
+    a = ap.parse_args(argv)
+    data_dir = Path(a.data)
+    notes: list[str] = []
+    if a.fixture:
+        market, _ = dr.load_fixture()
+        data = DailyData.from_market(market)
+        first, last = str(data.dates[-60]), str(data.dates[-1])
+        run = {"id": 0, "label": "fixture", "level": "aggressive", "amount_usd": 95_000, "started_on": first}
+        rep0, tg0, _ = replay(DailyData.from_market(market), RULE, run["level"], 95_000.0, first, last, [])
+        noise = np.random.default_rng(874).normal(0, 0.0002, rep0.size)
+        live = rep0 + noise  # a record that tracks its replay to about 2 bp a day
+        live_targets = dict(tg0)
+        decisions = {}
+    else:
+        run, days = paper_record(a.env, a.run_id)
+        if not days:
+            sys.exit(f"run {run['id']}: no ledger_day row yet")
+        live = tracking.live_returns(days)
+        first, last = live.index[0].date().isoformat(), live.index[-1].date().isoformat()
+        decisions = journal_decisions(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE)
+        live_targets = {s: b["target"] for s, b in decisions.items()}
+        if not decisions:
+            notes.append("No md_decision entry was found in the journal: the target lists are not compared.")
+        # the replay reads the hold-out's daily bars: one logged read under the committed gate_c_tracking opening
+        holdout.enforce(script=__file__, end=None, rule=RULE, opening=a.open_holdout, data=data_dir)
+        market, _ = dr.load_store(data_dir, Path(a.universe_file), "pit", "2016-01-04", last)
+        data = DailyData.from_market(market)
+    universe_of = {s: (b.get("universe") or {}).get("tradable") for s, b in decisions.items()}
+    breaks = tracking.universe_breaks(universe_of, () if a.fixture else KNOWN_BREAKS)
+    rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks) \
+        if not a.fixture else (rep0, tg0, {})
+    as_of = live.index[-1].date().isoformat()
+    res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{RULE}.md").write_text(res["page"])
+    (out / f"{RULE}.json").write_text(json.dumps({k: v for k, v in res.items() if k != "page"}, indent=1,
+                                                 default=str) + "\n")
+    print(res["page"])
+    print(f"wrote {out / RULE}.md and .json at {datetime.now(UTC).isoformat(timespec='seconds')}")
+    return res
+
+
+if __name__ == "__main__":
+    main()

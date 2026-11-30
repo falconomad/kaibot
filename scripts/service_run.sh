@@ -462,29 +462,41 @@ run_engine() {
 # #888 (audit 3 O-14, W-16): once a week, compare migrations/ and docs/ops/migrations_pending.md with production's
 # migration history (scripts/migration_record_check.py, read-only; log logs/migration_record.log). It reads the
 # history with psql through the libpq service KAIBOT_MIGRATIONS_PGSERVICE (~/.pg_service.conf; the password in
-# ~/.pgpass, mode 600; never on a command line). A difference, or no service set up, fails the daily job, so the
-# alarm says so: the record drifted twice while nothing compared it (docs/ops/migrations_pending.md).
+# ~/.pgpass, mode 600; never on a command line). Returns 0 when the record agrees; 3 when no service is set up yet
+# (a WARNING: the daily job pings Healthchecks /log, not /fail, so a setup step the owner has not done yet does not
+# ring the alarm every Saturday); 1 once it is set up and the check finds a difference or cannot read the history
+# (psql cannot connect, a timeout): the /fail alarm. The record drifted twice while nothing compared it
+# (docs/ops/migrations_pending.md).
 migration_record() {
-  local svc py=.venv/bin/python; [ -x "$py" ] || py=python3
+  local svc rc py=.venv/bin/python; [ -x "$py" ] || py=python3
   svc="$(setting KAIBOT_MIGRATIONS_PGSERVICE '')"
   if [ -z "$svc" ]; then
-    say "daily job: migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md)"
-    return 1
+    say "daily job: WARNING migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md)"
+    return 3
   fi
   say "daily job: migration record against production (scripts/migration_record_check.py; log logs/migration_record.log)"
+  rc=0
   { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/migration_record_check.py --service "$svc" </dev/null; } \
-    >>logs/migration_record.log 2>&1
+    >>logs/migration_record.log 2>&1 || rc=$?
+  [ "$rc" = 0 ] || return 1  # a difference (1) or no history read (2): set up, so a real failure, never the warning
 }
 
 run_daily() {
   command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &  # -s too: as the engine (keep_awake)
-  local failed=() done_mark="data/live/daily_job.$(date +%F)"
+  local failed=() warned=() rc done_mark="data/live/daily_job.$(date +%F)"
   mkdir -p logs
   if [ ! -f "$done_mark" ]; then  # the 07:45 catch-up run does only the refresh
     say "daily job: rotate logs"
     for f in "$LOG_DIR"/*.log logs/*.log; do [ -f "$f" ] && rotate "$f" 1; done
     say "daily job: backup"
-    ./scripts/backup_local.sh || failed+=(backup)
+    # #890 follow-up: exit 3 is a local archive without its off-box copy because none is set up yet: a warning
+    # (Healthchecks /log), not a failure. Once a folder is set up, a copy that fails is exit 1: the /fail alarm.
+    rc=0; ./scripts/backup_local.sh || rc=$?
+    case "$rc" in
+      0) ;;
+      3) warned+=("backup without off-box copy (not set up: ./scripts/backup_local.sh --setup)") ;;
+      *) failed+=(backup) ;;
+    esac
     rm -f data/live/daily_job.*; : > "$done_mark"
   fi
   if switch KAIBOT_DAILY_FETCH 1; then  # the service's environment or the .env; an explicit 0 or 1
@@ -500,10 +512,19 @@ run_daily() {
       >>logs/notices.log 2>&1 || say "market notices not published (see logs/notices.log); the daily job goes on"
   fi
   if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
-    migration_record || failed+=(migration_record)
+    rc=0; migration_record || rc=$?
+    case "$rc" in
+      0) ;;
+      3) warned+=("migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md)") ;;
+      *) failed+=(migration_record) ;;
+    esac
   fi
-  if [ "${#failed[@]}" -eq 0 ]; then say "daily job finished"; hc log "kaibot daily job finished on $(hostname -s)"
-  else say "daily job FAILED: ${failed[*]}"; hc fail "kaibot daily job failed: ${failed[*]}"; exit 1; fi
+  local warn=""
+  local w
+  if [ "${#warned[@]}" -gt 0 ]; then for w in "${warned[@]}"; do warn="$warn; WARNING: $w"; done; fi
+  if [ "${#failed[@]}" -eq 0 ]; then
+    say "daily job finished$warn"; hc log "kaibot daily job finished on $(hostname -s)$warn"
+  else say "daily job FAILED: ${failed[*]}$warn"; hc fail "kaibot daily job failed: ${failed[*]}$warn"; exit 1; fi
 }
 
 case "${1:-}" in

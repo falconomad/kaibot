@@ -1,5 +1,6 @@
 """Read the daily bar store (story S84, issue #124, audit E4): raw prices for orders and costs, prices adjusted
-at read time for signals. Research data only: nothing in the engine imports this module.
+at read time for signals. Live data too (audit 3,
+D-18): the live engine's daily view and its daily-data checks read the store through this module.
 
 Two views of the same stored bars:
 
@@ -490,6 +491,14 @@ def _merge_intraday(arr: dict[str, np.ndarray], dates: np.ndarray, keys: Sequenc
     df, di = df[inside], di[inside]
     sj = df["symbol"].map(col).to_numpy(dtype=int)
     scale = pf_split[di, sj]  # minute bars are raw x this (split-adjusted as of their download)
+    if "basis" in df.columns:
+        # #878 (audit 3 D-13): a month file is split-adjusted as of the day it was DOWNLOADED, not as of the store's
+        # last session: a split after the download is in the store's factor and not in the file. Divide by the
+        # factor as of that day (1 when it is on or after the store's last session, as before)
+        b = pd.to_datetime(df["basis"]).to_numpy().astype("datetime64[D]")
+        known = ~np.isnat(b)
+        at = np.clip(np.searchsorted(dates, b, side="right") - 1, 0, len(dates) - 1)
+        scale = np.where(known, scale / np.where(known, pf_split[at, sj], 1.0), scale)
     ok = np.isfinite(arr["c"][di, sj])
     if "c" in df.columns:
         with np.errstate(divide="ignore", invalid="ignore"):

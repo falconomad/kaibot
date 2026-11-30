@@ -1,3 +1,5 @@
+> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): this page lists runs made before the fix (20261113T084508, 20261113T084643, 20261113T084759); each run's replacement is on its rule's page and on #812.
+
 # Momentum core, ten-year test on the point-in-time S&P 500 (issues #127, #143)
 
 **Point-in-time universe:** on each day the rules could buy only the companies that were in the S&P 500 that day (#123), including those that later left the index, were taken over or failed; prices come from the daily store (#124): signals on split-adjusted closes without dividends, orders, costs and share counts on raw prices, dividends credited, SPY with dividends reinvested.

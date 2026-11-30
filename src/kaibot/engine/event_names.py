@@ -207,6 +207,8 @@ ROUTINE: tuple[Event, ...] = (
     Event("multi_day_sold", "info", why="a daily-path sale"),
     Event("multi_day_stops_cancelled", "info", why="stops cancelled for a sale"),
     Event("multi_day_view_dropped", "info", why="the daily view dropped stocks"),
+    Event("official_close", "info",
+          why="third audit W-1/W-5: a session's close marked again at its official closes (old and new figures)"),
     Event("positions_rewritten", "info", why="positions folded again"),
     Event("session_restored", "info", why="a session restored after a restart"),
     Event("split_booked", "info", why="a split booked"),

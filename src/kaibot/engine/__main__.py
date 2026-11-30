@@ -69,6 +69,7 @@ from kaibot.engine.m3glue import (
     make_preopen_shadow,
     make_rules_extra,
 )
+from kaibot.engine.official_close import DailyCloses
 from kaibot.engine.store import Store
 from kaibot.ingest import news_poll
 from kaibot.news import NewsDesk
@@ -173,6 +174,9 @@ def build(settings: Settings) -> Engine:
                   recent_actions=RecentActions(get=bounded_data_get(data)),
                   # S103 (#377): the market-event alarm as a logged notice; off unless KAIBOT_MARKET_ALARM=on
                   market_alarm=market_alarm_from_env(os.environ),
+                  # third audit, W-1 / W-5: a session's close is booked from its SIP daily bar, 30 minutes after the
+                  # close (engine/official_close.py); read inside the loop, so bounded like the minute read
+                  official_closes=DailyCloses(bounded_data(data)),
                   intraday=intraday)  # M10 1.19: False builds the book's engine; no intraday module is imported
     # Data (19 Nov 2026): news on a schedule, so news_item fills without the room (ingest/news_poll.py). Started in
     # main() after the lease; never with --check. KAIBOT_NEWS_POLL=off: None

@@ -1,6 +1,6 @@
 # Pending production migrations
 
-Owner: backend-quant. Last checked against main on 29 Nov 2026 (0001-0055 applied; none pending). Checked against production too: every object of 0048-0055 is live (third audit's catalogue read, 28 Nov 2026; re-read by QA-Ops on 29 Nov 2026, #888). Only the stakeholder applies production migrations
+Owner: backend-quant. Last checked against main on 30 Nov 2026 (0001-0056 applied). Pending: none. Checked against production too: every object of 0048-0055 is live (third audit's catalogue read, 28 Nov 2026; re-read by QA-Ops on 29 Nov 2026, #888). Only the stakeholder applies production migrations
 (or Product on his word).
 
 ## What production has now
@@ -54,6 +54,7 @@ Owner: backend-quant. Last checked against main on 29 Nov 2026 (0001-0055 applie
 - 0053: **applied in production** (found live by the third audit, 28 Nov 2026, O-14; who applied it and when was not recorded. Its history row: `scripts/backfill_migration_history.sql`, #888) (step 40 below; the PR for #712, M18 7.2: the price relay without the trading key). After 0018 and 0038; independent of 0048-0052 (numbered after them only). Additive; any time, also while the engine runs (the engine never calls it). `public.kb_helper_held_symbols()`, for the helper only: the active paper run's held stocks at its newest ledger session, `[{symbol, market_value}]`, symbols and sizes only. Until it is applied the relay (which no longer reads the trading key) cannot find the held stocks and says so in `price_stream.log`; the dashboard keeps its 10 s prices. Changes no trading behaviour.
 - 0054: **applied in production** (found live by the third audit, 28 Nov 2026, O-14; who applied it and when was not recorded. Its history row: `scripts/backfill_migration_history.sql`, #888) (step 41 below; the PR for #797's upcoming-earnings card). After 0002 and 0018; independent of 0048-0053 (numbered after them only). Additive; any time, also while the engine runs (the engine never reads it: display only). `kaibot.earnings_calendar` (Alpha Vantage EARNINGS_CALENDAR rows of the engine universe; RLS on, owner reads, service_role writes), `kaibot.earnings_calendar_refresh(jsonb, timestamptz)` (service_role only: upsert by (symbol, fiscal_date_ending), then delete rows whose report date has passed), `public.kb_upcoming_earnings(int)` (owner only: the held stocks' reports in the next N days). Until it is applied `scripts/fetch_av_earnings.py` keeps the calendar on disk and says so, and the Home card shows nothing. Changes no trading behaviour.
 - 0055: **applied in production** (found live by the third audit, 28 Nov 2026, O-14; who applied it and when was not recorded. Its history row: `scripts/backfill_migration_history.sql`, #888) (step 42 below; the PR for #693, audit 2 5.13: unregistered event names alert, and #529's watchdog half). After 0039 (kb_health) and **0051** (it replaces 0051's `kaibot.deadman_tick`; apply 0051 first). Additive; any time, best outside 09:30-16:00 ET (it replaces the dead-man's tick). `kb_health` lists `unregistered_event`, every health event that waited for a kb_health migration since 0039 (the registry's PENDING) and `watchdog_close_booked`; `kaibot.deadman_tick` also sends one `/fail` ping to the dead-man's Healthchecks check per batch of new `unregistered_event` rows (one-row table `kaibot.deadman_mark`, RLS on, no policy). Without the Healthchecks URL in Vault nothing is sent. The dashboard works before and after it. Changes no trading behaviour.
+- 0056: **applied by Product on 30 Nov 2026, 08:43 UTC (03:43 ET, outside market hours)** through the Supabase connection, which recorded its history row `20261130084337 0056_tape_every_sale_broker_time` (step 43 below; the PR for #884, #925). Checked: kb_tape's body has `watchdog_close_booked` and `filled_at`; not executable by anon; executable by authenticated.
 
 ## Apply in this order
 
@@ -106,6 +107,7 @@ run it again. Do not reorder them.
 | 40 | `migrations/0053_helper_held_symbols.sql` (whole file; the PR for #712). After 0018 and 0038. Any time | `public.kb_helper_held_symbols()`, security definer, `search_path = ''`, helper check first; revoked from public and anon, granted to authenticated | No: `create or replace function`, `revoke` and `grant`; it only reads `kaibot.run` and `kaibot.ledger_position` |
 | 41 | `migrations/0054_earnings_calendar.sql` (whole file; the PR for #797's upcoming-earnings card). After 0002 and 0018. Any time | `kaibot.earnings_calendar` (RLS on, policies `owner reads earnings calendar` and `runner writes earnings calendar`, no privilege for anon or authenticated); `kaibot.earnings_calendar_refresh(jsonb, timestamptz)` granted to service_role only; `public.kb_upcoming_earnings(int)`, owner check first, revoked from public and anon, granted to authenticated | No: `create table if not exists`, policies when missing, `create or replace function`, `revoke` and `grant`. The refresh function's `delete` touches only its own table's past rows, when called |
 | 42 | `migrations/0055_kb_health_unregistered_event_alert.sql` (whole file, one transaction; the PR for #693). After 0039 and 0051 (step 38). Any time, best outside 09:30-16:00 ET: `PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -P pager=off -f migrations/0055_kb_health_unregistered_event_alert.sql` | `public.kb_health` re-created with 0039's text and 16 more types (`unregistered_event`, the registry's PENDING ones, `watchdog_close_booked`); `kaibot.deadman_mark` (one row, starts at the newest `unregistered_event`, so older rows are not alerted); `kaibot.deadman_tick` re-created with 0051's body plus the alert (one `/fail` ping per batch of new `unregistered_event` rows; a failure of that lookup is skipped, never stops the dead-man). Check: `select prosrc like '%unregistered_event%' from pg_proc where proname = 'kb_health';` true; `select prosrc like '%deadman_mark%' from pg_proc where proname = 'deadman_tick';` true; `select name, last_id from kaibot.deadman_mark;` one row | No: `create table if not exists`, one `insert ... on conflict do nothing`, two `create or replace function`, `revoke` and `grant` |
+| 43 | `migrations/0056_tape_every_sale_broker_time.sql` (whole file, one transaction; the PR for #884). After 0050 (step 37). Any time, also while the engine runs: `PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -P pager=off -f migrations/0056_tape_every_sale_broker_time.sql` | `public.kb_tape` re-created with 0050's text plus: the broker's fill time (`filled_at`) on the multi-day fills, the fail-safe stops' reason, one sell per `watchdog_close_booked` event, and the page's unfilled-order and corporate-action events as `kind: 'event'` items. Check: `select prosrc like '%watchdog_close_booked%' and prosrc like '%filled_at%' from pg_proc where proname = 'kb_tape';` is true; `has_function_privilege('anon', 'public.kb_tape(bigint, int, timestamptz)', 'execute')` is false | Yes, 30 Nov 2026 08:43 UTC |
 
 0020 is #247's (multi-day dashboard data, open). 0020 and 0021 do not depend on each other: apply them in either order.
 
@@ -126,9 +128,19 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
 ```
 
 - **Weekly on the Mac.** The daily job runs it on Saturdays (`scripts/service_run.sh`, log
-  `logs/migration_record.log`). A difference fails the daily job, so the Healthchecks alarm says
-  `daily job failed: migration_record`. Until the service below is set up, Saturday's daily job fails with
-  "migration record check not set up": a check that is quietly off is how the record drifted.
+  `logs/migration_record.log`). What Saturday's daily job does:
+
+  | State | The daily job | Healthchecks |
+  |---|---|---|
+  | Set up, `0 differences` | `daily job finished` | `/log` ("kaibot daily job finished") |
+  | **Not set up** (no `KAIBOT_MIGRATIONS_PGSERVICE`) | `daily job: WARNING migration record check not set up ...`, then `daily job finished; WARNING: migration record check not set up ...`; psql is not run | `/log` with the warning: a note in the check's log, **no alarm** |
+  | Set up, a **difference** (the check exits 1) | `daily job FAILED: migration_record` | `/fail` ("kaibot daily job failed: migration_record"): the alarm |
+  | Set up, the history **cannot be read** (psql cannot connect, a wrong `~/.pgpass`, a timeout; the check exits 2 with `FAILED to read the history`) | `daily job FAILED: migration_record` | `/fail`, the same alarm |
+
+  Not set up is a warning, not a failure (as the backup's off-box copy, #933), so a setup step the owner has not
+  done yet does not ring the alarm every Saturday. The warning is still in the log and in Healthchecks each week: a
+  check that is quietly off is how the record drifted. Once the service is set up, every difference and every
+  failure to read the history is the alarm.
 - **One-time setup (the owner, 5 minutes).** The password never goes on a command line (O-13).
   `~/.pg_service.conf`:
   ```ini

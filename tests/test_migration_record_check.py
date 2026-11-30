@@ -56,6 +56,8 @@ BACKFILL = [
 ]
 FILES_0055 = [f"{n:04d}" for n in range(1, 56)]
 RECORD_0055 = {n: "applied" for n in FILES_0055}
+# Production today: the backfill, then 0056 applied by Product on 30 Nov 2026 through the Supabase connection.
+APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time")]
 
 
 def test_every_production_row_has_a_number():
@@ -102,6 +104,17 @@ def test_it_catches(history, files, expect):
     assert any(d.startswith(expect) for d in diffs), diffs
 
 
+def test_a_pending_migration_without_a_history_row_is_no_difference():
+    """#884: a new migration the record calls pending has no history row yet; that is the record working, not a drift.
+    Once applied (a history row) while the record still says pending, it is a difference again (the test above)."""
+    files = FILES_0055 + ["0056"]
+    record = {**RECORD_0055, "0056": "pending"}
+    assert mod.compare(files, PRODUCTION_0047 + BACKFILL, record) == []
+    assert mod.compare(files, PRODUCTION_0047 + BACKFILL, {**record, "0056": "applied"}) == [
+        "history: 0056 has no row in supabase_migrations.schema_migrations",
+        "record: 0056 is applied in migrations_pending.md but has no history row"]
+
+
 def test_a_file_missing_from_the_record_is_a_difference():
     diffs = mod.compare(["0001"], [("1", "0001_a")], {})
     assert diffs == ["record: 0001 has no entry in docs/ops/migrations_pending.md"]
@@ -116,7 +129,8 @@ def test_the_record_reader_reads_the_list_and_ranges():
 
 def test_the_repo_record_and_files_agree_with_a_backfilled_production():
     """The repository side of the ticket's done-when: with the backfill's rows, the comparison prints 0 differences."""
-    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL, mod.record_status(mod.RECORD.read_text()))
+    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL + APPLIED_0056,
+                        mod.record_status(mod.RECORD.read_text()))
     assert diffs == []
 
 
@@ -128,8 +142,8 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 16 differences")
-    f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL]))
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 18 differences")
+    f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out
 
@@ -156,7 +170,7 @@ cat "{data}"
 
 
 def test_main_through_a_libpq_service_is_read_only_and_puts_no_password_in_argv(tmp_path, monkeypatch, capsys):
-    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL)
+    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL + APPLIED_0056)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("PGPASSWORD", "must-not-be-used")
     assert mod.main(["--service", "kaibot-prod"]) == 0

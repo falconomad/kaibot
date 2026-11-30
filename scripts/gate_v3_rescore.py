@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import prereg, results, tbill, trials  # noqa: E402
+from kaibot.evaluation import prereg, results, supersede, tbill, trials  # noqa: E402
 
 EVIDENCE = {"engine_core": 0, "spy_engine": 0, "core": 1, "oneshots": 1, "spy_trend": 1, "spy": 2, "multiday": 3,
             "walkforward": 4}
@@ -211,6 +211,9 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
         stored = rep.get("gate_v3_book") if isinstance(rep.get("gate_v3_book"), dict) else {}
         out.append({"book": name, "index_cap": key[1], "universe": key[2], "report": f.name,
                     "run_at": rep.get("run_at"), "gate_v3": rep3, "spy": spy[1],
+                    "universe_keys": results.universe_keys(rep),
+                    "superseded": supersede.mark(report=f.name, run_at=rep.get("run_at"), universe_mode=key[2],
+                                                 rule=name, keys=results.universe_keys(rep)),
                     "sleeve_test": None if stored_sleeve is None else {
                         "rule": stored_sleeve.get("rule"), "verdict": stored_sleeve.get("verdict")},
                     "at_run": {"verdict": stored.get("verdict"), "gate_sha": stored.get("gate_sha"),
@@ -294,7 +297,8 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
         out.append({"rule": rule, "scored_as": name, "run": kind, "report": row.report, "label": row.label,
                     "evidence_rank": list(evidence_rank(row))[:3], "gate_v2": v2 if isinstance(v2, list | dict)
                     else None, "gate_v3": rep3,
-                    "holm_input": {"p": hp, "enters_holm": hp is not None and not hwhy, "why_not": hwhy}})
+                    "holm_input": {"p": hp, "enters_holm": hp is not None and not hwhy, "why_not": hwhy},
+                    "universe_keys": row.meta.get("universe_keys"), "superseded": supersede.mark_row(row)})
     return {"generated_at": (as_of or datetime.now(UTC)).isoformat(timespec="seconds"), "gate_sha": gate.sha,
             "window": [str(gate.window[0].date()), str(gate.window[1].date())], "level": gate.level,
             "families": {f: {"rules": list(b["rules"]), "p": fam_p[f], "greyed": fam_grey[f]}
@@ -338,6 +342,14 @@ def _control_cell(mark: dict | None) -> str:
     return f"{sp['median']:.2f} pts ({sp['min']:.2f} to {sp['max']:.2f}, {sp['n']} offsets)"
 
 
+SUP = "superseded by #812"
+
+
+def _sup(r: dict) -> str:
+    """#870: the mark of a row (or book) scored from a 501-key report; the replacement is listed below the table."""
+    return f" **{SUP}**" if r.get("superseded") else ""
+
+
 def render(res: dict) -> str:
     out = ["# Gate v3 re-score of the existing rule reports", "",
            f"Generated {res['generated_at']} by `scripts/gate_v3_rescore.py` from {res['reports_read']} reports. No "
@@ -352,7 +364,11 @@ def render(res: dict) -> str:
            "stand as they were given.", "",
            "Idle cash: " + ("Treasury bills on both sides" if res["tbill"] else
                             "0% on both sides (no bill-rate file: run scripts/fetch_tbill.py)")
-           + f". Trial registry: {res['registry']['configurations']:,} configurations in all.", "",
+           + f". Trial registry: {res['registry']['configurations']:,} configurations in all, from "
+           f"{res['registry'].get('runs', res['registry'].get('rows', 0)):,} runs"
+           + (f"; {res['registry']['superseded_rows']:,} runs replaced by their re-run after a recorded defect "
+              f"count 0 ({res['registry']['configurations_replaced_by_reruns']:,} configurations; decision 21)"
+              if res["registry"].get("superseded_rows") else "") + ".", "",
            "| Rule | Run | Exposure | Active return a year | 90% interval | t | At 2x costs | Control p | "
            "Holm-adjusted | Deflated Sharpe (N) | S1 | S2 | S3 | S4 | S5 | S6 | Gate v3 |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -360,7 +376,7 @@ def render(res: dict) -> str:
         g, m = r["gate_v3"], r["gate_v3"]["marks"]
         n1, n2, n3, n4 = (m[k]["numbers"] for k in ("s1", "s2", "s3", "s4"))
         out.append(
-            f"| {r['rule']} | {r['run']} | {_num(g['statistics']['mean_exposure'], '{:.0%}')} | "
+            f"| {r['rule']} | {r['run']}{_sup(r)} | {_num(g['statistics']['mean_exposure'], '{:.0%}')} | "
             f"{_num(n1['annualised'])} | {_num(n1['interval'][0])} to {_num(n1['interval'][1])} | {n1['t']:.2f} | "
             f"{_num((n2.get('active_return_at') or {}).get('2x'))} | {_pcell(r, n3)} | "
             f"{_hcell(r, n3)} | {_num(n4.get('dsr'), '{:.3f}')}"
@@ -421,7 +437,7 @@ def render(res: dict) -> str:
             nb, ch = g.get("book_configurations") or {}, n.get("chance") or {}
             ncell = f"{nb['configurations']} ({nb['idea']})" if nb.get("configurations") is not None else \
                 f"? ({nb.get('idea', b['book'])})"
-            out.append(f"| {b['book']} | {b['index_cap']} | {b['universe']} | {_num(n.get('cagr'))} | "
+            out.append(f"| {b['book']} | {b['index_cap']} | {b['universe']}{_sup(b)} | {_num(n.get('cagr'))} | "
                        f"{_num(n.get('spy_cagr'))} | {_num(n.get('max_drawdown'))} | "
                        f"{_num(n.get('spy_max_drawdown'))} | {ncell} | {_num(ch.get('dsr'), '{:.3f}')} | "
                        + " | ".join(_cell(m[k]) if k in m else "?" for k in ("b1", "b2", "b3", "b4", "b5", "b6", "b7"))
@@ -436,6 +452,13 @@ def render(res: dict) -> str:
             if why:
                 out.append(f"- **{b['book']}** (index cap {b['index_cap']}, `{b['report']}`): " + "; ".join(why)
                            + ".")
+    stale = [(r.get("rule") or r.get("book"), r) for r in [*res["rows"], *res.get("books", [])] if r.get("superseded")]
+    if stale:
+        out += ["", f"## {supersede.MARK}", "",
+                f"{len(stale)} rows above (marked **{SUP}**) are scored from reports of point-in-time runs made "
+                f"before the fix of #{supersede.FIX_PR} ({supersede.FIX_MERGED:%d %b %Y %H:%M} UTC), on the 501-key "
+                f"view of #{supersede.ISSUE}. Their marks are not current. What replaces each:", ""]
+        out += [f"- **{name}** (`{r['report']}`): {r['superseded']['replacement']}." for name, r in stale]
     if res["skipped"]:
         out += ["", "## Runs that could not be scored", "", "| Rule | Run | Report | Why |", "|---|---|---|---|"]
         out += [f"| {s['rule']} | {s['run']} | `{s['report']}` | {s['why']} |" for s in res["skipped"]]

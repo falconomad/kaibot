@@ -1,3 +1,5 @@
+> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): re-run pending: its second measure (M2) reads the newest engine + SimBroker point-in-time run of trend_momentum in the runner's reports, so it will be queued (`market_alarm_report.py --start 2016-01-01 --end 2024-12-31`, as job market-alarm-amend1-2026-11-25) once the owner's engine run on 726 keys is copied there (#870).
+
 # Market-event alarm: backfill and the eight comparisons (2026-11-21)
 
 - Pre-registration `docs/prereg/market_alarm_study.md`, sha256 `73563ce46061e57af013803912c6488b2011254d34a746ca4a354318f86e0d40`; code `8b7afd083250b301e64549604ba5c7e3342bdb63`.

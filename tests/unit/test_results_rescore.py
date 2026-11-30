@@ -205,7 +205,8 @@ def test_the_rescore_scores_existing_reports_without_running_anything(data: Path
     assert by[("spy_noise_band", "spy, point_in_time, model v1")]["gate_v3"]["marks"]["s3"]["met"] is None
     text = (out / "gate_v3_rescore.md").read_text()
     assert text in capsys.readouterr().out and "This is a re-score, not a verdict" in text
-    assert "| trend_momentum | core, point_in_time, costs v2 |" in text and "| cross_sectional_momentum |" in text
+    assert "| trend_momentum | core, point_in_time, costs v2 **superseded by #812** |" in text
+    assert "| cross_sectional_momentum |" in text
     # the stored control p-value covers the report's whole window: where that ran into the hold-out it is marked
     assert f"_{2 / 501:.4f}{gate_v3_rescore.DAGGER} (greyed)_ |" in text and "it has seen hold-out sessions" in text
     assert "| Greyed out (not in Holm) |" in text and "control p greyed out, not in Holm:" in text

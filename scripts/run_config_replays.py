@@ -14,7 +14,7 @@ import json
 import logging
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import yaml
@@ -81,12 +81,24 @@ def process(store, data_dir: Path, *, replay=replay_config, now=None) -> list[di
         trials.parent.mkdir(parents=True, exist_ok=True)
         # Product, 22 Nov 2026 (#472): the config-panel replay is not refused; its row says variant config_replay,
         # counts as a trial and is never eligible for a gate verdict (trials.verdict_eligible)
+        # #878 (audit 3 S-15, D-16 b): the what-if window lies inside the hold-out (every session from
+        # config/holdout.yaml's holdout_from on). This product feature stays open, so its row SAYS it read the
+        # hold-out: such a trial never counts as research-window evidence and is never eligible for a verdict
         trials_mod.append(trials, json.loads(json.dumps(
             {"ts": now(), "trial_id": f"config_r{j['run_id']}_v{j['config_version']}", **trial,
-             "variant": trials_mod.CONFIG_REPLAY}, default=str)))
+             "variant": trials_mod.CONFIG_REPLAY, **holdout_label(DESIGN)}, default=str)))
         store.update("replay_job", key, {"status": "done", "result": res, "updated_at": now()})
         out.append({"id": j["id"], "status": "done", "trades": res["trades"]})
     return out
+
+
+def holdout_label(window: tuple[str, str], root: Path = ROOT) -> dict:
+    """#878: `{"holdout_read": True, "holdout_from": ...}` when the replay's window reaches the hold-out, else {}."""
+    from kaibot.evaluation import holdout
+
+    h = holdout.load(root)
+    end = date.fromisoformat(window[1])
+    return {"holdout_read": True, "holdout_from": h.start.isoformat()} if h.holds(end) else {}
 
 
 def main() -> None:

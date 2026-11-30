@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import mtm, results, tbill, trials  # noqa: E402
+from kaibot.evaluation import mtm, results, supersede, tbill, trials  # noqa: E402
 
 OUT = Path("docs") / "research" / "results"
 KW = {"periods": 252, "haircut": 0.5, "warn_above": 1.0}
@@ -202,7 +202,7 @@ def export(data: Path, root: Path = ROOT, only: str | None = None, as_of: dateti
                          "control": g3.control_numbers(row.control),
                          "control_drew_from": (gate.rule(rule) or {}).get("existing_control"),
                          "gate_v2": v2, "verdict_as_reported": rep.get("verdict"), "neighbours": nb,
-                         "other_rows": others})
+                         "other_rows": others, "superseded": supersede.mark_row(row)})
         pages[rule] = {"rule": rule, "preregistered": rule in names, "family": gate.family_of(rule),
                        "generated_at": (as_of or datetime.now(UTC)).isoformat(timespec="seconds"),
                        "trials": {"rule": by_strategy.get(rule, 0), "registry": registry.configurations,
@@ -294,6 +294,7 @@ def run_summaries(found, every, pool, gate: g3.GateV3, bills, by_strategy: dict,
                        if m.get("start") or m.get("end") else m.get("window"),
                        "research_window": [str(gate.window[0].date()), str(gate.window[1].date())],
                        "gate_v2_as_stored": _v2_lines(v2, rep.get("verdict")),
+                       "universe_keys": m.get("universe_keys"), "superseded": supersede.mark_row(bases[0]),
                        "summaries_as_of": (as_of or datetime.now(UTC)).isoformat(timespec="seconds"),
                        "accounts": accounts}
     return out
@@ -385,6 +386,12 @@ def render_page(page: dict, research_window: list[str]) -> str:
     if page.get("as_reported"):
         out.append("- Pages the run scripts wrote themselves, copied unchanged: "
                    + ", ".join(f"[`{n}`](as_reported/{n})" for n in page["as_reported"]) + ".")
+    stale = [r for r in page["runs"] if r.get("superseded")]
+    if stale:
+        verb = "rests" if len(stale) == 1 else "rest"
+        out.append(f"- **{supersede.MARK}:** {len(stale)} of the {len(page['runs'])} runs below {verb} on the "
+                   "501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as "
+                   "current.")
     if not page["runs"]:
         out += ["", "**No account of this rule is in `data/reports` on this machine.** Either it was never run here, "
                     "or it is a study that writes a table and no account (see the copied pages above, if any). "
@@ -397,7 +404,10 @@ def render_page(page: dict, research_window: list[str]) -> str:
                 f"Report `{run['report']}`, run {m.get('run_at') or 'date not stored'} at code "
                 f"`{m.get('code_sha') or '?'}`. Account `{a['label']}`. Engine: {m.get('engine')}. Universe: "
                 f"{m.get('universe_mode')}. Cost model: {m.get('cost_model_row') or m.get('cost_model') or a['cost']}. "
-                f"SPY series: {a['spy_kind'] or 'none found'}.", ""]
+                f"SPY series: {a['spy_kind'] or 'none found'}."
+                + (f" Stocks in the view: {m['universe_keys']}." if m.get("universe_keys") is not None else ""), ""]
+        if run.get("superseded"):
+            out += [supersede.banner(run["superseded"]), ""]
         if m.get("status"):
             out += [f"Status as the report states it: {m['status']}", ""]
         if a["own_window"] is None:
@@ -455,7 +465,9 @@ def render_index(res: dict) -> str:
            f"Written {res['generated_at']} by `scripts/export_results.py` from {res['reports_read']} reports under "
            "`data/reports` on the research Mac. No rule was re-run. One page per pre-registration; the JSON beside "
            "each page holds every number.", "",
-           f"Trial registry: {res['registry']['configurations']:,} configurations in {res['registry']['rows']:,} rows. "
+           f"Trial registry: {res['registry']['configurations']:,} configurations in {res['registry']['rows']:,} rows"
+           + (f" ({res['registry']['superseded_rows']:,} runs replaced by their re-run count 0, decision 21)"
+              if res["registry"].get("superseded_rows") else "") + ". "
            f"Research window: {res['research_window'][0]} to {res['research_window'][1]}. Gate v3 marks: "
            "[`gate_v3_rescore.md`](gate_v3_rescore.md).", "",
            "| Rule | Pre-registered | Family | Runs on record | Newest report | Headline run: CAGR / max drawdown / "
@@ -473,6 +485,8 @@ def render_index(res: dict) -> str:
             else:
                 cell = f"{runs[0]['run']}: daily file not readable"
         newest = max((r["report"] for r in runs), default="-")
+        if runs and runs[0].get("superseded"):
+            cell += f" **({supersede.MARK.lower()})**"
         out.append(f"| [{rule}]({rule}.md) | {'yes' if page['preregistered'] else 'no'} | {page['family'] or '-'} | "
                    f"{len(runs)} | {'`' + newest + '`' if runs else '-'} | {cell} |")
     if res.get("runs"):
@@ -508,7 +522,10 @@ def main(argv: list[str] | None = None) -> dict:
         (out / "as_reported").mkdir(exist_ok=True)
         for name, src in as_reported(Path(a.data) / "reports").items():
             # what the run printed, unchanged but for this machine's paths (#594)
-            (out / "as_reported" / name).write_text(results.portable(src.read_text(), a.root, a.data))
+            text = src.read_text()
+            if stamp := supersede.page_mark(name, text):  # #870: the copy keeps the run's text, under the stamp
+                text = supersede.banner(stamp) + "\n\n" + text
+            (out / "as_reported" / name).write_text(results.portable(text, a.root, a.data))
         (out / "runs").mkdir(exist_ok=True)
         for stem, summary in res["runs"].items():
             (out / "runs" / f"{stem}.json").write_text(

@@ -175,7 +175,7 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
          "Dockerfile's BUILD_COMMIT, set by build_image.sh); engine_entry.sh compares it with data/live/promoted"),
         ("KAIBOT_MIGRATIONS_PGSERVICE", "qa-ops", "#888 (audit 3 O-14): the libpq service (~/.pg_service.conf, "
          "password in ~/.pgpass) through which the daily job's Saturday check reads production's migration history "
-         "(scripts/migration_record_check.py --service); unset: the check fails as not set up"),
+         "(scripts/migration_record_check.py --service); unset: a weekly WARNING (Healthchecks /log), not a fail"),
         ("KAIBOT_MIGRATIONS_WEEKDAY", "qa-ops", "#888: the ISO weekday of that check (default 6, Saturday)"),
         ("KAIBOT_REEXEC", "qa-ops", "run_engine.sh's re-exec guard after a release switch"),
         ("KAIBOT_SERVICE_RUN", "qa-ops", "#613: the service run's pid, so run_engine.sh lets the service start it"),
@@ -191,7 +191,7 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_BACKUP_DIR", "qa-ops", "backup_local.sh's target"),
         ("KAIBOT_BACKUP_KEEP_DAYS", "qa-ops", "backup_local.sh's retention"),
         ("KAIBOT_BACKUP_OFFBOX_DIR", "qa-ops", "audit 2 7.5 (#715): backup_local.sh's encrypted off-box folder "
-         "(iCloud Drive, an external disk; unset: iCloud Drive's kaibot-backups, else the backup fails, #890)"),
+         "(iCloud Drive, an external disk; unset: iCloud Drive's kaibot-backups with a key, else a warning, #890)"),
         ("KAIBOT_BACKUP_OFFBOX_KEEP_DAYS", "qa-ops", "#715: the off-box copies' retention (default 14 days)"),
         ("KAIBOT_BACKUP_AGE_RECIPIENTS", "qa-ops", "#715: the age public key file the off-box copy is encrypted to"),
         ("KAIBOT_BACKUP_PASSFILE", "qa-ops", "#715: the openssl passphrase file, when there is no age key"),
@@ -202,7 +202,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_CHECKS_START_DELAY", "data", "that job's start delay"),
         ("KAIBOT_DAILY_FETCH", "data", "the evening daily-bars fetch in the service"),
         ("KAIBOT_HISTORY_START", "data", "fetch_history.sh's first day"),
-        ("KAIBOT_FORMER_MEMBERS", "data", "fetch_daily.sh: also fetch former index members"),
+        ("KAIBOT_FORMER_MEMBERS", "data", "fetch_daily.sh: ask the lines of this CSV instead of the point-in-time "
+         "members from the membership itself (#847)"),
         ("KAIBOT_FETCH_LOCKED", "backend-quant", "fetch_daily.sh: set while it runs under its lock (audit 2 5.12)"),
         ("KAIBOT_EXP_START", "quant", "run_experiments.sh's first day"),
         ("KAIBOT_EXP_END", "quant", "run_experiments.sh's last day"),

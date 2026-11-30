@@ -1,3 +1,5 @@
+> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): this page lists runs made before the fix (20261113T085035, 20261113T085255, 20261113T085258, 20261113T085319, 20261113T085630, 20261113T085648, ...); each run's replacement is on its rule's page and on #812.
+
 # One-shot ten-year tests (issue #112, story S72)
 
 Six low-prior rules, one frozen pre-registered run each (`docs/prereg/<rule>.md`); nothing tuned. **PROVISIONAL (decision 15):** the research harness of #113 with cost model v1. A rule can FAIL here; none can pass here (the go/no-go run is the engine with `SimBroker`). The ORB verdict is keep or propose deletion (issue #112).

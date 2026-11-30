@@ -92,7 +92,10 @@ def test_the_scripts_own_pages_are_copied_unchanged(out):
     data, folder, res = out  # noqa: F811
     assert res["as_reported"] == ["experiments_core_pit_summary.md", "market_alarm_backfill.md"]
     for name in res["as_reported"]:
-        assert (folder / "as_reported" / name).read_text() == (data / "reports" / name).read_text()
+        # #870: unchanged under the "superseded by #812" stamp when the page rests on the 501-key view
+        copy, orig = (folder / "as_reported" / name).read_text(), (data / "reports" / name).read_text()
+        assert copy == orig or (copy.endswith(orig) and copy.startswith("> **Superseded by #812**")), name
+    assert (folder / "as_reported" / "market_alarm_backfill.md").read_text().startswith("> **Superseded by #812**")
     assert "market_alarm_backfill.md" in (folder / "market_alarm_study.md").read_text()
     assert "as_reported/" in (folder / "README.md").read_text()
 

@@ -114,6 +114,10 @@ def from_bytes(raw: bytes) -> Holdout:
             raise HoldoutError(f"{CONFIG}: opening id {o['id']!r} is listed twice")
         if isinstance(o["max_runs"], bool) or not isinstance(o["max_runs"], int) or o["max_runs"] < 1:
             raise HoldoutError(f"{CONFIG}: opening {o['id']!r}: max_runs must be a whole number of at least 1")
+        if o["purpose"] == "final_check" and o["max_runs"] != 1:
+            # #878 (audit 3 S-15): decision 16 section 7's one look at the hold-out is one script call; a second
+            # read of a grown window would test another sample
+            raise HoldoutError(f"{CONFIG}: opening {o['id']!r}: a final_check allows exactly one read (max_runs: 1)")
         if not o["scripts"] or not str(o["reason"]).strip():
             raise HoldoutError(f"{CONFIG}: opening {o['id']!r} needs its scripts and a reason")
         seen.add(str(o["id"]))

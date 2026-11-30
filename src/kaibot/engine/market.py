@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from kaibot.engine.clock import session_minutes  # noqa: F401 - its home since M10 1.19; imported from here too
+from kaibot.engine.official_close import last_close_before
 from kaibot.ingest.data_checks import BAD_PRICE, BAR_GAP, NO_BARS, STALE, UNMATCHED_MOVE, Finding, check_all
 from kaibot.replay.data import SymbolDays, from_frame
 from kaibot.replay.features import candidates, daily_stats, regime
@@ -161,6 +162,9 @@ class LiveMarket:
         start = end - timedelta(days=35)
         sip = self.data.bars(self.all, start, end, feed="sip", timeframe="1Day")
         iex = self.data.bars(self.all, start, end, feed="iex", timeframe="1Day")
+        # third audit, W-1: the market fund's last official close before this session, from the same SIP daily bars
+        # (the day's provisional `spy_ret` is measured from it, never from the minute history's last bar)
+        self._spy_prev = last_close_before(sip.get(self.spy), self.open_utc) if self.open_utc is not None else None
         out = {}
         for s in self.all:
             a, b = sip.get(s), iex.get(s)
@@ -372,11 +376,30 @@ class LiveMarket:
         return float(df["v"].iloc[-1]) * self.vol_ratio.get(s, 1.0) if df is not None and len(df) else 1.0
 
     def spy_return(self) -> float | None:
+        """The market fund's return of the session so far: the last completed minute bar over the last official
+        close before the session (the SIP daily bar read in `prepare_day`). Provisional as a day's result: the
+        engine books the official close-to-close return over it (engine/official_close.py).
+
+        Third audit, W-1: the reference was the last bar of the minute history, which ends seven hours before the
+        open and so holds the evening before's after-hours prints (the row of 23 Nov 2026 was measured from Friday's
+        19:59 print, 697.49, against a close of 689.81). An after-hours bar is never a close: without the daily bar
+        the reference is the last regular-hours bar of the history."""
         df = self.today_bars.get(self.spy)
-        h = self.history.get(self.spy)
-        if df is None or not len(df) or h is None or not len(h):
+        if df is None or not len(df):
             return None
-        return float(df["c"].iloc[-1] / h["c"].iloc[-1] - 1)
+        prev = getattr(self, "_spy_prev", None) or self._last_regular_close(self.spy)
+        return float(df["c"].iloc[-1] / prev - 1) if prev else None
+
+    def _last_regular_close(self, s: str) -> float | None:
+        """The close of the last minute bar of the history that started inside regular hours (09:30-16:00 New York;
+        the afternoon of a 13:00 close counts as regular here: this is the reference only when no daily bar came)."""
+        h = self.history.get(s)
+        if h is None or not len(h):
+            return None
+        wall = pd.DatetimeIndex(pd.to_datetime(h["ts"], utc=True)).tz_convert("America/New_York")
+        mins = wall.hour * 60 + wall.minute
+        reg = h["c"].to_numpy()[(mins >= 9 * 60 + 30) & (mins < 16 * 60)]
+        return float(reg[-1]) if len(reg) else None
 
 
 # Strict = the strategy's rules (candidates() defaults). NEAR only widens what is reported as a near-miss.

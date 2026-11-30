@@ -604,6 +604,17 @@ def universe_counts(data: DailyData) -> dict:
             "not_mapped": not_mapped, "no_bar": no_bar}
 
 
+def decision_universe(data: DailyData) -> dict:
+    """#874 (audit 3 D-19): the size of the view a decision ranked, journalled with it (`md_decision.universe`), so
+    a Gate C replay of the session can use the universe the engine had: `stocks` (columns), `members` and
+    `tradable` of `universe_counts`. Never raises: a view it cannot count is recorded as such."""
+    try:
+        u = universe_counts(data)
+    except Exception as e:  # noqa: BLE001 - a count must never stop a decision
+        return {"error": type(e).__name__}
+    return {k: int(u[k]) for k in ("stocks", "members", "tradable")}
+
+
 def retired_note(b: dict) -> str:
     """The heartbeat's line for a retired rule, e.g. "trend_momentum retired: book fell 21.3% from its peak on
     2026-11-20"."""
@@ -829,8 +840,12 @@ class LiveDaily:
                 "symbol": f.symbol, "side": f.side, "qty": f.qty, "px": f.px, "fees": f.fees, "ts": f.ts,
                 "purpose": f.purpose, "session": r.session}
         self.account.book_fill({k: v for k, v in body.items() if v is not None})
+        # Audit 3, W-7 (#884): the broker's own fill time (`ts`, the activity's transaction_time) and the order's
+        # purpose ride along, so the dashboard's Activity shows when the broker filled it (not when it was booked) and
+        # says a fail-safe stop's fill as that (kb_tape, migration 0056). Display only: the engine never reads them.
+        extra = {k: v for k, v in (("ts", f.ts), ("purpose", f.purpose)) if v is not None}
         self.event("multi_day_fill", {"strategy": f.strategy, "symbol": f.symbol, "side": f.side, "qty": f.qty,
-                                      "px": f.px, "coid": f.coid})
+                                      "px": f.px, "coid": f.coid, **extra})
 
     def _entries(self, kind: str) -> list[dict]:
         return [b for _, _, _, b in self.journal.entries(kinds=(kind,))]
@@ -1266,10 +1281,13 @@ class LiveDaily:
                 out.append(aid)
                 log.warning("%s sale of %s (%g shares, order %s) booked to %s", by, sym, want, oid,
                             [f"{st}:{q:g}" for st, q in parts])
+                # W-7 (#884): the broker's fill time and fee too, for Activity's "Buys & sells" (kb_tape, 0056)
+                when = {"ts": str(a["transaction_time"])} if a.get("transaction_time") else {}
                 self.event("watchdog_close_booked", {"symbol": sym, "qty": want, "px": float(a["price"]),
                                                      "order_id": oid, "activity": aid, "by": by,
                                                      **({"client_order_id": coid} if coid else {}),
-                                                     "sleeves": {st: q for st, q in parts}})
+                                                     "sleeves": {st: q for st, q in parts},
+                                                     "fees": float(a.get("fees") or 0.0), **when})
         return out
 
     def _adopt_filled_stops(self, om: OrderManager) -> list[str]:
@@ -1491,6 +1509,7 @@ class LiveDaily:
             tl = sold_outside(tl, outside)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
+                    "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
@@ -2192,6 +2211,12 @@ class LiveDaily:
         try:
             from kaibot.agents.daily_note import EVENT, KIND, event_body
 
+            # third audit, W-5: the note says "equity at the last close". While that close stands on provisional
+            # marks (the last minute bar; its official close is booked half an hour after the session) the note
+            # waits, so its figure is the official one. Not at the engine's stop: then it is written as it is.
+            waits = getattr(self.account, "close_provisional", None)
+            if not final and waits is not None and waits():
+                return
             for rec in self.note.tick(self, final=final):
                 if any(b.get("session") == rec.get("session") for b in self._entries(KIND)):
                     continue
@@ -2927,6 +2952,12 @@ class EngineAccount:
     def cash(self) -> float:
         b = self._book()
         return float(b.cash) if b is not None else 0.0
+
+    def close_provisional(self) -> bool:
+        """Third audit, W-5: does the last close (what `equity` and the sleeves' marks stand on) still wait for its
+        official closes? Never on an engine without the official-close source."""
+        b = self._book()
+        return bool(b is not None and b.closes and b.closes[-1].session in self.e.closes_provisional(b.run_id))
 
     def held(self, strategy: str) -> dict[str, tuple[float, float | None]]:
         b = self._book()

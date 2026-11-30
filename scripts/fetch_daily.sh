@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Download the daily bar store (story S84, issue #124): RAW daily bars 2016 -> the last complete session for SPY,
 # the 11 sector ETFs and the 288 stocks of config/universe_history.yaml, Alpaca's corporate actions (splits and
-# dividends), then the offline checks. When data/universe/former_members.csv exists (story S83: `symbol,asof_date`),
-# every former index member is downloaded too, as of a date inside its life.
+# dividends), then the offline checks. Every other company of the point-in-time S&P 500 (former members, current
+# members outside the universe file) is downloaded too, as of a date inside its life, from the checkout's own
+# membership (--pit-universe, #847): an index change committed today is fetched tonight. KAIBOT_FORMER_MEMBERS=<csv>
+# asks the lines of that file instead (story S83: `symbol,asof_date`).
+# The live engine reads this store every evening: what it writes is live data (audit 3, D-18).
 # Resumable: stop with Ctrl-C and run it again, finished symbols are skipped. Keeps the Mac awake while it runs.
 #   ./scripts/fetch_daily.sh            download + check: about 7 minutes and 180 MB of transfer for today's 300
 #                                       symbols (about 17 minutes while the engine runs); 50 MB on disk
@@ -15,7 +18,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
-FORMER="${KAIBOT_FORMER_MEMBERS:-data/universe/former_members.csv}"
+FORMER="${KAIBOT_FORMER_MEMBERS:-}"  # empty: the list comes from the membership itself (#847)
 
 PY="$(command -v python3.13 || command -v python3.12 || command -v python3 || true)"
 if [ -z "$PY" ] || ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; then
@@ -33,7 +36,7 @@ fi
 export SSL_CERT_FILE="${SSL_CERT_FILE:-$(.venv/bin/python -m certifi)}"  # macOS python.org builds lack root certs
 
 ARGS=()
-[ -f "$FORMER" ] && ARGS+=(--symbols-file "$FORMER")
+if [ -z "$FORMER" ]; then ARGS+=(--pit-universe); elif [ -f "$FORMER" ]; then ARGS+=(--symbols-file "$FORMER"); fi
 
 case "${1:-}" in
   --status) exec .venv/bin/python scripts/fetch_daily.py --status ${ARGS[@]+"${ARGS[@]}"} ;;
@@ -49,8 +52,9 @@ PER_MIN=120
 if pgrep -f "kaibot.engine" >/dev/null 2>&1; then
   PER_MIN=40; echo "The engine is running: downloading slowly (40 requests/min) to leave it room."
 fi
-[ -f "$FORMER" ] && echo "Former index members: $FORMER" \
-  || echo "No $FORMER yet (story S83): downloading today's universe only. Run this again once it exists."
+if [ -z "$FORMER" ]; then echo "Point-in-time S&P 500: every member outside the universe file, from the membership"
+elif [ -f "$FORMER" ]; then echo "Former index members: $FORMER (KAIBOT_FORMER_MEMBERS)"
+else echo "No $FORMER (KAIBOT_FORMER_MEMBERS): downloading today's universe only."; fi
 
 awake() { if command -v caffeinate >/dev/null 2>&1; then caffeinate -is "$@"; else "$@"; fi; }
 mkdir -p logs data

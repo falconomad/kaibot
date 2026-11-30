@@ -1,15 +1,21 @@
 """#888: the Mac's daily job compares the migration record with production once a week (scripts/service_run.sh).
 
 Runs `service_run.sh daily` in a copy of the scripts it needs, with the backup already done today, the bar refresh
-off, the weekday forced, and a stand-in `psql` on PATH. No database, no network, no alarm (no Healthchecks URL)."""
+off, the weekday forced, and a stand-in `psql` on PATH. No database and no network; the Healthchecks pings go to a
+local stand-in where a test checks them.
+
+Until KAIBOT_MIGRATIONS_PGSERVICE is set up the weekly check is a WARNING (Healthchecks /log, no alarm); once it is
+set up, a difference or a history it cannot read (psql cannot connect) fails the daily job (/fail)."""
 
 from __future__ import annotations
 
 import datetime as dt
+import http.server
 import os
 import shutil
 import stat
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -17,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
-ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in range(1, 56)]
+ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in range(1, 57)]
 
 
 def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, str]]:
@@ -67,13 +73,75 @@ def test_a_history_that_stops_early_fails_the_daily_job(tmp_path):
     r = _daily(repo, env)
     assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout
     log = (repo / "logs" / "migration_record.log").read_text()
-    assert "history: 0048 has no row" in log and "migration record: 16 differences" in log
+    assert "history: 0048 has no row" in log and "migration record: 18 differences" in log
 
 
-def test_no_service_set_up_fails_the_weekly_day_and_says_how(tmp_path):
+@pytest.fixture
+def pings():
+    """A local Healthchecks stand-in: the paths the daily job pings, with their bodies."""
+    got: list[tuple[str, str]] = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            got.append((self.path, self.rfile.read(n).decode()))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"OK")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}/uuid", got
+    srv.shutdown()
+
+
+def test_no_service_set_up_warns_with_a_log_ping_and_says_how(tmp_path, pings):
+    """Not set up yet (the owner's Mac today): the daily job finishes with a WARNING and pings /log, never /fail."""
+    repo, env = _repo(tmp_path, ROWS[:47])  # a drifted history is not read at all: nothing is set up to read it
+    url, got = pings
+    r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "WARNING migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE" in r.stdout
+    assert "daily job finished; WARNING: migration record check not set up" in r.stdout
+    assert "FAILED" not in r.stdout and not (tmp_path / "argv").exists()  # psql never ran
+    assert [p for p, _ in got] == ["/uuid/log"], got
+    assert "WARNING: migration record check not set up" in got[0][1]
+
+
+def test_once_set_up_a_difference_is_a_fail_ping(tmp_path, pings):
+    repo, env = _repo(tmp_path, ROWS[:47])
+    url, got = pings
+    r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url, "KAIBOT_MIGRATIONS_PGSERVICE": "kaibot-prod"})
+    assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout, r.stdout + r.stderr
+    assert "WARNING" not in r.stdout
+    assert [p for p, _ in got] == ["/uuid/fail"], got
+    assert "kaibot daily job failed: migration_record" in got[0][1]
+
+
+def test_once_set_up_a_connection_failure_is_a_fail_ping(tmp_path, pings):
+    """psql cannot connect (wrong host, no network, a bad ~/.pgpass): the check exits 2, the daily job fails."""
     repo, env = _repo(tmp_path, ROWS)
-    r = _daily(repo, env)
-    assert r.returncode == 1 and "migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE" in r.stdout
+    psql = tmp_path / "bin" / "psql"
+    psql.write_text('#!/bin/sh\necho \'psql: error: connection to server failed: Network is unreachable\' >&2\n'
+                    "exit 2\n")
+    url, got = pings
+    r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url, "KAIBOT_MIGRATIONS_PGSERVICE": "kaibot-prod"})
+    assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout, r.stdout + r.stderr
+    assert "WARNING" not in r.stdout
+    log = (repo / "logs" / "migration_record.log").read_text()
+    assert "FAILED to read the history" in log and "Network is unreachable" in log
+    assert [p for p, _ in got] == ["/uuid/fail"], got
+
+
+def test_a_clean_set_up_check_pings_log_without_a_warning(tmp_path, pings):
+    repo, env = _repo(tmp_path, ROWS)
+    url, got = pings
+    r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url, "KAIBOT_MIGRATIONS_PGSERVICE": "kaibot-prod"})
+    assert r.returncode == 0 and "WARNING" not in r.stdout, r.stdout + r.stderr
+    assert [p for p, _ in got] == ["/uuid/log"] and "WARNING" not in got[0][1]
 
 
 def test_the_service_name_can_come_from_the_env_file(tmp_path):

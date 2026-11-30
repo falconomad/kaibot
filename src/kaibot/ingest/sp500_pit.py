@@ -1,6 +1,7 @@
 """Point-in-time S&P 500 membership, 2016 -> today (story S83, issue #123, audit E3).
 
-Research data only: the live engine never imports this module.
+Live data too (audit 3, D-18): the live engine's daily view (engine/daily_report.load_store) reads this membership
+every evening, so an edit of its committed data is a live-trading change (docs/ops/pit_universe.md).
 
 Why: the research universe (config/universe_history.yaml) is today's 288 large caps applied back to 2016, which flatters
 any rule that buys strength. This module answers "which companies were in the S&P 500 on day T", including the ones

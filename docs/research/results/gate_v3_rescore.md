@@ -1,5 +1,7 @@
 # Gate v3 re-score of the existing rule reports
 
+> **Superseded by #812** (M26 12.1, #870): this table was generated on 25 Nov 2026, before the fix of #817 (27 Nov 2026 18:22 UTC). Every point-in-time row of a stock-picking rule and every book with a sleeve is scored from a run on the 501-key view; the SPY-only rows and the `index_core` books are not affected. Replacement: the re-score after every #812 re-run, job `gate-v3-1-rescore-after812-complete-2026-11-30` (queued last). The re-score of job `gate-v3-1-rescore-after812-2026-11-27` (PR #912) is not the replacement: it ran before the 80% book was re-run.
+
 Generated 2026-11-25T18:23:33+00:00 by `scripts/gate_v3_rescore.py` from 36 reports. No rule was re-run. Marks are those of decision 16 (`docs/decisions/16_gate_v3.md`), judged on 2017-05-01 to 2024-12-31; later sessions were dropped before any number was computed from the daily files. The exception is the control's p-value (S3, the Holm column and the families table): it is the earlier report's own figure over that report's whole window. Where that window ran into the hold-out the p-value is marked with a dagger (†): it has seen hold-out sessions and is not a research-window number.
 
 **This is a re-score, not a verdict.** Every rule below was pre-registered before decision 16, so none can pass gate v3; `provisional` means every mark that could be scored holds. Gate v2's verdicts stand as they were given.

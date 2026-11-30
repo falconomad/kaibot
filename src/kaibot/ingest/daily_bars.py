@@ -1,6 +1,7 @@
 """Raw daily bars and corporate actions from Alpaca into a Parquet store (story S84, issue #124, audit E4).
 
-Research data only: the live engine never imports this module and never reads the store.
+Live data too (audit 3, D-18): the live engine reads the store every evening (engine/live_daily.StoreLoader, the
+daily-data checks of ingest/entry_checks) and imports this module (engine/corp_guard).
 
 Why: the minute history is split-adjusted as of the day it was downloaded and carries no dividends. Here the bars
 are stored RAW (as traded) next to a table of corporate actions, and `kaibot.ingest.daily_store` adjusts at read
