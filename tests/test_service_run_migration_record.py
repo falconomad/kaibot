@@ -48,6 +48,7 @@ def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, 
     psql.chmod(psql.stat().st_mode | stat.S_IXUSR)
     env = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
            "KAIBOT_ENV_FILE": str(env_file), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_DAILY_FETCH": "0",
+           "KAIBOT_AV_EARNINGS": "0",
            "KAIBOT_MIGRATIONS_WEEKDAY": str(today.isoweekday()), "PSQL_ARGV": str(tmp_path / "argv"), "TZ": "UTC"}
     return repo, env
 

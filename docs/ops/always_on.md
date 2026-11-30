@@ -40,7 +40,7 @@ engine by itself, restart it after a crash, raise an alarm when something is wro
 | Agent (`~/Library/LaunchAgents`) | When | What |
 |---|---|---|
 | `com.kaibot.engine` | at login, every weekday at 15:00 Mac time, and about a minute after a crash | `scripts/service_run.sh engine` → `scripts/run_engine.sh` (Docker or Python, chosen at install). The engine itself waits for the broker's session (holidays and early closes come from Alpaca's calendar), so starting early is harmless. It keeps running overnight and over the weekend; `caffeinate -i -s -w <engine pid>` keeps the Mac awake while it runs (next section). |
-| `com.kaibot.daily` | 03:15 Tuesday-Saturday (after each US session is complete) | rotate logs, back up local files, refresh the daily bar store (`scripts/fetch_daily.sh`; skip with `KAIBOT_DAILY_FETCH=0` in the `.env` or the plist; only 0 or 1 counts) |
+| `com.kaibot.daily` | 03:15 Tuesday-Saturday (after each US session is complete) | rotate logs, back up local files, refresh the daily bar store (`scripts/fetch_daily.sh`; skip with `KAIBOT_DAILY_FETCH=0` in the `.env` or the plist; only 0 or 1 counts); the Alpha Vantage batch once a day (#891, `KAIBOT_AV_EARNINGS=0` leaves it out; [alphavantage.md](alphavantage.md)) |
 
 **Keeping the Mac awake.** For each engine run the service holds power assertions, `caffeinate -i -s -w <pid of
 run_engine.sh>`, in their own process group: they start with the run (so they also cover the release checkout and

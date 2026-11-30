@@ -195,6 +195,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_BACKUP_OFFBOX_KEEP_DAYS", "qa-ops", "#715: the off-box copies' retention (default 14 days)"),
         ("KAIBOT_BACKUP_AGE_RECIPIENTS", "qa-ops", "#715: the age public key file the off-box copy is encrypted to"),
         ("KAIBOT_BACKUP_PASSFILE", "qa-ops", "#715: the openssl passphrase file, when there is no age key"),
+        ("KAIBOT_AV_EARNINGS", "qa-ops", "#891 (audit 3 O-9): 0 leaves the Alpha Vantage night batch out of the "
+         "service's daily job (default 1)"),
         ("KAIBOT_PRICE_STREAM", "frontend", "the price relay (scripts/price_stream.py) in the service"),
         ("KAIBOT_STREAM_START_DELAY", "frontend", "the price relay's start delay in the service"),
         ("KAIBOT_NOTICES", "data", "the market-notice job (scripts/publish_notices.py) in the service"),
