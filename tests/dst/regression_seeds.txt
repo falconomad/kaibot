@@ -31,3 +31,4 @@
 797023025 october_gap book_loop    # soak 30 Nov: 12a at 1e03bf16; the watchdog stop on a buy booked at start-up, never adopted, filled after a split (test_soak_30nov_failsafe_stops)
 797035261 summer intraday          # soak 30 Nov (run 46401219740, at 2310c33; also 06b4ad8): a buy called lost on lagging reads was sent again in the open send: two buys (test_lost_resend)
 797035261 summer book_loop         # the same seed on the live process's build: the same double buy before the fix (OrderManager.lost_today)
+797043064 summer book_loop liveness # soak 30 Nov (run 46421465873, main 3f08a09; also e9457fc^): Flatten and stop waits for the stock whose stop cancels the liveness mode keeps lost; the run-ended check now takes the end state's excuse (test_dst_liveness)
