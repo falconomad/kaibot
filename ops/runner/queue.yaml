@@ -219,3 +219,59 @@ jobs:
     args: []
     posts_to_issue: 812
     note: "re-run after #812 (726-key universe)"
+  # #870 (M26 12.1, audit 3 S-1 and D-12): the rest of the #812 programme. Decision 21 (#873) makes it all or none;
+  # this is "all" for every 501-key result that can be re-run unchanged inside the research window:
+  # - the five daily one-shot rules (13 and 21 Nov; scripts/oneshots.py, allow-list widened by #870). ath_breakout's
+  #   three versions and weekly_fall_rebound's two are one report each, so one job per rule;
+  # - the book at 80%: its first re-run (index-core-book-80-after812-2026-11-27) was cut off when the Mac went down
+  #   on 28 Nov (no comment, no report) and the runner skipped it as `started` (#872); a done id is never reused, so
+  #   it gets a new id;
+  # - the results pages, re-exported so each superseded run shows its replacement (export_results.py keeps the
+  #   "superseded by #812" stamp on what is left);
+  # - last, the gate v3.1 table on the complete set. The earlier after-#812 re-score (PR #912) ran without the 80%
+  #   book on 726 keys and must not be merged as main's table.
+  # Not here, with the reason on each page: the owner's engine + SimBroker runs (the runner refuses engine targets),
+  # the alarm study (its M2 reads that engine run), the filing-flags study (no --end: it cannot run inside the
+  # research window unchanged). No 501-key result exists for trend_momentum_band or any screen batch (never run).
+  # TRIALS: as the other #812 re-runs (oneshots: n_trials 1 per base-fill 1x row; the book +6); decision 21 (#873)
+  # changes how a re-run counts.
+  - id: oneshots-pullback-uptrend-after812-2026-11-30
+    script: scripts/oneshots.py
+    args: ["--rule", "pullback_uptrend", "--end", "2024-12-31"]
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"
+  - id: oneshots-ath-breakout-after812-2026-11-30
+    script: scripts/oneshots.py
+    args: ["--rule", "ath_breakout", "--end", "2024-12-31"]
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"
+  - id: oneshots-post-earnings-week-after812-2026-11-30
+    script: scripts/oneshots.py
+    args: ["--rule", "post_earnings_week", "--end", "2024-12-31"]
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"
+  - id: oneshots-weekly-fall-rebound-after812-2026-11-30
+    script: scripts/oneshots.py
+    args: ["--rule", "weekly_fall_rebound", "--end", "2024-12-31"]
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"
+  - id: oneshots-news-gap-week-after812-2026-11-30
+    script: scripts/oneshots.py
+    args: ["--rule", "news_gap_week", "--end", "2024-12-31"]
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"
+  - id: index-core-book-80-after812-rerun-2026-11-30   # in place of index-core-book-80-after812-2026-11-27 (cut off)
+    script: scripts/index_core_book.py
+    args: ["--end", "2024-12-31", "--index-cap", "80"]
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"
+  - id: results-export-after812-2026-11-30
+    script: scripts/export_results.py
+    args: []
+    posts_to_issue: 870
+    note: "re-run after #812 (726-key universe)"
+  - id: gate-v3-1-rescore-after812-complete-2026-11-30   # last: the v3.1 table on every re-run above
+    script: scripts/gate_v3_rescore.py
+    args: []
+    posts_to_issue: 812
+    note: "re-run after #812 (726-key universe)"

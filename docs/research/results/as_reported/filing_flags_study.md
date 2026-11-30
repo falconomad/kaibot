@@ -1,3 +1,5 @@
+> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): not re-run: the study reads to the newest bar (no `--end`) and its pre-registration judges the years 2017 to 2026, so it cannot be re-run unchanged inside the research window; invalid, do not cite (#870).
+
 # 8-K filing flags: the pre-registered study (2026-11-21)
 
 - Pre-registration `docs/prereg/filing_flags_study.md`, sha256 `aac01b5f853f14ba8b2194ba80c13d00dbfccfaf429c21774e2567dbaa8a3a66`; code `8b7afd083250b301e64549604ba5c7e3342bdb63`.

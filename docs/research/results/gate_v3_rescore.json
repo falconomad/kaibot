@@ -1,4 +1,9 @@
 {
+ "superseded": {
+  "mark": "Superseded by #812",
+  "by_job": "gate-v3-1-rescore-after812-complete-2026-11-30",
+  "text": "**Superseded by #812** (M26 12.1, #870): this table was generated on 25 Nov 2026, before the fix of #817 (27 Nov 2026 18:22 UTC). Every point-in-time row of a stock-picking rule and every book with a sleeve is scored from a run on the 501-key view; the SPY-only rows and the `index_core` books are not affected. Replacement: the re-score after every #812 re-run, job `gate-v3-1-rescore-after812-complete-2026-11-30` (queued last). The re-score of job `gate-v3-1-rescore-after812-2026-11-27` (PR #912) is not the replacement: it ran before the 80% book was re-run."
+ },
  "generated_at": "2026-11-25T18:23:33+00:00",
  "gate_sha": "1b914556e6f7bfef708e228b9b8a123b3b9d4d784b468197ccf031febf5b2a9a",
  "window": [

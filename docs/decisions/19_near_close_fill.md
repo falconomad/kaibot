@@ -8,6 +8,14 @@
   `near_close_1550_trend_momentum_balanced_pit_20261125T182333.json`, Amendment 31 of `docs/prereg/trend_momentum.md`);
   #333 and #619 (the closing auction on Alpaca paper); decision 15 section 12, question 1; the second engine audit,
   Stage 6, ticket 6.7.
+- **Superseded by #812** (M26 12.1, #870): the figures below (8.19% against 7.74%, −0.45 point, +2.5 points of
+  drawdown, "296 of 501 symbols", 79% of fills) come from the run of 25 Nov on the 501-key point-in-time view, before
+  the fix of #817. Replacement: [job
+  `near-close-1550-after812-2026-11-27`](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341)
+  (report `near_close_1550_trend_momentum_balanced_pit_20261129T220939.json`, 726-key view, minutes for 691 of 725
+  symbols, 3,411 of 3,429 fills at a real 15:50 minute): closing print 8.01% CAGR, 20.15% drawdown; 15:50 7.76%,
+  21.92%; difference −0.25 point a year and +1.8 points of drawdown; buys 1.69 bp worse at 15:50, sales 0.47 bp
+  better. The direction of the gap holds; its size is about half the earlier figure. The options below are unchanged.
 
 ## The gap
 

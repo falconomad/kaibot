@@ -56,7 +56,7 @@ def test_the_812_reruns_are_labelled_stay_in_the_research_window_and_rescore_las
     cfg = rr.load_allowed()
     jobs = rr.load_queue()
     ids = [j["id"] for j in jobs]
-    mine = [rr.check_job(j, cfg) for j in jobs if "after812" in j["id"]]
+    mine = [rr.check_job(j, cfg) for j in jobs if "after812" in j["id"] and j["id"].endswith("2026-11-27")]
     assert len(mine) == 9 and all(j.note == "re-run after #812 (726-key universe)" for j in mine)
     for j in mine:
         if j.spec.target != "scripts/gate_v3_rescore.py":
@@ -65,3 +65,26 @@ def test_the_812_reruns_are_labelled_stay_in_the_research_window_and_rescore_las
     last = ids.index("gate-v3-1-rescore-after812-2026-11-27")
     assert last > ids.index("gate-v3-1-rescore-stage6-2026-11-27")
     assert all(ids.index(j.id) < last for j in mine if j.id != ids[last])
+
+
+def test_870_finishes_the_programme_and_rescores_last():
+    """#870 (M26 12.1): the five daily one-shots, the 80% book under a new id (the first was cut off), the export,
+    and last the re-score on the complete set; all in the research window, all labelled."""
+    cfg = rr.load_allowed()
+    jobs = rr.load_queue()
+    ids = [j["id"] for j in jobs]
+    new = [rr.check_job(j, cfg) for j in jobs if j["id"].endswith("after812-2026-11-30")
+           or j["id"].startswith(("index-core-book-80-after812-rerun", "gate-v3-1-rescore-after812-complete"))]
+    rules = {j.args[j.args.index("--rule") + 1] for j in new if j.spec.target == "scripts/oneshots.py"}
+    assert rules == {"pullback_uptrend", "ath_breakout", "post_earnings_week", "weekly_fall_rebound", "news_gap_week"}
+    assert all(j.note == "re-run after #812 (726-key universe)" for j in new)
+    for j in new:
+        if "--end" in j.args:
+            assert j.args[j.args.index("--end") + 1] == "2024-12-31"
+    book = next(j for j in new if j.spec.target == "scripts/index_core_book.py")
+    assert book.args == ("--end", "2024-12-31", "--index-cap", "80")
+    assert "index-core-book-80-after812-2026-11-27" in ids, "a done id is kept as it ran, never reused"
+    last = ids.index("gate-v3-1-rescore-after812-complete-2026-11-30")
+    assert last == len(ids) - 1 or all("after812" not in i for i in ids[last + 1:])
+    assert all(ids.index(j.id) < last for j in new if j.id != ids[last])
+    assert ids.index("results-export-after812-2026-11-30") > ids.index(book.id)

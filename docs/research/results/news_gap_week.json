@@ -2980,7 +2980,16 @@
      "positive_years": 5,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": {
+    "mark": "Superseded by #812",
+    "report": "oneshots_news_gap_week_20261121T171857.json",
+    "replacement": "re-run queued on the 726-key view, job `oneshots-news-gap-week-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending",
+    "job": "oneshots-news-gap-week-after812-2026-11-30",
+    "url": null,
+    "keys": null,
+    "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): re-run queued on the 726-key view, job `oneshots-news-gap-week-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending."
+   }
   }
  ],
  "as_reported": [

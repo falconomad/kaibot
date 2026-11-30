@@ -190,7 +190,16 @@ def _meta(f: Path, rep: dict) -> dict:
             "prereg_sha256": (pre or {}).get("sha256") if isinstance(pre, dict) else rep.get("prereg_sha256"),
             "window": rep.get("oos_window") or rep.get("window") or (rep.get("summary") or {}).get("oos_window"),
             "start": rep.get("start"), "end": rep.get("end"), "bars": rep.get("bars"),
-            "report_rule": rep.get("rule") or rep.get("version") or rep.get("experiment")}
+            "report_rule": rep.get("rule") or rep.get("version") or rep.get("experiment"),
+            "universe_keys": universe_keys(rep)}
+
+
+def universe_keys(rep: dict) -> int | None:
+    """#870 (audit 3 S-1): how many stocks the run's view held, as the report recorded it (`data.stocks`, written
+    by every point-in-time loader: momentum_core.load_market and engine.daily_report.load_store), or None."""
+    d = rep.get("data")
+    n = d.get("stocks") if isinstance(d, dict) else None
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
 def _control(rep: dict, block: dict, row: dict) -> dict | None:
