@@ -28,8 +28,13 @@ if [ "$CHECK" = 1 ] && [ "$PREPARE" = 1 ]; then
 fi
 # #832 (audit 3, O-4): --check is read-only. Until then it pulled main into this checkout, rewrote the record of the
 # running commit and ran pip install into the live .venv, under an engine that imports about 33 modules lazily. Here:
-# git may not even refresh its index, and Python writes no .pyc file into src/ or .venv.
-if [ "$CHECK" = 1 ]; then export GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1; fi
+# git may not even refresh its index, and Python writes no .pyc file into src/ or .venv. No git call of the check may
+# start git's automatic maintenance or gc either (#904 found one writing .git/objects): every git below, and in
+# the scripts it calls, runs as with `-c maintenance.auto=false -c gc.auto=0`.
+if [ "$CHECK" = 1 ]; then
+  export GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1
+  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'maintenance.auto'='false' 'gc.auto'='0'"
+fi
 
 # #613: while the always-on service runs (scripts/install_service.sh), it already runs the engine and the watchdog:
 # refuse a second start by hand, before touching the checkout. The service's own run (scripts/service_run.sh) passes

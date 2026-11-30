@@ -20,7 +20,8 @@ stop() {
   echo "Still running after 90 s: see ./scripts/service.sh logs"; return 1
 }
 case "${1:-status}" in
-  status)
+  status)  # look-only (#832, #904): no git maintenance or gc from the git calls below (release.sh --show)
+    export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'maintenance.auto'='false' 'gc.auto'='0'"
     loaded
     if running; then echo "engine service: running (pid $(launchctl print "$JOB" | awk '/^\tpid =/ {print $3}'))"
     else echo "engine service: not running$( [ -f data/HOLD ] && echo ' (on hold: ./scripts/service.sh unhold)')"; fi
