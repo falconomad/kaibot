@@ -1,4 +1,10 @@
 {
+ "A": {
+  "name": "Agilent Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "AAPL": {
   "name": "Apple Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png",
@@ -11,17 +17,167 @@
   "industry": "Biotechnology",
   "domain": "abbvie.com"
  },
+ "ABNB": {
+  "name": "Airbnb, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ABT": {
+  "name": "Abbott Laboratories",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ACGL": {
+  "name": "Arch Capital Group Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ACN": {
+  "name": "Accenture PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "ADBE": {
   "name": "Adobe Inc",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ADBE.png",
   "industry": "Technology",
   "domain": "adobe.com"
  },
+ "ADI": {
+  "name": "Analog Devices, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ADM": {
+  "name": "Archer-Daniels-Midland Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ADP": {
+  "name": "Automatic Data Processing, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ADSK": {
+  "name": "Autodesk, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AEE": {
+  "name": "Ameren Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AEP": {
+  "name": "American Electric Power Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AES": {
+  "name": "AES Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AFL": {
+  "name": "Aflac, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AIG": {
+  "name": "American International Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AIZ": {
+  "name": "Assurant, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AJG": {
+  "name": "Arthur J Gallagher & Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AKAM": {
+  "name": "Akamai Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ALB": {
+  "name": "Albemarle Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ALGN": {
+  "name": "Align Technology, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ALL": {
+  "name": "Allstate Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ALLE": {
+  "name": "Allegion PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AMAT": {
+  "name": "Applied Materials, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AMCR": {
+  "name": "Amcor PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "AMD": {
   "name": "Advanced Micro Devices, Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AMD.png",
   "industry": "Semiconductors",
   "domain": "amd.com"
+ },
+ "AME": {
+  "name": "AMETEK, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AMGN": {
+  "name": "Amgen, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AMP": {
+  "name": "Ameriprise Financial, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "AMT": {
   "name": "American Tower Corporation",
@@ -35,11 +191,113 @@
   "industry": "Retail",
   "domain": "amazon.com"
  },
+ "ANET": {
+  "name": "Arista Networks, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AON": {
+  "name": "Aon PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AOS": {
+  "name": "A O Smith Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "APA": {
+  "name": "APA Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "APD": {
+  "name": "Air Products & Chemicals, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "APH": {
+  "name": "Amphenol Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "APO": {
+  "name": "Apollo Global Management, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "APP": {
+  "name": "AppLovin Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "APTV": {
+  "name": "Aptiv PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ARE": {
+  "name": "Alexandria Real Estate Equities, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ARES": {
+  "name": "Ares Management Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ATO": {
+  "name": "Atmos Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "AVGO": {
   "name": "Broadcom Inc",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AVGO.png",
   "industry": "Semiconductors",
   "domain": "broadcom.com"
+ },
+ "AVY": {
+  "name": "Avery Dennison Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AWK": {
+  "name": "American Water Works Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AXON": {
+  "name": "Axon Enterprise, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AXP": {
+  "name": "American Express Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "AZO": {
+  "name": "AutoZone, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "BA": {
   "name": "Boeing Co",
@@ -53,11 +311,143 @@
   "industry": "Banking",
   "domain": "bankofamerica.com"
  },
+ "BALL": {
+  "name": "Ball Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BAX": {
+  "name": "Baxter International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BBY": {
+  "name": "Best Buy Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BDX": {
+  "name": "Becton Dickinson and Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BEN": {
+  "name": "Franklin Resources, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BF.B": {
+  "name": "Brown-Forman Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BG": {
+  "name": "Bunge Global SA",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BIIB": {
+  "name": "Biogen, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "BKNG": {
   "name": "Booking Holdings Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/BKNG.png",
   "industry": "Hotels, Restaurants & Leisure",
   "domain": "bookingholdings.com"
+ },
+ "BKR": {
+  "name": "Baker Hughes Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BLK": {
+  "name": "BlackRock, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BMY": {
+  "name": "Bristol-Myers Squibb Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BNY": {
+  "name": "Bank of New York Mellon Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BR": {
+  "name": "Broadridge Financial Solutions, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BRK.B": {
+  "name": "Berkshire Hathaway, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BRO": {
+  "name": "Brown & Brown, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BSX": {
+  "name": "Boston Scientific Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BX": {
+  "name": "Blackstone, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "BXP": {
+  "name": "BXP, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "C": {
+  "name": "Citigroup, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CAH": {
+  "name": "Cardinal Health, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CARR": {
+  "name": "Carrier Global Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CASY": {
+  "name": "Casey's General Stores, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "CAT": {
   "name": "Caterpillar Inc",
@@ -65,11 +455,191 @@
   "industry": "Machinery",
   "domain": "caterpillar.com"
  },
+ "CB": {
+  "name": "Chubb Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CBOE": {
+  "name": "CBOE Global Markets, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CBRE": {
+  "name": "CBRE Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CCI": {
+  "name": "Crown Castle, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CCL": {
+  "name": "Carnival Corp. Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CDNS": {
+  "name": "Cadence Design Systems, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CDW": {
+  "name": "CDW Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CEG": {
+  "name": "Constellation Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CF": {
+  "name": "CF Industries Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CFG": {
+  "name": "Citizens Financial Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CHD": {
+  "name": "Church & Dwight Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CHRW": {
+  "name": "CH Robinson Worldwide, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CHTR": {
+  "name": "Charter Communications, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CI": {
+  "name": "Cigna Group",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CIEN": {
+  "name": "Ciena Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CINF": {
+  "name": "Cincinnati Financial Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CL": {
+  "name": "Colgate-Palmolive Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CLX": {
+  "name": "Clorox Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CMCSA": {
+  "name": "Comcast Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CME": {
+  "name": "CME Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CMG": {
+  "name": "Chipotle Mexican Grill, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CMI": {
+  "name": "Cummins, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CMS": {
+  "name": "CMS Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CNC": {
+  "name": "Centene Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CNP": {
+  "name": "CenterPoint Energy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "COF": {
+  "name": "Capital One Financial Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "COHR": {
+  "name": "Coherent Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "COIN": {
+  "name": "Coinbase Global, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "COO": {
+  "name": "Cooper Cos., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "COP": {
   "name": "ConocoPhillips",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/COP.png",
   "industry": "Energy",
   "domain": "conocophillips.com"
+ },
+ "COR": {
+  "name": "Cencora, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "COST": {
   "name": "Costco Wholesale Corp",
@@ -77,11 +647,47 @@
   "industry": "Retail",
   "domain": "costco.com"
  },
+ "CPAY": {
+  "name": "Corpay, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CPRT": {
+  "name": "Copart, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CPT": {
+  "name": "Camden Property Trust",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CRH": {
+  "name": "CRH plc",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CRL": {
+  "name": "Charles River Laboratories International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "CRM": {
   "name": "Salesforce, Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CRM.png",
   "industry": "Technology",
   "domain": "salesforce.com"
+ },
+ "CRWD": {
+  "name": "Crowdstrike Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "CSCO": {
   "name": "Cisco Systems Inc",
@@ -89,11 +695,77 @@
   "industry": "Communications",
   "domain": "cisco.com"
  },
+ "CSGP": {
+  "name": "CoStar Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CSX": {
+  "name": "CSX Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CTAS": {
+  "name": "Cintas Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CTSH": {
+  "name": "Cognizant Technology Solutions Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CVNA": {
+  "name": "Carvana Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "CVS": {
+  "name": "CVS Health Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "CVX": {
   "name": "Chevron Corporation",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CVX.png",
   "industry": "Energy",
   "domain": "chevron.com"
+ },
+ "D": {
+  "name": "Dominion Energy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DAL": {
+  "name": "Delta Air Lines, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DASH": {
+  "name": "DoorDash, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DD": {
+  "name": "DuPont de Nemours, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DDOG": {
+  "name": "Datadog, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "DE": {
   "name": "Deere & Co",
@@ -101,10 +773,94 @@
   "industry": "Machinery",
   "domain": "deere.com"
  },
+ "DECK": {
+  "name": "Deckers Outdoor Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DELL": {
+  "name": "Dell Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DG": {
+  "name": "Dollar General Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DGX": {
+  "name": "Quest Diagnostics, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DHI": {
+  "name": "DR Horton, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DHR": {
+  "name": "Danaher Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "DIS": {
   "name": "The Walt Disney Company",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/DIS.png",
   "industry": "Media",
+  "domain": null
+ },
+ "DLR": {
+  "name": "Digital Realty Trust, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DLTR": {
+  "name": "Dollar Tree, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DOC": {
+  "name": "Healthpeak Properties, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DOV": {
+  "name": "Dover Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DOW": {
+  "name": "Dow, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DPZ": {
+  "name": "Domino's Pizza, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DRI": {
+  "name": "Darden Restaurants, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DTE": {
+  "name": "DTE Energy Co.",
+  "logo": null,
+  "industry": null,
   "domain": null
  },
  "DUK": {
@@ -113,11 +869,383 @@
   "industry": "Utilities",
   "domain": "duke-energy.com"
  },
+ "DVA": {
+  "name": "DaVita, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DVN": {
+  "name": "Devon Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "DXCM": {
+  "name": "Dexcom, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EBAY": {
+  "name": "eBay, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ECHO": {
+  "name": "EchoStar Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ECL": {
+  "name": "Ecolab, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ED": {
+  "name": "Consolidated Edison, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EFX": {
+  "name": "Equifax, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EG": {
+  "name": "Everest Group Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EIX": {
+  "name": "Edison International",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EL": {
+  "name": "Estee Lauder Cos., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ELV": {
+  "name": "Elevance Health, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EME": {
+  "name": "EMCOR Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EMR": {
+  "name": "Emerson Electric Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EOG": {
+  "name": "EOG Resources, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EQIX": {
+  "name": "Equinix, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EQT": {
+  "name": "EQT Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ERIE": {
+  "name": "Erie Indemnity Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ES": {
+  "name": "Eversource Energy",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ESS": {
+  "name": "Essex Property Trust, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ETN": {
+  "name": "Eaton Corp. PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ETR": {
+  "name": "Entergy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EVRG": {
+  "name": "Evergy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EW": {
+  "name": "Edwards Lifesciences Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EXC": {
+  "name": "Exelon Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EXE": {
+  "name": "Expand Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EXPD": {
+  "name": "Expeditors International of Washington, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EXPE": {
+  "name": "Expedia Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "EXR": {
+  "name": "Extra Space Storage, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "F": {
+  "name": "Ford Motor Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FANG": {
+  "name": "Diamondback Energy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FAST": {
+  "name": "Fastenal Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FCX": {
+  "name": "Freeport-McMoRan, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FDS": {
+  "name": "FactSet Research Systems, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FDX": {
+  "name": "FedEx Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FDXF": {
+  "name": "Fedex Freight Holding Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FE": {
+  "name": "FirstEnergy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FFIV": {
+  "name": "F5, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FICO": {
+  "name": "Fair Isaac Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FIS": {
+  "name": "Fidelity National Information Services, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FISV": {
+  "name": "Fiserv, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FITB": {
+  "name": "Fifth Third Bancorp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FIX": {
+  "name": "Comfort Systems USA, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FLEX": {
+  "name": "Flex Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FOX": {
+  "name": "Fox Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FOXA": {
+  "name": "Fox Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FRT": {
+  "name": "Federal Realty Investment Trust",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FSLR": {
+  "name": "First Solar, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FTNT": {
+  "name": "Fortinet, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "FTV": {
+  "name": "Fortive Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GD": {
+  "name": "General Dynamics Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GDDY": {
+  "name": "GoDaddy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "GE": {
   "name": "General Electric Company",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GE.png",
   "industry": "Aerospace & Defense",
   "domain": "geaerospace.com"
+ },
+ "GEHC": {
+  "name": "GE HealthCare Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GEN": {
+  "name": "Gen Digital, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GEV": {
+  "name": "GE Vernova, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GILD": {
+  "name": "Gilead Sciences, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GIS": {
+  "name": "General Mills, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GL": {
+  "name": "Globe Life, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GLW": {
+  "name": "Corning, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GM": {
+  "name": "General Motors Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GNRC": {
+  "name": "Generac Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GOOG": {
+  "name": "Alphabet, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "GOOGL": {
   "name": "Alphabet Inc.",
@@ -125,11 +1253,59 @@
   "industry": "Media",
   "domain": "abc.xyz"
  },
+ "GPC": {
+  "name": "Genuine Parts Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GPN": {
+  "name": "Global Payments, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "GRMN": {
+  "name": "Garmin Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "GS": {
   "name": "The Goldman Sachs Group, Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GS.png",
   "industry": "Financial Services",
   "domain": "goldmansachs.com"
+ },
+ "GWW": {
+  "name": "WW Grainger, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HAL": {
+  "name": "Halliburton Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HAS": {
+  "name": "Hasbro, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HBAN": {
+  "name": "Huntington Bancshares, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HCA": {
+  "name": "HCA Healthcare, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "HD": {
   "name": "The Home Depot, Inc.",
@@ -137,17 +1313,239 @@
   "industry": "Retail",
   "domain": "homedepot.com"
  },
+ "HIG": {
+  "name": "Hartford Insurance Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HII": {
+  "name": "Huntington Ingalls Industries, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HLT": {
+  "name": "Hilton Worldwide Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "HON": {
   "name": "Honeywell International Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942965692746.png",
   "industry": "Industrial Conglomerates",
   "domain": "honeywell.com"
  },
+ "HONA": {
+  "name": "Honeywell Aerospace, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HOOD": {
+  "name": "Robinhood Markets, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HPE": {
+  "name": "Hewlett Packard Enterprise Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HPQ": {
+  "name": "HP, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HRL": {
+  "name": "Hormel Foods Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HSIC": {
+  "name": "Henry Schein, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HST": {
+  "name": "Host Hotels & Resorts, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HSY": {
+  "name": "Hershey Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HUBB": {
+  "name": "Hubbell, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HUM": {
+  "name": "Humana, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "HWM": {
+  "name": "Howmet Aerospace, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IBKR": {
+  "name": "Interactive Brokers Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IBM": {
+  "name": "International Business Machines Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ICE": {
+  "name": "Intercontinental Exchange, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IDXX": {
+  "name": "IDEXX Laboratories, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IEX": {
+  "name": "IDEX Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IFF": {
+  "name": "International Flavors & Fragrances, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ILMN": {
+  "name": "Illumina, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "INCY": {
+  "name": "Incyte Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "INTC": {
   "name": "Intel Corp",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/INTC.png",
   "industry": "Semiconductors",
   "domain": "intel.com"
+ },
+ "INTU": {
+  "name": "Intuit, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "INVH": {
+  "name": "Invitation Homes, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IP": {
+  "name": "International Paper Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IQV": {
+  "name": "IQVIA Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IR": {
+  "name": "Ingersoll Rand, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IRM": {
+  "name": "Iron Mountain, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ISRG": {
+  "name": "Intuitive Surgical, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IT": {
+  "name": "Gartner, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ITW": {
+  "name": "Illinois Tool Works, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "IVZ": {
+  "name": "Invesco Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "J": {
+  "name": "Jacobs Solutions, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "JBHT": {
+  "name": "JB Hunt Transport Services, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "JBL": {
+  "name": "Jabil, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "JCI": {
+  "name": "Johnson Controls International PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "JKHY": {
+  "name": "Jack Henry & Associates, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "JNJ": {
   "name": "Johnson & Johnson",
@@ -161,11 +1559,107 @@
   "industry": "Banking",
   "domain": "jpmorganchase.com"
  },
+ "KDP": {
+  "name": "Keurig Dr Pepper, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KEY": {
+  "name": "KeyCorp",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KEYS": {
+  "name": "Keysight Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KHC": {
+  "name": "Kraft Heinz Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KIM": {
+  "name": "Kimco Realty Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KKR": {
+  "name": "KKR & Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KLAC": {
+  "name": "KLA Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KMB": {
+  "name": "Kimberly-Clark Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "KMI": {
+  "name": "Kinder Morgan, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "KO": {
   "name": "Coca-Cola Co",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/KO.png",
   "industry": "Beverages",
   "domain": "coca-colacompany.com"
+ },
+ "KR": {
+  "name": "Kroger Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "L": {
+  "name": "Loews Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LDOS": {
+  "name": "Leidos Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LEN": {
+  "name": "Lennar Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LH": {
+  "name": "Labcorp Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LHX": {
+  "name": "L3Harris Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LII": {
+  "name": "Lennox International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "LIN": {
   "name": "Linde PLC",
@@ -173,11 +1667,29 @@
   "industry": "Chemicals",
   "domain": "linde.com"
  },
+ "LITE": {
+  "name": "Lumentum Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "LLY": {
   "name": "Eli Lilly and Company",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/LLY.png",
   "industry": "Pharmaceuticals",
   "domain": "lilly.com"
+ },
+ "LMT": {
+  "name": "Lockheed Martin Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LNT": {
+  "name": "Alliant Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "LOW": {
   "name": "Lowe's Companies Inc",
@@ -185,11 +1697,65 @@
   "industry": "Retail",
   "domain": "lowes.com"
  },
+ "LRCX": {
+  "name": "Lam Research Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LULU": {
+  "name": "Lululemon Athletica, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LUV": {
+  "name": "Southwest Airlines Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LVS": {
+  "name": "Las Vegas Sands Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LYB": {
+  "name": "LyondellBasell Industries NV",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "LYV": {
+  "name": "Live Nation Entertainment, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "MA": {
   "name": "Mastercard Incorporated",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MA.png",
   "industry": "Financial Services",
   "domain": "mastercard.com"
+ },
+ "MAA": {
+  "name": "Mid-America Apartment Communities, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MAR": {
+  "name": "Marriott International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MAS": {
+  "name": "Masco Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "MCD": {
   "name": "McDonald's Corp",
@@ -197,11 +1763,101 @@
   "industry": "Hotels, Restaurants & Leisure",
   "domain": "mcdonalds.com"
  },
+ "MCHP": {
+  "name": "Microchip Technology, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MCK": {
+  "name": "McKesson Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MCO": {
+  "name": "Moody's Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MDLZ": {
+  "name": "Mondelez International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MDT": {
+  "name": "Medtronic PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MET": {
+  "name": "MetLife, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "META": {
   "name": "Meta Platforms, Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/FB.png",
   "industry": "Media",
   "domain": "meta.com"
+ },
+ "MGM": {
+  "name": "MGM Resorts International",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MKC": {
+  "name": "McCormick & Co., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MLM": {
+  "name": "Martin Marietta Materials, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MMM": {
+  "name": "3M Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MNST": {
+  "name": "Monster Beverage Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MO": {
+  "name": "Altria Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MOS": {
+  "name": "Mosaic Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MPC": {
+  "name": "Marathon Petroleum Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MPWR": {
+  "name": "Monolithic Power Systems, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "MRK": {
   "name": "Merck & Co Inc",
@@ -209,11 +1865,35 @@
   "industry": "Pharmaceuticals",
   "domain": "merck.com"
  },
+ "MRNA": {
+  "name": "Moderna, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MRSH": {
+  "name": "Marsh & McLennan Cos., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MRVL": {
+  "name": "Marvell Technology, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "MS": {
   "name": "Morgan Stanley",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MS.png",
   "industry": "Financial Services",
   "domain": "morganstanley.com"
+ },
+ "MSCI": {
+  "name": "MSCI, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "MSFT": {
   "name": "Microsoft Corporation",
@@ -221,11 +1901,59 @@
   "industry": "Technology",
   "domain": "microsoft.com"
  },
+ "MSI": {
+  "name": "Motorola Solutions, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MTB": {
+  "name": "M&T Bank Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MTD": {
+  "name": "Mettler-Toledo International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "MU": {
+  "name": "Micron Technology, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NCLH": {
+  "name": "Norwegian Cruise Line Holdings Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NDAQ": {
+  "name": "Nasdaq, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NDSN": {
+  "name": "Nordson Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "NEE": {
   "name": "NextEra Energy, Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NEE.png",
   "industry": "Utilities",
   "domain": "nexteraenergy.com"
+ },
+ "NEM": {
+  "name": "Newmont Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "NFLX": {
   "name": "Netflix, Inc.",
@@ -233,11 +1961,59 @@
   "industry": "Media",
   "domain": "netflix.com"
  },
+ "NI": {
+  "name": "NiSource, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "NKE": {
   "name": "NIKE, Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NKE.png",
   "industry": "Textiles, Apparel & Luxury Goods",
   "domain": "nike.com"
+ },
+ "NOC": {
+  "name": "Northrop Grumman Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NOW": {
+  "name": "ServiceNow, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NRG": {
+  "name": "NRG Energy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NSC": {
+  "name": "Norfolk Southern Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NTAP": {
+  "name": "NetApp, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NTRS": {
+  "name": "Northern Trust Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NUE": {
+  "name": "Nucor Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "NVDA": {
   "name": "NVIDIA Corporation",
@@ -245,11 +2021,113 @@
   "industry": "Semiconductors",
   "domain": "nvidia.com"
  },
+ "NVR": {
+  "name": "NVR, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NWS": {
+  "name": "News Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NWSA": {
+  "name": "News Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "NXPI": {
+  "name": "NXP Semiconductors NV",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "O": {
+  "name": "Realty Income Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ODFL": {
+  "name": "Old Dominion Freight Line, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "OKE": {
+  "name": "ONEOK, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "OMC": {
+  "name": "Omnicom Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ON": {
+  "name": "ON Semiconductor Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "ORCL": {
   "name": "Oracle Corporation",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ORCL.png",
   "industry": "Technology",
   "domain": "oracle.com"
+ },
+ "ORLY": {
+  "name": "O'Reilly Automotive, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "OTIS": {
+  "name": "Otis Worldwide Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "OXY": {
+  "name": "Occidental Petroleum Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PANW": {
+  "name": "Palo Alto Networks, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PAYX": {
+  "name": "Paychex, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PCAR": {
+  "name": "PACCAR, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PCG": {
+  "name": "PG&E Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PEG": {
+  "name": "Public Service Enterprise Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "PEP": {
   "name": "PepsiCo, Inc.",
@@ -263,11 +2141,41 @@
   "industry": "Pharmaceuticals",
   "domain": "pfizer.com"
  },
+ "PFG": {
+  "name": "Principal Financial Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "PG": {
   "name": "The Procter & Gamble Company",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/PG.png",
   "industry": "Consumer products",
   "domain": "pg.com"
+ },
+ "PGR": {
+  "name": "Progressive Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PH": {
+  "name": "Parker-Hannifin Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PHM": {
+  "name": "PulteGroup, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PKG": {
+  "name": "Packaging Corp. of America",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "PLD": {
   "name": "Prologis, Inc.",
@@ -275,11 +2183,173 @@
   "industry": "Real Estate",
   "domain": "prologis.com"
  },
+ "PLTR": {
+  "name": "Palantir Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PM": {
+  "name": "Philip Morris International, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PNC": {
+  "name": "PNC Financial Services Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PNR": {
+  "name": "Pentair PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PNW": {
+  "name": "Pinnacle West Capital Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PODD": {
+  "name": "Insulet Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PPG": {
+  "name": "PPG Industries, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PPL": {
+  "name": "PPL Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PRU": {
+  "name": "Prudential Financial, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PSA": {
+  "name": "Public Storage",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PSX": {
+  "name": "Phillips 66",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PTC": {
+  "name": "PTC, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PWR": {
+  "name": "Quanta Services, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "PYPL": {
+  "name": "PayPal Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "Q": {
+  "name": "Qnity Electronics, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "QCOM": {
   "name": "QUALCOMM Incorporated",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/QCOM.png",
   "industry": "Semiconductors",
   "domain": "qualcomm.com"
+ },
+ "RCL": {
+  "name": "Royal Caribbean Cruises Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "REG": {
+  "name": "Regency Centers Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "REGN": {
+  "name": "Regeneron Pharmaceuticals, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "RF": {
+  "name": "Regions Financial Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "RJF": {
+  "name": "Raymond James Financial, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "RL": {
+  "name": "Ralph Lauren Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "RMD": {
+  "name": "ResMed, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ROK": {
+  "name": "Rockwell Automation, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ROL": {
+  "name": "Rollins, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ROP": {
+  "name": "Roper Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ROST": {
+  "name": "Ross Stores, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "RSG": {
+  "name": "Republic Services, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "RTX": {
   "name": "RTX Corporation",
@@ -287,17 +2357,233 @@
   "industry": "Aerospace & Defense",
   "domain": "rtx.com"
  },
+ "RVTY": {
+  "name": "Revvity, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SBAC": {
+  "name": "SBA Communications Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "SBUX": {
   "name": "Starbucks Corp",
   "logo": "https://static9.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959080056.png",
   "industry": "Hotels, Restaurants & Leisure",
   "domain": "starbucks.com"
  },
+ "SCHW": {
+  "name": "Charles Schwab Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SHW": {
+  "name": "Sherwin-Williams Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SJM": {
+  "name": "J M Smucker Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SLB": {
+  "name": "SLB Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SMCI": {
+  "name": "Super Micro Computer, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SNA": {
+  "name": "Snap-on, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SNDK": {
+  "name": "Sandisk Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SNPS": {
+  "name": "Synopsys, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SO": {
+  "name": "Southern Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SOLV": {
+  "name": "Solventum Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SPG": {
+  "name": "Simon Property Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SPGI": {
+  "name": "S&P Global, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "SPY": {
   "name": "S&P 500 ETF",
   "logo": null,
   "industry": "ETF",
   "domain": "ssga.com"
+ },
+ "SRE": {
+  "name": "Sempra",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "STE": {
+  "name": "STERIS plc",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "STLD": {
+  "name": "Steel Dynamics, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "STT": {
+  "name": "State Street Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "STX": {
+  "name": "Seagate Technology Holdings PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "STZ": {
+  "name": "Constellation Brands, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SW": {
+  "name": "Smurfit Westrock plc",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SWK": {
+  "name": "Stanley Black & Decker, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SWKS": {
+  "name": "Skyworks Solutions, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SYF": {
+  "name": "Synchrony Financial",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SYK": {
+  "name": "Stryker Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "SYY": {
+  "name": "Sysco Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "T": {
+  "name": "AT&T, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TDG": {
+  "name": "TransDigm Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TDY": {
+  "name": "Teledyne Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TECH": {
+  "name": "Bio-Techne Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TEL": {
+  "name": "TE Connectivity Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TER": {
+  "name": "Teradyne, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TFC": {
+  "name": "Truist Financial Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TGT": {
+  "name": "Target Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TJX": {
+  "name": "TJX Cos., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TKO": {
+  "name": "TKO Group Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "TMO": {
   "name": "Thermo Fisher Scientific Inc.",
@@ -311,11 +2597,71 @@
   "industry": "Telecommunication",
   "domain": "t-mobile.com"
  },
+ "TPL": {
+  "name": "Texas Pacific Land Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TPR": {
+  "name": "Tapestry, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TRGP": {
+  "name": "Targa Resources Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TRMB": {
+  "name": "Trimble, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TROW": {
+  "name": "T. Rowe Price Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TRV": {
+  "name": "Travelers Cos., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TSCO": {
+  "name": "Tractor Supply Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "TSLA": {
   "name": "Tesla Inc",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/TSLA.png",
   "industry": "Automobiles",
   "domain": "tesla.com"
+ },
+ "TSN": {
+  "name": "Tyson Foods, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TT": {
+  "name": "Trane Technologies PLC",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TTWO": {
+  "name": "Take-Two Interactive Software, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "TXN": {
   "name": "Texas Instruments Incorporated",
@@ -323,11 +2669,59 @@
   "industry": "Semiconductors",
   "domain": "ti.com"
  },
+ "TXT": {
+  "name": "Textron, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "TYL": {
+  "name": "Tyler Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "UAL": {
+  "name": "United Airlines Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "UBER": {
+  "name": "Uber Technologies, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "UDR": {
+  "name": "UDR, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "UHS": {
+  "name": "Universal Health Services, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ULTA": {
+  "name": "Ulta Beauty, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "UNH": {
   "name": "UnitedHealth Group Incorporated",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/UNH.png",
   "industry": "Health Care",
   "domain": "unitedhealthgroup.com"
+ },
+ "UNP": {
+  "name": "Union Pacific Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "UPS": {
   "name": "United Parcel Service Inc",
@@ -335,11 +2729,137 @@
   "industry": "Logistics & Transportation",
   "domain": "ups.com"
  },
+ "URI": {
+  "name": "United Rentals, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "USB": {
+  "name": "U.S. Bancorp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "V": {
   "name": "Visa Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/V.png",
   "industry": "Financial Services",
   "domain": "visa.com"
+ },
+ "VEEV": {
+  "name": "Veeva Systems, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VICI": {
+  "name": "VICI Properties, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VLO": {
+  "name": "Valero Energy Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VLTO": {
+  "name": "Veralto Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VMC": {
+  "name": "Vulcan Materials Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VRSK": {
+  "name": "Verisk Analytics, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VRSN": {
+  "name": "VeriSign, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VRT": {
+  "name": "Vertiv Holdings Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VRTX": {
+  "name": "Vertex Pharmaceuticals, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VST": {
+  "name": "Vistra Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VTR": {
+  "name": "Ventas, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VTRS": {
+  "name": "Viatris, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "VZ": {
+  "name": "Verizon Communications, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WAB": {
+  "name": "Westinghouse Air Brake Technologies Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WAT": {
+  "name": "Waters Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WDAY": {
+  "name": "Workday, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WDC": {
+  "name": "Western Digital Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WEC": {
+  "name": "WEC Energy Group, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WELL": {
+  "name": "Welltower, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "WFC": {
   "name": "Wells Fargo & Company",
@@ -347,11 +2867,65 @@
   "industry": "Banking",
   "domain": "wellsfargo.com"
  },
+ "WM": {
+  "name": "Waste Management, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WMB": {
+  "name": "Williams Cos., Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
  "WMT": {
   "name": "Walmart Inc.",
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/WMT.png",
   "industry": "Retail",
   "domain": "walmart.com"
+ },
+ "WRB": {
+  "name": "WR Berkley Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WSM": {
+  "name": "Williams-Sonoma, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WST": {
+  "name": "West Pharmaceutical Services, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WTW": {
+  "name": "Willis Towers Watson plc",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WY": {
+  "name": "Weyerhaeuser Co.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "WYNN": {
+  "name": "Wynn Resorts Ltd.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "XEL": {
+  "name": "Xcel Energy, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  },
  "XLB": {
   "name": "Materials ETF",
@@ -424,5 +2998,41 @@
   "logo": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/960001797516.png",
   "industry": "Energy",
   "domain": "exxonmobil.com"
+ },
+ "XYL": {
+  "name": "Xylem, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "XYZ": {
+  "name": "Block, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "YUM": {
+  "name": "Yum! Brands, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ZBH": {
+  "name": "Zimmer Biomet Holdings, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ZBRA": {
+  "name": "Zebra Technologies Corp.",
+  "logo": null,
+  "industry": null,
+  "domain": null
+ },
+ "ZTS": {
+  "name": "Zoetis, Inc.",
+  "logo": null,
+  "industry": null,
+  "domain": null
  }
 }

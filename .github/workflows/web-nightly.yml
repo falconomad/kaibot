@@ -1,0 +1,50 @@
+# Third audit, W-18 (#887): the web's three browser checks, every night, at 390 px and at the smallest phone, 360 px.
+#   check:mobile  both themes, --interact --stress (Home, Positions and Activity are also measured at 360x640)
+#   check:a11y    keyboard, focus, axe, at 390 and again at 360
+#   check:pwa     installable, the worker holds only the app shell, opens offline, at 390 and again at 360
+# Too slow for the `ci` web job (check:mobile alone is about 9 minutes, #673), so they run here instead of by hand.
+# Read-only token, no secret: every request of the checks is answered by the mock (scripts/mobile_check.py), never by
+# Supabase, Alpaca or Vercel. Playwright is installed from a hash-locked requirements file.
+name: web-nightly
+on:
+  schedule:
+    - cron: "23 3 * * *"  # every night 03:23 UTC, outside US market hours
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: web-nightly-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with: {version: "0.11.32", enable-cache: true}
+      - run: npm ci --no-audit --no-fund
+      - name: Playwright (hash-locked) and its Chromium
+        run: |
+          uv venv /tmp/pw --python 3.12
+          uv pip install --python /tmp/pw --require-hashes -r scripts/requirements-browser.txt
+          /tmp/pw/bin/playwright install --with-deps chromium
+      - name: check:mobile (both themes, --interact --stress; 360 px for Home, Positions, Activity)
+        run: PATH=/tmp/pw/bin:$PATH npm run check:mobile
+      - name: check:a11y at 390 px and at 360 px
+        run: |
+          PATH=/tmp/pw/bin:$PATH npm run check:a11y
+          PATH=/tmp/pw/bin:$PATH npm run check:a11y -- --width 360
+      - name: check:pwa at 390 px and at 360 px
+        run: |
+          PATH=/tmp/pw/bin:$PATH npm run check:pwa
+          PATH=/tmp/pw/bin:$PATH npm run check:pwa -- --width 360

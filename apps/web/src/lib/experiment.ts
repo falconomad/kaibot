@@ -20,7 +20,21 @@ export interface Experiment {
   level: string | null;
   capPct: number | null;    // max_exposure_pct at the run's level
   retirePct: number | null; // retire_drawdown_pct at the run's level
+  /** the verdict's date (registry `decided`, "2026-11-13"); null when the engine does not send it */
+  decided?: string | null;
 }
+
+/** Third audit, W-8 (#885): #812 found on 27 Nov 2026 that the point-in-time stock list of the ten-year tests missed 225
+ *  of today's S&P 500 members, and #820 queued the tests again on the full list. A Gate B failure dated before that day
+ *  (or undated) is shown as "being re-run", not as a settled fact; one dated on or after it is shown as the engine
+ *  says. The rule still counts as not passed either way: nothing here can make it trade real money. */
+export const RETEST_BEFORE = "2026-11-27";
+export const retesting = (e: Pick<Experiment, "evidence" | "decided">) =>
+  e.evidence === "failed_gate_b" && !(typeof e.decided === "string" && e.decided >= RETEST_BEFORE);
+/** The tag on a holding or a row of an experiment: "Experiment: ten-year test being re-run", else the engine's label. */
+export const experimentTag = (e: Experiment) => (retesting(e) ? "Experiment: ten-year test being re-run" : e.label);
+/** "it failed the ten-year test" / "its ten-year test is being re-run", for a sentence about the rule. */
+export const verdictWords = (e: Experiment) => (retesting(e) ? "its ten-year test is being re-run" : "it failed the ten-year test");
 
 export interface DailyRuleState { rule: string; retired: boolean; note: string | null; lastDecision: string | null; waiting: string | null }
 export interface MultiDay { bookEnded: boolean; rules: DailyRuleState[]; /** the block as sent, for optional fields (#266) */ raw: Record<string, unknown> }
@@ -49,6 +63,7 @@ export function experimentsFrom(detail: unknown): Experiment[] {
       // Anything but an explicit `true` reads as paper only: the engine never sends true (registry.EVIDENCE asserts it).
       realMoney: r.real_money === true, level: str(r.level, 20),
       capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct),
+      decided: str(r.decided, 10),
     });
   }
   return out;
@@ -71,11 +86,15 @@ const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}
 
 /** What the badge says, its one-line explanation (hover or tap), the cap and the stop line, in plain words. */
 export function experimentView(e: Experiment) {
-  // The engine's label is "Experiment: failed the ten-year test"; shown as "Experiment · failed the ten-year test".
-  const head = e.label.replace(/^\s*experiment\s*:\s*/i, "Experiment · ");
+  // The engine's label is "Experiment: failed the ten-year test"; shown as "Experiment · failed the ten-year test", or,
+  // for a verdict from before the stock list was fixed (W-8), "Experiment · ten-year test being re-run".
+  const again = retesting(e);
+  const head = again ? "Experiment · ten-year test being re-run" : e.label.replace(/^\s*experiment\s*:\s*/i, "Experiment · ");
   const failed = e.evidence === "failed_gate_b";
   const text = e.realMoney ? head : `${head} · paper only`;
-  const tip = (failed ? "This rule did not pass the ten-year test of past prices. " : "")
+  const tip = (again ? "Its first ten-year test of past prices failed, but that test used a stock list that missed 225 of today's S&P 500 "
+      + "members. It is being run again on the full list; until a new result is in, the rule counts as not passed. "
+      : failed ? "This rule did not pass the ten-year test of past prices. " : "")
     + (e.experiment ? "It trades on paper to see how it behaves live; the result can't count as a pass. " : "")
     + (e.realMoney ? "" : "It never trades real money.");
   return {

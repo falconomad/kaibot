@@ -18,9 +18,11 @@ export const TEST_PHASE = {
  *  "failed": failed the ten-year test, off; "pending": the ten-year test waits for its run through the engine with
  *  the simulated broker (#202/#208); "waiting": tested only once another rule has its verdict. */
 export type RuleStatus = "retired" | "shadow" | "candidate" | "experiment" | "failed" | "pending" | "waiting";
-export const RETIRED_TEXT = "retired, systems test only";
+// W-8 (#885): the day rules are off the live loop (config/profiles.yaml intraday.enabled: false), not a systems test
+export const RETIRED_TEXT = "retired, switched off";
 /** The experiment badge's words when the engine heartbeat has no label row (market closed, older engine). */
-export const EXPERIMENT_LABEL = "Experiment: failed the ten-year test";
+// W-8 (#885): the ten-year verdicts of 13 Nov are being re-run on the full stock list (lib/experiment.ts RETEST_BEFORE)
+export const EXPERIMENT_LABEL = "Experiment: ten-year test being re-run";
 export const RULES: Record<string, { name: string; status: RuleStatus; what: string }> = {
   dip_reversal: { name: "Dip rule", status: "retired", what: "buys a sharp stock-specific fall with no company news, after a 5-minute higher low" },
   spy_late_momentum: { name: "SPY late-day rule", status: "retired", what: "buys SPY in the last 30 minutes when the day is already strong" },
@@ -35,7 +37,7 @@ export const RULES: Record<string, { name: string; status: RuleStatus; what: str
 /** The Engine v3 rules, in the order the Gate page lists their ten-year verdicts. */
 export const V3_RULES = ["trend_momentum", "mom_12_1_band", "spy_trend_filter", "spy_noise_band", "spy_noise_band_carry"] as const;
 const STATUS_TEXT: Record<RuleStatus, string> = { retired: RETIRED_TEXT, shadow: "test only, never traded", candidate: "Engine v3 candidate, research only",
-  experiment: "Experiment · failed the ten-year test · paper only", failed: "failed the ten-year test",
+  experiment: "Experiment · ten-year test being re-run · paper only", failed: "failed the ten-year test · being re-run",
   pending: "ten-year test: waiting for the engine run", waiting: "waiting: tested after the noise band" };
 /** The tag class of each status: failed is the red of a failed gate, pending the info blue, the rest neutral or amber. */
 export const STATUS_TAG: Record<RuleStatus, string> = { retired: "retired", shadow: "", candidate: "", experiment: "info",
@@ -44,7 +46,7 @@ const words = (code: string) => code.replace(/_/g, " ");
 export const ruleName = (code: string) => RULES[code]?.name ?? words(code);
 export const ruleStatus = (code: string): RuleStatus | null => RULES[code]?.status ?? null;
 export const ruleStatusText = (code: string) => { const s = ruleStatus(code); return s ? STATUS_TEXT[s] : null; };
-/** "Dip rule (retired, systems test only)": for places that can only hold text, such as an <option> or a tooltip. */
+/** "Dip rule (retired, switched off)": for places that can only hold text, such as an <option> or a tooltip. */
 export const ruleLabel = (code: string) => { const t = ruleStatusText(code); return t ? `${ruleName(code)} (${t})` : ruleName(code); };
 
 /** Why a trade closed (trade.exit_reason). */

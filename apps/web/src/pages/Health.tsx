@@ -16,7 +16,7 @@ import { budgetText } from "../lib/roomview";
 import { dateEt, day, timeBoth, timeEt } from "../lib/fmt";
 import { Skeleton } from "../components/Skeleton";
 import { ExperimentSheetBody, HaltTag, engineDetail, experimentsOf } from "../components/Experiment";
-import { findExperiment, multiDayFrom } from "../lib/experiment";
+import { experimentTag, findExperiment, multiDayFrom } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 import { caEvent } from "../lib/corpactions";
 import { type ShadowReview, shadowLine, shadowReviews } from "../lib/engineevents";
@@ -35,7 +35,7 @@ const ageText = (s: number) =>
   s < 120 ? `${Math.round(s)} s ago` : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 
 const PROC: Record<string, { name: string; what: string; staleS: number }> = {
-  engine: { name: "Engine", what: "trades the run: reads prices, decides, places bracket orders", staleS: 90 },
+  engine: { name: "Engine", what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
   // third audit, W-2: since #120 the watchdog never sells a multi-day stock (engine/watchdog.py, engine/failsafe.py)
   watchdog: { name: "Watchdog", what: "separate process: if the engine goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none", staleS: 60 },
 };
@@ -137,7 +137,7 @@ function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
           </table>
         </div>
       )}
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The dip rule (retired, systems test only) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
+      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The dip rule (retired, switched off) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
     </section>
   );
 }
@@ -273,7 +273,7 @@ export function Health() {
         <SheetRow head="Today's scan" line={scan.headline}><ScanCard beat={engine} /></SheetRow>
         {shadow.length > 0 && <ShadowRow reviews={shadow} />}
         {exps.length > 0 && (
-          <SheetRow head={ruleName(exps[0].strategy)} line={exps[0].label}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
+          <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
         <li><Link to="/gate" className="row"><span className="row-mid"><b>Go / no-go</b><span className="muted">The ten-year test and the bar for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>

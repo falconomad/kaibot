@@ -1,6 +1,6 @@
 // #604 "Next action" (ui_after_engine_v3 N5) and #645's late daily prices (lib/nextaction.ts).
 import { describe, expect, it } from "vitest";
-import { dataLate, dayText, lateText, nextAction, nextDecisionFill, sessionsFrom, type NextInput } from "./nextaction";
+import { dataLate, dayText, etInstant, lateText, localSuffix, nextAction, nextDecisionFill, sessionsFrom, type NextInput } from "./nextaction";
 import { BLOCK_CODES } from "./entryblock";
 
 const at = (iso: string) => Date.parse(iso);
@@ -14,7 +14,7 @@ const run = { kind: "paper", status: "running" };
 
 const detail = (rule: Record<string, unknown>, extra: Record<string, unknown> = {}, md: Record<string, unknown> = {}) =>
   ({ state: "trading", ...extra, multi_day: { book: "open", rules: { trend_momentum: { last_decision: "2026-11-24", exit: "broker_stop", ...rule } }, ...md } });
-const next = (d: unknown, over: Partial<NextInput> = {}) => nextAction({ run, detail: d, engine: LIVE, calendar: CAL, held: 7, now: NOON, ...over });
+const next = (d: unknown, over: Partial<NextInput> = {}) => nextAction({ run, detail: d, engine: LIVE, calendar: CAL, held: 7, now: NOON, tz: "America/New_York", ...over });
 
 describe("the calendar", () => {
   it("the notices' sessions first, then weekdays after them; without them weekdays from the next open", () => {
@@ -49,7 +49,7 @@ describe("early closes (audit): orders at the close minus 10 minutes", () => {
   });
   it("the market closes at 13:00 on 27 Nov: from then the stops line, as after any close", () => {
     const met = detail({ standing: { state: "met", fill_session: "2026-11-25" } });
-    expect(next(met, { calendar: null, now: FRI("17:30") })).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET"); // 12:30, open
+    expect(next(met, { calendar: null, now: FRI("17:30") })).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET"); // 12:30, open
     expect(next(met, { calendar: null, now: FRI("18:05") })).toBe("Next: stops checked at the open, Mon 30 Nov 09:30 ET"); // 13:05, closed
   });
   it("Christmas Eve sends at 12:50 ET; Christmas Day is closed, so the next window after it is Mon 28 Dec", () => {
@@ -83,16 +83,16 @@ describe("the next action, from the standing targets (multi_day.rules.<rule>.sta
   });
   it("nothing owed: the stops at the open while the market is closed, the next decision while it is open", () => {
     const met = { standing: { state: "met", fill_session: "2026-11-25", sent_on: "2026-11-25", short: [] } };
-    expect(next(detail(met))).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET");
+    expect(next(detail(met))).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET");
     expect(next(detail(met), { now: EVENING })).toBe("Next: stops checked at the open, Fri 27 Nov 09:30 ET");
     expect(next(detail(met), { now: MORNING })).toBe("Next: stops checked at the open, Wed 25 Nov 09:30 ET");
-    expect(next(detail(met), { now: EVENING, held: 0 })).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET");
+    expect(next(detail(met), { now: EVENING, held: 0 })).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET");
   });
   it("a rule without broker stops by design (trend_momentum sells by its list): never 'stops checked'", () => {
     const met = { exit: "target_list", standing: { state: "met", fill_session: "2026-11-25", sent_on: "2026-11-25", short: [] } };
-    expect(next(detail(met), { now: EVENING })).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET");
+    expect(next(detail(met), { now: EVENING })).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET");
     const noExit = { trend_momentum: { last_decision: "2026-11-24", standing: met.standing } };
-    expect(next({ state: "market_closed", multi_day: { rules: noExit } }, { now: EVENING })).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET");
+    expect(next({ state: "market_closed", multi_day: { rules: noExit } }, { now: EVENING })).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET");
     expect(next({ state: "market_closed", multi_day: { rules: { trend_momentum: {} } } }, { now: EVENING })).toBeNull();
   });
   it("waiting for the evening's prices, or a session without its decision yet", () => {
@@ -141,8 +141,8 @@ describe("what comes first, and when there is nothing to say", () => {
     const met = { standing: { state: "met", decided: "2026-11-24", fill_session: "2026-11-25", sent_on: "2026-11-25" } };
     const check = block("data_check", "data check benchmark_bar_missing SPY: no bar");
     expect(next(detail({ ...met, exit: "target_list" }, check), { now: at("2026-11-27T16:00:00Z") }))
-      .toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET; buys are on hold now, daily prices failed a check");
-    expect(next(detail({ ...met, exit: "target_list" }), { now: at("2026-11-27T16:00:00Z") })).toBe("Next: next decision, orders on Wed 2 Dec at 15:50 ET");
+      .toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET; buys are on hold now, daily prices failed a check");
+    expect(next(detail({ ...met, exit: "target_list" }), { now: at("2026-11-27T16:00:00Z") })).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET");
     expect(next(detail({ exit: "target_list" }, check))).toBe("Next: no new buys for now, daily prices failed a check");
     expect(next(detail({ exit: "target_list" }))).toBeNull();
   });
@@ -199,5 +199,30 @@ describe("late daily prices (#645: heartbeat multi_day.data_late, event multi_da
   });
   it("in plain words", () => {
     expect(lateText({ session: "2026-11-24", rules: [] })).toBe("The prices for Tue 24 Nov haven't arrived; kaibo is waiting");
+  });
+});
+
+// Third audit, W-14 (#887): the line never names a past time, says the rule's rhythm, and shows the viewer's time.
+describe("#887: the 'Next' line", () => {
+  const met = { multi_day: { book: "open", rules: { trend_momentum: { retired: false, exit: "target_list", last_decision: "2026-11-24",
+    standing: { state: "met", decided: "2026-11-24", fill_session: "2026-11-25", sent_on: "2026-11-25" } } } },
+    trading_state: "active", entry_block: null, entry_block_why: null };
+  const cal = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07"];
+  const at = (iso: string, tz?: string) => nextAction({ run, detail: met, engine: LIVE, calendar: cal, held: 6, now: Date.parse(iso), tz });
+  it("a viewer in Berlin sees 21:50 beside 15:50 ET; in New York, ET only; in Tokyo the weekday too", () => {
+    expect(at("2026-11-30T15:00:00Z", "Europe/Berlin")).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET (21:50 your time)");
+    expect(at("2026-11-30T15:00:00Z", "America/New_York")).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET");
+    expect(at("2026-11-30T15:00:00Z", "Asia/Tokyo")).toBe("Next: weekly orders on Wed 2 Dec at 15:50 ET (Thu 05:50 your time)");
+  });
+  it("in the weeks the clocks differ, the local time follows (15 Mar 2027: 15:50 EDT is 20:50 CET)", () => {
+    expect(localSuffix("2027-03-17", 15 * 60 + 50, "Europe/Berlin")).toBe(" (20:50 your time)");
+    expect(etInstant("2027-03-17", 15 * 60 + 50)).toBe(Date.parse("2027-03-17T19:50:00Z"));
+    expect(etInstant("2026-12-02", 15 * 60 + 50)).toBe(Date.parse("2026-12-02T20:50:00Z"));
+  });
+  it("Wed 2 Dec before the window: today; after it, with last week's decision still standing, never a time already past", () => {
+    expect(at("2026-12-02T15:00:00Z", "America/New_York")).toBe("Next: weekly orders today at 15:50 ET");
+    const late = at("2026-12-02T20:58:00Z", "America/New_York"); // 15:58 ET
+    expect(late).toBe("Next: this week's orders were due today at 15:50 ET; the engine has not reported them yet");
+    expect(late).not.toMatch(/orders today at/);
   });
 });

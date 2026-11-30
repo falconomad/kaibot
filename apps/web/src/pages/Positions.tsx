@@ -24,7 +24,7 @@ import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
 import { RULES, exitText, ruleName } from "../lib/explain";
-import { type Experiment, experimentView, findExperiment } from "../lib/experiment";
+import { type Experiment, experimentTag, experimentView, findExperiment, verdictWords } from "../lib/experiment";
 import { R, dateEt, day, money, pct, px, signedMoney, timeEt } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
@@ -138,7 +138,7 @@ export function Positions() {
       {!showClosed && (
         <>
           {expHeld && (
-            <StatusRow tone="exp" title={ruleName(expHeld.strategy)} text={<>{ruleName(expHeld.strategy)} is an experiment: it failed the ten-year test</>}>
+            <StatusRow tone="exp" title={ruleName(expHeld.strategy)} text={<>{ruleName(expHeld.strategy)} is an experiment: {verdictWords(expHeld)}</>}>
               <ExperimentSheetBody e={expHeld} />
             </StatusRow>
           )}
@@ -149,7 +149,7 @@ export function Positions() {
               {open.map((o) => {
                 const key = openKey(o);
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
-                const x = o.kind === "book" && !!findExperiment(o.p.rule, exps), t = o.kind === "book" ? rowTag(current, o.p.rule, o.symbol) : null;
+                const fx = o.kind === "book" ? findExperiment(o.p.rule, exps) : null, x = fx ? experimentTag(fx) : null, t = o.kind === "book" ? rowTag(current, o.p.rule, o.symbol) : null;
                 const sub = o.kind === "day"
                   ? `${o.p.qty} shares · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
                   : `${ruleName(o.p.rule)} · ${o.p.qty} shares${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
@@ -183,7 +183,7 @@ export function Positions() {
                     <StockBadge symbol={t.symbol} size={44} />
                     <span className="row-mid"><b>{t.symbol}</b>
                       <span className="muted">{ruleName(t.strategy)} · {t.exit_ts ? exitText(t.exit_reason) : "open"} · {dateEt(t.entry_ts)}</span>
-                      {findExperiment(t.strategy, exps) && <span className="row-tag">Experiment: failed the ten-year test</span>}</span>
+                      {(() => { const x = findExperiment(t.strategy, exps); return x && <span className="row-tag">{experimentTag(x)}</span>; })()}</span>
                     <span className="row-end num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b><span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></span>
                   </button>
                 </li>
@@ -217,7 +217,7 @@ const openKey = (o: Open) => `${o.kind}-${o.symbol}-${o.kind === "book" ? o.p.ru
 /** One open row. Memoised on its figures and words (all primitives, and a stable `onOpen`): a streamed price
  *  re-renders only the rows whose figures moved, never the whole list. */
 const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen }: { rowKey: string; symbol: string;
-  sub: string; exp: boolean; tag: string | null; value: number; gain: number | null; day?: number | null; book: boolean; waiting: boolean; from: string;
+  sub: string; exp: string | null; tag: string | null; value: number; gain: number | null; day?: number | null; book: boolean; waiting: boolean; from: string;
   onOpen: (key: string) => void }) {
   return (
     <li>
@@ -226,7 +226,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
         <span className="row-mid">
           <b>{symbol}</b>
           <span className="muted">{sub}</span>
-          {book && (exp || tag) ? <span className="row-tags">{exp && <span className="row-tag">Experiment: failed the ten-year test</span>}{tag && <span className="row-plan">{tag}</span>}</span> : null}
+          {book && (exp || tag) ? <span className="row-tags">{exp && <span className="row-tag">{exp}</span>}{tag && <span className="row-plan">{tag}</span>}</span> : null}
         </span>
         <span className="row-end num"><b><Tick value={value} from={from}>{money(value)}</Tick></b>
           {gain !== null && <Tick value={gain} from={from} className={tone(gain)}>{signedMoney(gain)}</Tick>}

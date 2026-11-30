@@ -239,7 +239,8 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(phone).toMatch(/header\.top \.spacer \{ display: none; \} header\.top \.engine-chip \{ margin-left: auto; \} header\.top \.pill \{ padding: 0 5\.5px; \}/);
     expect(phone).toMatch(/header\.top \.ts-chip b \{ flex: none; \}/);
     // and from 760 px down the reason gives way to the compact "Holding · Closed" (tradingstate.dom.test.tsx)
-    expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \{ padding: 0 10px; \}[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ display: none; \}/);
+    // (#887: hidden on screen, kept in the chip's accessible name)
+    expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \{ padding: 0 10px; \}[^\n]*\n[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \}/);
   });
 
   it("PAPER is a tag on the wordmark's top right, half its old size, the text at the 12 px floor (25 Nov 2026)", () => {

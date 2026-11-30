@@ -44,9 +44,8 @@ export function estimateTrades(body: ConfigBody, est: EstimatorData, themes: The
 export function paceText(e: Estimate): string {
   if (e.unmeasured.length) return `${NAME} has no measured trade rate for tickers new to it. The figure appears after this list's first replay.`;
   if (e.monthsTo900 === null) return e.spyNotEstimated ? "The dip rule is off; the SPY late-day rule is not estimated yet." : "No trades expected.";
-  const m = e.monthsTo900;
-  const when = m >= 24 ? `about ${Math.round(m / 12)} years` : `about ${Math.max(1, Math.round(m))} months`;
-  return `The go-live bar needs ${BAR.trades} trades: ${when} at this pace (${e.pace}).`;
+  // W-8 (#885): no "900 trades" here any more; the day rules this estimates are switched off (W-13)
+  return `About ${Math.round(e.perMonth)} day trades a month at this pace (${e.pace}), if the day rules were switched on. They are off.`;
 }
 
 /** "≈ 12" or "not measured yet" (a custom ticker has no trade rate). */

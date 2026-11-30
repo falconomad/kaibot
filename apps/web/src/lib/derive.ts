@@ -2,6 +2,7 @@
 // Home and the shell load this module in the first chunk, so it stays small: the agent room (roomview.ts), the
 // go/no-go rows (gateview.ts) and the M5 estimator (estimator.ts) live in their own modules, loaded with their pages.
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
+import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
 import { experimentHaltText, haltTone, retirementUndone } from "./experiment";
 import { ruleName } from "./explain";
@@ -16,7 +17,8 @@ export function evidenceVerdict(e: Evidence | undefined): { frac: number; text: 
   if (e.n < 30 || e.ci_lo === null || e.ci_hi === null)
     return { frac, text: `${e.n} trades: too few to say anything yet (need ≥ 30 for an interval).`, tone: "flat" };
   const ci = `95% interval for the average trade: ${fmtR(e.ci_lo)} to ${fmtR(e.ci_hi)}`;
-  if (e.ci_lo > 0) return { frac, text: `${ci}. Above zero so far, but the go-live bar needs t > ${BAR.t} on ≥ ${BAR.trades} trades.`, tone: "gain" };
+  // W-8 (#885): no fixed trade count here: whether a rule may trade real money is the engine's go / no-go (Gate page)
+  if (e.ci_lo > 0) return { frac, text: `${ci}. Above zero so far; that alone lets no rule trade real money (see Go / no-go).`, tone: "gain" };
   if (e.ci_hi < 0) return { frac, text: `${ci}. Below zero: the strategy is losing money after costs.`, tone: "loss" };
   return { frac, text: `${ci}. It includes zero: no evidence of an edge yet.`, tone: "flat" };
 }
@@ -27,7 +29,7 @@ export const fmtR = (r: number | null | undefined) =>
 /** S28: one status for the risk strip. Red when any limit or safety halt is in force; amber when the paper experiment
  *  ended as planned (#210). */
 export type Severity = "ok" | "warn" | "breach";
-export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, ddPct: number, now = Date.now()):
+export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, ddPct: number, now = serverNow()):
   { severity: Severity; items: string[]; red: string[] } {
   const items: string[] = [];
   /** v4 (Product, 16 Nov 2026): the red kinds a phone shows on every page: a limit or safety halt in force, the run
@@ -141,7 +143,7 @@ export const DIM_LABEL: Record<string, string> = {
 };
 
 /** Seconds since an ISO timestamp. */
-export const ageS = (iso: string, now = Date.now()) => Math.max(0, (now - new Date(iso).getTime()) / 1000);
+export const ageS = (iso: string, now = serverNow()) => Math.max(0, (now - new Date(iso).getTime()) / 1000);
 
 /** Plain-language summary of today's dip scan (engine heartbeat). Never claims a cause the counters don't show. */
 export function scanSummary(sc: Scan | null | undefined, entries = 0): { headline: string; lines: string[] } {

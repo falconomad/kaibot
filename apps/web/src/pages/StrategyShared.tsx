@@ -17,14 +17,27 @@ import { NAME } from "../brand/brand";
 export const EST = estimatorJson as unknown as EstimatorData;
 export const UNIVERSE = Object.keys(EST.dip_per_month);
 export const usd0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+// W-8 / W-13 (#885): the day rules' locks, said as theirs: the rule that trades now holds stocks for weeks
 export const LOCKED = [
-  "News veto: no entry on company news in the last 24 h",
-  "Sell everything at 15:55 ET, every day",
-  "No shorts, no leverage, no overnight holds",
+  "News veto: no day-trade entry on company news in the last 24 h",
+  "Day trades are sold by 15:55 ET, every day",
+  "No shorts, no leverage; no day trade held overnight",
   // "day trade": these four are the day rules' locks. A multi-day holding has no broker-side stop unless its rule
   // has one (third audit, W-2; lib/stopfacts.ts says what the holdings have).
   "Broker-side stop and target on every day trade, fresh quotes only",
 ];
+/** Third audit, W-13 (#885): every setting on Strategy, Fine-tune and My lists governs the day rules, which are switched
+ *  off (config/profiles.yaml `intraday.enabled: false`); the rule that trades takes none of them (engine/book_market.py:
+ *  custom tickers and the dollar-volume floor apply to intraday scans only; live_daily.py reads no focus, exclude or
+ *  custom list). Said at the top of each of these pages, so an applied "Only these" list is never mistaken for a change. */
+export function OffNote() {
+  return (
+    <p className="kb-off-note" role="note">
+      <b>These settings do not change current trading.</b> They apply to the day rules, which are switched off. The rule that trades now
+      picks from the S&amp;P 500 by its own list, and no setting here, custom lists included, reaches it.
+    </p>
+  );
+}
 export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export interface Ctx { b: Bounds; themes: Themes; universe: string[]; level: Level; levelName: string }

@@ -11,9 +11,10 @@ describe("Tape page states", () => {
     expect(zeros(html)).toEqual([]);
   });
 
-  it("empty: says nothing happened yet and when setups are checked", () => {
+  it("empty: says nothing happened yet, and not the retired 5-minute setup checks (#885)", () => {
     const html = render(<Tape />, { seeds: [{ key: ["tape", 1], data: [], infinite: true }] });
-    expect(text(html)).toContain("Nothing yet. Setups are checked every 5 minutes");
+    expect(text(html)).toContain("Nothing yet. kaibo's buys and sells are listed here as the broker fills them.");
+    expect(text(html)).not.toContain("every 5 minutes");
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
   });

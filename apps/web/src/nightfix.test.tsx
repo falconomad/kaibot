@@ -88,6 +88,12 @@ describe("1. the pot, all time and today come from the marked book", () => {
     expect(t).toContain("−$2.74 all time");
     expect(t).not.toContain("$95,000.00");
   });
+  // Third audit, W-19 (#887): the pot is a run inside a larger paper account; Details says so
+  it("#887: Details says the pot is the run's own amount, inside the broker's larger account", () => {
+    const html = render(<Live />, { ctx: ctxFor(run, { overview: overview() }),
+      seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } }, { key: ["book", 7], data: book }, { key: ["equity_series", 7], data: SERIES }] });
+    expect(text(html)).toContain("The pot is the $95,000 this run started with, and what became of it. It sits inside a larger paper account at the broker, so the broker's own total is higher.");
+  });
 });
 
 describe("2. the safety-stop alarm counts only positions meant to carry a broker stop", () => {
@@ -185,3 +191,4 @@ describe("3. the engine at night is asleep, not offline", () => {
     } finally { vi.useRealTimers(); }
   });
 });
+

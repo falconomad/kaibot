@@ -17,11 +17,15 @@
 //   all day: the rule that runs sends orders only then.
 //
 // Rules, first match wins:
+//  0. this device is offline (#886) -> Offline, amber: nothing on screen updates, so no engine state is claimed
 //  1. journal damaged: the latest `engine_error` says JournalCorrupt and no `engine_start` came after it (and no
 //     fresh live heartbeat after it) -> Stopped, red, "needs you at the Mac", in or out of market hours
 //  2. the run ended -> Stopped (by you / the run's end reason)
+//  2b. a heartbeat stamped more than 30 s ahead of the database's clock (#886, W-12) -> State unknown, amber
 //  3. no engine heartbeat, a stale one, or `state: stopped` -> Not running: in market hours amber with "reason not
-//     reported", outside them calm ("asleep" / "off")
+//     reported"; before the open, once the Mac's wake time is 10 minutes past with no heartbeat since, amber
+//     "expected since 13:45, not seen yet" (#886, W-11); otherwise calm ("asleep" / "off").
+//     Ages are on the database's clock (lib/serverclock.ts), so a device clock set wrong changes nothing.
 //  3b. the engine itself says `trading_state: halted` -> Stopped, red: it may send no order at all, not even a sale
 //  4. lease `degraded` -> Selling only, database unreachable at start; lease `unverified` / `lost` / missing on a
 //     live engine -> Selling only, lease not verified
@@ -49,6 +53,7 @@
 //     Not reported (no `trading_state`, or no `entry_block` key) -> Holding, amber, the engine did not report it
 import type { Halt, Overview, Run } from "./api";
 import { engineClock } from "./engineclock";
+import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
 import { haltText } from "./derive";
@@ -57,7 +62,7 @@ import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop"
 
 export { type HealthEvent, JOURNAL_REASON, journalDamaged };
 
-export type TradingKind = "buying" | "holding" | "selling_only" | "stopped" | "not_running";
+export type TradingKind = "buying" | "holding" | "selling_only" | "stopped" | "not_running" | "offline" | "unknown";
 export type TradingTone = "ok" | "calm" | "warn" | "red";
 
 export interface TradingState {
@@ -79,6 +84,7 @@ export interface TradingState {
 
 export const LABEL: Record<TradingKind, string> = {
   buying: "Buying", holding: "Holding", selling_only: "Selling only", stopped: "Stopped", not_running: "Not running",
+  offline: "Offline", unknown: "State unknown",
 };
 export const UNKNOWN = "reason not reported";
 export const NOTHING_BLOCKS = "nothing blocks new buys";
@@ -92,10 +98,17 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "
 const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = false): TradingState =>
   ({ kind, label: LABEL[kind], reason, tone, needsYou });
 
+/** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
+ *  connection (navigator.onLine); without one every figure on screen is the last answer, so the line says so first. */
 export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
-  events?: HealthEvent[], now = Date.now()): TradingState {
+  events?: HealthEvent[], now = serverNow(), online = true): TradingState {
   const beat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const d = (beat?.detail ?? {}) as Record<string, unknown>;
+  // rule 0 (W-12, #886): this device is offline. Nothing on screen updates, so no state of the engine is claimed.
+  if (!online) {
+    const seen = t(beat?.ts), mins = Number.isFinite(seen) ? Math.max(0, Math.round((now - seen) / 60_000)) : null;
+    return make("offline", `this device has no connection${mins === null ? "" : ` · engine last heard from ${mins < 1 ? "under a minute" : `${mins} min`} ago`}`, "warn");
+  }
   if (journalDamaged(events, beat)) return { ...make("stopped", JOURNAL_REASON, "red", true), journal: true };
 
   if (!["scheduled", "running", "paused"].includes(run.status)) {
@@ -104,9 +117,14 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   }
 
   const age = (now - t(beat?.ts)) / 1000;
+  // W-12: a heartbeat stamped ahead of the database's clock: its age cannot say whether the engine is alive
+  if (beat && Number.isFinite(age) && age < -AHEAD_S && d.state !== "stopped")
+    return make("unknown", `the engine's clock is ${Math.round(-age / 60) || 1} min ahead of the database's`, "warn", true);
   if (!beat || !Number.isFinite(age) || age > FRESH_S || d.state === "stopped") {
     const c = engineClock(new Date(now), beat);
     if (c.kind === "offline") return make("not_running", beat ? `${UNKNOWN} · market open` : "never connected · market open", "warn", true);
+    // W-11 (#886): the Mac's wake time has passed before the open without a heartbeat
+    if (c.kind === "late") return make("not_running", `expected since ${c.wake}, not seen yet`, "warn", true);
     return make("not_running", c.kind === "asleep" ? `asleep · starts ${c.wake}` : "engine off · market closed", "calm");
   }
 
@@ -223,6 +241,7 @@ export const MARKET_TINY: Record<MarketSession, string> = {
 /** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
 export const LABEL_TINY: Record<TradingKind, string> = {
   buying: "Buying", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
+  offline: "Offline", unknown: "Unknown",
 };
 const PRE_MIN = 4 * 60;
 const AFTER_MIN = 4 * 60; // after hours run four hours past the close (20:00, or 17:00 on an early close)

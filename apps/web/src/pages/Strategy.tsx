@@ -23,7 +23,7 @@ import {
 import { estShort, estimateTrades, paceText } from "../lib/estimator";
 import { applyBlockers, checkGate, dropCustomUnlessOnly, isMissingFunction, listWords, withoutCustom, POLL_MS, type TickerCheck } from "../lib/tickers";
 import { MyListsCard, ThisListCard, useListEditor, type ListInfo } from "./MyLists";
-import { DayBar, EST, LOCKED, NeverTraded, StrategyProvider, useCtx, useStrategy, usd0, type Ctx, type StrategyState } from "./StrategyShared";
+import { DayBar, EST, LOCKED, NeverTraded, OffNote, StrategyProvider, useCtx, useStrategy, usd0, type Ctx, type StrategyState } from "./StrategyShared";
 import { NAME } from "../brand/brand";
 
 export const FINE_TUNE = "/strategy/fine-tune";
@@ -230,6 +230,7 @@ export function StrategyHome() {
       <div style={{ flex: "1 1 360px", display: "flex", flexDirection: "column", gap: 6 }}>
         <h1 className="kb-h1" tabIndex={-1}>Strategy</h1>
         <span className="muted">{NAME} trades on its own. Pick a starting point, nudge it, done. Settings can only make it pickier or smaller than {levelName}.</span>
+        <OffNote />
       </div>
       <button type="button" className="kb-ghost" onClick={() => toFine()}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20" strokeLinecap="round" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
@@ -455,7 +456,7 @@ function SafetyCard({ body, edit, ctx, toFine }: { body: ConfigBody; edit: (b: C
       <details className="kb-locked">
         <summary>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--gain)" strokeWidth="2.5" aria-hidden="true"><path d="M5 12 L10 17 L19 7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          {LOCKED.length} safety rules always on
+          {LOCKED.length} safety rules of the day rules, always on
         </summary>
         <ul>{LOCKED.map((l) => <li key={l}>{l}</li>)}</ul>
       </details>

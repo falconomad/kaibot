@@ -65,7 +65,9 @@ describe("estimateTrades (S45)", () => {
     const e = estimateTrades(b, EST, THEMES);
     expect(e.perMonth).toBeCloseTo(5 * 0.364, 3);
     expect(e.pace).toBe("very slow evidence");
-    expect(paceText(e)).toMatch(/years/);
+    // #885 (W-8): the pace in day trades a month, never against a 900-trade bar; the day rules are off
+    expect(paceText(e)).toBe("About 2 day trades a month at this pace (very slow evidence), if the day rules were switched on. They are off.");
+    expect(paceText(e)).not.toMatch(/900/);
   });
   it("Prefer still trades all 59 (it only ranks)", () => {
     const b = { ...d, focus: { themes: ["hyperscalers"], symbols: [], exclude: [], mode: "prefer" as const } };

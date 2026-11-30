@@ -49,16 +49,41 @@ export function wakeText(now: Date, at: Date, tz?: string): string {
   return at.getTime() - now.getTime() < 86_400_000 ? hm : `${parts(at, zone).wd} ${hm}`;
 }
 
-export interface EngineClock { kind: "asleep" | "off" | "offline"; text: string; wake: string | null }
+export interface EngineClock { kind: "asleep" | "off" | "offline" | "late"; text: string; wake: string | null }
 
-/** The state of an engine that is not live: offline during market hours (amber); outside them asleep (the Mac's night)
- *  or off (its waking hours), both neutral. */
+/** The state of an engine that is not live: offline during market hours (amber); late before the open when the Mac's
+ *  wake time has passed without a heartbeat (amber, W-11); otherwise asleep (the Mac's night) or off (its waking
+ *  hours), both neutral. */
 export function engineClock(now: Date, beat?: Pick<Heartbeat, "ts" | "detail"> | null, tz?: string): EngineClock {
   if (marketHours(now, beat)) return { kind: "offline", text: "Engine offline · no new trades until it is back", wake: null };
+  // W-11 (#886): the Mac's wake time has passed on a trading day and the engine has not checked in: amber, not calm
+  const late = lateSince(now, beat);
+  if (late) {
+    const at = wakeText(now, late, tz);
+    return { kind: "late", text: `Engine expected since ${at}, not seen yet · check the Mac before the open`, wake: at };
+  }
   const b = parts(now, ENGINE_WAKE.tz);
   // the Mac's waking hours, outside market hours (before the open, or between the close and 22:20): off, still calm
   if (!WEEKEND.includes(b.wd) && b.min >= ENGINE_WAKE.h * 60 + ENGINE_WAKE.m && b.min < ENGINE_SLEEP.h * 60 + ENGINE_SLEEP.m)
     return { kind: "off", text: "Engine off · market closed", wake: null };
   const wake = wakeText(now, nextWake(now), tz);
   return { kind: "asleep", text: `Engine asleep · starts ${wake}`, wake };
+}
+
+/** Third audit, W-11 (#886): how long after the Mac's wake time an engine that has not checked in counts as late. */
+export const LATE_AFTER_MIN = 10;
+
+/** W-11: on a trading day, from the wake time plus LATE_AFTER_MIN until the open, an engine whose last heartbeat is from
+ *  before today's wake time (or that never beat) is late: the Mac did not wake, or the engine did not start (the
+ *  24-25 Nov sleep). Returns today's wake time, else null. The wake time is the Mac's schedule (ENGINE_WAKE), a
+ *  constant, not a report: the words say "expected", never "failed". */
+export function lateSince(now: Date, beat?: Pick<Heartbeat, "ts"> | null): Date | null {
+  const b = parts(now, ENGINE_WAKE.tz), et = parts(now, "America/New_York");
+  if (WEEKEND.includes(b.wd) || WEEKEND.includes(et.wd) || !isTradingDay(et.date) || et.min >= OPEN_MIN) return null;
+  // today's wake: 13:45 Berlin on Berlin's date, corrected for that day's offset (as nextWake does)
+  const guess = new Date(Date.parse(`${b.date}T${String(ENGINE_WAKE.h).padStart(2, "0")}:${String(ENGINE_WAKE.m).padStart(2, "0")}:00Z`));
+  const today = new Date(guess.getTime() - (parts(guess, ENGINE_WAKE.tz).min - (ENGINE_WAKE.h * 60 + ENGINE_WAKE.m)) * 60_000);
+  if (now.getTime() < today.getTime() + LATE_AFTER_MIN * 60_000) return null;
+  const seen = beat?.ts ? Date.parse(beat.ts) : NaN;
+  return Number.isFinite(seen) && seen >= today.getTime() ? null : today;
 }

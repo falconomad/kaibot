@@ -99,7 +99,32 @@ export interface NextInput {
   /** how many stocks the book holds */
   held?: number;
   now?: number;
+  /** the viewer's time zone (default: this device's); a viewer outside New York also sees the time in theirs (#887) */
+  tz?: string;
 }
+
+/** The instant of minute `min` of New York day `d` (ms). Exact for any minute after 05:00 ET (the send window). */
+export function etInstant(d: string, min: number): number {
+  const guess = Date.parse(`${d}T${hm(min)}:00Z`);
+  const seen = etAt(guess);
+  const diff = (seen.day < d ? -1440 : seen.day > d ? 1440 : 0) + seen.min - min;
+  return guess - diff * 60_000;
+}
+
+/** Third audit, W-14 (#887): " (21:50 your time)" for a viewer outside New York; with the weekday when their day is
+ *  another than New York's (" (Thu 05:50 your time)"). Empty in New York. */
+export function localSuffix(d: string, min: number, tz?: string): string {
+  const zone = tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!zone || zone === "America/New_York") return "";
+  const t = etInstant(d, min);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  if (`${p.hour}:${p.minute}` === hm(min) && `${p.year}-${p.month}-${p.day}` === d) return "";
+  return ` (${`${p.year}-${p.month}-${p.day}` === d ? "" : `${p.weekday} `}${p.hour}:${p.minute} your time)`;
+}
+
+/** "weekly" / "monthly" for the rules whose rhythm the page knows (nextDecisionFill), else null. */
+const RHYTHM: Record<string, string> = { trend_momentum: "weekly", mom_12_1_band: "monthly" };
 
 const FILTER = /market filter (is )?off/i;
 
@@ -121,7 +146,7 @@ export function nextAction(x: NextInput): string | null {
   const open = (d: string) => d > today || (d === today && et.min < sendUntilMin(d));
   const sendDay = sessions.find(open) ?? null;
   const when = (d: string) => (d === today ? "today" : `on ${dayText(d)}`);
-  const at = (d: string) => `${when(d)} at ${hm(sendFromMin(d))} ET`;
+  const at = (d: string) => `${when(d)} at ${hm(sendFromMin(d))} ET${localSuffix(d, sendFromMin(d), x.tz)}`;
   const marketOpen = isSession(today) && et.min >= OPEN && et.min < closeMin(today);
   const openDay = sessions.find((d) => d > today || (d === today && et.min < OPEN)) ?? null;
   // only a rule whose stocks rest a stop at the broker: the momentum rules sell by their list at a close and have none
@@ -168,7 +193,12 @@ export function nextAction(x: NextInput): string | null {
     if ((state === "sent" || state === "met") && fill) {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
       const nextFill = nextDecisionFill(name, fill, sessions);
-      if (nextFill) return `Next: next decision, orders ${at(nextFill)}${holdNow}`;
+      // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past
+      if (nextFill === today && !open(today))
+        return `Next: this week's orders were due today at ${hm(sendFromMin(today))} ET; the engine has not reported them yet`;
+      // W-14: one event, said with the rule's rhythm ("weekly orders"), not "next decision, orders" (two events merged)
+      const rhythm = RHYTHM[name.split("~", 1)[0]];
+      if (nextFill) return `Next: ${rhythm ? `${rhythm} orders` : "the next decision's orders"} ${at(nextFill)}${holdNow}`;
     }
   }
   return (marketOpen ? null : stopsLine()) ?? (block ? `Next: no new buys for now, ${block}` : null);

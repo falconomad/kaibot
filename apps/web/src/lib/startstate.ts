@@ -3,6 +3,7 @@
 // applied_at null), the run's status, and the engine heartbeat (`ts`, `detail.state`, `detail.next_open`).
 // Only a stale heartbeat makes it say the run waits for the engine.
 import type { Overview, Run } from "./api";
+import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 
 export const ENGINE_FRESH_S = 90; // the engine chip's limit (Shell.engineChip)
 
@@ -13,7 +14,7 @@ export type StartState =
   | { kind: "queued_selling"; amount: number | null; level: string | null }   // seen by the engine: the old run is being sold
   | { kind: "scheduled"; online: boolean; nextOpen: string | null; marketOpen: boolean }; // applied: run scheduled
 
-export function engineOnline(o: Pick<Overview, "heartbeat"> | undefined, now = Date.now()): boolean {
+export function engineOnline(o: Pick<Overview, "heartbeat"> | undefined, now = serverNow()): boolean {
   const beat = o?.heartbeat.find((h) => h.process === "engine");
   if (!beat?.ts) return false;
   const t = Date.parse(beat.ts);
@@ -25,19 +26,19 @@ export function engineOnline(o: Pick<Overview, "heartbeat"> | undefined, now = D
  *  has checked in SEEN_AFTER_S or more after it was written is one the engine has read and is working on; the
  *  overview carries no other sign of it (the engine's `command_waiting` event is in kb_health only). */
 export const SEEN_AFTER_S = 30;
-export function commandSeen(o: Pick<Overview, "heartbeat"> | undefined, cmdTs: string, now = Date.now()): boolean {
+export function commandSeen(o: Pick<Overview, "heartbeat"> | undefined, cmdTs: string, now = serverNow()): boolean {
   const beat = Date.parse(o?.heartbeat.find((h) => h.process === "engine")?.ts ?? ""), sent = Date.parse(cmdTs);
   return engineOnline(o, now) && Number.isFinite(sent) && (beat - sent) / 1000 >= SEEN_AFTER_S;
 }
 
 /** "Flatten and stop" from the click to the run's end. */
-export function flattenState(o: Pick<Overview, "heartbeat" | "pending_commands"> | undefined, now = Date.now()): "none" | "sent" | "waiting" | "engine_off" {
+export function flattenState(o: Pick<Overview, "heartbeat" | "pending_commands"> | undefined, now = serverNow()): "none" | "sent" | "waiting" | "engine_off" {
   const cmd = o?.pending_commands.find((p) => p.kind === "flatten_and_stop");
   if (!cmd) return "none";
   return !engineOnline(o, now) ? "engine_off" : commandSeen(o, cmd.ts, now) ? "waiting" : "sent";
 }
 
-export function startState(run: Run, o: Overview | undefined, now = Date.now()): StartState {
+export function startState(run: Run, o: Overview | undefined, now = serverNow()): StartState {
   if (run.kind !== "paper" || !o) return { kind: "none" };
   const online = engineOnline(o, now);
   const cmd = o.pending_commands.find((p) => p.kind === "new_run");
