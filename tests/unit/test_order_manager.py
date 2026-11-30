@@ -17,6 +17,7 @@ from kaibot.engine.clock import SimClock
 from kaibot.engine.journal import Journal
 from kaibot.engine.orders import (
     COID_MAX,
+    LOST,
     OM_KINDS,
     OrderBlocked,
     OrderManager,
@@ -188,7 +189,7 @@ def test_an_order_that_never_arrived_is_lost_only_after_two_lookups_and_the_lag_
     assert r.state is St.REJECTED and r.reason.startswith("lost") and om.blocked("A") is None
     # #944 and the double-buy fix (soak seed 797035261): a buy called lost is not sent again in its session
     assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_today("A", "rule", "buy", clock()) is r
-    with pytest.raises(OrderBlocked, match="not sent again this session"):
+    with pytest.raises(OrderBlocked, match="not sent again on its day"):
         om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
     assert not b.orders
 
@@ -357,11 +358,11 @@ def test_drill_process_killed_after_the_intent_before_the_venue_call():
     r = om2.get(client_order_id("1", "rule", "A", DAY, "buy"))
     assert r.state is St.REJECTED and r.reason.startswith("lost")
     coid = om2.next_coid("1", "rule", "A", DAY, "buy")
-    # #944 and the double-buy fix (soak seed 797035261): the kill may have come after the venue call, so the buy
-    # called lost is not sent again in its session; the next session's decision has a new client id
-    with pytest.raises(OrderBlocked, match="not sent again this session"):
-        om2.submit(OrderRequest("A", "buy", 100, "market", "day", coid), strategy="rule", purpose="buy", session=DAY)
-    assert not b.orders
+    # an orphaned intent (#775's case, not a submit of this process without an answer: the double-buy fix #959 holds
+    # only that one): #944 sends it again under its OWN client id, so even a kill after the venue call is one order
+    assert coid == r.coid and r.reason == LOST
+    om2.submit(OrderRequest("A", "buy", 100, "market", "day", coid), strategy="rule", purpose="buy", session=DAY)
+    assert len(b.orders) == 1 and r.state is St.ACCEPTED
 
 
 def test_drill_process_killed_after_the_venue_accepted_before_the_answer_was_written():

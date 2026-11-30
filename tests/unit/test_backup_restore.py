@@ -370,7 +370,8 @@ def daily(r, env, url, **extra):
     shutil.copy(SCRIPTS / "service_run.sh", r / "scripts")
     shutil.copy(SCRIPTS / "healthcheck.py", r / "scripts")
     return sh(["bash", "scripts/service_run.sh", "daily"], r,
-              {**env, "KAIBOT_DAILY_FETCH": "0", "KAIBOT_MIGRATIONS_WEEKDAY": "8", "HEALTHCHECKS_PING_URL": url,
+              {**env, "KAIBOT_DAILY_FETCH": "0", "KAIBOT_AV_EARNINGS": "0", "KAIBOT_MIGRATIONS_WEEKDAY": "8",
+               "HEALTHCHECKS_PING_URL": url,
                **extra})
 
 

@@ -1301,8 +1301,8 @@ class Checker:
         self.state: dict[str, str] = {}  # coid -> its last journalled state
         self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
         self.intent_of: dict[str, tuple[str, str, str]] = {}  # coid -> (symbol, side, session) of its intent
-        # #944 and the double-buy fix (soak seed 797035261): (session, symbol) of a buy called lost after a submit
-        # without an answer: by rule not sent again in its session (the venue may have it), so 12d excuses it
+        # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
+        # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
         self.lost_buys: set[tuple[str, str]] = set()
         self.targets: dict[str, int] = {}  # symbol -> the largest journalled target
         self.fills_cash = 0.0  # the cash the journalled fills moved
@@ -1375,7 +1375,8 @@ class Checker:
                 self.state[b["coid"]] = now
                 self.lost_reason[b["coid"]] = now == "rejected" and str(b.get("reason") or "").startswith("lost")
                 sym_side = self.intent_of.get(b["coid"])
-                if self.lost_reason[b["coid"]] and sym_side is not None and sym_side[1] == "buy":
+                if self.lost_reason[b["coid"]] and sym_side is not None and sym_side[1] == "buy" \
+                        and "(its submit had no answer)" in str(b.get("reason") or ""):  # orders.LOST_UNANSWERED
                     self.lost_buys.add((sym_side[2], sym_side[0]))
             elif kind == "split":  # audit 2, 5.20: the venue's split, booked (the shares multiply, no cash)
                 # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated

@@ -79,14 +79,22 @@ log = logging.getLogger(__name__)
 OM_KINDS = ("om_intent", "om_terms", "om_state", "om_fill", "fill", "om_covered")
 OWNER_FILL = "owner:"  # #529: the activity id prefix of a fill the owner booked from the order's own view
 COID_MAX = 128  # Alpaca's limit on client_order_id
-# #944, and the rule for buys of the double-buy fix (soak seed 797035261, where a lookup lagged 60 s and more behind
-# an order Alpaca took): an order is called lost only after lookups by client id have answered "not found" for at
-# least the venue's lag window after the intent. Even then it is a reading, not a proof: a buy called lost is not
-# sent again in its session, and a sale goes again only under its own client id (the venue refuses a duplicate)
+# #944, with the double-buy fix (#959, soak seed 797035261, where a lookup lagged 60 s and more behind an order
+# Alpaca took): an order is called lost only after lookups by client id have answered "not found" for at least the
+# venue's lag window after the intent. Even then it is a reading, not a proof: a buy whose own submit had no answer
+# (`LOST_UNANSWERED`) is not sent again on its day (`lost_today`), and anything else called lost goes again only
+# under its own client id (`lost_attempt`: the venue refuses a duplicate), never under a new one
 LOST_LOOKUPS, LOST_AFTER_S = 2, 120.0
 _NY = ZoneInfo("America/New_York")  # the day an order belongs to (`_day_over`)
 LOOKUP_GAP_S = 30.0  # a miss counts only this long after the previous one (two lookups with real time between)
 REFUSED = (403, 422)
+# The reason of an order called lost (`_miss`): two lookups by client id, the lag window, no trace at the venue.
+LOST = "lost: never reached the venue"
+# Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the same verdict on an order whose submit THIS process made
+# and got no answer for (`unknown`). The call went out, so the venue may have it while every read lags; until its
+# New York day ends no new attempt goes out beside it (`lost_today`, engine/targets.reconcile_targets). An orphaned
+# intent of a dead process (`intent`, #775) is sent again under its own client id before it can be called lost
+LOST_UNANSWERED = f"{LOST} (its submit had no answer)"
 # Soak of 30 Nov 2026 (audit 3, T-5): a submit answered 429 was refused by the venue's rate limit before the order was
 # processed, so it never reached the venue: rejected with this reason (engine/fence.unproved), and the caller sends a
 # new attempt (a new client id) at its next pass. Never `unknown`: that record's shares count as working, and a send
@@ -94,7 +102,7 @@ REFUSED = (403, 422)
 NOT_TAKEN = "not taken (rate limit)"
 # #944 and the double-buy fix (soak seed 797035261): why a buy whose submit got no answer, then called lost, is not
 # sent again in its session
-LOST_BUY = "a buy called lost after a submit without an answer is not sent again this session: the venue may have it"
+LOST_BUY = "a buy called lost after its submit had no answer is not sent again on its day: the venue may have it"
 # #491: a cancel request the venue has not acted on is sent again when a poll still finds the order working this
 # long after the last request (at once after a restart: nothing says the request before the kill was ever made)
 CANCEL_RESEND_S = 15.0
@@ -407,7 +415,7 @@ class OrderManager:
                 return r.coid
         lost = self.lost_attempt(base)  # #944: an attempt called lost is never followed by a new client id on its side
         if lost is not None and (side is None or lost.side == side):
-            return lost.coid  # a sale is sent again under it; a buy is refused (`submit`, `lost_today`)
+            return lost.coid  # sent again under it; a buy whose submit had no answer is held (`lost_today`)
         return client_order_id(run, strategy, symbol, session, purpose, self.attempts(base) + 1)
 
     def lost_attempt(self, base: str) -> OrderRecord | None:
@@ -440,7 +448,7 @@ class OrderManager:
             return have
         if have is not None and have is self.lost_attempt(_base(coid)) and have.side == req.side \
                 and have.symbol == req.symbol:
-            if have.side == "buy":
+            if have.side == "buy" and have.reason == LOST_UNANSWERED:  # its own submit had no answer: held
                 raise OrderBlocked(f"{coid}: {LOST_BUY}")
             return self._send_lost_again(have, req, override_block)
         if have is not None:
@@ -511,12 +519,8 @@ class OrderManager:
     @staticmethod
     def resendable(r: OrderRecord) -> bool:
         """#775: an orphan that a lookup BY CLIENT ORDER ID has looked for and not found (`last_miss`): `resend` may
-        send it. One whose lookup has not answered yet (the venue unreadable) is only waited on. #944: and only a miss
-        read after the venue's lag window (`LOST_AFTER_S` after the intent) counts: a lookup a moment after the dead
-        process's call may not see an order the venue took."""
-        if r.state is not St.INTENT or not r.last_miss:
-            return False
-        return not r.created or (_ts(r.last_miss) - _ts(r.created)).total_seconds() >= LOST_AFTER_S
+        send it. One whose lookup has not answered yet (the venue unreadable) is only waited on."""
+        return r.state is St.INTENT and bool(r.last_miss)
 
     def resend(self, coid: str) -> OrderRecord:
         """#775: send an orphaned intent (`orphan`) again, exactly as journalled and under its OWN client order id,
@@ -665,12 +669,14 @@ class OrderManager:
         York day has not ended, or None. "Lost" is a verdict on evidence that can lag (a submit without an answer,
         lookups by client id and the open-orders list behind the venue, no fill yet): such an order may still be
         working at the venue until its day order expires, exactly as "Flatten and stop" already treats it
-        (commands._om_unsettled). A new attempt beside it would be a second order for one decision. A definite
-        "not taken" (a 429, the fence's refusal: `rejected` with another reason) is not lost and not returned."""
+        (commands._om_unsettled). A new attempt beside it would be a second order for one decision. Only an order
+        whose submit this process made without an answer (`LOST_UNANSWERED`) counts: an orphaned intent of a dead
+        process is #775's (sent again under its own client id first). A definite "not taken" (a 429, the fence's
+        refusal: `rejected` with another reason) is not lost and not returned."""
         for c in sorted(self.lost):
             r = self.orders.get(c)
             if r is not None and r.symbol == symbol and r.strategy == strategy and r.side == side \
-                    and r.purpose != "stop" and not _day_over(r, now):
+                    and r.purpose != "stop" and r.reason == LOST_UNANSWERED and not _day_over(r, now):
                 return r
         return None
 
@@ -751,8 +757,8 @@ class OrderManager:
             elif why:
                 self._state(r, St.UNKNOWN, reason=f"not lost: {why}"[:200], misses=misses, last_miss=now.isoformat())
                 self.errors.append((r.coid, f"not lost: {why}"[:200]))
-            else:
-                self._state(r, St.REJECTED, reason="lost: never reached the venue", misses=misses,
+            else:  # soak 30 Nov (seed 797035261): after a submit without an answer the call was made: say so
+                self._state(r, St.REJECTED, reason=LOST_UNANSWERED if r.state is St.UNKNOWN else LOST, misses=misses,
                             last_miss=now.isoformat())
         else:
             self._state(r, r.state, misses=misses, last_miss=now.isoformat())
