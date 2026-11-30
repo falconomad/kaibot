@@ -1263,6 +1263,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
           (`calendar_stale`), multi-day buys included.
         - `deadman_holidays`: the last row of `kaibot.market_calendar_exception` (migration 0017), read from
           Supabase. After it the off-box dead-man knows no holiday and no early close.
+        - `sp500_change_log` (audit 3, #847, E-8): the S&P 500 change log the daily-data check `universe_stale`
+          reads, when that check blocks buys here. Its `until` is the last day it passes (newest row + 94 days: it
+          blocks from 95); announced from the log's 45th day (`entry_checks.UNIVERSE_WARN_DAYS`), not 30 days
+          before (Product, #847).
 
         An alert only: nothing is halted or blocked here. A table that cannot be read, or has no row, is not an
         expiry: it is logged and read again at the next session start; the session starts either way."""
@@ -1278,11 +1282,12 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         except Exception as e:
             log.warning("calendar check: the dead-man's holiday table could not be read (%s); read again at the "
                         "next session start", f"{type(e).__name__}: {e}"[:160])
+        windows = {"sp500_change_log": self._change_log_alert(ends)}
         seen = getattr(self, "_calendar_alerted", None)
         if seen is None:
             seen = self._calendar_alerted = set()
         for name, (until, action) in ends.items():
-            if until is None or (until - today).days > CALENDAR_ALERT_DAYS or (name, today) in seen:
+            if until is None or (until - today).days > windows.get(name, CALENDAR_ALERT_DAYS) or (name, today) in seen:
                 continue
             seen.add((name, today))
             left = (until - today).days
@@ -1293,6 +1298,30 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                                        "action": action}, self._rid())
             except Exception:  # the alert must never be what stops the session start
                 log.exception("calendar_expiring event not written")
+
+    def _change_log_alert(self, ends: dict) -> int:
+        """#847: add the S&P 500 change log to `ends` when the multi-day path's daily-data checks block on
+        `universe_stale`; returns its alert window in days. A log that cannot be read is logged and left out (the
+        check itself fails closed when a buy asks)."""
+        from kaibot.ingest import entry_checks as ec
+
+        window = ec.UNIVERSE_MAX_AGE_DAYS - ec.UNIVERSE_WARN_DAYS
+        chk = getattr(getattr(self, "daily", None), "entry_checks", None)
+        if chk is None or "universe_stale" not in getattr(chk, "blocking", ()):
+            return window
+        limit = int(getattr(chk, "max_universe_age_days", ec.UNIVERSE_MAX_AGE_DAYS))
+        try:
+            got = ec.change_log_expiry(chk.changes, limit)
+        except Exception as e:  # noqa: BLE001 - an alert must never stop the session start
+            log.warning("calendar check: the S&P 500 change log could not be read (%s)",
+                        f"{type(e).__name__}: {e}"[:160])
+            return window
+        if got is not None:
+            ends["sp500_change_log"] = (got[0] - timedelta(days=1), (
+                f"enter the S&P 500 index changes since {got[1]} in src/kaibot/ingest/sp500/supplement.csv, or a row "
+                "with nothing added or removed if a check found none (docs/ops/pit_universe.md): from "
+                f"{got[0]} the daily-data check universe_stale blocks every buy"))
+        return limit - ec.UNIVERSE_WARN_DAYS
 
     def _maybe_prepare(self, clk: dict, now: datetime) -> None:
         """Load history ahead of the open (the first load takes a few minutes; later ones are incremental)."""

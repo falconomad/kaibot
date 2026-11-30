@@ -9,20 +9,32 @@
 #   ./scripts/release.sh --status             used by run_engine.sh --check: the checkout against the last start's
 #                                             record and the pin
 #   ./scripts/release.sh --apply              used by run_engine.sh: check out the pin, print its label
-#   ./scripts/release.sh --verify <tag>       is <tag> a release (annotated, on main)? exit 0, or 1 and the reason
+#   ./scripts/release.sh --verify <tag>       is <tag> a release (annotated, on main, CI's record)? exit 0, or 1 and why
 # --show, --status and --verify only read what is on disk (#832): they fetch, check out and write nothing.
 # The pin lives in data/RELEASE (not tracked by git); KAIBOT_RELEASE=<tag|main> overrides it for one start.
-# A tag is accepted only when it is annotated (or signed) and its commit is on main (origin/main when there is one).
-# Unpinned (no pin, or `main`) the engine follows main only while KAIBOT_FOLLOW_MAIN=1 (the service's environment,
-# else the .env; default 1 for now, #600) and says so loudly at every start; KAIBOT_FOLLOW_MAIN=0 refuses to start
-# an unpinned engine. Every promotion is appended to data/release_history.log. Runbook: docs/ops/always_on.md.
-# M20 9.3 (#727): pinning a tag also writes data/live/promoted ("<tag> <full commit>"), the record an engine image
+# A tag is accepted only when it is annotated (or signed), its commit is on main (origin/main when there is one), and
+# (#841, audit 3 O-22, T-2) its message is the release workflow's record of a green simulation for that commit:
+# `commit: <the tag's full commit>`, `soak-run: <run>` and `soak-seeds: <n> (0 failed)` (.github/workflows/release.yml
+# writes it only after a green nightly soak and green DST seeds). A tag made by hand, or from a red soak, is refused
+# at the pin, at the start and by --verify; --latest takes the newest tag that passes. The one exception is the hand
+# release the engine ran before the workflow made releases (HAND_RELEASES: its name and commit).
+# Unpinned (no pin) an engine start pins the newest verified release itself and says so (#841: pinned is the
+# default, KAIBOT_FOLLOW_MAIN defaults to 0); with no verified release it is refused. It follows main only with
+# KAIBOT_FOLLOW_MAIN=1 (the service's environment, else the .env), loudly at every start; a pin of `main` with 0 is
+# refused. Every promotion is appended to data/release_history.log. Runbook: docs/ops/always_on.md.
+# M20 9.3 (#727): pinning a tag also writes the host's promotion record ("<tag> <full commit>"), which an engine image
 # checks before it starts (scripts/engine_entry.sh, KAIBOT_REQUIRE_PROMOTED=1 on the VM); `main` and --clear remove it.
+# #841 (O-22): the record is data/promotion/promoted, OUTSIDE the engine container's volume (data/live is its /data,
+# read-write); compose mounts data/promotion read-only at /promotion. data/live/promoted, where it was, is removed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PIN_FILE=data/RELEASE
 HISTORY=data/release_history.log
-PROMOTED=data/live/promoted  # the engine container's /data/promoted
+PROMOTED=data/promotion/promoted  # the engine container's /promotion/promoted, mounted read-only (#841)
+OLD_PROMOTED=data/live/promoted  # before #841: inside the container's read-write /data; removed whenever we write
+# Releases made by hand before .github/workflows/release.yml made them, accepted without its record: "<tag>:<commit>"
+# (Product, 29 Nov 2026: the code that last traded, before #817; docs/ops/auto_release.md). Never add to this list.
+HAND_RELEASES="rel-20261130-1:06b4ad875a47e174adaff805d595f553d096bfef"
 
 in_market_hours() {  # weekday 09:30-16:00 New York time (holidays are not known here: use --force)
   local dow hm
@@ -40,10 +52,10 @@ pin() {  # the release to trade: KAIBOT_RELEASE, else data/RELEASE, else nothing
 clean_tree() { git diff --quiet && git diff --cached --quiet; }
 
 # KAIBOT_FOLLOW_MAIN (audit 2 5.2, #682): may an unpinned start follow main? The process environment when set there,
-# else the .env (KAIBOT_ENV_FILE, as the engine reads its settings), else the default. Product decision (26 Nov 2026,
-# the stakeholder's fast deploys of #600): default 1 for now. Only an explicit 0 or 1 counts; anything else keeps the
-# default and says so (as service_run.sh's switches).
-FOLLOW_MAIN_DEFAULT=1
+# else the .env (KAIBOT_ENV_FILE, as the engine reads its settings), else the default. #841 (audit 3 O-2): default 0,
+# pinned is the default (an unpinned start pins the newest verified release); 1 follows main as before #841. Only an
+# explicit 0 or 1 counts; anything else keeps the default and says so (as service_run.sh's switches).
+FOLLOW_MAIN_DEFAULT=0
 follow_main_value() {
   local v line env_file="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
   if [ -n "${KAIBOT_FOLLOW_MAIN+x}" ]; then v="$KAIBOT_FOLLOW_MAIN"
@@ -63,7 +75,7 @@ follow_main_value() {
 
 unpinned() {  # $1 = the pin ("" or main). 0: go on (following main, said loudly); 1: refused (KAIBOT_FOLLOW_MAIN=0)
   local why="${1:+data/RELEASE or KAIBOT_RELEASE says 'main'}"
-  why="${why:-nothing is pinned (no data/RELEASE)}"
+  why="${why:-nothing is pinned (no data/RELEASE) and no verified release is here to pin}"
   if [ "$(follow_main_value)" = 0 ]; then
     echo "REFUSED: $why and KAIBOT_FOLLOW_MAIN=0: this engine trades only a pinned release." >&2
     echo "Pin the newest CI-made release (one command): ./scripts/release.sh --latest" >&2
@@ -93,15 +105,66 @@ check_tag() {  # check_tag TAG: 0 when TAG is an annotated (or signed) tag whose
     echo "'$rel' ($(git rev-parse --short "$target")) is not on main (${ref#refs/}): only a merged commit can be a release"
     return 1
   fi
+  ci_record "$rel" "$target"
 }
 
-latest_tag() {  # the newest rel-YYYYMMDD-N tag ("" when there is none)
-  git tag --list 'rel-[0-9]*' --sort=-v:refname 2>/dev/null | head -n 1
+ci_record() {  # ci_record TAG COMMIT: 0 when TAG's message is the release workflow's record of a green simulation
+  # for COMMIT (#841: the same rule as scripts/auto_release.py's ci_record), or TAG is a listed hand release
+  local rel="$1" target="$2" msg c seeds
+  case " $HAND_RELEASES " in *" $rel:$target "*) return 0 ;; esac
+  msg="$(git for-each-ref --format='%(contents)' "refs/tags/$rel" 2>/dev/null)"
+  c="$(printf '%s\n' "$msg" | sed -n 's/^commit: \([0-9a-f]\{40\}\)[[:space:]]*$/\1/p' | head -n 1)"
+  if [ -z "$c" ]; then
+    echo "'$rel' has no release-workflow record in its message (a tag made by hand?): a release needs a green soak" \
+         "and green seeds (.github/workflows/release.yml makes them)"
+    return 1
+  fi
+  if [ "$c" != "$target" ]; then
+    echo "'$rel' records commit ${c:0:7}, but the tag points at ${target:0:7}"; return 1
+  fi
+  if ! printf '%s\n' "$msg" | grep -Eq '^soak-run: [0-9]+'; then
+    echo "'$rel' records no soak run: a release needs a green nightly soak"; return 1
+  fi
+  seeds="$(printf '%s\n' "$msg" | sed -n 's/^soak-seeds: \([0-9][0-9]*\) (0 failed)[[:space:]]*$/\1/p' | head -n 1)"
+  if [ -z "$seeds" ] || [ "$seeds" -le 0 ]; then
+    echo "'$rel' records no green seed count (soak-seeds: N (0 failed)): a red soak is never a release"; return 1
+  fi
+}
+
+latest_tag() {  # the newest rel-YYYYMMDD-N tag that is a release (check_tag), "" when there is none
+  local t
+  for t in $(git tag --list 'rel-[0-9]*' --sort=-v:refname 2>/dev/null); do
+    check_tag "$t" >/dev/null 2>&1 && { echo "$t"; return 0; }
+  done
+  return 0
+}
+
+write_promoted() {  # write_promoted TAG: the host's promotion record, outside the engine's volume (#841)
+  mkdir -p "${PROMOTED%/*}"
+  echo "$1 $(git rev-parse "refs/tags/$1^{commit}")" > "$PROMOTED.tmp" && mv "$PROMOTED.tmp" "$PROMOTED"
+  rm -f "$OLD_PROMOTED"
+}
+
+auto_pin() {  # #841: nothing pinned and KAIBOT_FOLLOW_MAIN=0 (the default): pin the newest verified release now
+  local rel
+  git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)" >&2
+  rel="$(latest_tag)"
+  [ -n "$rel" ] || return 1
+  mkdir -p data
+  echo "$rel" > "$PIN_FILE"
+  write_promoted "$rel"
+  echo "$(date -u +%FT%TZ) $rel $(git rev-parse --short "$rel^{commit}") pinned at an unpinned start (default, #841)" \
+    >> "$HISTORY"
+  echo "Nothing was pinned: pinned the newest verified release $rel (KAIBOT_FOLLOW_MAIN=0, the default since #841)." >&2
+  echo "$rel"
 }
 
 apply() {  # stdout: the label to record ("" when nothing is pinned); messages on stderr
   local rel target why
   rel="$(pin)"
+  if [ -z "$rel" ] && [ "$(follow_main_value 2>/dev/null)" = 0 ]; then
+    rel="$(auto_pin)" || rel=""
+  fi
   if [ -z "$rel" ] || [ "$rel" = main ]; then unpinned "$rel" || return 1; fi
   [ -n "$rel" ] || return 0
   if [ "$rel" = main ]; then
@@ -152,7 +215,11 @@ status() {  # --status (#832, audit 3 O-4): read-only. What is checked out again
     if [ "$(follow_main_value 2>/dev/null)" = 1 ]; then
       echo "  pinned:      ${rel:-nothing}: the next engine start pulls main (KAIBOT_FOLLOW_MAIN=1)"
     else
-      echo "  pinned:      ${rel:-nothing}: the next engine start is refused (KAIBOT_FOLLOW_MAIN=0): ./scripts/release.sh --latest"
+      if [ -z "$rel" ] && [ -n "$(latest_tag)" ]; then
+        echo "  pinned:      nothing: the next engine start pins $(latest_tag), the newest verified release (KAIBOT_FOLLOW_MAIN=0)"
+      else
+        echo "  pinned:      ${rel:-nothing}: the next engine start is refused (KAIBOT_FOLLOW_MAIN=0): ./scripts/release.sh --latest"
+      fi
     fi
     return 0
   fi
@@ -178,8 +245,8 @@ case "${1:-}" in
   --show)
     export GIT_OPTIONAL_LOCKS=0
     echo "pinned:      $(pin || true)${KAIBOT_RELEASE:+ (from KAIBOT_RELEASE)}"
-    [ -n "$(pin)" ] || echo "             (nothing pinned: every start pulls main while KAIBOT_FOLLOW_MAIN=1)"
-    echo "follow main: KAIBOT_FOLLOW_MAIN=$(follow_main_value 2>/dev/null) (1: an unpinned start follows main; 0: refused)"
+    [ -n "$(pin)" ] || echo "             (nothing pinned: the next start pins the newest verified release; it pulls main only while KAIBOT_FOLLOW_MAIN=1)"
+    echo "follow main: KAIBOT_FOLLOW_MAIN=$(follow_main_value 2>/dev/null) (1: an unpinned start follows main; 0, the default: it pins the newest verified release)"
     echo "newest rel:  $(latest_tag)"
     echo "checked out: $(git describe --tags --always 2>/dev/null) ($(git rev-parse --short HEAD))"
     echo "promoted:    $(cat "$PROMOTED" 2>/dev/null || echo 'nothing (an image with KAIBOT_REQUIRE_PROMOTED=1 refuses to start)')"
@@ -187,9 +254,9 @@ case "${1:-}" in
     [ -f "$HISTORY" ] && { echo "history (last 5):"; tail -n5 "$HISTORY"; }
     exit 0 ;;
   --clear)
-    rm -f "$PIN_FILE" "$PROMOTED"; mkdir -p data
+    rm -f "$PIN_FILE" "$PROMOTED" "$OLD_PROMOTED"; mkdir -p data
     echo "$(date -u +%FT%TZ) cleared by $(id -un)" >> "$HISTORY"
-    echo "Pin removed: the engine follows main at every start (only while KAIBOT_FOLLOW_MAIN=1)."; exit 0 ;;
+    echo "Pin removed: the next start pins the newest verified release (or follows main, only while KAIBOT_FOLLOW_MAIN=1)."; exit 0 ;;
   ""|-h|--help) sed -n '2,20p' "$0"; exit 2 ;;
 esac
 
@@ -198,7 +265,7 @@ REL="$1"; FORCE=0
 if [ "$REL" = --latest ]; then
   git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)"
   REL="$(latest_tag)"
-  [ -n "$REL" ] || { echo "No rel-* tag yet: run the release workflow first (GitHub > Actions > release > Run workflow)."
+  [ -n "$REL" ] || { echo "No verified rel-* tag yet: run the release workflow first (GitHub > Actions > release > Run workflow)."
                      exit 1; }
   echo "Newest release: $REL"
 fi
@@ -217,8 +284,8 @@ fi
 mkdir -p data/live
 echo "$REL" > "$PIN_FILE"
 SHA="$([ "$REL" = main ] && echo main || git rev-parse --short "$REL^{commit}")"
-if [ "$REL" = main ]; then rm -f "$PROMOTED"
-else echo "$REL $(git rev-parse "refs/tags/$REL^{commit}")" > "$PROMOTED.tmp" && mv "$PROMOTED.tmp" "$PROMOTED"; fi
+if [ "$REL" = main ]; then rm -f "$PROMOTED" "$OLD_PROMOTED"
+else write_promoted "$REL"; fi
 echo "$(date -u +%FT%TZ) $REL $SHA by $(id -un)$([ "$FORCE" = 1 ] && echo ' (forced)')" >> "$HISTORY"
 echo "Pinned $REL ($SHA). The engine switches to it at its next start."
 echo "To switch now (outside market hours): ./scripts/service.sh restart  (or Ctrl-C and ./scripts/run_engine.sh)"

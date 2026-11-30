@@ -490,12 +490,13 @@ run_daily() {
     say "daily job: rotate logs"
     for f in "$LOG_DIR"/*.log logs/*.log; do [ -f "$f" ] && rotate "$f" 1; done
     say "daily job: backup"
-    # #890 follow-up: exit 3 is a local archive without its off-box copy because none is set up yet: a warning
-    # (Healthchecks /log), not a failure. Once a folder is set up, a copy that fails is exit 1: the /fail alarm.
+    # #890 follow-up: exit 3 is a local archive without its off-box copy, or (#889) without its database dump,
+    # because one is not set up yet: a warning (Healthchecks /log), not a failure. Once set up, a copy or a dump
+    # that fails is exit 1: the /fail alarm.
     rc=0; ./scripts/backup_local.sh || rc=$?
     case "$rc" in
       0) ;;
-      3) warned+=("backup without off-box copy (not set up: ./scripts/backup_local.sh --setup)") ;;
+      3) warned+=("backup without off-box copy or database dump (not set up: ./scripts/backup_local.sh --setup)") ;;
       *) failed+=(backup) ;;
     esac
     rm -f data/live/daily_job.*; : > "$done_mark"

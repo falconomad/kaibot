@@ -82,7 +82,9 @@ def reachable(db: str, who: str, schemas: str) -> list[str]:
 
 
 def test_anon_can_run_only_the_invite_check_in_public_and_kaibot(db):
-    assert reachable(db, "anon", "public,kaibot") == ["public.kb_invite_check"]
+    # and, since 0057 (#852), the outside heartbeat watcher's narrow read: it answers one liveness verdict, and only
+    # for a monitor key whose sha256 is registered (tests/test_alarms_off_the_mac_sql.py)
+    assert reachable(db, "anon", "public,kaibot") == ["public.kb_invite_check", "public.kb_monitor_engine"]
 
 
 def test_anon_reaches_no_table_or_view_in_public_or_kaibot(db):

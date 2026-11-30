@@ -16,3 +16,18 @@
 /apps/web/package.json          @falconomad
 /apps/web/package-lock.json     @falconomad
 /Dockerfile                     @falconomad
+# Audit 3 O-6 (#840, M22 10B.7): once agents have their own GitHub identity, the owner's review is a second pair of
+# eyes. Besides the above, what decides which code the engine starts (the release pin, the auto-release job, the
+# start scripts, the image's entry and compose) and what the agents are told to do (CLAUDE.md, .claude/)
+/scripts/release.sh             @falconomad
+/scripts/auto_release.py        @falconomad
+/scripts/install_auto_release.sh @falconomad
+/scripts/run_engine.sh          @falconomad
+/scripts/engine_entry.sh        @falconomad
+/scripts/service.sh             @falconomad
+/scripts/service_run.sh         @falconomad
+/scripts/install_service.sh     @falconomad
+/scripts/build_image.sh         @falconomad
+/compose.yaml                   @falconomad
+/CLAUDE.md                      @falconomad
+/.claude/                       @falconomad
