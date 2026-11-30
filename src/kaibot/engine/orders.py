@@ -588,6 +588,20 @@ class OrderManager:
         return any((r := self.orders.get(c)) is not None and r.created and now - _ts(r.created) <= LOST_WATCH
                    for c in self.lost)
 
+    def lost_today(self, symbol: str, strategy: str, side: str, now: datetime) -> OrderRecord | None:
+        """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the sleeve's order on `side` called lost whose New
+        York day has not ended, or None. "Lost" is a verdict on evidence that can lag (a submit without an answer,
+        lookups by client id and the open-orders list behind the venue, no fill yet): such an order may still be
+        working at the venue until its day order expires, exactly as "Flatten and stop" already treats it
+        (commands._om_unsettled). A new attempt beside it would be a second order for one decision. A definite
+        "not taken" (a 429, the fence's refusal: `rejected` with another reason) is not lost and not returned."""
+        for c in sorted(self.lost):
+            r = self.orders.get(c)
+            if r is not None and r.symbol == symbol and r.strategy == strategy and r.side == side \
+                    and r.purpose != "stop" and not _day_over(r, now):
+                return r
+        return None
+
     def _claim(self, a: dict) -> OrderRecord | None:
         """#535: a fill on an order no record names. While an order of the same symbol and side was called lost
         less than LOST_WATCH ago, the venue's order is read once by its id; when it carries that record's client
