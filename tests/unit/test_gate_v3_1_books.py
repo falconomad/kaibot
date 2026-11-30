@@ -24,7 +24,8 @@ from kaibot.evaluation.trials import Registry
 
 GATE = g3.GateV3.load(ROOT)
 IDX = pd.bdate_range("2017-05-01", "2024-12-31")
-FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return"}
+FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
+         "fill": "at_1550"}  # #876: decision 19 option B
 RECORD = ROOT / "docs" / "decisions" / "18_gate_v3_1.md"
 
 

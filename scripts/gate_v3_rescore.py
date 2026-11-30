@@ -65,7 +65,10 @@ def evidence_rank(row: results.Row) -> tuple:
 
 
 def gate_rule(gate: g3.GateV3, row: results.Row) -> str:
-    """The name the rule has in config/gate_v3.yaml: its own, else the rule of the report it is a version of."""
+    """The name the rule has in config/gate_v3.yaml: its own, else the rule of the report it is a version of. #876
+    (S-17): a walk-forward experiment ("control", "high_vix", ...) is a run of `dip_reversal`."""
+    if row.set == "walkforward" and not gate.family_of(row.rule) and gate.family_of(WALKFORWARD_RULE):
+        return WALKFORWARD_RULE
     if gate.family_of(row.rule) or not row.meta.get("report_rule"):
         return row.rule
     return row.meta["report_rule"] if gate.family_of(row.meta["report_rule"]) else row.rule
@@ -77,12 +80,24 @@ def account(row: results.Row, spy) -> g3.Account | None:
         return None
     return g3.Account(d["ret"], spy[0], d.get("exposure"), d.get("cost"), row.control,
                       row.meta.get("universe_mode") or "today",
-                      intraday_exposure=d.get("exposure_intraday"))  # #703: an intraday rule's time in SPY
+                      intraday_exposure=d.get("exposure_intraday"),  # #703: an intraday rule's time in SPY
+                      intraday_fills=row.set in INTRADAY_ENGINE_SETS)  # #876 (S-7)
+
+
+WALKFORWARD_RULE = "dip_reversal"  # scripts/walk_forward.py logs every experiment under this rule
+# #876 (S-7): the engine path of an intraday rule: its fills are intraday, so its daily file must say how long it held
+INTRADAY_ENGINE_SETS = ("spy_engine", "spy_cost_rerun")
+
+
+def fill_of(execution) -> str:
+    """#876 (S-8): the fill a run's near-close orders got, as `final_requires.fill` names it."""
+    return {"at_1550": "at_1550", "close": "close"}.get(execution, "not stated")
 
 
 def source_of(row: results.Row, spy_kind: str | None) -> dict:
     cm = row.meta.get("cost_model_row") or row.meta.get("cost_model")
     return {"engine": row.meta.get("engine"), "cost_model": cm or "not stated",
+            "fill": fill_of(row.meta.get("execution")),
             "data_repairs": bool(row.meta.get("universe_mode") == "point_in_time"
                                  and row.meta.get("bars") in (None, "store")),
             "benchmark": spy_kind or "not stated", "report": row.report, "run_at": row.meta.get("run_at"),
@@ -200,10 +215,10 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
         controls = control_books(rep, rows)
         try:
             rep3 = g3.evaluate_book(gate, book=name, account=acc, neighbours=nb, sleeves=sleeves, prereg=reg,
-                                    source={**src, "report": f.name, "run_at": rep.get("run_at"),
-                                            "code_sha": rep.get("code_sha")},
+                                    source={"fill": fill_of(src.get("execution")), **src, "report": f.name,
+                                            "run_at": rep.get("run_at"), "code_sha": rep.get("code_sha")},
                                     registry=registry, first_run_at=first_run(registry, name), tbill=bills,
-                                    as_of=as_of, ran_budgets=ran, control_books=controls)
+                                    as_of=as_of, ran_budgets=ran, control_books=controls, blocks=True)
         except ValueError as e:
             skipped.append({"rule": name, "run": f"book, index cap {key[1]}, {key[2]}", "report": f.name,
                             "why": str(e), "summary": {}})
@@ -288,7 +303,8 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
             rep3 = g3.evaluate_sleeve(gate, rule=name, account=acc, neighbours=nb, prereg=reg,
                                       source=source_of(row, spy[1]), registry=registry,
                                       first_run_at=first_run(registry, name), tbill=bills,
-                                      other_family_p={k: v for k, v in fam_p.items() if k != fam}, as_of=as_of)
+                                      other_family_p={k: v for k, v in fam_p.items() if k != fam}, as_of=as_of,
+                                      blocks=True)
         except ValueError as e:
             skipped.append({"rule": rule, "run": kind, "report": row.report, "why": str(e), "summary": row.summary})
             continue
@@ -336,10 +352,51 @@ def _hcell(r: dict, n3: dict) -> str:
 
 
 def _control_cell(mark: dict | None) -> str:
-    sp = ((mark or {}).get("numbers") or {}).get("cagr_points_over_control")
+    nums = (mark or {}).get("numbers") or {}
+    sp = nums.get("cagr_points_over_control")
     if not sp:
         return "n/a" if (mark or {}).get("met") is True else "-"
-    return f"{sp['median']:.2f} pts ({sp['min']:.2f} to {sp['max']:.2f}, {sp['n']} offsets)"
+    iv = nums.get("cagr_points_over_control_interval")
+    return (f"{sp['median']:.2f} pts ({sp['min']:.2f} to {sp['max']:.2f}, {sp['n']} offsets)"
+            + (f"; 90% interval {iv[0]:.2f} to {iv[1]:.2f}" if iv else ""))
+
+
+def _iv(x, fmt="{:.2f}") -> str:
+    return "n/a" if not x else f"{fmt.format(x[0])} to {fmt.format(x[1])}"
+
+
+def _sensitivity(res: dict) -> list[str]:
+    """#876 (S-6, #709): the addendum's numbers at the judged block and at 60 and 120 sessions, side by side."""
+    books = [b for b in res.get("books", []) if (b["gate_v3"].get("block_sensitivity") or {})]
+    rows = [r for r in res["rows"] if (r["gate_v3"].get("block_sensitivity") or {}).get("s1")]
+    if not books and not rows:
+        return []
+    out = ["", "## Bootstrap block sensitivity (pre-registered addendum, #709)", "",
+           "Printed, never judged (`docs/prereg/addenda/gate_v3_bootstrap_blocks.md`): the verdict is the one at the "
+           "judged mean block of 20 sessions. Same 2,000 runs, seed 16 and 90% interval at each block; point "
+           "estimates do not change. A pass whose chance test fails at a longer block reads `block-sensitive`."]
+    if books:
+        out += ["", "| Book | Index cap | Block | CAGR over SPY, points | Drawdown over SPY's | Share meeting a "
+                "branch | Share with a shallower drawdown | se of the Sharpe gain | Hurdle | DSR |",
+                "|---|---|---|---|---|---|---|---|---|---|"]
+        for b in books:
+            s = b["gate_v3"]["block_sensitivity"]
+            for blk in sorted((k for k in s if k.isdigit()), key=int):
+                x = s[blk]
+                out.append(f"| {b['book']} | {b['index_cap']} | {blk} | "
+                           f"{_iv(x.get('cagr_vs_spy_points_interval'))} | "
+                           f"{_iv(x.get('max_drawdown_vs_spy_interval'))} | "
+                           f"{_num((x.get('bootstrap_share_meeting') or {}).get('either'), '{:.1%}')} | "
+                           f"{_num(x.get('bootstrap_share_shallower_drawdown'), '{:.1%}')} | "
+                           f"{_num(x.get('se'), '{:.3f}')} | {_num(x.get('hurdle'), '{:.3f}')} | "
+                           f"{_num(x.get('dsr'), '{:.3f}')} |")
+    if rows:
+        out += ["", "| Rule | Run | S1 interval at 20 | at 60 | at 120 |", "|---|---|---|---|---|"]
+        for r in rows:
+            s = r["gate_v3"]["block_sensitivity"]["s1"]
+            out.append(f"| {r['rule']} | {r['run']} | " + " | ".join(
+                _iv((s.get(k) or {}).get("interval"), "{:.2%}") for k in ("20", "60", "120")) + " |")
+    return out
 
 
 SUP = "superseded by #812"
@@ -452,6 +509,7 @@ def render(res: dict) -> str:
             if why:
                 out.append(f"- **{b['book']}** (index cap {b['index_cap']}, `{b['report']}`): " + "; ".join(why)
                            + ".")
+    out += _sensitivity(res)
     stale = [(r.get("rule") or r.get("book"), r) for r in [*res["rows"], *res.get("books", [])] if r.get("superseded")]
     if stale:
         out += ["", f"## {supersede.MARK}", "",

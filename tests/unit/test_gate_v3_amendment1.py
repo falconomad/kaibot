@@ -30,7 +30,8 @@ IDX = pd.bdate_range("2017-05-01", "2024-12-31")
 RNG = np.random.default_rng(514)
 SPY = pd.Series(RNG.normal(0.0005, 0.011, len(IDX)), index=IDX)
 BILLS = pd.Series(4.0, index=pd.bdate_range("2017-01-02", "2024-12-31"))
-FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return"}
+FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
+         "fill": "at_1550"}  # #876: decision 19 option B
 RULE = "trend_momentum"  # seven rules in cross_sectional_momentum (#459, on #460 and #474)
 CONTROL = {"percentile": 99.95, "runs": 2000, "matched": True, "p_value": 1 / 2001, "pool": "candidate_pool"}
 
@@ -189,7 +190,7 @@ def test_an_evidence_based_sleeve_is_judged_on_s1_s2_s5_s6_and_labelled():
     assert rep["marks"]["s3"]["met"] is False and rep["marks"]["s3"]["judged"] is False
     assert rep["marks"]["s1"]["met"] and rep["marks"]["s2"]["met"] and rep["marks"]["s5"]["met"]
     assert rep["verdict"] == "evidence_based" and rep["tier"] == "evidence_based"
-    assert rep["label"] == "evidence-based, not proven here"
+    assert rep["label"].startswith("evidence-based, not proven here (a sleeve with no skill gets this label")
     assert rep["needs_holdout_check"] is True
     text = g3.render_sleeve(rep)
     assert "evidence-based, not proven here" in text and "pass" not in text.split("**Verdict:")[1].split("**")[0]

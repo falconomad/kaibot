@@ -192,7 +192,8 @@ def main(argv: list[str] | None = None) -> dict:
     trials_path = None if a.trials == "" else Path(a.trials or data_dir / "trials.jsonl")
     reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     source = {"engine": "simbroker", "cost_model": a.cost_model, "data_repairs": universe == "pit",
-              "benchmark": "spy_total_return" if have_tr else "spy_price_only"}
+              "benchmark": "spy_total_return" if have_tr else "spy_price_only",
+              "fill": "close"}  # #876: run_daily's near-close orders fill at the closing print (not at_1550)
     run_at = datetime.now(UTC)
     rep = g3.evaluate_sleeve(gate, rule=RULE, account=account("rule|1x", control=control),
                              neighbours={k.split("|")[1]: account(k) for k in runs if k.startswith("neighbour|")},

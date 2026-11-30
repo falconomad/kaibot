@@ -182,10 +182,14 @@ def _meta(f: Path, rep: dict) -> dict:
     if s in ("spy", "spy_engine", "spy_trend"):
         mode = "point_in_time"  # one instrument: there is no stock list to be wrong about
     pre = rep.get("prereg")
+    cost_model = rep.get("costs") if isinstance(rep.get("costs"), str) else (
+        _source(rep).get("cost_model") or rep.get("cost_model"))  # #704: the gate v3 scripts' `source`
+    if s == "spy_cost_rerun" and not cost_model and rep.get("bucket"):
+        cost_model = "v2_index"  # #876 (S-17): cost model v2 on the measured index bucket (#592), as its trial row says
     return {"set": s, "universe_mode": mode or "today",
-            "engine": "simbroker" if s in ("engine_core", "spy_engine") else "research_harness",
-            "cost_model": rep.get("costs") if isinstance(rep.get("costs"), str) else (
-                _source(rep).get("cost_model") or rep.get("cost_model")),  # #704: the gate v3 scripts' `source`
+            # #876 (S-17): the cost re-run and the 15:50 re-run run the engine with SimBroker too
+            "engine": "simbroker" if s in ENGINE_SETS else "research_harness",
+            "cost_model": cost_model,
             "run_at": rep.get("run_at"), "code_sha": rep.get("code_sha"), "status": rep.get("status"),
             "prereg_sha256": (pre or {}).get("sha256") if isinstance(pre, dict) else rep.get("prereg_sha256"),
             "window": rep.get("oos_window") or rep.get("window") or (rep.get("summary") or {}).get("oos_window"),
@@ -200,6 +204,11 @@ def universe_keys(rep: dict) -> int | None:
     d = rep.get("data")
     n = d.get("stocks") if isinstance(d, dict) else None
     return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
+ENGINE_SETS = ("engine_core", "spy_engine", "spy_cost_rerun", "near_close_1550")
+# #876 (S-17): a report that runs one configuration at several fills (the 15:50 report's rows carry `execution`)
+# shows each fill's 1x account as a row of its own, named by the report's own `execution` value
 
 
 def _control(rep: dict, block: dict, row: dict) -> dict | None:
@@ -269,6 +278,8 @@ def rows(f: Path, rep: dict) -> list[Row]:
             and r.get("cost") in (None, 1.0) and r.get("mult") in (None, 1.0) and r.get("fill") in (None, "base") \
             and r.get("exposure_pct") in (None, 100.0)
         role = _role(rep, r, version, first)
+        if isinstance(r.get("execution"), str) and r.get("cost") in (None, 1.0):
+            role = "base"  # #876 (S-17): each fill's 1x account, labelled by its fill in `run_kind`
         if role == "base":
             seen_base.add(rule)
         rel = (r.get("files") or {}).get("daily") if isinstance(r.get("files"), dict) else None
@@ -281,6 +292,7 @@ def rows(f: Path, rep: dict) -> list[Row]:
         out.append(Row(f.name, meta["set"], rule, r["label"], role, spec.split("~")[1] if "~" in spec else None,
                        r.get("cost", r.get("mult")), daily_file, _control(rep, block, r),
                        {k: r[k] for k in STAT_KEYS if k in r}, {**meta, "version": version, "fill": r.get("fill"),
+                                                                "execution": r.get("execution"),
                                                                 "exposure_cap_pct": r.get("exposure_pct"),
                                                                 "cost_model_row": r.get("costs"),
                                                                 "trades_file": trades_file}))
@@ -427,4 +439,5 @@ def evidence_rank(r: Row) -> tuple:
 def run_kind(r: Row) -> str:
     cm = r.meta.get("cost_model_row") or r.meta.get("cost_model") or ""
     scenario = f", {r.meta['scenario']}" if r.meta.get("scenario") else ""
-    return f"{r.set}, {r.meta.get('universe_mode')}" + (f", costs {cm}" if cm else "") + scenario
+    fill = f", fill {r.meta['execution']}" if isinstance(r.meta.get("execution"), str) else ""
+    return f"{r.set}, {r.meta.get('universe_mode')}" + (f", costs {cm}" if cm else "") + scenario + fill

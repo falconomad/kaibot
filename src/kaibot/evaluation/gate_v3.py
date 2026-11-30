@@ -48,7 +48,7 @@ import hashlib
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -79,6 +79,16 @@ REQUIRED = {
 KINDS = ("selection", "timing")
 TIERS = ("full", "evidence_based")
 EVIDENCE_LABEL = "evidence-based, not proven here"
+# #876 (M26 12.7, audit 3 S-12): what the label is worth, printed with it. By simulation (the rule, five neighbours
+# and B7 correlated at 0.7 to 0.95), a sleeve with no skill clears S1, S2, S6 and B7 20 to 38% of the time
+EVIDENCE_ODDS = ("a sleeve with no skill gets this label about one time in three (20 to 38% by simulation, third "
+                 "audit S-12); it is not evidence of skill")
+# #876 (audit 3 S-6, #709): the pre-registered sensitivity of the bootstrap's mean block (the addendum
+# docs/prereg/addenda/gate_v3_bootstrap_blocks.md): printed beside the judged block of 20, never judged
+SENSITIVITY_BLOCKS = (60, 120)
+# #876 (audit 3 S-8, decision 19 option B): `final_requires.fill` concerns a daily rule's near-close orders; a timing
+# sleeve fills intraday by design and is not held to it
+FILL_KEY = "fill"
 EVIDENCE_BUDGET_MAX_PCT = 10.0  # decision 16 s.14: all evidence-based sleeves of a book; config may only lower it
 SCORABLE_CONTROLS = ("candidate_pool", "random_timing")
 
@@ -236,6 +246,9 @@ class Account:
     # #703 (decision 18 s.7): the time-weighted share of equity invested during each session's minutes. An intraday
     # rule is flat at every close, so `exposure` alone makes its timing benchmark all T-bills
     intraday_exposure: pd.Series | None = None
+    # #876 (audit 3 S-7): the run's fills were intraday (the engine path of an intraday rule). Without
+    # `intraday_exposure` its timing benchmark would be measured against cash, so S1, S2 and S4 are unknown
+    intraday_fills: bool = False
 
 
 # ---------------------------------------------------------------- the correction across families
@@ -334,11 +347,13 @@ def holm_input(gate: GateV3, rule: str, control: Any, source: Mapping | None, ho
     n = control_numbers(control)
     if n is None or n["p_value"] is None:
         return None, ["no control p-value"]
+    entry0 = gate.rule(rule) or {}
+    need = final_requires(gate, "sleeve", entry0.get("kind") or "selection")
     why = [f"{k} is {(source or {}).get(k, 'not stated')!r}, Holm needs {v!r}"
-           for k, v in gate.cfg["sleeve"]["final_requires"].items() if (source or {}).get(k) != v]
-    need = control_runs_for(gate, rule)
-    if n["runs"] < need:
-        why.append(f"{n['runs']} control runs, {need} needed")
+           for k, v in need.items() if (source or {}).get(k) != v]
+    runs_needed = control_runs_for(gate, rule)
+    if n["runs"] < runs_needed:
+        why.append(f"{n['runs']} control runs, {runs_needed} needed")
     ok, how = control_matched(gate, n)
     if not ok:
         why.append(how)
@@ -350,6 +365,15 @@ def holm_input(gate: GateV3, rule: str, control: Any, source: Mapping | None, ho
     if holdout_sessions:
         why.append(f"its window ran {holdout_sessions} sessions into the hold-out")
     return n["p_value"], why
+
+
+def final_requires(gate: GateV3, section: str, kind: str = "selection") -> dict:
+    """What a run's source must say before it can pass (or enter Holm). #876: the fill (decision 19 option B, the
+    15:50 price the paper account gets) binds daily orders only: books and selection sleeves, not timing sleeves."""
+    need = dict(gate.cfg[section]["final_requires"])
+    if section == "sleeve" and kind == "timing":
+        need.pop(FILL_KEY, None)
+    return need
 
 
 def control_runs_for(gate: GateV3, rule: str) -> int:
@@ -482,6 +506,11 @@ def _boot_kw(gate: GateV3) -> dict:
 def _interval(gate: GateV3, values: np.ndarray) -> list[float]:
     tail = (1.0 - float(gate.cfg["bootstrap"]["interval"])) / 2.0
     return [float(np.quantile(values, tail)), float(np.quantile(values, 1.0 - tail))]
+
+
+def with_block(gate: GateV3, mean_block: int) -> GateV3:
+    """The same gate with another mean bootstrap block (the sensitivity of #709); same runs, seed and interval."""
+    return replace(gate, cfg={**gate.cfg, "bootstrap": {**gate.cfg["bootstrap"], "mean_block_sessions": mean_block}})
 
 
 def bootstrap_paths(gate: GateV3, n: int, horizon: int | None = None) -> np.ndarray:
@@ -646,6 +675,37 @@ def s1(gate: GateV3, active: pd.Series) -> dict:
                  {"annualised_above": lim}, "" if met else "the active return is not above zero")
 
 
+def _blocks(gate: GateV3) -> tuple[int, ...]:
+    return (int(gate.cfg["bootstrap"]["mean_block_sessions"]), *SENSITIVITY_BLOCKS)
+
+
+def s1_blocks(gate: GateV3, active: pd.Series) -> dict:
+    """#876 (S-6): S1's bootstrap interval and share above zero at the judged block and at 60 and 120 sessions."""
+    out = {}
+    for b in _blocks(gate):
+        n = s1(with_block(gate, b), active)["numbers"]
+        out[str(b)] = {"interval": n["interval"], "bootstrap_share_above_zero": n["bootstrap_share_above_zero"]}
+    return out
+
+
+def b2_blocks(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int | None) -> dict:
+    """#876 (S-6, the addendum's list): B2's printed intervals and shares and its chance test (V, the hurdle, the
+    DSR) at the judged block and at 60 and 120 sessions, side by side. Point estimates do not change. `block
+    sensitive`: the chance test holds at the judged block and fails at a longer one."""
+    out: dict[str, Any] = {}
+    for b in _blocks(gate):
+        n = b2(with_block(gate, b), net, spy, configurations=configurations)["numbers"]
+        ch = n["chance"]
+        out[str(b)] = {k: n.get(k) for k in ("cagr_vs_spy_points_interval", "max_drawdown_vs_spy_interval",
+                                             "bootstrap_share_meeting", "bootstrap_share_shallower_drawdown")} | {
+            "se": ch.get("se"), "hurdle": ch.get("hurdle"), "dsr": ch.get("dsr"), "chance_met": ch.get("met")}
+    judged = out[str(_blocks(gate)[0])]["chance_met"]
+    worse = [b for b in SENSITIVITY_BLOCKS if out[str(b)]["chance_met"] is False]
+    out["block_sensitive"] = bool(judged is True and worse)
+    out["fails_at"] = worse if judged is True else []
+    return out
+
+
 def s2(gate: GateV3, active: pd.Series, costs: pd.Series | None) -> dict:
     """S1 still holds when every cost is charged a second time."""
     c = gate.cfg["sleeve"]["s2_costs"]
@@ -771,9 +831,16 @@ def active_sharpe_ann(gate: GateV3, rule: str, account: Account, tbill: pd.Serie
 def _marks_s1_to_s4(gate: GateV3, rule: str, kind: str, acc: Account, tbill, registry, other_family_p,
                     control_source) -> tuple[dict, dict]:
     a = active_return(gate, kind, acc, tbill)
-    return {"s1": s1(gate, a["active"]), "s2": s2(gate, a["active"], a["costs"]),
-            "s3": s3(gate, rule, acc.control, other_family_p, control_source),
-            "s4": s4(gate, rule, a["active"], registry)}, a
+    marks = {"s1": s1(gate, a["active"]), "s2": s2(gate, a["active"], a["costs"]),
+             "s3": s3(gate, rule, acc.control, other_family_p, control_source),
+             "s4": s4(gate, rule, a["active"], registry)}
+    if kind == "timing" and acc.intraday_fills and acc.intraday_exposure is None:
+        # #876 (S-7): the benchmark would hold T-bills for a rule that was in SPY during the day
+        why = ("the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the "
+               "timing benchmark would be measured against cash (#703); re-run it with the column")
+        for k in ("s1", "s2", "s4"):
+            marks[k] = {**marks[k], "met": None, "why": why}
+    return marks, a
 
 
 def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: Account | None = None,
@@ -781,7 +848,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
                     source: Mapping[str, Any] | None = None, registry: Registry | None = None,
                     first_run_at: datetime | None = None, tbill: pd.Series | None = None,
                     other_family_p: Mapping[str, float | None] | None = None, control_source: str | None = None,
-                    kind: str | None = None, as_of: datetime | None = None) -> dict:
+                    kind: str | None = None, as_of: datetime | None = None, blocks: bool = False) -> dict:
     """The sleeve test for one rule: marks S1 to S6 with pass / fail / unknown and their numbers.
 
     account: the sleeve's run. pit_account: the same rule on the point-in-time universe when `account` is on
@@ -821,7 +888,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
     marks["s6"] = _neighbours(gate, kind, neighbours, prereg.neighbours if prereg is not None else None, tbill)
 
     checks, reasons = _gate_a(gate, rule, prereg, registry, first_run_at, source,
-                              gate.cfg["sleeve"]["final_requires"])
+                              final_requires(gate, "sleeve", kind))
     verdict = _verdict(marks, reasons)
     for k, m in marks.items():
         m["judged"] = k in required
@@ -830,6 +897,8 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
         part = _verdict({k: marks[k] for k in required}, reasons)
         verdict = "evidence_based" if part == "pass" else part
     label = gate.evidence.get("label", EVIDENCE_LABEL) if verdict == "evidence_based" else None
+    if label:
+        label = f"{label} ({EVIDENCE_ODDS})"
     first = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, [rule])) if t]
     late = hindsight(prereg, min(first) if first else None)
     kw = gate.stats_kw
@@ -858,7 +927,8 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
                    "verdict": verdict, "verdict_text": verdict_text(verdict, late), "hindsight": late,
                    "tier": tier, "label": label,
                    "needs_holdout_check": verdict in ("pass", "evidence_based"),
-                   "can_pass": not reasons, "statistics": stats})
+                   "can_pass": not reasons, "statistics": stats,
+                   "block_sensitivity": {"s1": s1_blocks(gate, a["active"])} if blocks else None})
 
 
 def _neighbours(gate: GateV3, kind: str, neighbours: Mapping[str, Account] | None,
@@ -1041,6 +1111,17 @@ def control_pair(gate: GateV3, book_net: pd.Series, control_net: pd.Series) -> d
     return out
 
 
+def control_interval(gate: GateV3, book_net: pd.Series, control_net: pd.Series) -> list[float]:
+    """The gate's paired stationary-bootstrap interval of the book's CAGR over its control book's (points)."""
+    per = gate.stats_kw["periods"]
+    a = gate.cut(mtm.dated(book_net, "book returns"), "book returns")[0]
+    c = gate.cut(mtm.dated(control_net, "control book returns"), "control book returns")[0]
+    a, c = mtm.align(a, c)
+    rows = bootstrap_paths(gate, a.size)
+    d = (_path_cagr(a.to_numpy(dtype=float)[rows], per) - _path_cagr(c.to_numpy(dtype=float)[rows], per)) * 100.0
+    return _interval(gate, d[np.isfinite(d)])
+
+
 def _spread(values: Sequence[float]) -> dict:
     x = np.asarray(values, dtype=float)
     return {"median": float(np.median(x)), "min": float(x.min()), "max": float(x.max()),
@@ -1080,6 +1161,11 @@ def b7(gate: GateV3, return_sleeves: Sequence[str],
         return _mark(None, nums, limit, f"{len(pairs)} of the pre-registered start offsets were run, {least} needed")
     for key in ("cagr_points_over_control", "sharpe_over_control", "max_drawdown_points_over_control"):
         nums[key] = _spread([p[key] for p in pairs.values()])
+    # #876 (S-11): the offsets decide on the same weekdays, so their spread is not path noise. The paired bootstrap
+    # interval of the judged offset's CAGR difference is printed beside the median, not judged
+    first = min(pairs)
+    nums["cagr_points_over_control_interval"] = control_interval(gate, *control_books[first])
+    nums["interval_offset"] = first
     med = nums["cagr_points_over_control"]["median"]
     met = bool(med > above)
     return _mark(met, nums, limit, "" if met else
@@ -1094,8 +1180,10 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
                   tbill: pd.Series | None = None, as_of: datetime | None = None,
                   budgets: Mapping[str, float] | None = None,
                   ran_budgets: Mapping[str, float] | None = None, unlogged_configurations: int = 0,
-                  control_books: Mapping[int, tuple[pd.Series, pd.Series]] | None = None) -> dict:
-    """The book test: marks B1 to B7 for the whole account that would trade.
+                  control_books: Mapping[int, tuple[pd.Series, pd.Series]] | None = None,
+                  blocks: bool = False) -> dict:
+    """The book test: marks B1 to B7 for the whole account that would trade. `blocks` (#876): also print B2's
+    bootstrap numbers at mean blocks of 60 and 120 sessions (`b2_blocks`; never judged).
 
     account: the combined book's run through the engine (one account: shared cash, one per-name cap), not a
     weighted sum of sleeve results. neighbours: daily net returns of each pre-declared neighbour of the book.
@@ -1186,7 +1274,7 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
     own = (listed7.get("sleeves") or {}) if listed7 is not None else (sleeves or budgets or {})
     marks["b7"] = b7(gate, sorted(own), control_books)
     checks, reasons = _gate_a(gate, book, prereg, registry, first_run_at, source,
-                              gate.cfg["book"]["final_requires"], role="book")
+                              final_requires(gate, "book"), role="book")
     # #547: the budgets the engine actually ran must be the pre-registered ones; a book run at other weights is
     # another book, so B6 fails and the run cannot carry a verdict
     if ran_budgets is None and gate.book(book) is not None:
@@ -1213,14 +1301,19 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
     first = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, n_book["books"])) if t]
     late = hindsight(prereg, min(first) if first else None)
     verdict = _verdict(marks, reasons)
+    sens = b2_blocks(gate, net, spy, n_book["configurations"]) if blocks else None
+    text = verdict_text(verdict, late)
+    if sens and sens["block_sensitive"] and verdict == "pass":
+        text += ", block-sensitive (fails at a mean block of " + " and ".join(map(str, sens["fails_at"])) + \
+            " sessions)"
     return _clean({"gate": "B-book", "gate_version": gate.version, "rule": book,
                    "generated_at": _iso(as_of or datetime.now(UTC)),
                    "gate_sha": gate.sha, "prereg": prereg.summary() if prereg is not None else None,
                    "gate_a": checks, "source": dict(source or {}), "sessions": int(net.size),
                    "sessions_before_window_dropped": before, "sessions_in_holdout_dropped": after, "marks": marks,
                    "provisional": bool(reasons), "provisional_reasons": reasons, "book_configurations": n_book,
-                   "hindsight": late, "verdict": verdict, "verdict_text": verdict_text(verdict, late),
-                   "can_pass": not reasons, "statistics": stats})
+                   "hindsight": late, "verdict": verdict, "verdict_text": text,
+                   "can_pass": not reasons, "statistics": stats, "block_sensitivity": sens})
 
 
 # ---------------------------------------------------------------- the final check on the hold-out

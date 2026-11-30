@@ -236,10 +236,28 @@ must sit in exactly one family (`tests/unit/test_gate_v3.py`). **No mark, level,
 Its effect: the family's deflated Sharpe counts the new rule's configurations (7 trials, plus neighbours when run)
 together with `post_earnings_week`'s, so the bar for the family can only rise. Nothing has run yet.
 
+## 12. M26 ticket 12.7 (#876): the 15:50 fill in the final requirements, and what the re-score prints
+
+Third engine audit S-6, S-7, S-8, S-11, S-12, S-17. One change to `config/gate_v3.yaml`, the rest printing only.
+
+| What | Before | After |
+|---|---|---|
+| The fill a pass needs (S-8) | not named: research judged a daily rule's near-close orders at the closing print | `final_requires.fill: at_1550` for sleeves and books: the 15:50 price the paper account gets (decision 19, option B, chosen by Product on #707 on 26 Nov 2026). A run whose source does not say `fill: at_1550` is **provisional**, and its control p-value stays out of Holm. Timing sleeves fill intraday and are not held to it (`gate_v3.final_requires`). It only adds a condition, so no verdict can turn from fail into pass |
+| Bootstrap block (S-6, #709) | only the judged mean block of 20 sessions | the re-score also prints, never judges, every book's B2 intervals, shares and chance test (V, hurdle, DSR) and every sleeve's S1 interval at 60 and 120 sessions, as the addendum `docs/prereg/addenda/gate_v3_bootstrap_blocks.md` froze them (`b2_blocks`, `s1_blocks`). A pass whose chance test fails at a longer block reads "block-sensitive" |
+| Intraday fills on the engine path (S-7, #703) | an engine run of an intraday rule had only close exposure, so its timing benchmark held T-bills | `scripts/spy_engine.py` writes `exposure_intraday` from its round trips; a timing run that filled intraday without the column gets S1, S2 and S4 **unknown**, never a pass |
+| B7 (S-11) | the median over five offsets that decide on the same weekdays | the paired-bootstrap 90% interval of the judged offset's CAGR over the control book's is printed beside the median, not judged. Offsets that move the decision weekday need a pre-registered amendment and a run; not done here |
+| The evidence-based label (S-12) | "evidence-based, not proven here" | the same label with its odds: a sleeve with no skill gets it about one time in three |
+| Row labels (S-17) | the "near_close_1550" row was the closing-print account; the cost re-run read `research_harness`; walk-forward rows were "in no family" | the 15:50 report shows one row per fill (`fill close`, `fill at_1550`); the cost re-run and the 15:50 re-run read `simbroker`; walk-forward experiments are scored as `dip_reversal` |
+
+Who decides the fill: Product chose option B on #707 under the stakeholder's permission on #600, while #731
+lists the closing auction among the owner's rows. This section implements option B in research only (no order,
+send window or live setting changes) and asks the owner to confirm on #731. If the owner picks option A instead,
+the line goes back by decision record.
+
 ## The configuration this record adopts
 
 Every gate report records the sha256 of `config/gate_v3.yaml` as `gate_sha`. A test
 (`tests/unit/test_gate_v3_1_books.py`) checks the line below against the file. Any later edit of the file must
 update this line in the same pull request, together with the section that explains the edit.
 
-config/gate_v3.yaml sha256: `8253b90ac909c00bc687cd95b279c241ce049ec0365945fd65fb570d3d8ee8ec`
+config/gate_v3.yaml sha256: `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`
