@@ -433,20 +433,18 @@ def test_every_git_call_of_the_look_only_modes_starts_no_maintenance_or_gc(co):
 
 
 def test_the_clone_runs_git_maintenance_at_once_when_a_command_asks_for_it(co):
-    """The trap is set: in the clone, a git command that asks for automatic maintenance (a commit here) gets it before
-    it returns, with a gc (`.git/objects/pack` changes), unless it is told not to, as the look-only modes are."""
-    def commit_once(env):
+    """The trap is set: in the clone, a git command that asks for automatic maintenance (a commit here) starts it in
+    the foreground, not detached, so what it writes lands before the command returns; told not to, as every git call of
+    the look-only modes is, it starts none. (Which tasks auto-maintenance then runs depends on the git version.)"""
+    def maintenance_started(env):
         (co.dir / "local.txt").write_text(f"{len(env)}\n")
         sh(["git", "add", "local.txt"], co.dir, env, check=True)
-        before = snapshot(co.dir / ".git" / "objects" / "pack")
-        sh(["git", "commit", "-qm", "local"], co.dir, env, check=True)
-        return changed(before, snapshot(co.dir / ".git" / "objects" / "pack"))
+        x = sh(["git", "commit", "-qm", "local"], co.dir, {**env, "GIT_TRACE": "1"}, check=True)
+        return [ln for ln in x.stderr.splitlines() if "run_command: git maintenance run --auto" in ln]
 
-    git(co.dir, "repack", "-dq")  # one pack ...
-    co.remote_commit()
-    git(co.dir, "-c", "transfer.unpackLimit=1", "fetch", "-q", "origin")  # ... and a second: over gc.autoPackLimit
-    assert commit_once({**co.env, "GIT_CONFIG_PARAMETERS": NO_MAINTENANCE}) == []
-    assert commit_once(co.env) != [], "no gc ran: the clone no longer forces git's automatic maintenance"
+    assert maintenance_started({**co.env, "GIT_CONFIG_PARAMETERS": NO_MAINTENANCE}) == []
+    (run,) = maintenance_started(co.env)
+    assert " --detach" not in run, run  # (a " --no-detach" is fine)
 
 
 # ---------------------------------------------------------------- the runbooks
