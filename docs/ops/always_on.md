@@ -100,8 +100,9 @@ inside functions): a file that changes on disk while it runs is loaded later, ne
 memory, for example at the 15:50 send. So the code in this folder and the packages in its `.venv` change in two
 places only:
 
-- **At an engine start.** `run_engine.sh` checks out the pinned release (or pulls `main` while nothing is pinned and
-  `KAIBOT_FOLLOW_MAIN=1`), installs its packages and starts the engine on them. To run newer code:
+- **At an engine start.** `run_engine.sh` checks out the pinned release (with nothing pinned, the newest verified
+  release, which it pins: #841; it pulls `main` only with `KAIBOT_FOLLOW_MAIN=1`), installs its packages and starts
+  the engine on them. To run newer code:
   `./scripts/release.sh --latest` when you pin, then `./scripts/service.sh restart`, outside 09:30-16:00 New York.
 - **With `./scripts/run_engine.sh --prepare`, while no engine runs.** The same checkout and install, and nothing is
   started (a first setup; `go_live_paper.sh` uses it before its check). It refuses while the service or an engine
@@ -131,7 +132,8 @@ code on disk (--check fetches, pulls, checks out and installs nothing):
 | `last start: none recorded here` | No engine start has written its record in this folder (a new folder, or after `--prepare` moved the code). |
 | `pinned: <tag> (…): not checked out (… behind it …); the next engine start switches to it` | Normal after `./scripts/release.sh <tag>`: the running engine keeps its code until its next start. |
 | `pinned: <tag>: not among the tags on disk …` | The tag has not been fetched yet; nothing is fetched by a check. The next engine start fetches it. |
-| `pinned: nothing: the next engine start pulls main (KAIBOT_FOLLOW_MAIN=1)` | Unpinned (see below). |
+| `pinned: nothing: the next engine start pins rel-… , the newest verified release (KAIBOT_FOLLOW_MAIN=0)` | Unpinned, the default since #841: the start pins it (see below). |
+| `pinned: nothing: the next engine start pulls main (KAIBOT_FOLLOW_MAIN=1)` | Unpinned and following main (see below). |
 | `WARNING: the engine's checkout … is not origin/main as reviewed: N commit(s) behind origin/main` | As of the last fetch, which is the last engine start: a check does not ask GitHub. |
 
 Without a `.venv` (Python mode) or a `kaibot-engine` image (Docker mode) the check stops with one line that names
@@ -184,7 +186,7 @@ annotated or signed) or whose commit is not on `main` (`origin/main`), at the pi
 Docker image instead of from a checkout, the pin above is not enough: a container could run any image. So:
 
 - **The image is built from the tag, never from the working directory:** `./scripts/build_image.sh rel-20261126-1`
-  (or `--latest`). It refuses what `release.sh` refuses (lightweight, off main; `./scripts/release.sh --verify <tag>`
+  (or `--latest`). It refuses what `release.sh` refuses (lightweight, off main, no record of a green soak; `./scripts/release.sh --verify <tag>`
   asks the same question alone), builds from `git archive <tag>` (local edits and untracked files never reach it),
   and tags `kaibot-engine:<tag>` and `kaibot-engine:latest`. The image carries the release as `KAIBOT_CODE_SHA`
   (`rel-…@abc1234`, recorded in every heartbeat: `code_sha`, also in the "starting" and "error" beats) and the full
@@ -192,9 +194,12 @@ Docker image instead of from a checkout, the pin above is not enough: a containe
   **image** workflow (`.github/workflows/image.yml`; Actions > image > Run workflow with the tag) builds a release
   from its tag and checks the start below; it also runs on every pull request that touches the image's files. It
   pushes nothing (a registry is the cloud move's, January).
-- **The host's promotion is a file:** pinning a tag (`./scripts/release.sh <tag>` or `--latest`) also writes
-  `data/live/promoted` (`<tag> <full commit>`), the container's `/data/promoted`; `main` and `--clear` remove it.
-  `--show` prints it.
+- **The host's promotion is a file outside the engine's volume (#841, audit 3 O-22):** pinning a tag
+  (`./scripts/release.sh <tag>` or `--latest`) also writes `data/promotion/promoted` (`<tag> <full commit>`);
+  `main` and `--clear` remove it; `--show` prints it. Compose (and `run_engine.sh --docker`) mount `data/promotion`
+  **read-only** at `/promotion`, apart from the read-write `/data` (`data/live`): the engine container can read its
+  promotion and never write it (the image workflow checks that a write is refused). `data/live/promoted`, where it
+  was before #841, is never read and is removed at the next pin.
 - **The image's start checks it** (`scripts/engine_entry.sh`, the image's `CMD`; `run_engine.sh --docker` starts it
   too). With `KAIBOT_REQUIRE_PROMOTED=1` (the VM's `.env`; the process environment wins; default `0`, the Mac) an
   image whose commit is not the promoted one, or that was not built from a release (`docker compose up --build`
@@ -207,22 +212,23 @@ Docker image instead of from a checkout, the pin above is not enough: a containe
   `tests/unit/test_release_promotion.py::test_deploy_and_rollback_drill`; on the VM it is a step of the cloud move's
   runbook.
 
-**Unpinned: `KAIBOT_FOLLOW_MAIN`.** With nothing pinned (or `./scripts/release.sh main`, `--clear`,
-`KAIBOT_RELEASE=main`) a start pulls and runs `main`, **only while `KAIBOT_FOLLOW_MAIN=1`**. Product decision
-(26 Nov 2026): the default is `1` for now, because the stakeholder wants fast deploys (#600). Every unpinned start
-then writes three `WARNING: UNPINNED ENGINE` lines to `engine.log` naming the one-command pin. Unpinned, a crash
-restart (launchd, about 60 s) can start code nobody promoted, also mid-session: that is the risk of #682.
-`KAIBOT_FOLLOW_MAIN=0` (in the `.env`, or the service's environment) makes an unpinned start refuse (exit 1, a
-`REFUSED` line, the service retries every minute and alarms), so the engine runs only pinned releases. Only `0` and
-`1` count; any other value keeps the default and says so.
+**A release is a green simulation (#841, audit 3 T-2, O-22).** `release.sh` accepts a tag only when it is annotated,
+on main, and its message is the release workflow's record for its commit: `commit: <full commit>`, `soak-run: <run>`
+and `soak-seeds: <n> (0 failed)`. `.github/workflows/release.yml` writes it only after a green nightly soak and green
+DST seeds, so a tag made by hand, or one claiming a red soak, is refused at the pin, at the start and by `--verify`,
+and `--latest` takes the newest tag that passes. The one exception is `rel-20261130-1`, the code that last traded
+before the workflow made releases, accepted by its name and commit only (`HAND_RELEASES` in `release.sh`).
 
-Turning the pin on for good (the owner's call, outside market hours):
+**Unpinned: pinned is the default (#841, audit 3 O-2).** `KAIBOT_FOLLOW_MAIN` defaults to `0`: with nothing pinned
+(no `data/RELEASE`, or after `--clear`), an engine start pins the newest verified release itself (it writes
+`data/RELEASE`, the promotion and a `pinned at an unpinned start` line in `data/release_history.log`) and trades it;
+with no verified release here it is refused (exit 1, a `REFUSED` line; the service retries every minute and alarms).
+A pin of `main` (`./scripts/release.sh main`, `KAIBOT_RELEASE=main`) with `0` is refused. `KAIBOT_FOLLOW_MAIN=1` (the
+`.env`, or the service's environment) brings back the behaviour before #841: an unpinned start pulls and runs `main`,
+with three `WARNING: UNPINNED ENGINE` lines in `engine.log`; a crash restart can then start code nobody promoted,
+also mid-session (the risk of #682). Only `0` and `1` count; any other value keeps the default and says so.
 
-```
-./scripts/release.sh --latest && echo 'KAIBOT_FOLLOW_MAIN=0' >> ~/Projects/kaibot-secrets/.env && ./scripts/service.sh restart
-```
-
-Back to following main: `./scripts/release.sh --clear` and remove the `KAIBOT_FOLLOW_MAIN=0` line (or set it to 1).
+Back to following main (not recommended): `KAIBOT_FOLLOW_MAIN=1` in the `.env` and `./scripts/release.sh --clear`.
 
 ## Alarms (free, Healthchecks.io)
 

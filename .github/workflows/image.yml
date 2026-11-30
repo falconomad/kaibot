@@ -57,15 +57,24 @@ jobs:
           set -euo pipefail
           img="kaibot-engine:$NAME"
           commit=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$img")
-          d=$(mktemp -d); chmod 777 "$d"
-          run() { docker run --rm -e KAIBOT_REQUIRE_PROMOTED=1 -v "$d:/data" "$img" sh /app/scripts/engine_entry.sh --verify-only; }
+          d=$(mktemp -d); chmod 777 "$d"; v=$(mktemp -d); chmod 777 "$v"
+          # #841 (audit 3 O-22): the promotion record is mounted read-only at /promotion, outside the /data volume
+          run() { docker run --rm -e KAIBOT_REQUIRE_PROMOTED=1 -v "$v:/data" -v "$d:/promotion:ro" "$img" sh /app/scripts/engine_entry.sh --verify-only; }
           set +e; run; rc=$?; set -e
           [ "$rc" = 6 ] || { echo "::error::no promotion: exit $rc, want 6"; exit 1; }
           echo "rel-19700101-1 0000000000000000000000000000000000000000" > "$d/promoted"
           set +e; run; rc=$?; set -e
           [ "$rc" = 6 ] || { echo "::error::another commit promoted: exit $rc, want 6"; exit 1; }
+          rm -f "$d/promoted"; echo "$NAME $commit" > "$v/promoted"  # the right record in the old place: never read
+          set +e; run; rc=$?; set -e
+          [ "$rc" = 6 ] || { echo "::error::a record in /data counted: exit $rc, want 6"; exit 1; }
           echo "$NAME $commit" > "$d/promoted"
           run
+          # the engine container cannot write the promotion record (the ticket's check)
+          if docker run --rm -v "$v:/data" -v "$d:/promotion:ro" "$img" sh -c 'echo x > /promotion/promoted' 2>/dev/null; then
+            echo "::error::the engine container could write /promotion/promoted"; exit 1
+          fi
+          [ "$(cut -d' ' -f2 "$d/promoted")" = "$commit" ] || { echo "::error::the record changed"; exit 1; }
           docker run --rm "$img" python -c "import kaibot.engine.__main__, kaibot.engine.watchdog"
           # audit 3 E-6 (#854): the engine's own daily-bars fetch ships in the image and runs there
           docker run --rm "$img" python -c "from kaibot.engine import fetch; import pathlib; c = fetch.default_cmd(); assert c[1].endswith('fetch_lock.py') and all(pathlib.Path(p).exists() for p in (fetch.PY_SCRIPT, fetch.LOCK_SCRIPT)), c"
