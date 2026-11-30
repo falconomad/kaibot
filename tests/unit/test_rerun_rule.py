@@ -43,8 +43,8 @@ def test_two_rows_of_one_configuration_count_one():
 
 def test_a_rerun_that_searched_a_grid_replaces_the_grid():
     """#708's walk-forward: the tuned row stands for grid x folds; its re-run stands for the same grid once."""
-    tag0 = "walkforward_balanced_wf_A_exp-control_20261112T112013"
-    tag1 = "walkforward_balanced_wf_A_exp-control_20261126T160000"
+    tag0 = "balanced_wf_A_exp-control_20261112T112013"  # walk_forward.py: <level>_<tag>_<which>
+    tag1 = "balanced_wf_A_exp-control_20261126T160000"
     a = row(tag0, "tuned", ts="2026-11-12T11:20:13+00:00", strategy="dip_reversal", n=4145, mode="today")
     b = row(tag1, "tuned", ts="2026-11-26T16:00:00+00:00", strategy="dip_reversal", n=4145, mode="today")
     assert trials.count_configurations([a, b]) == 4145
@@ -60,6 +60,18 @@ def test_708_covers_the_spy_rules_cost_rerun_by_its_report_family_only():
     c = row("spy_balanced_x_20261113T084929", "base", ts="2026-11-13T08:49:29+00:00", strategy=st)
     d = row("spy_balanced_x_20261128T084929", "base", ts="2026-11-28T08:49:29+00:00", strategy=st)
     assert trials.count_configurations([c, d]) == 2, "SPY only: neither #708's family nor #812's scope"
+
+
+def test_a_later_run_of_the_same_name_outside_the_defects_families_or_window_still_counts():
+    """The case CI found: an ablation's version 2 (trial id `ablation_<time>`, strategy dip_reversal) after #708's
+    fix is a new trial, not a re-run; and a re-run after a defect's window has closed counts again."""
+    a = row("ablation_20261124T100000", "", ts="2026-11-24T10:00:00+00:00", strategy="dip_reversal", n=12,
+            mode="today")
+    b = row("ablation_20261130T100000", "", ts="2026-11-30T10:00:00+00:00", strategy="dip_reversal", n=12,
+            mode="today")
+    assert trials.count_configurations([a, b]) == 24
+    late = row("core_balanced_trend_momentum_pit_20270115T000000", ts="2027-01-15T00:00:00+00:00")
+    assert trials.count_configurations([OLD, late]) == 2
 
 
 def test_the_old_row_stays_as_logged_and_push_copies_rows_as_logged():

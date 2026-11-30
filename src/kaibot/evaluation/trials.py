@@ -121,32 +121,31 @@ def merge(*sources: Iterable[Mapping[str, Any]]) -> list[dict]:
 
 @dataclass(frozen=True)
 class Defect:
-    """A named data or reporting defect, recorded BEFORE its re-runs (decision 21). A row in its scope logged
-    before `fixed_at` is replaced in the count by a row of the same configuration logged at or after `fixed_at`:
-    the old row stays in the file, flagged `superseded_by`, and counts 0; the re-run counts its own n_trials."""
+    """A named data or reporting defect, recorded BEFORE its re-runs (decision 21). A row of one of its report
+    families (`families`: trial-id prefixes, the scripts its re-runs were queued for), logged before `fixed_at`, is
+    replaced in the count by a row of the same configuration logged from `fixed_at` to `until`: the old row stays
+    in the file, flagged `superseded_by`, and counts 0; the re-run counts its own n_trials. A run of the same
+    configuration outside that window, or of another report family, is a new trial (#873: an ablation's next
+    version is not a re-run)."""
 
     id: str                          # the issue: "812", "708"
     fixed_at: datetime               # the fix (or the re-runs' queueing) is on main from this time, UTC
+    until: datetime                  # the re-run window closes: a later run of the configuration counts again
     what: str
-    strategies: frozenset[str] | None = None   # None: every strategy not excluded below
+    families: tuple[str, ...]        # trial-id prefixes of the report families the re-runs belong to
     pit_only: bool = False           # only point-in-time rows (#812: the shrunken point-in-time view)
     exclude: frozenset[str] = frozenset()
-    trial_prefixes: tuple[str, ...] = ()       # also every row whose trial id starts so (a report family)
     exclude_prefixes: tuple[str, ...] = ()     # never a strategy whose name starts so
 
     def covers(self, row: Mapping[str, Any]) -> bool:
-        st = row.get("strategy")
-        if not isinstance(st, str) or st in self.exclude:
+        st, tid = row.get("strategy"), str(row.get("trial_id", ""))
+        if not isinstance(st, str) or st in self.exclude or not tid.startswith(self.families):
             return False
         if self.exclude_prefixes and st.startswith(self.exclude_prefixes):
             return False
-        named = self.strategies is None or st in self.strategies
-        tid = str(row.get("trial_id", ""))
-        if not named and not (self.trial_prefixes and tid.startswith(self.trial_prefixes)):
-            return False
         if self.pit_only:
             mode = row.get("universe_mode")
-            if mode not in ("point_in_time", "pit") and not (mode is None and "_pit_" in str(row.get("trial_id"))):
+            if mode not in ("point_in_time", "pit") and not (mode is None and "_pit_" in tid):
                 return False
         return True
 
@@ -159,13 +158,16 @@ def _utc(y, mo, d, h, mi, s=0) -> datetime:
 
 # Append-only. A defect is added by the pull request that queues its re-runs, never after a re-run has posted.
 RERUN_DEFECTS: tuple[Defect, ...] = (
-    Defect("708", _utc(2026, 11, 26, 14, 44, 43),
+    Defect("708", _utc(2026, 11, 26, 14, 44, 43), _utc(2026, 11, 30, 23, 59, 59),
            "eleven runs' daily files had no exposure column (#678); re-run with the same data and settings, one more "
            "output column (queued by #778)",
-           strategies=frozenset({"dip_reversal", "news_continuation", "orb_stocks_in_play"}),
-           trial_prefixes=("spy_cost_rerun_",)),  # the SPY rule's cost re-run (its report family, #708)
-    Defect("812", _utc(2026, 11, 27, 18, 22),
-           "the point-in-time view held 501 of the 726 keys until #817 merged; re-run on the 726-key view",
+           # the walk-forward experiments, the two intraday one-shots, the SPY rule's cost re-run
+           families=("balanced_wf_A_exp-", "oneshots_news_continuation_", "oneshots_orb_stocks_in_play_",
+                     "spy_cost_rerun_")),
+    Defect("812", _utc(2026, 11, 27, 18, 22), _utc(2026, 12, 31, 23, 59, 59),
+           "the point-in-time view held 501 of the 726 keys until #817 merged; re-run on the 726-key view (#820, #870)",
+           families=("core_balanced_", "trend_momentum_gbm_", "index_core_trend_momentum_", "near_close_1550_",
+                     "oneshots_", "engine_"),
            pit_only=True,
            # SPY only, so no stock list to be wrong about: the index core and every SPY rule (named spy_*)
            exclude=frozenset({"index_core"}), exclude_prefixes=("spy_",)),
@@ -221,7 +223,7 @@ def apply_reruns(rows: list[dict], defects: tuple[Defect, ...] | None = None) ->
         for d in defects:
             if t >= d.fixed_at or not d.covers(r):
                 continue
-            new = [x for x in after.get(k, ()) if x[0] >= d.fixed_at and x[1] is not r]
+            new = [x for x in after.get(k, ()) if d.fixed_at <= x[0] <= d.until and x[1] is not r]
             if new:
                 replaced[r["trial_id"]] = min(new, key=lambda x: x[0])[1]["trial_id"]
                 break

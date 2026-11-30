@@ -38,10 +38,13 @@ re-run to add a column. And which results were re-run after #812 was a choice ma
    decided by that test, before any re-run posts, and is listed in one place (`kaibot.evaluation.supersede` and
    the results pages, #870). Nobody picks a subset because it looks interesting.
 2. **The defect is recorded before its re-runs.** `trials.RERUN_DEFECTS` names the defect (its issue), the time the
-   fix (or the queueing of its re-runs) reached `main`, and its scope (which strategies; point-in-time only or not).
-   It is append-only and added by the pull request that queues the re-runs.
-3. **A re-run replaces its row in the count.** A registry row in a defect's scope, logged before the fix, is
-   replaced by a row of the **same configuration** logged at or after the fix. The same configuration is the same
+   fix (or the queueing of its re-runs) reached `main`, the date its re-run window closes, and its scope: the
+   report families its re-runs belong to (trial-id prefixes of the scripts they were queued for), point-in-time
+   only or not, and the strategies it never covers. It is append-only and added by the pull request that queues the
+   re-runs.
+3. **A re-run replaces its row in the count.** A registry row of one of a defect's report families, logged before
+   the fix, is replaced by a row of the **same configuration** logged between the fix and the window's close. A run
+   of the same name in another report family (an ablation's next version), or after the window, is a new trial. The same configuration is the same
    strategy and the same trial id once the run time is taken out (`trials.config_key`: every replay names a trial
    `<report tag>_<label>`, and the tag keeps the set, level, universe and index cap). The replaced row counts 0 and
    carries `superseded_by` and `n_trials_logged`; the re-run counts its own `n_trials`. A future writer may also
@@ -63,10 +66,10 @@ re-run to add a column. And which results were re-run after #812 was a choice ma
 
 ## The defects on record
 
-| Defect | Fixed on `main` (UTC) | Scope | Re-runs |
-|---|---|---|---|
-| #708 | 26 Nov 2026 14:44:43 (#778 queued the re-runs) | `dip_reversal` (the walk-forward experiments), `news_continuation`, `orb_stocks_in_play`, and the reports of `spy_cost_rerun` (the `spy_noise_band` cost re-run) | the eleven re-runs of #708 |
-| #812 | 27 Nov 2026 18:22 (#817 merged) | point-in-time rows of every strategy but the SPY-only ones (`index_core` and every rule named `spy_*`) | #820's nine jobs and #870's: the five daily one-shots, the 80% book again |
+| Defect | Fixed on `main` (UTC) | Window closes | Report families (trial-id prefixes) | Re-runs |
+|---|---|---|---|---|
+| #708 | 26 Nov 2026 14:44:43 (#778 queued the re-runs) | 30 Nov 2026 | `balanced_wf_A_exp-` (the walk-forward experiments of `dip_reversal`), `oneshots_news_continuation_`, `oneshots_orb_stocks_in_play_`, `spy_cost_rerun_` (the `spy_noise_band` cost re-run) | the eleven re-runs of #708 |
+| #812 | 27 Nov 2026 18:22 (#817 merged) | 31 Dec 2026 | `core_balanced_`, `trend_momentum_gbm_`, `index_core_trend_momentum_`, `near_close_1550_`, `oneshots_`, `engine_`; point-in-time rows only; never `index_core` or a rule named `spy_*` (SPY only) | #820's nine jobs and #870's: the five daily one-shots, the 80% book again, and the owner's engine runs |
 
 #266 stays as it was: the momentum script already logs the first runs on spin-off-corrected inputs with `n_trials`
 0 at write time, which gives the same count.
