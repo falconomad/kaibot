@@ -98,6 +98,7 @@ class Checkout:
         (bin_ / "docker").chmod(0o755)
         env_file = tmp / "secret.env"
         env_file.write_text("ALPACA_API_KEY=a\nALPACA_SECRET=b\nFRED_API_KEY=c\nSUPABASE_SERVICE_KEY=d\n")
+        env_file.chmod(0o600)  # #842: run_engine.sh refuses a secrets file others can read
         self.env = {**G, "PATH": f"{bin_}:{os.environ['PATH']}", "HOME": str(tmp), "KAIBOT_ENV_FILE": str(env_file),
                     "STUB_STARTED": str(self.started), "SSL_CERT_FILE": "/dev/null"}
         git(tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))

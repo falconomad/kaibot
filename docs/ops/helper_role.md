@@ -81,7 +81,8 @@ Users > delete the user (its `kaibot.helper` row goes with it).
 
 ## What still holds the service key, and why
 
-- **`scripts/shadow_results.sh`** needs `DATABASE_URL` (the database password); `scripts/shadow_results.py` prints
+- **`scripts/shadow_results.sh`** needs the database password (through a libpq service and `~/.pgpass`, never a
+  connection string: [secrets.md](secrets.md#the-database-password)); `scripts/shadow_results.py` prints
   the same tables as the helper (migration 0047) and is what the research runner runs.
 - **The engine and its watchdog**: by design (the lease, the journal's replica, the commands, the halts).
 - **`scripts/trial_registry.py`, `scripts/run_config_replays.py`, `scripts/eval_room.py --live`,
