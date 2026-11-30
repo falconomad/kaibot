@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 
-from world import D0, D1, D2, D3, SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, Outage, Scenario, Week, et
+from world import D0, D1, D2, D3, SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, WEEKS, Outage, Scenario, Week, et
 
 from kaibot.broker.faulty import NO_FAULTS, Forced
 from kaibot.broker.sim import NY
@@ -211,6 +211,33 @@ def official_close_rows_left_behind(mp) -> None:
     mp.setattr(Engine, "_official_rows", lambda self, rid, events=False: 0)
 
 
+def buys_withheld_to_the_last_session(mp) -> None:
+    """Audit 3, T-5's planted bug: a buy is silently not sent on any session but a week's last one (the healed one).
+    `md_send` is journalled, nothing is refused or withheld, no error: the buy just does not leave, and the healed
+    last session's carry buys the names, so the end state is what the decision wanted. Before invariant 12d no seed
+    of 40 noticed (the audit's run)."""
+    last = {w.days[3] for w in WEEKS}
+    real = ld.reconcile_targets
+
+    def planted(om, policy, targets, held, **kw):
+        if str(kw.get("session")) not in last:
+            targets = [t for t in targets if not t.shares > held.get(t.key, 0.0)]
+        return real(om, policy, targets, held, **kw)
+
+    mp.setattr(ld, "reconcile_targets", planted)
+
+
+def whole_send_behind_one_stop(mp) -> None:
+    """#822 class 1's fix taken away (#910): while any fail-safe stop is still open, every name of the send waits."""
+    real = ld.LiveDaily._drop_failsafe_stops
+
+    def planted(self, rule, session):
+        stuck = real(self, rule, session)
+        return set(self.account.held(rule)) | {"B", "C", "D"} if stuck else stuck
+
+    mp.setattr(ld.LiveDaily, "_drop_failsafe_stops", planted)
+
+
 # ---------------------------------------------------------------- one scenario per finding
 FINDINGS: dict[str, tuple] = {
     # name: (the scenario, the planted bug, a word the violation must contain)
@@ -266,6 +293,10 @@ FINDINGS: dict[str, tuple] = {
     "official close not in the replica's rows": (
         quiet_in(THANKSGIVING, {"2026-11-25": ("B",), "2026-11-27": ("B",), "2026-11-30": ("B",)}),
         official_close_rows_left_behind, "the replica's SPY return of"),
+    "buy withheld to the last session": (
+        # audit 3, T-5 (#860): a quiet buy of B decided for D1; the plant keeps it from the venue until the last session
+        quiet({D1: ("B",)}),
+        buys_withheld_to_the_last_session, "invariant 12d: the due buy of"),
     "flatten partial fill": (
         # the owner flattens on D2; half of the sale fills, the rest never does that day
         quiet({D1: ("B",)}, flatten=et(D2, "11:00"), forced=(Forced("partial_fill", "|B|sell", 0.5),)),

@@ -25,21 +25,23 @@ FIRST = int(os.environ.get("KAIBOT_DST_FIRST", "1"))
 ENGINES = {"intraday": False, "book_loop": True}  # the engine build: Engine(intraday=...) as run_seed.py names it
 
 
-def regression_seeds(text: str) -> list[tuple[int, str, str]]:
+def regression_seeds(text: str) -> list[tuple]:
     """Audit 3, T-4 (#859): each line of regression_seeds.txt is `seed week engine  # why`, and the seed runs in
     exactly that week on exactly that engine build: the ones it failed in. (Before, every seed ran in the summer
     week on the retired intraday engine, where six of #822's nine pass unfixed.) A line without both is refused:
-    the file cannot silently fall back to a week the seed never failed in."""
+    the file cannot silently fall back to a week the seed never failed in. Audit 3, T-5 (#860): a fourth word
+    `liveness` runs the seed in the liveness mode (test_dst_liveness.py), as the soak's report gives it."""
     weeks = {w.name for w in WEEKS}
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         body = line.split("#")[0].split()
         if not body:
             continue
-        if len(body) != 3 or not body[0].isdigit() or body[1] not in weeks or body[2] not in ENGINES:
+        if len(body) not in (3, 4) or not body[0].isdigit() or body[1] not in weeks or body[2] not in ENGINES \
+                or body[3:] not in ([], ["liveness"]):
             raise ValueError(f"regression_seeds.txt line {n}: {line.strip()!r} is not `seed week engine` (week one "
-                             f"of {sorted(weeks)}, engine one of {sorted(ENGINES)})")
-        out.append((int(body[0]), body[1], body[2]))
+                             f"of {sorted(weeks)}, engine one of {sorted(ENGINES)}; then `liveness` or nothing)")
+        out.append((int(body[0]), body[1], body[2], *body[3:]))
     return out
 
 
@@ -52,18 +54,22 @@ def test_the_invariants_hold_under_seed(seed):
     assert res.ok, res.report()
 
 
-@pytest.mark.parametrize(("seed", "week", "engine"), REGRESSION, ids=[f"{s}-{w}-{e}" for s, w, e in REGRESSION])
-def test_a_seed_that_once_failed_still_passes(seed, week, engine):
-    # in the week and on the engine build it failed in, as the line says (#859)
-    res = run_seed(seed, week=next(w for w in WEEKS if w.name == week), book_loop=ENGINES[engine])
+@pytest.mark.parametrize("line", REGRESSION, ids=["-".join(map(str, x)) for x in REGRESSION])
+def test_a_seed_that_once_failed_still_passes(line):
+    # in the week and on the engine build it failed in, as the line says (#859), in its mode (#860)
+    seed, week, engine, *mode = line
+    res = run_seed(seed, week=next(w for w in WEEKS if w.name == week), book_loop=ENGINES[engine],
+                   liveness=mode == ["liveness"])
     assert res.ok, res.report()
 
 
 def test_a_regression_line_needs_its_week_and_engine():
     assert regression_seeds("796779069 thanksgiving book_loop  # why\n# a comment\n") == [
         (796779069, "thanksgiving", "book_loop")]
+    assert regression_seeds("28 october_gap book_loop liveness  # why") == [(28, "october_gap", "book_loop",
+                                                                             "liveness")]
     for bad in ("796779069  # no week", "796779069 thanksgiving  # no engine", "796779069 summer live  # engine?",
-                "796779069 winter intraday", "x summer intraday"):
+                "796779069 winter intraday", "x summer intraday", "28 october_gap book_loop safety"):
         with pytest.raises(ValueError, match="is not `seed week engine`"):
             regression_seeds(bad)
 

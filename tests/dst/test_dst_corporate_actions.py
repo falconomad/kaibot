@@ -292,8 +292,8 @@ CA_SEEDS = {40: "spin_off", 79: "cash_merger", 88: "split", 130: "spin_off"}
 @pytest.mark.parametrize("seed", sorted(CA_SEEDS))
 def test_a_seed_that_draws_a_corporate_action_keeps_every_invariant(seed):
     """Seed 40 (thanksgiving_no_calendar, book stop in band mode) found #780; it passes with the fix."""
-    from world import run_seed
+    from world import first_draw, run_seed
 
-    res = run_seed(seed)
+    res = run_seed(seed, week=first_draw(seed))  # #863: in the week it drew when it was found
     assert res.ok, res.report()
     assert CA_SEEDS[seed] in res.stats["corporate_actions"]

@@ -8,8 +8,9 @@
 #                                      its packages (or the image). Starts nothing; refused while an engine runs
 #   ./scripts/run_engine.sh --docker | --python   force one way
 # Trades the release pinned with scripts/release.sh (data/RELEASE, or KAIBOT_RELEASE=<tag|main>). Nothing pinned (or
-# `main`): pulls main only while KAIBOT_FOLLOW_MAIN=1 (default 1 for now, #600), with WARNING lines at every start;
-# KAIBOT_FOLLOW_MAIN=0 refuses an unpinned start (audit 2 5.2, #682). One-command pin: ./scripts/release.sh --latest.
+# `main`): #841, pinned is the default: with nothing pinned a start pins the newest verified release (release.sh
+# --apply; refused when there is none); it pulls main only with KAIBOT_FOLLOW_MAIN=1, with WARNING lines at every
+# start (audit 2 5.2, #682). One-command pin: ./scripts/release.sh --latest.
 # Always-on (launchd, alarms, backups): scripts/install_service.sh, docs/ops/always_on.md.
 # Stop with Ctrl-C. Open trades keep their stop-loss at Alpaca either way.
 # With the always-on service running it refuses (but --check): use ./scripts/service.sh restart (#613).
@@ -102,8 +103,9 @@ done
 grep -qE "^SUPABASE_SERVICE(_ROLE)?_KEY=" "$ENV_FILE" || {
   echo "Missing SUPABASE_SERVICE_KEY in $ENV_FILE (Supabase → Project Settings → API keys → Secret key, sb_secret_…)"; exit 1; }
 # Pinned release (#121, docs/ops/always_on.md): with data/RELEASE or KAIBOT_RELEASE set, trade that tag (or main).
-# Nothing pinned: pull main, as before, but only while KAIBOT_FOLLOW_MAIN=1 (release.sh --apply refuses otherwise and
-# prints the WARNING lines when it goes on: #682).
+# Nothing pinned: release.sh --apply pins the newest verified release (#841, KAIBOT_FOLLOW_MAIN=0, the default), or
+# refuses when there is none; only with KAIBOT_FOLLOW_MAIN=1 does it return no label, and the start pulls main (with
+# the WARNING lines of #682).
 CODE_NOTES=""
 if [ "$CHECK" = 1 ]; then
   # #832: no release step, no pull, no record written. What is checked out, what the last start recorded and what is
@@ -223,6 +225,8 @@ if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 
   [ -d "$DAILY_HOST/daily" ] && DAILY_MOUNT=(-v "$DAILY_HOST/daily:/kaibot-daily/daily:ro" -e KAIBOT_DAILY_DATA=/kaibot-daily)
   # #832: --check on a checkout that has no data/live yet mounts none (Docker would create the folder)
   LIVE_MOUNT=(-v "$PWD/data/live:/data"); [ "$CHECK" = 0 ] || [ -d data/live ] || LIVE_MOUNT=()
+  # #841 (audit 3 O-22): the promotion record, read-only and outside /data (engine_entry.sh reads /promotion/promoted)
+  [ -d data/promotion ] && LIVE_MOUNT+=(-v "$PWD/data/promotion:/promotion:ro")
   finish docker run --rm --name kaibot-engine -e KAIBOT_ENV_FILE=/secrets/.env ${DAILY_MOUNT[@]+"${DAILY_MOUNT[@]}"} \
     -v "$ENV_FILE:/secrets/.env:ro" ${LIVE_MOUNT[@]+"${LIVE_MOUNT[@]}"} kaibot-engine sh /app/scripts/engine_entry.sh \
     ${ARGS[@]+"${ARGS[@]}"}  # #727: the image's entry (the promotion check, then python -m kaibot.engine)

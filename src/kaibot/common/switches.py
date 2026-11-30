@@ -167,12 +167,15 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
     # ---- read only by scripts under scripts/ (declared with their owner; not parsed here)
     *(_s(n, "text", owner, what, scope="script") for n, owner, what in (
         ("KAIBOT_RELEASE", "qa-ops", "the pinned release (scripts/release.sh)"),
-        ("KAIBOT_FOLLOW_MAIN", "qa-ops", "audit 2 5.2 (#682): may an unpinned start follow main (1, the default for "
-         "now, with WARNING lines) or is it refused (0)? release.sh, from the environment or the .env"),
+        ("KAIBOT_FOLLOW_MAIN", "qa-ops", "audit 2 5.2 (#682), #841: may an unpinned start follow main (1, with "
+         "WARNING lines) or does it pin the newest verified release, refused when there is none (0, the default "
+         "since #841)? release.sh, from the environment or the .env"),
         ("KAIBOT_REQUIRE_PROMOTED", "qa-ops", "M20 9.3 (#727): the engine image starts only the build its host "
          "promoted (1, the VM) or any build (0, the default); engine_entry.sh, from the environment or the .env"),
         ("KAIBOT_BUILD_COMMIT", "qa-ops", "M20 9.3 (#727): the full commit an engine image was built from (the "
-         "Dockerfile's BUILD_COMMIT, set by build_image.sh); engine_entry.sh compares it with data/live/promoted"),
+         "Dockerfile's BUILD_COMMIT, set by build_image.sh); engine_entry.sh compares it with the promotion record"),
+        ("KAIBOT_PROMOTION_FILE", "qa-ops", "#841 (audit 3 O-22): where engine_entry.sh reads the host's promotion "
+         "record (default /promotion/promoted: the host's data/promotion, mounted read-only by compose.yaml)"),
         ("KAIBOT_MIGRATIONS_PGSERVICE", "qa-ops", "#888 (audit 3 O-14): the libpq service (~/.pg_service.conf, "
          "password in ~/.pgpass) through which the daily job's Saturday check reads production's migration history "
          "(scripts/migration_record_check.py --service); unset: a weekly WARNING (Healthchecks /log), not a fail"),
@@ -195,6 +198,10 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_BACKUP_OFFBOX_KEEP_DAYS", "qa-ops", "#715: the off-box copies' retention (default 14 days)"),
         ("KAIBOT_BACKUP_AGE_RECIPIENTS", "qa-ops", "#715: the age public key file the off-box copy is encrypted to"),
         ("KAIBOT_BACKUP_PASSFILE", "qa-ops", "#715: the openssl passphrase file, when there is no age key"),
+        ("KAIBOT_BACKUP_DB", "qa-ops", "#889 (audit 3 O-15): 0 turns backup_local.sh's database dump off on purpose "
+         "(default 1: on; not set up, a warning)"),
+        ("KAIBOT_BACKUP_PGSERVICE", "qa-ops", "#889: the libpq service the nightly database dump runs through "
+         "(password in ~/.pgpass; default KAIBOT_MIGRATIONS_PGSERVICE)"),
         ("KAIBOT_PRICE_STREAM", "frontend", "the price relay (scripts/price_stream.py) in the service"),
         ("KAIBOT_STREAM_START_DELAY", "frontend", "the price relay's start delay in the service"),
         ("KAIBOT_NOTICES", "data", "the market-notice job (scripts/publish_notices.py) in the service"),

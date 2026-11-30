@@ -22,6 +22,7 @@ writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and
 | `runner/data/reports/`, `runner/data/alarm/`, `runner/data/fundamentals/` without `raw/` | the runner's checkout | what the runner's jobs write: every results report since #733, its alarm files, its SEC store |
 | `runner/data/runner/done.json` | the runner's checkout | if it is lost, every queued job runs again |
 | `logs/`, `service-logs/` | the checkout, `~/Library/Logs/kaibot` | what happened |
+| `supabase/kaibot.sql.gz` (`.gz.age` when an age key is set up) | Supabase, `pg_dump` through a libpq service (#889) | **the database's only backup**: Supabase's free plan keeps none (audit 3 O-15). Schemas `kaibot` and `public` and the migration history (`supabase_migrations.schema_migrations`), data and schema, no owners or grants. Never Vault, `auth` or `cron` |
 | `MANIFEST.sha256` | written last | the restore drill checks every file against it |
 
 Before #890 the archive took the research stores from the engine's checkout only, where they stopped changing when
@@ -31,7 +32,31 @@ runner checkout the script prints a `WARNING` line and goes on.
 
 Some things are left out on purpose. The price-history caches (`data/live/history`, `data/daily`) download again. The
 runner's `healthchecks_url` is left out, and so is every file in `~/Projects/kaibot-secrets`: **a backup never holds a
-secret** (see [Secrets](#secrets-a-second-copy-off-the-mac)). Results, trades and the ledger are in Supabase too.
+secret** (see [Secrets](#secrets-a-second-copy-off-the-mac)). Results, trades and the ledger are in Supabase, and
+the database dump below holds them.
+
+## The database dump (audit 3 O-15, #889)
+
+Supabase's free plan keeps no backup of the database, so the nightly archive holds one. `pg_dump` runs through a
+libpq service, with the password in `~/.pgpass` (mode 600), never on a command line, in a read-only transaction
+(`default_transaction_read_only=on`). The service is `KAIBOT_BACKUP_PGSERVICE` or, when that is not set, the migration
+record check's `KAIBOT_MIGRATIONS_PGSERVICE` (#888). The setup is in
+[migrations_pending.md](migrations_pending.md) ("One-time setup"): two small files, and nothing more when that is
+done. `pg_dump` comes with `brew install libpq`. It must be the server's major version or newer.
+With an age recipients file, the dump is encrypted inside the archive too (`kaibot.sql.gz.age`), so the plain local
+archive holds no database rows. The off-box copy is encrypted as a whole anyway.
+
+| State | `backup_local.sh` | The daily job | Healthchecks |
+|---|---|---|---|
+| Set up, dump written | `backup: database dump supabase/kaibot.sql.gz ...` | as for the rest of the backup | as for the rest |
+| **Not set up**: no libpq service | `backup: WARNING no database dump, not set up ...`, exit 3 | `daily job finished; WARNING: backup without off-box copy or database dump (not set up ...)` | `/log`: **no alarm** |
+| Set up, the dump **fails** (no `pg_dump`, cannot connect, a `pg_dump` older than the server) | `database dump FAILED: <why>`, exit 1 (the archive and its off-box copy are still written) | `daily job FAILED: backup` | `/fail`: the alarm |
+| Off on purpose (`KAIBOT_BACKUP_DB=0`) | `backup: database dump off` | nothing | nothing |
+
+Restoring the real database (a deleted project, a wrong `delete`): make a new project, apply nothing, then load the
+dump with psql into it (`gunzip -c kaibot.sql.gz | psql ...`), and re-create the Vault secrets, the auth users and
+the pg_cron jobs by hand (`docs/ops/failsafe.md`): none of those is in the dump. The drill below proves the dump
+loads.
 
 ## The encrypted off-box copy
 
@@ -121,7 +146,14 @@ What it does and checks (exit 0 when every check passes, 1 when one fails):
    `~/Projects/kaibot/data/trials.jsonl`. The registry is append-only, so the restored file must be the live file or
    its start (rows written since the backup are counted). Any other content fails: the archive holds another
    registry than the one in use. Rows and the first 16 hex of the sha256 are printed.
-7. When it picks the newest backup itself (no `--archive`), that backup must be under 36 hours old.
+7. **The database** (#889). `supabase/kaibot.sql.gz` is loaded into a throwaway Postgres cluster in the temporary
+   folder (unix socket only, never Supabase; the server binaries come from `brew install postgresql@17`). An
+   encrypted dump (`.gz.age`) needs `--identity`. Without one it is noted and not loaded. The drill prints the row
+   counts of `kaibot.run`, `kaibot.ledger` and `kaibot.trade`, the number of kaibot tables and the migration history
+   rows. Load errors fail the drill, except harmless ones: a setting the scratch server lacks, an object that
+   already exists, and the owner and profile rows' links to `auth.users` (not dumped, by design; counted). An
+   archive without a dump (not set up) is noted.
+8. When it picks the newest backup itself (no `--archive`), that backup must be under 36 hours old.
 
 It prints one block (`restore drill <date>: PASSED`, one line per check). `--record FILE` also writes it, dated, to
 a new file, with `~` in place of the home folder (the record goes into a public repository). Run it once after

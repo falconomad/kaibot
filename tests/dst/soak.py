@@ -10,6 +10,9 @@ puts it into an issue). `--json` gets the same result for machines (auto-release
 seeds run and failed, the drills; the release workflow reads it from the night's artifact and tags only a commit
 whose soak ran at least its minimum of seeds with none failing.
 
+Audit 3, T-5 (#860): every fourth seed (`seed % 4 == 0`) runs in the liveness mode (two faults kept for the last
+session, tests/dst/test_dst_liveness.py); its report and regression line say so.
+
 Coverage (audit 2, 5.20): the report says what the night reached besides the faults: the weeks, the book stop's
 modes (`band`: seeds judged by a band table, with the passes it judged and the alerts it raised), the corporate
 actions the venue applied (split, spin-off, merger: also in the fault kinds as ca_split, ca_spinoff, ca_merger), and
@@ -49,11 +52,14 @@ def _init(plant: str | None) -> None:
         FINDINGS[plant][1](pytest.MonkeyPatch())  # for the life of this worker process
 
 
+LIVENESS_EVERY = 4  # audit 3, T-5 (#860): every fourth seed of the soak runs in the liveness mode
+
+
 def _run(seed: int) -> tuple[int, bool, str, dict]:
     from world import run_seed
 
     try:
-        res = run_seed(seed)
+        res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0)
     except Exception as e:  # the harness itself broke: that is a failure of the seed too
         import traceback
 
@@ -176,10 +182,12 @@ class Coverage:
         self.modes: dict[str, int] = {}
         self.actions: dict[str, int] = {}  # corporate action -> seeds that met it
         self.band_checks = self.band_alerts = 0
+        self.kept = 0  # seeds of the liveness mode in which a kept fault hit (audit 3, T-5)
 
     def add(self, stats: dict) -> None:
         if not stats:
             return
+        self.kept += bool(stats.get("kept"))
         for d, k in ((self.weeks, stats.get("week")), (self.modes, stats.get("book_stop"))):
             if k:
                 d[k] = d.get(k, 0) + 1
@@ -195,7 +203,8 @@ class Coverage:
         return [f"- weeks (seeds): {fmt(self.weeks)}",
                 f"- book stop mode (seeds): {fmt(self.modes)}; band checks {self.band_checks}, band alerts "
                 f"{self.band_alerts}",
-                f"- corporate actions (seeds that met one): {fmt({k: self.actions.get(k, 0) for k in CA})}"]
+                f"- corporate actions (seeds that met one): {fmt({k: self.actions.get(k, 0) for k in CA})}",
+                f"- liveness mode: {self.kept} seeds met a fault kept for the last session"]
 
     def line(self) -> str:
         return "; ".join(x[2:] for x in self.lines())

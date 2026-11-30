@@ -389,12 +389,19 @@ run_engine() {
   if [ "$MODE" = docker ] && ! docker info >/dev/null 2>&1; then
     note_once "waiting for Docker Desktop (Settings > General > Start Docker Desktop when you sign in)"; exit 1
   fi
+  # #869 (audit 3 T-15): from here on a stop is never lost. Without a trap, a SIGINT or SIGTERM that came while a
+  # foreground command ran (a command substitution of `say` or `stream_on`, between the engine's start and the trap
+  # below) was dropped by bash once that command ended normally: the service sat out the engine's whole run, and a
+  # stop before the engine's start killed the service and left its lock. It is remembered, then acted on.
+  stopping=0
+  trap 'stopping=1' INT TERM HUP
   echo $$ > "$lock"; rm -f "$NOTE" "$ENGINE_COMMIT"  # #682: run_engine.sh writes the commit of this start
   rotate "$LOG_DIR/engine.log" 10000000; rotate "$LOG_DIR/watchdog.log" 10000000
   rotate "$CHECKS_LOG" 10000000; rotate "$STREAM_LOG" 10000000
 
   local flag=() child pinger="" checks="" streamer="" code
   case "$MODE" in docker) flag=(--docker);; python) flag=(--python);; esac
+  if [ "$stopping" = 1 ]; then rm -f "$lock"; say "engine stopped (on request, before its start)"; exit 0; fi
   say "starting the engine (mode $MODE)"
   set -m  # the engine gets its own process group, so a stop reaches caffeinate, python or docker in one signal
   KAIBOT_SERVICE_RUN=$$ ./scripts/run_engine.sh ${flag[@]+"${flag[@]}"} </dev/null &  # #613: the service's own run
@@ -421,7 +428,6 @@ run_engine() {
   fi
   set +m
 
-  stopping=0
   stop() {  # same as Ctrl-C in a terminal: SIGINT to the engine's group (the engine stops cleanly, lease released)
     stopping=1; say "stop requested: stopping the engine cleanly"
     kill -INT -- "-$child" 2>/dev/null || true
@@ -431,6 +437,7 @@ run_engine() {
     [ "$MODE" = docker ] && docker stop -t 20 kaibot-engine >/dev/null 2>&1
   }
   trap stop INT TERM HUP
+  [ "$stopping" = 1 ] && stop  # #869: a stop that came while the engine and its helpers were being started
   while :; do  # a stop signal interrupts `wait`: keep waiting until the engine has really exited
     wait "$child"; code=$?
     kill -0 "$child" 2>/dev/null || break
@@ -489,12 +496,13 @@ run_daily() {
     say "daily job: rotate logs"
     for f in "$LOG_DIR"/*.log logs/*.log; do [ -f "$f" ] && rotate "$f" 1; done
     say "daily job: backup"
-    # #890 follow-up: exit 3 is a local archive without its off-box copy because none is set up yet: a warning
-    # (Healthchecks /log), not a failure. Once a folder is set up, a copy that fails is exit 1: the /fail alarm.
+    # #890 follow-up: exit 3 is a local archive without its off-box copy, or (#889) without its database dump,
+    # because one is not set up yet: a warning (Healthchecks /log), not a failure. Once set up, a copy or a dump
+    # that fails is exit 1: the /fail alarm.
     rc=0; ./scripts/backup_local.sh || rc=$?
     case "$rc" in
       0) ;;
-      3) warned+=("backup without off-box copy (not set up: ./scripts/backup_local.sh --setup)") ;;
+      3) warned+=("backup without off-box copy or database dump (not set up: ./scripts/backup_local.sh --setup)") ;;
       *) failed+=(backup) ;;
     esac
     rm -f data/live/daily_job.*; : > "$done_mark"
