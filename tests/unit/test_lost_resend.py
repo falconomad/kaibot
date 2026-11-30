@@ -22,7 +22,7 @@ from test_order_manager import DAY, manager, mkt, run, venue
 
 from kaibot.broker.protocol import BrokerError, OrderRequest
 from kaibot.engine.execution import ExecutionPolicy
-from kaibot.engine.orders import St
+from kaibot.engine.orders import OrderBlocked, St
 from kaibot.engine.targets import Target, reconcile_targets
 
 
@@ -37,10 +37,11 @@ def lagging(b, *, open_orders=False, fills=False):
 
 
 def two_misses(om, clock):
+    """Lookups a minute apart until the last is past the lag window (`LOST_AFTER_S`, #944)."""
     om.resolve()
-    clock.advance(seconds=31)
+    clock.advance(seconds=61)
     om.resolve()
-    clock.advance(seconds=31)
+    clock.advance(seconds=61)
     om.resolve()
 
 
@@ -103,9 +104,12 @@ def test_a_position_that_matches_the_ledger_lets_a_lost_order_be_lost():
     r = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
     two_misses(om, clock)
     assert r.state is St.REJECTED and r.reason.startswith("lost") and not b.orders
-    # #944: the next order is the lost one again, under its own client id; the venue never had it, so it is taken
-    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid
-    assert om.submit(mkt(), strategy="rule", purpose="buy", session=DAY) is r and len(b.orders) == 1
+    # #944 and the double-buy fix (soak seed 797035261): a buy called lost after a submit without an answer is not
+    # sent again in its session (the venue may have it), never under a new id and not under its own either
+    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_buy("rule", "A", DAY) is r
+    with pytest.raises(OrderBlocked, match="not sent again this session"):
+        om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    assert not b.orders
 
 
 def test_fills_the_managers_other_orders_have_not_booked_yet_are_not_evidence():

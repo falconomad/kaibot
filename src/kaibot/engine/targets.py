@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from kaibot.engine.execution import ExecutionPolicy, ExecutionRefused
-from kaibot.engine.orders import UNCONFIRMED, OrderManager, OrderRecord
+from kaibot.engine.orders import LOST_BUY, UNCONFIRMED, OrderManager, OrderRecord
 
 Key = tuple[str, str]
 
@@ -136,6 +136,11 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                 res.canceled.append(r.coid)
             continue
         side = "buy" if diff > 0 else "sell"
+        # #944 and the double-buy fix (soak seed 797035261): a buy of this decision called lost after a submit
+        # without an answer may be at the venue: not sent again this session
+        if side == "buy" and om.lost_buy(t.strategy, t.symbol, session) is not None:
+            res.skipped.append((t.key, LOST_BUY))
+            continue
         why = om.blocked(t.symbol) or (reconciler.allows(t.symbol, side, t.purpose, abs(diff)) if reconciler
                                        else None)  # a sale that reduces exposure is never refused
         if why:

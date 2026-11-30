@@ -1300,6 +1300,10 @@ class Checker:
         self.booked: set[str] = set()
         self.state: dict[str, str] = {}  # coid -> its last journalled state
         self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
+        self.intent_of: dict[str, tuple[str, str, str]] = {}  # coid -> (symbol, side, session) of its intent
+        # #944 and the double-buy fix (soak seed 797035261): (session, symbol) of a buy called lost after a submit
+        # without an answer: by rule not sent again in its session (the venue may have it), so 12d excuses it
+        self.lost_buys: set[tuple[str, str]] = set()
         self.targets: dict[str, int] = {}  # symbol -> the largest journalled target
         self.fills_cash = 0.0  # the cash the journalled fills moved
         self.fills_qty: dict[str, float] = {}
@@ -1352,6 +1356,7 @@ class Checker:
                 w.decidable.add(str(b["fill_session"]))
             elif kind == "om_intent":
                 self.intents.add(b["coid"])
+                self.intent_of[b["coid"]] = (str(b.get("symbol")), str(b.get("side")), str(b.get("session")))
                 self.state[b["coid"]] = "intent"
                 self.intent_at.append((str(b.get("symbol")), str(b.get("side")),
                                        w.clock()))
@@ -1369,6 +1374,9 @@ class Checker:
                     w.bad(f"{b['coid']} left its final state {was} for {now}")
                 self.state[b["coid"]] = now
                 self.lost_reason[b["coid"]] = now == "rejected" and str(b.get("reason") or "").startswith("lost")
+                sym_side = self.intent_of.get(b["coid"])
+                if self.lost_reason[b["coid"]] and sym_side is not None and sym_side[1] == "buy":
+                    self.lost_buys.add((sym_side[2], sym_side[0]))
             elif kind == "split":  # audit 2, 5.20: the venue's split, booked (the shares multiply, no cash)
                 # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated
                 # entry of the same split is not a second split
@@ -1426,21 +1434,23 @@ class Checker:
 
     # --- 12a: what reached the venue
     def on_venue_answered(self, what: str) -> None:
-        """After a submit: a sale (a market purpose) reached the venue for 12a when the venue took it or refused it
-        (a refusal is the venue's answer, and 12b's to judge). A submit answered 429 or 503, or lost on the way, did
-        not (soak of 30 Nov 2026, audit 3 T-5; #944: the engine now sends a lost submit again in its window, under
-        its own client id). Before, every attempt counted, so a sale whose only try of the window never arrived
-        passed 12a (seed 93). A pass where the order is unconfirmed is no chance (`sales_side`)."""
+        """After a submit: a sale (a market purpose) reached the venue for 12a when the venue answered it, taking it
+        or refusing it (a refusal is 12b's to judge); a buy the same for 12d. A submit answered 429 (the endpoint down
+        for writes the same), or lost on the way, did not (soak of 30 Nov 2026, audit 3 T-5; #944: the engine now
+        sends a lost sale again in its window, under its own client id, and a buy called lost is by rule not sent
+        again: 12d excuses it, `lost_buys`). Before, every attempt counted, so a sale whose only try of the window
+        never arrived passed 12a (seed 93). A pass where the order is unconfirmed is no chance (`sales_side`)."""
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
         if not coid.startswith("kb") or coid.split("-")[-2] not in MARKET_PURPOSES:
             return
         w = self.w
-        took = any(o.get("client_order_id") == coid for o in w.sim.orders.values())
-        refused = any(f in ("sale_refused", "submit_refused") and x.split(" ")[0] == coid
-                      for _, f, x in w.broker.log[-4:])
-        if took or refused:
+        minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
+        last = w.broker.log[-1] if w.broker.log else None
+        unanswered = last is not None and last[0] == minute and (
+            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("submit_timeout_lost", coid)))
+        if not unanswered:  # the venue took it, or refused it (a fault's refusal or its own, e.g. a merged stock)
             # (12d, audit 3 T-5: a buy the same way: a 429'd or lost submit is no buy that reached the venue)
             (self.sold if side == "sell" else self.bought).setdefault(
                 f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
@@ -1650,6 +1660,8 @@ class Checker:
             if target <= self.held_qty.get(day, {}).get(sym, 0.0) + 1e-9 or (day, sym) in self.withheld:
                 continue
             if sym in stopped:  # #822 class 4: a name a fail-safe sold is not bought back before the next decision
+                continue
+            if (day, sym) in self.lost_buys:  # #944: a buy called lost after no answer is not sent again (rule)
                 continue
             n = sum(sym not in blocked for _, blocked in self.buy_chances.get(day, []))
             fenced = any(c.split("-")[-4] == sym for c, t in self.fenced if start <= t < end and len(c.split("-")) >= 4)

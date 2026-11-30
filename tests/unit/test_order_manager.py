@@ -169,7 +169,7 @@ def test_a_timeout_then_a_late_fill_blocks_the_symbol_until_the_lookup_and_sends
     assert len(b.orders) == 1 and sum(c.startswith("submit") for c in b.calls) == 1
 
 
-def test_an_order_that_never_arrived_is_lost_only_after_two_lookups_and_a_minute():
+def test_an_order_that_never_arrived_is_lost_only_after_two_lookups_and_the_lag_window():
     b, clock = venue()
     b.script.timeout("A", accepted=False)
     om, _, _ = manager(b, clock)
@@ -179,32 +179,57 @@ def test_an_order_that_never_arrived_is_lost_only_after_two_lookups_and_a_minute
     assert r.state is St.UNKNOWN and r.misses == 1
     clock.advance(seconds=31)
     om.resolve()
-    assert r.state is St.UNKNOWN and r.misses == 2  # not yet a minute old
+    assert r.state is St.UNKNOWN and r.misses == 2  # two misses, but inside the lag window
     clock.advance(seconds=30)
     om.resolve()
+    assert r.state is St.UNKNOWN  # a minute: still inside the lag window (#944: 120 s)
+    clock.advance(seconds=60)
+    om.resolve()
     assert r.state is St.REJECTED and r.reason.startswith("lost") and om.blocked("A") is None
-    # #944: the next order of the decision is the lost one, sent again under its own client id
-    coid = om.next_coid("1", "rule", "A", DAY, "buy")
-    assert coid == r.coid and coid.endswith("-1") and not b.orders
-    again = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    # #944 and the double-buy fix (soak seed 797035261): a buy called lost is not sent again in its session
+    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_buy("rule", "A", DAY) is r
+    with pytest.raises(OrderBlocked, match="not sent again this session"):
+        om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    assert not b.orders
+
+
+def _held(b, qty: float = 100.0) -> None:
+    b.pos["A"] = {"qty": str(qty), "avg_entry_price": 100.0, "cost_basis": str(100.0 * qty)}
+
+
+def test_a_sale_that_never_arrived_goes_again_under_its_own_client_id_once_lost():
+    b, clock = venue()
+    _held(b)
+    b.script.timeout("A", accepted=False)
+    om, _, _ = manager(b, clock)
+    sale = mkt(side="sell", purpose="sell")
+    r = om.submit(sale, strategy="rule", purpose="sell", session=DAY)
+    for _ in range(3):
+        om.resolve()
+        clock.advance(seconds=61)
+    assert r.state is St.REJECTED and r.reason.startswith("lost") and not b.orders
+    assert om.next_coid("1", "rule", "A", DAY, "sell") == r.coid  # never a -2
+    again = om.submit(sale, strategy="rule", purpose="sell", session=DAY)
     assert again is r and r.state is St.ACCEPTED and len(b.orders) == 1
 
 
 def _lost_but_taken(readback: bool):
-    """An order the venue TOOK, whose answer was lost, and every lookup since lags (by client id, the open orders):
+    """A SALE the venue TOOK, whose answer was lost, and every lookup since lags (by client id, the open orders):
     the manager calls it lost. `readback`: the venue's duplicate refusal comes back with the order (Alpaca: the
     paper adapter reads it back) or without it (the read-back lags too: 422)."""
     b, clock = venue()
+    _held(b)
     b.script.timeout("A", accepted=True)
-    b.script.hold("A", None)  # never trades: no fill, no position to give it away
+    b.script.hold("A", None)  # never trades: no fill, no position change to give it away
     om, _, _ = manager(b, clock)
-    r = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    sale = mkt(side="sell", purpose="sell")
+    r = om.submit(sale, strategy="rule", purpose="sell", session=DAY)
     real_lookup, real_open, real_submit = b.order_by_client_id, b.open_orders, b.submit
     b.order_by_client_id = lambda coid: None
     b.open_orders = lambda: []
     for _ in range(3):
         om.resolve()
-        clock.advance(seconds=31)
+        clock.advance(seconds=61)
     assert r.state is St.REJECTED and r.reason.startswith("lost") and len(b.orders) == 1
     b.order_by_client_id = real_lookup  # the venue's own one-order-per-client-id rule never lags
     if not readback:
@@ -213,14 +238,14 @@ def _lost_but_taken(readback: bool):
                 raise BrokerError(422, '{"code":40010001,"message":"client_order_id must be unique"}')
             return real_submit(req)
         b.submit = refuse
-    coid = om.next_coid("1", "rule", "A", DAY, "buy")
-    again = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    coid = om.next_coid("1", "rule", "A", DAY, "sell")
+    again = om.submit(sale, strategy="rule", purpose="sell", session=DAY)
     assert coid == r.coid and again is r and len(b.orders) == 1  # never a second order
     b.order_by_client_id, b.open_orders, b.submit = real_lookup, real_open, real_submit
     return om, r, b, clock
 
 
-def test_an_order_called_lost_that_the_venue_had_is_adopted_from_the_duplicate_refusal():
+def test_a_sale_called_lost_that_the_venue_had_is_adopted_from_the_duplicate_refusal():
     om, r, b, _ = _lost_but_taken(readback=True)
     assert r.state is St.ACCEPTED and r.order_id == next(iter(b.orders))
 
@@ -327,13 +352,16 @@ def test_drill_process_killed_after_the_intent_before_the_venue_call():
     om2, _, _ = manager(b, clock, journal)  # restart from the journal
     om2.recover()
     assert om2.blocked("A") and not b.orders  # the intent is unresolved: nothing new in A
-    clock.advance(seconds=61)
+    clock.advance(seconds=121)  # past the lag window (#944)
     om2.recover()
     r = om2.get(client_order_id("1", "rule", "A", DAY, "buy"))
     assert r.state is St.REJECTED and r.reason.startswith("lost")
     coid = om2.next_coid("1", "rule", "A", DAY, "buy")
-    om2.submit(OrderRequest("A", "buy", 100, "market", "day", coid), strategy="rule", purpose="buy", session=DAY)
-    assert len(b.orders) == 1
+    # #944 and the double-buy fix (soak seed 797035261): the kill may have come after the venue call, so the buy
+    # called lost is not sent again in its session; the next session's decision has a new client id
+    with pytest.raises(OrderBlocked, match="not sent again this session"):
+        om2.submit(OrderRequest("A", "buy", 100, "market", "day", coid), strategy="rule", purpose="buy", session=DAY)
+    assert not b.orders
 
 
 def test_drill_process_killed_after_the_venue_accepted_before_the_answer_was_written():

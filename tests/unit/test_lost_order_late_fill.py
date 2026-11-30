@@ -85,9 +85,9 @@ def _lost(tmp_path=None):
     r = om.submit(OrderRequest("B", "buy", 23, "market", "day", coid), strategy="trend_momentum", purpose="buy",
                   session=DAY)
     assert r.state is St.UNKNOWN
-    for _ in range(3):  # 15:50:07, 15:50:38, 15:51:09: two misses 30 s apart, a minute after the intent
+    for _ in range(3):  # 15:50:07, 15:51:08, 15:52:09: misses a minute apart, the last past the lag window (#944)
         om.sync()
-        clock.advance(seconds=31)
+        clock.advance(seconds=61)
     assert r.state is St.REJECTED and r.reason.startswith("lost"), r
     return clock, v, j, om, r, booked
 

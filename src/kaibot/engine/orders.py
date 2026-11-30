@@ -79,7 +79,11 @@ log = logging.getLogger(__name__)
 OM_KINDS = ("om_intent", "om_terms", "om_state", "om_fill", "fill", "om_covered")
 OWNER_FILL = "owner:"  # #529: the activity id prefix of a fill the owner booked from the order's own view
 COID_MAX = 128  # Alpaca's limit on client_order_id
-LOST_LOOKUPS, LOST_AFTER_S = 2, 60.0
+# #944, and the rule for buys of the double-buy fix (soak seed 797035261, where a lookup lagged 60 s and more behind
+# an order Alpaca took): an order is called lost only after lookups by client id have answered "not found" for at
+# least the venue's lag window after the intent. Even then it is a reading, not a proof: a buy called lost is not
+# sent again in its session, and a sale goes again only under its own client id (the venue refuses a duplicate)
+LOST_LOOKUPS, LOST_AFTER_S = 2, 120.0
 _NY = ZoneInfo("America/New_York")  # the day an order belongs to (`_day_over`)
 LOOKUP_GAP_S = 30.0  # a miss counts only this long after the previous one (two lookups with real time between)
 REFUSED = (403, 422)
@@ -88,6 +92,9 @@ REFUSED = (403, 422)
 # new attempt (a new client id) at its next pass. Never `unknown`: that record's shares count as working, and a send
 # that found nothing else to do closed on it
 NOT_TAKEN = "not taken (rate limit)"
+# #944 and the double-buy fix (soak seed 797035261): why a buy whose submit got no answer, then called lost, is not
+# sent again in its session
+LOST_BUY = "a buy called lost after a submit without an answer is not sent again this session: the venue may have it"
 # #491: a cancel request the venue has not acted on is sent again when a poll still finds the order working this
 # long after the last request (at once after a restart: nothing says the request before the kill was ever made)
 CANCEL_RESEND_S = 15.0
@@ -398,10 +405,22 @@ class OrderManager:
         for r in self.live.values():  # an open order of this decision is reused, never doubled
             if r.open and _base(r.coid) == base:
                 return r.coid
-        lost = self.lost_attempt(base)  # #944: an attempt called lost is sent again under its own id
+        lost = self.lost_attempt(base)  # #944: an attempt called lost is never followed by a new client id on its side
         if lost is not None and (side is None or lost.side == side):
-            return lost.coid
+            return lost.coid  # a sale is sent again under it; a buy is refused (`submit`, `lost_buy`)
         return client_order_id(run, strategy, symbol, session, purpose, self.attempts(base) + 1)
+
+    def lost_buy(self, strategy: str, symbol: str, session: str) -> OrderRecord | None:
+        """#944 and the double-buy fix (soak seed 797035261): a buy of this sleeve and session that was called lost
+        after a submit without an answer.
+        The venue may have it (a lookup can lag past the verdict), so no buy of that decision goes out again in the
+        session: the target loop skips the stock (`LOST_BUY`), and `submit` refuses it. A refusal the venue said
+        itself (403/422), a 429 (`NOT_TAKEN`) or the fence's refusal is never "lost" and is sent again as before."""
+        for r in self.orders.values():
+            if r.strategy == strategy and r.symbol == symbol and r.session == session and r.side == "buy" \
+                    and r.purpose != "stop" and r.state is St.REJECTED and str(r.reason or "").startswith("lost"):
+                return r
+        return None
 
     def lost_attempt(self, base: str) -> OrderRecord | None:
         """#944: the latest attempt of this decision when it was called lost (`_miss`), else None. "Lost" is the
@@ -433,6 +452,8 @@ class OrderManager:
             return have
         if have is not None and have is self.lost_attempt(_base(coid)) and have.side == req.side \
                 and have.symbol == req.symbol:
+            if have.side == "buy":
+                raise OrderBlocked(f"{coid}: {LOST_BUY}")
             return self._send_lost_again(have, req, override_block)
         if have is not None:
             raise ValueError(f"{coid} already ended ({have.state}); a new attempt needs a new client order id")
@@ -502,8 +523,12 @@ class OrderManager:
     @staticmethod
     def resendable(r: OrderRecord) -> bool:
         """#775: an orphan that a lookup BY CLIENT ORDER ID has looked for and not found (`last_miss`): `resend` may
-        send it. One whose lookup has not answered yet (the venue unreadable) is only waited on."""
-        return r.state is St.INTENT and bool(r.last_miss)
+        send it. One whose lookup has not answered yet (the venue unreadable) is only waited on. #944: and only a miss
+        read after the venue's lag window (`LOST_AFTER_S` after the intent) counts: a lookup a moment after the dead
+        process's call may not see an order the venue took."""
+        if r.state is not St.INTENT or not r.last_miss:
+            return False
+        return not r.created or (_ts(r.last_miss) - _ts(r.created)).total_seconds() >= LOST_AFTER_S
 
     def resend(self, coid: str) -> OrderRecord:
         """#775: send an orphaned intent (`orphan`) again, exactly as journalled and under its OWN client order id,
