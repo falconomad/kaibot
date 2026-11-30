@@ -1592,12 +1592,14 @@ echo "$*" >> {tmp}/pmset.calls
 case "$*" in
   "-g custom")
     [ -n "${{FAKE_NO_AC:-}}" ] && {{ echo " sleep                ${{FAKE_SLEEP:-0}}"; exit 0; }}
-    printf 'AC Power:\\n Sleep On Power Button 1\\n disksleep            0\\n sleep                %s\\n' \\
-      "${{FAKE_AC_SLEEP:-0}}"
-    printf 'UPS Power:\\n sleep                10\\n' ;;
+    printf 'AC Power:\\n Sleep On Power Button 1\\n autorestart          %s\\n disksleep            0\\n' \\
+      "${{FAKE_AUTORESTART:-1}}"
+    printf ' sleep                %s\\n' "${{FAKE_AC_SLEEP:-0}}"
+    printf 'UPS Power:\\n sleep                %s\\n' "${{FAKE_UPS_SLEEP:-0}}" ;;
   -g)
     printf 'System-wide power settings:\\nCurrently in use:\\n standby              0\\n'
     printf ' sleep                %s (sleep prevented by caffeinate, powerd)\\n' "${{FAKE_SLEEP:-0}}"
+    printf ' autorestart          %s\\n' "${{FAKE_AUTORESTART:-1}}"
     printf ' disksleep            0\\n displaysleep         10\\n' ;;
 esac
 """
@@ -1617,7 +1619,8 @@ def test_check_reports_the_macs_sleep_settings_and_passes_with_sleep_0_on_ac(pms
     x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, "FAKE_SLEEP": "0"})
     assert x.returncode == 0, x.stdout + x.stderr
     assert "mac_sleep (pmset -g):" in x.stdout and "  sleep                0 (sleep prevented" in x.stdout
-    assert "  displaysleep         10" in x.stdout and "system sleep on AC power: 0 (never): ok" in x.stdout
+    assert "  displaysleep         10" in x.stdout and "system sleep on AC Power: 0 (never): ok" in x.stdout
+    assert "system sleep on UPS Power: 0 (never): ok" in x.stdout and "autorestart): on: ok" in x.stdout
     assert "FAILED" not in x.stdout
     run = [c for c in (tmp / "docker.calls").read_text().splitlines() if c.startswith("run --rm --name kaibot-engine")]
     assert run[-1].endswith("sh /app/scripts/engine_entry.sh --check")  # the engine's own check ran first, as before
@@ -1629,8 +1632,8 @@ def test_check_fails_when_system_sleep_on_ac_is_not_0(pmset, ac, now):
     r, env, tmp = pmset
     x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, "FAKE_AC_SLEEP": ac, "FAKE_SLEEP": now})
     assert x.returncode == 1
-    assert f"FAILED: system sleep on AC power is {ac}, not 0" in x.stdout
-    assert "sudo pmset -c sleep 0 disksleep 0" in x.stdout
+    assert f"FAILED: system sleep on AC Power is {ac}, not 0" in x.stdout
+    assert "sudo pmset -a sleep 0 disksleep 0 autorestart 1" in x.stdout
     assert x.stdout.rstrip().endswith("then run --check again.")
 
 
@@ -1640,6 +1643,57 @@ def test_check_reads_the_current_settings_on_a_mac_without_an_ac_section(pmset):
     assert ok.returncode == 0 and "0 (never): ok" in ok.stdout
     bad = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, "FAKE_NO_AC": "1", "FAKE_SLEEP": "5"})
     assert bad.returncode == 1 and "is 5, not 0" in bad.stdout
+
+
+@pytest.mark.parametrize("extra, failed", [({"FAKE_UPS_SLEEP": "10"}, "system sleep on UPS Power is 10, not 0"),
+                                           ({"FAKE_AUTORESTART": "0"}, "(autorestart) is 0 on AC power, not 1")])
+def test_check_fails_on_any_profile_that_sleeps_and_without_restart_after_power_loss(pmset, extra, failed):
+    """#853 (audit 3 O-19): `-c` set the mains profile only. Every profile must say sleep 0, and the Mac must start
+    again by itself after a power cut (autorestart 1)."""
+    r, env, tmp = pmset
+    x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, **extra})
+    assert failed in x.stdout and "FAILED" in x.stdout, x.stdout
+    assert x.returncode == 1 and "sudo pmset -a sleep 0 disksleep 0 autorestart 1" in x.stdout
+
+
+MAC_TOOLS = {"defaults": """#!/bin/bash
+case "$*" in
+  *SoftwareUpdate*AutomaticallyInstallMacOSUpdates*) [ -n "${FAKE_UPD:-}" ] && echo "$FAKE_UPD" || exit 1 ;;
+  *loginwindow*autoLoginUser*) [ -n "${FAKE_LOGIN:-}" ] && echo "$FAKE_LOGIN" || exit 1 ;;
+  *) exit 1 ;;
+esac
+""", "fdesetup": """#!/bin/bash
+echo "FileVault is ${FAKE_FV:-Off}."
+"""}
+
+
+@pytest.fixture
+def mac_tools(pmset):
+    r, env, tmp = pmset
+    bin_ = Path(env["PATH"].split(":")[0])
+    for n, body in MAC_TOOLS.items():
+        (bin_ / n).write_text(body)
+        (bin_ / n).chmod(0o755)
+    return r, env, tmp
+
+
+@pytest.mark.parametrize("extra, said", [
+    ({"FAKE_UPD": "0", "FAKE_LOGIN": "kai"}, ["macOS updates: download only",
+                                              "automatic login as kai: the Mac comes back"]),
+    ({"FAKE_UPD": "1", "FAKE_LOGIN": "kai"}, ["WARNING: macOS may install updates and restart by itself"]),
+    ({"FAKE_LOGIN": "kai"}, ["AutomaticallyInstallMacOSUpdates not set"]),
+    ({"FAKE_UPD": "0", "FAKE_FV": "On"}, ["WARNING: FileVault is on: after a restart the Mac waits"]),
+    ({"FAKE_UPD": "0"}, ["WARNING: FileVault is off but there is no automatic login"]),
+])
+def test_check_reports_whether_the_mac_comes_back_by_itself_after_a_restart(mac_tools, extra, said):
+    """#853: updates "download only" and the FileVault / automatic-login choice are reported, never failed (the
+    owner's choice); the sleep settings still decide the exit code."""
+    r, env, tmp = mac_tools
+    x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, **extra})
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert "mac_restart (updates, FileVault, automatic login):" in x.stdout
+    for line in said:
+        assert line in x.stdout, x.stdout
 
 
 def test_without_pmset_the_check_skips_the_sleep_report(repo):

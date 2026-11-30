@@ -16,13 +16,17 @@ engine by itself, restart it after a crash, raise an alarm when something is wro
    `HEALTHCHECKS_PING_URL=https://hc-ping.com/…` (paste yours). Nothing else in that file changes.
 3. **Mac settings for an unattended Mac mini.**
    - System Settings > Users & Groups > Automatically log in as: your own user (launch agents only run while you are
-     logged in).
+     logged in). **Not possible with FileVault on**: see [Restarts: updates and FileVault](#restarts-updates-and-filevault-853).
    - System Settings > Energy: "Start up automatically after a power failure" on; "Prevent automatic sleeping when
      the display is off" on.
    - Never sleep on power (24-25 Nov 2026: the Mac fell asleep at 23:45 Berlin and the engine was off for 17 hours;
      [incidents/2026-11-24-mac-sleep.md](incidents/2026-11-24-mac-sleep.md)). In
-     Terminal: `sudo pmset -c sleep 0 disksleep 0`. `./scripts/run_engine.sh --check` shows the settings and prints
-     a FAILED line (and exits 1) while system sleep on AC power is not 0.
+     Terminal: `sudo pmset -a sleep 0 disksleep 0 autorestart 1` (`-a`: every power profile, #853; `-c` set the mains
+     profile only). `./scripts/run_engine.sh --check` shows the settings and prints a FAILED line (and exits 1) while
+     system sleep is not 0 under any profile, or the Mac would not start again after a power failure.
+   - macOS updates: download only. System Settings > General > Software Update > Automatic updates: "Install macOS
+     updates" off (download stays on); install them by hand outside market hours. `--check` warns while they may
+     install by themselves.
    - Docker mode only: Docker Desktop > Settings > General > "Start Docker Desktop when you sign in" on.
 4. **Install once**, outside 09:30-16:00 New York time (15:30-22:00 Berlin), with no engine running in a terminal:
    ```
@@ -266,6 +270,26 @@ Every one of these pings from a known machine. The heartbeat watched from **outs
 GitHub Actions workflow, not the Mac) is `scripts/heartbeat_watch.py`: [monitoring.md](monitoring.md) (#729, #852).
 `./scripts/service.sh stop` and `hold` record a planned stop first, so those two do not page for it.
 
+## Restarts: updates and FileVault (#853)
+
+The third audit (O-19) found the engine silent from 28 Nov 2026 00:56 UTC: all three heartbeats stopped within four
+seconds, with no `engine_stop`. That fits a restart (an overnight macOS update, a power cut) on a Mac that then
+waited for someone at the keyboard. Two settings decide whether the Mac comes back by itself:
+
+- **Updates.** "Download only" (above): an update restarts the Mac only when you install it.
+- **FileVault or automatic login: one of the two, not both** (Apple: automatic login is turned off while FileVault
+  is on).
+  - **FileVault on** (the disk is encrypted at rest): after any restart the Mac waits at the unlock screen, and the
+    engine, the watchdog and the runner start only when you unlock it. The alarms off the Mac (the dead-man's
+    alert-only tick, the outside heartbeat watcher; [monitoring.md](monitoring.md)) page within minutes. During a
+    session the dead-man acts on the account.
+  - **FileVault off and automatic login on**: the Mac comes back by itself after a power cut or a restart. The disk is
+    not encrypted, so the `.env` keys are readable to anyone with the Mac in hand.
+
+`./scripts/run_engine.sh --check` prints which of the two is set (`mac_restart`), as a WARNING when the Mac would not
+come back by itself. It never fails on it: the choice is the owner's. **Record it here:** the owner's choice, with
+the date: _not recorded yet_.
+
 ## Kill switches, strongest last
 
 1. Dashboard: **Pause** (no new entries) or **Flatten and stop**.
@@ -284,7 +308,7 @@ dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
 | `kaibot engine exited cleanly without a stop request inside a session` | The engine ended by itself (no `service.sh stop`, no logout) while the market was open, as on 24 Nov. Since #852 the service exits 1 for it, so launchd starts it again in about a minute; outside a session (weekdays 09:30-16:00 New York) a clean exit still stays stopped until the next calendar start. `./scripts/service.sh logs` for why it ended. |
 | `kaibot halt: …` | Read the reason on the dashboard. Entries stay off for the session; positions are still managed. |
 | `kaibot stalled` | Process alive but no tick for 10 minutes. `./scripts/service.sh restart`. |
-| `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -c sleep 0 disksleep 0`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
+| `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -a sleep 0 disksleep 0 autorestart 1`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
 | "waiting for Docker Desktop" in the log | Open Docker Desktop; the service starts within a minute after it is up. |
 | A bad release | `touch data/AUTO_RELEASE_OFF` (so the auto-release job does not promote it again), then `./scripts/release.sh <previous rel-* tag> --force` and `./scripts/service.sh restart`. The previous tags are in `./scripts/release.sh --show` and `git tag --list 'rel-*'`. |
 | Restore local files | Backups are in `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` (30 days), and encrypted off the Mac once set up. `./scripts/restore_drill.sh --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |

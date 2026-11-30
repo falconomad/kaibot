@@ -106,8 +106,9 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
   in Vercel's function logs, `csp-report: <directive> blocked <origin>`, with nothing else (no path, query, page,
   sample or address). It accepts POST only, the two report formats only, at most 8 KB, under a per-instance rate
   limit. Read those lines before switching the policy to enforcing.
-- **Left for other teams.** The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
-  never apply (no USAGE on `kaibot` for `authenticated`): harmless, Backend-quant's to drop or explain.
+- **Dead policies (O-16).** The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` could never
+  apply (no USAGE on `kaibot` for `authenticated`). Migration 0060 drops them (QA-Ops, handed over by Product on
+  30 Nov 2026). RLS stays on with no `authenticated` policy, so a grant added by mistake would show no row.
 
 ## Types and import rules (non-blocking)
 
