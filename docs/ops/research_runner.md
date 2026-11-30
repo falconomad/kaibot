@@ -215,6 +215,18 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   the runner was killed). That tick marks it `interrupted`, keeps a note in `data/runner/out/<id>.md`, posts one
   comment on its issue naming the queued jobs that need it, and blocks them (step 5 above). To run it, queue it
   again under a new id.
+- **Only a commit whose checks passed (#837, audit 3 O-1).** Before its first job, a tick reads the GitHub check
+  runs of the commit it has checked out (`gh api repos/falconomad/kaibot/commits/<sha>/check-runs` with the
+  runner's own credentials, else an anonymous read: the repository is public). Every check must have ended
+  `success`, `skipped` or `neutral`, and the required `python` check must be among them.
+  - A red check: no job runs (`no job runs on <sha>: red check(s) on the commit: ...` in `runner.log`). This is no
+    runner alarm: main's red check is CI's own alarm. The jobs stay queued and run on the first tick after main is
+    green again.
+  - A check still running, or no `python` check yet (CI starts a few seconds after a merge): no job runs this tick;
+    the next tick looks again.
+  - Checks that cannot be read (GitHub down, a bad answer): no job runs, and the tick sends the runner's fail ping
+    ("runner ran nothing: cannot read the commit's checks: ...").
+  A tick with nothing to run does not ask.
 - **Market hours.** Allowed (stakeholder, #600, 24 Nov 2026). Heavy jobs run under `nice -n 10`, so the engine
   keeps priority.
 - **The quiet window around the close (audit 2 7.8, #718).** The engine sends its daily orders in the 10 minutes
@@ -347,7 +359,7 @@ chmod 600 ~/Projects/kaibot-runner/data/runner/healthchecks_url
 Each tick then pings it. A good tick sends a success ping, and so does every 10 minutes of a long job. A tick sends
 a fail ping, with the reason, when it was refused (the engine's checkout), was paused (the checkout holds changes
 the runner will not commit), could not read the queue or the allow-list, or found less than 10 GB free on the
-disk. No pings at all (the runner unloaded, the Mac asleep, launchd stuck) turn the check red after period +
+disk, or could not read the GitHub checks of its commit (#837). No pings at all (the runner unloaded, the Mac asleep, launchd stuck) turn the check red after period +
 grace. Without the file, the runner's alarms are off and nothing else changes. `HEALTHCHECKS_RUNNER_PING_URL`
 in the environment takes the file's place.
 

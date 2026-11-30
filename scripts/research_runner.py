@@ -50,6 +50,11 @@ weekly job: the runner itself appends `--open-holdout <that id>` (a queued job c
 starts it only while the opening has reads left in data/holdout_access.jsonl; one weekly run is one read.
 `engine_journal: true` appends `--journal <engine checkout>/data/live/journal.sqlite`, which such a script copies
 read-only (SQLite's backup API); the runner never opens it.
+#837 (audit 3 O-1, second half): the runner runs only a commit whose checks passed. Before the first job of a tick it
+reads the GitHub check runs of the checked-out commit (`commit_checks`; with gh and the runner's credentials, else
+anonymously: the repository is public). Any red check: no job runs (`_checks`). A check still running, or no
+`python` check yet (CI has not reported): no job runs this tick, the next one looks again. Checks that cannot be
+read: no job runs and the tick is an alarm (`_unchecked`). Jobs that did not run stay queued.
 """
 
 from __future__ import annotations
@@ -71,6 +76,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -627,7 +634,8 @@ def ping_url(state: Path, env: dict | None = None) -> str:
 def tick_problem(res: dict, free: int | None) -> str | None:
     """What a person should look at after this tick, else None. A tick that found the lock busy is no problem (a
     tick by hand beside launchd's); everything else that kept jobs from running is."""
-    for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list")):
+    for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
+                      ("_unchecked", "ran nothing")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
     return disk_problem(free)
@@ -840,6 +848,64 @@ def post(repo: str, issue: int, body: str, state: Path, run=subprocess.run) -> b
         return False
     return gh_post(f"repos/{repo}/issues/{int(issue)}/comments", {"body": body[:60000]}, state, run,
                    env) is not None
+
+
+# ---------------------------------------------------------------- #837: only a commit whose checks passed
+
+REQUIRED_CHECK = "python"  # the check branch protection requires (.github/workflows/ci.yml)
+CHECK_OK = ("success", "skipped", "neutral")
+CHECKS_PER_PAGE = 100
+GITHUB_API = "https://api.github.com"
+
+
+def _anonymous_get(url: str, timeout: float = 30) -> str:
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                               "User-Agent": "kaibot-research-runner"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (a fixed https URL)
+        return r.read(2_000_000).decode("utf-8", "replace")
+
+
+def commit_checks(repo: str, sha: str, state: Path, run=subprocess.run, get=_anonymous_get) -> list[dict] | str:
+    """The latest check run of each name on `sha` ({name, status, conclusion}), or why they could not be read. gh with
+    the runner's credentials (`gh_credentials`) when it can sign in; otherwise an anonymous GET (no credentials of any
+    kind: the repository is public). Fails closed: anything unexpected is a reason, never an empty list."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return f"no commit to check ({sha!r})"
+    endpoint = f"repos/{repo}/commits/{sha}/check-runs?per_page={CHECKS_PER_PAGE}"
+    _, env, _ = gh_credentials(state)
+    try:
+        if gh_ready(run, env):
+            r = run(["gh", "api", endpoint], capture_output=True, text=True, timeout=60, env=env)
+            if r.returncode != 0:
+                return f"gh api failed ({redact(r.stderr.strip())[:200]})"
+            text = r.stdout
+        else:
+            text = get(f"{GITHUB_API}/{endpoint}")
+        doc = json.loads(text)
+        runs = doc["check_runs"]
+        if not isinstance(runs, list) or int(doc["total_count"]) > len(runs):
+            return f"{doc.get('total_count')} check runs, more than one page of {CHECKS_PER_PAGE}"
+        return [{"name": str(c["name"]), "status": str(c["status"]), "conclusion": str(c.get("conclusion"))}
+                for c in runs]
+    except (OSError, subprocess.SubprocessError, urllib.error.URLError, ValueError, KeyError, TypeError) as e:
+        return f"{type(e).__name__}: {redact(str(e))[:200]}"
+
+
+def checks_verdict(checks: list[dict] | str) -> tuple[str, str] | None:
+    """None when every check of the commit passed and the required one is among them; else (kind, why) with kind
+    "red" (a check failed), "waiting" (still running, or CI has not reported) or "unreadable"."""
+    if isinstance(checks, str):
+        return "unreadable", f"cannot read the commit's checks: {checks}"
+    red = sorted(f"{c['name']} ({c['conclusion']})" for c in checks
+                 if c["status"] == "completed" and c["conclusion"] not in CHECK_OK)
+    if red:
+        return "red", f"red check(s) on the commit: {', '.join(red)[:300]}"
+    pending = sorted(c["name"] for c in checks if c["status"] != "completed")
+    if pending:
+        return "waiting", f"check(s) still running: {', '.join(pending)[:300]}"
+    if not any(c["name"] == REQUIRED_CHECK for c in checks):
+        return "waiting", f"no {REQUIRED_CHECK!r} check on the commit yet"
+    return None
 
 
 def git_pull(root: Path, run=subprocess.run) -> str:
@@ -1307,9 +1373,11 @@ def recover_interrupted(cfg: Config, state: Path, done: dict, jobs: list, run) -
 
 def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed: Path = ALLOWED, pull: bool = True,
          run=subprocess.run, popen=subprocess.Popen, python: str | None = None,
-         engines: list[Path] | None = None) -> dict:
+         engines: list[Path] | None = None, checks=None) -> dict:
     """One pass over the queue. Returns {id: status} for what this tick did (tests read it). Refused, before any
-    pull or job, in the engine's checkout (`own_checkout_problem`; `engines` default: `engine_checkouts()`)."""
+    pull or job, in the engine's checkout (`own_checkout_problem`; `engines` default: `engine_checkouts()`).
+    #837: before its first job it reads the commit's checks (`checks(repo, sha, state, run)`, default
+    `commit_checks`) and runs nothing unless they all passed."""
     if why := own_checkout_problem(root, engine_checkouts() if engines is None else engines):
         try:
             log(state, f"refused: {why}; nothing pulled, no job run")
@@ -1352,6 +1420,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         for jid in recover_interrupted(cfg, state, done, jobs, run):
             did[jid] = INTERRUPTED
         blocked_seen = _load_json(state / BLOCKED)
+        gate: tuple[str, str] | None | bool = False  # False: not asked yet (only a tick with a job to run asks)
         ran = 0
         at = wall_now()
         due = [r for r in (weekly_run(w, at) for w in weekly) if r is not None]  # #874: this week's runs
@@ -1400,6 +1469,15 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                 log(state, f"{job.id}: deferred, heavy jobs wait for the end of the quiet window around the close "
                            f"({w[1].strftime('%H:%M')} UTC)")
                 continue
+            if gate is False:
+                gate = checks_verdict((checks or commit_checks)(cfg.repo, sha, state, run))
+            if gate:
+                kind, why = gate
+                did[job.id] = "held"
+                did["_unchecked" if kind == "unreadable" else "_checks"] = why
+                log(state, f"no job runs on {sha[:12]}: {why}" + ("" if kind == "unreadable" else
+                                                                   "; the next tick looks again"))
+                break
             if job.spec.sec:
                 with try_lock(state / "sec.lock") as sec_held:
                     other = None if not sec_held else other_sec_running(cfg.sec_patterns, run)
