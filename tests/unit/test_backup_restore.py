@@ -106,7 +106,7 @@ def mac(tmp_path):
     if not shutil.which("age"):
         (bin_ / "age").write_text(FAKE_AGE)
         (bin_ / "age").chmod(0o755)
-    env = {"HOME": str(home), "KAIBOT_LOG_DIR": str(tmp_path / "svc"),
+    env = {"HOME": str(home), "KAIBOT_LOG_DIR": str(tmp_path / "svc"), "KAIBOT_BACKUP_DB": "0",  # the dump: below
            "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}"}
     return r, env, home
 
@@ -382,7 +382,7 @@ def test_the_daily_job_warns_with_a_log_ping_while_no_off_box_copy_is_set_up(mac
     x = daily(r, env, url)
     assert x.returncode == 0, x.stdout + x.stderr
     assert "backup: WARNING no off-box copy, not set up" in x.stdout
-    assert "daily job finished; WARNING: backup without off-box copy (not set up" in x.stdout
+    assert "daily job finished; WARNING: backup without off-box copy or database dump (not set up" in x.stdout
     assert "FAILED" not in x.stdout
     assert [p for p, _ in got] == ["/uuid/log"], got
     assert "WARNING: backup without off-box copy" in got[0][1]

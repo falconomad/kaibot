@@ -13,6 +13,12 @@
 #   runner/data/ (both trial registries are kept while two exist, O-8); and its state, data/runner/done.json (lost,
 #   every queued job runs again);
 # - the logs (logs/ and ~/Library/Logs/kaibot);
+# - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
+#   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
+#   grants, never Vault, auth or cron, as supabase/kaibot.sql.gz. With an age recipients file the dump is encrypted
+#   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
+#   through the libpq service $KAIBOT_BACKUP_PGSERVICE (default: $KAIBOT_MIGRATIONS_PGSERVICE, the read-only check's
+#   service of #888; the password in ~/.pgpass, never on a command line), in a read-only transaction;
 # - MANIFEST.sha256, one line per file, which scripts/restore_drill.sh checks.
 # Not the price-history cache (data/live/history, data/daily: downloaded again) and never a secrets file.
 # Where: $KAIBOT_BACKUP_DIR (default ~/Projects/kaibot-backups), kept $KAIBOT_BACKUP_KEEP_DAYS days (default 30).
@@ -25,12 +31,14 @@
 # key may sit inside a checkout.
 # Exit codes (the daily job, service_run.sh, reads them):
 #   0  the archive and its off-box copy were written;
-#   3  the off-box copy is NOT SET UP (no KAIBOT_BACKUP_OFFBOX_DIR, and no iCloud Drive or no key for it): the local
-#      archive is written, a WARNING line says so and the daily job pings Healthchecks /log, not /fail (#890
-#      follow-up: an owner who has not chosen a folder yet gets a nightly note, not a nightly alarm);
+#   3  the off-box copy or the database dump is NOT SET UP (no KAIBOT_BACKUP_OFFBOX_DIR, and no iCloud Drive or no
+#      key for it; no libpq service for the dump): the local archive is written, a WARNING line says so and the
+#      daily job pings Healthchecks /log, not /fail (#890 follow-up: an owner who has not set something up yet gets
+#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning);
 #   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
-#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), or the archive
-#      itself failed. The local archive is kept either way.
+#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the dump is set up and
+#      failed (no pg_dump, cannot connect, a pg_dump older than the server), or the archive itself failed. The local
+#      archive is kept either way.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd -P)"
@@ -75,6 +83,8 @@ if [ -z "$OFFBOX" ]; then
   fi
 fi
 SVC_LOGS="${KAIBOT_LOG_DIR:-$HOME/Library/Logs/kaibot}"
+DB_ON="$(setting KAIBOT_BACKUP_DB 1)"
+PGSVC="$(setting KAIBOT_BACKUP_PGSERVICE "$(setting KAIBOT_MIGRATIONS_PGSERVICE "")")"
 
 if [ "${1:-}" = "--setup" ]; then
   cat <<EOF
@@ -102,9 +112,14 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
 4. The restore drill, with the key from the USB stick (the encrypted copy, into a temporary folder):
      ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey
 5. A second copy of the secrets off the Mac (they are never in a backup): docs/ops/backup_restore.md, "Secrets".
+6. The database dump (Supabase's free plan keeps no backup): pg_dump (brew install libpq) and a libpq service with
+   its password in ~/.pgpass. The migration record check's service (KAIBOT_MIGRATIONS_PGSERVICE, #888) is used when
+   set; or name one: KAIBOT_BACKUP_PGSERVICE=kaibot-prod in $ENV_FILE (docs/ops/migrations_pending.md, "The weekly
+   comparison", has the two files). The restore drill loads it into a scratch Postgres (brew install postgresql@17).
 
 Now: off-box folder ${OFFBOX:-(not set up: ${NOT_SET_UP}; the nightly backup WARNS until it is)}${OFFBOX_DEFAULT:+ (iCloud Drive, the default)}; age recipients ${AGE_RCPT} ($( [ -f "$AGE_RCPT" ] && echo present || echo missing));
-passphrase file ${PASSFILE} ($( [ -f "$PASSFILE" ] && echo present || echo missing)); age $(command -v age >/dev/null 2>&1 && echo installed || echo "not installed").
+passphrase file ${PASSFILE} ($( [ -f "$PASSFILE" ] && echo present || echo missing)); age $(command -v age >/dev/null 2>&1 && echo installed || echo "not installed");
+database dump ${PGSVC:+through libpq service $PGSVC}${PGSVC:-not set up}; pg_dump $(command -v pg_dump >/dev/null 2>&1 && echo installed || echo "not installed").
 EOF
   exit 0
 fi
@@ -167,6 +182,34 @@ if [ -f "$RUNNER/data/runner/done.json" ]; then
 fi
 
 [ -d logs ] && cp -pR logs "$B/logs"
+
+# the database (audit 3 O-15, #889): one logical dump, read-only, through a libpq service (password in ~/.pgpass)
+DB_WARN="" DB_FAIL=""
+dump_db() {
+  local out="$B/supabase/kaibot.sql.gz" opts=(--no-owner --no-privileges --quote-all-identifiers)
+  mkdir -p "$B/supabase"
+  command -v pg_dump >/dev/null 2>&1 || { DB_FAIL="pg_dump not found (brew install libpq; then add its bin/ to PATH)"; return; }
+  if ! { PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
+           pg_dump "${opts[@]}" --schema=kaibot --schema=public </dev/null &&
+         PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
+           pg_dump "${opts[@]}" --table=supabase_migrations.schema_migrations </dev/null
+       } 2>"$STAGE/pg_dump.err" | gzip -9 > "$out"; then
+    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200)"; return
+  fi
+  if [ -f "$AGE_RCPT" ]; then  # encrypted in the archive too: no plain rows on this Mac
+    command -v age >/dev/null 2>&1 || { rm -f "$out"; DB_FAIL="$AGE_RCPT is set up but age is not installed"; return; }
+    age -R "$AGE_RCPT" -o "$out.age" "$out" || { rm -f "$out" "$out.age"; DB_FAIL="age could not encrypt the dump"; return; }
+    rm -f "$out"; out="$out.age"
+  fi
+  echo "backup: database dump supabase/$(basename "$out") ($(du -h "$out" | cut -f1); libpq service $PGSVC)"
+}
+if [ "$DB_ON" = 0 ]; then
+  echo "backup: database dump off (KAIBOT_BACKUP_DB=0)"
+elif [ -z "$PGSVC" ]; then
+  DB_WARN="no database dump, not set up: no libpq service (KAIBOT_BACKUP_PGSERVICE or KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/backup_restore.md)"
+else
+  dump_db
+fi
 [ -d "$SVC_LOGS" ] && cp -pR "$SVC_LOGS" "$B/service-logs"
 
 # the manifest: sha256 of every file, as `shasum -a 256` / `sha256sum` print it
@@ -183,10 +226,14 @@ echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST
      "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
 # the encrypted off-box copy
+DB_RC=0
+if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; fi
+if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
 if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
   echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \
        "(./scripts/backup_local.sh --setup; docs/ops/backup_restore.md)"
+  [ "$DB_RC" = 1 ] && exit 1
   exit 3
 fi
 [ -z "$OFFBOX_DEFAULT" ] || echo "off-box copy: KAIBOT_BACKUP_OFFBOX_DIR not set, so iCloud Drive (the default): $OFFBOX"
@@ -214,3 +261,4 @@ mv "$OUT.part" "$OUT" || offbox_fail "cannot write $OUT"
 find "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaibot-*.tar.gz.enc' \) \
   -mtime +"$OFFBOX_KEEP" -print -delete | sed 's/^/deleted old off-box copy: /'
 echo "off-box copy: $OUT ($(du -h "$OUT" | cut -f1))"
+exit "$DB_RC"
