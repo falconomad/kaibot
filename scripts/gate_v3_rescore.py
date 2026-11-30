@@ -364,7 +364,11 @@ def render(res: dict) -> str:
            "stand as they were given.", "",
            "Idle cash: " + ("Treasury bills on both sides" if res["tbill"] else
                             "0% on both sides (no bill-rate file: run scripts/fetch_tbill.py)")
-           + f". Trial registry: {res['registry']['configurations']:,} configurations in all.", "",
+           + f". Trial registry: {res['registry']['configurations']:,} configurations in all, from "
+           f"{res['registry'].get('runs', res['registry'].get('rows', 0)):,} runs"
+           + (f"; {res['registry']['superseded_rows']:,} runs replaced by their re-run after a recorded defect "
+              f"count 0 ({res['registry']['configurations_replaced_by_reruns']:,} configurations; decision 21)"
+              if res["registry"].get("superseded_rows") else "") + ".", "",
            "| Rule | Run | Exposure | Active return a year | 90% interval | t | At 2x costs | Control p | "
            "Holm-adjusted | Deflated Sharpe (N) | S1 | S2 | S3 | S4 | S5 | S6 | Gate v3 |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]

@@ -610,6 +610,7 @@ def test_install_runner_prepare_makes_a_separate_checkout_and_moves_an_old_insta
     (engine / "data" / "runner" / "done.json").write_text(json.dumps({"j1": {"status": "ok"}}))
     (engine / "data" / "live" / "journal.sqlite").write_text("engine state")
     (engine / "data" / "reports" / "r.json").write_text("{}")
+    (engine / "data" / "trials.jsonl").write_text("")
     (engine / "data" / "RELEASE").write_text("main\n")
     head0 = git("rev-parse", "HEAD", cwd=engine)
     env |= {"KAIBOT_ENGINE_CHECKOUT": str(engine), "KAIBOT_RUNNER_CHECKOUT": str(runner)}
@@ -624,6 +625,9 @@ def test_install_runner_prepare_makes_a_separate_checkout_and_moves_an_old_insta
     assert json.loads((data / "runner" / "done.json").read_text()) == {"j1": {"status": "ok"}}
     assert not (data / "reports").is_symlink() and (data / "reports" / "r.json").exists()
     assert (data / "daily").is_symlink() and (data / "daily").resolve() == (engine / "data" / "daily").resolve()
+    # #873 (O-8): one trial registry, the engine's, never a copy of the runner's own
+    assert (data / "trials.jsonl").is_symlink()
+    assert (data / "trials.jsonl").resolve() == (engine / "data" / "trials.jsonl").resolve()
     assert not (data / "live").exists() and not (data / "RELEASE").exists()
     assert rr.own_checkout_problem(runner, [engine.resolve()]) is None
     assert git("status", "--porcelain", cwd=runner) == ""  # the .venv link and data/ are ignored: the runner runs
