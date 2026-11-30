@@ -9,7 +9,7 @@ The first run needs two things that are not in this pull request:
 1. the hold-out opening of purpose `gate_c_tracking` for `tracking_report.py`, committed by its own pull request
    (`config/holdout.yaml`: an opening is never added with other work). The replay reads daily bars from inside the
    hold-out; the paper record itself needs no opening;
-2. the owner, on the Mac: `.venv/bin/python scripts/tracking_report.py --env ~/Projects/kaibot-secrets/.env
-   --open-holdout 2026-11-30.trend_momentum.gate_c_tracking`, then commit this page and its JSON.
+2. the owner, on the Mac, in the engine's checkout: `scripts/tracking_report.py` with the engine's secrets file as
+   `--env` and the opening's id as `--open-holdout` (the script's docstring), then commit this page and its JSON.
 
 No number is shown until then.
