@@ -147,7 +147,7 @@ second free source.
 | Source | Used for | Limits |
 |---|---|---|
 | [fja05680/sp500](https://github.com/fja05680/sp500), file "S&P 500 Historical Components & Changes (Updated).csv" (fetched 12 Nov 2026, last row 18 Aug 2026) | the full list on every date it changed | 1996-2019 is Andreas Clenow's list (from *Trading Evolved*). From 2019 the maintainer updates it from Wikipedia's change table and checks it against news. Some old tickers are relabelled with later names (BKNG for Priceline in 2016, KDP for Dr Pepper Snapple, TT/IR); these stay inside one company, so the set is right, but an as-of request under a later ticker may return nothing (a hole). Two duplicates were found and fixed: CPRI listed beside KORS in 2016-2018, and CCEP beside CCE in 2016 |
-| S&P Dow Jones Indices press releases (press.spglobal.com) | changes 21 Sep to 4 Nov 2026 (`supplement.csv`) | entered by hand from four releases; checked against a second listing (tickericons.com/changes); a member's ticker change after the upstream file's last date is entered in the same file (PSKY to SKYD on 6 Oct 2026, #844: see "After an index change") |
+| S&P Dow Jones Indices press releases (press.spglobal.com) | changes 21 Sep to 4 Nov 2026 (`supplement.csv`) | entered by hand from four releases; checked against a second listing (tickericons.com/changes); a member's ticker change after the upstream file's last date is entered in the same file (PSKY to SKYD on 6 Oct 2026, #844: see "An index change is a release step") |
 | Wikipedia "List of S&P 500 companies" | not fetched directly (blocked from our network); it is fja's source from 2019 | its table is "selected changes"; renames are not changes |
 | IVV holdings (iShares Core S&P 500 ETF) from SEC EDGAR: N-Q for 31 Dec 2016, N-PORT-P for 30 Sep 2019, 31 Dec 2021, 31 Dec 2023, 30 Jun 2026 | cross-check | ishares.com is blocked from our network; the SEC filings carry names and CUSIPs, no tickers, so matching is by issuer name (`ivv_names.csv`). Quarter-end dates only |
 | Renames and reused tickers (`ticker_map.csv`, 40 rows) | linking FB to META, telling Dow Chemical (DOW to 2017) apart from Dow Inc. (DOW from 2019), and so on | hand-made from the change table; renames before 2019 inside Clenow's list are not visible there |
@@ -248,10 +248,10 @@ loaded 651 of 714 companies without a word. Three things now say it:
 ## An index change is a release step (#847, audit 3 findings D-4, E-8, D-18)
 
 S&P rebalances the index every quarter (third Friday of March, June, September and December, effective the Monday
-after) and changes it in between for mergers and spin-offs. The membership is read by the live daily path every evening (the members of the decision day), so a missing row is a
-live-trading fault: PSKY became SKYD on 6 Oct 2026, nobody entered it, and one of 500 members had no bars and
-`./scripts/check_pit_store.sh` was red (#844, audit 3 finding D-2).
-Each change is a pull request by the Data team:
+after) and changes it in between for mergers and spin-offs. The membership is read by the live daily path every
+evening (the members of the decision day), so a missing row is a live-trading fault: PSKY became SKYD on 6 Oct 2026,
+nobody entered it, and one of 500 members had no bars and `./scripts/check_pit_store.sh` was red (#844, audit 3
+finding D-2). Each change is a pull request by the Data team:
 
 1. Add the row to `supplement.csv` from the S&P DJI release (date = the first session it is in effect). A **ticker
    change** of a member is entered the way the upstream file writes one: the new ticker added and the old one removed
