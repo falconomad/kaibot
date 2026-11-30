@@ -1300,21 +1300,22 @@ class Checker:
 
     # --- 12a: what reached the venue
     def on_venue_answered(self, what: str) -> None:
-        """After a submit: a sale (a market purpose) reached the venue when the venue took it or refused it (a refusal
-        is the venue's answer, and 12b's to judge). Soak of 30 Nov 2026 (audit 3, T-5): a submit answered 429 or 503,
-        or lost on the way, never reached it, so it is not a sale for 12a (before, every attempt counted: a sale
-        whose only try of the window was a 429 passed 12a, and the engine closed its send on it)."""
+        """After a submit: a sale (a market purpose) counts as sent for 12a unless the venue's rate limit answered it
+        (429). Soak of 30 Nov 2026 (audit 3, T-5): a 429 is a definite "not taken", so the engine must try again in
+        the window (orders.NOT_TAKEN); before, every attempt counted, and a sale whose only try of the window was a
+        429 passed 12a while the engine had closed its send on it. An attempt without an answer (a timeout, a 5xx)
+        still counts: the engine cannot know it never arrived, and sending it again on a wrong "lost" would double
+        it (seed 69)."""
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
         if side != "sell" or not coid.startswith("kb") or coid.split("-")[-2] not in MARKET_PURPOSES:
             return
         w = self.w
-        took = any(o.get("client_order_id") == coid for o in w.sim.orders.values())
-        refused = any(f in ("sale_refused", "submit_refused") and x.split(" ")[0] == coid
-                      for _, f, x in w.broker.log[-4:])
-        if took or refused:
-            self.sold.setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
+        minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
+        if w.broker.log and w.broker.log[-1] == (minute, "rate_limit", "submit"):
+            return
+        self.sold.setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
 
     # --- 8 (intent before send), 9 (the window)
     def on_venue_write(self, what: str) -> None:
