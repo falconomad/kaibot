@@ -145,6 +145,7 @@ Installed (mode $MODE). The engine starts now and at every login, and every week
   stop:     ./scripts/service.sh stop      (for today; hold = until you say so)
   release:  $(bash scripts/release.sh --show | head -n1)
   alarms:   $ALARMS
-For an unattended Mac mini: System Settings > Energy: "Start up automatically after a power failure" on, and
-Users & Groups: automatic login for this user (launch agents run only while you are logged in).
+For an unattended Mac mini: sudo pmset -a sleep 0 disksleep 0 autorestart 1 (never sleep, start after a power
+failure); macOS updates "download only"; and either automatic login for this user (launch agents run only while you
+are logged in) or FileVault, not both: docs/ops/always_on.md, "Restarts: updates and FileVault". Check: ./scripts/run_engine.sh --check
 EOF

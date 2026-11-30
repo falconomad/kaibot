@@ -70,7 +70,7 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
 | Advisor note | Why it stays for now | What the owner does |
 |---|---|---|
 | Leaked-password protection off (Auth) | Supabase offers it on the Pro plan and above; the project is on the free plan. Sign-up is by invite only (0045) and the owner's account is the only one that trades | Nothing on the free plan. On a paid plan: Authentication > Providers > Email > "Prevent use of leaked passwords" on |
-| `pg_net` installed in schema `public` (lint 0014) | pg_net cannot be moved with `alter extension ... set schema`: it must be dropped and created again, which drops `net._http_response` and any request in flight. The dead-man (0019) reads that table every minute 13:00-21:59 UTC on weekdays | In a planned window outside 13:00-22:00 UTC on a weekday (or at a weekend): `drop extension pg_net; create extension pg_net with schema extensions;`, then the dead-man drill of `failsafe.md` (`select kaibot.deadman_check(force => true);` twice a minute apart, engine stopped) and the advisor again |
+| `pg_net` installed in schema `public` (lint 0014) | pg_net cannot be moved with `alter extension ... set schema`: it must be dropped and created again, which drops `net._http_response` and any request in flight. The dead-man (0019) reads that table every minute 13:00-21:59 UTC on weekdays | In a planned window outside 13:00-22:00 UTC on a weekday (or at a weekend): `drop extension pg_net; create extension pg_net with schema extensions;`, then the dead-man drill of `failsafe.md` (`select kaibot.deadman_check(force => true);` twice a minute apart, engine stopped) and the advisor again. This move does **not** close `net` to `anon` and `authenticated` (Supabase grants them again on `create extension`): that plan is [pg_net_close.md](pg_net_close.md) |
 
 ## Hygiene of the third audit (#892: O-10, O-16, O-23, O-24)
 
@@ -92,6 +92,8 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
   adds is executable by neither, nor by PUBLIC, until the migration grants it (`service_role` keeps new `public`
   and `kaibot` functions). In production the `net` part may be a no-op, because its objects are
   `supabase_admin`'s; 0059's NOTICE says which, and moving pg_net out of `public` is then the route.
+  **Production, 30 Nov 2026 (0059 applied 12:44 UTC):** the default privileges took; `net` did not (`anon` keeps
+  USAGE on `net` and EXECUTE on 12 functions). Closing it is a separate, reviewed plan (#892).
 - **Owner steps** (settings no pull request can change):
   1. Settings > General > Pull Requests: tick "Automatically delete head branches" (477 branches on 28 Nov 2026).
   2. Actions > the workflow `ci-experiment-221` (still active from a branch of 16 Nov) > "..." > Disable workflow.
@@ -104,8 +106,9 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
   in Vercel's function logs, `csp-report: <directive> blocked <origin>`, with nothing else (no path, query, page,
   sample or address). It accepts POST only, the two report formats only, at most 8 KB, under a per-instance rate
   limit. Read those lines before switching the policy to enforcing.
-- **Left for other teams.** The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` can
-  never apply (no USAGE on `kaibot` for `authenticated`): harmless, Backend-quant's to drop or explain.
+- **Dead policies (O-16).** The owner-select policies on `kaibot.headline` and `kaibot.earnings_calendar` could never
+  apply (no USAGE on `kaibot` for `authenticated`). Migration 0060 drops them (QA-Ops, handed over by Product on
+  30 Nov 2026). RLS stays on with no `authenticated` policy, so a grant added by mistake would show no row.
 
 ## Types and import rules (non-blocking)
 

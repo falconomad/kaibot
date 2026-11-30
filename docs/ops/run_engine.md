@@ -32,7 +32,7 @@ cd ~/Projects/kaibot
   the last start recorded and what is pinned ([always_on.md](always_on.md#new-code-reaches-the-engines-folder-only-at-a-start-832)).
   The very first time, before any start, build the environment with `./scripts/run_engine.sh --prepare`.
 - `--check` ends with `mac_sleep`: the `pmset -g` settings, and a FAILED line (exit code 1) while system sleep on AC
-  power is not 0. Fix: `sudo pmset -c sleep 0 disksleep 0` (`docs/ops/always_on.md`).
+  power is not 0. Fix: `sudo pmset -a sleep 0 disksleep 0 autorestart 1` (`docs/ops/always_on.md`).
 - After more than an hour without the engine (no clean stop: the Mac asleep, a power cut, a crash), the next start or
   the first loop pass after waking writes one `engine_gap` event with the gap's length (`src/kaibot/engine/gap.py`).
 - If the Mac sleeps or the engine stops: open trades keep their stop-loss and target at Alpaca. The 15:55 close-out

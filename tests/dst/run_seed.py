@@ -2,7 +2,7 @@
 
     PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py 1234 [--trace] [--no-faults] [--only FAULT ...]
         [--week summer|thanksgiving|thanksgiving_no_calendar|march_gap|october_gap] [--book-loop | --intraday]
-        [--liveness]
+        [--liveness] [--book 80]
 
 Without --week the seed runs in the week it draws (world.week_of), on the engine that week uses.
 
@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     eng.add_argument("--intraday", dest="book_loop", action="store_const", const=False, help="the intraday engine")
     ap.add_argument("--liveness", action="store_true",
                     help="the liveness mode: two faults kept for the last session (audit 3, T-5)")
+    ap.add_argument("--book", type=int, default=0, help="the big book of this many names (audit 3, T-7)")
     a = ap.parse_args(argv)
     week = next((w for w in WEEKS if w.name == a.week), None)
     logging.basicConfig(level=logging.INFO if a.log else logging.CRITICAL)
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     for seed in a.seeds:
         t0 = time.time()
         res = run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=a.book_loop,
-                                                    liveness=a.liveness))
+                                                    liveness=a.liveness, book=a.book))
         print(res.report(tail=10_000 if a.trace else 60) if not res.ok or a.trace else f"seed {seed}: ok")
         print(f"  {time.time() - t0:.1f} s  {res.stats}")
         bad += not res.ok
