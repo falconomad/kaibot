@@ -2,6 +2,10 @@
 encrypted off-box copy when one is set up (never a plain one), and the restore drill rebuilds the engine and the
 runner state from it in a temporary folder and checks them.
 
+Audit 3 O-20 (#890): the runner's own stores (reports/, alarm/, fundamentals/, trials.jsonl in its checkout since
+#733) are in the archive; the off-box copy is the default (iCloud Drive, else the backup fails); the drill compares
+each restored registry with the live file and can write the dated drill record.
+
 No network and no real secret: the off-box folder is a temp folder, the age key is made here (a stand-in `age`
 when the binary is not installed, so the test never skips), openssl is the system's."""
 
@@ -78,6 +82,18 @@ def mac(tmp_path):
     runner.mkdir(parents=True)
     (runner / "done.json").write_text(json.dumps({"job-1": {"ok": True}, "job-2": {"ok": False}}))
     (runner / "healthchecks_url").write_text("https://hc-ping.com/secret\n")
+    rd = runner.parent  # the runner's own stores (#733): what its jobs write
+    (rd / "reports" / "gate").mkdir(parents=True)
+    (rd / "reports" / "gate" / "after812.md").write_text("runner report")
+    (rd / "alarm").mkdir()
+    (rd / "alarm" / "top10.csv").write_text("month,rank\n")
+    (rd / "fundamentals" / "facts").mkdir(parents=True)
+    pq.write_table(pa.table({"cik": ["1", "2", "3", "4"], "value": [1.0, 2.0, 3.0, 4.0]}),
+                   rd / "fundamentals" / "facts" / "cik=0000000001.parquet")
+    (rd / "fundamentals" / "raw").mkdir()
+    (rd / "fundamentals" / "raw" / "big.json.gz").write_text("download cache")
+    (rd / "trials.jsonl").write_text('{"id": "a", "n_trials": 3}\n{"id": "b"}\n{"id": "c"}\n')
+    (rd / "daily").symlink_to(d / "daily")  # linked from the engine's data/ by install_runner.sh: not backed up
     secrets = home / "Projects" / "kaibot-secrets"
     secrets.mkdir()
     (secrets / ".env").write_text("ALPACA_API_SECRET=never-in-a-backup\n")
@@ -114,7 +130,15 @@ def drill(r, env, *args):
     """restore_drill.py from this repo (its code and the clone source), the paths as restore_drill.sh gives them."""
     home = Path(env["HOME"])
     return sh([sys.executable, str(SCRIPTS / "restore_drill.py"), "--backup-dir",
-               str(home / "Projects" / "kaibot-backups"), *args], r, env)
+               str(home / "Projects" / "kaibot-backups"), "--runner-checkout", str(home / "Projects" / "kaibot-runner"),
+               "--engine-checkout", str(r), *args], r, env)
+
+
+def backup(r, env):
+    """backup_local.sh with no off-box folder and no iCloud Drive: the archive is written, then it fails (#890)."""
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    assert x.returncode == 1 and "off-box copy FAILED: not set up" in x.stderr, x.stdout + x.stderr
+    return x
 
 
 # ---------------------------------------------------------------- what the archive holds
@@ -122,15 +146,18 @@ def drill(r, env, *args):
 
 def test_the_archive_has_the_research_stores_done_json_and_a_manifest_and_no_secret(mac):
     r, env, home = mac
-    x = sh(["bash", "scripts/backup_local.sh"], r, env, check=True)
-    assert "off-box copy: not set up" in x.stdout
+    backup(r, env)
     (arch,) = (home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz")
     got = names(arch)
     for want in ("kaibot/data/live/journal.sqlite", "kaibot/data/live/engine_holder_id",
                  "kaibot/data/fundamentals/facts/cik=0000000001.parquet", "kaibot/data/fundamentals/build.json",
                  "kaibot/data/listings/ipos.parquet", "kaibot/data/reports/gate/r.md", "kaibot/data/alarm/top10.csv",
-                 "kaibot/data/trials.jsonl", "kaibot/runner/data/runner/done.json", "kaibot/MANIFEST.sha256"):
+                 "kaibot/data/trials.jsonl", "kaibot/runner/data/runner/done.json", "kaibot/MANIFEST.sha256",
+                 # #890: the runner's own stores, from its checkout
+                 "kaibot/runner/data/trials.jsonl", "kaibot/runner/data/reports/gate/after812.md",
+                 "kaibot/runner/data/alarm/top10.csv", "kaibot/runner/data/fundamentals/facts/cik=0000000001.parquet"):
         assert want in got, want
+    assert not any(n.startswith(("kaibot/runner/data/daily", "kaibot/runner/data/fundamentals/raw")) for n in got)
     assert not any(s in n for n in got for s in ("history", "fundamentals/raw", "data/daily", "healthchecks_url",
                                                  ".env", "kaibot-secrets"))
     with tarfile.open(arch) as t:
@@ -143,6 +170,7 @@ def test_the_archive_has_the_research_stores_done_json_and_a_manifest_and_no_sec
 def test_setup_prints_the_commands_and_changes_nothing(mac):
     r, env, home = mac
     x = sh(["bash", "scripts/backup_local.sh", "--setup"], r, env, check=True)
+    assert "the nightly backup FAILS until it is" in x.stdout
     for s in ("age-keygen -o", "backup_age_recipients.txt", "KAIBOT_BACKUP_OFFBOX_DIR=", "com~apple~CloudDocs",
               "/Volumes/", "restore_drill.sh --offbox --identity", "Secrets"):
         assert s in x.stdout, s
@@ -215,18 +243,21 @@ def test_an_unreachable_off_box_folder_fails_loudly(mac, tmp_path):
 
 def test_the_drill_rebuilds_the_engine_at_its_release_and_the_runner_state(mac):
     r, env, home = mac
-    sh(["bash", "scripts/backup_local.sh"], r, env, check=True)
+    backup(r, env)
     into = home / "restore"
     y = drill(r, env, "--into", str(into), "--keep")
     assert y.returncode == 0, y.stdout + y.stderr
     out = y.stdout
     for s in ("PASSED", "manifest:", "every sha256 matches", "engine code: checked out HEAD", "engine holder id",
               "journal: verified and folded", "run 1", "signal 1", "trials.jsonl: 2 rows",
-              "fundamentals: 1 parquet files, 3 rows", "runner: done.json restored", "2 done job ids"):
+              "fundamentals: 1 parquet files, 3 rows", "runner: done.json restored", "2 done job ids",
+              "runner: trials.jsonl: 3 rows", "runner: fundamentals: 1 parquet files, 4 rows",
+              "runner: reports: 1 files", "runner: alarm: 1 files", "the same as"):
         assert s in out, s
     assert (into / "kaibot" / "src" / "kaibot" / "engine" / "journal.py").is_file()  # the code, cloned
     assert (into / "kaibot" / "data" / "live" / "journal.sqlite").is_file()
     assert json.loads((into / "kaibot-runner" / "data" / "runner" / "done.json").read_text())["job-1"]["ok"]
+    assert (into / "kaibot-runner" / "data" / "trials.jsonl").read_text().count("\n") == 3
     # the live install is untouched: no file appeared in the checkout's data/
     assert sorted(p.name for p in (r / "data").iterdir()) == ["alarm", "daily", "fundamentals", "listings", "live",
                                                               "reports", "trials.jsonl"]
@@ -234,7 +265,7 @@ def test_the_drill_rebuilds_the_engine_at_its_release_and_the_runner_state(mac):
 
 def test_the_drill_finds_a_changed_file_and_a_damaged_journal(mac, tmp_path):
     r, env, home = mac
-    sh(["bash", "scripts/backup_local.sh"], r, env, check=True)
+    backup(r, env)
     (arch,) = (home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz")
     work = tmp_path / "edit"
     with tarfile.open(arch) as t:
@@ -273,3 +304,90 @@ def test_the_wrapper_passes_the_folders_from_the_env_file(mac, tmp_path):
     y = sh(["bash", "scripts/restore_drill.sh", "--no-code"], r,
            {**env, "KAIBOT_BACKUP_DIR": str(tmp_path / "empty")})
     assert y.returncode == 2 and f"no backup found in {tmp_path / 'empty'}" in y.stderr
+
+
+# ---------------------------------------------------------------- audit 3 O-20 (#890)
+
+
+def test_icloud_drive_is_the_off_box_default(mac):
+    r, env, home = mac
+    icloud = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+    icloud.mkdir(parents=True)
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    x = sh(["bash", "scripts/backup_local.sh"], r, env, check=True)
+    assert "iCloud Drive (the default)" in x.stdout
+    (enc,) = (icloud / "kaibot-backups").glob("kaibot-*.tar.gz.enc")
+    assert b"holder-1" not in enc.read_bytes()
+
+
+def test_icloud_default_without_a_key_fails_and_copies_nothing_in_plain(mac):
+    r, env, home = mac
+    icloud = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+    icloud.mkdir(parents=True)
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    assert x.returncode == 1 and "nothing is copied in plain" in x.stderr
+    assert not [p for p in icloud.rglob("*") if p.is_file()]
+
+
+def test_the_daily_job_reports_a_backup_without_off_box_copy(mac):
+    """service_run.sh daily: the backup's exit 1 becomes 'daily job failed: backup' (the Healthchecks fail)."""
+    r, env, home = mac
+    shutil.copy(SCRIPTS / "service_run.sh", r / "scripts")
+    shutil.copy(SCRIPTS / "healthcheck.py", r / "scripts")
+    x = sh(["bash", "scripts/service_run.sh", "daily"], r, {**env, "KAIBOT_DAILY_FETCH": "0",
+                                                           "KAIBOT_MIGRATIONS_WEEKDAY": "8"})
+    assert x.returncode == 1 and "daily job FAILED: backup" in x.stdout, x.stdout + x.stderr
+
+
+def test_the_restored_registry_may_be_the_start_of_a_grown_live_file(mac):
+    r, env, home = mac
+    backup(r, env)
+    live = home / "Projects" / "kaibot-runner" / "data" / "trials.jsonl"
+    live.write_text(live.read_text() + '{"id": "d"}\n')  # a job ran after the backup
+    y = drill(r, env, "--no-code")
+    assert y.returncode == 0, y.stdout
+    assert "runner: trials.jsonl: 3 rows" in y.stdout and "has 4 (1 appended since the backup)" in y.stdout
+
+
+def test_a_restored_registry_that_is_not_the_live_one_fails(mac):
+    """O-20's scenario: the archive's registry is not the file the runner writes (rewritten, or another copy)."""
+    r, env, home = mac
+    backup(r, env)
+    (home / "Projects" / "kaibot-runner" / "data" / "trials.jsonl").write_text('{"id": "other"}\n')
+    y = drill(r, env, "--no-code")
+    assert y.returncode == 1 and "is not the start of" in y.stdout
+
+
+def test_an_archive_without_the_runners_stores_fails_the_drill(mac, tmp_path):
+    """An archive as before #890: research stores from the engine's checkout only."""
+    r, env, home = mac
+    backup(r, env)
+    (arch,) = (home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz")
+    work = tmp_path / "old"
+    with tarfile.open(arch) as t:
+        t.extractall(work, filter="data")
+    top = work / "kaibot"
+    for p in ("trials.jsonl",):
+        (top / "runner" / "data" / p).unlink()
+    for d in ("reports", "alarm", "fundamentals"):
+        shutil.rmtree(top / "runner" / "data" / d)
+    man = top / "MANIFEST.sha256"
+    man.write_text("".join(ln + "\n" for ln in man.read_text().splitlines()
+                           if not ln.split(None, 1)[1].startswith("runner/data/") or "runner/data/runner/" in ln))
+    old = tmp_path / "kaibot-old.tar.gz"
+    with tarfile.open(old, "w:gz") as t:
+        t.add(top, arcname="kaibot")
+    y = drill(r, env, "--archive", str(old), "--no-code")
+    assert y.returncode == 1 and "runner: its research stores" in y.stdout and "O-20" in y.stdout
+
+
+def test_record_writes_the_dated_block_without_the_home_folder(mac, tmp_path):
+    r, env, home = mac
+    backup(r, env)
+    rec = tmp_path / "drill_records" / "2026-11-30-restore.md"
+    y = drill(r, env, "--no-code", "--record", str(rec))
+    assert y.returncode == 0, y.stdout
+    text = rec.read_text()
+    assert text.startswith("# Restore drill, ") and ": PASSED" in text and "```text\nrestore drill " in text
+    assert str(home) not in text and "~/Projects/kaibot-backups" in text
+    assert drill(r, env, "--no-code", "--record", str(rec)).returncode == 2  # never overwrites a record

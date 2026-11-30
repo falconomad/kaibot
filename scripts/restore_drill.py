@@ -16,7 +16,12 @@ Steps (docs/ops/backup_restore.md, "Restore drill"):
    journal id, last entry). The engine holder id must be there.
 4. The research stores: trials.jsonl read as the gate reads it (rows, configurations, unreadable lines); the
    fundamentals parquet row count; listings, reports and alarm file counts.
-5. The runner: <tmp>/kaibot-runner/data/runner/done.json parses and lists its job ids.
+5. The runner: its stores are laid into <tmp>/kaibot-runner/data/; done.json parses and lists its job ids; its
+   trials.jsonl, reports, alarm and fundamentals are checked as in 4 (audit 3 O-20, #890: they live in the runner's
+   checkout since #733).
+6. Each restored trial registry against the live file on this Mac (read only): the same bytes, or the start of a
+   file that has grown since (the registry is append-only); anything else fails. Rows and sha256 are printed.
+--record FILE writes the printed block, dated, to FILE (a new file) for docs/ops/drill_records/.
 Exit 0 when every check passed, 1 when one failed (each failure is printed), 2 for a usage error. The temporary
 folder is deleted unless --keep. The drill result is printed as one block to paste into the drill record.
 """
@@ -167,42 +172,73 @@ def check_engine(data: Path, d: Drill) -> None:
     d.note("tables: " + (", ".join(f"{t} {n}" for t, n in sorted(tables.items())) or "none"))
 
 
-def check_research(data: Path, d: Drill) -> None:
+def check_research(data: Path, d: Drill, who: str = "") -> None:
     from kaibot.evaluation import trials
 
     tf = data / "trials.jsonl"
     if tf.is_file():
         rows, bad = trials.read_jsonl(tf)
-        msg = f"trials.jsonl: {len(rows)} rows, {trials.count_configurations(rows, bad)} configurations"
+        msg = f"{who}trials.jsonl: {len(rows)} rows, {trials.count_configurations(rows, bad)} configurations"
         (d.fail if bad else d.ok)(msg + (f", {bad} unreadable lines" if bad else ""))
     else:
-        d.fail("trials.jsonl missing: the gate's trial count would restart from Supabase's rows only")
+        d.fail(f"{who}trials.jsonl missing: the gate's trial count would restart from Supabase's rows only")
     facts = sorted((data / "fundamentals" / "facts").glob("*.parquet"))
     if facts:
         try:
             import pyarrow.parquet as pq
 
             n = sum(pq.ParquetFile(f).metadata.num_rows for f in facts)
-            d.ok(f"fundamentals: {len(facts)} parquet files, {n} rows")
+            d.ok(f"{who}fundamentals: {len(facts)} parquet files, {n} rows")
         except Exception as e:  # noqa: BLE001
-            d.fail(f"fundamentals: a parquet file does not read: {e}")
+            d.fail(f"{who}fundamentals: a parquet file does not read: {e}")
     elif (data / "fundamentals").is_dir():
-        d.note("fundamentals: no facts/*.parquet (older store layout); files: "
+        d.note(f"{who}fundamentals: no facts/*.parquet (older store layout); files: "
                f"{sum(1 for p in (data / 'fundamentals').rglob('*') if p.is_file())}")
     else:
-        d.fail("fundamentals store missing")
-    for name in ("listings", "reports", "alarm"):
+        d.fail(f"{who}fundamentals store missing")
+    for name in ("reports", "alarm") if who else ("listings", "reports", "alarm"):
         p = data / name
         n = sum(1 for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
-        (d.ok if n else d.fail)(f"{name}: {n} files")
+        (d.ok if n else d.fail)(f"{who}{name}: {n} files")
 
 
-def check_runner(top: Path, work: Path, d: Drill) -> None:
+def compare_registry(restored: Path, live: Path, who: str, d: Drill) -> None:
+    """#890: the archived registry is the runner's (or the engine's) live file, or the start of it."""
+    if not restored.is_file():
+        return  # check_research has failed it already
+    have = restored.read_bytes()
+    rows = have.count(b"\n")
+    sha = hashlib.sha256(have).hexdigest()[:16]
+    if not live.is_file():
+        d.note(f"{who}trials.jsonl: {rows} rows, sha256 {sha}; no live file at {live} to compare (not this Mac?)")
+        return
+    now = live.read_bytes()
+    if now == have:
+        d.ok(f"{who}trials.jsonl: {rows} rows, sha256 {sha}, the same as {live}")
+    elif now.startswith(have):
+        d.ok(f"{who}trials.jsonl: {rows} rows, sha256 {sha}; {live} has {now.count(b'\n')} "
+             f"({now.count(b'\n') - rows} appended since the backup)")
+    else:
+        d.fail(f"{who}trials.jsonl: {rows} rows, sha256 {sha}, is not the start of {live} "
+               f"({now.count(b'\n')} rows): the archive holds another registry than the one in use")
+
+
+def check_runner(top: Path, work: Path, d: Drill, runner_checkout: Path | None = None) -> None:
+    rdata = work / "kaibot-runner" / "data"
+    if (top / "runner" / "data").is_dir():
+        shutil.copytree(top / "runner" / "data", rdata, dirs_exist_ok=True)
+    if (top / "runner" / "data" / "trials.jsonl").is_file() or (top / "runner" / "data" / "reports").is_dir():
+        check_research(rdata, d, who="runner: ")
+        if runner_checkout is not None:
+            compare_registry(rdata / "trials.jsonl", runner_checkout / "data" / "trials.jsonl", "runner: ", d)
+    else:  # audit 3 O-20: an archive from before #890 took them from the engine's checkout only
+        d.fail("runner: its research stores (trials.jsonl, reports/) are not in the archive: the trial rows and "
+               "reports the runner wrote since #733 would be lost (audit 3 O-20)")
     src = top / "runner" / "data" / "runner" / "done.json"
     if not src.is_file():
         d.fail("runner: done.json missing (every queued job would run again)")
         return
-    dest = work / "kaibot-runner" / "data" / "runner"
+    dest = rdata / "runner"
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dest / "done.json")
     try:
@@ -227,7 +263,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--into", type=Path, help="restore here (an empty or new folder) instead of a temporary one")
     ap.add_argument("--keep", action="store_true", help="keep the restored folder")
     ap.add_argument("--no-code", action="store_true", help="skip the clone of the engine's code")
+    ap.add_argument("--runner-checkout", type=Path, default=HOME / "Projects" / "kaibot-runner",
+                    help="the runner's checkout whose live trials.jsonl the archived one is compared with (read only)")
+    ap.add_argument("--engine-checkout", type=Path, default=ROOT,
+                    help="the engine's checkout whose live trials.jsonl the archived one is compared with (read only)")
+    ap.add_argument("--record", type=Path, help="also write the result block to this new file (the drill record)")
     a = ap.parse_args(argv)
+    if a.record is not None and a.record.exists():
+        print(f"--record {a.record} exists already: give a new file", file=sys.stderr)
+        return 2
 
     src = a.archive
     if src is None:
@@ -269,16 +313,25 @@ def main(argv: list[str] | None = None) -> int:
         data = top / "data" if a.no_code else rebuild_code(top, work, d) / "data"
         check_engine(data, d)
         check_research(data, d)
-        check_runner(top, work, d)
+        compare_registry(data / "trials.jsonl", a.engine_checkout / "data" / "trials.jsonl", "engine: ", d)
+        check_runner(top, work, d, a.runner_checkout)
     except (RuntimeError, tarfile.TarError, OSError) as e:
         d.fail(str(e))
     finally:
         if not a.keep:
             shutil.rmtree(work, ignore_errors=True)
     verdict = "PASSED" if not d.failures else f"FAILED ({len(d.failures)})"
-    print(f"restore drill {time.strftime('%Y-%m-%d %H:%M %Z')}: {verdict}")
-    print("\n".join(d.lines))
+    block = "\n".join([f"restore drill {time.strftime('%Y-%m-%d %H:%M %Z')}: {verdict}", *d.lines])
+    print(block)
     print(f"restored into {work}" if a.keep else "temporary folder deleted")
+    if a.record is not None:
+        a.record.parent.mkdir(parents=True, exist_ok=True)
+        args = " ".join(argv if argv is not None else sys.argv[1:])
+        text = (f"# Restore drill, {time.strftime('%Y-%m-%d')}: {verdict}\n\n"
+                f"Run on the Mac with `scripts/restore_drill.py {args}` (docs/ops/backup_restore.md).\n\n"
+                f"```text\n{block}\n```\n")
+        a.record.write_text(text.replace(str(HOME), "~"))  # the record goes into a public repository
+        print(f"drill record written to {a.record}: send it to Product for docs/ops/drill_records/")
     return 0 if not d.failures else 1
 
 
