@@ -34,7 +34,7 @@ Docker image everywhere (`Dockerfile`, `compose.yaml`).
 
   | Host path | Container | What |
   |---|---|---|
-  | `/data/live` | engine and watchdog `/data` | journal, `engine_holder_id`, `promoted`, `running_release`, watchdog records |
+  | `/data/live` | engine and watchdog `/data` | journal, `engine_holder_id`, `running_release`, watchdog records (the promotion is `data/promotion`, read-only at `/promotion`, #841) |
   | `/data/daily` | engine `/kaibot-daily/daily` (read-only) | the daily store (`KAIBOT_DAILY_DATA`) |
   | `/data/logs` | the containers' log driver, or journald | logs, rotated |
   | `/opt/kaibot` | (build only) | a checkout of the repository, used only to build images from tags |
@@ -101,13 +101,14 @@ On the VM the engine runs an image, never a checkout:
 
 ```
 cd /opt/kaibot && git fetch --tags origin && git checkout -q --detach origin/main
-./scripts/release.sh --latest            # writes data/RELEASE and the promotion /data/live/promoted
+./scripts/release.sh --latest            # writes data/RELEASE and the promotion data/promotion/promoted (#841)
 ./scripts/build_image.sh --latest        # kaibot-engine:<tag> and :latest, from the tag's tree only
 sudo systemctl restart kaibot-engine     # or: docker compose up -d engine (with image: kaibot-engine:latest)
 ```
 
-`release.sh` writes `data/` under the checkout. On the VM, `/opt/kaibot/data/live` is a link to `/data/live`, so the
-promotion lands where the container reads it. With `KAIBOT_REQUIRE_PROMOTED=1`, an image that is not the promoted
+`release.sh` writes `data/` under the checkout. On the VM, `/opt/kaibot/data/live` is a link to `/data/live`. The
+promotion (`data/promotion/promoted`, #841) stays outside that volume and is mounted read-only at `/promotion`, so the
+engine container reads it and can never write it. With `KAIBOT_REQUIRE_PROMOTED=1`, an image that is not the promoted
 release exits 6 before it touches anything. Every heartbeat names the build (`code_sha`), so the dashboard shows what
 runs. **Roll back:** `./scripts/release.sh <previous tag> && ./scripts/build_image.sh <previous tag>`, then restart.
 Later (owner's decision) CI pushes the image to Artifact Registry and the VM pulls it by digest instead of building it.

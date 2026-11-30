@@ -9,6 +9,9 @@ services:
     volumes:
       - ${KAIBOT_ENV_FILE:-~/Projects/kaibot-secrets/.env}:/secrets/.env:ro
       - ./data/live:/data
+      # #841 (audit 3 O-22): the host's promotion record (scripts/release.sh), outside /data and read-only: the
+      # engine reads it before it starts (engine_entry.sh) and can never write it
+      - ./data/promotion:/promotion:ro
   watchdog:  # separate process with its own broker client (S16): cancels entries, keeps stops, flattens intraday
     image: kaibot-engine
     restart: unless-stopped

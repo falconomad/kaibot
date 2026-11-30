@@ -405,8 +405,9 @@ def repo(tmp_path):
         shutil.copy(SCRIPTS / n, r / "scripts" / n)
     (r / ".gitignore").write_text("data/\nlogs/\n")
     g = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
-    for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "one"], ["tag", "-a", "v1", "-m", "v1"]):
+    for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "one"]):
         sh(["git", *cmd], r, g, check=True)
+    sh(["git", "tag", "-a", "v1", "-m", ci_msg(r)], r, g, check=True)  # #841: a release carries CI's record
     (r / "file.txt").write_text("two\n")
     for cmd in (["add", "-A"], ["commit", "-qm", "two"]):
         sh(["git", *cmd], r, g, check=True)
@@ -417,8 +418,16 @@ def repo(tmp_path):
     env_file = tmp_path / "secret.env"
     env_file.write_text("ALPACA_API_KEY=a\nALPACA_SECRET=b\nFRED_API_KEY=c\nSUPABASE_SERVICE_KEY=d\n")
     env_file.chmod(0o600)  # #842: run_engine.sh refuses a secrets file others can read
-    env = {"PATH": f"{bin_}:{os.environ['PATH']}", "KAIBOT_ENV_FILE": str(env_file), **g}
+    # #841: the default is pinned (KAIBOT_FOLLOW_MAIN=0). These tests were written for an unpinned start that follows
+    # main, so they say so; the tests of the default itself (below, "#841") take it out.
+    env = {"PATH": f"{bin_}:{os.environ['PATH']}", "KAIBOT_ENV_FILE": str(env_file), "KAIBOT_FOLLOW_MAIN": "1", **g}
     return r, env, tmp_path
+
+
+def ci_msg(r, ref="HEAD", seeds="120 (0 failed)") -> str:
+    """The release workflow's record for `ref`'s commit (.github/workflows/release.yml; #841)."""
+    full = sh(["git", "rev-parse", f"{ref}^{{commit}}"], r, check=True).stdout.strip()
+    return f"kaibot release\n\ncommit: {full}\nsoak-run: 4242 (https://x/runs/4242)\nsoak-seeds: {seeds}\n"
 
 
 def rev(r, ref="HEAD"):
@@ -600,7 +609,7 @@ def test_a_tag_off_main_is_not_a_release(repo):
     (r / "side.txt").write_text("unreviewed\n")
     _git(r, env, "add", "-A")
     _git(r, env, "commit", "-qm", "side")
-    _git(r, env, "tag", "-a", "rel-20261126-9", "-m", "x")
+    _git(r, env, "tag", "-a", "rel-20261126-9", "-m", ci_msg(r))
     _git(r, env, "checkout", "-q", "main")
     x = sh(["bash", "scripts/release.sh", "rel-20261126-9"], r, {**env, "KAIBOT_FAKE_ET": "6 1200"})
     assert x.returncode == 1 and "is not on main" in x.stdout and not (r / "data/RELEASE").exists()
@@ -610,9 +619,10 @@ def test_a_tag_off_main_is_not_a_release(repo):
 
 def test_latest_pins_the_newest_ci_release(repo):
     r, env, _ = repo
-    _git(r, env, "tag", "-a", "rel-20261126-2", "-m", "x", "v1")
-    _git(r, env, "tag", "-a", "rel-20261126-10", "-m", "x", "main")
-    _git(r, env, "tag", "-a", "rel-20261125-30", "-m", "x", "v1")
+    _git(r, env, "tag", "-a", "rel-20261126-2", "-m", ci_msg(r, "v1"), "v1")
+    _git(r, env, "tag", "-a", "rel-20261126-10", "-m", ci_msg(r, "main"), "main")
+    _git(r, env, "tag", "-a", "rel-20261125-30", "-m", ci_msg(r, "v1"), "v1")
+    _git(r, env, "tag", "-a", "rel-20261127-1", "-m", "made by hand", "main")  # #841: newest, but no record
     x = sh(["bash", "scripts/release.sh", "--latest"], r, {**env, "KAIBOT_FAKE_ET": "6 1200"}, check=True)
     assert "Newest release: rel-20261126-10" in x.stdout
     assert (r / "data/RELEASE").read_text().strip() == "rel-20261126-10"
@@ -621,12 +631,13 @@ def test_latest_pins_the_newest_ci_release(repo):
 def test_latest_without_a_release_changes_nothing(repo):
     r, env, _ = repo
     x = sh(["bash", "scripts/release.sh", "--latest"], r, {**env, "KAIBOT_FAKE_ET": "6 1200"})
-    assert x.returncode == 1 and "No rel-* tag yet" in x.stdout and not (r / "data/RELEASE").exists()
+    assert x.returncode == 1 and "No verified rel-* tag yet" in x.stdout and not (r / "data/RELEASE").exists()
 
 
-def test_unpinned_follows_main_by_default_and_says_so_loudly(repo):
-    """Product decision (26 Nov 2026, #600): unpinned starts still follow main for now, with WARNING lines that name
-    the one-command pin; the start records the full commit it runs (data/live/running_commit)."""
+def test_unpinned_follows_main_with_follow_main_1_and_says_so_loudly(repo):
+    """KAIBOT_FOLLOW_MAIN=1 (the default before #841, Product 26 Nov 2026, #600): unpinned starts follow main, with
+    WARNING lines that name the one-command pin; the start records the full commit it runs
+    (data/live/running_commit)."""
     r, env, tmp = repo
     x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env, check=True)
     assert x.stderr.count("WARNING: UNPINNED ENGINE") == 3 and "./scripts/release.sh --latest" in x.stderr
@@ -642,6 +653,7 @@ def test_follow_main_0_refuses_an_unpinned_start(repo, where):
     if where == "environment":
         env = {**env, "KAIBOT_FOLLOW_MAIN": "0"}
     else:
+        env = _default(env)
         f = Path(env["KAIBOT_ENV_FILE"])
         f.write_text(f.read_text() + "KAIBOT_FOLLOW_MAIN=0  # x\n")
     for extra in ({}, {"KAIBOT_RELEASE": "main"}):
@@ -653,9 +665,11 @@ def test_follow_main_0_refuses_an_unpinned_start(repo, where):
 
 
 def test_a_follow_main_value_that_is_not_0_or_1_keeps_the_default(repo):
-    r, env, _ = repo
-    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "KAIBOT_FOLLOW_MAIN": "off"}, check=True)
-    assert "KAIBOT_FOLLOW_MAIN='off' is not 0 or 1" in x.stderr and "WARNING: UNPINNED ENGINE" in x.stderr
+    """#841: the default is 0, so a typo never follows main: with no verified release here the start is refused."""
+    r, env, tmp = repo
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "KAIBOT_FOLLOW_MAIN": "off"})
+    assert "KAIBOT_FOLLOW_MAIN='off' is not 0 or 1" in x.stderr and "the default (0)" in x.stderr
+    assert x.returncode == 1 and "REFUSED" in x.stderr and built_or_started(tmp) == []
 
 
 def test_the_release_workflow_tags_only_a_proven_commit_and_runs_no_code():
@@ -1554,3 +1568,61 @@ def test_a_normal_start_never_asks_pmset(pmset):
     r, env, tmp = pmset
     sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "FAKE_AC_SLEEP": "10"}, check=True)
     assert not (tmp / "pmset.calls").exists()
+
+
+# ---------------------------------------------------------------- #841 (audit 3 O-2, O-22, T-2): pinned by default
+def _default(env):
+    return {k: v for k, v in env.items() if k != "KAIBOT_FOLLOW_MAIN"}
+
+
+def test_the_follow_main_default_is_0():
+    text = (SCRIPTS / "release.sh").read_text()
+    assert "\nFOLLOW_MAIN_DEFAULT=0\n" in text and "FOLLOW_MAIN_DEFAULT=1" not in text
+
+
+def test_an_unpinned_start_pins_the_newest_verified_release_by_default(repo):
+    r, env, tmp = repo
+    _git(r, env, "tag", "-a", "rel-20261201-1", "-m", ci_msg(r, "v1"), "v1")
+    _git(r, env, "tag", "-a", "rel-20261202-1", "-m", "by hand, no record", "main")  # never chosen
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, _default(env), check=True)
+    assert "pinned the newest verified release rel-20261201-1" in x.stderr and "UNPINNED" not in x.stderr
+    assert (r / "data/RELEASE").read_text().strip() == "rel-20261201-1"
+    assert built_sha(tmp) == f"rel-20261201-1@{rev(r, 'v1')}" and rev(r) == rev(r, "v1")
+    assert (r / "data/promotion/promoted").read_text().split()[0] == "rel-20261201-1"
+    assert "pinned at an unpinned start" in (r / "data/release_history.log").read_text()
+
+
+def test_an_unpinned_start_without_a_verified_release_is_refused_by_default(repo):
+    r, env, tmp = repo
+    _git(r, env, "tag", "-a", "rel-20261202-1", "-m", "by hand, no record", "main")
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, _default(env))
+    assert x.returncode == 1 and "REFUSED" in x.stderr and built_or_started(tmp) == []
+    assert not (r / "data/RELEASE").exists()
+
+
+@pytest.mark.parametrize(("message", "why"), [
+    ("made by hand", "no release-workflow record"),
+    ("WRONG_COMMIT", "records commit"),
+    ("NO_SOAK", "records no soak run"),
+    ("RED_SEEDS", "no green seed count"),
+])
+def test_a_tag_without_a_green_simulation_record_is_not_a_release(repo, message, why):
+    """The ticket's done-when: a release with a red soak or red seeds is refused, at the pin and at the start."""
+    r, env, _ = repo
+    good = ci_msg(r, "main")
+    msg = {"WRONG_COMMIT": ci_msg(r, "v1"), "NO_SOAK": "\n".join(ln for ln in good.splitlines()
+                                                               if not ln.startswith("soak-run")),
+           "RED_SEEDS": ci_msg(r, "main", seeds="120 (3 failed)")}.get(message, message)
+    _git(r, env, "tag", "-a", "rel-20261203-1", "-m", msg, "main")
+    x = sh(["bash", "scripts/release.sh", "rel-20261203-1"], r, {**env, "KAIBOT_FAKE_ET": "6 1200"})
+    assert x.returncode == 1 and why in x.stdout and not (r / "data/RELEASE").exists()
+    x = sh(["bash", "scripts/release.sh", "--verify", "rel-20261203-1"], r, env)
+    assert x.returncode == 1 and why in x.stdout
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "KAIBOT_RELEASE": "rel-20261203-1"})
+    assert x.returncode == 1 and why in x.stderr and rev(r) == rev(r, "main")
+
+
+def test_the_hand_release_that_last_traded_stays_valid_by_name_and_commit_only():
+    text = (SCRIPTS / "release.sh").read_text()
+    assert 'HAND_RELEASES="rel-20261130-1:06b4ad875a47e174adaff805d595f553d096bfef"' in text
+    assert 'case " $HAND_RELEASES " in *" $rel:$target "*) return 0' in text  # the same name on another commit fails
