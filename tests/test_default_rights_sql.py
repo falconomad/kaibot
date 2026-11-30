@@ -10,9 +10,9 @@ migration in order, and asks the catalogue.
 
 - After every migration, the only function `anon` can reach in `public` and `kaibot` is `public.kb_invite_check`
   (the ticket's done-when, apart from `net`), and `anon` reaches no table there.
-- Two checks wait for a migration from Backend-quant (migrations/ is their folder; the SQL is in the PR for #892):
-  `net` closed to `anon` and `authenticated`, and new functions in `public` no longer executable by `anon` by
-  default. They are strict xfails: when that migration lands they pass, the xfail turns red, and the marker goes.
+- Since migration 0059 (#892): `net` is closed to `anon` and `authenticated`, and a function a later migration adds
+  is executable by neither by default (nor by PUBLIC), while `service_role` keeps reaching new functions in
+  `public` and `kaibot`.
 
 Needs KAIBOT_TEST_PG (CI and KAIBOT_TEST_PG_AUTO=1 build it); skipped otherwise.
 """
@@ -110,14 +110,29 @@ def test_authenticated_runs_only_kb_functions_in_public(db):
     assert names and all(n.startswith("public.kb_") for n in names), [n for n in names if "kb_" not in n]
 
 
-@pytest.mark.xfail(strict=True, reason="#892 hand-off: Backend-quant's migration revokes net from anon and "
-                                       "authenticated (audit 3 O-16); then remove this marker")
 def test_net_is_closed_to_anon_and_authenticated(db):
+    """Here `postgres` owns the stand-in `net`, so 0059's revoke takes. In production `net` is `supabase_admin`'s and
+    0059 changed nothing (30 Nov 2026): the plan to close it is docs/ops/pg_net_close.md, and the next check is the
+    guard that holds until then."""
     assert reachable(db, "anon", "net") == [] and reachable(db, "authenticated", "net") == []
 
 
-@pytest.mark.xfail(strict=True, reason="#892 hand-off: Backend-quant's migration changes postgres's default "
-                                       "privileges in public (audit 3 O-16); then remove this marker")
+def test_nothing_anon_or_authenticated_runs_calls_net(db):
+    """docs/ops/pg_net_close.md: while production's `net` stays open to the API roles, they must not reach pg_net
+    through a function they may run. No function anon or authenticated can execute in public or kaibot names
+    `net.`, and every function that does is a postgres-owned security definer closed to both (the dead-man's)."""
+    rows = _psql(db, r"""select p.oid::regprocedure::text || '|' || p.proowner::regrole::text || '|' || p.prosecdef
+                           || '|' || (has_function_privilege('anon', p.oid, 'execute')
+                                      or has_function_privilege('authenticated', p.oid, 'execute'))
+                          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                         where n.nspname in ('public', 'kaibot') and p.prosrc ~* '\mnet\.http_'
+                         order by 1;""").splitlines()
+    callers = [r.split("|") for r in rows]
+    assert {c[0].split("(")[0] for c in callers} >= {"kaibot.deadman_check", "kaibot.deadman_ping"}
+    assert all(owner == "postgres" and definer == "true" and api == "false" for _, owner, definer, api in callers), \
+        callers
+
+
 def test_a_function_added_later_is_not_open_to_anon_by_default(db):
     """The default-rights test: a migration that forgets its revoke must not open a function to the internet."""
     _psql(db, "create or replace function public.kb_rights_probe() returns int language sql as $$ select 1 $$;")
@@ -126,3 +141,16 @@ def test_a_function_added_later_is_not_open_to_anon_by_default(db):
         assert "public.kb_rights_probe" not in reachable(db, "authenticated", "public")
     finally:
         _psql(db, "drop function public.kb_rights_probe();")
+
+
+def test_service_role_still_reaches_a_function_added_later(db):
+    """0059 closes new functions to PUBLIC; the engine's key keeps them in public and kaibot (it got them through
+    PUBLIC before)."""
+    _psql(db, "create or replace function public.kb_rights_probe2() returns int language sql as $$ select 1 $$;"
+              "create or replace function kaibot.rights_probe3() returns int language sql as $$ select 1 $$;")
+    try:
+        assert _psql(db, "select has_function_privilege('service_role', 'public.kb_rights_probe2()', 'execute'), "
+                         "has_function_privilege('service_role', 'kaibot.rights_probe3()', 'execute'), "
+                         "has_function_privilege('anon', 'kaibot.rights_probe3()', 'execute');") == "t|t|f"
+    finally:
+        _psql(db, "drop function public.kb_rights_probe2(); drop function kaibot.rights_probe3();")

@@ -29,3 +29,5 @@
 797021937 october_gap book_loop    # soak 30 Nov (run 46370097723): a 2-for-1 split under an un-adopted watchdog stop; fixed by #911 (429s in the trace, not the cause)
 797022191 march_gap book_loop      # soak 30 Nov: the watchdog stop rested in a stock a cash merger removed; the account guard stopped every buy (test_soak_30nov_failsafe_stops)
 797023025 october_gap book_loop    # soak 30 Nov: 12a at 1e03bf16; the watchdog stop on a buy booked at start-up, never adopted, filled after a split (test_soak_30nov_failsafe_stops)
+797035261 summer intraday          # soak 30 Nov (run 46401219740, at 2310c33; also 06b4ad8): a buy called lost on lagging reads was sent again in the open send: two buys (test_lost_resend)
+797035261 summer book_loop         # the same seed on the live process's build: the same double buy before the fix (OrderManager.lost_today)

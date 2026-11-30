@@ -59,6 +59,13 @@ describe("Content-Security-Policy (report-only)", () => {
     expect(directive("font-src")).toEqual(["'self'", "https://fonts.gstatic.com"]);
   });
 
+  it("sends its reports to our own /api/csp-report, by report-uri and the Reporting API (#892)", () => {
+    expect(directive("report-uri")).toEqual(["/api/csp-report"]);
+    expect(directive("report-to")).toEqual(["csp"]);
+    expect(all.headers.find((h) => h.key === "Reporting-Endpoints")?.value).toBe('csp="/api/csp-report"');
+    expect((VERCEL as { functions: Record<string, unknown> }).functions["api/csp-report.ts"]).toBeTruthy();
+  });
+
   it("allows the Supabase project the engine and the scripts name, over https and wss, and no broker", () => {
     const url = /DEFAULT_SUPABASE_URL = "([^"]+)"/.exec(py)![1];
     const host = new URL(url).host;
