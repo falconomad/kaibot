@@ -105,7 +105,8 @@ def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
         except ValueError as e:
             raise SystemExit(f"--symbols-file: {e}") from None
     if getattr(a, "pit_universe", False):
-        for r in pit_requests(start, today, Path(a.data) / db.STORE):
+        data = getattr(a, "data", None)  # the store to attach (#846); a caller without --data proposes, as before
+        for r in pit_requests(start, today, Path(data) / db.STORE if data else None):
             reqs.setdefault(r.key, r)
     if not reqs:
         raise SystemExit("nothing to download (--no-universe without --symbols-file or --pit-universe)")
