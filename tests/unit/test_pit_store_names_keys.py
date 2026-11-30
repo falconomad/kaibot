@@ -443,3 +443,25 @@ def test_the_manifest_can_be_written_while_the_engine_reads_the_store(tmp_path):
         stop.set()
         t.join()
     assert errors == [] and seen == {len(keys)}
+
+
+def test_the_night_fetch_list_asks_a_renamed_member_under_the_key_the_store_holds(mac_keys, monkeypatch, tmp_path):
+    """#847's night list (`fetch_daily.py --pit-universe`, `pit_requests`) on a store #846 attaches: after the rename
+    of 21 Dec the member is asked under the key it already has, never under a new proposal (a second key, a hole)."""
+    (tmp_path / "daily").mkdir()
+    real_changes, real_map = pit.read_changes, pit.read_ticker_map
+    monkeypatch.setattr(pit, "read_changes", lambda *a, **k: [*real_changes(*a, **k), RENAME[0]])
+
+    def ticker_map(*a, **k):
+        m = real_map(*a, **k)
+        m.setdefault(RENAME[1].ticker, []).append(RENAME[1])
+        return m
+
+    monkeypatch.setattr(pit, "read_ticker_map", ticker_map)
+    monkeypatch.setattr(db, "named_keys", lambda root: list(mac_keys))
+    fd = load_script()
+    after = CHANGE + timedelta(days=20)
+    attached = {r.key for r in fd.pit_requests(db.START, after, tmp_path)}
+    proposed = {r.key for r in fd.pit_requests(db.START, after)}
+    assert KEY in attached and not any(k.startswith("ACGX@") for k in attached)
+    assert KEY not in proposed and any(k.startswith("ACGX@") for k in proposed)  # what the list asked before
