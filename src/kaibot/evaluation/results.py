@@ -207,9 +207,8 @@ def universe_keys(rep: dict) -> int | None:
 
 
 ENGINE_SETS = ("engine_core", "spy_engine", "spy_cost_rerun", "near_close_1550")
-# #876 (S-17): a report that runs one configuration at several fills (near_close_1550: `execution` close and
-# at_1550) shows each fill's 1x account as a row of its own, named by its fill
-FILL_NAMES = {"close": "closing print", "at_1550": "at 15:50"}
+# #876 (S-17): a report that runs one configuration at several fills (the 15:50 report's rows carry `execution`)
+# shows each fill's 1x account as a row of its own, named by the report's own `execution` value
 
 
 def _control(rep: dict, block: dict, row: dict) -> dict | None:
@@ -279,7 +278,7 @@ def rows(f: Path, rep: dict) -> list[Row]:
             and r.get("cost") in (None, 1.0) and r.get("mult") in (None, 1.0) and r.get("fill") in (None, "base") \
             and r.get("exposure_pct") in (None, 100.0)
         role = _role(rep, r, version, first)
-        if r.get("execution") in FILL_NAMES and r.get("cost") in (None, 1.0):
+        if isinstance(r.get("execution"), str) and r.get("cost") in (None, 1.0):
             role = "base"  # #876 (S-17): each fill's 1x account, labelled by its fill in `run_kind`
         if role == "base":
             seen_base.add(rule)
@@ -440,5 +439,5 @@ def evidence_rank(r: Row) -> tuple:
 def run_kind(r: Row) -> str:
     cm = r.meta.get("cost_model_row") or r.meta.get("cost_model") or ""
     scenario = f", {r.meta['scenario']}" if r.meta.get("scenario") else ""
-    fill = f", fill {FILL_NAMES[r.meta['execution']]}" if r.meta.get("execution") in FILL_NAMES else ""
+    fill = f", fill {r.meta['execution']}" if isinstance(r.meta.get("execution"), str) else ""
     return f"{r.set}, {r.meta.get('universe_mode')}" + (f", costs {cm}" if cm else "") + scenario + fill

@@ -184,12 +184,12 @@ def test_the_1550_report_shows_one_row_per_fill_and_reads_simbroker(tmp_path):
     f, rep = _near_close_report(tmp_path)
     rows = results.rows(f, rep)
     base = {results.run_kind(r): r for r in rows if r.role == "base"}
-    assert set(base) == {"near_close_1550, point_in_time, costs v2, fill closing print",
-                         "near_close_1550, point_in_time, costs v2, fill at 15:50"}
+    assert set(base) == {"near_close_1550, point_in_time, costs v2, fill close",
+                         "near_close_1550, point_in_time, costs v2, fill at_1550"}
     assert all(r.meta["engine"] == "simbroker" for r in rows)
-    src = rescore.source_of(base["near_close_1550, point_in_time, costs v2, fill at 15:50"], "spy_total_return")
+    src = rescore.source_of(base["near_close_1550, point_in_time, costs v2, fill at_1550"], "spy_total_return")
     assert src["fill"] == "at_1550" and src["engine"] == "simbroker"
-    assert rescore.source_of(base["near_close_1550, point_in_time, costs v2, fill closing print"], None)["fill"] \
+    assert rescore.source_of(base["near_close_1550, point_in_time, costs v2, fill close"], None)["fill"] \
         == "close"
 
 
