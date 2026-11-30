@@ -118,7 +118,9 @@ def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, 
         else:
             last_num, last_version = num, version
     for num in files:
-        if num not in placed:
+        # a migration the record calls pending has, by definition, no row yet: that is the record, not a drift
+        # (#884's 0056 was the first file after #888; without this every new migration's PR failed this check)
+        if num not in placed and record.get(num) != "pending":
             out.append(f"history: {num} has no row in supabase_migrations.schema_migrations")
     for num in sorted(set(placed) - set(files)):
         out.append(f"history: {num} has a row ({', '.join(placed[num])}) but no file in migrations/")

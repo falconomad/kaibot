@@ -102,6 +102,17 @@ def test_it_catches(history, files, expect):
     assert any(d.startswith(expect) for d in diffs), diffs
 
 
+def test_a_pending_migration_without_a_history_row_is_no_difference():
+    """#884: a new migration the record calls pending has no history row yet; that is the record working, not a drift.
+    Once applied (a history row) while the record still says pending, it is a difference again (the test above)."""
+    files = FILES_0055 + ["0056"]
+    record = {**RECORD_0055, "0056": "pending"}
+    assert mod.compare(files, PRODUCTION_0047 + BACKFILL, record) == []
+    assert mod.compare(files, PRODUCTION_0047 + BACKFILL, {**record, "0056": "applied"}) == [
+        "history: 0056 has no row in supabase_migrations.schema_migrations",
+        "record: 0056 is applied in migrations_pending.md but has no history row"]
+
+
 def test_a_file_missing_from_the_record_is_a_difference():
     diffs = mod.compare(["0001"], [("1", "0001_a")], {})
     assert diffs == ["record: 0001 has no entry in docs/ops/migrations_pending.md"]

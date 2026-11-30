@@ -95,6 +95,9 @@ def test_the_daily_path_books_a_watchdog_sale_only_once_the_ledger_holds_its_sha
     assert LiveDaily._book_failsafe_closes(me, om) == [sale] and sale not in om.foreign
     assert [(x["strategy"], x["qty"]) for x in booked] == [("rule", 70.0), ("zeta", 30.0)]
     assert [n for n, _ in events] == ["watchdog_close_booked"] and events[0][1]["qty"] == 100.0
+    # audit 3, W-7 (#884): the broker's own fill time and fee ride along, for Activity (kb_tape, migration 0056)
+    act = next(a for a in b.activities() if str(a.get("side")) == "sell")
+    assert events[0][1]["ts"] == str(act["transaction_time"]) and events[0][1]["fees"] >= 0
     other = SimpleNamespace(**{**vars(me), "_watchdog_closes": lambda: {"o-else": {"symbol": "A"}}})
     _, _, om2, _, _, sale2 = _foreign_fills()
     assert LiveDaily._book_failsafe_closes(other, om2) == [] and sale2 in om2.foreign
