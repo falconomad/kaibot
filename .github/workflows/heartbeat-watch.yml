@@ -7,7 +7,7 @@
 # a /fail must reach the phone; the next run turns the check green again.
 #
 # The one exception to "no job in CI has a secret" (tests/unit/test_ci_supply_chain.py names it): this job reads
-# two repository secrets, KAIBOT_MONITOR_KEY (a key that can read one liveness verdict, nothing else; no service key)
+# two repository secrets, HEARTBEAT_MONITOR_KEY (a key that can read one liveness verdict, nothing else; no service key)
 # and HEALTHCHECKS_HEARTBEAT_URL. It runs only on a schedule or by hand on main, never on a pull request, checks out
 # only the one script, installs nothing and has a read-only token. While neither secret is set it says "not set up"
 # and passes; once one is, a down engine also turns the run red (GitHub's own e-mail is a second channel).
@@ -39,12 +39,12 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: is the engine alive
         env:
-          KAIBOT_MONITOR_KEY: ${{ secrets.KAIBOT_MONITOR_KEY }}
+          HEARTBEAT_MONITOR_KEY: ${{ secrets.HEARTBEAT_MONITOR_KEY }}
           HEALTHCHECKS_HEARTBEAT_URL: ${{ secrets.HEALTHCHECKS_HEARTBEAT_URL }}
           SYNTHETIC: ${{ github.event.schedule == '7 10 * * 0' || inputs.synthetic == true }}
         run: |
-          if [ -z "$KAIBOT_MONITOR_KEY" ] && [ -z "$HEALTHCHECKS_HEARTBEAT_URL" ]; then
-            echo "::warning::heartbeat watcher not set up (repository secrets KAIBOT_MONITOR_KEY and HEALTHCHECKS_HEARTBEAT_URL; docs/ops/monitoring.md)"
+          if [ -z "$HEARTBEAT_MONITOR_KEY" ] && [ -z "$HEALTHCHECKS_HEARTBEAT_URL" ]; then
+            echo "::warning::heartbeat watcher not set up (repository secrets HEARTBEAT_MONITOR_KEY and HEALTHCHECKS_HEARTBEAT_URL; docs/ops/monitoring.md)"
             exit 0
           fi
           if [ "$SYNTHETIC" = true ]; then export HEARTBEAT_STALE_S=1; echo "weekly synthetic alert"; fi

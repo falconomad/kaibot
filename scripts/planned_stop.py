@@ -7,7 +7,7 @@ The liveness rule (`kaibot.engine_liveness`) then says `planned_stop`, not `stal
 within 10 minutes of the record, until it runs out:
 
     planned_stop.py stop [--hold] [--env-file FILE]   until the next calendar start (the next weekday at
-                                                        KAIBOT_START_HOUR, default 15:00 local, plus 30 minutes);
+                                                        --start-hour, default 15:00 local, plus 30 minutes);
                                                         --hold: until cleared
     planned_stop.py clear [--env-file FILE]           end every open planned stop (the engine is meant to run)
 
@@ -27,7 +27,7 @@ import urllib.request
 from datetime import datetime, timedelta
 
 DEFAULT_SUPABASE_URL = "https://dosdkdlxejqynbgkjhup.supabase.co"
-KEYS = ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_SERVICE_ROLE_KEY", "KAIBOT_START_HOUR")
+KEYS = ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_SERVICE_ROLE_KEY")
 
 
 def settings(env_file: str | None) -> dict:
@@ -62,7 +62,8 @@ def main(argv=None, now: datetime | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("action", choices=["stop", "clear"])
     ap.add_argument("--hold", action="store_true")
-    ap.add_argument("--env-file", default=os.environ.get("KAIBOT_ENV_FILE"))
+    ap.add_argument("--env-file", help="the engine's .env (service.sh passes it)")
+    ap.add_argument("--start-hour", type=int, default=15, help="the service's daily start hour (service.sh passes it)")
     a = ap.parse_args(argv)
     s = settings(a.env_file)
     key = s.get("SUPABASE_SERVICE_KEY") or s.get("SUPABASE_SERVICE_ROLE_KEY")
@@ -72,10 +73,7 @@ def main(argv=None, now: datetime | None = None) -> int:
         return 1
     args: dict = {"p_action": a.action}
     if a.action == "stop":
-        try:
-            hour = int(s.get("KAIBOT_START_HOUR") or 15)
-        except ValueError:
-            hour = 15
+        hour = a.start_hour if 0 <= a.start_hour <= 23 else 15
         local = (now or datetime.now().astimezone())
         args["p_until"] = None if a.hold else next_start(local, hour).isoformat()
         args["p_note"] = f"{'hold' if a.hold else 'stop'} on {socket.gethostname().split('.')[0]}"[:200]

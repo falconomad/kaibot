@@ -14,7 +14,7 @@ environment or from the given env file:
 
     SUPABASE_URL                    the project (default: the engine's, kaibot.engine.config)
     SUPABASE_PUBLISHABLE_KEY        the publishable key (public: the dashboard ships it; default: the project's)
-    KAIBOT_MONITOR_KEY              the monitor key; its sha256 must be registered (kaibot.monitor_key_add, 0057)
+    HEARTBEAT_MONITOR_KEY              the monitor key; its sha256 must be registered (kaibot.monitor_key_add, 0057)
     HEALTHCHECKS_HEARTBEAT_URL      this watcher's own check (not the engine's HEALTHCHECKS_PING_URL); without it the
                                     run still reads and its exit code is the alarm (a red workflow run)
     HEARTBEAT_STALE_S               optional: also down when the heartbeat is older than this (the weekly synthetic
@@ -39,7 +39,7 @@ import urllib.request
 
 DEFAULT_SUPABASE_URL = "https://dosdkdlxejqynbgkjhup.supabase.co"  # public project URL (engine/config.py)
 DEFAULT_PUBLISHABLE_KEY = "sb_publishable_njVLIcSSKlgIluj4tqfdvA_SHGEquED"  # public: the dashboard ships it
-KEYS = ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "KAIBOT_MONITOR_KEY", "HEALTHCHECKS_HEARTBEAT_URL",
+KEYS = ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "HEARTBEAT_MONITOR_KEY", "HEALTHCHECKS_HEARTBEAT_URL",
         "HEARTBEAT_STALE_S")
 DOWN = ("stale", "error", "missing")
 TIMEOUT_S = 10
@@ -108,9 +108,9 @@ def main(argv=None) -> int:
             print("HEARTBEAT_STALE_S is not a number: not used", file=sys.stderr)
     code, fail = 0, False
     try:
-        key = s.get("KAIBOT_MONITOR_KEY", "")
+        key = s.get("HEARTBEAT_MONITOR_KEY", "")
         if not key:
-            raise LookupError("no monitor key (KAIBOT_MONITOR_KEY)")
+            raise LookupError("no monitor key (HEARTBEAT_MONITOR_KEY)")
         got = read_liveness(s.get("SUPABASE_URL") or DEFAULT_SUPABASE_URL,
                             s.get("SUPABASE_PUBLISHABLE_KEY") or DEFAULT_PUBLISHABLE_KEY, key)
         verdict, msg = str(got.get("verdict")), str(got.get("msg") or "")

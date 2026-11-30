@@ -38,7 +38,7 @@ If `service.sh` cannot record the stop (no key, no network) it says so and stops
 ## Design: the external ping
 
 - **Every input is configuration, none is code.** `scripts/heartbeat_watch.py` reads `SUPABASE_URL`,
-  `SUPABASE_PUBLISHABLE_KEY` (public; the project's is the default), `KAIBOT_MONITOR_KEY`,
+  `SUPABASE_PUBLISHABLE_KEY` (public; the project's is the default), `HEARTBEAT_MONITOR_KEY`,
   `HEALTHCHECKS_HEARTBEAT_URL` and `HEARTBEAT_STALE_S` from the environment or from one env file, and nothing else.
   It never names a host, a path of the Mac or launchd (a test checks this). Stdlib only.
 - **A narrow key, not the service key (O-11).** The watcher calls one function, `public.kb_monitor_engine(key)`
@@ -67,12 +67,12 @@ If `service.sh` cannot record the stop (no key, no network) it says so and stops
 2. On the Mac, in the repository (the gh CLI asks for the values; nothing is printed):
    ```bash
    gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot          # paste the ping URL
-   openssl rand -hex 32 | tr -d '\n' | gh secret set KAIBOT_MONITOR_KEY -R falconomad/kaibot
+   openssl rand -hex 32 | tr -d '\n' | gh secret set HEARTBEAT_MONITOR_KEY -R falconomad/kaibot
    ```
 3. The next run (within 5 minutes) pings `/fail` "the monitor key is not registered (sha256 ...)". Product registers
    that sha256 (`select kaibot.monitor_key_add('<sha256>');`, migration 0057's step); the run after is green.
 
-To rotate: set a new `KAIBOT_MONITOR_KEY`, register its sha256, then `delete from kaibot.monitor_key where sha256 =
+To rotate: set a new `HEARTBEAT_MONITOR_KEY`, register its sha256, then `delete from kaibot.monitor_key where sha256 =
 '<old>';`.
 
 ## January (the cloud move)

@@ -30,7 +30,7 @@ WRITE_ALLOWED = {("labeler.yml", "label"): {"pull-requests": "write"},
                  ("drills.yml", "report"): {"issues": "write"},  # the same, for a failing fail-safe drill
                  ("release.yml", "tag"): {"contents": "write"}}  # #682: the rel-YYYYMMDD-N tag, gh api only
 # the only secrets any workflow may read: workflow file -> (job, the secrets it reads)
-SECRETS_ALLOWED = {"heartbeat-watch.yml": ("watch", {"KAIBOT_MONITOR_KEY", "HEALTHCHECKS_HEARTBEAT_URL"})}
+SECRETS_ALLOWED = {"heartbeat-watch.yml": ("watch", {"HEARTBEAT_MONITOR_KEY", "HEALTHCHECKS_HEARTBEAT_URL"})}
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}\s+#\s*v?\d[\w.]*\s*$")
 PRODUCTION_KEYS = re.compile(r"APCA|ALPACA|SERVICE_ROLE|SERVICE_KEY|ANTHROPIC_API_KEY|SUPABASE_ACCESS|VERCEL_TOKEN",
                              re.I)

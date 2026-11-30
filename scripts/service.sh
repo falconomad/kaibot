@@ -17,7 +17,8 @@ running() { launchctl print "$JOB" 2>/dev/null | grep -q 'state = running'; }
 loaded() { launchctl print "$JOB" >/dev/null 2>&1 || { echo "Not installed: run ./scripts/install_service.sh"; exit 1; }; }
 planned() {  # planned stop|clear [--hold]: never fatal
   local py=.venv/bin/python; [ -x "$py" ] || py=python3
-  "$py" scripts/planned_stop.py "$@" --env-file "${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}" || true
+  "$py" scripts/planned_stop.py "$@" --env-file "${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}" \
+    --start-hour "${KAIBOT_START_HOUR:-15}" || true
 }
 stop() {  # stop [--hold]
   running || { echo "The service engine is not running."; return 0; }

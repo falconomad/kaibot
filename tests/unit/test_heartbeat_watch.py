@@ -58,7 +58,7 @@ def world(monkeypatch):
     for k in (*hw.KEYS, "SUPABASE_SERVICE_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SUPABASE_URL", base)
-    monkeypatch.setenv("KAIBOT_MONITOR_KEY", KEY)
+    monkeypatch.setenv("HEARTBEAT_MONITOR_KEY", KEY)
     monkeypatch.setenv("HEALTHCHECKS_HEARTBEAT_URL", f"{base}/hb-uuid")
     yield state
     srv.shutdown()
@@ -99,7 +99,7 @@ def test_an_unreadable_answer_is_an_alarm(world, monkeypatch, how):
     if how == "http_500":
         world["status"] = 500
     elif how == "no_key":
-        monkeypatch.delenv("KAIBOT_MONITOR_KEY")
+        monkeypatch.delenv("HEARTBEAT_MONITOR_KEY")
     else:
         world["answer"] = answer("who knows")
     assert hw.main([]) == 2
@@ -108,7 +108,7 @@ def test_an_unreadable_answer_is_an_alarm(world, monkeypatch, how):
 
 
 def test_a_service_key_is_never_used(world, monkeypatch):
-    monkeypatch.delenv("KAIBOT_MONITOR_KEY")
+    monkeypatch.delenv("HEARTBEAT_MONITOR_KEY")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "sb_secret_test")
     assert hw.main([]) == 2 and world["calls"] == []
     assert "SUPABASE_SERVICE_KEY" not in (ROOT / "scripts" / "heartbeat_watch.py").read_text()
