@@ -91,7 +91,8 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
   `cron`. Since migration 0059: `net` is closed to `anon` and `authenticated`, and a function a later migration
   adds is executable by neither, nor by PUBLIC, until the migration grants it (`service_role` keeps new `public`
   and `kaibot` functions). In production the `net` part may be a no-op, because its objects are
-  `supabase_admin`'s; 0059's NOTICE says which, and moving pg_net out of `public` is then the route.
+  `supabase_admin`'s; 0059's NOTICE says which. It did not take on 30 Nov 2026: the plan to close `net` is
+  [pg_net_close.md](pg_net_close.md) (moving pg_net out of `public` does not close it).
 - **Owner steps** (settings no pull request can change):
   1. Settings > General > Pull Requests: tick "Automatically delete head branches" (477 branches on 28 Nov 2026).
   2. Actions > the workflow `ci-experiment-221` (still active from a branch of 16 Nov) > "..." > Disable workflow.
