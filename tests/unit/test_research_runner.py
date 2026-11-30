@@ -200,7 +200,8 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/walk_forward.py", "scripts/oneshots.py", "scripts/spy_cost_rerun.py",
                               "scripts/fetch_av_earnings.py",  # #797: Alpha Vantage EARNINGS, free tier, research
                               "scripts/fetch_daily.py",  # #812: one point-in-time daily store key (--key)
-                              "scripts/fetch_minute_pit.py"}  # #794: the 15:50 minutes of the pit universe
+                              "scripts/fetch_minute_pit.py",  # #794: the 15:50 minutes of the pit universe
+                              "scripts/tracking_report.py"}  # #874: the weekly Gate C tracking (weekly job only)
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
@@ -210,6 +211,7 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                                                                 "scripts/fetch_listings.py",
                                                                 "scripts/fetch_minute_pit.py",  # #794: paper keys
                                                                 "scripts/fetch_sec_fundamentals.py",
+                                                                "scripts/tracking_report.py",  # #874: paper record
                                                                 "scripts/walk_forward.py"]  # #708: FRED (VIX)
     assert not cfg.specs["kaibot.agents.evalset.golden"].flags  # no --live (money), no --record
     for s in cfg.specs.values():
@@ -670,8 +672,9 @@ def tick_in(tmp_path, jobs, run, popen=None, files=None):
 
 def test_the_committed_allow_list_lets_only_the_results_scripts_write_and_only_under_docs_research_results():
     cfg = rr.load_allowed()
-    assert {t: s.writes for t, s in cfg.specs.items() if s.writes} == {"scripts/export_results.py": (RESULTS,),
-                                                                     "scripts/gate_v3_rescore.py": (RESULTS,)}  # #456
+    assert {t: s.writes for t, s in cfg.specs.items() if s.writes} == {
+        "scripts/export_results.py": (RESULTS,), "scripts/gate_v3_rescore.py": (RESULTS,),  # #456
+        "scripts/tracking_report.py": (RESULTS + "tracking/",)}  # #874: its own folder only
     assert not cfg.specs["scripts/gate_v3_rescore.py"].flags  # no --data / --out / --root: the defaults only
     assert "results-export-2026-11-25" in [j["id"] for j in rr.load_queue()]
 

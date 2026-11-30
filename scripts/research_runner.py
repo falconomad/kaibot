@@ -43,6 +43,13 @@ not count against its timeout. The launchd job itself runs as `ProcessType Backg
 Audit 2 6.8 (#708): `data/trials.jsonl` (the trial registry every gate count rests on) lives only on the Mac, so
 every results commit and pull request the runner opens records its sha256, its row count (non-empty lines) and its
 size, read after the job (`trials_stamp`). The file itself is never committed or read for its rows' content.
+#874 (M26 12.5): weekly jobs. queue.yaml's `weekly:` list holds jobs that run once per ISO week, from their New York
+`weekday` on (the run's id is `<id>-<year>-w<week>`, so done.json still runs each id once). A script whose allow-list
+entry names a `holdout_opening` (one committed gate_c_tracking opening of config/holdout.yaml) may run ONLY as a
+weekly job: the runner itself appends `--open-holdout <that id>` (a queued job can never name an opening), and
+starts it only while the opening has reads left in data/holdout_access.jsonl; one weekly run is one read.
+`engine_journal: true` appends `--journal <engine checkout>/data/live/journal.sqlite`, which such a script copies
+read-only (SQLite's backup API); the runner never opens it.
 """
 
 from __future__ import annotations
@@ -142,6 +149,8 @@ class Spec:
     sec: bool = False
     timeout_min: float = 60.0
     writes: tuple[str, ...] = ()     # folders the job may change in the checkout; committed to a PR, never to main
+    holdout_opening: str = ""        # #874: the one opening the runner appends as --open-holdout (weekly jobs only)
+    engine_journal: bool = False     # #874: the runner appends --journal <engine checkout>/data/live/journal.sqlite
 
 
 @dataclass(frozen=True)
@@ -152,6 +161,7 @@ class Job:
     issue: int
     note: str = ""                   # queue.yaml `note`: a label printed with the results (comment, PR)
     needs: tuple[str, ...] = ()      # queue.yaml `needs`: ids that must have finished `ok` first (#872)
+    weekly: str = ""                 # #874: the weekly entry's own id (queue.yaml `weekly:`); "" for a one-off job
 
 
 @dataclass
@@ -203,11 +213,59 @@ def load_allowed(path: Path = ALLOWED, root: Path = ROOT) -> Config:
         writes = [writes] if isinstance(writes, str) else writes
         if not isinstance(writes, list) or not all(isinstance(w, str) and WRITES_RE.fullmatch(w) for w in writes):
             raise JobError(f"allowed.yaml: {target}: writes must be folders under docs/ ending in '/'")
+        opening = raw.get("holdout_opening") or ""
+        if opening:
+            _check_opening(target, str(opening), source, root)
+        journal = bool(raw.get("engine_journal"))
+        if journal and not re.search(r"add_argument\(\s*['\"]--journal['\"]", source):
+            raise JobError(f"allowed.yaml: {target}: engine_journal needs a --journal option in the script")
         specs[target] = Spec(target, flags, bool(raw.get("env")), bool(raw.get("heavy")), bool(raw.get("sec")),
-                             float(raw.get("timeout_min", 60)), tuple(writes))
+                             float(raw.get("timeout_min", 60)), tuple(writes), str(opening), journal)
     return Config(repo, specs, int(doc.get("max_jobs_per_run", 5)), int(doc.get("tail_lines", 150)),
                   tuple(str(p) for p in doc.get("sec_process_patterns") or ()),
                   {"holdout_from": holdout_from(root) or holdout_from(ROOT)})
+
+
+def _holdout_module():
+    """kaibot.evaluation.holdout (stdlib and PyYAML only), read from this checkout's src/ as the jobs' PYTHONPATH."""
+    src = str(ROOT / "src")
+    if src not in sys.path:
+        sys.path.append(src)
+    from kaibot.evaluation import holdout
+
+    return holdout
+
+
+def _check_opening(target: str, opening: str, source: str, root: Path) -> None:
+    """#874: a `holdout_opening` must be a committed opening of config/holdout.yaml for Gate C tracking (never a
+    final_check or a data check) that names this script, and the script must take --open-holdout."""
+    ho = _holdout_module()
+    cfg_root = root if (root / ho.CONFIG).is_file() else ROOT
+    try:
+        o = ho.load(cfg_root).opening(opening)
+    except (OSError, ho.HoldoutError) as e:
+        raise JobError(f"allowed.yaml: {target}: config/holdout.yaml cannot be read ({e})") from None
+    if o is None:
+        raise JobError(f"allowed.yaml: {target}: holdout_opening {opening!r} is not an opening of config/holdout.yaml")
+    if o.purpose != "gate_c_tracking":
+        raise JobError(f"allowed.yaml: {target}: opening {opening!r} is a {o.purpose}; the runner opens only "
+                       "gate_c_tracking openings")
+    if Path(target).name not in o.scripts:
+        raise JobError(f"allowed.yaml: {target}: opening {opening!r} does not name this script")
+    if "holdout.add_argument(" not in source:
+        raise JobError(f"allowed.yaml: {target}: the script takes no --open-holdout (holdout.add_argument)")
+
+
+def holdout_reads(spec: Spec, root: Path = ROOT) -> tuple[int, int]:
+    """(reads logged, reads allowed) of the spec's opening, from <checkout>/data/holdout_access.jsonl, the log the
+    script's own `holdout.enforce` appends to and counts (an unreadable line counts as a read, as there)."""
+    ho = _holdout_module()
+    cfg_root = root if (root / ho.CONFIG).is_file() else ROOT
+    o = ho.load(cfg_root).opening(spec.holdout_opening)
+    if o is None:
+        return 0, 0
+    used = sum(1 for r in ho.read_log(root / "data") if r.get("opening") == o.id or "unreadable" in r)
+    return used, o.max_runs
 
 
 def load_queue(path: Path = QUEUE) -> list:
@@ -216,6 +274,41 @@ def load_queue(path: Path = QUEUE) -> list:
     if not isinstance(jobs, list):
         raise JobError("queue.yaml: `jobs` must be a list")
     return jobs
+
+
+# ---------------------------------------------------------------- weekly jobs (#874)
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+WEEKLY_ID_MAX = 52  # the run id adds "-YYYY-wNN" (9 characters) and must stay within ID_RE's 64
+
+
+def load_weekly(path: Path = QUEUE) -> list:
+    doc = yaml.safe_load(path.read_text()) or {}
+    weekly = doc.get("weekly") or []
+    if not isinstance(weekly, list):
+        raise JobError("queue.yaml: `weekly` must be a list")
+    return weekly
+
+
+def week_of(at: datetime) -> tuple[str, int]:
+    """("YYYY-wNN", weekday 0-6) of `at`'s New York date (ISO weeks: Monday is day 0)."""
+    d = at.astimezone(_sessions().ET).date()
+    y, w, _ = d.isocalendar()
+    return f"{y}-w{w:02d}", d.weekday()
+
+
+def weekly_run(raw, at: datetime, due_only: bool = True) -> tuple[dict, str] | None:
+    """(the queue entry of this week's run of a weekly job, with the id `<id>-<YYYY-wNN>`; the entry's own id), or
+    None before its weekday (`due_only`). A malformed entry is due at once (it is rejected and posted once that
+    week); one without a usable id gets no run id (skipped with a log line, as a one-off job without an id is)."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not ID_RE.fullmatch(raw["id"]) \
+            or len(raw["id"]) > WEEKLY_ID_MAX:
+        return {"id": None}, "?"
+    week, today = week_of(at)
+    day = raw.get("weekday")
+    if due_only and day in WEEKDAYS and today < WEEKDAYS.index(day):
+        return None
+    return {**raw, "id": f"{raw['id']}-{week}"}, raw["id"]
 
 
 def check_args(spec: Spec, args) -> tuple[str, ...]:
@@ -274,12 +367,16 @@ def check_end(args: tuple[str, ...], first_held: str | None) -> None:
                                "back: config/holdout.yaml); a research job ends on 2024-12-31 or earlier")
 
 
-def check_job(raw, cfg: Config) -> Job:
+def check_job(raw, cfg: Config, weekly: str = "") -> Job:
+    """A queued job, checked. `weekly`: the weekly entry's own id when this is one week's run of it (#874)."""
     if not isinstance(raw, dict):
         raise JobError("a job must be a mapping")
-    unknown = set(raw) - {"id", "script", "args", "posts_to_issue", "note", "needs"}
+    keys = {"id", "script", "args", "posts_to_issue", "note"} | ({"weekday"} if weekly else {"needs"})
+    unknown = set(raw) - keys
     if unknown:
-        raise JobError(f"unknown keys {sorted(unknown)}")
+        raise JobError(f"unknown keys {sorted(unknown)}" + (" (a weekly job has no needs)" if weekly else ""))
+    if weekly and raw.get("weekday") not in WEEKDAYS:
+        raise JobError(f"a weekly job needs a weekday: one of {', '.join(WEEKDAYS)}")
     jid = raw.get("id")
     if not isinstance(jid, str) or not ID_RE.fullmatch(jid):
         raise JobError(f"bad id {str(jid)[:40]!r}")
@@ -290,6 +387,9 @@ def check_job(raw, cfg: Config) -> Job:
     if not isinstance(script, str) or script not in cfg.specs:
         raise JobError(f"script {str(script)[:80]!r} is not on the allow-list (ops/runner/allowed.yaml)")
     spec = cfg.specs[script]
+    if spec.holdout_opening and not weekly:
+        raise JobError(f"{script} reads the hold-out under {spec.holdout_opening}: it runs only as a weekly job "
+                       "(queue.yaml `weekly:`), one read a week (#874)")
     note = raw.get("note", "")
     if not isinstance(note, str) or not NOTE_RE.fullmatch(note):
         raise JobError("note must be one line of plain text (at most 200 characters, no backticks or markup)")
@@ -299,7 +399,7 @@ def check_job(raw, cfg: Config) -> Job:
         raise JobError(f"needs must be a list of at most {MAX_NEEDS} other job ids")
     args = check_args(spec, raw.get("args"))
     check_end(args, cfg.extra.get("holdout_from"))
-    return Job(jid, spec, args, issue, note, tuple(needs))
+    return Job(jid, spec, args, issue, note, tuple(needs), str(weekly))
 
 
 def argv(job: Job, python: str, env_file: str = ENV_FILE) -> list[str]:
@@ -310,6 +410,10 @@ def argv(job: Job, python: str, env_file: str = ENV_FILE) -> list[str]:
     else:
         cmd += ["-m", job.spec.target]
     cmd += list(job.args)
+    if job.spec.holdout_opening:  # #874: the allow-list's one opening, never one from the queue
+        cmd += ["--open-holdout", job.spec.holdout_opening]
+    if job.spec.engine_journal:  # #874: the path only; the script copies it read-only, the runner never opens it
+        cmd += ["--journal", str(engine_journal())]
     if job.spec.env:
         cmd += ["--env", str(Path(env_file).expanduser())]  # the path only; the runner never opens the file
     return cmd
@@ -400,6 +504,13 @@ def engine_checkouts(env: dict | None = None, plist: str | None = None) -> list[
         if r not in out:
             out.append(r)
     return out
+
+
+def engine_journal(env: dict | None = None) -> Path:
+    """The engine's journal: <KAIBOT_ENGINE_CHECKOUT, else ~/Projects/kaibot>/data/live/journal.sqlite."""
+    env = os.environ if env is None else env
+    checkout = Path(env.get(ENGINE_CHECKOUT_ENV) or DEFAULT_ENGINE_CHECKOUT).expanduser()
+    return checkout / "data" / "live" / "journal.sqlite"
 
 
 def _same(a: Path, b: Path) -> bool:
@@ -1115,6 +1226,13 @@ def interrupted_comment(jid: str, entry: dict, blocked: list[str]) -> str:
                if blocked else "No queued job names it in `needs` or depends on it as a results job.\n"))
 
 
+def exhausted_comment(job: Job, used: int, allowed_reads: int) -> str:
+    return (f"**Research runner** did not run weekly job `{job.id}` (`{job.spec.target}`): its hold-out opening "
+            f"`{job.spec.holdout_opening}` has used {used} of its {allowed_reads} reads "
+            "(data/holdout_access.jsonl in the runner's checkout). A further read needs a new opening committed to "
+            "config/holdout.yaml and named in ops/runner/allowed.yaml (#874). Until then it is posted once a week.\n")
+
+
 def blocked_comment(job: Job, why: list[str]) -> str:
     return (f"**Research runner** did not run job `{job.id}` (`{job.spec.target}`): it needs "
             + "; ".join(why) + ". It stays queued and runs on the first tick after its needs are met (#872).\n")
@@ -1224,6 +1342,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         try:
             cfg = load_allowed(allowed, root)
             jobs = load_queue(queue)
+            weekly = load_weekly(queue)
         except (JobError, yaml.YAMLError, OSError) as e:
             log(state, f"cannot read queue or allow-list: {redact(str(e))[:300]}")
             return {"_error": "config"}
@@ -1234,7 +1353,9 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
             did[jid] = INTERRUPTED
         blocked_seen = _load_json(state / BLOCKED)
         ran = 0
-        for raw in jobs:
+        at = wall_now()
+        due = [r for r in (weekly_run(w, at) for w in weekly) if r is not None]  # #874: this week's runs
+        for raw, wid in [*((r, "") for r in jobs), *due]:
             jid = raw.get("id") if isinstance(raw, dict) else None
             key = jid if isinstance(jid, str) and ID_RE.fullmatch(jid) else None
             if key and key in done:
@@ -1243,7 +1364,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                 log(state, f"max {cfg.max_jobs} jobs per tick reached; the rest wait for the next tick")
                 break
             try:
-                job = check_job(raw, cfg)
+                job = check_job(raw, cfg, wid)
             except JobError as e:
                 if key is None:
                     log(state, f"skipping a job without a valid id: {e}")
@@ -1263,6 +1384,17 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     _save_json(state / BLOCKED, blocked_seen)
                     _deliver(cfg, state, job.id, job.issue, blocked_comment(job, bad + waiting), run)
                 continue
+            if job.spec.holdout_opening:  # #874: never a read the opening does not allow
+                used, allowed_reads = holdout_reads(job.spec, root)
+                if used >= allowed_reads:
+                    done[job.id] = {"status": "exhausted", "finished": now(), "script": job.spec.target,
+                                    "reads": used, "max_runs": allowed_reads}
+                    save_done(state, done)
+                    did[job.id] = "exhausted"
+                    _deliver(cfg, state, job.id, job.issue, exhausted_comment(job, used, allowed_reads), run)
+                    log(state, f"{job.id}: not run, opening {job.spec.holdout_opening} has used {used} of "
+                               f"{allowed_reads} reads")
+                    continue
             if job.spec.heavy and (w := in_quiet(wall_now())):
                 did[job.id] = "deferred"
                 log(state, f"{job.id}: deferred, heavy jobs wait for the end of the quiet window around the close "
@@ -1342,11 +1474,13 @@ def main(argv_: list[str] | None = None) -> int:
     if a.check:
         cfg = load_allowed()
         bad = 0
-        for raw in load_queue():
+        at = wall_now()
+        for raw, wid in [*((r, "") for r in load_queue()), *(weekly_run(w, at, False) for w in load_weekly())]:
             try:
-                j = check_job(raw, cfg)
+                j = check_job(raw, cfg, wid)
                 print(f"ok      {j.id}: {j.spec.target} {' '.join(j.args)} -> #{j.issue}"
-                      + (f" (needs {', '.join(j.needs)})" if j.needs else ""))
+                      + (f" (needs {', '.join(j.needs)})" if j.needs else "")
+                      + (f" (weekly from {raw.get('weekday')}, opening {j.spec.holdout_opening})" if j.weekly else ""))
             except JobError as e:
                 bad += 1
                 print(f"REJECT  {raw.get('id') if isinstance(raw, dict) else raw!r}: {e}")

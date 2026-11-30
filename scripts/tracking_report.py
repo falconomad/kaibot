@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Gate C tracking of the paper experiment, once a week (M26 ticket 12.5, #874; audit 3 S-2, D-19).
 
-    .venv/bin/python scripts/tracking_report.py --env ~/Projects/kaibot-secrets/.env \\
-        --open-holdout 2026-11-30.trend_momentum.gate_c_tracking         # the Mac, in the ENGINE's checkout
     .venv/bin/python scripts/tracking_report.py --fixture --out /tmp/t  # CI: the committed fixture, seconds
+
+On the Mac it runs once a week through the research runner (ops/runner/queue.yaml `weekly:`, Saturday New York time),
+never by hand: the runner adds `--env`, `--journal <engine checkout>/data/live/journal.sqlite` and
+`--open-holdout 2026-11-30.trend_momentum.gate_c_tracking` (ops/runner/allowed.yaml), so each weekly run is one read
+of that opening, logged in the runner checkout's data/holdout_access.jsonl, and the page comes back as the runner's
+results pull request (docs/ops/research_runner.md, "Weekly jobs").
 
 What it does:
 1. reads the paper account's own record: `kaibot.run` (pot, level, start) and `kaibot.ledger_day` (each session's
