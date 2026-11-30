@@ -21,6 +21,12 @@ Steps (docs/ops/backup_restore.md, "Restore drill"):
    checkout since #733).
 6. Each restored trial registry against the live file on this Mac (read only): the same bytes, or the start of a
    file that has grown since (the registry is append-only); anything else fails. Rows and sha256 are printed.
+7. The database dump (audit 3 O-15, #889), supabase/kaibot.sql.gz (or .gz.age, decrypted with --identity): loaded
+   into a throwaway Postgres cluster started in the temporary folder (unix socket only; initdb from PATH, Homebrew's
+   postgresql@N or /usr/lib/postgresql/N), then the row counts of kaibot.run, kaibot.ledger and kaibot.trade, the
+   number of kaibot tables and of migration history rows are printed. Any load error but the harmless ones (a
+   setting the scratch server does not know, an object that exists already) fails. Never Supabase. An archive
+   without a dump (not set up) or an encrypted dump without --identity is noted, not loaded.
 --record FILE writes the printed block, dated, to FILE (a new file) for docs/ops/drill_records/.
 Exit 0 when every check passed, 1 when one failed (each failure is printed), 2 for a usage error. The temporary
 folder is deleted unless --keep. The drill result is printed as one block to paste into the drill record.
@@ -29,8 +35,12 @@ folder is deleted unless --keep. The drill result is printed as one block to pas
 from __future__ import annotations
 
 import argparse
+import glob
+import gzip
 import hashlib
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -223,6 +233,112 @@ def compare_registry(restored: Path, live: Path, who: str, d: Drill) -> None:
                f"({now.count(b'\n')} rows): the archive holds another registry than the one in use")
 
 
+AUTH_LINK = re.compile(r'foreign key constraint .*(owner|profile|helper|invite).*|not present in table "users"')
+HARMLESS = re.compile(r"unrecognized configuration parameter|already exists|must be owner of extension")
+STANDINS = """
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
+end $$;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $f$ select null::uuid $f$;
+create or replace function auth.role() returns text language sql stable as $f$ select 'anon'::text $f$;
+create or replace function auth.jwt() returns jsonb language sql stable as $f$ select '{}'::jsonb $f$;
+create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb,
+  email_confirmed_at timestamptz);
+create schema if not exists extensions;
+create schema if not exists supabase_migrations;
+"""
+
+
+def pg_bindir() -> Path | None:
+    found = [shutil.which("initdb")]
+    for pat in ("/opt/homebrew/opt/postgresql@*/bin/initdb", "/usr/local/opt/postgresql@*/bin/initdb",
+                "/usr/lib/postgresql/*/bin/initdb"):
+        found += sorted(glob.glob(pat), reverse=True)  # the newest major version first
+    for f in found:
+        if f and Path(f).exists() and (Path(f).parent / "pg_ctl").exists():
+            return Path(f).parent
+    return None
+
+
+def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> None:
+    folder = top / "supabase"
+    dump = folder / "kaibot.sql.gz"
+    enc = folder / "kaibot.sql.gz.age"
+    if not dump.is_file() and not enc.is_file():
+        d.note("database: no dump in this archive (not set up: KAIBOT_BACKUP_PGSERVICE; docs/ops/backup_restore.md)")
+        return
+    if not dump.is_file():
+        if identity is None:
+            d.note("database: the dump is age-encrypted in the archive; give --identity to load it")
+            return
+        plain = work / "kaibot.sql.gz"
+        r = subprocess.run(["age", "-d", "-i", str(identity), "-o", str(plain), str(enc)], capture_output=True,
+                           text=True)
+        if r.returncode != 0:
+            d.fail(f"database: could not decrypt the dump: {r.stderr.strip()[-200:]}")
+            return
+        dump = plain
+    bindir = pg_bindir()
+    if bindir is None:
+        d.fail("database: no Postgres server binaries to load the dump into (brew install postgresql@17)")
+        return
+    pgdir = work / "pg"
+    pgdir.mkdir()
+    os.chmod(work, 0o755)
+    os.chmod(pgdir, 0o755)
+    as_pg: list[str] = []
+    if os.geteuid() == 0:  # initdb refuses root: the scratch server runs as the postgres user
+        shutil.chown(pgdir, "postgres")
+        as_pg = ["runuser", "-u", "postgres", "--"]
+    psql = str(bindir / "psql") if (bindir / "psql").exists() else (shutil.which("psql") or "psql")
+    conn = ["-h", str(pgdir), "-p", "5439", "-U", "postgres", "-d", "postgres", "-X", "-q"]
+    started = False
+    try:
+        subprocess.run([*as_pg, str(bindir / "initdb"), "-D", str(pgdir / "data"), "-A", "trust", "-U", "postgres",
+                        "-E", "UTF8"], check=True, capture_output=True, text=True)
+        subprocess.run([*as_pg, str(bindir / "pg_ctl"), "-D", str(pgdir / "data"), "-w", "-l", str(pgdir / "log"),
+                        "-o", f"-k {pgdir} -p 5439 -c listen_addresses=''", "start"], check=True,
+                       capture_output=True, text=True)
+        started = True
+        subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=STANDINS, check=True, capture_output=True,
+                       text=True)
+        with gzip.open(dump, "rt", encoding="utf-8") as f:
+            sql = f.read()
+        r = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=sql, capture_output=True, text=True)
+        errors = [ln for ln in r.stderr.splitlines() if "ERROR:" in ln]
+        auth = [ln for ln in errors if AUTH_LINK.search(ln)]  # auth.users is not dumped, by design
+        bad = [ln for ln in errors if not HARMLESS.search(ln) and ln not in auth]
+
+        def one(q: str) -> str:
+            out = subprocess.run([psql, *conn, "-At", "-c", q], capture_output=True, text=True)
+            return out.stdout.strip() if out.returncode == 0 else "?"
+
+        counts = {t: one(f"select count(*) from kaibot.{t}") for t in ("run", "ledger", "trade")}
+        tables = one("select count(*) from pg_tables where schemaname = 'kaibot'")
+        history = one("select count(*) from supabase_migrations.schema_migrations")
+        ver = one("show server_version")
+    except (subprocess.CalledProcessError, OSError, EOFError, gzip.BadGzipFile) as e:
+        msg = getattr(e, "stderr", "") or str(e)
+        d.fail(f"database: the scratch Postgres or the dump failed: {str(msg).strip()[-200:]}")
+        return
+    finally:
+        if started:
+            subprocess.run([*as_pg, str(bindir / "pg_ctl"), "-D", str(pgdir / "data"), "-m", "immediate", "stop"],
+                           capture_output=True)
+    if "?" in counts.values() or bad:
+        first = (bad or ["a table is missing"])[0][:200]
+        d.fail(f"database: the dump did not load cleanly ({len(bad)} errors; first: {first})")
+    else:
+        d.ok(f"database: dump loaded into a scratch Postgres {ver}: kaibot.run {counts['run']}, kaibot.ledger "
+             f"{counts['ledger']}, kaibot.trade {counts['trade']} rows; {tables} kaibot tables; {history} migration "
+             f"history rows" + (f"; {len(auth)} links to auth.users not restored (auth.users is not in the dump, "
+                                f"by design)" if auth else "")
+             + (f"; {len(errors) - len(auth)} harmless load errors" if len(errors) > len(auth) else ""))
+
+
 def check_runner(top: Path, work: Path, d: Drill, runner_checkout: Path | None = None) -> None:
     rdata = work / "kaibot-runner" / "data"
     if (top / "runner" / "data").is_dir():
@@ -315,6 +431,7 @@ def main(argv: list[str] | None = None) -> int:
         check_research(data, d)
         compare_registry(data / "trials.jsonl", a.engine_checkout / "data" / "trials.jsonl", "engine: ", d)
         check_runner(top, work, d, a.runner_checkout)
+        check_database(top, work, a.identity, d)
     except (RuntimeError, tarfile.TarError, OSError) as e:
         d.fail(str(e))
     finally:

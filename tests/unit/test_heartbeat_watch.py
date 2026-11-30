@@ -1,17 +1,19 @@
-"""M20 9.5 (#729): the engine's heartbeat watched from outside its host (scripts/heartbeat_watch.py).
+"""M20 9.5 (#729), audit 3 10D.1 (#852): the engine's heartbeat watched from outside its host
+(scripts/heartbeat_watch.py).
 
-One local HTTP server stands in for both Supabase (GET /rest/v1/heartbeat) and Healthchecks.io (POST): fresh beat ->
-success ping, exit 0; stale -> /fail with the age, exit 1; Supabase unreadable or no row -> /fail, exit 2; nothing
-configured -> no ping, exit 2. Configuration only from the environment or the env file: nothing names a host.
+One local HTTP server stands in for both Supabase (POST /rest/v1/rpc/kb_monitor_engine, migration 0057) and
+Healthchecks.io (POST): alive or a planned stop -> success ping, exit 0; stale, error or missing -> /fail with the
+reason, exit 1; an unregistered key, Supabase unreadable or no monitor key -> /fail, exit 2; no Healthchecks URL ->
+no ping, the exit code is the alarm. No service key is read. Configuration only from the environment or the env file.
 """
 
 from __future__ import annotations
 
+import hashlib
 import http.server
 import importlib.util
 import json
 import threading
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,23 +22,30 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("kaibot_heartbeat_watch", ROOT / "scripts" / "heartbeat_watch.py")
 hw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hw)
-NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
+KEY = "m" * 64
+
+
+def answer(verdict: str, age: int = 20, msg: str = "") -> dict:
+    return {"ok": True, "verdict": verdict, "age_s": age, "state": "market_closed", "error_since": None,
+            "msg": msg or f"kaibot engine {verdict}: heartbeat {age} s old"}
 
 
 @pytest.fixture
 def world(monkeypatch):
-    state = {"rows": [{"ts": (NOW - timedelta(seconds=20)).isoformat()}], "status": 200, "pings": [], "gets": []}
+    state = {"answer": answer("alive"), "status": 200, "pings": [], "calls": []}
 
     class H(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            state["gets"].append((self.path, self.headers.get("Accept-Profile"), self.headers.get("apikey")))
-            self.send_response(state["status"])
-            self.end_headers()
-            self.wfile.write(json.dumps(state["rows"]).encode())
-
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
-            state["pings"].append((self.path, self.rfile.read(n).decode()))
+            body = self.rfile.read(n).decode()
+            if self.path.startswith("/rest/v1/rpc/"):
+                state["calls"].append((self.path, json.loads(body), self.headers.get("apikey"),
+                                       self.headers.get("Authorization")))
+                self.send_response(state["status"])
+                self.end_headers()
+                self.wfile.write(json.dumps(state["answer"]).encode())
+                return
+            state["pings"].append((self.path, body))
             self.send_response(200)
             self.end_headers()
 
@@ -46,63 +55,90 @@ def world(monkeypatch):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
-    for k in hw.KEYS:
+    for k in (*hw.KEYS, "SUPABASE_SERVICE_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SUPABASE_URL", base)
-    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "sb_secret_test")
+    monkeypatch.setenv("HEARTBEAT_MONITOR_KEY", KEY)
     monkeypatch.setenv("HEALTHCHECKS_HEARTBEAT_URL", f"{base}/hb-uuid")
     yield state
     srv.shutdown()
 
 
-def test_a_fresh_beat_pings_success(world, capsys):
-    assert hw.main([], now=NOW) == 0
-    assert world["pings"] == [("/hb-uuid", "kaibot heartbeat fresh: engine 20 s ago")]
-    path, profile, key = world["gets"][0]
-    assert path.startswith("/rest/v1/heartbeat?") and "process=eq.engine" in path and profile == "kaibot"
-    assert "sb_secret_test" not in capsys.readouterr().err  # the key is never printed
+def test_alive_pings_success_through_the_narrow_read(world, capsys):
+    assert hw.main([]) == 0
+    assert world["pings"] == [("/hb-uuid", "kaibot heartbeat alive: kaibot engine alive: heartbeat 20 s old")]
+    (path, body, apikey, auth), = world["calls"]
+    assert path == "/rest/v1/rpc/kb_monitor_engine" and body == {"p_key": KEY}
+    assert apikey == hw.DEFAULT_PUBLISHABLE_KEY and apikey.startswith("sb_publishable_") and auth is None
+    assert KEY not in capsys.readouterr().err  # the key is never printed
 
 
-def test_a_stale_beat_pings_fail_with_its_age(world):
-    world["rows"] = [{"ts": (NOW - timedelta(minutes=10)).isoformat()}]
-    assert hw.main([], now=NOW) == 1
+def test_a_planned_stop_does_not_page(world):
+    world["answer"] = answer("planned_stop", 1500, "kaibot engine stopped as planned")
+    assert hw.main([]) == 0 and world["pings"][0][0] == "/hb-uuid"
+
+
+@pytest.mark.parametrize("verdict", ["stale", "error", "missing"])
+def test_down_pings_fail_with_the_reason(world, verdict):
+    world["answer"] = answer(verdict, 600, f"kaibot engine {verdict} reason")
+    assert hw.main([]) == 1
     (path, msg), = world["pings"]
-    assert path == "/hb-uuid/fail" and "stale" in msg and "600 s ago" in msg
+    assert path == "/hb-uuid/fail" and f"{verdict} reason" in msg
 
 
-@pytest.mark.parametrize("how", ["no_row", "http_500", "no_key"])
-def test_an_unreadable_heartbeat_is_an_alarm(world, monkeypatch, how):
-    if how == "no_row":
-        world["rows"] = []
-    elif how == "http_500":
+def test_an_unregistered_key_is_an_alarm_naming_only_its_sha256(world, capsys):
+    world["answer"] = {"ok": False, "error": "unknown key"}
+    assert hw.main([]) == 2
+    (path, msg), = world["pings"]
+    assert path == "/hb-uuid/fail" and hashlib.sha256(KEY.encode()).hexdigest() in msg and KEY not in msg
+    assert KEY not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("how", ["http_500", "no_key", "odd_verdict"])
+def test_an_unreadable_answer_is_an_alarm(world, monkeypatch, how):
+    if how == "http_500":
         world["status"] = 500
+    elif how == "no_key":
+        monkeypatch.delenv("HEARTBEAT_MONITOR_KEY")
     else:
-        monkeypatch.delenv("SUPABASE_SERVICE_KEY")
-    assert hw.main([], now=NOW) == 2
+        world["answer"] = answer("who knows")
+    assert hw.main([]) == 2
     (path, msg), = world["pings"]
     assert path == "/hb-uuid/fail" and "unreadable" in msg
 
 
-def test_nothing_configured_pings_nothing(world, monkeypatch):
+def test_a_service_key_is_never_used(world, monkeypatch):
+    monkeypatch.delenv("HEARTBEAT_MONITOR_KEY")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "sb_secret_test")
+    assert hw.main([]) == 2 and world["calls"] == []
+    assert "SUPABASE_SERVICE_KEY" not in (ROOT / "scripts" / "heartbeat_watch.py").read_text()
+
+
+def test_without_a_healthchecks_url_the_exit_code_is_the_alarm(world, monkeypatch):
     monkeypatch.delenv("HEALTHCHECKS_HEARTBEAT_URL")
-    assert hw.main([], now=NOW) == 2 and world["pings"] == [] and world["gets"] == []
+    world["answer"] = answer("stale", 900)
+    assert hw.main([]) == 1 and world["pings"] == [] and len(world["calls"]) == 1
 
 
-def test_the_limit_and_the_settings_come_from_the_env_file(world, monkeypatch, tmp_path):
-    import os
-
-    url = os.environ["HEALTHCHECKS_HEARTBEAT_URL"]
+def test_the_weekly_synthetic_alert(world, monkeypatch, tmp_path):
+    url = f"{world_url(monkeypatch)}"
     monkeypatch.delenv("HEALTHCHECKS_HEARTBEAT_URL")
     env = tmp_path / "monitor.env"
     env.write_text(f"ALPACA_API_KEY=never-read\nexport HEALTHCHECKS_HEARTBEAT_URL=\"{url}\"\n"
-                   "HEARTBEAT_STALE_S=10  # x\n")
-    assert hw.main(["--env-file", str(env)], now=NOW) == 1  # 20 s is stale with a 10 s limit
-    assert world["pings"][0][0] == "/hb-uuid/fail"
+                   "HEARTBEAT_STALE_S=1  # x\n")
+    assert hw.main(["--env-file", str(env)]) == 1  # 20 s is stale with a 1 s limit
+    assert world["pings"][0][0] == "/hb-uuid/fail" and "HEARTBEAT_STALE_S" in world["pings"][0][1]
     assert "ALPACA_API_KEY" not in hw.settings(str(env))
 
 
+def world_url(monkeypatch) -> str:
+    import os
+
+    return os.environ["HEALTHCHECKS_HEARTBEAT_URL"]
+
+
 def test_dry_run_sends_nothing(world):
-    assert hw.main(["--dry-run"], now=NOW) == 0 and world["pings"] == []
+    assert hw.main(["--dry-run"]) == 0 and world["pings"] == []
 
 
 def test_the_script_names_no_host():

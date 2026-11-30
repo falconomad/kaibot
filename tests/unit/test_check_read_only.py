@@ -29,7 +29,11 @@ SCRIPTS = ROOT / "scripts"
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
 G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
-     "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
+     "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null",
+     # no background `git maintenance` after a fetch: it writes and deletes .git/objects/maintenance.lock while the
+     # test walks the checkout (a flake seen in CI on #948), and it is not what --check is tested for
+     "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+     "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
 # the engine's own check, as far as run_engine.sh is concerned: one report, ALL GOOD, exit 0. Started without
 # --check it would be an engine: it leaves a mark the tests look for
 STUB_ENGINE = """import json, os, sys
@@ -100,7 +104,9 @@ class Checkout:
         env_file.write_text("ALPACA_API_KEY=a\nALPACA_SECRET=b\nFRED_API_KEY=c\nSUPABASE_SERVICE_KEY=d\n")
         env_file.chmod(0o600)  # #842: run_engine.sh refuses a secrets file others can read
         self.env = {**G, "PATH": f"{bin_}:{os.environ['PATH']}", "HOME": str(tmp), "KAIBOT_ENV_FILE": str(env_file),
-                    "STUB_STARTED": str(self.started), "SSL_CERT_FILE": "/dev/null"}
+                    "STUB_STARTED": str(self.started), "SSL_CERT_FILE": "/dev/null",
+                    # #841: the default is pinned; these cases are an unpinned engine that follows main
+                    "KAIBOT_FOLLOW_MAIN": "1"}
         git(tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
         s = self.seed
         (s / "scripts").mkdir(parents=True)
@@ -150,7 +156,8 @@ class Checkout:
         git(self.seed, "commit", "-qm", f"merge {n}")
         git(self.seed, "push", "-q", "origin", "main")
         if tag:
-            git(self.seed, "tag", "-a", tag, "-m", tag)
+            sha = git(self.seed, "rev-parse", "HEAD")  # #841: a release carries CI's record of a green soak
+            git(self.seed, "tag", "-a", tag, "-m", f"{tag}\n\ncommit: {sha}\nsoak-run: 9\nsoak-seeds: 150 (0 failed)\n")
             git(self.seed, "push", "-q", "origin", tag)
         return git(self.seed, "rev-parse", "HEAD")
 

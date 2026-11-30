@@ -4,8 +4,9 @@ heartbeat, and refuses to start a build its host did not promote.
 - `scripts/build_image.sh <tag>` builds from the tag's tree (`git archive`), never the working directory, and only a
   release (annotated, on main: `release.sh --verify`, the pin's own rule). The image carries `KAIBOT_CODE_SHA`
   ("<tag>@<short>") and `KAIBOT_BUILD_COMMIT` (the full commit).
-- `scripts/release.sh <tag>` writes the host's promotion, `data/live/promoted` ("<tag> <full commit>"); `main` and
-  `--clear` remove it.
+- `scripts/release.sh <tag>` writes the host's promotion, `data/promotion/promoted` ("<tag> <full commit>"); `main`
+  and `--clear` remove it. #841 (audit 3 O-22): outside the engine container's read-write volume (data/live, its
+  /data); compose mounts data/promotion read-only at /promotion, where the entry reads it.
 - `scripts/engine_entry.sh` (the image's CMD): with `KAIBOT_REQUIRE_PROMOTED=1` an image whose commit is not the
   promoted one does not start (exit 6, nothing run).
 - The deploy and roll-back drill, played on the scripts: promote and build rel-1, promote rel-2 (the old image is
@@ -56,10 +57,10 @@ def repo(tmp_path):
     git(r, "init", "-q", "-b", "main")
     git(r, "add", "-A")
     git(r, "commit", "-qm", "one")
-    git(r, "tag", "-a", "rel-20261201-1", "-m", "release 1")
+    git(r, "tag", "-a", "rel-20261201-1", "-m", ci_msg(r))
     (r / "file.txt").write_text("two\n")
     git(r, "commit", "-qam", "two")
-    git(r, "tag", "-a", "rel-20261201-2", "-m", "release 2")
+    git(r, "tag", "-a", "rel-20261201-2", "-m", ci_msg(r))
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     # docker build reads the context tar from stdin ("-"): list its files, so the test can see what was built
@@ -78,13 +79,21 @@ exit 0
     return r, env, tmp_path
 
 
+def ci_msg(r, ref="HEAD") -> str:
+    """The release workflow's record of a green soak for `ref`'s commit (#841: release.sh requires it)."""
+    sha = git(r, "rev-parse", f"{ref}^{{commit}}")
+    return f"kaibot release\n\ncommit: {sha}\nsoak-run: 7 (https://x/runs/7)\nsoak-seeds: 1302 (0 failed)\n"
+
+
 def commit_of(r, ref):
     return git(r, "rev-parse", f"{ref}^{{commit}}")
 
 
 def entry(r, env, tmp, commit=None, label="x", args=(), **kw):
-    """The image's start as the container runs it: the build's env, the host's data folder at /data."""
-    e = {**env, "KAIBOT_DATA_DIR": str(r / "data" / "live"), "KAIBOT_CODE_SHA": label, **kw}
+    """The image's start as the container runs it: the build's env, the host's data folder at /data and its promotion
+    record where compose mounts it (read-only at /promotion/promoted)."""
+    e = {**env, "KAIBOT_DATA_DIR": str(r / "data" / "live"), "KAIBOT_CODE_SHA": label,
+         "KAIBOT_PROMOTION_FILE": str(r / "data" / "promotion" / "promoted"), **kw}
     if commit is not None:
         e["KAIBOT_BUILD_COMMIT"] = commit
     (tmp / "python.ran").unlink(missing_ok=True)
@@ -95,16 +104,16 @@ def entry(r, env, tmp, commit=None, label="x", args=(), **kw):
 def test_pinning_a_tag_writes_the_promotion_and_main_or_clear_removes_it(repo):
     r, env, _ = repo
     sh(["bash", "scripts/release.sh", "rel-20261201-1"], r, {**env, **OUTSIDE}, check=True)
-    assert (r / "data/live/promoted").read_text().split() == ["rel-20261201-1", commit_of(r, "rel-20261201-1")]
+    assert (r / "data/promotion/promoted").read_text().split() == ["rel-20261201-1", commit_of(r, "rel-20261201-1")]
     sh(["bash", "scripts/release.sh", "--latest"], r, {**env, **OUTSIDE}, check=True)
-    assert (r / "data/live/promoted").read_text().split()[0] == "rel-20261201-2"
+    assert (r / "data/promotion/promoted").read_text().split()[0] == "rel-20261201-2"
     shown = sh(["bash", "scripts/release.sh", "--show"], r, env, check=True).stdout
     assert f"promoted:    rel-20261201-2 {commit_of(r, 'rel-20261201-2')}" in shown
     sh(["bash", "scripts/release.sh", "main"], r, {**env, **OUTSIDE}, check=True)
-    assert not (r / "data/live/promoted").exists()
+    assert not (r / "data/promotion/promoted").exists()
     sh(["bash", "scripts/release.sh", "rel-20261201-1"], r, {**env, **OUTSIDE}, check=True)
     sh(["bash", "scripts/release.sh", "--clear"], r, env, check=True)
-    assert not (r / "data/live/promoted").exists()
+    assert not (r / "data/promotion/promoted").exists()
 
 
 def test_a_refused_pin_leaves_the_promotion_as_it_was(repo):
@@ -112,7 +121,7 @@ def test_a_refused_pin_leaves_the_promotion_as_it_was(repo):
     sh(["bash", "scripts/release.sh", "rel-20261201-1"], r, {**env, **OUTSIDE}, check=True)
     git(r, "tag", "light")
     x = sh(["bash", "scripts/release.sh", "light"], r, {**env, **OUTSIDE})
-    assert x.returncode == 1 and (r / "data/live/promoted").read_text().split()[0] == "rel-20261201-1"
+    assert x.returncode == 1 and (r / "data/promotion/promoted").read_text().split()[0] == "rel-20261201-1"
 
 
 def test_verify_says_whether_a_tag_is_a_release(repo):
@@ -152,7 +161,7 @@ def test_a_release_not_on_disk_yet_is_fetched_by_the_build_not_by_the_question(r
     sh(["git", "clone", "-q", str(r), str(host)], tmp, env, check=True)
     (r / "file.txt").write_text("three\n")
     git(r, "commit", "-qam", "three")
-    git(r, "tag", "-a", "rel-20261201-3", "-m", "release 3")  # on the remote only
+    git(r, "tag", "-a", "rel-20261201-3", "-m", ci_msg(r))  # on the remote only
     x = sh(["bash", "scripts/release.sh", "--verify", "rel-20261201-3"], host, env)
     assert x.returncode == 1 and "no tag 'rel-20261201-3'" in x.stdout
     assert "rel-20261201-3" not in git(host, "tag", "--list")  # asking fetched nothing
@@ -321,3 +330,29 @@ def test_every_heartbeat_names_the_build(status):
     engine_main.make_beat(eng, _Lease(), "kaibot-engine-vm", {"now": False})(status)
     assert eng.store.beats[-1]["code_sha"] == "rel-20261201-2@abc1234"
     assert eng.store.beats[-1]["state"] == status["state"] and eng.store.beats[-1]["host"] == "kaibot-engine-vm"
+
+
+# ---------------------------------------------------------------- #841: the record outside the engine's volume
+def test_the_record_is_outside_the_engines_volume_and_mounted_read_only():
+    import yaml
+
+    doc = yaml.safe_load((ROOT / "compose.yaml").read_text())
+    engine = doc["services"]["engine"]["volumes"]
+    assert "./data/promotion:/promotion:ro" in engine and "./data/live:/data" in engine
+    assert not any("promotion" in v for v in doc["services"]["watchdog"]["volumes"])
+    entry_ = (SCRIPTS / "engine_entry.sh").read_text()
+    assert 'RECORD="${KAIBOT_PROMOTION_FILE:-/promotion/promoted}"' in entry_ and "$DATA_DIR/promoted" not in entry_
+    image = (ROOT / ".github" / "workflows" / "image.yml").read_text()
+    assert '-v "$d:/promotion:ro"' in image and "echo x > /promotion/promoted" in image
+
+
+def test_a_record_inside_the_engines_volume_counts_for_nothing_and_a_pin_removes_it(repo):
+    r, env, tmp = repo
+    c2 = commit_of(r, "rel-20261201-2")
+    (r / "data/live").mkdir(parents=True)
+    (r / "data/live/promoted").write_text(f"rel-20261201-2 {c2}\n")  # where it was before #841
+    x = entry(r, env, tmp, commit=c2, KAIBOT_REQUIRE_PROMOTED="1")
+    assert x.returncode == 6 and "nothing is promoted on this host" in x.stderr
+    sh(["bash", "scripts/release.sh", "rel-20261201-2"], r, {**env, **OUTSIDE}, check=True)
+    assert not (r / "data/live/promoted").exists()
+    assert entry(r, env, tmp, commit=c2, KAIBOT_REQUIRE_PROMOTED="1").returncode == 0

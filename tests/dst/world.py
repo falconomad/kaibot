@@ -48,6 +48,13 @@ cases"), in the form this engine gives them:
    14 "Flatten and stop" pressed at least five minutes before a session's close, with no outage from the press on and
       no venue fault that session: by that close plus 30 minutes the venue holds nothing of the run and the run has
       ended (audit 3 T-6, #822 class 2: a flatten a minute after the 15:50 send finished at 09:32 the next session)
+   12 due and refused sales, fenced buys (12a-c) and due buys (12d, audit 3 T-5) reach the venue in their window
+
+A liveness mode (audit 3 T-5, `run_seed(..., liveness=True)`, `Scenario.keep`): two faults are not healed for the
+last session, until 30 minutes after its close: the cancels of the stock whose fail-safe stop rests at the venue at
+the heal are lost, and one read endpoint stays down. 12a then requires every other stock's due sale to go out in that
+window, and 12d every due buy that does not need the kept read; the end state excuses only that stock and, with a
+kept read a buy waits for, the buys. A seed in this mode is an extra run: its ordinary run keeps the healed last day.
 
 and one liveness check at the end: after the healed last session the book holds exactly the names the latest
 decision wanted (or nothing, when the owner flattened).
@@ -80,6 +87,8 @@ from kaibot.broker.faulty import (
     AUDIT2_FAULTS,
     CA_FAULTS,
     DEFAULT_FAULTS,
+    DOWN_ENDPOINTS,
+    DOWN_MINUTES,
     FaultProfile,
     FaultyBroker,
     FaultyData,
@@ -119,6 +128,14 @@ SESSIONS = (D1, D2, D3)
 EVENINGS = (D0, D1, D2, D3)
 REGULAR_CLOSE = "16:00"
 FOCUS = {"lease_renew_fail": 6.0, "sale_refused": 2.5, "endpoint_down": 10.0}  # see Scenario.from_seed
+# the liveness mode keeps one of them down: due sales go out all the same (#737). Not the open-orders list: without
+# it the engine cannot learn of a stop the watchdog placed (it has no order id for it), so it can neither cancel it nor
+# sell the shares it holds; that is the stop's design, not a lost send (the sale is refused and tried every minute).
+# Nor the account activities: the books cannot equal the venue before they are read again, and with that read down
+# to after the last close the next session would be the first chance (the world has none to give: invariant 7)
+KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "activities"))
+BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
+# (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
 # the band table of a band-mode run (trend_momentum at balanced): a 95% line of 0.01%, so the alert (a record, nothing
 # sold) is met about once a session, and a 99% line far beyond the simulation's gentle walks, so the band is read and
@@ -166,10 +183,12 @@ class Week:
     def kinds(self) -> set[str]:
         """The session types this week has (what the generator must reach)."""
         k = set()
-        if self.closes:
+        if any(d in self.days for d, _ in self.closes):  # (a close of the history before the run is not one)
             k.add("early_close")
-        if self.holidays:
+        if any(self.days[0] < h < self.days[4] for h in self.holidays):
             k.add("holiday")
+        if len({d[:4] for d in self.days[:4]}) > 1:
+            k.add("year_change")  # audit 3, T-11 (#863): the evenings and sessions cross 31 Dec
         if self.calendar_down:
             k.add("calendar_unreadable")
         utc = {pd.Timestamp(f"{d} 12:00", tz=NY).utcoffset() for d in self.days}
@@ -197,14 +216,38 @@ MARCH_GAP = Week("march_gap", ("2026-03-06", "2026-03-09", "2026-03-10", "2026-0
 # the October gap: Berlin moves back on Sun 25 Oct 2026, New York only on Sun 1 Nov. The run starts in the gap
 # (Thu 29 Oct, Fri 30 Oct: New York five hours behind Berlin) and crosses New York's change before D2 (Mon 2 Nov, EST)
 OCTOBER_GAP = Week("october_gap", ("2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"))
-WEEKS = (SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, MARCH_GAP, OCTOBER_GAP)
+# audit 3, T-11 (#863): the year-end weeks. Christmas week 2026: Mon 21 Dec the evening, Tue 22 and Wed 23 regular,
+# Thu 24 Dec closes at 13:00 ET (send window 12:50-12:57), Fri 25 Dec closed; the next session is Mon 28 Dec
+CHRISTMAS = Week("christmas", ("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28"),
+                 closes=(("2026-12-24", "13:00"),), holidays=("2026-12-25",))
+# the same week with the broker's calendar unreadable on 24 Dec (the window from live_daily.LOCAL_EARLY_CLOSES)
+CHRISTMAS_NO_CALENDAR = Week("christmas_no_calendar", CHRISTMAS.days, closes=CHRISTMAS.closes,
+                             holidays=CHRISTMAS.holidays, calendar_down=(("2026-12-24", "09:31", "16:30"),))
+# the year change: Tue 29 Dec the evening, Wed 30 and Thu 31 Dec regular, Fri 1 Jan 2027 closed, Mon 4 Jan 2027 the
+# last session (its decision is the first of the new year), Tue 5 Jan the next. Its history crosses 24 and 25 Dec
+NEW_YEAR = Week("new_year", ("2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05"),
+                closes=(("2026-12-24", "13:00"),), holidays=("2026-12-25", "2027-01-01"))
+WEEKS = (SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, MARCH_GAP, OCTOBER_GAP, CHRISTMAS, CHRISTMAS_NO_CALENDAR,
+         NEW_YEAR)
 WEEK_WEIGHTS = (4, 1, 1, 1, 1)  # half the seeds stay in the summer week, the other half are spread over the new ones
+YEAR_END = (CHRISTMAS, CHRISTMAS_NO_CALENDAR, NEW_YEAR)
+YEAR_END_SHARE = 0.25  # #863: the share of the non-summer seeds moved to a year-end week (their own draw)
+
+
+def first_draw(seed: int) -> Week:
+    """The week a seed drew before the year-end weeks (#863): a test that keeps a seed for the scenario it found
+    there runs it in this week (`run_seed(seed, week=first_draw(seed))`), as a regression line names its week."""
+    return random.Random(f"kaibot-dst-week-{seed}").choices(WEEKS[:5], weights=WEEK_WEIGHTS)[0]
 
 
 def week_of(seed: int) -> Week:
     """The week a seed runs in. Its own draw (not the scenario's stream), so a seed that stays in the summer week
     draws exactly the scenario it drew before 5.16."""
-    return random.Random(f"kaibot-dst-week-{seed}").choices(WEEKS, weights=WEEK_WEIGHTS)[0]
+    week = first_draw(seed)
+    ry = random.Random(f"kaibot-dst-year-end-{seed}")  # audit 3, T-11 (#863): its own draw; a summer seed stays
+    if week is not SUMMER and ry.random() < YEAR_END_SHARE:
+        week = ry.choice((*YEAR_END, NEW_YEAR))  # the year change as often as the two Christmas weeks together
+    return week
 STOCKS = ("B", "C", "D")
 MD = "trend_momentum"
 AMOUNT = 50_000.0
@@ -214,6 +257,7 @@ SEND, CLOSE = 380, 390  # the minute bars at 15:50 and (one past the last) at 16
 MARKET_PURPOSES = ("buy", "sell", "resize", "carry", "target")  # the daily path's near-close orders
 # invariant 12: venue faults of a minute that leave it a chance to sell (what the invariant is about, and the marks)
 SALE_NEUTRAL = ("sale_refused", "submit_refused", "calendar_down", "mark_bad")
+CANCEL_FAULTS = ("cancel_lost", "cancel_late")  # 12d (and the kept ones for 12a): a fault of one stock's order
 log = logging.getLogger("kaibot.dst")
 SAID = {  # the journal entries the trace shows, with the fields that tell the story
     "run": ("run_id", "amount"), "om_intent": ("coid", "side", "qty", "type"), "om_state": ("coid", "state", "reason"),
@@ -234,6 +278,10 @@ KNOWN: dict[int, str] = {
     # (LiveDaily._book_failsafe_closes); the generator draws the 1500-minute activity delay (faulty.DROP_MINUTES)
     # #780 is fixed: a spin-off's new ticker, which the daily store never has, is sold in the session's own window
     # as a full-position sale, unsized, and the rest of the send goes out (test_dst_corporate_actions.py)
+    926: "liveness mode: with the single-order read kept down, a name whose stop is pending_cancel in the engine "
+         "counts as waiting (Checker.sales_side), and is excused from the end state",
+    929: "12d counts no pass as a chance to buy while the engine takes shorting as on (its once-a-session read of "
+         "the account failed and is not tried again that session; Checker._buy_blocked)",
 }
 
 
@@ -303,6 +351,11 @@ class Scenario:
     # audit 2, 5.20: the multi-day book's stop, config/book_stop.yaml's `mode` ("fixed", the repository's; "band": the
     # world's own band table for the book, `World.band_config`)
     book_stop: str = "fixed"
+    # audit 3, T-5 (#860): the liveness mode. Faults the heal does NOT switch off for the last session, until 30
+    # minutes after its close: ("cancel", symbol) every cancel of that stock's orders is lost ("stop": the stock
+    # whose fail-safe stop rests at the venue at the heal, if any); ("endpoint", call) that read answers 503. The
+    # other stocks' due orders must still leave in the last window (12a, 12d)
+    keep: tuple = ()
 
     @property
     def heal_day(self) -> str:
@@ -310,12 +363,13 @@ class Scenario:
 
     @classmethod
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
-                  book_loop: bool | None = None) -> Scenario:
+                  book_loop: bool | None = None, liveness: bool = False) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
         engine (None: the live process's book loop in every week but the summer one, which keeps the engine it was
-        drawn with before 5.16)."""
+        drawn with before 5.16, and in the liveness mode). `liveness` (audit 3, T-5): the same scenario with two
+        faults kept for the last session (`keep`, its own stream: nothing else the seed draws moves)."""
         week = week_of(seed) if week is None else week
-        book_loop = week is not SUMMER if book_loop is None else book_loop
+        book_loop = (week is not SUMMER or liveness) if book_loop is None else book_loop
         lease = book_loop and week is not SUMMER  # the new weeks run the live process's loop, lease and all
         D0, D1, D2, D3 = week.evenings  # noqa: N806 (the week's days, named as the module's summer ones)
         r = random.Random(f"kaibot-dst-{seed}")
@@ -384,6 +438,9 @@ class Scenario:
             minute = r.choice((r.randrange(5, send), r.randrange(send, close)))
             flatten = session_open(day) + timedelta(minutes=minute)
         scale = r.choice((0.0, 0.5, 1.0, 1.0, 1.0, 2.0))
+        keep: tuple = ()
+        if liveness:  # audit 3, T-5: its own stream (nothing else moves)
+            keep = (("cancel", "stop"), ("endpoint", random.Random(f"kaibot-dst-keep-{seed}").choice(KEEP_ENDPOINTS)))
         book_stop = "fixed"
         if week is SUMMER:  # audit 2 5.18's and 5.20's fault kinds only in the new weeks: a summer seed runs as it did
             profile = profile.without(*AUDIT2_FAULTS, *CA_FAULTS)
@@ -392,7 +449,7 @@ class Scenario:
         profile = profile.scaled(scale)
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=r.random() < 0.5, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop)
+                   book_stop=book_stop, keep=keep)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -508,6 +565,34 @@ class Venue(SimBroker):
         return out
 
 
+class KeptBroker(FaultyBroker):
+    """The faulty venue with the liveness mode's kept faults (audit 3, T-5; `Scenario.keep`): while `keeping`, every
+    cancel of `cancel_of`'s orders is lost and the `down` read endpoint answers 503, whatever `armed` says (the heal
+    switches the drawn faults off, not these). Logged as the drawn kinds are, with "kept" in what they hit."""
+
+    keeping = False
+    cancel_of: str | None = None
+    down: str | None = None
+
+    def _limited(self, call: str) -> None:
+        if self.keeping and call == self.down:
+            self._note("endpoint_down", f"{call} kept")
+            raise BrokerError(503, '{"message":"faulty: service unavailable (kept for the last session)"}')
+        super()._limited(call)
+
+    def cancel(self, order_id: str) -> None:
+        o = self.sim.orders.get(order_id) or {}
+        if self.keeping and self.cancel_of is not None and o.get("symbol") == self.cancel_of:
+            what = f"venue.cancel {order_id}"
+            self.on_write("before", what)
+            try:
+                self._note("cancel_lost", f"{order_id} kept")
+                raise BrokerError(0, "faulty: the cancel never reached the venue (kept for the last session)")
+            finally:
+                self.on_write("after", what)
+        super().cancel(order_id)
+
+
 class Replica(FakeStore):
     """Supabase as the engine and the watchdog see it: a second insert of a row with the same id or jseq is refused
     as PostgREST refuses it (409, 23505); the heartbeat is a row with the database's time."""
@@ -602,11 +687,12 @@ class Result:
                  f"plan {s.plan}  flatten {s.flatten}  watchdog {s.watchdog}",
                  "outages " + str([(str(o.arm), o.down, "kill" if o.kill else "mac sleep" if o.mac else "pause")
                                    for o in s.outages]),
-                 f"week {s.week.name}  engine {'book loop' if s.book_loop else 'intraday'}  book stop {s.book_stop}",
+                 f"week {s.week.name}  engine {'book loop' if s.book_loop else 'intraday'}  book stop {s.book_stop}"
+                 + (f"  kept for the last session {list(s.keep)}" if s.keep else ""),
                  f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed} --week "
-                 f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}",
+                 f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else ""),
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
-                 f"{'book_loop' if s.book_loop else 'intraday'}  # why",
+                 f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "") + "  # why",
                  f"the last {tail} lines of the trace:", *[f"  {t}" for t in self.trace[-tail:]]]
         return "\n".join(lines)
 
@@ -629,8 +715,16 @@ class World:
         # sessions and their closes (a holiday has no row, an early close its 13:00)
         cal = None if week is SUMMER else {d: ("09:30", week.close(d)) for d in trading_days(week)}
         self.sim = Venue(self.history.history, self.clock, cal)
-        self.broker = FaultyBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
-                                   forced=scenario.forced)
+        self.broker = KeptBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
+                                 forced=scenario.forced)
+        self.faulty = self.broker  # (self.broker may become the lease's fence around it)
+        for what, x in scenario.keep:  # audit 3, T-5: the liveness mode's kept faults, switched on at the heal
+            if what == "cancel":
+                self.faulty.cancel_of = x
+            elif what == "endpoint":
+                self.faulty.down = x
+            else:
+                raise ValueError(f"Scenario.keep: {what!r} is not cancel or endpoint")
         self.broker.on_fault = lambda fault, what: self.say(f"fault {fault} {what}")
         self.broker.on_action = self._on_action  # audit 2, 5.20: a corporate action the venue applied
         self._calendar_went: set[str] = set()
@@ -1016,6 +1110,13 @@ class World:
     def heal(self) -> None:
         self.healed = True
         self.broker.heal()
+        if self.faulty.cancel_of == "stop":  # the stock whose stop rests at the venue at the heal (#822's shape)
+            stops = sorted(str(o["symbol"]) for o in self.sim.orders.values() if o["status"] in WORKING
+                           and str(o.get("client_order_id") or "").startswith("kb") and o.get("type") != "market")
+            self.faulty.cancel_of = stops[0] if stops else None
+        if self.s.keep:
+            self.faulty.keeping = True
+            self.say(f"the world is healed but for {list(self.s.keep)}, kept until 30 minutes after the close")
         self.data.armed = self.remote.armed = False
         self.fuse.disarm()
         self.asleep_until = None
@@ -1043,6 +1144,9 @@ class World:
         self._at(t, run)
 
     def _at(self, t: datetime, run: bool = True) -> None:
+        if self.faulty.keeping and t >= self.close_of(self.s.heal_day) + timedelta(minutes=30):
+            self.faulty.keeping = False  # the kept faults end (T-5): quiescence is judged on a healed world
+            self.say("the kept faults end")
         if self.mac_asleep is not None and t >= self.mac_asleep.wake:
             self._wake(self.mac_asleep.wake)
         self.clock.set(t)
@@ -1165,8 +1269,8 @@ class World:
                     self.heal()
                 self.session(day, rng)
                 self.evening(day)
-                for h in self.week.holidays:
-                    if day < h < nxt:
+                for h in self.week.holidays:  # (not after the last session: the run ends on its evening, #863)
+                    if day < h < nxt and day != self.week.days[3]:
                         self.closed_day(h)
             for m in range(1, 4):  # quiescence: the loop runs on, nothing new happens
                 self.at(et(self.week.days[3], "21:10", 7) + timedelta(minutes=m))
@@ -1185,6 +1289,7 @@ class World:
         # audit 2, 5.20: what the nightly coverage counts besides the faults
         self.stats["week"] = self.week.name
         self.stats["book_stop"] = self.s.book_stop
+        self.stats["kept"] = sorted({f"{f} {w.split(' ')[0]}" for _, f, w in self.broker.log if w.endswith(" kept")})
         self.stats["band_checks"] = self.check.band_checks
         self.stats["close_checks"] = sorted({c for got in self.check.close_judged.values() for c in got})
         self.stats["band_alerts"] = self.check.kinds.get("md_book_band_alert", 0)
@@ -1221,6 +1326,15 @@ class Checker:
         self.chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.judged: set[str] = set()
         self.fenced: list[tuple[str, datetime]] = []  # buys the lease's fence refused for a failed renewal
+        # invariant 12d (audit 3, T-5): per session, the journalled send's targets (symbol -> shares), the ledger's
+        # shares at the window's first pass, the buys that reached the venue, the passes that were a chance to buy a
+        # stock (when, the stocks that could not be bought then), and the (session, symbol) the engine withheld
+        self.send_targets: dict[str, dict[str, int]] = {}
+        self.held_qty: dict[str, dict[str, float]] = {}
+        self.bought: dict[str, list[tuple[str, datetime]]] = {}
+        self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
+        self.withheld: set[tuple[str, str]] = set()
+        self.known_926: set[str] = set()  # names the KNOWN entry of #926 excused (Checker.sales_side)
         self.intent_at: list[tuple[str, str, datetime]] = []  # (symbol, side, when) of every journalled order intent
         self.kinds: dict[str, int] = {}  # journal entries by kind (the run's coverage, audit 2 5.20)
         self.band_checks = 0  # passes whose book check judged the book by its band (audit 2 5.20)
@@ -1304,8 +1418,13 @@ class Checker:
             elif kind == "md_send":
                 if b.get("run_id") == self.rid:
                     self.sends.add(str(b.get("session")))
+                    got = self.send_targets.setdefault(str(b.get("session")), {})
+                    for sym, shares, *_ in b.get("targets") or []:
+                        got[str(sym)] = max(got.get(str(sym), 0), int(shares))
                 for sym, shares, *_ in b.get("targets") or []:
                     self.targets[sym] = max(self.targets.get(sym, 0), int(shares))
+            elif kind == "md_withheld" and b.get("run_id") == self.rid:
+                self.withheld.add((str(b.get("session")), str(b.get("symbol"))))
 
     def split(self, symbol: str, ratio: float) -> None:
         """Audit 2, 5.20: the venue split `symbol`: the targets journalled so far are in the old shares."""
@@ -1323,13 +1442,15 @@ class Checker:
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
-        if side != "sell" or not coid.startswith("kb") or coid.split("-")[-2] not in MARKET_PURPOSES:
+        if not coid.startswith("kb") or coid.split("-")[-2] not in MARKET_PURPOSES:
             return
         w = self.w
         minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
         if w.broker.log and w.broker.log[-1] == (minute, "rate_limit", "submit"):
             return
-        self.sold.setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
+        # (12d, audit 3 T-5: a buy the same way: a 429 is no buy that reached the venue)
+        (self.sold if side == "sell" else self.bought).setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append(
+            (sym, w.clock()))
 
     # --- 8 (intent before send), 9 (the window)
     def on_venue_write(self, what: str) -> None:
@@ -1477,7 +1598,11 @@ class Checker:
         if start <= now < end:
             if day not in self.held_at:
                 book = eng.ledger.book(self.rid)
-                self.held_at[day] = {s for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
+                self.held_qty[day] = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
+                self.held_at[day] = set(self.held_qty[day])
+            blocked = self._buy_blocked(now, day)
+            if blocked is not None:
+                self.buy_chances.setdefault(day, []).append((now, blocked))
             if self._chance(now):
                 om = eng.daily.om if eng.daily is not None else None
                 orders = list(om.orders.values()) if om is not None else []
@@ -1490,6 +1615,10 @@ class Checker:
                 waiting |= frozenset(r.symbol for r in orders if r.state is St.PENDING_CANCEL and r.side == "sell"
                                      and r.purpose == "stop" and r.order_id is not None
                                      and (w.sim.orders.get(r.order_id) or {}).get("status") in WORKING)
+                if 926 in KNOWN and w.faulty.keeping and w.faulty.down == "order":  # (KNOWN: until #926 is fixed)
+                    known = {r.symbol for r in orders if r.state is St.PENDING_CANCEL and r.purpose == "stop"}
+                    self.known_926 |= known
+                    waiting |= frozenset(known)
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:
@@ -1504,8 +1633,75 @@ class Checker:
             return False
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
         # a minute in which the venue answered nothing but what 12 is about (the positions read down, a refused sale)
-        return all(m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what == "positions")
-                   for m, f, what in w.broker.log)
+        return all(m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] == "positions")
+                   or (what.endswith(" kept") and f in (*CANCEL_FAULTS, "endpoint_down"))  # T-5: a kept cancel
+                   for m, f, what in w.broker.log)  # holds its own stock only; a kept read holds no sale (#737)
+
+    def _down(self, now: datetime) -> set[str]:
+        """The venue's read endpoints that are down in this minute: in a drawn spell (whether the engine called them
+        or not: a spell lasts DOWN_MINUTES), or kept down by the liveness mode."""
+        from kaibot.broker.faulty import _spell
+
+        b = self.w.faulty
+        out = {b.down} if b.keeping and b.down else set()
+        if b.armed:
+            out |= {c for c in DOWN_ENDPOINTS
+                    if _spell(b.dice, b.profile.endpoint_down, "endpoint_down", c, now, DOWN_MINUTES)}
+        return out
+
+    def _buy_blocked(self, now: datetime, day: str) -> frozenset | None:
+        """Invariant 12d (audit 3, T-5): is this pass a chance to send a due buy, and of which stocks not? None: no
+        chance at all (the engine did not run it, the run is not running or is flattening, the clocks disagree,
+        trading does not allow a buy, the lease's renewal failed this minute, or the venue failed a call of this
+        minute other than the positions read, a refused sale or a lost or late cancel). Else the stocks that could not
+        be bought: an order of the session nobody has confirmed, a stop of the engine still working at the venue
+        (it holds the buy, #822), a lost or late cancel of that stock's order this minute, a market-data fault on it
+        this minute or a block of the minute-bar checks on it (#473, by design for the rest of the day), or shares
+        the venue holds that the ledger has not booked (the double-buy guard, #507)."""
+        from kaibot.engine.state import allows
+
+        w, eng = self.w, self.eng
+        if w.flatten_sent or eng.run is None or eng.run.get("status") != "running":
+            return None
+        if w.broker._skew is not None and w.broker.armed:
+            return None
+        with contextlib.suppress(Exception):
+            if eng.daily is not None and eng.daily.account.book_ended():
+                return None
+        try:
+            if not allows(eng.trading_state().state, "submit", "buy"):
+                return None
+        except Exception:
+            return None
+        if 929 in KNOWN and eng.daily is not None and eng.daily.shorting is True:
+            return None  # (KNOWN: until #929 is fixed)
+        minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
+        if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail"):
+            return None
+        if self._down(now) - set(BUYS_WITHOUT):
+            return None  # a read a buy needs is down this minute, called or not (its spell, or the kept one)
+        out: set[str] = set()
+        for m, f, what in w.broker.log:
+            if m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] in BUYS_WITHOUT):
+                continue
+            if f in CANCEL_FAULTS:
+                out.add(str((w.sim.orders.get(what.split(" ")[0]) or {}).get("symbol")))
+                continue
+            return None
+        out |= {s for m, _f, s in w.data.log if m == minute}
+        with contextlib.suppress(Exception):  # the minute-bar checks' block (M12 3.11, KAIBOT_DATA_CHECKS_BLOCK on):
+            out |= {s for s in STOCKS if eng.market.data_block(s)}  # it holds a stock's buy by design (read only)
+        om = eng.daily.om if eng.daily is not None else None
+        orders = list(om.orders.values()) if om is not None else []
+        out |= {r.symbol for r in orders if r.state in UNCONFIRMED and r.session == day}
+        out |= {str(o.get("symbol")) for o in w.sim.orders.values() if o["status"] in WORKING
+                and str(o.get("client_order_id") or "").startswith("kb") and o.get("type") != "market"}
+        book = eng.ledger.book(self.rid)
+        mine = book.qty_by_symbol() if book else {}
+        out |= {s for s, p in w.sim.pos.items() if float(p.get("qty") or 0.0) > float(mine.get(s, 0.0)) + 1e-9}
+        if om is not None:
+            out |= {s for s in STOCKS if om.unbooked(s) > 1e-9}
+        return frozenset(out)
 
     def _judge_sales(self, day: str, start: datetime, end: datetime) -> None:
         w = self.w
@@ -1534,6 +1730,21 @@ class Checker:
             if later and not again:
                 w.bad(f"invariant 12b: the sale {coid} the venue refused at {at.astimezone(NY):%H:%M} was not sent "
                       f"again on {day}, with {len(later)} passes of the window left")
+        # 12d (audit 3, T-5): a buy the journalled send wants (more shares than the ledger held at the window's first
+        # pass), with two chances or more for that stock and no `md_withheld` for it, reached the venue in the window
+        stopped = self._failsafe_sold_since_decision(day, end)
+        for sym, target in sorted(self.send_targets.get(day, {}).items()):
+            if target <= self.held_qty.get(day, {}).get(sym, 0.0) + 1e-9 or (day, sym) in self.withheld:
+                continue
+            if sym in stopped:  # #822 class 4: a name a fail-safe sold is not bought back before the next decision
+                continue
+            n = sum(sym not in blocked for _, blocked in self.buy_chances.get(day, []))
+            fenced = any(c.split("-")[-4] == sym for c, t in self.fenced if start <= t < end and len(c.split("-")) >= 4)
+            if n >= 2 and not fenced and not any(s == sym and start <= t < end + timedelta(minutes=3)
+                                                 for s, t in self.bought.get(day, [])):
+                w.bad(f"invariant 12d: the due buy of {sym} on {day} ({target} shares, "
+                      f"{self.held_qty.get(day, {}).get(sym, 0.0):g} held) did not reach the venue in its window, "
+                      f"with {n} passes that could have sent it")
         renew_down = {m for m, f, _ in w.remote.log if f == "lease_renew_fail"}
         for coid, at in self.fenced:
             parts = coid.split("-")
@@ -1546,6 +1757,26 @@ class Checker:
             if later and not again:
                 w.bad(f"invariant 12c: the buy {coid} the lease's fence refused at {at.astimezone(NY):%H:%M} (a failed "
                       f"renewal) was not sent again on {day}, with {len(later)} passes of the window left")
+
+    def _failsafe_sold_since_decision(self, day: str, until: datetime) -> set[str]:
+        """12d's side of #822 class 4 (`failsafe_sold`): the names a fail-safe sold at the venue (the watchdog's
+        close, a `kbdm-`/`kbwd-` stop) from the fill session of the decision in force on `day` up to `until`."""
+        w = self.w
+        last = None
+        for s in w.week.sessions:
+            if s <= day and w.s.plan[s] is not None and s in w.decidable:
+                last = s
+        if last is None:
+            return set()
+        out = set()
+        for f in w.sim.fills:
+            coid = str((w.sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "")
+            if f["side"] != "sell" or (coid and not coid.startswith(("kbdm-", "kbwd-"))):
+                continue
+            t = datetime.fromisoformat(str(f["transaction_time"]))
+            if f"{t.astimezone(NY):%Y-%m-%d}" >= last and t < until:
+                out.add(str(f["symbol"]))
+        return out
 
     # --- 11 (audit 2, 5.16): a decided send goes out in its fill session's own window
     def window_side(self) -> None:
@@ -1730,10 +1961,27 @@ class Checker:
                 w.bad(f"{sym}, sold by a fail-safe at {at.astimezone(NY):%m-%d %H:%M}, was bought again at "
                       f"{again[0].astimezone(NY):%m-%d %H:%M} before the next decision")
         flat = {s for s in stopped if float((w.sim.positions().get(s) or {}).get("qty") or 0) <= 1e-9}
-        held = tuple(sorted(mine))
+        # audit 3, T-5: a stock whose cancels the liveness mode kept losing through the last window may still be held
+        # behind its stop; it alone is excused from the end state (12a and 12d held every other stock to its window)
+        kept = {str((sim.orders.get(what.split(" ")[0]) or {}).get("symbol")) for _, f, what in w.broker.log
+                if f in CANCEL_FAULTS and what.endswith(" kept")}
+        kept |= self.known_926
+        held = tuple(s for s in sorted(mine) if s not in kept)
+        # and with a kept read a buy waits for (BUYS_WITHOUT), the last window's buys wait by design: the book must
+        # then hold nothing the latest decision dropped (its sales went out), and may lack what it would buy
+        no_buys = any(f == "endpoint_down" and what.endswith(" kept") and what.split(" ")[0] not in BUYS_WITHOUT
+                      for _, f, what in w.broker.log)
         # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more; audit 3, E-2:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
-        wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed)
+        wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed
+                       and s not in kept)
+        if no_buys:
+            wanted = tuple(s for s in wanted if s in held)
+            if w.s.flatten is not None or len(self.chances.get(w.s.heal_day, [])) < 2:
+                # a kept read the engine cannot start without (the start-up reconciliation reads the positions), or
+                # one a flatten waits for: no last window to judge; 12a and 12d judged every window it did have
+                w.say("the end state is not judged: a kept read held the last session's engine or flatten")
+                return
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is not None and eng.run is not None:
@@ -1784,9 +2032,10 @@ class Checker:
 
 
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
-             book_loop: bool | None = None) -> Result:
-    """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`."""
-    return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop), root)
+             book_loop: bool | None = None, liveness: bool = False) -> Result:
+    """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
+    `liveness`: in the liveness mode (audit 3, T-5)."""
+    return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness), root)
 
 
 def run_scenario(scenario: Scenario, root: Path | None = None) -> Result:
