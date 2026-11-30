@@ -48,6 +48,11 @@ session), at most one per symbol and session, applied to the account as Alpaca a
                               hand-written scenario names it (`Forced("ca_rename", "<symbol>|<session>", "<new>")`,
                               never drawn by the dice: no seed's run changes); the new ticker is `param`, else
                               `<symbol>N` (audit 3, E-2)
+    ca_stock_merger           a merger paid in the acquirer's shares (audit 3, E-9, #856): the position becomes
+                              whole shares of the acquirer at the ratio (`param` "<acquirer>:<ratio>", default
+                              "<symbol>Q:0.5"), the cost basis kept, a fraction paid as cash in lieu (Alpaca's MA rows),
+                              bars of the acquirer (the old ones over the ratio); every later buy of the old symbol is
+                              refused. Only when a hand-written scenario names it, never drawn (no seed's run changes)
     Each is in `actions` (the sourced record a test serves the engine as Alpaca's corporate actions) and goes to
     `on_action(action)`, for the test's own data (the daily store).
 
@@ -76,6 +81,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime, timedelta
@@ -520,6 +526,37 @@ class FaultyBroker(BrokerBase):
                 self.renamed[s] = new
                 self._action({"kind": "symbol_change", "symbol": s, "new_symbol": new, "on": day, "ratio": 1.0})
                 continue
+            share = self._forced("ca_stock_merger", s, day)
+            if share is not None:
+                acq, _, r = str(share.param or f"{s}Q:0.5").partition(":")
+                ratio = float(r or 0.5)
+                p = self.sim.pos.pop(s)
+                q = float(p["qty"])
+                whole = math.floor(q * ratio + 1e-9)
+                f = self.sim.bars.frames.get(s)
+                if isinstance(self.sim.bars.frames, dict) and f is not None and acq not in self.sim.bars.frames:
+                    self.sim.bars.frames[acq] = f.assign(**{c: f[c] / ratio for c in ("o", "h", "l", "c", "vw")},
+                                                         v=f["v"] * ratio)
+                cash = round((q * ratio - whole) * px / ratio, 2)
+                basis = p.get("cost_basis")
+                cost = float(basis) if basis not in (None, "") else q * float(p.get("avg_entry_price") or 0)
+                if whole > 0:
+                    self.sim.pos[acq] = {**p, "symbol": acq, "qty": whole, "avg_entry_price": cost / whole,
+                                         **({"cost_basis": str(cost)} if basis not in (None, "") else {})}
+                if self.sim.cash is not None:
+                    self.sim.cash += cash
+                n = len(self.sim.non_trade)
+                self.sim.non_trade += [
+                    {"activity_type": "MA", "id": f"{day}::ma{n + 1}", "date": day, "symbol": s, "qty": str(-q),
+                     "net_amount": "0"},
+                    {"activity_type": "MA", "id": f"{day}::ma{n + 2}", "date": day, "symbol": acq, "qty": str(whole),
+                     "net_amount": "0"}]
+                if cash > 0:
+                    self.sim.non_trade.append({"activity_type": "MA", "id": f"{day}::ma{n + 3}", "date": day,
+                                               "symbol": s, "qty": "0", "net_amount": str(cash)})
+                self.merged.add(s)
+                self._action({"kind": "stock_merger", "symbol": s, "new_symbol": acq, "on": day, "ratio": ratio})
+                continue
             if self._hit("ca_merger", s, day):
                 price = round(px * self._param("ca_merger", MERGER_PREMIUMS, s, day), 2)
                 self.sim.cash_merger(s, price=price, day=day)
@@ -554,7 +591,7 @@ class FaultyBroker(BrokerBase):
         a["ref"] = f"faulty-ca:{a['kind']}:{a['symbol']}:{a['on']}"
         self.actions.append(a)
         self._note({"cash_merger": "ca_merger", "spin_off": "ca_spinoff", "split": "ca_split",
-                    "symbol_change": "ca_rename"}[a["kind"]],
+                    "symbol_change": "ca_rename", "stock_merger": "ca_stock_merger"}[a["kind"]],
                    f"{a['symbol']} {a['ratio']:g}" + (f" {a['new_symbol']}" if a["new_symbol"] else ""))
         self.on_action(a)
 

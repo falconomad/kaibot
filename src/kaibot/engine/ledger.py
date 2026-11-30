@@ -14,6 +14,10 @@ Entries (kind, body), every body carries `run_id`:
               the basis it moved from the parent to them (Alpaca's cost basis), both split over the parent's holders
               by shares; cash and the parent's shares do not change
     symbol_change {symbol, new_symbol, ex_date, ref}            #266: the sleeves move to the new symbol
+    stock_merger {symbol, new_symbol, ex_date, ratio, qty, cash?, ref}  #856 (audit 3 E-9): a merger paid in the
+              acquirer's shares: the sleeves move to the acquirer, `qty` the whole shares the venue credited (split
+              over the holders by shares), their cost kept; `cash` the venue's cash in lieu of a fraction, booked as a
+              sale of the fraction (realised against its share of the cost)
     fee       {amount, date, ref, sub_type?}                    #238: a fee the venue took apart from any fill
               (Alpaca's FEE activities: TAF, SEC, CAT), `amount` negative; the run's cash and equity, no sleeve
     mark      {session, prices {(strategy, symbol) | "strategy|symbol": px}, pnl_venue, pnl_shadow, ts?}
@@ -43,7 +47,8 @@ from kaibot.broker.payloads import PayloadError
 
 log = logging.getLogger(__name__)
 
-LEDGER_KINDS = ("run", "position", "fill", "dividend", "split", "spinoff", "symbol_change", "mark", "fee")
+LEDGER_KINDS = ("run", "position", "fill", "dividend", "split", "spinoff", "symbol_change", "stock_merger", "mark",
+                "fee")
 
 
 @dataclass
@@ -296,6 +301,38 @@ class Ledger:
                 b.sleeves[(strategy, new)] = s
             else:
                 have.qty += s.qty
+                have.cost += s.cost
+                have.dividends += s.dividends
+
+    def _stock_merger(self, b: Book, e: dict) -> None:
+        """#856: the acquired company's sleeves become the acquirer's, in the venue's whole shares."""
+        old, new = str(e["symbol"]), str(e["new_symbol"])
+        holders = b.holders(old)
+        total = sum(s.qty for s in holders)
+        qty, ratio = float(e["qty"]), float(e["ratio"])
+        if not holders or total <= 0 or not qty > 0 or not (ratio > 0 and math.isfinite(ratio)) or self._seen(b, e):
+            return
+        cash = float(e.get("cash") or 0.0)
+        exact = total * ratio  # the acquirer's shares before the venue rounded them down
+        frac = max(exact - qty, 0.0)
+        for s in holders:
+            w = s.qty / total
+            if cash > 0 and frac > 1e-9:  # cash in lieu of the fraction: a sale of it, as a split's
+                part = cash * w
+                cost_out = s.cost * (frac / exact)
+                s.cost -= cost_out
+                b.cash += part
+                b.realized_venue += part - cost_out
+                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + part - cost_out
+                b.day_realized += part - cost_out
+            b.sleeves.pop((s.strategy, old))
+            mark = s.mark / ratio if s.mark is not None else None
+            have = b.sleeves.get((s.strategy, new))
+            if have is None:
+                s.symbol, s.qty, s.mark = new, qty * w, mark
+                b.sleeves[(s.strategy, new)] = s
+            else:
+                have.qty += qty * w
                 have.cost += s.cost
                 have.dividends += s.dividends
 

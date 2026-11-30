@@ -212,6 +212,7 @@ SAID = {  # the journal entries the trace shows, with the fields that tell the s
     "md_decision_lost": ("session", "fill_session", "why"),
     "md_cancel": ("day", "sides", "reason"), "md_withheld": ("session", "symbol", "why"),
     "md_book_end": ("drawdown_pct",), "reconcile": ("when", "ok"),
+    "stock_merger": ("symbol", "new_symbol", "qty", "cash"),  # #856: never in a seed (the merger is never drawn)
 }
 
 
@@ -1244,6 +1245,10 @@ class Checker:
             elif kind == "symbol_change":  # audit 3, E-2: the same shares under the new ticker (no cash)
                 self.fills_qty[b["new_symbol"]] = (self.fills_qty.get(b["new_symbol"], 0.0)
                                                    + self.fills_qty.pop(b["symbol"], 0.0))
+            elif kind == "stock_merger":  # audit 3, E-9 (#856): the acquirer's whole shares, the fraction in cash
+                self.fills_qty.pop(b["symbol"], None)
+                self.fills_qty[b["new_symbol"]] = self.fills_qty.get(b["new_symbol"], 0.0) + float(b["qty"])
+                self.fills_cash += float(b.get("cash") or 0.0)
             elif kind == "fill" and b.get("reason") == "cash_merger":  # the venue's cash for the merged shares
                 self.fills_cash += float(b["qty"]) * float(b["px"]) - float(b.get("fees") or 0.0)
                 self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) - float(b["qty"])
