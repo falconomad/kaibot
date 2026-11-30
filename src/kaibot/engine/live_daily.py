@@ -472,6 +472,20 @@ class StoreLoader:
         ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts
         if ts.to_pydatetime() > now:
             return f"{self.market} {k}: the bar is available from {ts.isoformat()}, not yet at {now.isoformat()}"
+        # audit 3 D-7 (#848): SPY's bar says only that the fetch got as far as SPY. Once the store carries the
+        # "fetch complete" marker of scripts/fetch_daily.py, session k is ready only when the last complete run
+        # reached it (a fetch still running at 98% coverage is not finished: its tail names and its corporate
+        # actions are missing). A store without the marker (filled before #848) is read as before
+        from kaibot.ingest.daily_bars import complete_path, read_complete
+
+        done = read_complete(self.root / "daily")
+        if done is not None:
+            through = done.get("through")
+            if not through:
+                return f"the daily store's fetch marker {complete_path(self.root / 'daily')} cannot be read"
+            if str(through) < str(k):
+                return (f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
+                        "run ./scripts/fetch_daily.sh)")
         return None
 
     def __call__(self, k: date, now: datetime) -> DailyData:

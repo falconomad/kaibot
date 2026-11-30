@@ -204,6 +204,24 @@ synthetic, so use them for returns, betas and relative strength only). The check
 same fallback is one substitution: for sessions before XLC's first bar, pass SPY's bars as the sector series of
 those 18 stocks.
 
+## The fetch-complete marker, the lock and shorter answers (#848, audit 3 D-7, D-14)
+
+- **The marker.** A full run of `scripts/fetch_daily.py` (the universe and the point-in-time members, with the
+  corporate actions: what `fetch_daily.sh` and the engine's own fetch ask) ends by writing
+  `data/daily/fetch_complete.json`: `{"through": <the last complete session>, "keys": …, "finished_at": …}`. A run
+  for `--symbols`, `--key` or without the actions does not write it. Once the store has the marker, the live loader
+  decides on session k only when the marker says k. Before that the decision waits ("the daily fetch for k has not
+  finished"), and the engine's fetch is started again. A store without the marker (filled before #848) is read as
+  before, and the next full run writes it.
+- **One lock for every writer.** `fetch_daily.sh` and the engine's fetch run under `data/fetch_daily.lock` and pass
+  `--lock-held`. Any other run of `fetch_daily.py` (the documented repair, a runner job) takes the lock itself. While
+  another fetch holds it, the run asks nothing and says "Another daily fetch is running". Temporary files carry the
+  writer's process id, so two writers never share one.
+- **A shorter answer is refused.** When Alpaca answers a key with fewer sessions than its stored file, the file is
+  kept, the line says `REFUSED a shorter answer`, the run ends with 1 (the nightly job's `/fail`), and the store is
+  not marked complete. Bars do not disappear from a company's history, so this is a truncated or wrong reply. If the
+  history really changed, the repair is `fetch_daily.py --refresh --allow-shorter --symbols KEY`.
+
 ## The checks (`./scripts/fetch_daily.sh --check`, offline)
 
 1. **Minute history against the daily bars**, for 20 fixed symbols (splits, large dividends, spin-offs, renamed

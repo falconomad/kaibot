@@ -219,6 +219,11 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
     ap.add_argument("--no-actions", action="store_true", help="skip the corporate actions")
     ap.add_argument("--refresh", action="store_true", help="download every key again")
     ap.add_argument("--retry-holes", action="store_true", help="ask again for keys that returned nothing")
+    ap.add_argument("--allow-shorter", action="store_true",
+                    help="#848: a deliberate repair may replace a key's file with a shorter answer (never by default)")
+    ap.add_argument("--lock-held", action="store_true",
+                    help="#848: the caller holds data/fetch_daily.lock (fetch_daily.sh, the engine's fetch); without "
+                         "it this run takes the lock itself, and does nothing when another fetch holds it")
     ap.add_argument("--status", action="store_true", help="show what is stored and exit")
     ap.add_argument("--write-manifest", action="store_true",
                     help="write <data>/daily/keys.csv from the store's own files and exit (offline, #846)")
@@ -266,7 +271,14 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         api = Alpaca(key, secret, per_min=a.per_min)
 
     if not a.key:
-        return download(a, api, reqs, root, now)
+        # audit 3 D-14 (#848): one lock for every writer. fetch_daily.sh and the engine's fetch take it before they
+        # start this (and say so with --lock-held); a run started any other way takes it here
+        with fetch_lock(root) as got:
+            if not got and not a.lock_held:
+                print(f"Another daily fetch is running (lock {Path(root).resolve().parent / LOCK}): this one is not "
+                      "started (that one is doing the work).", flush=True)
+                return 0
+            return download(a, api, reqs, root, now)
     with fetch_lock(root) as got:
         if not got:
             print(f"Another daily fetch is running (lock {Path(root).resolve().parent / LOCK}): nothing was asked. "
@@ -309,12 +321,13 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     n_asof = sum(r.asof is not None for r in reqs)
     print(f"Daily bars for {len(reqs)} keys ({n_asof} as of a date), {a.start} -> {through} (complete sessions "
           f"only), raw prices, into {root}. Finished keys are skipped.", flush=True)
-    counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0}
+    counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
+    shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     for i, r in enumerate(reqs, 1):
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
-                               retry_holes=a.retry_holes)
+                               retry_holes=a.retry_holes, allow_shorter=a.allow_shorter)
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)
@@ -334,6 +347,10 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         elif out.status == "kept":
             print(f"[{i}/{len(reqs)}] {r.key}: Alpaca returned nothing usable now ({out.reason}); the stored bars "
                   f"{out.first}..{out.last} are kept", flush=True)
+        elif out.status == "shorter":
+            shorter.append(r.key)
+            print(f"[{i}/{len(reqs)}] {r.key}: REFUSED a shorter answer, the stored file is kept: {out.reason}",
+                  flush=True)
         elif out.status == "hole":
             print(f"[{i}/{len(reqs)}] {r.key}: no usable bars ({out.reason}"
                   + (f"; Alpaca returned {out.first}..{out.last}, not the company of {r.asof}" if out.first else "")
@@ -378,7 +395,22 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
     print_status(root, reqs)
+    if shorter:
+        print(f"FAILED: {len(shorter)} key(s) answered with fewer sessions than their stored file, which was kept: "
+              f"{', '.join(shorter[:10])}. Not marked complete. Tell the Data team; a deliberate repair: "
+              "--refresh --allow-shorter --symbols KEY", flush=True)
+        return 1
+    if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
+        db.write_complete(root, through, now, len(reqs))
+        print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
     return 0
+
+
+def full_run(a: argparse.Namespace) -> bool:
+    """#848: a run that asked for every key the live view reads: the universe file plus the point-in-time members
+    (--pit-universe, or the --symbols-file of KAIBOT_FORMER_MEMBERS, as fetch_daily.sh asks), not --symbols,
+    --no-universe or --key, with the corporate actions. Only such a run writes the "fetch complete" marker."""
+    return not (a.symbols or a.no_universe or a.key or a.no_actions) and bool(a.pit_universe or a.symbols_file)
 
 
 if __name__ == "__main__":
