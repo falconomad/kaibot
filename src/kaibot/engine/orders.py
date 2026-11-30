@@ -80,6 +80,11 @@ LOST_LOOKUPS, LOST_AFTER_S = 2, 60.0
 _NY = ZoneInfo("America/New_York")  # the day an order belongs to (`_day_over`)
 LOOKUP_GAP_S = 30.0  # a miss counts only this long after the previous one (two lookups with real time between)
 REFUSED = (403, 422)
+# Soak of 30 Nov 2026 (audit 3, T-5): a submit answered 429 was refused by the venue's rate limit before the order was
+# processed, so it never reached the venue: rejected with this reason (engine/fence.unproved), and the caller sends a
+# new attempt (a new client id) at its next pass. Never `unknown`: that record's shares count as working, and a send
+# that found nothing else to do closed on it
+NOT_TAKEN = "not taken (rate limit)"
 # #491: a cancel request the venue has not acted on is sent again when a poll still finds the order working this
 # long after the last request (at once after a restart: nothing says the request before the kill was ever made)
 CANCEL_RESEND_S = 15.0
@@ -418,6 +423,8 @@ class OrderManager:
         except BrokerError as e:
             if e.status in REFUSED and "client_order_id" not in (e.body or ""):
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
+            elif e.status == 429:
+                self._state(r, St.REJECTED, reason=f"429: {NOT_TAKEN}: {_reason(e)}")
             else:  # no answer, 5xx, or "client order id must be unique" without the order read back
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
@@ -455,7 +462,8 @@ class OrderManager:
         except BrokerError as e:
             if e.status in REFUSED and "client_order_id" not in (e.body or ""):
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
-            else:  # no answer, 5xx, or "client order id must be unique" without the order read back
+            else:  # no answer, 5xx, a 429 (it says nothing of the dead process's own call), or "client order id
+                # must be unique" without the order read back
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
         except Exception as e:  # anything else: the order may be at the venue

@@ -272,3 +272,40 @@ def test_a_deadline_abort_on_the_budget_wait_does_not_hold_back_other_callers():
         h.call("GET", "https://paper-api.alpaca.markets/v2/positions")
     assert calls == [] and clock.t == t0  # it gave up without waiting
     assert h.budget.reserve() == t0 + 60.0  # the next caller gets the very next slot, not one a minute later
+
+
+# --- soak of 30 Nov 2026 (audit 3, T-5): a call the rate limit answered at every attempt was never processed ---
+
+
+def _always_429(clock, calls):
+    def opener(req, timeout):
+        calls.append(timeout)
+        raise _err(429)
+    return opener
+
+
+def test_an_order_every_attempt_of_which_was_answered_429_gives_up_with_429():
+    """The engine's order manager rejects such a submit as not taken and sends a new attempt at its next pass; a
+    status 0 (no answer) would make it `unknown` until a lookup calls it lost."""
+    h, clock, calls = _capped(_always_429)
+    with pytest.raises(AlpacaError) as e:
+        h.call("POST", "https://paper-api.alpaca.markets/v2/orders", body={"x": 1})
+    assert e.value.status == 429 and "deadline" in e.value.body and len(calls) >= 2
+
+
+def test_five_attempts_answered_429_give_up_with_429():
+    h, clock, calls, _ = _http([_err(429)] * 5)
+    with pytest.raises(AlpacaError) as e:
+        h.call("GET", "https://data.alpaca.markets/v2/x")
+    assert e.value.status == 429 and len(calls) == 5
+
+
+@pytest.mark.parametrize("other", [TimeoutError("timed out"), _err(503)])
+def test_a_429_after_or_before_an_unanswered_attempt_gives_up_with_0(other):
+    """One attempt that may have reached the venue (no answer, a 5xx): the call stays ambiguous (status 0)."""
+    for script in ([other, _err(429), _err(429), _err(429), _err(429)],
+                   [_err(429), _err(429), _err(429), _err(429), other]):
+        h, clock, calls, _ = _http(list(script))
+        with pytest.raises(AlpacaError) as e:
+            h.call("POST", "https://paper-api.alpaca.markets/v2/orders", body={"x": 1})
+        assert e.value.status == 0

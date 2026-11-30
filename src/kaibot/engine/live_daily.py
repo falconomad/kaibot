@@ -750,6 +750,7 @@ class LiveDaily:
         self.reenable = reenable  # KAIBOT_REENABLE as read from the environment at start-up (used once)
         self._store_cache: dict[str, dict | None] = {}
         self._failsafe_ids: dict[str, str | None] = {}  # #855: venue order id -> its fail-safe sale id, or None
+        self._failsafe_stops: dict[str, bool] = {}  # soak 30 Nov: venue order id -> is it a fail-safe stop
         self.shorting: bool | None = None  # the paper account's shorting_enabled, read at start-up and each session
         self._shorting_day: date | None = None
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
@@ -885,6 +886,35 @@ class LiveDaily:
         om = self.om
         return {r.symbol for r in om.working() if r.purpose != "stop"} if om is not None else set()
 
+    def own_order_ids(self) -> set[str]:
+        """The venue ids of every order this path's order manager placed or adopted (a fail-safe stop it took
+        over included): never an unknown order to the account guard (`Engine.check_account`)."""
+        om = self.om
+        return set(om.by_id) if om is not None else set()
+
+    def cancel_symbol(self, symbol: str, why: str) -> list[str]:
+        """Soak of 30 Nov 2026 (seed 797022191): the stock is gone from the venue (a cash merger booked), so every
+        working order of this path in it is cancelled, a protective or adopted fail-safe stop included: it
+        protects nothing, and left resting it made the account guard stop every buy for good. A cancel the venue
+        does not confirm is asked again by the order manager's poll (with its backoff, #491). One
+        `multi_day_canceled` event when something was cancelled."""
+        om = self.om
+        if om is None:
+            return []
+        out = []
+        for r in om.working(symbol=symbol):
+            if r.state is St.PENDING_CANCEL:
+                continue
+            try:
+                om.cancel(r.coid)
+            except OrderBlocked:  # not confirmed yet: no venue id to cancel; the poll resolves it first
+                continue
+            out.append(r.coid)
+        if out:
+            self.event("multi_day_canceled", {"coids": out, "sides": sorted({om.orders[c].side for c in out}),
+                                              "symbol": symbol, "why": why})
+        return out
+
     # ---------------------------------------------------------------- steps
     # ---------------------------------------------------------------- retirement (Product call on #207)
     def _store_state(self, rule: str, fresh: bool = False) -> dict | None:
@@ -997,11 +1027,26 @@ class LiveDaily:
         if om is None:
             return
         sleeves = {(r.name, s): q for r in self.rules for s, (q, _) in self.account.held(r.name).items()}
-        self.stops.startup(sleeves, str(self.now().astimezone(NY).date()))
+        today = str(self.now().astimezone(NY).date())
+        self.stops.startup(sleeves, today)
+        self._adopt_booked_at_start(om, sleeves, today)
         self._read_shorting()
         self._report_unfilled(om)  # #333: an expiry the last run saw but did not report (or from before #333)
         self._prune()
         self._cancel_due()  # a halt or a full flatten journalled before the restart still holds today
+
+    def _adopt_booked_at_start(self, om: OrderManager, before: Mapping, today: str) -> list[str]:
+        """Soak of 30 Nov 2026 (seeds 797023025, 797022191): a buy that filled while the engine was down is a sleeve
+        only once the start-up's sync has booked it, so `ProtectiveStops.startup` (adopt, then sync) did not adopt
+        the watchdog's stop on it. Adopted now, for the sleeves the sync added: the manager knows the stop from the
+        start (it can fill at the next open after a split, or rest in a stock a cash merger removes), and a fill
+        of it is booked. Returns what was adopted."""
+        after = {(r.name, s): q for r in self.rules for s, (q, _) in self.account.held(r.name).items()}
+        new = {k[1] for k in after if k not in before}
+        done = (self.stops.adopt(after, today, only=new) or []) if new else []
+        if done:
+            om.sync()
+        return done
 
     # ---------------------------------------------------------------- audit 3, E-1: members not tradable yet
     def _not_tradable_at_start(self) -> None:
@@ -1072,6 +1117,7 @@ class LiveDaily:
         om.sync()
         self._report_unfilled(om)
         self._report_refused(om)
+        self._adopt_filled_stops(om)
         self._book_failsafe_closes(om)
         self._prune()
         self._cancel_due()  # an order that was unconfirmed when the halt came is cancelled once it is confirmed
@@ -1244,6 +1290,45 @@ class LiveDaily:
                                                      "fees": float(a.get("fees") or 0.0), **when})
         return out
 
+    def _adopt_filled_stops(self, om: OrderManager) -> list[str]:
+        """Soak of 30 Nov 2026 (seed 797023025): a fail-safe stop (`kbdm-...-dmstop.g<n>`) that FILLED while this
+        process was running is adopted at the next read of the fills, and its fill booked to its sleeve, instead of
+        staying a fill on an unknown order until the next send. Such a stop was placed while the engine was down
+        and not adopted at the start (`startup` adopts the sleeves the ledger held then); a split made it fill at
+        the open. Its `foreign_fill` and the share difference it made stopped every buy for two sessions, and at
+        the send the adoption came in the same pass as the buy, which the last check (15 minutes old) still held
+        back to the window's end. The venue is asked for each such order once (`_failsafe_stops`; a failed read is
+        not kept: asked again at the next read); nothing is adopted for a stock no sleeve holds (the owner's).
+        Returns what was adopted."""
+        if self.stops is None or not om.foreign:
+            return []
+        sleeves = {(r.name, s): q for r in self.rules for s, (q, _) in self.account.held(r.name).items()}
+        held = {s for _, s in sleeves}
+        todo: set[str] = set()
+        for a in list(om.foreign.values()):
+            oid, sym = str(a.get("order_id") or ""), str(a.get("symbol") or "")
+            if a.get(payloads.INVALID) or a.get("side") != "sell" or not oid or oid in om.by_id or sym not in held:
+                continue
+            if oid not in self._failsafe_stops:
+                try:
+                    o = self.broker.order(oid)
+                except Exception as e:
+                    log.warning("order %s (a sale of %s on an unknown order) not read: %s", oid, sym, e)
+                    continue
+                m = failsafe.FAILSAFE_COID.match(str((o or {}).get("client_order_id") or "")) \
+                    if isinstance(o, dict) else None
+                self._failsafe_stops[oid] = bool(m and o.get("type") in ("stop", "stop_limit")
+                                                 and str(o.get("symbol")) == sym)
+            if self._failsafe_stops[oid]:
+                todo.add(sym)
+        if not todo:
+            return []
+        done = self.stops.adopt(sleeves, str(self.now().astimezone(NY).date()), only=todo) or []
+        if done:
+            om.read_fills()  # the adopted stop's fill is booked to its sleeve now
+            log.warning("fail-safe stops that filled while the engine ran adopted: %s", done)
+        return done
+
     def _failsafe_sale_id(self, order_id: str, symbol: str) -> str | None:
         """Audit 3 E-7 (#855): the fail-safe sale id (failsafe.is_failsafe_sale) of the venue order `order_id`, or
         None. A FILL activity carries no client id, so the venue is asked, once per order: the answer is kept for
@@ -1274,7 +1359,7 @@ class LiveDaily:
         """The account's FILL activities include the intraday engine's own fills, which this manager does not know
         (`foreign`). The manager reads activities again from the oldest unattributed one, so they are dropped here:
         fills of orders the engine knows, and anything older than FOREIGN_MAX_AGE (a fail-safe stop's fill is
-        adopted at start-up, long before)."""
+        adopted at start-up or at the read of the fills after it, long before)."""
         om = self.om
         if om is None:
             return
@@ -1318,6 +1403,7 @@ class LiveDaily:
         if len(om.errors) > n:  # the activities were not read: the check cannot say "no such fill" (fail closed)
             raise RuntimeError(f"fill activities not read ({om.errors[-1][1]})")
         self._report_refused(om)
+        self._adopt_filled_stops(om)  # soak 30 Nov: a fail-safe stop that filled while this process ran
         self._book_failsafe_closes(om)  # #855: also when this path has no open order (its sync then reads nothing)
         self._prune()
 
@@ -1866,6 +1952,10 @@ class LiveDaily:
             retry = bool(stuck or res.deferred or res.canceled or skipped or withheld) \
                 or any(x.state in UNCONFIRMED or (x.state is St.REJECTED and (unproved(x.reason) or x.side == "sell"))
                        for x in res.sent)  # (audit 2 5.9: a refused sale keeps the send open to the window's end)
+            # soak of 30 Nov 2026 (audit 3, T-5): a submit the venue's rate limit answered (429) never reached it:
+            # rejected as not taken (`orders.NOT_TAKEN`, `unproved`), so the send stays open and the next pass sends
+            # a new attempt, as for the fence's refusal (5.8). Before, it was `unknown`: the next pass found its
+            # shares working, closed the send, and the due sale waited a whole session
             aged = [[k[1], why] for k, why in res.aged]  # QA-Ops (#524): a sale that no longer waits for an old fill
             said = repr((sent, skipped, res.deferred, res.canceled, withheld, aged))
             if self._said.get(r.name) != said:

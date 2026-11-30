@@ -36,8 +36,10 @@ stop holds the shares, so the manager's own stop would be refused and a sale cou
 every resting fail-safe stop of a known sleeve into the order manager as that sleeve's own protective stop
 (`OrderManager.adopt_order`: an `om_intent` under the venue's client id plus its `om_state`, and a `stop_adopted`
 entry; a restart folds it and never adopts it twice). It runs at start-up (`startup`: after the manager's
-recovery, before the fills are booked), at every `ensure` (each session's reconciliation of the stops) and before
-every `release`. From then on the usual rules apply: never cancelled and re-armed on adoption (#179), re-priced
+recovery, before the fills are booked; the live daily path adopts again for the sleeves those fills booked), at
+every `ensure` (each session's reconciliation of the stops) and before every `release`; the live daily path also
+adopts a fail-safe stop that filled while it ran, at the next read of the fills (soak of 30 Nov 2026).
+From then on the usual rules apply: never cancelled and re-armed on adoption (#179), re-priced
 and resized through `replace`, freed by `release`. A fail-safe stop that FILLED while the engine was down is
 adopted from its fill (`OrderManager.foreign`), so the next sync books the sale to the sleeve instead of leaving a
 foreign fill. The strategy in the client id is matched to a sleeve by the client id's own spelling
