@@ -364,10 +364,15 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         ours for an approved signal has already been adopted by `_adopt_orphans` at startup.)"""
         broker_pos = self.broker.positions()
         known = set(self.pos) | {sym for _, sym in self._md_sleeves()}  # S80: the ledger's multi-day sleeves too
+        own: set[str] = set()
         if self.daily is not None:  # #206: a closing-auction order of the daily path is the engine's own
             known |= self.daily.working_symbols()
+            # soak of 30 Nov 2026 (seed 797022191): so is any order its order manager placed or adopted (a stop
+            # being cancelled in a stock a cash merger removed), by venue id: it is never an unknown order
+            own = set(getattr(self.daily, "own_order_ids", set)())
         foreign = sorted(set(broker_pos) - known)
-        orders = sorted({o["symbol"] for o in self.broker.open_orders() if o["symbol"] not in known})
+        orders = sorted({o["symbol"] for o in self.broker.open_orders()
+                         if o["symbol"] not in known and str(o.get("id") or "") not in own})
         self.account_clean = not foreign and not orders
         if not self.account_clean:
             msg = {"foreign_positions": foreign, "unknown_open_orders": orders,

@@ -686,6 +686,8 @@ class World:
     def _venue_write(self, phase: str, what: str) -> None:
         if phase == "before":
             self.check.on_venue_write(what)
+        else:
+            self.check.on_venue_answered(what)
         self.fuse(phase, what)
 
     def _calendar(self, day: str) -> dict | None:
@@ -1288,6 +1290,24 @@ class Checker:
         if symbol in self.targets:
             self.targets[symbol] = int(round(self.targets[symbol] * ratio))
 
+    # --- 12a: what reached the venue
+    def on_venue_answered(self, what: str) -> None:
+        """After a submit: a sale (a market purpose) reached the venue when the venue took it or refused it (a refusal
+        is the venue's answer, and 12b's to judge). Soak of 30 Nov 2026 (audit 3, T-5): a submit answered 429 or 503,
+        or lost on the way, never reached it, so it is not a sale for 12a (before, every attempt counted: a sale
+        whose only try of the window was a 429 passed 12a, and the engine closed its send on it)."""
+        if not what.startswith("venue.submit "):
+            return
+        _, sym, side, coid = what.split(" ", 3)
+        if side != "sell" or not coid.startswith("kb") or coid.split("-")[-2] not in MARKET_PURPOSES:
+            return
+        w = self.w
+        took = any(o.get("client_order_id") == coid for o in w.sim.orders.values())
+        refused = any(f in ("sale_refused", "submit_refused") and x.split(" ")[0] == coid
+                      for _, f, x in w.broker.log[-4:])
+        if took or refused:
+            self.sold.setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
+
     # --- 8 (intent before send), 9 (the window)
     def on_venue_write(self, what: str) -> None:
         w = self.w
@@ -1307,8 +1327,6 @@ class Checker:
         # close; on a holiday there is no session at all
         today = f"{now:%Y-%m-%d}"
         close = w.close_of(today) if w.sim.calendar(today) is not None else None
-        if purpose in MARKET_PURPOSES and side == "sell":
-            self.sold.setdefault(today, []).append((sym, w.clock()))
         if purpose in MARKET_PURPOSES:
             if day != f"{now:%Y%m%d}" or close is None or not (close - timedelta(minutes=10) <= w.clock() < close):
                 w.bad(f"{coid} left outside its window, at {now:%Y-%m-%d %H:%M:%S} New York"

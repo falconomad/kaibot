@@ -337,6 +337,45 @@ def test_drill_network_cut_mid_order_and_through_the_sync():
     assert r.state is St.FILLED and r.booked == 100 and len(booked) == 1 and len(b.orders) == 1
 
 
+def test_a_submit_the_rate_limit_answered_is_rejected_as_not_taken_and_a_new_attempt_goes_out():
+    """Soak of 30 Nov 2026 (audit 3, T-5): a 429 is the venue's rate limit refusing the request before it is
+    processed. The record is rejected as not taken (`fence.unproved`: the send stays open and tries again), never
+    `unknown` (its shares would count as working and the send closed on it); the next attempt is a new client id."""
+    from kaibot.engine.fence import unproved
+
+    b, clock = venue()
+    om, _, _ = manager(b, clock)
+    real = b.submit
+
+    def limited(req):
+        raise BrokerError(429, '{"code":42910000,"message":"rate limit exceeded"}')
+
+    b.submit = limited
+    r = om.submit(mkt(symbol="A", side="buy", purpose="buy"), strategy="rule", purpose="buy", session=DAY)
+    b.submit = real
+    assert r.state is St.REJECTED and unproved(r.reason) and not om.blocked("A") and not b.orders
+    again = om.submit(mkt(symbol="A", side="buy", purpose="buy", attempt=2), strategy="rule", purpose="buy",
+                      session=DAY)
+    assert again.state is not St.REJECTED and len(b.orders) == 1
+    assert not unproved("0: faulty: no answer") and not unproved("403: forbidden")
+
+
+def test_a_resent_orphan_answered_429_stays_unknown():
+    """The orphan of a dead process (#775): a 429 on the resend says nothing of the dead process's own call, which
+    may have reached the venue, so it is not "not taken"."""
+    b, clock = venue()
+    om, _, _ = manager(b, clock)
+    r = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    om._state(r, St.INTENT, reason="test: an orphan")
+    r.state = St.INTENT
+    real = b.submit
+    b.submit = lambda req: (_ for _ in ()).throw(BrokerError(429, "rate limit exceeded"))
+    om.resendable = lambda rec: True
+    om.resend(r.coid)
+    b.submit = real
+    assert r.state is St.UNKNOWN
+
+
 # ---------------------------------------------------------------- reconciliation
 
 

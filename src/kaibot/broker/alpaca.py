@@ -81,6 +81,10 @@ class _Http:
             url = f"{url}?{urllib.parse.urlencode(params)}"
         data = json.dumps(body).encode() if body is not None else None
         end = None if self.deadline_s is None else self.budget.clock.monotonic() + self.deadline_s
+        # soak of 30 Nov 2026 (audit 3, T-5): while every attempt was answered 429, the venue's rate limit refused the
+        # call before processing it, so giving up says 429 (an order then never reached the venue: the engine sends
+        # a new attempt). One attempt without an answer or with a 5xx makes it ambiguous: 0, as before
+        only_429 = False
         for attempt in range(5):
             if self._left(end) < MIN_ATTEMPT_S or not self._acquire(end):
                 break
@@ -94,6 +98,7 @@ class _Http:
                 text = e.read().decode(errors="replace")
                 if e.code < 500 and e.code != 429:
                     raise AlpacaError(e.code, text) from None
+                only_429 = e.code == 429 and (attempt == 0 or only_429)
                 if self._left(end) - delay < MIN_ATTEMPT_S:
                     break
                 if e.code == 429:
@@ -101,12 +106,13 @@ class _Http:
                 else:
                     self._sleep(delay)
             except (urllib.error.URLError, TimeoutError):
+                only_429 = False
                 if self._left(end) - delay < MIN_ATTEMPT_S:
                     break
                 self._sleep(delay)
         else:
-            raise AlpacaError(0, f"giving up on {method} {url}")
-        raise AlpacaError(0, f"giving up on {method} {url}: deadline {self.deadline_s:g} s")
+            raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}")
+        raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}: deadline {self.deadline_s:g} s")
 
 
 ACTIVITY_PAGE, ACTIVITY_MAX_PAGES = 100, 50

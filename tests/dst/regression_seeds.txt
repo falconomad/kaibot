@@ -26,3 +26,6 @@
 796779001 march_gap book_loop      # #822 class 3: a kill after a submit, a partial fill, a watchdog stop, then a 2-for-1 split of the same stock
 796863339 october_gap book_loop    # #822 class 3: a 3-for-1 split, the stop sold 15 of 45, ratio 2 inferred; the split journalled at every pass (T-17)
 796779455 march_gap book_loop      # #822 class 4: the watchdog closed an unbooked buy; per the pre-registration it is not bought back before the next decision
+797021937 october_gap book_loop    # soak 30 Nov (run 46370097723): a 2-for-1 split under an un-adopted watchdog stop; fixed by #911 (429s in the trace, not the cause)
+797022191 march_gap book_loop      # soak 30 Nov: the watchdog stop rested in a stock a cash merger removed; the account guard stopped every buy (test_soak_30nov_failsafe_stops)
+797023025 october_gap book_loop    # soak 30 Nov: 12a at 1e03bf16; the watchdog stop on a buy booked at start-up, never adopted, filled after a split (test_soak_30nov_failsafe_stops)

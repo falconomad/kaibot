@@ -29,8 +29,11 @@ log = logging.getLogger("kaibot.engine")
 
 def unproved(reason: str | None) -> bool:
     """Audit 2, 5.8: is an order record's reason the fence's refusal for a failed renewal? (orders.py writes it
-    as "403: fenced: <why>".) Such an order never reached the venue."""
-    return f"fenced: {NOT_PROVED}" in str(reason or "")
+    as "403: fenced: <why>".) Such an order never reached the venue. Soak of 30 Nov 2026 (audit 3, T-5): nor did a
+    submit the venue's rate limit answered ("429: not taken (rate limit): ...", orders.NOT_TAKEN): the same
+    answer, a new attempt at the next pass."""
+    text = str(reason or "")
+    return f"fenced: {NOT_PROVED}" in text or text.startswith("429: not taken (rate limit)")
 
 
 class Fenced(BrokerError):

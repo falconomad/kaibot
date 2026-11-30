@@ -416,6 +416,13 @@ class CorporateActions:
         self.store.event("cash_merger_booked", {"symbol": x.symbol, "qty": qty, "price": round(px, 6),
                                                 "cash": round(qty * px, 2), "ex_date": x.on, "ref": x.ref},
                          self._rid())
+        # soak of 30 Nov 2026 (seed 797022191): the stock is gone, so a stop of the daily path resting in it (an
+        # adopted fail-safe stop) protects nothing; Alpaca cancels such orders only for some correspondents
+        if self.daily is not None and hasattr(self.daily, "cancel_symbol"):
+            try:
+                self.daily.cancel_symbol(x.symbol, "cash_merger")
+            except Exception:
+                log.exception("cash merger %s: its working orders not cancelled", x.symbol)
 
     def _accrue_dividends(self, b, today: date) -> None:
         """S78 (#118): the dividends going ex today, booked to the sleeves holding the stock at this open (they held
