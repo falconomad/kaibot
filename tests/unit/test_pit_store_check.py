@@ -129,15 +129,17 @@ def test_the_key_is_the_same_on_a_later_run_date(world, tmp_path):
     assert psc.check(tmp_path, uni)["ok"]
 
 
-def test_fail_when_the_store_holds_the_member_under_another_key(world, tmp_path):
-    uni, _ = world(f"{OUTSIDE}@2026-11-19")  # the #812 drift
+def test_a_member_under_a_key_written_on_another_day_is_read(world, tmp_path):
+    """#846 (audit 3, D-5): the #812 drift (a key under another as-of date) used to stop the live path, "missing
+    keys", until the store was fetched again. The store names its keys: the key is the member's, and it is read."""
+    drifted = f"{OUTSIDE}@2026-11-19"
+    uni, ms = world(drifted)
     rep = psc.check(tmp_path, uni)
-    assert not rep["ok"] and rep["verdict"] == "FAIL: live path would stop (no orders) — missing keys"
-    assert "no matching store key" in rep["live"]["error"]  # the live loader itself refuses: DataNotReady
-    (row,) = rep["missing_current"]
-    assert row == {"company": OUTSIDE, "expects": [KEY], "store_has": [f"{OUTSIDE}@2026-11-19"]}
-    text = psc.render(rep)
-    assert f"  - {OUTSIDE}: expects {KEY}; the store has {OUTSIDE}@2026-11-19" in text
+    assert rep["ok"] and rep["companies_matched"] == 30 and not rep["missing_current"] and rep["mismatch"] is None
+    assert rep["live"]["not_tradable"] == [drifted] and "error" not in rep["live"]
+    assert ms.keys(OUTSIDE) == [KEY]  # the proposal of a first fetch, for a membership without the store's keys
+    assert ms.attach(["P00", drifted, "NOPE@2026-11-19"]).keys(OUTSIDE) == [drifted]  # the store's key wins
+    assert ms.request(OUTSIDE) == (OUTSIDE, date(2026, 11, 19))  # and is what the next fetch asks again
 
 
 def test_fail_when_a_current_member_has_no_key_at_all(world, tmp_path):
@@ -146,6 +148,19 @@ def test_fail_when_a_current_member_has_no_key_at_all(world, tmp_path):
     assert not rep["ok"] and rep["companies_matched"] == 29 and len(rep["missing_current"]) == 1
     assert rep["verdict"] == (f"FAIL: live path would trade only {rep['live']['tradable']} stocks — "
                               "1 current members have no key in the store")
+
+
+def test_a_missing_member_whose_key_came_back_empty_is_said_to_be_a_hole(world, tmp_path):
+    """The PSKY case (#844): the key was asked and the vendor had nothing usable for it."""
+    from kaibot.ingest import daily_bars as db
+
+    uni, ms = world(None)
+    db._hole(tmp_path / "daily", db.Request(OUTSIDE, date(2026, 11, 5)), "asof_not_covered", date(2016, 1, 1),
+             date(2026, 11, 27), datetime(2026, 11, 28, 3, 0, tzinfo=UTC))
+    rep = psc.check(tmp_path, uni)
+    assert rep["missing_current"] == [{"company": OUTSIDE, "expects": [KEY], "hole": [KEY]}] and not rep["ok"]
+    assert f"  - {OUTSIDE}: its key {KEY} is a hole in the store (holes.csv says why; --retry-holes asks again, a " \
+           "renamed ticker needs its row in ticker_map.csv)" in psc.render(rep)
 
 
 def test_fail_without_a_store(tmp_path):
@@ -161,9 +176,9 @@ def test_the_check_writes_nothing(world, tmp_path):
 
 
 def test_engine_warning_is_a_warning_never_a_failed_line(world, tmp_path):
-    uni, _ = world(f"{OUTSIDE}@2026-11-19")
+    uni, _ = world(None)
     w = psc.engine_warning(tmp_path, uni)
-    assert isinstance(w, str) and w.startswith("WARNING: FAIL: live path would stop") and "FAILED" not in w
+    assert isinstance(w, str) and w.startswith("WARNING: FAIL: live path would trade only") and "FAILED" not in w
 
 
 def test_engine_warning_summary_when_ok(world, tmp_path):
@@ -178,8 +193,11 @@ def test_the_script_exits_1_on_fail_and_prints_the_verdict_last(world, tmp_path,
     sys.path.insert(0, str(ROOT / "scripts"))
     import check_pit_store
 
-    uni, _ = world(f"{OUTSIDE}@2026-11-19")
+    uni, _ = world(None)
     assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni)]) == 1
-    assert capsys.readouterr().out.strip().splitlines()[-1].startswith("FAIL: live path would stop (no orders)")
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1].startswith("FAIL: live path would trade only") and out[-1].endswith("have no key in the store")
+    assert f"  - {OUTSIDE}: no key in the store; a first fetch asks {KEY}" in out
+    assert out[0].endswith("--write-manifest writes it once, read-only towards the bars; #846)")
     wrapper = (ROOT / "scripts" / "check_pit_store.sh").read_text()
     assert "scripts/check_pit_store.py" in wrapper and "pip install" not in wrapper and "curl" not in wrapper

@@ -113,7 +113,7 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
                          "(docs/ops/daily_bars.md)")
     member, tr = None, {}
     if mode == "pit":
-        ms = Membership.load(universe=Path(universe_file))
+        ms = Membership.load(universe=Path(universe_file), store=root)  # #846: the store names its keys
         cand = [*stocks, *sorted(have - set(stocks) - set(etfs) - {spy})]
         # #845 (audit 3, D-3): by the stored bars, never a retired ticker's dead file while the view needs later days
         km = ms.key_map(cand, last_bar=store_last_bar(root), end=view_end(end))

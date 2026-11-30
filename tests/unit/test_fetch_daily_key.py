@@ -39,7 +39,7 @@ def pit(monkeypatch):
 
     def load(name="fetch_daily"):
         mod = real(name)
-        mod.pit_keys = lambda: {KEY, "PARA@2025-07-31"}
+        mod.pit_keys = lambda root=None: {KEY, "PARA@2025-07-31"}
         return mod
 
     monkeypatch.setattr(daily_helpers, "load_script", load)  # what `run` calls

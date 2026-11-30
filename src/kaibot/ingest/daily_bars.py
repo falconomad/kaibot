@@ -15,6 +15,9 @@ Layout under <data>/daily:
   corporate_actions.parquet      splits, stock dividends and cash dividends with ex-dates (schema: ACTIONS_SCHEMA);
                                  spin-offs and name changes are kept as information
   holes.csv                      every key Alpaca gave no usable bars for
+  keys.csv                       the manifest (#846): every key the store names, one row each, in the order it was
+                                 first written (MANIFEST_COLUMNS). The fetch rewrites it from the store's own files
+                                 after every run; `sp500_pit.Membership` reads it. A key is never renamed in it
 KEY is the ticker (today's company with that ticker) or TICKER@YYYY-MM-DD for a ticker requested as of a date
 inside its life (`--symbols-file` with the header `symbol,asof_date`; the contract with story S83, #123).
 
@@ -212,6 +215,79 @@ def read_hole(path: Path) -> dict:
 
 def store_keys(root: Path) -> list[str]:
     return sorted(p.name[len("symbol="):-len(".parquet")] for p in (Path(root) / "bars").glob("symbol=*.parquet"))
+
+
+# ---------------------------------------------------------------- the manifest: the store names its own keys (#846)
+
+MANIFEST = "keys.csv"
+MANIFEST_COLUMNS = ["key", "symbol", "asof", "status", "first", "last", "rows", "written"]
+
+
+def manifest_path(root: Path) -> Path:
+    return Path(root) / MANIFEST
+
+
+def hole_keys(root: Path) -> list[str]:
+    return sorted(p.name[len("symbol="):-len(".empty")] for p in (Path(root) / "bars").glob("symbol=*.empty"))
+
+
+def read_manifest(root: Path) -> list[dict]:
+    """The manifest's rows in file order ([] when the store has none yet, or it cannot be read)."""
+    try:
+        with manifest_path(root).open(newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    except (OSError, csv.Error, UnicodeDecodeError):
+        return []
+    return [r for r in rows if r.get("key")]
+
+
+def write_manifest(root: Path, now: datetime) -> dict:
+    """Write `<store>/keys.csv` from the store's own files: one row per key that has a bar file (`bars`) or a hole
+    marker (`hole`), with what its footer says (symbol, as-of date, first and last bar, rows).
+
+    A key already in the manifest keeps its place and its `written` time: the manifest only grows at its end, in
+    the order keys were first written, and a key is never renamed in it (audit 3, D-5: a member's key never changes
+    once written). A key whose files are gone leaves the manifest. Read-only towards the bars: only the footers of
+    the bar files and the hole markers are read, and only keys.csv is written (atomically).
+    Returns {"rows", "bars", "holes", "added", "removed"}."""
+    root = Path(root)
+    bars, holes = set(store_keys(root)), set(hole_keys(root))
+    old = {r["key"]: r for r in read_manifest(root)}
+    stamp = now.astimezone(UTC).isoformat(timespec="seconds")
+    rows: list[dict] = []
+    for key in [*[k for k in old if k in bars or k in holes], *sorted((bars | holes) - set(old))]:
+        if key in bars:
+            m = read_meta(bars_path(root, key))
+            status = "bars"
+        else:
+            m = read_hole(bars_path(root, key).with_suffix(".empty"))
+            status = "hole"
+        sym, _, asof = key.partition("@")
+        rows.append({"key": key, "symbol": m.get("symbol") or sym, "asof": m.get("asof") or asof, "status": status,
+                     "first": m.get("first") or "", "last": m.get("last") or "", "rows": m.get("rows") or "",
+                     "written": (old.get(key) or {}).get("written") or stamp})
+    path = manifest_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, MANIFEST_COLUMNS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, path)
+    return {"rows": len(rows), "bars": sum(r["status"] == "bars" for r in rows),
+            "holes": sum(r["status"] == "hole" for r in rows),
+            "added": sorted(set(r["key"] for r in rows) - set(old)), "removed": sorted(set(old) - (bars | holes))}
+
+
+def named_keys(root: Path) -> list[str]:
+    """Every key the store names, the manifest's first and in its order, then any key the store holds (a bar file
+    or a hole marker) that the manifest does not list yet, sorted. A store without a manifest (written before
+    #846, or by an older checkout) names its keys by its files alone, so it is read exactly as before: nothing has
+    to be downloaded again, and `write_manifest` (scripts/fetch_daily.py --write-manifest) records them once."""
+    root = Path(root)
+    listed = [r["key"] for r in read_manifest(root)]
+    seen = set(listed)
+    return [*listed, *sorted(({*store_keys(root), *hole_keys(root)}) - seen)]
 
 
 # ---------------------------------------------------------------- bars

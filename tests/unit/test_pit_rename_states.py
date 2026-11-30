@@ -128,10 +128,11 @@ def test_a_bar_file_under_the_retired_key_does_not_stop_the_evening(old_store, t
     data = evening(root, m, monkeypatch)
     assert data.dates[-1].astype(object) == h.LAST and OLD_KEY not in data.symbols and len(data.stocks) == 713
     assert data.notes["no_key"] == ["SKYD"]
-    # the #812 protection is intact: the member's key under another as-of date is still a loud mismatch
+    # #846 (D-5) replaced the #812 mismatch: a member's key under another as-of date (one inside its spell) names
+    # that member, so it is read, not a KeyMismatchError; the retired PSKY key still names nobody
     drifted = [k for k in db.store_keys(root / "daily") if k != "ACGL@2026-11-05"] + ["ACGL@2026-11-18"]
-    with pytest.raises(pit.KeyMismatchError, match="ACGL: expects ACGL@2026-11-05, the columns hold ACGL@2026-11-18"):
-        m.key_map(drifted)
+    km = m.key_map(drifted)  # not strict: SKYD has no key in this state (the test above)
+    assert drifted[km["ACGL"]] == "ACGL@2026-11-18" and OLD_KEY not in {drifted[j] for j in km.values()}
 
 
 def test_an_old_membership_on_the_new_store_loads_exactly_as_before(old_store, tmp_path, monkeypatch):

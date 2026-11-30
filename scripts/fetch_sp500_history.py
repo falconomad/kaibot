@@ -119,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--update", nargs="?", const=pit.SOURCE_URL, metavar="URL_OR_PATH",
                     help="rebuild the committed change log from the upstream file (Data team)")
     ap.add_argument("--holes", action="store_true", help="write data/universe/holes.csv from the daily bar store")
-    ap.add_argument("--store", default=str(ROOT / "data" / "daily"), help="daily bar store of #124 (with --holes)")
+    ap.add_argument("--store", default=str(ROOT / "data" / "daily"),
+                    help="daily bar store of #124: its keys are the companies' keys (#846); read by --holes")
     ap.add_argument("--report", action="store_true", help="print the per-year table")
     ap.add_argument("--crosscheck", nargs="+", metavar="FILE", help="N-PORT primary_doc.xml or a names file")
     ap.add_argument("--asof", default="", help="date of a names file (with --crosscheck)")
@@ -128,7 +129,11 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.update:
         return update(a.update)
-    m = pit.Membership.load(today=date.fromisoformat(a.today) if a.today else None)
+    # #846: with a store on this machine, every line of the fetch list is the key the store already holds for the
+    # company (a member's key never changes once written); without one, the keys a first fetch writes
+    store = Path(a.store)
+    m = pit.Membership.load(today=date.fromisoformat(a.today) if a.today else None,
+                            store=store if (store / "bars").is_dir() else None)
     out = Path(a.out)
     if a.report:
         return report(m)

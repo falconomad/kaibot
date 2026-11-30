@@ -235,6 +235,43 @@ loaded 651 of 714 companies without a word. Three things now say it:
   14 days later, 2 Jan 2027, 110 days later), and the planted bug (every eighth member's key removed) is refused by
   name (`tests/unit/test_universe_guard.py`).
 
+## Who names a key: the store (#846, audit 3 findings D-5 and D-6)
+
+Until #846 the code recomputed every `SYMBOL@ASOF` key at each load, from `sp500_pit.STORE_DAY` and from today's date.
+A removal or a rename of a member changed the key the code expected while the store still held the old one, and
+`KeyMismatchError` stopped every rule's decision (new sales included) until the store was fetched again by hand; a
+rename could not even be fetched again under the pinned date. A row entered before its date made keys drift daily.
+
+Now the store names its keys:
+
+- A key is written once, by the first fetch of the company, and from then on it **is** the company's key, whatever
+  happens to the company later (a rename, a removal, a new `STORE_DAY`). Nothing is fetched again under another name.
+- Each download writes `data/daily/keys.csv`, the manifest: one row per key the store holds (bars or a hole), in the
+  order the keys were first written. `Membership.load(store=...)` reads it; the live loader, the store check, the
+  minute targets, `fetch_sp500_history.py` and `fetch_daily.py --key` all answer with the store's own key.
+- A store without a manifest (filled before #846) is read from its files alone, with the same result: nothing has to
+  be downloaded or written first. A key the manifest does not list yet (written by an older checkout) is read too.
+- A `SYMBOL@ASOF` key denotes the company that had that ticker on that date while it was an index member. A key that
+  denotes nobody (`PSKY@2026-11-05`, asked before the log knew PSKY became SKYD) is no company's key.
+- `STORE_DAY` only sets the as-of date a **first** fetch asks a current member under (7 days before it, or the day
+  its last ticker began, if later). It never depends on today.
+- A row of the change log dated after today is not in force: it changes nothing until its date (`Membership.pending`).
+  The S&P change of 21 Dec 2026 may therefore be committed when it is announced.
+- The live view never stops for a key: a removed member keeps its column and is no member from its date on; a member
+  the store holds no key of is held back and named (`./scripts/check_pit_store.sh` lists it).
+
+**The owner's one-time command** (the next night's download does the same by itself):
+
+```bash
+cd ~/Projects/kaibot && .venv/bin/python scripts/fetch_daily.py --write-manifest   # or ./scripts/fetch_daily.sh --write-manifest
+```
+
+Offline, no keys, seconds. It reads only the footers of the bar files and the hole markers and writes only
+`data/daily/keys.csv`, through a temporary file and a rename, so the engine reading the store at the same moment sees
+the old list or the new one, never a part of one. It runs under the fetch lock: while a download runs (the night job's
+or the engine's own), it writes nothing and says so, and that download writes the manifest when it ends. An engine of
+an older release ignores the file (it lies beside `bars/`, not in it).
+
 ## Files
 
 | File | What |

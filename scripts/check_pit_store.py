@@ -4,7 +4,7 @@
     ./scripts/check_pit_store.sh                 # the store at $KAIBOT_DAILY_DATA (default data/)
     .venv/bin/python scripts/check_pit_store.py --data data --json
 
-Loads the view as engine/live_daily.StoreLoader does (mode "pit", the fixed keys of sp500_pit.STORE_DAY) for the
+Loads the view as engine/live_daily.StoreLoader does (mode "pit", the keys the store itself names: #846) for the
 store's last session and prints companies/keys expected, matched, missing (up to 20) and a last line
 "OK: live path would trade N stocks" or "FAIL: ...". No network, no writes, no broker.
 Audit 3, E-1: N counts only stocks the live path names by a ticker. Current members the store holds under a

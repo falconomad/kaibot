@@ -3,15 +3,15 @@
 `./scripts/check_pit_store.sh` (scripts/check_pit_store.py) runs `check()` and prints `render()`. It loads the view
 the way the live daily path does (`engine/live_daily.StoreLoader`, mode "pit": `daily_report.load_store` with the
 live integrity gate), for the last session the store holds, and compares the store's keys with the keys
-`sp500_pit.Membership.keys()` names (as-of dates pinned to `sp500_pit.STORE_DAY`).
+`sp500_pit.Membership.keys()` names: since #846 the store's own key of each company (its manifest keys.csv, or its
+files when it has no manifest yet), and for a company the store holds no key of, the key a first fetch writes.
 
 No network, no writes, no broker: the store's parquet files and the committed membership data are only read.
 
 The last line is one of
   OK: live path would trade N stocks
   OK: live path would trade N stocks; M members not tradable yet: store key not mapped
-  FAIL: live path would stop (no orders) — missing keys          (a key mismatch: KeyMismatchError)
-  FAIL: live path would stop (no orders) — <the loader's reason>  (any other reason the loader refuses the view)
+  FAIL: live path would stop (no orders) — <the loader's reason>  (whatever makes the loader refuse the view)
   FAIL: live path would trade only N stocks — K current members have no key in the store
   FAIL: live path would trade only N stocks — K current members have no bar of <session> under the key the view reads
 
@@ -31,53 +31,49 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from kaibot.ingest.sp500_pit import STORE_DAY, UNIVERSE, KeyMismatchError, Membership, store_last_bar
+from kaibot.ingest.sp500_pit import UNIVERSE, Membership, store_last_bar
 
 MAX_LISTED = 20
-MISSING_KEYS = "missing keys"
 
 
-def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=None) -> dict:
+def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=None, holes=()) -> dict:
     """Expected, matched and missing keys of the pit view against the store's keys (pure, no I/O of its own).
 
     `last_bar` (key -> the date of its last stored bar, `sp500_pit.store_last_bar`; #845): with it the report also
     names the store's last session (the market key's last bar) and `stale_current`, the current members whose chosen
-    key has no bar of that session, each with the key and its last bar."""
+    key has no bar of that session, each with the key and its last bar. A company counts as matched when the store
+    holds a key with bars that denotes it, whatever its as-of date (#846); `holes`: the store's hole markers, so a
+    missing member whose key was asked and came back empty is said to be that."""
     have = set(store_keys)
     plain = [*cfg["sectors"], cfg["market"]]
     current = m.current()
+    session = last_bar(cfg["market"]) if last_bar is not None and cfg["market"] in have else None
+    # #846: the key the view reads for each company: the store's own (whatever its as-of date), by the stored bars
+    chosen = m.choose_keys(have, last_bar, session)
     missing_current: list[dict] = []
     missing_former: list[dict] = []
-    matched = 0
     for c in m.spells:
-        keys = m.keys(c)
-        if any(k in have for k in keys):
-            matched += 1
+        if c in chosen:
             continue
-        sym = m.request(c)[0]
-        row = {"company": c, "expects": keys, "store_has": sorted(k for k in have if k.startswith(f"{sym}@"))}
+        row = {"company": c, "expects": m.keys(c), "hole": sorted(set(m.keys(c)) & set(holes))}
         (missing_current if c in current else missing_former).append(row)
-    try:
-        m.key_map(sorted(have))
-        mismatch = None
-    except KeyMismatchError as e:
-        mismatch = str(e)
+    matched = len(chosen)
     plain_missing = [k for k in plain if k not in have]
-    session = last_bar(cfg["market"]) if last_bar is not None and cfg["market"] in have else None
     stale: list[dict] = []
     if session is not None:
         for c in sorted(current):
-            k = m.choose_key(c, have, last_bar, session)
+            k = chosen.get(c)
             got = last_bar(k) if k is not None else session  # no key at all: already in missing_current
             if got is None or got < session:
                 stale.append({"company": c, "key": k, "last_bar": got.isoformat() if got else None})
-    return {"store_day": STORE_DAY.isoformat(), "last_session": session.isoformat() if session else None,
-            "stale_current": stale,
+    return {"last_session": session.isoformat() if session else None, "stale_current": stale,
             "companies_expected": len(m.spells), "current_members": len(current),
             "keys_expected": len(m.spells) + len(plain),
             "companies_matched": matched, "keys_matched": matched + len(plain) - len(plain_missing),
             "missing_current": missing_current, "missing_former": missing_former,
-            "missing_plain": plain_missing, "mismatch": mismatch}
+            "missing_plain": plain_missing,
+            # #846: a key under another as-of date is read, not refused; the field stays for readers of the report
+            "mismatch": None}
 
 
 def live_view(root: Path, universe_file: Path, now: datetime | None = None) -> dict:
@@ -120,13 +116,18 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
     from kaibot.ingest.daily_store import DailyStore
 
     cfg = yaml.safe_load(Path(universe_file).read_text())
-    m = Membership.load(universe=Path(universe_file))
+    from kaibot.ingest.daily_bars import hole_keys, named_keys, read_manifest
+
+    store = Path(root) / "daily"
+    m = Membership.load(universe=Path(universe_file), store=store if store.is_dir() else None)
     try:
-        keys = DailyStore(Path(root) / "daily").keys()
+        keys = DailyStore(store).keys()
     except (FileNotFoundError, OSError):
         keys = []
-    rep = key_report(m, keys, cfg, store_last_bar(Path(root) / "daily"))
-    rep["store"] = str(Path(root) / "daily")
+    rep = key_report(m, keys, cfg, store_last_bar(store), hole_keys(store) if store.is_dir() else ())
+    rep["store"] = str(store)
+    listed = {r["key"] for r in read_manifest(store)} if store.is_dir() else set()
+    rep["manifest"] = {"rows": len(listed), "unlisted": len(set(named_keys(store)) - listed) if store.is_dir() else 0}
     rep["live"] = live_view(root, universe_file, now)
     rep["ok"], rep["verdict"] = verdict(rep)
     return rep
@@ -134,8 +135,6 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
 
 def verdict(rep: Mapping) -> tuple[bool, str]:
     live = rep["live"]
-    if rep.get("mismatch") or "no matching store key" in str(live.get("error", "")):
-        return False, f"FAIL: live path would stop (no orders) — {MISSING_KEYS}"
     if live.get("error"):
         return False, f"FAIL: live path would stop (no orders) — {live['error']}"
     if rep.get("stale_current") and not rep["missing_current"]:  # #845: a chosen key without the last session
@@ -157,7 +156,16 @@ def not_tradable_line(live: Mapping) -> str | None:
 
 def render(rep: Mapping) -> str:
     live = rep["live"]
-    out = [f"Daily store: {rep['store']} (keys pinned to STORE_DAY {rep['store_day']}, #812)",
+    man = rep.get("manifest") or {"rows": 0, "unlisted": 0}
+    if man["rows"] and not man["unlisted"]:
+        named = f"keys named by the store's manifest keys.csv, {man['rows']} rows"
+    elif man["rows"]:
+        named = (f"keys named by the store's manifest keys.csv, {man['rows']} rows, and {man['unlisted']} keys it "
+                 "does not list yet")
+    else:
+        named = ("keys named by the store's files: it has no manifest yet; ./scripts/fetch_daily.sh "
+                 "--write-manifest writes it once, read-only towards the bars")
+    out = [f"Daily store: {rep['store']} ({named}; #846)",
            f"Companies expected: {rep['companies_expected']} ({rep['current_members']} current members); "
            f"keys expected: {rep['keys_expected']}",
            f"Matched: {rep['companies_matched']} companies, {rep['keys_matched']} keys",
@@ -166,8 +174,11 @@ def render(rep: Mapping) -> str:
            f"{len(rep['missing_plain'])} ETF/SPY keys"]
     rows = [*rep["missing_current"], *rep["missing_former"]]
     for r in rows[:MAX_LISTED]:
-        has = f"; the store has {', '.join(r['store_has'])}" if r["store_has"] else ""
-        out.append(f"  - {r['company']}: expects {' or '.join(r['expects'])}{has}")
+        if r.get("hole"):
+            out.append(f"  - {r['company']}: its key {' or '.join(r['hole'])} is a hole in the store (holes.csv says "
+                       "why; --retry-holes asks again, a renamed ticker needs its row in ticker_map.csv)")
+        else:
+            out.append(f"  - {r['company']}: no key in the store; a first fetch asks {' or '.join(r['expects'])}")
     if len(rows) > MAX_LISTED:
         out.append(f"  ... and {len(rows) - MAX_LISTED} more")
     for k in rep["missing_plain"]:

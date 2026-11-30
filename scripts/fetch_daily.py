@@ -15,9 +15,16 @@
     python scripts/fetch_daily.py --symbols NBIS,CRWV    SPY plus exactly these instead of the universe
     python scripts/fetch_daily.py --key SKYD@2026-11-05 --retry-holes
                                               exactly this point-in-time store key (#812), and nothing else: it
-                                              must be a key sp500_pit.Membership names (as-of pinned to STORE_DAY),
+                                              must be a key sp500_pit.Membership names (the store's own key, #846),
                                               run under data/fetch_daily.lock (the research runner's job)
     python scripts/fetch_daily.py --status    what is stored
+    python scripts/fetch_daily.py --write-manifest
+                                              offline, no keys, seconds: write <data>/daily/keys.csv, the list of
+                                              the keys the store holds, from its own files (#846). Read-only
+                                              towards the bars. Every download writes it too; this is for a store
+                                              that was filled before the manifest existed. With the manifest (or
+                                              the store's files) a --key must be the key the store already holds
+                                              for its company, or, when it holds none, the one a first fetch writes
     python scripts/fetch_daily.py --check     offline checks: minute history against daily bars on a sample, and
                                               the corporate-actions table against Alpaca's adjusted bars, and
                                               the integrity of every stored series (daily_integrity, #169).
@@ -70,7 +77,7 @@ def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
         if a.symbols or a.symbols_file or a.no_universe or a.pit_universe:
             raise SystemExit("--key downloads exactly those keys: not with --symbols, --symbols-file, --pit-universe "
                              "or --no-universe")
-        known = pit_keys()
+        known = pit_keys(Path(a.data) / db.STORE)
         for k in a.key:
             try:
                 r = db.parse_key(k.strip())
@@ -98,30 +105,36 @@ def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
         except ValueError as e:
             raise SystemExit(f"--symbols-file: {e}") from None
     if getattr(a, "pit_universe", False):
-        for r in pit_requests(start, today):
+        data = getattr(a, "data", None)  # the store to attach (#846); a caller without --data proposes, as before
+        for r in pit_requests(start, today, Path(data) / db.STORE if data else None):
             reqs.setdefault(r.key, r)
     if not reqs:
         raise SystemExit("nothing to download (--no-universe without --symbols-file or --pit-universe)")
     return list(reqs.values())
 
 
-def pit_keys() -> set[str]:
-    """Every SYMBOL@ASOF store key the point-in-time universe names (as-of dates pinned to sp500_pit.STORE_DAY)."""
+def pit_keys(root: Path | None = None) -> set[str]:
+    """Every SYMBOL@ASOF store key the point-in-time universe names: for each company the key the store `root`
+    already holds for it (its manifest and files, #846: a member's key never changes once written), else the key a
+    first fetch writes (`sp500_pit.Membership.proposal`, a pure function of the change log)."""
     from kaibot.ingest.sp500_pit import Membership
 
-    m = Membership.load()
+    m = Membership.load(store=root if root is not None and Path(root).is_dir() else None)
     return {k for c in m.spells for k in m.keys(c) if "@" in k}
 
 
-def pit_requests(start: date, today: date) -> list[db.Request]:
+def pit_requests(start: date, today: date, root: Path | None = None) -> list[db.Request]:
     """#847 (audit 3, D-4): every company of the point-in-time S&P 500 the universe file does not download, as
     `fetch_sp500_history.py` writes them into data/universe/former_members.csv, but from the checkout's committed
     membership on `today` itself: an index change is fetched the night after it is committed, and a forgotten
     rebuild of the CSV can no longer leave a new member without bars. Checked like a --symbols-file line (a plain
-    ticker, an as-of date between `start` and today); a line that fails names itself and nothing is sent."""
+    ticker, an as-of date between `start` and today); a line that fails names itself and nothing is sent. With the
+    store `root` attached (#846) a company the store already holds is asked under the store's own key, never under
+    a new proposal (a rename or a new STORE_DAY would otherwise fetch it again under another name)."""
     from kaibot.ingest.sp500_pit import Membership
 
-    rows = Membership.load(today=today).former_members()
+    store = root if root is not None and Path(root).is_dir() else None
+    rows = Membership.load(today=today, store=store).former_members()
     bad = [f"{s}@{d}" for s, d in rows if not (start <= d <= today)]
     out: dict[str, db.Request] = {}
     for s, d in rows:
@@ -171,6 +184,11 @@ def print_status(root: Path, reqs: list[db.Request] | None = None) -> None:
         done = f"{n}/{len(reqs)} requested keys answered; "
     print(f"Daily bar store {root}: {done}{st.keys} keys with bars, {st.rows:,} sessions {st.first}..{st.last}, "
           f"{st.references} adjusted references, {st.holes} holes (holes.csv), {st.bytes / 1e6:.1f} MB")
+    listed = len(db.read_manifest(root))
+    named = len(db.named_keys(root))
+    print(f"Manifest (keys.csv): {listed} keys listed" + (
+        "" if listed == named else f"; {named - listed} keys of the store are not listed yet (the next download "
+                                   "lists them, or: scripts/fetch_daily.py --write-manifest)"))
     ca = st.actions
     if ca:
         kinds = ", ".join(f"{k} {n:,}" for k, n in sorted((ca.get("by_type") or {}).items()))
@@ -202,6 +220,8 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
     ap.add_argument("--refresh", action="store_true", help="download every key again")
     ap.add_argument("--retry-holes", action="store_true", help="ask again for keys that returned nothing")
     ap.add_argument("--status", action="store_true", help="show what is stored and exit")
+    ap.add_argument("--write-manifest", action="store_true",
+                    help="write <data>/daily/keys.csv from the store's own files and exit (offline, #846)")
     ap.add_argument("--check", action="store_true", help="run the offline checks and exit")
     ap.add_argument("--sample", default="", help="--check: compare exactly these symbols with the minute history")
     a = ap.parse_args(argv)
@@ -218,6 +238,8 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         res = run_integrity(Path(a.data))
         print(f"Details: {root / 'check'}")
         return 3 if res["errors"] else 0  # an error the live daily path would read (old findings do not count)
+    if a.write_manifest:
+        return write_manifest(root, now)
     reqs = build_requests(a, now.astimezone(ET).date())
     if a.status:
         print_status(root, reqs)
@@ -259,8 +281,29 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         return download(a, api, reqs, root, now)
 
 
+def write_manifest(root: Path, now: datetime) -> int:
+    """`--write-manifest`: the store's keys.csv from its own files, under the fetch lock (a running download
+    writes it itself when it ends). Nothing is asked of Alpaca and no bar file is opened for writing."""
+    if not db.store_keys(root):
+        print(f"No daily bars under {root}: nothing to list. Run ./scripts/fetch_daily.sh first")
+        return 1
+    with fetch_lock(root) as got:
+        if not got:
+            print(f"Another daily fetch is running (lock {Path(root).resolve().parent / LOCK}): it writes the "
+                  "manifest itself when it ends. Nothing was written.", flush=True)
+            return 1
+        had = len(db.read_manifest(root))
+        info = db.write_manifest(root, now)
+    print(f"{db.manifest_path(root)}: {info['rows']} keys ({info['bars']} with bars, {info['holes']} holes); "
+          f"{len(info['added'])} new since the last manifest ({had} rows before), {len(info['removed'])} gone. "
+          "No bar file was changed.", flush=True)
+    return 0
+
+
 def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now: datetime) -> int:
-    """The download itself: every request, holes.csv, the corporate actions, the status."""
+    """The download itself: every request, holes.csv, the manifest (keys.csv, #846), the corporate actions, the
+    status. The manifest is written wherever holes.csv is: also when the run stops early, so a key that got its
+    file is named even if the run did not finish."""
     start = date.fromisoformat(a.start)
     through = db.complete_through(now)
     n_asof = sum(r.asof is not None for r in reqs)
@@ -274,11 +317,13 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                                retry_holes=a.retry_holes)
         except HttpError as err:
             db.write_holes(root)
+            db.write_manifest(root, now)
             print(f"Alpaca request failed at {r.key}: HTTP {err.status}. Stopped; run the same command again to "
                   f"resume." + (f" {CERT_HINT}" if err.status == 0 else ""), flush=True)
             return 1
         except (ValueError, KeyError, TypeError) as err:  # an answer that is not daily bars in Alpaca's shape
             db.write_holes(root)
+            db.write_manifest(root, now)
             print(f"Alpaca's answer for {r.key} could not be read ({type(err).__name__}: {err}). Stopped; nothing "
                   "was stored for it. Tell the Data team.", flush=True)
             return 1
@@ -300,11 +345,13 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                 for key in refused:
                     db.bars_path(root, key).with_suffix(".empty").unlink(missing_ok=True)
                 db.write_holes(root)
+                db.write_manifest(root, now)
                 print(f"Alpaca refused the first {len(plain)} requests ({out.reason}). That is not a list of "
                       "unknown tickers: the request itself is not accepted. Stopped; nothing was marked as a hole. "
                       "Tell the Data team.", flush=True)
                 return 1
     holes = db.write_holes(root)
+    db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
           f"stored, {counts['hole']} new holes ({holes} keys without usable bars are listed in "
           f"{db.holes_path(root)}).", flush=True)

@@ -240,22 +240,27 @@ def test_current_members_asof_is_pinned_to_the_store_day_not_today():
     a, b = (_m(BASE, ALIASES, universe=["META"], today=t) for t in (D(2026, 11, 12), D(2027, 5, 3)))
     assert a.keys("META") == b.keys("META") == ["META", "META@2026-11-05"]
     assert a.request("DWDP") == b.request("DWDP") == ("DWDP", D(2026, 11, 5))
-    # a run date before the store day (toy logs, old tests) keeps today - 7 days
-    assert _m(BASE, ALIASES, today=D(2024, 2, 1)).request("DWDP") == ("DWDP", D(2024, 1, 25))
+    # #846 (D-6): a run date before the store day (a wrong clock, a replay "as of" an earlier day) proposes the
+    # same key: today's date is not read at all (it used to give today - 7 days, and 225 keys mismatched)
+    assert _m(BASE, ALIASES, today=D(2024, 2, 1)).request("DWDP") == ("DWDP", D(2026, 11, 5))
     assert _m(BASE, ALIASES, today=D(2027, 1, 1)).request("OLD") == ("OLD", D(2019, 3, 25))  # former: fixed
 
 
-def test_key_map_fails_loudly_when_the_store_holds_a_member_under_another_key():
+def test_key_map_reads_a_member_under_the_key_the_store_holds_and_strict_names_a_member_without_one():
     m = _m(BASE, ALIASES, universe=["META", "DOW", "GOOGL", "XYZ"])
     cols = ["META", "DOW", "GOOGL", "XYZ", "DOW@2017-08-24", "OLD@2019-03-25", "CPRI@2020-05-04"]
     ok = m.key_map([*cols, "DWDP@2026-11-05"], strict=True)
     assert len(ok) == len(m.spells)
-    with pytest.raises(pit.KeyMismatchError, match=r"DWDP: expects DWDP@2026-11-05, the columns hold DWDP@2026-11-18"):
-        m.key_map([*cols, "DWDP@2026-11-18"])  # the #812 drift: never a silent drop
-    with pytest.raises(pit.KeyMismatchError, match="DWDP: a current member"):
+    # #846 (D-5): the store's key under another as-of date is still the company's key (the #812 drift, a store
+    # written on another day): it is read, never refused and never a silent drop
+    got = m.key_map([*cols, "DWDP@2026-11-18"], strict=True)
+    assert got["DWDP"] == 7 and len(got) == len(m.spells)
+    with pytest.raises(pit.KeyMismatchError, match=r"1 current S&P 500 members have no key in the daily store.*"
+                                                   r"DWDP \(a first fetch asks DWDP@2026-11-05\)"):
         m.key_map(cols, strict=True)
     assert "DWDP" not in m.key_map(cols)  # not strict: a partial column list may leave members out
     # a former member with no bars at all is the hole policy's no_bars, not an error
     assert "OLD" not in m.key_map([*cols[:5], "CPRI@2020-05-04", "DWDP@2026-11-05"], strict=True)
-    # another company's key of the same ticker (outside this company's spells) is no mismatch
+    # another company's key of the same ticker (outside this company's spells) is not this company's
     assert m.key_map(["DOW@2017-08-24"]) == {"DOW#2017": 0}
+    assert m.key_map(["DOW@2018-06-01", "NOPE@2020-01-02", "DOW@soon"]) == {}
