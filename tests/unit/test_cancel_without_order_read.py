@@ -1,0 +1,76 @@
+"""#926 (found by the DST liveness mode): a cancel whose single-order read (`GET /v2/orders/{id}`) fails is confirmed
+by the other reads instead: an order not among the open orders is canceled, or filled when its activities cover its
+shares; still listed, any of those reads failing, or a sale's shares missing at the venue (a fill whose activity is
+late), and it stays `pending_cancel`. Before, every due sale behind a fail-safe stop the venue had already cancelled
+waited the whole send window for that one endpoint."""
+
+from __future__ import annotations
+
+import pytest
+from test_adopt_failsafe_stops import DAY, MD, failsafe_stop, setup
+
+from kaibot.broker.protocol import BrokerError
+from kaibot.engine.orders import St
+
+
+def down(*_a, **_k):
+    raise BrokerError(503, "service unavailable")
+
+
+def adopted_stop(monkeypatch, qty=30, ledger=30.0):
+    b, clock, om, _, _ = setup(qty=qty)
+    om.position = lambda symbol: ledger  # the ledger's shares of the symbol
+    r = om.adopt_order(failsafe_stop(b, clock, qty=qty), strategy=MD, purpose="stop", session=DAY)
+    assert r.state is St.ACCEPTED
+    monkeypatch.setattr(b, "order", down)  # the single-order read is down from here on
+    return b, om, r
+
+
+def test_a_cancel_the_venue_did_is_confirmed_from_the_open_orders_when_the_order_read_is_down(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch)
+    om.cancel(r.coid)
+    assert r.state is St.CANCELED and "not among the open orders" in r.reason
+    assert not r.open and b.open_orders() == []
+
+
+def test_a_stop_still_listed_among_the_open_orders_stays_pending_cancel(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch)
+    monkeypatch.setattr(b, "cancel", lambda order_id: None)  # the venue has not acted on the request yet
+    om.cancel(r.coid)
+    assert r.state is St.PENDING_CANCEL
+    om.sync()
+    assert r.state is St.PENDING_CANCEL and r.open
+
+
+@pytest.mark.parametrize("read", ["open_orders", "activities", "positions"])
+def test_any_other_read_failing_keeps_the_cancel_unconfirmed(monkeypatch, read):
+    b, om, r = adopted_stop(monkeypatch)
+    monkeypatch.setattr(b, read, down)
+    om.cancel(r.coid)
+    assert r.state is St.PENDING_CANCEL
+    monkeypatch.setattr(b, read, getattr(type(b), read).__get__(b))  # the read is back: confirmed at the next sync
+    om.sync()
+    assert r.state is St.CANCELED
+
+
+def test_a_sales_shares_missing_at_the_venue_keep_the_cancel_unconfirmed(monkeypatch):
+    """The venue holds fewer shares than the ledger: the stop may have filled with its activity late. Not canceled
+    on a guess (a sale of shares that are gone)."""
+    b, om, r = adopted_stop(monkeypatch)
+    om.cancel(r.coid)
+    assert r.state is St.CANCELED  # (the venue's position equals the ledger's)
+    _, om2, r2 = adopted_stop(monkeypatch, ledger=40.0)
+    om2.cancel(r2.coid)
+    assert r2.state is St.PENDING_CANCEL
+
+
+def test_a_stop_whose_activities_cover_its_shares_is_filled(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch, ledger=0.0)
+    oid = r.order_id
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): [
+        {"id": "a1", "order_id": oid, "symbol": "A", "side": "sell", "qty": "30", "price": "90",
+         "transaction_time": "2026-09-15T15:00:00Z", "activity_type": "FILL"}])
+    b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
+    om.cancel(r.coid)
+    assert r.state is St.FILLED and r.cum == 30
