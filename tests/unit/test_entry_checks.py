@@ -477,3 +477,36 @@ def test_a_wait_past_the_deadline_is_one_alert_and_clears_when_the_prices_arrive
     clock.t = _at(k + timedelta(days=1), time(21, 0))
     p.after_close(k + timedelta(days=1))
     assert str(k) not in p._late
+
+
+# ---------------------------------------------------------------- #850 (audit 3 D-11): a split guard for any ratio
+
+# (new shares per old share; < 1 is a reverse split): the six of before and the ratios the third audit's probe
+# found missing (3-for-2, 4-for-3, 5-for-4, 5-for-2, 7-for-1, 8-for-1, 15-for-1, 1-for-8, 1-for-15, 1-for-25,
+# 1-for-50)
+SPLITS = [2, 3, 4, 5, 10, 20, 1.5, 4 / 3, 1.25, 2.5, 7, 8, 15, 1 / 8, 1 / 15, 1 / 25, 1 / 50, 1 / 2, 1 / 200]
+
+
+@pytest.mark.parametrize("ratio", SPLITS, ids=lambda r: f"{r:g}-for-1")
+def test_a_split_of_any_ratio_the_table_lacks_blocks_the_buy(ratio):
+    c = _walk(seed=11)
+    c[-3:] /= ratio  # the series steps by the split and stays there (raw bars, no action in the table)
+    assert "split_not_applied" in _stock(_bars(c))
+    acts = _actions([("ZZZ", "forward_split" if ratio > 1 else "reverse_split", str(DAYS[len(c) - 3].date()))])
+    assert "split_not_applied" not in _stock(_bars(c), actions=acts)  # the action in the table explains it
+
+
+@pytest.mark.parametrize("move", [1.18, 1.30, 1.42, 0.88])
+def test_an_ordinary_big_day_is_not_a_split(move):
+    """A rise is a reverse split only at a whole ratio (1-for-n), and a 12-18% fall is not one either."""
+    assert not ec.split_sized(move)
+    c = _walk(seed=12)
+    c[-2:] *= move
+    assert "split_not_applied" not in _stock(_bars(c))
+
+
+def test_the_split_ratios_include_the_fractional_forward_splits_and_the_large_reverse_ones():
+    for r in (1.25, 4 / 3, 1.5, 5 / 3, 2.5, 7, 8, 15, 25, 50, 200):
+        assert any(abs(r / n - 1) < 1e-9 for n in ec.SPLIT_RATIOS), r
+    assert not any(abs(1.2 / n - 1) < 0.01 for n in ec.SPLIT_RATIOS)  # 6-for-5 left out on purpose
+    assert ec.SPLIT_HOLD_SESSIONS == 5

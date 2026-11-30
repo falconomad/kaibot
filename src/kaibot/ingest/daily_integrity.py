@@ -302,6 +302,38 @@ def live_verdict(errors: pd.DataFrame, stocks: Sequence[str]) -> LiveVerdict:
     return LiveVerdict(dropped={k: failure_reason(errors[errors["key"] == k]) or k for k in bad})
 
 
+def split_holds(store: DailyStore, start, end, stocks: Sequence[str],
+                hold: int | None = None) -> dict[str, str]:
+    """Audit 3 D-11 (#850): the stocks whose newest `hold` bars (dated start..end; default
+    `entry_checks.SPLIT_HOLD_SESSIONS`) hold a close step of a split ratio with no split or stock dividend in the
+    corporate-actions table on that bar. key -> the reason. The live gate drops them from the evening's view, so a
+    rule that HOLDS one does not decide (it waits) instead of reading a wrong adjusted series and selling the name on
+    its "gap". A rule that does not hold it just does not buy it. A step older than `hold` sessions is the data
+    checks' business again (buys blocked for SPLIT_WINDOW sessions): a real fall of that size is then the rule's to
+    judge, so a wrong suspicion holds a rule for at most `hold` sessions. Adding the split to
+    ingest/corporate_action_fixes.csv (or Alpaca listing it) clears it at the next fetch."""
+    from kaibot.ingest import entry_checks as ec
+
+    n = ec.SPLIT_HOLD_SESSIONS if hold is None else hold
+    try:
+        actions = store.actions()
+    except FileNotFoundError:
+        actions = None
+    out: dict[str, str] = {}
+    for key in stocks:
+        bars = store.bars(key, start=start, end=end)
+        if len(bars) < 2:
+            continue
+        acts = actions[actions["key"] == key] if actions is not None and len(actions) else None
+        steps = ec.split_steps(bars, acts, window=n)
+        if steps:
+            d, q = steps[-1]
+            out[key] = (f"{key} {d} split_not_applied: close ratio {q:.3f} and no split in the corporate-actions "
+                        f"table (a split the table lacks? the rule waits at most {n} sessions; "
+                        "ingest/corporate_action_fixes.csv)")[:200]
+    return out
+
+
 class StoreGate:
     """The live daily path's gate on the store under `root` (<data>/daily): `gate(start, end, keys, stocks)` is the
     `LiveVerdict` for the bars of the keys the view loads, dated start..end. Cached until one of those files
@@ -315,6 +347,11 @@ class StoreGate:
 
     def _fingerprint(self, keys: Sequence[str]) -> tuple:
         out = []
+        try:  # #850: the corporate-actions table decides the split holds
+            st = (self.root / "corporate_actions.parquet").stat()
+            out.append(("corporate_actions", st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append(("corporate_actions", None, None))
         for k in keys:
             try:
                 st = bars_path(self.root, k).stat()
@@ -328,8 +365,14 @@ class StoreGate:
         fp = (str(start), str(end), tuple(sorted(stocks)), self._fingerprint(keys))
         if fp != self._last:
             try:
-                errs = window_errors(DailyStore(self.root), start, end, keys, self.market)
-                self._verdict = live_verdict(errs, stocks)
+                store = DailyStore(self.root)
+                errs = window_errors(store, start, end, keys, self.market)
+                verdict = live_verdict(errs, stocks)
+                if verdict.block is None:  # #850: a step of a split ratio the table does not explain
+                    holds = split_holds(store, start, end, stocks)
+                    if holds:
+                        verdict = LiveVerdict(dropped={**holds, **verdict.dropped})
+                self._verdict = verdict
             except Exception as e:  # unreadable or missing file of a key the view needs: fail closed
                 what = str(e).replace(str(self.root / "bars") + os.sep, "")
                 self._verdict = LiveVerdict(block=f"bars unreadable: {type(e).__name__}: {what}"[:200])

@@ -510,6 +510,43 @@ def test_a_stock_with_a_bad_bar_is_dropped_from_the_view_and_the_rule_decides_on
     assert view.member[-1, others].any()  # the rest stay rankable
 
 
+@pytest.mark.parametrize("ratio", [1.5, 8.0])
+def test_a_split_sized_step_the_table_lacks_drops_the_stock_so_a_holder_waits(tmp_path, data, ratio):
+    """#850 (audit 3 D-11): a held name whose raw closes fell by a split ratio (here 3-for-2: an unexplained fall of
+    33%, and 8-for-1) with no split in the corporate-actions table leaves the evening's view, with the reason. A rule
+    that holds a dropped stock does not decide (`after_close`: "waiting", never the "gap" sale on a wrong adjusted
+    series; tests/test_live_daily_engine.py::test_a_held_stock_that_fails_the_check_means_no_decision_and_no_sale).
+    Five sessions on, the step is the data checks' business only (buys blocked), and the view keeps the stock."""
+    import json
+
+    meta = json.loads((dr.FIXTURE / "fixture.json").read_text())
+    sym = meta["stocks"][0]
+    at = data.day(I0 + 6)
+
+    def edit(s, df):
+        if s == sym:
+            later = (df["date"] >= at).to_numpy()
+            for col in ("o", "h", "l", "c"):
+                df.loc[later, col] = df.loc[later, col] / ratio
+        return df
+
+    uni, full = _stamped_store(tmp_path, edit=edit)
+    day = data.day(I0 + 7)
+    late = datetime.combine(day, time(20, 16), NY).astimezone(UTC)
+    view = ld.StoreLoader(tmp_path, uni, mode="today")(day, late)
+    assert list(view.dropped) == [sym]
+    assert "split_not_applied: close ratio 0." in view.dropped[sym] and "waits at most 5 sessions" in view.dropped[sym]
+    later_day = data.day(I0 + 6 + ec_hold() + 1)
+    later = datetime.combine(later_day, time(20, 16), NY).astimezone(UTC)
+    assert ld.StoreLoader(tmp_path, uni, mode="today")(later_day, later).dropped == {}
+
+
+def ec_hold() -> int:
+    from kaibot.ingest import entry_checks
+
+    return entry_checks.SPLIT_HOLD_SESSIONS
+
+
 @pytest.mark.parametrize("what", ["spy", "structural", "too_many", "early_stamp"])
 def test_the_gate_stops_every_decision(tmp_path, data, what):
     """#230 (QA-Ops proposal, points 3 and 4): a bad bar in SPY, a structural error (here a duplicate session or a
