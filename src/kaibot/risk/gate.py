@@ -163,11 +163,32 @@ def tighten_book(level: BookLimits, owner: dict | None) -> BookLimits:
     return out
 
 
+POLICY_CAPS = ("risk_per_trade_pct", "max_position_pct", "max_open_risk_pct", "max_daily_loss_pct",
+               "max_positions", "max_entries_per_day", "run_drawdown_end_pct", "max_quote_age_s")
+
+
+def _limit_number(v: object) -> bool:
+    """A usable limit: a real number (not a bool), finite and >= 0 (audit 3 E-11, #857)."""
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
+
+
 def validate_policy(pol: RiskPolicy, ceil: RiskPolicy = HARD_CEILINGS) -> None:
-    for f in ("risk_per_trade_pct", "max_position_pct", "max_open_risk_pct", "max_daily_loss_pct",
-              "max_positions", "max_entries_per_day", "run_drawdown_end_pct", "max_quote_age_s"):
-        if getattr(pol, f) > getattr(ceil, f):
-            raise ValueError(f"profile loosens hard ceiling: {f}={getattr(pol, f)} > {getattr(ceil, f)}")
+    """Refuses a policy that loosens `ceil` or carries a limit that is not a usable number.
+
+    Audit 3 E-11 (#857): every numeric field must be finite and >= 0 (as `validate_book` requires), so a NaN, an
+    infinity or a negative limit is refused at load time instead of switching a check off (`x > nan` is False).
+    `warn_fraction` must also be at most 1, `allow_short` a bool. A ceiling that is itself not a usable number
+    refuses every policy measured against it (fail closed)."""
+    for f in POLICY_CAPS:
+        v, c = getattr(pol, f), getattr(ceil, f)
+        if not _limit_number(v):
+            raise ValueError(f"profile limit {f}={v!r} must be a finite number >= 0")
+        if not _limit_number(c) or not v <= c:
+            raise ValueError(f"profile loosens hard ceiling: {f}={v} > {c}")
+    if not _limit_number(pol.warn_fraction) or pol.warn_fraction > 1:
+        raise ValueError(f"profile warn_fraction={pol.warn_fraction!r} must be a finite number in 0..1")
+    if not isinstance(pol.allow_short, bool):
+        raise ValueError(f"profile allow_short={pol.allow_short!r} must be true or false")
     if pol.allow_short and not ceil.allow_short:
         raise ValueError("shorts are disabled in v1")
 
