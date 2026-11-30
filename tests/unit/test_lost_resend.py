@@ -106,7 +106,7 @@ def test_a_position_that_matches_the_ledger_lets_a_lost_order_be_lost():
     assert r.state is St.REJECTED and r.reason.startswith("lost") and not b.orders
     # #944 and the double-buy fix (soak seed 797035261): a buy called lost after a submit without an answer is not
     # sent again in its session (the venue may have it), never under a new id and not under its own either
-    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_buy("rule", "A", DAY) is r
+    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_today("A", "rule", "buy", clock()) is r
     with pytest.raises(OrderBlocked, match="not sent again this session"):
         om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
     assert not b.orders
@@ -231,3 +231,77 @@ def test_the_live_send_makes_one_order_when_the_lookup_lags(tmp_path):
     two_misses(om, clock)
     res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
     assert not res.sent and len(b.orders) == 1
+
+
+def _called_lost_by_lagging_reads(side="buy"):
+    """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the venue took the buy, the submit had no answer, and
+    every read lags: the lookup by client id, the open orders, the fills (the order rests: no fill yet). With no
+    evidence the manager calls it lost, which is a guess: the order is working at the venue."""
+    b, clock = venue()
+    b.script.timeout("A", accepted=True)
+    b.script.hold("A", bars=8)  # it rests for a while (nothing below advances the venue until it is asked to)
+    om, _, _ = manager(b, clock, position=lambda sym: 0.0)
+    want = [Target("rule", "A", 30, "buy")]
+    pol = ExecutionPolicy("marketable_limit")
+    q = {"A": (99.9, 100.0)}
+    reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
+    assert len(b.orders) == 1
+    real = b.order_by_client_id, b.open_orders, b.activities
+    lagging(b, open_orders=True, fills=True)
+    two_misses(om, clock)
+    (r,) = om.orders.values()
+    assert r.state is St.REJECTED and r.reason.startswith("lost")
+    return b, clock, om, want, pol, q, r, real
+
+
+def test_797035261_a_buy_called_lost_is_not_sent_again_on_its_day():
+    """The send was still open (another name's sale waited for its fill), so the next pass made attempt 2 beside
+    the working attempt 1: two buys for one decision. The loop now skips the buy for the rest of the order's day."""
+    b, clock, om, want, pol, q, r, _ = _called_lost_by_lagging_reads()
+    assert om.lost_today("A", "rule", "buy", clock()) is r
+    for _ in range(6):  # pass after pass to the window's end
+        res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q, resend=True)
+        assert not res.sent and res.skipped and "called lost today" in res.skipped[0][1]
+        clock.advance(seconds=60)
+    assert len(b.orders) == 1 and sum(c.startswith("submit") for c in b.calls) == 1
+
+
+def test_797035261_the_lost_buy_that_fills_later_is_adopted_and_nothing_is_doubled():
+    b, clock, om, want, pol, q, r, real = _called_lost_by_lagging_reads()
+    b.order_by_client_id, b.open_orders, b.activities = real
+    run(b, clock, 30, 45)
+    om.sync()
+    assert r.state is St.FILLED and r.booked == 30 and len(b.orders) == 1
+    assert om.lost_today("A", "rule", "buy", clock()) is None
+
+
+def test_a_buy_called_lost_no_longer_holds_the_next_day():
+    """The day order expired with its day: from the next New York day the lost buy no longer holds the sleeve (the
+    carry-over sends what the decision still lacks)."""
+    from datetime import timedelta
+
+    b, clock, om, *_ = _called_lost_by_lagging_reads()
+    assert om.lost_today("A", "rule", "buy", clock()) is not None
+    assert om.lost_today("A", "rule", "sell", clock()) is None and om.lost_today("A", "other", "buy", clock()) is None
+    assert om.lost_today("A", "rule", "buy", clock() + timedelta(days=1)) is None
+
+
+def test_a_buy_the_rate_limit_answered_is_not_lost_and_is_sent_again():
+    """A 429 is a definite "not taken" (#939): it is not a lost order, and the loop still sends a new attempt."""
+    b, clock = venue()
+    om, _, _ = manager(b, clock)
+    real = b.submit
+
+    def once_429(req):
+        b.submit = real
+        raise BrokerError(429, "too many requests")
+
+    b.submit = once_429
+    want = [Target("rule", "A", 30, "buy")]
+    pol = ExecutionPolicy("marketable_limit")
+    q = {"A": (99.9, 100.0)}
+    res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
+    assert res.sent[0].state is St.REJECTED and not b.orders
+    assert om.lost_today("A", "rule", "buy", clock()) is None
+    res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
+    assert res.sent and res.sent[0].coid.endswith("-2") and len(b.orders) == 1

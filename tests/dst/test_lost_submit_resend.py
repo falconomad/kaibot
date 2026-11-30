@@ -51,7 +51,7 @@ def _orders_of(res, tag: str) -> set[str]:
 def _old_rule(monkeypatch) -> None:
     """The rule before #944: once an order is called lost, a new attempt under a new client id, buys included."""
     monkeypatch.setattr(orders.OrderManager, "lost_attempt", lambda self, base: None)
-    monkeypatch.setattr(orders.OrderManager, "lost_buy", lambda self, strategy, symbol, session: None)
+    monkeypatch.setattr(orders.OrderManager, "lost_today", lambda self, symbol, strategy, side, now: None)
 
 
 def test_a_buy_the_venue_took_and_the_manager_called_lost_is_not_sent_again():

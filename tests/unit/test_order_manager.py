@@ -187,7 +187,7 @@ def test_an_order_that_never_arrived_is_lost_only_after_two_lookups_and_the_lag_
     om.resolve()
     assert r.state is St.REJECTED and r.reason.startswith("lost") and om.blocked("A") is None
     # #944 and the double-buy fix (soak seed 797035261): a buy called lost is not sent again in its session
-    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_buy("rule", "A", DAY) is r
+    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid and om.lost_today("A", "rule", "buy", clock()) is r
     with pytest.raises(OrderBlocked, match="not sent again this session"):
         om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
     assert not b.orders

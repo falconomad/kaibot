@@ -407,20 +407,8 @@ class OrderManager:
                 return r.coid
         lost = self.lost_attempt(base)  # #944: an attempt called lost is never followed by a new client id on its side
         if lost is not None and (side is None or lost.side == side):
-            return lost.coid  # a sale is sent again under it; a buy is refused (`submit`, `lost_buy`)
+            return lost.coid  # a sale is sent again under it; a buy is refused (`submit`, `lost_today`)
         return client_order_id(run, strategy, symbol, session, purpose, self.attempts(base) + 1)
-
-    def lost_buy(self, strategy: str, symbol: str, session: str) -> OrderRecord | None:
-        """#944 and the double-buy fix (soak seed 797035261): a buy of this sleeve and session that was called lost
-        after a submit without an answer.
-        The venue may have it (a lookup can lag past the verdict), so no buy of that decision goes out again in the
-        session: the target loop skips the stock (`LOST_BUY`), and `submit` refuses it. A refusal the venue said
-        itself (403/422), a 429 (`NOT_TAKEN`) or the fence's refusal is never "lost" and is sent again as before."""
-        for r in self.orders.values():
-            if r.strategy == strategy and r.symbol == symbol and r.session == session and r.side == "buy" \
-                    and r.purpose != "stop" and r.state is St.REJECTED and str(r.reason or "").startswith("lost"):
-                return r
-        return None
 
     def lost_attempt(self, base: str) -> OrderRecord | None:
         """#944: the latest attempt of this decision when it was called lost (`_miss`), else None. "Lost" is the
@@ -671,6 +659,20 @@ class OrderManager:
         now = self.now()
         return any((r := self.orders.get(c)) is not None and r.created and now - _ts(r.created) <= LOST_WATCH
                    for c in self.lost)
+
+    def lost_today(self, symbol: str, strategy: str, side: str, now: datetime) -> OrderRecord | None:
+        """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the sleeve's order on `side` called lost whose New
+        York day has not ended, or None. "Lost" is a verdict on evidence that can lag (a submit without an answer,
+        lookups by client id and the open-orders list behind the venue, no fill yet): such an order may still be
+        working at the venue until its day order expires, exactly as "Flatten and stop" already treats it
+        (commands._om_unsettled). A new attempt beside it would be a second order for one decision. A definite
+        "not taken" (a 429, the fence's refusal: `rejected` with another reason) is not lost and not returned."""
+        for c in sorted(self.lost):
+            r = self.orders.get(c)
+            if r is not None and r.symbol == symbol and r.strategy == strategy and r.side == side \
+                    and r.purpose != "stop" and not _day_over(r, now):
+                return r
+        return None
 
     def _claim(self, a: dict) -> OrderRecord | None:
         """#535: a fill on an order no record names. While an order of the same symbol and side was called lost
