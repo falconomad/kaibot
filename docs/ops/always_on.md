@@ -290,7 +290,8 @@ the research stores (`data/fundamentals` without its download cache, `data/listi
 `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` with a `MANIFEST.sha256`, then deletes archives older than
 30 days (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). Once set up (`./scripts/backup_local.sh --setup`), an
 age- or openssl-encrypted copy also goes to iCloud Drive or an external disk (`KAIBOT_BACKUP_OFFBOX_DIR`); a copy that
-cannot be written fails the daily job. The secrets file is never included: it needs its own second copy off the Mac.
+cannot be written fails the daily job. Until it is set up, the daily job ends with a WARNING and a Healthchecks
+`/log`, not a `/fail`. The secrets file is never included: it needs its own second copy off the Mac.
 `./scripts/restore_drill.sh` restores into a temporary folder and checks it. All of it:
 [backup_restore.md](backup_restore.md).
 

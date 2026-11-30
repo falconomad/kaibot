@@ -17,14 +17,20 @@
 # Not the price-history cache (data/live/history, data/daily: downloaded again) and never a secrets file.
 # Where: $KAIBOT_BACKUP_DIR (default ~/Projects/kaibot-backups), kept $KAIBOT_BACKUP_KEEP_DAYS days (default 30).
 # Off-box (by default since #890, encrypted, never in plain): $KAIBOT_BACKUP_OFFBOX_DIR (iCloud Drive, an external
-# disk); when it is not set, iCloud Drive's kaibot-backups folder if iCloud Drive is there, else no copy and exit 1
-# (the daily job then sends a Healthchecks fail: an archive that never leaves the Mac is not a backup). With
-# an age recipients file ($KAIBOT_BACKUP_AGE_RECIPIENTS, default ~/Projects/kaibot-secrets/backup_age_recipients.txt;
-# a public key only) or, without one, an openssl passphrase file ($KAIBOT_BACKUP_PASSFILE, default
+# disk); when it is not set, iCloud Drive's kaibot-backups folder if iCloud Drive is there. With an age recipients
+# file ($KAIBOT_BACKUP_AGE_RECIPIENTS, default ~/Projects/kaibot-secrets/backup_age_recipients.txt; a public key
+# only) or, without one, an openssl passphrase file ($KAIBOT_BACKUP_PASSFILE, default
 # ~/Projects/kaibot-secrets/backup.pass); kept $KAIBOT_BACKUP_OFFBOX_KEEP_DAYS days (default 14). The off-box
 # settings come from the environment, else the .env ($KAIBOT_ENV_FILE), as the service reads its settings. Neither
-# key may sit inside a checkout. When the off-box copy cannot be written (not set up, no key, no disk), this exits 1
-# (the daily job then sends a Healthchecks fail); the local archive is kept either way.
+# key may sit inside a checkout.
+# Exit codes (the daily job, service_run.sh, reads them):
+#   0  the archive and its off-box copy were written;
+#   3  the off-box copy is NOT SET UP (no KAIBOT_BACKUP_OFFBOX_DIR, and no iCloud Drive or no key for it): the local
+#      archive is written, a WARNING line says so and the daily job pings Healthchecks /log, not /fail (#890
+#      follow-up: an owner who has not chosen a folder yet gets a nightly note, not a nightly alarm);
+#   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
+#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), or the archive
+#      itself failed. The local archive is kept either way.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd -P)"
@@ -52,11 +58,22 @@ DEST="$(setting KAIBOT_BACKUP_DIR "$HOME/Projects/kaibot-backups")"
 KEEP="$(setting KAIBOT_BACKUP_KEEP_DAYS 30)"
 OFFBOX="$(setting KAIBOT_BACKUP_OFFBOX_DIR "")"
 ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
-OFFBOX_DEFAULT=""  # #890: the off-box copy is the default; iCloud Drive when nothing else is named
-if [ -z "$OFFBOX" ] && [ -d "$ICLOUD" ]; then OFFBOX="$ICLOUD/kaibot-backups"; OFFBOX_DEFAULT=1; fi
 OFFBOX_KEEP="$(setting KAIBOT_BACKUP_OFFBOX_KEEP_DAYS 14)"
 AGE_RCPT="$(setting KAIBOT_BACKUP_AGE_RECIPIENTS "$HOME/Projects/kaibot-secrets/backup_age_recipients.txt")"
 PASSFILE="$(setting KAIBOT_BACKUP_PASSFILE "$HOME/Projects/kaibot-secrets/backup.pass")"
+# #890: the off-box copy is the default; iCloud Drive when nothing else is named. It counts as set up when the
+# folder is named (KAIBOT_BACKUP_OFFBOX_DIR) or iCloud Drive is there and a key exists; otherwise NOT_SET_UP says
+# why, and the backup ends with a warning (exit 3), not a failure.
+OFFBOX_DEFAULT="" NOT_SET_UP=""
+if [ -z "$OFFBOX" ]; then
+  if [ ! -d "$ICLOUD" ]; then
+    NOT_SET_UP="no KAIBOT_BACKUP_OFFBOX_DIR and no iCloud Drive"
+  elif [ ! -f "$AGE_RCPT" ] && [ ! -f "$PASSFILE" ]; then
+    NOT_SET_UP="no KAIBOT_BACKUP_OFFBOX_DIR, and no key for iCloud Drive's kaibot-backups"
+  else
+    OFFBOX="$ICLOUD/kaibot-backups"; OFFBOX_DEFAULT=1
+  fi
+fi
 SVC_LOGS="${KAIBOT_LOG_DIR:-$HOME/Library/Logs/kaibot}"
 
 if [ "${1:-}" = "--setup" ]; then
@@ -74,7 +91,9 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
    Without age: an openssl passphrase (then the key does stay on the Mac; keep a second copy off it too):
      openssl rand -base64 48 > ~/Projects/kaibot-secrets/backup.pass && chmod 600 ~/Projects/kaibot-secrets/backup.pass
 2. Choose the folder and add it to $ENV_FILE (one line; quotes because of the spaces). Without the line, iCloud
-   Drive's kaibot-backups folder is used when iCloud Drive is on; with neither, every nightly backup FAILS:
+   Drive's kaibot-backups folder is used when iCloud Drive is on and a key exists; until one of the two, every
+   nightly backup ends with a WARNING (a Healthchecks log entry, no alarm) and nothing leaves the Mac. Once the
+   folder is named, a copy that cannot be written FAILS the nightly backup:
      iCloud Drive:  KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"
      external disk: KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"
    Optional: KAIBOT_BACKUP_OFFBOX_KEEP_DAYS=14 (iCloud's free 5 GB fills up at about 30 copies of a large data/).
@@ -84,7 +103,7 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
      ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey
 5. A second copy of the secrets off the Mac (they are never in a backup): docs/ops/backup_restore.md, "Secrets".
 
-Now: off-box folder ${OFFBOX:-(not set: the nightly backup FAILS until it is)}${OFFBOX_DEFAULT:+ (iCloud Drive, the default)}; age recipients ${AGE_RCPT} ($( [ -f "$AGE_RCPT" ] && echo present || echo missing));
+Now: off-box folder ${OFFBOX:-(not set up: ${NOT_SET_UP}; the nightly backup WARNS until it is)}${OFFBOX_DEFAULT:+ (iCloud Drive, the default)}; age recipients ${AGE_RCPT} ($( [ -f "$AGE_RCPT" ] && echo present || echo missing));
 passphrase file ${PASSFILE} ($( [ -f "$PASSFILE" ] && echo present || echo missing)); age $(command -v age >/dev/null 2>&1 && echo installed || echo "not installed").
 EOF
   exit 0
@@ -165,8 +184,10 @@ echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST
 
 # the encrypted off-box copy
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
-if [ -z "$OFFBOX" ]; then  # #890: no longer a quiet line; the local archive above is kept
-  offbox_fail "not set up: no KAIBOT_BACKUP_OFFBOX_DIR and no iCloud Drive (./scripts/backup_local.sh --setup)"
+if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
+  echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \
+       "(./scripts/backup_local.sh --setup; docs/ops/backup_restore.md)"
+  exit 3
 fi
 [ -z "$OFFBOX_DEFAULT" ] || echo "off-box copy: KAIBOT_BACKUP_OFFBOX_DIR not set, so iCloud Drive (the default): $OFFBOX"
 for k in "$AGE_RCPT" "$PASSFILE"; do

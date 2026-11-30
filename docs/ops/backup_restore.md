@@ -38,11 +38,23 @@ secret** (see [Secrets](#secrets-a-second-copy-off-the-mac)). Results, trades an
 The same archive is also encrypted and written to a folder off the Mac: iCloud Drive or an external disk. **Since
 #890 this is the default, not an option.** The folder is `KAIBOT_BACKUP_OFFBOX_DIR`; when that is not set, it is
 `~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups` (iCloud Drive) if iCloud Drive is on. A plain copy
-never leaves the Mac. If the copy cannot be written, the script exits 1. The causes are: no folder and no iCloud
-Drive ("not set up"), no key, a key inside a checkout, the disk not mounted, or no access. The daily job then sends
-a Healthchecks `fail` ("kaibot daily job failed: backup") every night until it is fixed: an archive on the same disk
-as what it protects is not a backup (audit 3 O-20). The local archive is kept either way. Off-box copies are kept
-14 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`).
+never leaves the Mac. Off-box copies are kept 14 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`). The local archive is
+kept in every case below.
+
+What the nightly run does depends on whether the off-box copy is **set up**: the folder is named
+(`KAIBOT_BACKUP_OFFBOX_DIR`), or iCloud Drive is on and a key exists (step 1 below).
+
+| State | `backup_local.sh` | The daily job | Healthchecks |
+|---|---|---|---|
+| Set up, copy written | `off-box copy: ...`, exit 0 | `daily job finished` | `/log` ("kaibot daily job finished") |
+| **Not set up**: no `KAIBOT_BACKUP_OFFBOX_DIR`, and no iCloud Drive or no key | `backup: WARNING no off-box copy, not set up: <why>`, exit 3 | `daily job finished; WARNING: backup without off-box copy (not set up ...)` | `/log` with the warning: a note in the check's log, **no alarm** |
+| Set up, copy **cannot be written**: no key for a named folder, a key inside a checkout, the disk not mounted, no access | `off-box copy FAILED: <why>`, exit 1 | `daily job FAILED: backup` | `/fail` ("kaibot daily job failed: backup"): the alarm, every night until fixed |
+
+Not set up is a warning, not a failure (#890 follow-up), so the alarm keeps its meaning until the owner has chosen
+a folder: as merged, #890 failed every nightly backup on a Mac where nothing was set up yet, which would have rung
+the alarm every night for a known, unfixed setup step. The warning is still in the log and in Healthchecks each
+night: an archive on the same disk as what it protects is not a backup (audit 3 O-20). Once the folder is set up,
+a copy that cannot be written is a real failure and alarms.
 
 `./scripts/backup_local.sh --setup` prints these commands and the current state. It changes nothing.
 
@@ -62,8 +74,9 @@ as what it protects is not a backup (audit 3 O-20). The local archive is kept ei
      `openssl rand -base64 48 > ~/Projects/kaibot-secrets/backup.pass && chmod 600 ~/Projects/kaibot-secrets/backup.pass`.
      The copy is AES-256-CBC with PBKDF2 (200,000 rounds). It has no built-in integrity check, so the drill's manifest
      check is the one that catches damage. age is used whenever its recipients file exists.
-2. **The folder**: one line in `~/Projects/kaibot-secrets/.env` (without it, iCloud Drive is used when it is on). The
-   quotes are needed because of the spaces:
+2. **The folder**: one line in `~/Projects/kaibot-secrets/.env` (without it, iCloud Drive is used when it is on and
+   the key from step 1 exists). Naming the folder is what makes a failed copy an alarm. The quotes are needed because
+   of the spaces:
    - iCloud Drive: `KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"`
    - an external disk: `KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"` (a disk that is unplugged
      at night fails the job each night; leave it plugged in, or use iCloud Drive)

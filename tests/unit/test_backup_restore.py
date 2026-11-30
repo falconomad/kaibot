@@ -3,14 +3,17 @@ encrypted off-box copy when one is set up (never a plain one), and the restore d
 runner state from it in a temporary folder and checks them.
 
 Audit 3 O-20 (#890): the runner's own stores (reports/, alarm/, fundamentals/, trials.jsonl in its checkout since
-#733) are in the archive; the off-box copy is the default (iCloud Drive, else the backup fails); the drill compares
-each restored registry with the live file and can write the dated drill record.
+#733) are in the archive; the off-box copy is the default (iCloud Drive); the drill compares each restored registry
+with the live file and can write the dated drill record. Until an off-box copy is set up the backup keeps the local
+archive and ends with a WARNING (exit 3, a Healthchecks /log from the daily job); once it is set up, a copy that
+cannot be written is a failure (exit 1, the /fail alarm).
 
 No network and no real secret: the off-box folder is a temp folder, the age key is made here (a stand-in `age`
 when the binary is not installed, so the test never skips), openssl is the system's."""
 
 from __future__ import annotations
 
+import http.server
 import json
 import os
 import shutil
@@ -18,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+import threading
 from pathlib import Path
 
 import pyarrow as pa
@@ -135,9 +139,9 @@ def drill(r, env, *args):
 
 
 def backup(r, env):
-    """backup_local.sh with no off-box folder and no iCloud Drive: the archive is written, then it fails (#890)."""
+    """backup_local.sh with no off-box folder and no iCloud Drive: the archive is written, then a WARNING (exit 3)."""
     x = sh(["bash", "scripts/backup_local.sh"], r, env)
-    assert x.returncode == 1 and "off-box copy FAILED: not set up" in x.stderr, x.stdout + x.stderr
+    assert x.returncode == 3 and "backup: WARNING no off-box copy, not set up" in x.stdout, x.stdout + x.stderr
     return x
 
 
@@ -170,7 +174,7 @@ def test_the_archive_has_the_research_stores_done_json_and_a_manifest_and_no_sec
 def test_setup_prints_the_commands_and_changes_nothing(mac):
     r, env, home = mac
     x = sh(["bash", "scripts/backup_local.sh", "--setup"], r, env, check=True)
-    assert "the nightly backup FAILS until it is" in x.stdout
+    assert "the nightly backup WARNS until it is" in x.stdout and "FAILS the nightly backup" in x.stdout
     for s in ("age-keygen -o", "backup_age_recipients.txt", "KAIBOT_BACKUP_OFFBOX_DIR=", "com~apple~CloudDocs",
               "/Volumes/", "restore_drill.sh --offbox --identity", "Secrets"):
         assert s in x.stdout, s
@@ -320,23 +324,107 @@ def test_icloud_drive_is_the_off_box_default(mac):
     assert b"holder-1" not in enc.read_bytes()
 
 
-def test_icloud_default_without_a_key_fails_and_copies_nothing_in_plain(mac):
+def test_icloud_default_without_a_key_warns_and_copies_nothing_in_plain(mac):
+    """iCloud Drive is on but no key was made: not set up yet, so a warning (exit 3), and nothing in plain."""
     r, env, home = mac
     icloud = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
     icloud.mkdir(parents=True)
     x = sh(["bash", "scripts/backup_local.sh"], r, env)
-    assert x.returncode == 1 and "nothing is copied in plain" in x.stderr
+    assert x.returncode == 3 and "no key for iCloud Drive" in x.stdout, x.stdout + x.stderr
+    assert "FAILED" not in x.stdout + x.stderr
     assert not [p for p in icloud.rglob("*") if p.is_file()]
+    assert list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))  # the local archive is kept
 
 
-def test_the_daily_job_reports_a_backup_without_off_box_copy(mac):
-    """service_run.sh daily: the backup's exit 1 becomes 'daily job failed: backup' (the Healthchecks fail)."""
+def test_a_key_without_a_folder_or_icloud_drive_warns(mac):
+    """A key but no target (no KAIBOT_BACKUP_OFFBOX_DIR, no iCloud Drive): still not set up, a warning."""
     r, env, home = mac
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    assert x.returncode == 3 and "no KAIBOT_BACKUP_OFFBOX_DIR and no iCloud Drive" in x.stdout, x.stdout + x.stderr
+
+
+@pytest.fixture
+def pings():
+    """A local Healthchecks stand-in: the paths the daily job pings, with their bodies."""
+    got: list[tuple[str, str]] = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            got.append((self.path, self.rfile.read(n).decode()))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"OK")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}/uuid", got
+    srv.shutdown()
+
+
+def daily(r, env, url, **extra):
     shutil.copy(SCRIPTS / "service_run.sh", r / "scripts")
     shutil.copy(SCRIPTS / "healthcheck.py", r / "scripts")
-    x = sh(["bash", "scripts/service_run.sh", "daily"], r, {**env, "KAIBOT_DAILY_FETCH": "0",
-                                                           "KAIBOT_MIGRATIONS_WEEKDAY": "8"})
+    return sh(["bash", "scripts/service_run.sh", "daily"], r,
+              {**env, "KAIBOT_DAILY_FETCH": "0", "KAIBOT_MIGRATIONS_WEEKDAY": "8", "HEALTHCHECKS_PING_URL": url,
+               **extra})
+
+
+def test_the_daily_job_warns_with_a_log_ping_while_no_off_box_copy_is_set_up(mac, pings):
+    """#890 follow-up: nothing set up yet (the owner's Mac tonight): the local archive is written, the daily job
+    finishes with a WARNING and pings Healthchecks /log, never /fail."""
+    r, env, home = mac
+    url, got = pings
+    x = daily(r, env, url)
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert "backup: WARNING no off-box copy, not set up" in x.stdout
+    assert "daily job finished; WARNING: backup without off-box copy (not set up" in x.stdout
+    assert "FAILED" not in x.stdout
+    assert [p for p, _ in got] == ["/uuid/log"], got
+    assert "WARNING: backup without off-box copy" in got[0][1]
+    assert list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))
+
+
+@pytest.mark.parametrize("case", ["unreachable folder", "named folder without a key", "icloud with a key, no access"])
+def test_the_daily_job_fails_with_a_fail_ping_once_the_off_box_copy_is_set_up(mac, pings, tmp_path, case):
+    """Once a target is set up, an off-box copy that cannot be written is a real failure: exit 1, /fail."""
+    r, env, home = mac
+    url, got = pings
+    secrets = home / "Projects" / "kaibot-secrets"
+    extra = {}
+    if case == "unreachable folder":
+        (secrets / "backup.pass").write_text("pw\n")
+        blocker = tmp_path / "not-a-disk"
+        blocker.write_text("a file where the disk should be")
+        extra["KAIBOT_BACKUP_OFFBOX_DIR"] = str(blocker / "kaibot-backups")
+    elif case == "named folder without a key":
+        extra["KAIBOT_BACKUP_OFFBOX_DIR"] = str(tmp_path / "icloud")
+    else:
+        (secrets / "backup.pass").write_text("pw\n")
+        icloud = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+        icloud.mkdir(parents=True)
+        (icloud / "kaibot-backups").write_text("a file where the folder should be")  # mkdir fails, as no access
+    x = daily(r, env, url, **extra)
     assert x.returncode == 1 and "daily job FAILED: backup" in x.stdout, x.stdout + x.stderr
+    assert "off-box copy FAILED" in x.stderr and "WARNING no off-box copy" not in x.stdout
+    assert [p for p, _ in got] == ["/uuid/fail"], got
+    assert "kaibot daily job failed: backup" in got[0][1]
+    assert list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))  # the local archive is kept
+
+
+def test_the_daily_job_finishes_clean_when_the_off_box_copy_is_written(mac, pings, tmp_path):
+    r, env, home = mac
+    url, got = pings
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    off = tmp_path / "disk" / "kaibot-backups"
+    x = daily(r, env, url, KAIBOT_BACKUP_OFFBOX_DIR=str(off))
+    assert x.returncode == 0 and "WARNING" not in x.stdout, x.stdout + x.stderr
+    assert list(off.glob("kaibot-*.tar.gz.enc"))
+    assert [p for p, _ in got] == ["/uuid/log"] and "WARNING" not in got[0][1]
 
 
 def test_the_restored_registry_may_be_the_start_of_a_grown_live_file(mac):
