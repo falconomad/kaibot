@@ -22,7 +22,7 @@ from test_order_manager import DAY, manager, mkt, run, venue
 
 from kaibot.broker.protocol import BrokerError, OrderRequest
 from kaibot.engine.execution import ExecutionPolicy
-from kaibot.engine.orders import St
+from kaibot.engine.orders import LOST, LOST_UNANSWERED, St
 from kaibot.engine.targets import Target, reconcile_targets
 
 
@@ -225,3 +225,95 @@ def test_the_live_send_makes_one_order_when_the_lookup_lags(tmp_path):
     two_misses(om, clock)
     res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
     assert not res.sent and len(b.orders) == 1
+
+
+def _called_lost_by_lagging_reads(side="buy"):
+    """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the venue took the buy, the submit had no answer, and
+    every read lags: the lookup by client id, the open orders, the fills (the order rests: no fill yet). With no
+    evidence the manager calls it lost, which is a guess: the order is working at the venue."""
+    b, clock = venue()
+    b.script.timeout("A", accepted=True)
+    b.script.hold("A", bars=8)  # it rests for a while (nothing below advances the venue until it is asked to)
+    om, _, _ = manager(b, clock, position=lambda sym: 0.0)
+    want = [Target("rule", "A", 30, "buy")]
+    pol = ExecutionPolicy("marketable_limit")
+    q = {"A": (99.9, 100.0)}
+    reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
+    assert len(b.orders) == 1
+    real = b.order_by_client_id, b.open_orders, b.activities
+    lagging(b, open_orders=True, fills=True)
+    two_misses(om, clock)
+    (r,) = om.orders.values()
+    assert r.state is St.REJECTED and r.reason == LOST_UNANSWERED
+    return b, clock, om, want, pol, q, r, real
+
+
+def test_797035261_a_buy_called_lost_is_not_sent_again_on_its_day():
+    """The send was still open (another name's sale waited for its fill), so the next pass made attempt 2 beside
+    the working attempt 1: two buys for one decision. The loop now skips the buy for the rest of the order's day."""
+    b, clock, om, want, pol, q, r, _ = _called_lost_by_lagging_reads()
+    assert om.lost_today("A", "rule", "buy", clock()) is r
+    for _ in range(6):  # pass after pass to the window's end
+        res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q, resend=True)
+        assert not res.sent and res.skipped and "called lost today" in res.skipped[0][1]
+        clock.advance(seconds=60)
+    assert len(b.orders) == 1 and sum(c.startswith("submit") for c in b.calls) == 1
+
+
+def test_797035261_the_lost_buy_that_fills_later_is_adopted_and_nothing_is_doubled():
+    b, clock, om, want, pol, q, r, real = _called_lost_by_lagging_reads()
+    b.order_by_client_id, b.open_orders, b.activities = real
+    run(b, clock, 30, 45)
+    om.sync()
+    assert r.state is St.FILLED and r.booked == 30 and len(b.orders) == 1
+    assert om.lost_today("A", "rule", "buy", clock()) is None
+
+
+def test_a_buy_called_lost_no_longer_holds_the_next_day():
+    """The day order expired with its day: from the next New York day the lost buy no longer holds the sleeve (the
+    carry-over sends what the decision still lacks)."""
+    from datetime import timedelta
+
+    b, clock, om, *_ = _called_lost_by_lagging_reads()
+    assert om.lost_today("A", "rule", "buy", clock()) is not None
+    assert om.lost_today("A", "rule", "sell", clock()) is None and om.lost_today("A", "other", "buy", clock()) is None
+    assert om.lost_today("A", "rule", "buy", clock() + timedelta(days=1)) is None
+
+
+def test_a_buy_the_rate_limit_answered_is_not_lost_and_is_sent_again():
+    """A 429 is a definite "not taken" (#939): it is not a lost order, and the loop still sends a new attempt."""
+    b, clock = venue()
+    om, _, _ = manager(b, clock)
+    real = b.submit
+
+    def once_429(req):
+        b.submit = real
+        raise BrokerError(429, "too many requests")
+
+    b.submit = once_429
+    want = [Target("rule", "A", 30, "buy")]
+    pol = ExecutionPolicy("marketable_limit")
+    q = {"A": (99.9, 100.0)}
+    res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
+    assert res.sent[0].state is St.REJECTED and not b.orders
+    assert om.lost_today("A", "rule", "buy", clock()) is None
+    res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
+    assert res.sent and res.sent[0].coid.endswith("-2") and len(b.orders) == 1
+
+
+def test_an_orphaned_intent_called_lost_is_not_held_for_its_day():
+    """#775's case is not this one: a dead process journalled the intent and maybe never called the venue. Its
+    verdict keeps the old reason, so the next attempt may go out (the live path sends the orphan again under its
+    own client id first, `resend=True`; tests/crash relies on this)."""
+    b, clock = venue()
+    om, journal, _ = manager(b, clock)
+    req = mkt()
+    om._append("om_intent", {"coid": req.client_order_id, "strategy": "rule", "purpose": "buy", "session": DAY,
+                             "created": clock().isoformat(), **{k: getattr(req, k) for k in
+                                                                ("symbol", "side", "qty", "type")},
+                             "tif": req.time_in_force})
+    (r,) = om.orders.values()
+    assert r.state is St.INTENT
+    two_misses(om, clock)
+    assert r.state is St.REJECTED and r.reason == LOST
+    assert om.lost_today("A", "rule", "buy", clock()) is None

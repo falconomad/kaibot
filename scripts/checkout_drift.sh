@@ -7,6 +7,8 @@
 #   scripts/checkout_drift.sh [DIR]     DIR: the checkout (default: this script's)
 cd "${1:-$(dirname "$0")/..}" 2>/dev/null || exit 0
 export GIT_OPTIONAL_LOCKS=0  # #832: `git status` may not rewrite .git/index (it does, to refresh it, without this)
+# #904: and no git call here may start git's automatic maintenance or gc (it writes .git/objects)
+export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'maintenance.auto'='false' 'gc.auto'='0'"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 notes=()
 changed="$(git status --porcelain --untracked-files=normal 2>/dev/null | wc -l | tr -d ' ')"

@@ -136,6 +136,14 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                 res.canceled.append(r.coid)
             continue
         side = "buy" if diff > 0 else "sell"
+        # soak of 30 Nov 2026 (seed 797035261): a buy of this sleeve called lost today may still be at the venue
+        # (the lookups lag): never a second buy beside it on its day. Its fill, if it comes, is adopted (#535); a
+        # buy it did not make is carried at the next session (daily.ended_buys), when the day order is gone
+        lost = om.lost_today(t.symbol, t.strategy, "buy", now) if side == "buy" else None
+        if lost is not None:
+            res.skipped.append((t.key, f"order {lost.coid} was called lost today and may still be at the venue: "
+                                       "no second buy on its day"))
+            continue
         why = om.blocked(t.symbol) or (reconciler.allows(t.symbol, side, t.purpose, abs(diff)) if reconciler
                                        else None)  # a sale that reduces exposure is never refused
         if why:
