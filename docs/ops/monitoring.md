@@ -11,50 +11,76 @@ cloud move, and the steps for that move.
 | Channel | Runs on | Says | Quiet when |
 |---|---|---|---|
 | `scripts/healthcheck.py watch` ([always_on.md](always_on.md#alarms-free-healthchecksio)) | the engine's host, next to the engine | start, alive every 5 min, `/fail` with the log line (every `critical` event of the engine's registry since #833: halts, a refused sale, books that differ; lease, refused start, stall, disk) | the host is off, asleep or offline: the check turns red only by its own silence |
-| SQL dead-man alerts, 0051 ([failsafe.md](failsafe.md#dead-man-alerts-audit-2-77-717)) | Supabase (pg_cron + pg_net) | success every minute 13:00-21:59 UTC on weekdays; `/fail` while it acts on a silent engine, on a halt row, on missing Vault keys | Supabase is down. Outside those hours, by design |
+| SQL dead-man alerts, 0051 and 0057 ([failsafe.md](failsafe.md#dead-man-alerts-audit-2-77-717)) | Supabase (pg_cron + pg_net) | every minute **at all hours** since 0057: success while the engine is alive or stopped as planned; `/fail` while it is down (stale, failing every pass, no row), while it acts on a silent engine, on a halt row, on missing Vault keys | Supabase is down: its check turns red by silence |
 | Research runner check ([research_runner.md](research_runner.md)) | the runner's machine | its own ticks | that machine is off |
-| **Heartbeat watcher** (this page, `scripts/heartbeat_watch.py`) | **any machine except the engine's host** | success while `kaibot.heartbeat` (process `engine`) is fresher than 180 s; `/fail` with the age when stale, or when the row cannot be read | the watcher's own machine or scheduler stops: its own check turns red |
+| **Heartbeat watcher** (this page, `scripts/heartbeat_watch.py`) | **GitHub Actions** (`.github/workflows/heartbeat-watch.yml`, every 5 min; free for a public repository) | success while the engine is alive or stopped as planned; `/fail` with the reason while it is down, or when the answer cannot be read | GitHub's scheduler stops: its own check turns red |
 
 During market hours the SQL dead-man already notices a silent engine from Supabase, whatever the host. The watcher
 adds the hours outside the session and a second path that does not run in the same database. It gives one plain
 signal, "the heartbeat stopped", from a place that is neither the engine's host nor its database.
 
+## "Alive" means a clean pass (audit 3 O-18, #852)
+
+One rule, `kaibot.engine_liveness()` (migration 0057), is read by both channels that do not need the Mac (the dead-man's
+ticks and this watcher):
+
+| Verdict | When | Pages? |
+|---|---|---|
+| `alive` | the engine's heartbeat is at most 180 s old and not failing every pass | no |
+| `error` | the heartbeat is fresh, but its state has been `error` ("loop error (will retry)") for 180 s or more: the engine is up and fails on every pass | **yes** |
+| `stale` | the heartbeat is older than 180 s | **yes** |
+| `planned_stop` | stale, but `scripts/service.sh stop` or `hold` recorded a planned stop (`scripts/planned_stop.py`, `kb_planned_stop`) within 10 minutes of the last beat, and it has not run out: `stop` until the next calendar start plus 30 minutes, `hold` until `unhold`. `start`, `restart` and `unhold` clear it | no |
+| `missing` | no heartbeat row | **yes** |
+
+A stop that is not made through `service.sh` (the Mac sleeps, restarts for an update, loses power) is never planned.
+If `service.sh` cannot record the stop (no key, no network) it says so and stops anyway: the alarms then page.
+
 ## Design: the external ping
 
 - **Every input is configuration, none is code.** `scripts/heartbeat_watch.py` reads `SUPABASE_URL`,
-  `SUPABASE_SERVICE_KEY`, `HEALTHCHECKS_HEARTBEAT_URL` and `HEARTBEAT_STALE_S` from the environment or from one env
-  file, and nothing else. It never names a host, a path of the Mac or launchd (a test checks this). It runs on the
-  stdlib alone, so any Python 3.9+ can run it.
-- **One run, one ping.** The schedule belongs to the scheduler: cron on any second machine now, Cloud Scheduler with a
-  Cloud Run job after the move (one service account, with access only to its own secret). Exit 0 fresh, 1 stale,
-  2 unreadable or not configured.
-- **Fail closed.** If it cannot read the row, that is a `/fail`. The watcher cannot vouch for the engine, so it never
-  stays green by default.
+  `SUPABASE_PUBLISHABLE_KEY` (public; the project's is the default), `KAIBOT_MONITOR_KEY`,
+  `HEALTHCHECKS_HEARTBEAT_URL` and `HEARTBEAT_STALE_S` from the environment or from one env file, and nothing else.
+  It never names a host, a path of the Mac or launchd (a test checks this). Stdlib only.
+- **A narrow key, not the service key (O-11).** The watcher calls one function, `public.kb_monitor_engine(key)`
+  (0057), with the publishable key. It answers only the verdict, the heartbeat's age and state, for a key whose sha256
+  is in `kaibot.monitor_key`. A lost monitor key reads one verdict: it cannot write, read the account or send a command.
+  An unregistered key is a `/fail` whose message gives the key's sha256 (never the key) to register with
+  `select kaibot.monitor_key_add('<sha256>');`.
+- **One run, one ping.** Exit 0 alive or planned stop, 1 down, 2 unreadable or not configured. Without
+  `HEALTHCHECKS_HEARTBEAT_URL` it still reads, and the exit code (a red workflow run) is the alarm.
+- **Fail closed.** If it cannot read the answer, that is a `/fail`. The watcher never stays green by default.
 - **Its own check.** `HEALTHCHECKS_HEARTBEAT_URL` is a separate Healthchecks.io check, not the engine's
-  `HEALTHCHECKS_PING_URL`. Its period follows the schedule (for example 5 minutes, grace 5 minutes). It must not
-  share a check with `healthcheck.py`: a success ping from one would hide the other's silence.
-- **Why the heartbeat row.** The engine writes it from wherever it runs. The dashboard, the watchdog and the dead-man
-  already read it. The cut-over and the roll-back change only which host writes it, not what is watched. Since #727
-  every beat names the build (`code_sha`) and the host. The watcher's message names neither: they stay on the
-  dashboard.
-- **Not in CI.** CI holds no secret (`tests/unit/test_ci_supply_chain.py`), so GitHub Actions cannot read Supabase.
-  The watcher needs a scheduler with a secret store.
+  `HEALTHCHECKS_PING_URL` and not the dead-man's. A success ping from one must not hide another's silence.
+- **Why GitHub Actions.** Free for a public repository, not the Mac, not the database. The one exception to "no job
+  in CI has a secret" (`tests/unit/test_ci_supply_chain.py` names it): a scheduled job with a read-only token that
+  checks out only `scripts/heartbeat_watch.py`, installs nothing and never runs on a pull request. GitHub may start a
+  scheduled run late (often minutes, sometimes more) or skip one: the check's grace time allows for it. The fast path
+  is the dead-man's alert-only tick (every minute from Supabase); this one is the second, independent path.
+- **The weekly synthetic alert** runs by itself: Sundays 10:07 UTC the workflow runs with `HEARTBEAT_STALE_S=1`, so a
+  `/fail` must reach the phone; the next run turns the check green. By hand: Actions > heartbeat-watch > Run workflow,
+  tick "synthetic".
 
-## January (the cloud move): the owner's steps
+## Setup (the owner, once, about 5 minutes)
 
-1. In Healthchecks.io (free plan), add a check "kaibot heartbeat (external)". Set period 5 min, grace 5 min. Connect the
-   phone integration (the Healthchecks app, or Pushover/Telegram on the free plan). Copy its ping URL.
-2. Store the URL and a read key as their own secrets (Secret Manager, one per process, #726). Give them to a Cloud Run
-   job running `python scripts/heartbeat_watch.py`, scheduled every 5 minutes by Cloud Scheduler. Until then, any
-   second machine can run it: `*/5 * * * * cd ~/kaibot && python3 scripts/heartbeat_watch.py --env-file
-   ~/monitor.env`.
-3. Ticket 9.5's target: a Cloud Monitoring alert on heartbeat absence, with Firebase push. It is fed the same signal:
-   the job's exit code, or a log-based metric on its `kaibot heartbeat stale` line. Healthchecks stays as the second
-   channel.
-4. The weekly synthetic alert (the ticket's check): once a week, outside market hours, run the watcher with
-   `HEARTBEAT_STALE_S=1`. The beat is then "stale" and a `/fail` must arrive on the phone. The next scheduled run
-   turns the check green again.
+1. In Healthchecks.io (free plan), add a check "kaibot heartbeat (external)": period **5 minutes**, grace
+   **30 minutes** (GitHub's late starts). Connect the phone integration. Copy its ping URL.
+2. On the Mac, in the repository (the gh CLI asks for the values; nothing is printed):
+   ```bash
+   gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot          # paste the ping URL
+   openssl rand -hex 32 | tr -d '\n' | gh secret set KAIBOT_MONITOR_KEY -R falconomad/kaibot
+   ```
+3. The next run (within 5 minutes) pings `/fail` "the monitor key is not registered (sha256 ...)". Product registers
+   that sha256 (`select kaibot.monitor_key_add('<sha256>');`, migration 0057's step); the run after is green.
+
+To rotate: set a new `KAIBOT_MONITOR_KEY`, register its sha256, then `delete from kaibot.monitor_key where sha256 =
+'<old>';`.
+
+## January (the cloud move)
+
+The watcher moves with nothing: it runs on GitHub, not on the engine's host. The cut-over changes only which host
+writes the heartbeat. Ticket 9.5's later target (a Cloud Monitoring alert on heartbeat absence, with Firebase push)
+can be fed the same verdict.
 
 What stays on the engine's host: `healthcheck.py`'s log alarms (halts, lease, disk). They need the log, so they move
-with the engine (on the VM: `docker logs`, or the journald unit). They are the detail channel. The watcher is the one
-that says "the host is gone".
+with the engine (on the VM: `docker logs`, or the journald unit). They are the detail channel. The watcher and the
+dead-man are the ones that say "the host is gone".

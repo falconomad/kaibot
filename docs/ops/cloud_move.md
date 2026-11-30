@@ -60,7 +60,7 @@ Today every key is in one `.env` on the Mac ([secrets.md](secrets.md)). On the V
   | engine | `kaibot-engine@` | trading pair, `SUPABASE_SERVICE_KEY`, FRED, Finnhub, SEC user agent, `HEALTHCHECKS_PING_URL`; `ANTHROPIC_API_KEY` only if the agent room is on |
   | watchdog | `kaibot-watchdog@` | trading pair, `SUPABASE_SERVICE_KEY` |
   | price relay, ticker checks | `kaibot-helpers@` | `data.env` (the second, empty paper account) and the helper sign-in; never the trading pair |
-  | heartbeat watcher (Cloud Run job) | `kaibot-monitor@` | a read key for `kaibot.heartbeat`, `HEALTHCHECKS_HEARTBEAT_URL` |
+  | heartbeat watcher (GitHub Actions since #852; no account needed) | none | `KAIBOT_MONITOR_KEY` (reads one liveness verdict, `kb_monitor_engine`), `HEALTHCHECKS_HEARTBEAT_URL`: repository secrets |
   | research jobs (9.4) | one per job | data keys only; never the trading pair or the service key |
 
   Each account gets `roles/secretmanager.secretAccessor` **on its own secrets only** (a per-secret IAM binding, not

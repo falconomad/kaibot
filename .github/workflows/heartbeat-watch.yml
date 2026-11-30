@@ -1,0 +1,51 @@
+# Audit 3 ticket 10D.1 (#852, O-17): the outside heartbeat watcher (scripts/heartbeat_watch.py, #729) runs here, on
+# GitHub's machines (free for a public repository), not on the Mac. Every 5 minutes it asks Supabase's narrow read
+# `public.kb_monitor_engine` (migration 0057) whether the engine is alive and pings its own Healthchecks.io check:
+# success while alive or stopped as planned, /fail while stale, failing every pass or missing. GitHub may start a
+# scheduled run late or skip one under load: the check's grace time allows for that (docs/ops/monitoring.md).
+# Sundays 10:07 UTC, outside market hours, is the weekly synthetic alert: the same run with HEARTBEAT_STALE_S=1, so
+# a /fail must reach the phone; the next run turns the check green again.
+#
+# The one exception to "no job in CI has a secret" (tests/unit/test_ci_supply_chain.py names it): this job reads
+# two repository secrets, KAIBOT_MONITOR_KEY (a key that can read one liveness verdict, nothing else; no service key)
+# and HEALTHCHECKS_HEARTBEAT_URL. It runs only on a schedule or by hand on main, never on a pull request, checks out
+# only the one script, installs nothing and has a read-only token. While neither secret is set it says "not set up"
+# and passes; once one is, a down engine also turns the run red (GitHub's own e-mail is a second channel).
+name: heartbeat-watch
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+    - cron: "7 10 * * 0"  # the weekly synthetic alert
+  workflow_dispatch:
+    inputs:
+      synthetic:
+        description: "send the synthetic alert (HEARTBEAT_STALE_S=1)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: heartbeat-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/heartbeat_watch.py
+          sparse-checkout-cone-mode: false
+      - name: is the engine alive
+        env:
+          KAIBOT_MONITOR_KEY: ${{ secrets.KAIBOT_MONITOR_KEY }}
+          HEALTHCHECKS_HEARTBEAT_URL: ${{ secrets.HEALTHCHECKS_HEARTBEAT_URL }}
+          SYNTHETIC: ${{ github.event.schedule == '7 10 * * 0' || inputs.synthetic == true }}
+        run: |
+          if [ -z "$KAIBOT_MONITOR_KEY" ] && [ -z "$HEALTHCHECKS_HEARTBEAT_URL" ]; then
+            echo "::warning::heartbeat watcher not set up (repository secrets KAIBOT_MONITOR_KEY and HEALTHCHECKS_HEARTBEAT_URL; docs/ops/monitoring.md)"
+            exit 0
+          fi
+          if [ "$SYNTHETIC" = true ]; then export HEARTBEAT_STALE_S=1; echo "weekly synthetic alert"; fi
+          python3 -I scripts/heartbeat_watch.py
