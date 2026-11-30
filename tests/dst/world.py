@@ -42,6 +42,12 @@ cases"), in the form this engine gives them:
    13 on the live process's engine, at quiescence: every session's close is official (third audit, W-1 / W-5: its
       SPY return is the daily close over the close before it, never a minute bar's), read from the complete bar, and
       the replica's rows of the day and of its positions say what the ledger says (`Checker.official_closes`)
+   7b at every session's close plus 30 minutes, when nothing could have hidden or delayed a fill (no outage that
+      session, no venue fault in its last hour, no account activity still held back), the ledger equals the venue
+      (audit 3 T-6: until then books = broker was checked once, after the healed last session)
+   14 "Flatten and stop" pressed at least five minutes before a session's close, with no outage from the press on and
+      no venue fault that session: by that close plus 30 minutes the venue holds nothing of the run and the run has
+      ended (audit 3 T-6, #822 class 2: a flatten a minute after the 15:50 send finished at 09:32 the next session)
 
 and one liveness check at the end: after the healed last session the book holds exactly the names the latest
 decision wanted (or nothing, when the owner flattened).
@@ -658,6 +664,7 @@ class World:
         self.healed = False
         self.trace: list[str] = []
         self.violations: list[str] = []
+        self.disturbed: list[tuple[datetime, datetime]] = []  # (from, to) the engine was not running (7b, 14)
         self.stats = {"passes": 0, "kills": 0, "pauses": 0, "boots": 0, "boot_failures": 0, "tick_errors": 0,
                       "watchdog_acts": 0, "mac_sleeps": 0, "lease_lost": 0}
         self.check = Checker(self)
@@ -866,9 +873,11 @@ class World:
             else:
                 self.stats["pauses"] += 1
                 self.asleep_until = now + timedelta(minutes=o.down)
+                self.disturbed.append((now, self.asleep_until))
                 self.say(f"engine paused for {o.down} min")
                 return
         if self.eng is None:
+            self.disturbed.append((now, max(now, self.down_until or now)))
             if self.down_until is not None and now < self.down_until:
                 return
             try:
@@ -972,6 +981,7 @@ class World:
     def _killed(self, what: str) -> None:
         self.stats["kills"] += 1
         self.down_until = self.clock() + timedelta(minutes=getattr(self, "_down_for", 0))
+        self.disturbed.append((self.clock(), self.down_until))
         self.die(f"killed at {self.fuse.fired[-1] if self.fuse.fired else what}; back in "
                  f"{getattr(self, '_down_for', 0)} min")
         self.check.after_kill()
@@ -1047,6 +1057,7 @@ class World:
         if self.mac_sleeps and self.mac_sleeps[0].arm <= t and not self.healed:
             o = self.mac_sleeps.pop(0)
             self.mac_asleep = o
+            self.disturbed.append((o.arm, o.wake))
             self.stats["mac_sleeps"] += 1
             self.say(f"the Mac sleeps until {o.wake.astimezone(NY):%m-%d %H:%M:%S} New York"
                      + (" (the engine is started again at the wake)" if o.restart else ""))
@@ -1175,6 +1186,7 @@ class World:
         self.stats["week"] = self.week.name
         self.stats["book_stop"] = self.s.book_stop
         self.stats["band_checks"] = self.check.band_checks
+        self.stats["close_checks"] = sorted({c for got in self.check.close_judged.values() for c in got})
         self.stats["band_alerts"] = self.check.kinds.get("md_book_band_alert", 0)
         self.stats["corporate_actions"] = sorted({a["kind"] for a in self.broker.actions})
         return Result(self.s, self.violations, self.trace, self.stats)
@@ -1212,6 +1224,8 @@ class Checker:
         self.intent_at: list[tuple[str, str, datetime]] = []  # (symbol, side, when) of every journalled order intent
         self.kinds: dict[str, int] = {}  # journal entries by kind (the run's coverage, audit 2 5.20)
         self.band_checks = 0  # passes whose book check judged the book by its band (audit 2 5.20)
+        self.closed: set[str] = set()  # sessions whose close plus 30 minutes was judged (7b, 14)
+        self.close_judged: dict[str, list[str]] = {}  # session -> the checks it got ("7b", "14"): the reach
 
     def attach(self, eng: Engine) -> None:
         self.eng = eng
@@ -1357,6 +1371,86 @@ class Checker:
         if clean:
             self.window_side()
         self.sales_side()
+        self.close_side()
+
+    # --- 7b and 14 (audit 3, T-6): books = venue at each close, and a flatten completes its session
+    def close_side(self) -> None:
+        """At the first pass of a session's evening at or after its close plus 30 minutes (judged once per session):
+
+            7b  with no outage over the session (kill, pause, Mac sleep), no venue fault in its last hour and no
+                account activity of the venue still held back (`fill_dropped`), the ledger's shares and cash moved
+                equal the venue's and every execution of the run is booked
+            14  after "Flatten and stop" pressed on that session at least five minutes before its close, with no
+                outage from the press on, no venue fault that session (an order called lost earlier in the day keeps
+                the flatten waiting while its day lasts, by design: #544) and no activity held back: the venue holds
+                nothing and the run has ended
+
+        Faults outside these spans are what the end state, after the healed last session, is for."""
+        w, eng = self.w, self.eng
+        now = w.clock()
+        day = f"{now.astimezone(NY):%Y-%m-%d}"
+        if day not in w.week.sessions or day in self.closed or eng is None or self.rid is None:
+            return
+        close = w.close_of(day)
+        if now < close + timedelta(minutes=30):
+            return
+        self.closed.add(day)
+        if w.asleep_until is not None or w.mac_asleep is not None or self._held_back(now):
+            return
+        got = self.close_judged.setdefault(day, [])
+        flat = w.s.flatten
+        if flat is not None and f"{flat.astimezone(NY):%Y-%m-%d}" == day and flat <= close - timedelta(minutes=5) \
+                and self._undisturbed(flat, now, faults_from=session_open(day)):
+            got.append("14")
+            pos = {s: float(p["qty"]) for s, p in w.sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+            if pos or eng.run is not None:
+                w.bad(f"invariant 14: the owner pressed Flatten and stop at {flat.astimezone(NY):%H:%M} on {day}, and "
+                      f"at {now.astimezone(NY):%H:%M} " + ("the venue still holds " + str(pos) if pos else "")
+                      + (" and " if pos and eng.run is not None else "")
+                      + ("the run has not ended" if eng.run is not None else ""))
+        if not self._undisturbed(session_open(day), now, faults_from=close - timedelta(minutes=60)):
+            return
+        sim = w.sim
+        got.append("7b")
+        book = eng.ledger.book(self.rid)
+        if book is None:
+            return
+        mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
+        theirs = {s: float(p["qty"]) for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+        if mine != theirs:
+            w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
+                  f"{theirs}")
+        elif abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
+            w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's cash moved "
+                  f"{book.cash - book.amount:.4f}, the venue's {sim.cash - VENUE_CASH:.4f}")
+        executed = {str(f["id"]) for f in sim.fills
+                    if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
+        if executed - self.booked:
+            w.bad(f"invariant 7b: at {day}'s close plus 30 minutes {len(executed - self.booked)} executions are not "
+                  f"booked: {sorted(executed - self.booked)[:4]}")
+
+    def _undisturbed(self, start: datetime, now: datetime, faults_from: datetime | None = None) -> bool:
+        """No outage (`World.disturbed`: a kill until the engine is back, a pause, a Mac sleep, a pass the engine was
+        not up for) overlaps [start, now] and the venue injected no fault from `faults_from` (or
+        `start`) to now (the week's calendar outage is not a fault of the books)."""
+        w = self.w
+        for a, b in w.disturbed:
+            if a <= now and b >= start - timedelta(minutes=1):
+                return False
+        lo = f"{(faults_from or start).astimezone(UTC):%Y%m%dT%H%M}"
+        hi = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
+        return not any(lo <= m <= hi and f != "calendar_down" for m, f, _ in w.broker.log)
+
+    def _held_back(self, now: datetime) -> bool:
+        """Does the venue still hold back an account activity (a `fill_dropped` whose minutes are not over)?"""
+        for m, f, what in self.w.broker.log:
+            if f != "fill_dropped":
+                continue
+            at = datetime.strptime(m, "%Y%m%dT%H%M").replace(tzinfo=UTC)
+            minutes = int(what.split(" for ")[1].split(" ")[0])
+            if at + timedelta(minutes=minutes + 1) > now:
+                return True
+        return False
 
     # --- 12 (audit 2, 5.18): due sales go out in their window, and a refused one is sent again there
     def sales_side(self) -> None:
