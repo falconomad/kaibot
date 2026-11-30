@@ -37,7 +37,7 @@ from kaibot.ingest import minute_pit as mp  # noqa: E402
 from kaibot.ingest.alpaca_history import Alpaca  # noqa: E402
 from kaibot.ingest.certs import ensure_ca_bundle  # noqa: E402
 from kaibot.ingest.daily_store import DailyStore  # noqa: E402
-from kaibot.ingest.sp500_pit import Membership  # noqa: E402
+from kaibot.ingest.sp500_pit import Membership, store_last_bar  # noqa: E402
 
 DEFAULT_ENV = "~/Projects/kaibot-secrets/.env"
 PER_MIN_DEFAULT, PER_MIN_MAX = 40, 120
@@ -50,7 +50,8 @@ def build_targets(data: Path, universe_file: Path, start: date, end: date) -> li
         raise SystemExit(f"no daily store under {data / 'daily'}: run ./scripts/fetch_daily.sh first "
                          "(docs/ops/daily_bars.md)")
     cfg = yaml.safe_load(universe_file.read_text())
-    return mp.targets(keys, Membership.load(universe=universe_file), cfg, start, end)
+    return mp.targets(keys, Membership.load(universe=universe_file), cfg, start, end,
+                      last_bar=store_last_bar(data / "daily"))  # the key the daily view reads (#845)
 
 
 def report(data: Path, tgts, start: date, end: date) -> dict:

@@ -99,7 +99,7 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     import yaml
 
     from kaibot.ingest.daily_store import DailyStore
-    from kaibot.ingest.sp500_pit import Membership, read_outcomes, terminal_return
+    from kaibot.ingest.sp500_pit import Membership, read_outcomes, store_last_bar, terminal_return, view_end
     from kaibot.replay import multiday_core as mc
 
     cfg = yaml.safe_load(Path(universe_file).read_text())
@@ -115,7 +115,8 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     if mode == "pit":
         ms = Membership.load(universe=Path(universe_file))
         cand = [*stocks, *sorted(have - set(stocks) - set(etfs) - {spy})]
-        km = ms.key_map(cand)
+        # #845 (audit 3, D-3): by the stored bars, never a retired ticker's dead file while the view needs later days
+        km = ms.key_map(cand, last_bar=store_last_bar(root), end=view_end(end))
         names = [cand[j] for j in sorted(set(km.values()))]
         company = {cand[j]: c for c, j in km.items()}
         outcomes = read_outcomes()

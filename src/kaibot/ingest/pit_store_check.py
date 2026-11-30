@@ -13,11 +13,16 @@ The last line is one of
   FAIL: live path would stop (no orders) — missing keys          (a key mismatch: KeyMismatchError)
   FAIL: live path would stop (no orders) — <the loader's reason>  (any other reason the loader refuses the view)
   FAIL: live path would trade only N stocks — K current members have no key in the store
+  FAIL: live path would trade only N stocks — K current members have no bar of <session> under the key the view reads
 
 Audit 3, E-1: N counts only stocks the live path can name at the broker. A current index member the store holds
 under a SYMBOL@ASOF key is not tradable until that key is mapped to its ticker (the live loader holds it back,
 `engine/live_daily.tickers_only`): it is counted apart ("M members not tradable yet: store key not mapped"), never in
 N. The report also lists the members that have no bar of the last session (a series that stopped): not in N either.
+
+The last FAIL line is #845 (audit 3, D-3): a current member whose chosen key (`Membership.choose_key`, by the
+stored bars) lacks the store's last session is not tradable that evening and is named with its key and last bar: a
+ticker the vendor retired (BK for BNY), a refresh that did not reach the key, or a stock without a trade that day.
 """
 
 from __future__ import annotations
@@ -26,14 +31,18 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from kaibot.ingest.sp500_pit import STORE_DAY, UNIVERSE, KeyMismatchError, Membership
+from kaibot.ingest.sp500_pit import STORE_DAY, UNIVERSE, KeyMismatchError, Membership, store_last_bar
 
 MAX_LISTED = 20
 MISSING_KEYS = "missing keys"
 
 
-def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping) -> dict:
-    """Expected, matched and missing keys of the pit view against the store's keys (pure, no I/O)."""
+def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=None) -> dict:
+    """Expected, matched and missing keys of the pit view against the store's keys (pure, no I/O of its own).
+
+    `last_bar` (key -> the date of its last stored bar, `sp500_pit.store_last_bar`; #845): with it the report also
+    names the store's last session (the market key's last bar) and `stale_current`, the current members whose chosen
+    key has no bar of that session, each with the key and its last bar."""
     have = set(store_keys)
     plain = [*cfg["sectors"], cfg["market"]]
     current = m.current()
@@ -54,7 +63,16 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping) -> dict:
     except KeyMismatchError as e:
         mismatch = str(e)
     plain_missing = [k for k in plain if k not in have]
-    return {"store_day": STORE_DAY.isoformat(),
+    session = last_bar(cfg["market"]) if last_bar is not None and cfg["market"] in have else None
+    stale: list[dict] = []
+    if session is not None:
+        for c in sorted(current):
+            k = m.choose_key(c, have, last_bar, session)
+            got = last_bar(k) if k is not None else session  # no key at all: already in missing_current
+            if got is None or got < session:
+                stale.append({"company": c, "key": k, "last_bar": got.isoformat() if got else None})
+    return {"store_day": STORE_DAY.isoformat(), "last_session": session.isoformat() if session else None,
+            "stale_current": stale,
             "companies_expected": len(m.spells), "current_members": len(current),
             "keys_expected": len(m.spells) + len(plain),
             "companies_matched": matched, "keys_matched": matched + len(plain) - len(plain_missing),
@@ -107,7 +125,7 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
         keys = DailyStore(Path(root) / "daily").keys()
     except (FileNotFoundError, OSError):
         keys = []
-    rep = key_report(m, keys, cfg)
+    rep = key_report(m, keys, cfg, store_last_bar(Path(root) / "daily"))
     rep["store"] = str(Path(root) / "daily")
     rep["live"] = live_view(root, universe_file, now)
     rep["ok"], rep["verdict"] = verdict(rep)
@@ -120,6 +138,10 @@ def verdict(rep: Mapping) -> tuple[bool, str]:
         return False, f"FAIL: live path would stop (no orders) — {MISSING_KEYS}"
     if live.get("error"):
         return False, f"FAIL: live path would stop (no orders) — {live['error']}"
+    if rep.get("stale_current") and not rep["missing_current"]:  # #845: a chosen key without the last session
+        return False, (f"FAIL: live path would trade only {live['tradable']} stocks — "
+                       f"{len(rep['stale_current'])} current members have no bar of {rep['last_session']} under "
+                       "the key the view reads")
     if rep["missing_current"]:
         return False, (f"FAIL: live path would trade only {live['tradable']} stocks — "
                        f"{len(rep['missing_current'])} current members have no key in the store")
@@ -150,6 +172,13 @@ def render(rep: Mapping) -> str:
         out.append(f"  ... and {len(rows) - MAX_LISTED} more")
     for k in rep["missing_plain"]:
         out.append(f"  - {k} (plain key)")
+    stale = rep.get("stale_current") or []
+    if stale:  # #845
+        out.append(f"Current members without a bar of {rep['last_session']} under the key the view reads: {len(stale)}")
+        for r in stale[:MAX_LISTED]:
+            out.append(f"  - {r['company']}: key {r['key']}, last bar {r['last_bar'] or 'none'}")
+        if len(stale) > MAX_LISTED:
+            out.append(f"  ... and {len(stale) - MAX_LISTED} more")
     if live.get("error"):
         out.append(f"Live view of {live.get('session')}: refused: {live['error']}")
     else:

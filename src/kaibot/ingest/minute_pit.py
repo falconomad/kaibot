@@ -96,10 +96,13 @@ def full_sessions(start: date, end: date) -> list[date]:
     return [d for d in nyse.sessions(start, end) if not nyse.early_close(d)]
 
 
-def targets(store_keys: Iterable[str], membership, cfg: dict, start: date, end: date) -> list[Target]:
+def targets(store_keys: Iterable[str], membership, cfg: dict, start: date, end: date,
+            last_bar=None) -> list[Target]:
     """The point-in-time view's keys (`daily_report.load_store`, mode "pit") with the sessions each needs.
 
-    A company's key is the first of `membership.keys(company)` the store holds, as `key_map` picks it. A current
+    A company's key is the one `membership.choose_key` picks among the store's keys for a view ending `end`, as
+    `key_map` picks it for the daily view (`last_bar`: key -> its last stored bar, `sp500_pit.store_last_bar`; #845:
+    never a retired ticker's dead file when the window needs later days; None: the first preferred key). A current
     member without that key (a store built on another day than `sp500_pit.STORE_DAY`) is matched to the store's
     newest key of its symbol; such keys have `seen_by_runs` False (pit runs stop with KeyMismatchError, #812)."""
     have = set(store_keys)
@@ -107,7 +110,7 @@ def targets(store_keys: Iterable[str], membership, cfg: dict, start: date, end: 
     days = full_sessions(start, end)
     out: list[Target] = []
     for company, spells in membership.spells.items():
-        exact = next((k for k in membership.keys(company) if k in have), None)
+        exact = membership.choose_key(company, have, last_bar, end)
         key = exact
         if key is None and spells[-1].end is None:
             sym = membership.request(company)[0]
