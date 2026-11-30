@@ -86,6 +86,13 @@ FORBIDDEN_TARGET = re.compile(r"(^|[./_])(engine|service|lease|run_engine|watchd
 FORBIDDEN_FLAGS = {"--env", "--data", "--out", "--root", "--trials", "--open-holdout", "--universe-file", "--live",
                    "--record"}
 MAX_ARGS, MAX_ARG_LEN = 24, 128
+MAX_NEEDS = 40
+# #872 (audit 3 O-7): a done.json entry still `started` when a tick holds the lock has no process (a running job
+# holds the lock for its whole run): the tick that ran it died (the Mac went down). It becomes `interrupted`, is
+# reported once, and blocks every job that needs it. RESULTS_DIR: a job writing there aggregates earlier runs.
+INTERRUPTED = "interrupted"
+RESULTS_DIR = "docs/research/results/"
+BLOCKED = "blocked.json"         # in data/runner: the blocked jobs already reported (one comment each)
 # A job's `note` (#812: "re-run after #812 (726-key universe)"): printed with its results; plain text only.
 NOTE_RE = re.compile(r"[A-Za-z0-9 #().,;:/+%_-]{0,200}")
 JOB_ENV_KEYS = ("HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "TZ", "SSL_CERT_FILE")
@@ -144,6 +151,7 @@ class Job:
     args: tuple[str, ...]            # normalised: --flag [value] ...
     issue: int
     note: str = ""                   # queue.yaml `note`: a label printed with the results (comment, PR)
+    needs: tuple[str, ...] = ()      # queue.yaml `needs`: ids that must have finished `ok` first (#872)
 
 
 @dataclass
@@ -246,7 +254,7 @@ def check_args(spec: Spec, args) -> tuple[str, ...]:
 def check_job(raw, cfg: Config) -> Job:
     if not isinstance(raw, dict):
         raise JobError("a job must be a mapping")
-    unknown = set(raw) - {"id", "script", "args", "posts_to_issue", "note"}
+    unknown = set(raw) - {"id", "script", "args", "posts_to_issue", "note", "needs"}
     if unknown:
         raise JobError(f"unknown keys {sorted(unknown)}")
     jid = raw.get("id")
@@ -262,7 +270,11 @@ def check_job(raw, cfg: Config) -> Job:
     note = raw.get("note", "")
     if not isinstance(note, str) or not NOTE_RE.fullmatch(note):
         raise JobError("note must be one line of plain text (at most 200 characters, no backticks or markup)")
-    return Job(jid, spec, check_args(spec, raw.get("args")), issue, note)
+    needs = raw.get("needs", [])
+    if not isinstance(needs, list) or len(needs) > MAX_NEEDS or not all(
+            isinstance(n, str) and ID_RE.fullmatch(n) and n != jid for n in needs):
+        raise JobError(f"needs must be a list of at most {MAX_NEEDS} other job ids")
+    return Job(jid, spec, check_args(spec, raw.get("args")), issue, note, tuple(needs))
 
 
 def argv(job: Job, python: str, env_file: str = ENV_FILE) -> list[str]:
@@ -1069,6 +1081,87 @@ def _kill_group(p) -> None:
             continue
 
 
+def interrupted_comment(jid: str, entry: dict, blocked: list[str]) -> str:
+    return (f"**Research runner** job `{jid}` was **interrupted**: it was started at {entry.get('started', '?')} "
+            f"(`{entry.get('script', '?')}`) and its process is gone (the Mac or the runner stopped mid-job). It "
+            "has no result and is never started again under this id. To run it, queue it again under a new id with "
+            "the same script and arguments (#872).\n\n"
+            + ("Jobs that need it and will not run until then: " + ", ".join(f"`{b}`" for b in blocked) + ".\n"
+               if blocked else "No queued job names it in `needs` or depends on it as a results job.\n"))
+
+
+def blocked_comment(job: Job, why: list[str]) -> str:
+    return (f"**Research runner** did not run job `{job.id}` (`{job.spec.target}`): it needs "
+            + "; ".join(why) + ". It stays queued and runs on the first tick after its needs are met (#872).\n")
+
+
+def dependencies(jobs: list, job: Job) -> list[str]:
+    """The ids `job` waits for: its `needs`, and, for a job that writes docs/research/results/ (an export or a
+    re-score) and has a `note`, every earlier queued job with the same note: the batch it summarises (#872)."""
+    deps = list(job.needs)
+    if job.note and RESULTS_DIR in job.spec.writes:
+        for raw in jobs:
+            if not isinstance(raw, dict):
+                continue
+            if raw.get("id") == job.id:
+                break
+            if raw.get("note") == job.note and isinstance(raw.get("id"), str) and raw["id"] not in deps:
+                deps.append(raw["id"])
+    return deps
+
+
+def unmet(jobs: list, job: Job, done: dict) -> tuple[list[str], list[str]]:
+    """(needs that failed for good: interrupted, failed, timed out or rejected, and not re-run ok under another id;
+    needs not finished yet). A need is met when its id finished `ok`, or when a job queued AFTER it with the same
+    script and arguments did (the same run queued again under a new id). An earlier job with the same arguments
+    never counts: it is the older run the need was queued to replace (#812's re-runs repeat earlier jobs' args)."""
+    order = [r for r in jobs if isinstance(r, dict) and isinstance(r.get("id"), str)]
+    pos = {}
+    for i, r in enumerate(order):
+        pos.setdefault(r["id"], i)
+    bad, waiting = [], []
+    for d in dependencies(jobs, job):
+        if (done.get(d) or {}).get("status") == "ok":
+            continue
+        if d in pos and any(
+                (done.get(r["id"]) or {}).get("status") == "ok" and r.get("script") == order[pos[d]].get("script")
+                and (r.get("args") or []) == (order[pos[d]].get("args") or []) for r in order[pos[d] + 1:]):
+            continue
+        st = (done.get(d) or {}).get("status")
+        if st is None or st == "started":
+            waiting.append(f"`{d}` (not finished)")
+        else:
+            bad.append(f"`{d}` ({st})")
+    return bad, waiting
+
+
+def recover_interrupted(cfg: Config, state: Path, done: dict, jobs: list, run) -> list[str]:
+    """#872: every `started` entry found under the lock is `interrupted`: marked, kept in out/<id>.md, posted
+    once on its issue (from the entry, else from the queue), with the jobs it now blocks."""
+    found = [jid for jid, e in done.items() if isinstance(e, dict) and e.get("status") == "started"]
+    if not found:
+        return []
+    by_id = {r["id"]: r for r in jobs if isinstance(r, dict) and isinstance(r.get("id"), str)}
+    for jid in found:
+        entry = done[jid]
+        entry |= {"status": INTERRUPTED, "found": now()}
+        save_done(state, done)  # before anything is posted: a second tick never reports it again
+        waiting = []
+        for raw in jobs:
+            try:
+                j = check_job(raw, cfg)
+            except JobError:
+                continue
+            if j.id not in done and jid in dependencies(jobs, j):
+                waiting.append(j.id)
+        issue = entry.get("issue", (by_id.get(jid) or {}).get("posts_to_issue"))
+        entry["posted"] = _deliver(cfg, state, jid, issue, interrupted_comment(jid, entry, waiting), run)
+        save_done(state, done)
+        log(state, f"{jid}: INTERRUPTED (started {entry.get('started', '?')}, no process); blocks: "
+                   f"{', '.join(waiting) or 'nothing queued'}")
+    return found
+
+
 def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed: Path = ALLOWED, pull: bool = True,
          run=subprocess.run, popen=subprocess.Popen, python: str | None = None,
          engines: list[Path] | None = None) -> dict:
@@ -1112,6 +1205,9 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         python = python or str(root / ".venv" / "bin" / "python")
         sha = head_sha(root, run)
         done = load_done(state)
+        for jid in recover_interrupted(cfg, state, done, jobs, run):
+            did[jid] = INTERRUPTED
+        blocked_seen = _load_json(state / BLOCKED)
         ran = 0
         for raw in jobs:
             jid = raw.get("id") if isinstance(raw, dict) else None
@@ -1132,6 +1228,15 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                 did[key] = "rejected"
                 _deliver(cfg, state, key, raw.get("posts_to_issue"), rejected_comment(key, str(e)), run)
                 log(state, f"{key}: rejected: {e}")
+                continue
+            bad, waiting = unmet(jobs, job, done)
+            if bad or waiting:
+                did[job.id] = "blocked" if bad else "waiting"
+                log(state, f"{job.id}: {did[job.id]}, needs " + "; ".join(bad + waiting))
+                if bad and blocked_seen.get(job.id) != bad:  # one comment per job and set of failed needs
+                    blocked_seen[job.id] = bad
+                    _save_json(state / BLOCKED, blocked_seen)
+                    _deliver(cfg, state, job.id, job.issue, blocked_comment(job, bad + waiting), run)
                 continue
             if job.spec.heavy and (w := in_quiet(wall_now())):
                 did[job.id] = "deferred"
@@ -1157,7 +1262,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
 
 def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     """Run one job, settle the checkout, post the result. True when the runner must pause (changes held)."""
-    done[job.id] = {"status": "started", "started": now(), "script": job.spec.target}
+    done[job.id] = {"status": "started", "started": now(), "script": job.spec.target, "issue": job.issue}
     save_done(state, done)  # before the run: a job that crashes the Mac is not started again by the next tick
     cmd = argv(job, python)
     log(state, f"{job.id}: start {job.spec.target} {' '.join(job.args)}{' (nice 10)' if job.spec.heavy else ''}")
@@ -1184,6 +1289,20 @@ def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     return settled["checkout"] == "held"
 
 
+def _load_json(path: Path) -> dict:
+    try:
+        d = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _save_json(path: Path, d: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, indent=1, sort_keys=True))
+    os.replace(tmp, path)
+
+
 def _deliver(cfg, state, jid, issue, body, run) -> bool:
     (state / "out" / f"{jid}.md").write_text(body)
     ok_issue = isinstance(issue, int) and not isinstance(issue, bool) and 0 < issue < 10**7
@@ -1201,7 +1320,8 @@ def main(argv_: list[str] | None = None) -> int:
         for raw in load_queue():
             try:
                 j = check_job(raw, cfg)
-                print(f"ok      {j.id}: {j.spec.target} {' '.join(j.args)} -> #{j.issue}")
+                print(f"ok      {j.id}: {j.spec.target} {' '.join(j.args)} -> #{j.issue}"
+                      + (f" (needs {', '.join(j.needs)})" if j.needs else ""))
             except JobError as e:
                 bad += 1
                 print(f"REJECT  {raw.get('id') if isinstance(raw, dict) else raw!r}: {e}")

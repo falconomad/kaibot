@@ -372,7 +372,7 @@ def test_done_jobs_are_skipped_and_a_started_job_is_never_started_again(tmp_path
     done["d"] = {"status": "started"}  # a tick that died mid-job (the Mac crashed)
     (tmp_path / "state" / "done.json").write_text(json.dumps(done))
     res, _, popen = tick(tmp_path, [job("d")])
-    assert res == {} and popen.cmds == []
+    assert res == {"d": "interrupted"} and popen.cmds == []  # #872: reported, still never started again
 
 
 def test_a_duplicate_id_runs_once(tmp_path):
