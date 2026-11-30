@@ -183,8 +183,54 @@ def test_an_order_that_never_arrived_is_lost_only_after_two_lookups_and_a_minute
     clock.advance(seconds=30)
     om.resolve()
     assert r.state is St.REJECTED and r.reason.startswith("lost") and om.blocked("A") is None
+    # #944: the next order of the decision is the lost one, sent again under its own client id
     coid = om.next_coid("1", "rule", "A", DAY, "buy")
-    assert coid.endswith("-2") and not b.orders
+    assert coid == r.coid and coid.endswith("-1") and not b.orders
+    again = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    assert again is r and r.state is St.ACCEPTED and len(b.orders) == 1
+
+
+def _lost_but_taken(readback: bool):
+    """An order the venue TOOK, whose answer was lost, and every lookup since lags (by client id, the open orders):
+    the manager calls it lost. `readback`: the venue's duplicate refusal comes back with the order (Alpaca: the
+    paper adapter reads it back) or without it (the read-back lags too: 422)."""
+    b, clock = venue()
+    b.script.timeout("A", accepted=True)
+    b.script.hold("A", None)  # never trades: no fill, no position to give it away
+    om, _, _ = manager(b, clock)
+    r = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    real_lookup, real_open, real_submit = b.order_by_client_id, b.open_orders, b.submit
+    b.order_by_client_id = lambda coid: None
+    b.open_orders = lambda: []
+    for _ in range(3):
+        om.resolve()
+        clock.advance(seconds=31)
+    assert r.state is St.REJECTED and r.reason.startswith("lost") and len(b.orders) == 1
+    b.order_by_client_id = real_lookup  # the venue's own one-order-per-client-id rule never lags
+    if not readback:
+        def refuse(req):  # the duplicate refused, and the paper adapter's read-back finds nothing yet
+            if real_lookup(req.client_order_id) is not None:
+                raise BrokerError(422, '{"code":40010001,"message":"client_order_id must be unique"}')
+            return real_submit(req)
+        b.submit = refuse
+    coid = om.next_coid("1", "rule", "A", DAY, "buy")
+    again = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
+    assert coid == r.coid and again is r and len(b.orders) == 1  # never a second order
+    b.order_by_client_id, b.open_orders, b.submit = real_lookup, real_open, real_submit
+    return om, r, b, clock
+
+
+def test_an_order_called_lost_that_the_venue_had_is_adopted_from_the_duplicate_refusal():
+    om, r, b, _ = _lost_but_taken(readback=True)
+    assert r.state is St.ACCEPTED and r.order_id == next(iter(b.orders))
+
+
+def test_a_duplicate_refusal_without_the_order_keeps_it_unknown_until_a_lookup_finds_it():
+    om, r, b, clock = _lost_but_taken(readback=False)
+    assert r.state is St.UNKNOWN and om.blocked("A")
+    clock.advance(seconds=31)
+    om.resolve()  # the lookup by client id answers
+    assert r.state is St.ACCEPTED and len(b.orders) == 1
 
 
 def test_a_duplicate_fill_event_is_booked_once():

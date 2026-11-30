@@ -21,8 +21,11 @@ notes_engine_architecture.md section 4):
 - a submission without an answer (timeout, network cut, crash) is `unknown`: never re-sent blind, and no new order
   in that symbol is accepted (`blocked`) until a lookup BY CLIENT ORDER ID resolves it. A lookup that finds the
   order adopts it; an order not found on `LOST_LOOKUPS` lookups (at least `LOOKUP_GAP_S` apart) at least
-  `LOST_AFTER_S` after the intent never
-  reached the venue (`rejected`, reason `lost`), and only then may a new attempt (a new client id) go out.
+  `LOST_AFTER_S` after the intent is called lost (`rejected`, reason `lost`). #944: that is the manager's
+  reading, not the venue's word, so the next order of the decision is the same client id sent again
+  (`lost_attempt`, `_send_lost_again`): the venue refuses a duplicate (the order was there after all: read back and
+  adopted, or the record stays `unknown` until a lookup finds it) or takes it (it never arrived). There are never
+  two orders for one lost one.
   M9 1.11 (issue #436): before that word the venue is read three more ways (`_lost_evidence`), because a lookup by
   client id that lags behind an accepted order would otherwise end in two orders: the open orders (the order
   found there is adopted), the fills since the intent (a fill on an order the manager does not know, in the
@@ -387,12 +390,33 @@ class OrderManager:
         """How many orders were already made for this decision (the client id without its attempt number)."""
         return self.bases.get(base, 0)
 
-    def next_coid(self, run, strategy: str, symbol: str, session: str, purpose: str) -> str:
+    def next_coid(self, run, strategy: str, symbol: str, session: str, purpose: str, side: str | None = None) -> str:
+        """The client id of the decision's next order: an open one of it (reused, never doubled), else #944 its
+        attempt called lost on the same side (`side`, when the caller knows it; a purpose such as `target` serves
+        both sides, and an order of the other side is a new attempt), else a new attempt."""
         base = _base(client_order_id(run, strategy, symbol, session, purpose, 1))
         for r in self.live.values():  # an open order of this decision is reused, never doubled
             if r.open and _base(r.coid) == base:
                 return r.coid
+        lost = self.lost_attempt(base)  # #944: an attempt called lost is sent again under its own id
+        if lost is not None and (side is None or lost.side == side):
+            return lost.coid
         return client_order_id(run, strategy, symbol, session, purpose, self.attempts(base) + 1)
+
+    def lost_attempt(self, base: str) -> OrderRecord | None:
+        """#944: the latest attempt of this decision when it was called lost (`_miss`), else None. "Lost" is the
+        manager's best reading (no lookup by client id found it, nor the open orders, the fills or the position),
+        not a proof: a lookup can lag behind an order the venue took (seed 69 of the 30 Nov soak). So the next
+        order of the decision reuses that client id, and the venue's own rule, one order per client id, decides:
+        it refuses a duplicate (the order was there: adopted, broker/alpaca.py reads it back) or takes it (it
+        never arrived). There are never two."""
+        last = None
+        for coid, r in self.orders.items():
+            if _base(coid) == base and (last is None or _attempt(coid) > _attempt(last.coid)):
+                last = r
+        if last is not None and last.state is St.REJECTED and str(last.reason or "").startswith("lost"):
+            return last
+        return None
 
     # ---------------------------------------------------------------- writes
     def submit(self, req: OrderRequest, *, strategy: str, purpose: str, session: str, meta: dict | None = None,
@@ -407,6 +431,9 @@ class OrderManager:
         if have is not None and have.state is not St.REJECTED and have.state is not St.CANCELED \
                 and have.state is not St.EXPIRED:
             return have
+        if have is not None and have is self.lost_attempt(_base(coid)) and have.side == req.side \
+                and have.symbol == req.symbol:
+            return self._send_lost_again(have, req, override_block)
         if have is not None:
             raise ValueError(f"{coid} already ended ({have.state}); a new attempt needs a new client order id")
         why = None if override_block else self.blocked(req.symbol)
@@ -429,6 +456,38 @@ class OrderManager:
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
         except Exception as e:  # anything else: the order may be at the venue
+            self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
+            return r
+        self._adopt(r, o)
+        return r
+
+    def _send_lost_again(self, r: OrderRecord, req: OrderRequest, override_block: bool) -> OrderRecord:
+        """#944: an attempt called lost is sent again under its OWN client id (`lost_attempt`): journalled as an
+        intent again (reason `resent: called lost`, its lookups counted from zero) and, when the caller's terms
+        moved (the target's shares, a price), its new terms; then sent as in `submit`. The venue refuses a second
+        order under the same id: an order it had all along is read back and adopted (the target loop then decides
+        again on a working order of the old size), and a refusal without the order read back keeps the record
+        `unknown` until a lookup finds it. Only an order the venue never had is taken as new."""
+        why = None if override_block else self.blocked(req.symbol, but=r.coid)
+        if why:
+            raise OrderBlocked(f"{req.symbol}: {why}")
+        self._state(r, St.INTENT, reason="resent: called lost; sent again under its own client id (the venue "
+                                         "refuses a duplicate)", misses=0, last_miss=None)
+        terms = {k: v for k, v in (("qty", req.qty), ("limit", req.limit_price), ("stop", req.stop_price))
+                 if v is not None and float(v) != float(getattr(r, k) or 0.0)}
+        if terms:
+            self._append("om_terms", {"coid": r.coid, **terms})
+        try:
+            o = order_path.submit(self.broker, r.request(), gate=self.gate)
+        except BrokerError as e:
+            if e.status in REFUSED and "client_order_id" not in (e.body or ""):
+                self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
+            elif e.status == 429:  # the rate limit took nothing: still the venue's word that it is not there
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN} on the resend")
+            else:  # no answer, 5xx, or "client order id must be unique" without the order read back
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+            return r
+        except Exception as e:
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
             return r
         self._adopt(r, o)
@@ -949,6 +1008,11 @@ _OWN = re.compile(r"^kb\d+-[A-Za-z0-9_.]+-[A-Za-z0-9_.]+-\d{8}-[A-Za-z0-9_.]+-\d
 
 def _base(coid: str) -> str:
     return coid.rsplit("-", 1)[0]
+
+
+def _attempt(coid: str) -> int:
+    tail = coid.rsplit("-", 1)[-1]
+    return int(tail) if tail.isdigit() else 0
 
 
 def _reason(e: BrokerError) -> str:

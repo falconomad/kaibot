@@ -103,7 +103,9 @@ def test_a_position_that_matches_the_ledger_lets_a_lost_order_be_lost():
     r = om.submit(mkt(), strategy="rule", purpose="buy", session=DAY)
     two_misses(om, clock)
     assert r.state is St.REJECTED and r.reason.startswith("lost") and not b.orders
-    assert om.next_coid("1", "rule", "A", DAY, "buy").endswith("-2")
+    # #944: the next order is the lost one again, under its own client id; the venue never had it, so it is taken
+    assert om.next_coid("1", "rule", "A", DAY, "buy") == r.coid
+    assert om.submit(mkt(), strategy="rule", purpose="buy", session=DAY) is r and len(b.orders) == 1
 
 
 def test_fills_the_managers_other_orders_have_not_booked_yet_are_not_evidence():
@@ -155,7 +157,7 @@ def test_the_hold_ends_with_the_orders_day_and_the_symbol_is_free_again(side):
     clock.advance(hours=18)  # the next New York day, before its session
     om.resolve()
     assert r.state is St.REJECTED and r.reason.startswith("lost") and om.blocked("A") is None
-    assert len(b.orders) == 1 and om.next_coid("1", "rule", "A", DAY, side).endswith("-2")
+    assert len(b.orders) == 1 and om.next_coid("1", "rule", "A", DAY, side) == r.coid  # #944: its own id again
 
 
 def test_after_its_day_an_order_the_venue_has_is_still_adopted_and_an_unreadable_venue_is_still_not_lost():

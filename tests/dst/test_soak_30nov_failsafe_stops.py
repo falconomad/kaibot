@@ -153,5 +153,6 @@ def test_closing_the_send_on_an_unknown_submit_is_a_violation(monkeypatch):
         return real(self, r, state, **kw)
 
     monkeypatch.setattr(orders.OrderManager, "_state", as_before)
+    monkeypatch.setattr(ld.LiveDaily, "_unconfirmed", lambda self, rule, session: [])  # #944's half, planted away
     res = run_scenario(STORM)
     assert any("invariant 12a: the due sale of B" in v for v in res.violations), res.report()

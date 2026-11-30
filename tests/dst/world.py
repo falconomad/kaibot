@@ -1194,6 +1194,7 @@ class Checker:
         self.intents: set[str] = set()
         self.booked: set[str] = set()
         self.state: dict[str, str] = {}  # coid -> its last journalled state
+        self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
         self.targets: dict[str, int] = {}  # symbol -> the largest journalled target
         self.fills_cash = 0.0  # the cash the journalled fills moved
         self.fills_qty: dict[str, float] = {}
@@ -1244,10 +1245,16 @@ class Checker:
                 if str(b.get("state")) == "rejected" and "lease not proved" in str(b.get("reason") or ""):
                     self.fenced.append((str(b["coid"]), w.clock()))
                 was, now = self.state.get(b["coid"]), str(b.get("state"))
-                if was in TERMINAL and now != was and not (was == "rejected" and now in ("accepted", "filled",
-                                                                                         "partially_filled")):
+                # #944: a "lost" verdict is the manager's reading, not the venue's word: the next order of the
+                # decision is that same client id sent again (`OrderManager.lost_attempt`), so a record rejected as
+                # lost may become an intent again, with exactly that reason. Nothing else leaves a final state
+                resent = (was == "rejected" and now == "intent" and self.lost_reason.get(b["coid"], False)
+                          and str(b.get("reason") or "").startswith("resent: called lost"))
+                if was in TERMINAL and now != was and not resent and not (
+                        was == "rejected" and now in ("accepted", "filled", "partially_filled")):
                     w.bad(f"{b['coid']} left its final state {was} for {now}")
                 self.state[b["coid"]] = now
+                self.lost_reason[b["coid"]] = now == "rejected" and str(b.get("reason") or "").startswith("lost")
             elif kind == "split":  # audit 2, 5.20: the venue's split, booked (the shares multiply, no cash)
                 # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated
                 # entry of the same split is not a second split
@@ -1300,22 +1307,22 @@ class Checker:
 
     # --- 12a: what reached the venue
     def on_venue_answered(self, what: str) -> None:
-        """After a submit: a sale (a market purpose) counts as sent for 12a unless the venue's rate limit answered it
-        (429). Soak of 30 Nov 2026 (audit 3, T-5): a 429 is a definite "not taken", so the engine must try again in
-        the window (orders.NOT_TAKEN); before, every attempt counted, and a sale whose only try of the window was a
-        429 passed 12a while the engine had closed its send on it. An attempt without an answer (a timeout, a 5xx)
-        still counts: the engine cannot know it never arrived, and sending it again on a wrong "lost" would double
-        it (seed 69)."""
+        """After a submit: a sale (a market purpose) reached the venue for 12a when the venue took it or refused it
+        (a refusal is the venue's answer, and 12b's to judge). A submit answered 429 or 503, or lost on the way, did
+        not (soak of 30 Nov 2026, audit 3 T-5; #944: the engine now sends a lost submit again in its window, under
+        its own client id). Before, every attempt counted, so a sale whose only try of the window never arrived
+        passed 12a (seed 93). A pass where the order is unconfirmed is no chance (`sales_side`)."""
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
         if side != "sell" or not coid.startswith("kb") or coid.split("-")[-2] not in MARKET_PURPOSES:
             return
         w = self.w
-        minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
-        if w.broker.log and w.broker.log[-1] == (minute, "rate_limit", "submit"):
-            return
-        self.sold.setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
+        took = any(o.get("client_order_id") == coid for o in w.sim.orders.values())
+        refused = any(f in ("sale_refused", "submit_refused") and x.split(" ")[0] == coid
+                      for _, f, x in w.broker.log[-4:])
+        if took or refused:
+            self.sold.setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
 
     # --- 8 (intent before send), 9 (the window)
     def on_venue_write(self, what: str) -> None:
