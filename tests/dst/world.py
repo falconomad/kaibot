@@ -272,8 +272,8 @@ KNOWN: dict[int, str] = {
     # (LiveDaily._book_failsafe_closes); the generator draws the 1500-minute activity delay (faulty.DROP_MINUTES)
     # #780 is fixed: a spin-off's new ticker, which the daily store never has, is sold in the session's own window
     # as a full-position sale, unsized, and the rest of the send goes out (test_dst_corporate_actions.py)
-    926: "liveness mode: with the single-order read kept down, a name whose stop is pending_cancel in the engine "
-         "counts as waiting (Checker.sales_side), and is excused from the end state",
+    # #926 is fixed: a cancel whose single-order read fails is confirmed by the open orders, the activities and the
+    # position (OrderManager._gone_from_open), so a down order read no longer holds sales behind cancelled stops
     929: "12d counts no pass as a chance to buy while the engine takes shorting as on (its once-a-session read of "
          "the account failed and is not tried again that session; Checker._buy_blocked)",
 }
@@ -1322,7 +1322,6 @@ class Checker:
         self.bought: dict[str, list[tuple[str, datetime]]] = {}
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.withheld: set[tuple[str, str]] = set()
-        self.known_926: set[str] = set()  # names the KNOWN entry of #926 excused (Checker.sales_side)
         self.intent_at: list[tuple[str, str, datetime]] = []  # (symbol, side, when) of every journalled order intent
         self.kinds: dict[str, int] = {}  # journal entries by kind (the run's coverage, audit 2 5.20)
         self.band_checks = 0  # passes whose book check judged the book by its band (audit 2 5.20)
@@ -1521,10 +1520,6 @@ class Checker:
                 waiting |= frozenset(r.symbol for r in orders if r.state is St.PENDING_CANCEL and r.side == "sell"
                                      and r.purpose == "stop" and r.order_id is not None
                                      and (w.sim.orders.get(r.order_id) or {}).get("status") in WORKING)
-                if 926 in KNOWN and w.faulty.keeping and w.faulty.down == "order":  # (KNOWN: until #926 is fixed)
-                    known = {r.symbol for r in orders if r.state is St.PENDING_CANCEL and r.purpose == "stop"}
-                    self.known_926 |= known
-                    waiting |= frozenset(known)
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:
@@ -1871,7 +1866,6 @@ class Checker:
         # behind its stop; it alone is excused from the end state (12a and 12d held every other stock to its window)
         kept = {str((sim.orders.get(what.split(" ")[0]) or {}).get("symbol")) for _, f, what in w.broker.log
                 if f in CANCEL_FAULTS and what.endswith(" kept")}
-        kept |= self.known_926
         held = tuple(s for s in sorted(mine) if s not in kept)
         # and with a kept read a buy waits for (BUYS_WITHOUT), the last window's buys wait by design: the book must
         # then hold nothing the latest decision dropped (its sales went out), and may lack what it would buy
