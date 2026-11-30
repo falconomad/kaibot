@@ -175,7 +175,7 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
          "Dockerfile's BUILD_COMMIT, set by build_image.sh); engine_entry.sh compares it with data/live/promoted"),
         ("KAIBOT_MIGRATIONS_PGSERVICE", "qa-ops", "#888 (audit 3 O-14): the libpq service (~/.pg_service.conf, "
          "password in ~/.pgpass) through which the daily job's Saturday check reads production's migration history "
-         "(scripts/migration_record_check.py --service); unset: the check fails as not set up"),
+         "(scripts/migration_record_check.py --service); unset: a weekly WARNING (Healthchecks /log), not a fail"),
         ("KAIBOT_MIGRATIONS_WEEKDAY", "qa-ops", "#888: the ISO weekday of that check (default 6, Saturday)"),
         ("KAIBOT_REEXEC", "qa-ops", "run_engine.sh's re-exec guard after a release switch"),
         ("KAIBOT_SERVICE_RUN", "qa-ops", "#613: the service run's pid, so run_engine.sh lets the service start it"),
