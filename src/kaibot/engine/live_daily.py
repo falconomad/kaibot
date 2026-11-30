@@ -604,6 +604,17 @@ def universe_counts(data: DailyData) -> dict:
             "not_mapped": not_mapped, "no_bar": no_bar}
 
 
+def decision_universe(data: DailyData) -> dict:
+    """#874 (audit 3 D-19): the size of the view a decision ranked, journalled with it (`md_decision.universe`), so
+    a Gate C replay of the session can use the universe the engine had: `stocks` (columns), `members` and
+    `tradable` of `universe_counts`. Never raises: a view it cannot count is recorded as such."""
+    try:
+        u = universe_counts(data)
+    except Exception as e:  # noqa: BLE001 - a count must never stop a decision
+        return {"error": type(e).__name__}
+    return {k: int(u[k]) for k in ("stocks", "members", "tradable")}
+
+
 def retired_note(b: dict) -> str:
     """The heartbeat's line for a retired rule, e.g. "trend_momentum retired: book fell 21.3% from its peak on
     2026-11-20"."""
@@ -1405,6 +1416,7 @@ class LiveDaily:
             tl = sold_outside(tl, outside)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
+                    "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
