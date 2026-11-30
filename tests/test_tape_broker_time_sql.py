@@ -11,6 +11,7 @@ KAIBOT_TEST_PG_AUTO=1 build one; skipped otherwise)."""
 # ruff: noqa: E501  (the SQL lines and the expected rows read best whole)
 from __future__ import annotations
 
+import ast
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,9 +60,11 @@ def test_0056_is_0050s_kb_tape_with_only_the_named_changes():
 def test_0056_reads_the_keys_the_engine_sends():
     src = ENGINE.read_text()
     assert '("ts", f.ts), ("purpose", f.purpose)' in src
-    m = re.search(r'self\.event\("watchdog_close_booked", \{(.*?)\}\)', src, re.S)
-    assert m
-    sent = set(re.findall(r'"(\w+)":', m.group(1))) | {"ts"}  # `when` adds ts
+    # the payload's keys, read from the call itself (a regex stops at the first "})" of a `**({...} if x else {})`)
+    (call,) = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and n.args
+               and isinstance(n.args[0], ast.Constant) and n.args[0].value == "watchdog_close_booked"]
+    sent = {k.value for d in ast.walk(call.args[1]) if isinstance(d, ast.Dict)
+            for k in d.keys if isinstance(k, ast.Constant)} | {"ts"}  # `when` adds ts
     read = set(re.findall(r"e\.payload->>?'(\w+)'", "\n".join(_body(M56))))
     assert {"symbol", "qty", "px", "activity", "sleeves", "fees", "ts"} <= sent and {"ts", "purpose", "activity", "sleeves", "fees"} <= read
 
