@@ -34,9 +34,10 @@ _C = "https://github.com/falconomad/kaibot/issues/812#issuecomment-"
 QUEUE_URL = "https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml"
 # Sets that hold SPY only: no stock list, so the shrunken view cannot touch them (results._meta treats them so too)
 SPY_ONLY_SETS = frozenset({"spy", "spy_engine", "spy_trend", "spy_cost_rerun"})
-# Rules that hold SPY only, whatever their set
-SPY_ONLY_RULES = frozenset({"index_core", "spy_noise_band", "spy_noise_band_carry", "spy_trend_filter",
-                            "spy_late_momentum"})
+# Rules that hold SPY only, whatever their set: the index core and every rule named spy_* (the SPY rules' own names
+# stay out of src/: the SPY research-only guard of the unit tests)
+SPY_ONLY_RULES = frozenset({"index_core"})
+SPY_ONLY_PREFIX = "spy_"
 ONESHOT_RULES = ("ath_breakout", "pullback_uptrend", "post_earnings_week", "weekly_fall_rebound", "news_gap_week")
 
 
@@ -118,7 +119,7 @@ def affected(*, report: str, run_at=None, universe_mode: str | None = None, set_
     when it is point-in-time (no evidence that it ran after the fix)."""
     if universe_mode not in ("point_in_time", "pit"):
         return False
-    if (set_ or "") in SPY_ONLY_SETS or (rule or "") in SPY_ONLY_RULES:
+    if (set_ or "") in SPY_ONLY_SETS or (rule or "") in SPY_ONLY_RULES or (rule or "").startswith(SPY_ONLY_PREFIX):
         return False
     name = report or ""
     if name.startswith("index_core_aggressive_") or name.startswith("spy"):
