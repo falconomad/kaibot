@@ -29,7 +29,11 @@ SCRIPTS = ROOT / "scripts"
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
 G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
-     "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
+     "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null",
+     # no background `git maintenance` after a fetch: it writes and deletes .git/objects/maintenance.lock while the
+     # test walks the checkout (a flake seen in CI on #948), and it is not what --check is tested for
+     "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+     "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
 # the engine's own check, as far as run_engine.sh is concerned: one report, ALL GOOD, exit 0. Started without
 # --check it would be an engine: it leaves a mark the tests look for
 STUB_ENGINE = """import json, os, sys
