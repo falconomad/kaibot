@@ -177,10 +177,12 @@ class Week:
     def kinds(self) -> set[str]:
         """The session types this week has (what the generator must reach)."""
         k = set()
-        if self.closes:
+        if any(d in self.days for d, _ in self.closes):  # (a close of the history before the run is not one)
             k.add("early_close")
-        if self.holidays:
+        if any(self.days[0] < h < self.days[4] for h in self.holidays):
             k.add("holiday")
+        if len({d[:4] for d in self.days[:4]}) > 1:
+            k.add("year_change")  # audit 3, T-11 (#863): the evenings and sessions cross 31 Dec
         if self.calendar_down:
             k.add("calendar_unreadable")
         utc = {pd.Timestamp(f"{d} 12:00", tz=NY).utcoffset() for d in self.days}
@@ -208,14 +210,38 @@ MARCH_GAP = Week("march_gap", ("2026-03-06", "2026-03-09", "2026-03-10", "2026-0
 # the October gap: Berlin moves back on Sun 25 Oct 2026, New York only on Sun 1 Nov. The run starts in the gap
 # (Thu 29 Oct, Fri 30 Oct: New York five hours behind Berlin) and crosses New York's change before D2 (Mon 2 Nov, EST)
 OCTOBER_GAP = Week("october_gap", ("2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"))
-WEEKS = (SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, MARCH_GAP, OCTOBER_GAP)
+# audit 3, T-11 (#863): the year-end weeks. Christmas week 2026: Mon 21 Dec the evening, Tue 22 and Wed 23 regular,
+# Thu 24 Dec closes at 13:00 ET (send window 12:50-12:57), Fri 25 Dec closed; the next session is Mon 28 Dec
+CHRISTMAS = Week("christmas", ("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28"),
+                 closes=(("2026-12-24", "13:00"),), holidays=("2026-12-25",))
+# the same week with the broker's calendar unreadable on 24 Dec (the window from live_daily.LOCAL_EARLY_CLOSES)
+CHRISTMAS_NO_CALENDAR = Week("christmas_no_calendar", CHRISTMAS.days, closes=CHRISTMAS.closes,
+                             holidays=CHRISTMAS.holidays, calendar_down=(("2026-12-24", "09:31", "16:30"),))
+# the year change: Tue 29 Dec the evening, Wed 30 and Thu 31 Dec regular, Fri 1 Jan 2027 closed, Mon 4 Jan 2027 the
+# last session (its decision is the first of the new year), Tue 5 Jan the next. Its history crosses 24 and 25 Dec
+NEW_YEAR = Week("new_year", ("2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05"),
+                closes=(("2026-12-24", "13:00"),), holidays=("2026-12-25", "2027-01-01"))
+WEEKS = (SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, MARCH_GAP, OCTOBER_GAP, CHRISTMAS, CHRISTMAS_NO_CALENDAR,
+         NEW_YEAR)
 WEEK_WEIGHTS = (4, 1, 1, 1, 1)  # half the seeds stay in the summer week, the other half are spread over the new ones
+YEAR_END = (CHRISTMAS, CHRISTMAS_NO_CALENDAR, NEW_YEAR)
+YEAR_END_SHARE = 0.25  # #863: the share of the non-summer seeds moved to a year-end week (their own draw)
+
+
+def first_draw(seed: int) -> Week:
+    """The week a seed drew before the year-end weeks (#863): a test that keeps a seed for the scenario it found
+    there runs it in this week (`run_seed(seed, week=first_draw(seed))`), as a regression line names its week."""
+    return random.Random(f"kaibot-dst-week-{seed}").choices(WEEKS[:5], weights=WEEK_WEIGHTS)[0]
 
 
 def week_of(seed: int) -> Week:
     """The week a seed runs in. Its own draw (not the scenario's stream), so a seed that stays in the summer week
     draws exactly the scenario it drew before 5.16."""
-    return random.Random(f"kaibot-dst-week-{seed}").choices(WEEKS, weights=WEEK_WEIGHTS)[0]
+    week = first_draw(seed)
+    ry = random.Random(f"kaibot-dst-year-end-{seed}")  # audit 3, T-11 (#863): its own draw; a summer seed stays
+    if week is not SUMMER and ry.random() < YEAR_END_SHARE:
+        week = ry.choice((*YEAR_END, NEW_YEAR))  # the year change as often as the two Christmas weeks together
+    return week
 STOCKS = ("B", "C", "D")
 MD = "trend_momentum"
 AMOUNT = 50_000.0
@@ -1232,8 +1258,8 @@ class World:
                     self.heal()
                 self.session(day, rng)
                 self.evening(day)
-                for h in self.week.holidays:
-                    if day < h < nxt:
+                for h in self.week.holidays:  # (not after the last session: the run ends on its evening, #863)
+                    if day < h < nxt and day != self.week.days[3]:
                         self.closed_day(h)
             for m in range(1, 4):  # quiescence: the loop runs on, nothing new happens
                 self.at(et(self.week.days[3], "21:10", 7) + timedelta(minutes=m))

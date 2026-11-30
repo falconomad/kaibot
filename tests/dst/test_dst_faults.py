@@ -29,7 +29,7 @@ from scenarios import (
     quiet_in,
     refused_sale_not_sent_again,
 )
-from world import SUMMER, THANKSGIVING, Scenario, run_scenario, run_seed, week_of
+from world import SUMMER, THANKSGIVING, Scenario, first_draw, run_scenario, run_seed, week_of
 
 from kaibot.broker.faulty import (
     AUDIT2_FAULTS,
@@ -163,11 +163,12 @@ def test_the_seeds_reach_every_new_kind():
 def test_the_fix_is_found_from_a_seed_when_it_is_taken_away(fix, seed, monkeypatch):
     """5.18's "5.8-5.10 reproduce from seeds before their fixes and not after", in the suite: the seed holds every
     invariant as the engine is; with the fix planted away it breaks the one the fix is about."""
-    assert week_of(seed) is not SUMMER
-    res = run_seed(seed)
+    week = first_draw(seed)  # #863: in the week it drew when it was found
+    assert week is not SUMMER
+    res = run_seed(seed, week=week)
     assert res.ok, res.report()
     PLANTS[fix](monkeypatch)
-    bad = run_seed(seed)
+    bad = run_seed(seed, week=week)
     assert any(WORDS[fix] in v for v in bad.violations), bad.report()
 
 
