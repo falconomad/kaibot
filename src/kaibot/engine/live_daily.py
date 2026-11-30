@@ -2121,6 +2121,12 @@ class LiveDaily:
         try:
             from kaibot.agents.daily_note import EVENT, KIND, event_body
 
+            # third audit, W-5: the note says "equity at the last close". While that close stands on provisional
+            # marks (the last minute bar; its official close is booked half an hour after the session) the note
+            # waits, so its figure is the official one. Not at the engine's stop: then it is written as it is.
+            waits = getattr(self.account, "close_provisional", None)
+            if not final and waits is not None and waits():
+                return
             for rec in self.note.tick(self, final=final):
                 if any(b.get("session") == rec.get("session") for b in self._entries(KIND)):
                     continue
@@ -2856,6 +2862,12 @@ class EngineAccount:
     def cash(self) -> float:
         b = self._book()
         return float(b.cash) if b is not None else 0.0
+
+    def close_provisional(self) -> bool:
+        """Third audit, W-5: does the last close (what `equity` and the sleeves' marks stand on) still wait for its
+        official closes? Never on an engine without the official-close source."""
+        b = self._book()
+        return bool(b is not None and b.closes and b.closes[-1].session in self.e.closes_provisional(b.run_id))
 
     def held(self, strategy: str) -> dict[str, tuple[float, float | None]]:
         b = self._book()

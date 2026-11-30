@@ -64,7 +64,7 @@ KEEP: dict[str, tuple[str, ...] | None] = {
              "ts"),
     # the other ledger entries (kaibot.engine.ledger.LEDGER_KINDS): book entries without any identifier of the account
     "position": _ANY, "dividend": _ANY, "split": _ANY, "spinoff": _ANY, "symbol_change": _ANY, "mark": _ANY,
-    "fee": _ANY,
+    "fee": _ANY, "official_close": _ANY,  # (third audit W-5: a close marked again; prices and returns only)
     "reconcile": ("when", "ok"),
 }
 ROW_TABLES = {"ledger_position": ("run_id", "session", "strategy", "symbol", "qty", "avg_cost")}

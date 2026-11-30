@@ -4,6 +4,9 @@ minute's ledger and the multi-day sleeves' marks, the venue's fees, the session'
 
 `Bookkeeping` is a mixin of `core.Engine` and holds no state of its own: every method reads and writes the
 engine's attributes as before. The methods moved from engine/core.py unchanged.
+
+Third audit, W-1 and W-5: the close `_finalize_day` books is provisional (the last minute bar before the close);
+`_official_closes` books the session's official closes over it once the daily bars are in (engine/official_close.py).
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from datetime import date, datetime, timedelta
 
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
+from kaibot.engine import official_close
 from kaibot.engine.clock import session_minutes
 from kaibot.engine.config import ROOT
 from kaibot.engine.core_common import (
@@ -296,6 +300,200 @@ class Bookkeeping:
         gate_report.on_day_end(self, ROOT)  # S38: random baseline + append-only gate report (exceptions contained)
         d.finalized = True
 
+    # ================= the official close (third audit, W-1 and W-5) =================
+    def _official_all(self, rid) -> list[dict]:
+        """The run's `official_close` journal entries, in journal order."""
+        return [e for _, _, _, e in self.journal.entries(kinds=("official_close",)) if e.get("run_id") == rid]
+
+    def _official_entries(self, rid) -> dict[str, dict]:
+        """The run's `official_close` journal entries by session: the latest of each (a session read a second time
+        has two)."""
+        return {str(e.get("session")): e for e in self._official_all(rid)}
+
+    def closes_provisional(self, rid=None) -> list[str]:
+        """The run's sessions whose booked close is still provisional: a `daily_result` row or a ledger close without
+        an `official_close` entry. Their SPY return and marks come from the last minute bar the engine held at the
+        close (or the broker's price), not from the session's daily bar. Empty without the official-close source
+        (a replay, a test): nothing there is waiting for one."""
+        rid = rid if rid is not None else (self._rid() or (self.day.run_id if self.day else None))
+        if rid is None or self.official_closes is None:
+            return []
+        b = self.ledger.book(rid)
+        return official_close.provisional(
+            (r["session"] for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})),
+            (c.session for c in b.closes) if b is not None else (), self._official_entries(rid))
+
+    def _close_due(self, session: date, now: datetime) -> bool:
+        """May `session`'s daily bar be read as final now (official_close.DELAY after its close)? A session of an
+        earlier New York day closed long ago; today's close comes from the session the engine ran, else from the
+        calendar (the broker's; the local NYSE calendar when that read fails)."""
+        if session < now.astimezone(_et()).date():
+            return True
+        d = self.day
+        if d is not None and d.day == session:
+            open_utc, n_min = d.open_utc, d.n_min
+        else:
+            open_utc, n_min = self._session_hours(session, "official_close")
+        return official_close.due(open_utc + timedelta(minutes=n_min), now)
+
+    def _official_closes(self, now: datetime) -> None:
+        """Third audit, W-1 and W-5. Every tick with the market closed: the sessions of the run whose close is still
+        provisional and whose daily bars can be read are marked again at their official closes, oldest first, one
+        `official_close` journal entry each (`_official_book`); then the rows follow the journal (`_official_rows`).
+        A read that fails, or that does not have the bar yet, is tried again after official_close.RETRY; nothing is
+        booked from anything but a daily bar. Not while the host's clock and the broker's disagree (M9 1.10: "the
+        session closed half an hour ago" is read off that clock). Without the source (None: replays, tests, SimBroker
+        research) nothing runs and nothing changes. Never raises: a failure is logged, one `engine_error` event per
+        distinct failure (step `official_close`), and the closes stay provisional."""
+        if self.official_closes is None:
+            return
+        rid = self._rid() or (self.day.run_id if self.day else None)
+        if rid is None:
+            return
+        try:
+            self._official_step(rid, now)
+        except Exception as e:
+            self._journal_intact(cause=e)  # #551: a damaged journal stops the tick here, at once
+            why = f"{type(e).__name__}: {e}"[:200]
+            self._official_next = now + official_close.RETRY
+            if getattr(self, "_official_error", None) == why:
+                log.warning("official closes: still not booked: %s", why)
+                return
+            self._official_error = why
+            log.exception("official closes: not booked (the closes stay provisional and are asked for again)")
+            try:
+                self.store.event("engine_error", {"step": "official_close", "error": why}, rid)
+            except Exception:  # the event must never be what stops the tick
+                log.exception("official closes: the engine_error event was not written")
+
+    def _official_step(self, rid, now: datetime) -> None:
+        if getattr(self, "_official_synced", None) != rid:
+            # once per process and run: a kill between an entry and its rows or its event left them behind
+            self._official_rows(rid, events=True)
+            self._official_synced = rid
+        if self.clock_skew is not None:
+            return
+        nxt = getattr(self, "_official_next", None)
+        if nxt is not None and now < nxt:
+            return
+        entries = self._official_entries(rid)
+        due = []
+        for s in self.closes_provisional(rid):  # oldest first: once one is not due, no later one is
+            if not self._close_due(date.fromisoformat(s), now):
+                break
+            due.append(s)
+        # booked from a bar read on the session's own evening: read once more when the bar is complete
+        again = [s for s, e in sorted(entries.items())
+                 if not e.get("final") and official_close.final(date.fromisoformat(s), now)]
+        asked = sorted({*again, *due})
+        if not asked:
+            return
+        self._official_next = now + official_close.RETRY  # whatever happens below: not asked again before then
+        b = self.ledger.book(rid)
+        spy = self.market.spy
+        closes = {c.session: c for c in b.closes} if b is not None else {}
+        held = {s: closes[s].positions for s in asked if s in closes}  # the positions at that session's close
+        symbols = sorted({spy} | {p["symbol"] for ps in held.values() for p in ps})
+        first, last = date.fromisoformat(asked[0]), date.fromisoformat(asked[-1])
+        got = self.official_closes(symbols, first, last, now)
+        dividends = getattr(self.official_closes, "dividends", None)  # the fund's, by ex-date (none in a simulation)
+        paid = dividends(spy, first, last) if dividends is not None else {}
+        self._official_error = None  # the read works again: its next failure is an event again
+        days = {str(r["session"]): r for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})}
+        booked, missed = [], False
+        for s in asked:
+            day = date.fromisoformat(s)
+            part = official_close.spy_part(spy, got.get(spy) or {}, day, paid.get(day, 0.0))
+            if part is None:  # the daily bars of this session are not in: asked again later
+                log.info("official closes: no daily bar of %s for %s yet (asked again in %s)", spy, s,
+                         official_close.RETRY)
+                missed = True
+            elif self._official_book(rid, s, part, held.get(s, []), got, days.get(s), now, entries.get(s)):
+                booked.append(s)
+        if booked:
+            self._official_rows(rid)
+            if b is not None and b.closes and b.closes[-1].session in booked:
+                self._book_line_marked()  # the book's line (and a higher peak) at the official marks
+        if not missed:
+            self._official_next = None
+
+    def _official_book(self, rid, session: str, spy: dict, positions: list, got, row: dict | None,
+                       now: datetime, before: dict | None = None) -> bool:
+        """One session's official close (official_close.entry): the journal entry (journal first, then the fold),
+        then its event. A second read that confirms every figure is journalled and is no event. Returns whether a
+        figure changed."""
+        body, changed = official_close.entry(rid, session, spy, positions, got,
+                                             row.get("spy_ret") if row is not None else None, now, before)
+        self._book("official_close", body)
+        if changed:
+            self._official_event(rid, canon(body))
+        return changed
+
+    def _official_event(self, rid, e: dict) -> None:
+        """The `official_close` event of a journal entry: the same figures, for the replica's event log."""
+        self.store.event("official_close", {
+            "session": e.get("session"), "spy": e.get("spy"), "moved": e.get("moved"),
+            "marks": {k: {"was": (e.get("was") or {}).get(k), "now": v}  # by "rule|symbol", as the entry names them
+                      for k, v in sorted((e.get("prices") or {}).items())},
+            **({"unpriced": e["unpriced"]} if e.get("unpriced") else {}),
+            "source": e.get("source"), "read_at": _iso(e.get("ts")) if e.get("ts") else None}, rid)
+
+    def _official_rows(self, rid, events: bool = False) -> int:
+        """The rows of `daily_result`, `ledger_day` and `ledger_position` follow the `official_close` entries: the
+        session's SPY return, the close's marks, its invested value and equity figures, and the start equity of the
+        session after it. Idempotent: only a figure that differs is written, as an update of that figure alone
+        (shares, stops and every other column of the row stay as they are); so it also repairs what a kill between
+        an entry and its rows left behind. `events`: and the `official_close` event of an entry that has none (the
+        same kill). Returns the number of updates written."""
+        done = self._official_entries(rid)
+        if not done:
+            return 0
+        n = 0
+        days = {str(r["session"]): r for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})}
+        for s, e in sorted(done.items()):
+            ret, row = (e.get("spy") or {}).get("ret"), days.get(s)
+            if row is not None and ret is not None and not _same_number(row.get("spy_ret"), ret, 1e-12):
+                self.store.update("daily_result", {"run_id": rid, "session": s}, {"spy_ret": float(ret)})
+                n += 1
+        b = self.ledger.book(rid)
+        ld = {str(r["session"]): r for r in self.store.select("ledger_day", {"run_id": f"eq.{rid}"})} \
+            if b is not None else {}
+        for i, c in enumerate(b.closes if b is not None else ()):
+            row = ld.get(c.session)
+            if row is not None and (c.session in done or (i and b.closes[i - 1].session in done)):
+                gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
+                want = {"start_equity": round(c.start_equity, 2), "close_equity": round(c.close_equity, 2),
+                        "close_equity_venue": round(c.close_equity_venue, 2), "invested": round(c.invested, 2),
+                        "gross": round(gross, 6), "overnight": round(gross, 6)}
+                diff = {k: v for k, v in want.items() if not _same_number(row.get(k), v, 1e-9)}
+                if diff:
+                    self.store.update("ledger_day", {"run_id": rid, "session": c.session}, diff)
+                    n += 1
+            if c.session not in done:
+                continue
+            rows = {(r["strategy"], r["symbol"]): r for r in self.store.select(
+                "ledger_position", {"run_id": f"eq.{rid}", "session": f"eq.{c.session}"})}
+            for p in c.positions:
+                r = rows.get((p["strategy"], p["symbol"]))
+                if r is None:
+                    continue
+                want = {"mark": round(float(p["mark"]), 4), "priced": bool(p["priced"])}
+                diff = {k: v for k, v in want.items()
+                        if (bool(r.get(k)) != v if k == "priced" else not _same_number(r.get(k), v, 1e-9))}
+                if diff:
+                    self.store.update("ledger_position", {"run_id": rid, "session": c.session,
+                                                          "strategy": p["strategy"], "symbol": p["symbol"]}, diff)
+                    n += 1
+        if events:
+            have = {(str((r.get("payload") or {}).get("session")), (r.get("payload") or {}).get("read_at"))
+                    for r in self.store.select("event", {"type": "eq.official_close", "run_id": f"eq.{rid}"})}
+            for e in self._official_all(rid):
+                at = _iso(e.get("ts")) if e.get("ts") else None
+                if not e.get("confirmed") and (str(e.get("session")), at) not in have:
+                    self._official_event(rid, e)
+                    n += 1
+        return n
+
     def _close_price(self, p: Pos) -> float:
         px = self.market.last_close(p.symbol)
         if px:
@@ -450,3 +648,10 @@ class Bookkeeping:
             if now >= open_utc + timedelta(minutes=n_min):
                 return day
         return None
+
+
+def _same_number(a, b, tol: float) -> bool:
+    """Two stored figures that are the same number (None is no number, and equal only to None)."""
+    if a is None or b is None:
+        return a is None and b is None
+    return abs(float(a) - float(b)) <= tol

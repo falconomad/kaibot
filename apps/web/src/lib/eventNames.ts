@@ -269,6 +269,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   multi_day_sold: "info",
   multi_day_stops_cancelled: "info",
   multi_day_view_dropped: "info",
+  official_close: "info",
   positions_rewritten: "info",
   session_restored: "info",
   split_booked: "info",

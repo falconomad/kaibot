@@ -24,6 +24,8 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
+from kaibot.engine.official_close import last_close_before
+
 log = logging.getLogger("kaibot.engine.book_market")
 COLS = ["ts", "o", "h", "l", "c", "v", "vw"]
 
@@ -64,11 +66,13 @@ class BookMarket:
 
     def _previous_close(self, open_utc: datetime) -> float | None:
         """The market fund's last daily close before this session, for the day's `spy_ret` (a report). Never
-        raises: without it the day's row carries no SPY return."""
+        raises: without it the day's row carries no SPY return. Third audit, W-1: only a bar of an earlier session
+        counts. A daily bar is stamped with its midnight in New York, so this session's own bar, still in the
+        making when the engine starts after the open, would otherwise be taken for the previous close."""
         try:
             got = self.data.bars([self.spy], open_utc - timedelta(days=10), open_utc - timedelta(hours=7),
                                  feed="sip", timeframe="1Day").get(self.spy)
-            return float(got["c"].iloc[-1]) if got is not None and len(got) else None
+            return last_close_before(got, open_utc)
         except Exception as e:
             log.warning("previous close of %s unreadable (%s): the day's SPY return is left empty", self.spy,
                         f"{type(e).__name__}: {e}"[:160])
@@ -115,6 +119,10 @@ class BookMarket:
         return pd.Timestamp(df["ts"].iloc[-1]).to_pydatetime() + timedelta(minutes=1)
 
     def spy_return(self) -> float | None:
+        """The market fund's return of the session so far: the last completed minute bar over the last official
+        close before the session. Provisional as a day's result (third audit, W-1): at the close that bar is the
+        IEX minute of 15:58, not the close, so the engine books the official close-to-close return over it once the
+        session's daily bar is in (engine/official_close.py, `Engine._official_closes`)."""
         df = self.today_bars.get(self.spy)
         if df is None or not len(df) or not self._spy_prev:
             return None

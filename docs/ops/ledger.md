@@ -187,6 +187,76 @@ yet; a position is only held over a close when the engine was off at 15:55.
   more. A difference is the event `ledger_mismatch` and is kept in `ledger_day.reconciled`; the in-session drift
   check still stops entries on a share difference.
 
+## The official close (third audit, W-1 and W-5)
+
+Code: `src/kaibot/engine/official_close.py`, `Bookkeeping._official_closes` (engine/bookkeeping.py), the ledger's
+`official_close` entry (engine/ledger.py). Tests: `tests/test_w1_official_close.py`,
+`tests/unit/test_official_close.py`.
+
+**What was wrong.** The engine booked, as a session's close, the last minute bar it held when the market closed: the
+IEX bar of 15:58 (12:58 on a 13:00 close), and for a holding outside the minute universe the broker's price. The
+day's `daily_result.spy_ret` and the marks of `ledger_day` and `ledger_position` were built on it. The next session
+starts from the official close, so the last minutes and the closing auction of every session were dropped: after
+nine sessions "SPY, same start" on the dashboard stood at $89,563 (-5.72%) against $91,719 (-3.45%) from official
+closes, and every holding's profit differed from the broker's.
+
+**What a close is now.** The session's daily bar: Alpaca `GET /v2/stocks/bars`, `timeframe=1Day`, `feed=sip`,
+`adjustment=raw`, the source the daily store keeps (docs/ops/daily_bars.md). Its close is the closing print of the
+regular session, also on a 13:00 close. Never a minute bar, never an after-hours print.
+
+**The SPY return of a session** is its close over the close before it, and on the fund's ex-date the dividend counts
+with the close: `(close + dividend) / previous close - 1`, the daily store's total return of a session. The pot
+counts the dividends it receives, so its benchmark does too (SPY's quarterly dividend is about 0.25 points on its
+ex-date). The dividends come from Alpaca's corporate actions (`GET /v1/corporate-actions`, `cash_dividend`), asked
+for up to 120 days past the session: Alpaca files a dividend under its pay date and filters on that date, so a
+request for the ex-date alone finds nothing. The entry keeps close, previous close and dividend, so the price
+return can always be read back.
+
+| When (New York) | What the engine does | Rows |
+|---|---|---|
+| the close (16:00, or 13:00) | closes the session at once on the marks it has (`mark` entry, as before) | **provisional**: `spy_ret` and the marks come from the last minute bar. The heartbeat lists the session under `closes_provisional` |
+| 30 minutes after the close | reads the daily bars of the market fund and of every holding (one request) and the fund's dividends (one request); journals one `official_close` entry | `daily_result.spy_ret` = close / previous close - 1; `ledger_position.mark` and `priced`; `ledger_day.invested`, `close_equity`, `close_equity_venue`, `gross`, `overnight`; the next session's `start_equity`. One `official_close` event with the old and the new figures |
+| 20:15 (the daily store's time for a complete bar) | reads the same bars once more | nothing if they agree (the entry says `confirmed`); else a second entry and event that correct the first |
+
+- **Journalled, never a silent overwrite.** The entry keeps what it replaces: `was` (each mark), `spy.was` (the
+  day's return as booked), `moved` (dollars the close's equity moves by), `source`, `ts`. The rows are changed by
+  updates of those figures only: shares, cost, stops and every other column stay as they are. The ledger's fold
+  applies the entry to that session's close (and to the sleeves when it is the last close), so a restart is where
+  it was. Cash and shares never change.
+- **Sizing.** The next send sizes on the last close's equity (`EngineAccount.equity`), which is now at official
+  closes: the prices the daily store and the research runner use. The difference is the size of the correction
+  (about 0.02% of the pot on the nine sessions of November 2026).
+- **Why 30 minutes.** The free plan serves SIP data that is 15 minutes old, and a daily bar read while its session
+  runs is a bar in the making (its "close" is the last trade so far). The request ends 16 minutes before now, so
+  30 minutes puts its end 14 minutes after the close, behind a closing auction that prints late.
+- **When the read fails or the bar is not in.** The close stays provisional, the read is tried again every five
+  minutes with the market closed, and a failure is one `engine_error` event (step `official_close`) per distinct
+  error. That holds for the dividends too: a session is not booked on the price alone. Nothing is read while this machine's clock and the broker's disagree (M9 1.10). A holding without a daily
+  bar (it did not trade) keeps its mark and the entry names it (`unpriced`).
+- **Only with the market closed.** A session whose bar could not be read before the next open (the Mac asleep all
+  evening and morning) is booked after that next session's close: the day's stop and the open positions' P&L of a
+  running session are never re-based under it.
+- **The history.** Every session of the active run without an `official_close` entry is provisional, so the first
+  tick with the market closed after the fix is deployed repairs all of them in one pass (16 to 27 Nov 2026 for the
+  run of the audit), oldest first. Nothing is applied to Supabase by hand, and no migration is needed: the rows
+  are the journal's, and the replicator sends the updates. A hand-made update of Supabase would be undone by the
+  journal's next write of the row.
+- **Rolling back.** A release from before this change does not know the `official_close` entry and folds the
+  journal without it: its books stand on the provisional marks again (start equity, the sleeves' marks, the equity
+  the next send sizes on), while the rows keep the official figures. The difference is the size of the corrections.
+  Rolling forward again puts the books back: the entries are still in the journal.
+- **Preview.** `python scripts/preview_official_closes.py --env <the engine's .env>` reads the journal read-only
+  and prints what that pass would book: per session the SPY return booked and the official one, each holding's
+  mark and its official close, the pot and "SPY, same start" before and after. `--closes <file>` reads the closes
+  from a CSV (`symbol,session,close`) instead of Alpaca. It uses the engine's own code for the sessions and the
+  entries, and writes nothing.
+- **Not here.** Supabase keeps `spy_ret` to six decimals (`numeric(10,6)`), so the dashboard's compounding can
+  differ from the engine's by a few cents (3 cents on the nine sessions above). The provisional return of a
+  session's first half hour is the price's alone (no dividend). The multi-day book's peak is taken
+  at the provisional close marks (`_book_line_marked`) and again at the official ones; a peak never comes down, so
+  it can stand above the official close by the size of the correction. An engine without the source (replays,
+  SimBroker research, tests: `official_closes=None`) books what it always did.
+
 ## Drill: Supabase unreachable for 10 minutes
 
 `tests/test_ledger_engine.py::test_drill_supabase_unreachable_for_10_minutes_keeps_stops_and_the_flatten`: Supabase

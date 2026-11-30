@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 
-from world import D0, D1, D2, D3, SUMMER, THANKSGIVING_NO_CALENDAR, Outage, Scenario, Week, et
+from world import D0, D1, D2, D3, SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, Outage, Scenario, Week, et
 
 from kaibot.broker.faulty import NO_FAULTS, Forced
 from kaibot.broker.sim import NY
@@ -199,6 +199,18 @@ def held_names_looked_up_in_the_view(mp) -> None:
     mp.setattr(ld.LiveDaily, "_outside_view", lambda self, rule, held, data: {})
 
 
+def official_close_never_booked(mp) -> None:
+    """Third audit, W-1 / W-5 taken away: the session's close stays what its last minute bars gave (the bar of 15:58,
+    of 12:58 on a 13:00 close), as before `Engine._official_closes`."""
+    mp.setattr(Engine, "_official_closes", lambda self, now: None)
+
+
+def official_close_rows_left_behind(mp) -> None:
+    """The official close is journalled and its rows never follow (`Engine._official_rows` does nothing): the ledger
+    is right, and the replica the dashboard reads still shows the minute bar's figures."""
+    mp.setattr(Engine, "_official_rows", lambda self, rid, events=False: 0)
+
+
 # ---------------------------------------------------------------- one scenario per finding
 FINDINGS: dict[str, tuple] = {
     # name: (the scenario, the planted bug, a word the violation must contain)
@@ -246,6 +258,14 @@ FINDINGS: dict[str, tuple] = {
         # there, and D2's evening decides for D3 with BN in the book: the decision used to raise KeyError('BN')
         quiet_in(SUMMER, {D1: ("B",), D3: ("C",)}, forced=(Forced("ca_rename", f"B|{D2}", "BN"),)),
         held_names_looked_up_in_the_view, "the latest decision wanted ('C',)"),
+    "close booked at the last minute bar": (
+        # third audit, W-1 / W-5: Thanksgiving week on the live process's engine (25 Nov, the 13:00 close of 27 Nov,
+        # 30 Nov), B held from the first session on. Every close must end official (invariant 13)
+        quiet_in(THANKSGIVING, {"2026-11-25": ("B",), "2026-11-27": ("B",), "2026-11-30": ("B",)}),
+        official_close_never_booked, "are still provisional"),
+    "official close not in the replica's rows": (
+        quiet_in(THANKSGIVING, {"2026-11-25": ("B",), "2026-11-27": ("B",), "2026-11-30": ("B",)}),
+        official_close_rows_left_behind, "the replica's SPY return of"),
     "flatten partial fill": (
         # the owner flattens on D2; half of the sale fills, the rest never does that day
         quiet({D1: ("B",)}, flatten=et(D2, "11:00"), forced=(Forced("partial_fill", "|B|sell", 0.5),)),
