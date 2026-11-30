@@ -2098,7 +2098,17 @@ class Checker:
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is not None and eng.run is not None:
-            w.bad("the owner pressed Flatten and stop and the run has not ended")
+            # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
+            # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30
+            # minutes after the last close: the venue refuses a sale of shares a working stop holds, so "Flatten and
+            # stop" cannot finish in that session and sells it at the next open (after the run's last day). The run
+            # may stay open for exactly that: anything else the venue still holds is a flatten that did not finish
+            left = {s for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+            if left and left <= kept:
+                w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, whose stop's cancels the "
+                      "liveness mode lost through the last session")
+            else:
+                w.bad("the owner pressed Flatten and stop and the run has not ended")
 
 
     def official_closes(self, book) -> None:
