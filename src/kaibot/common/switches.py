@@ -189,6 +189,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_SERVICE_MODE", "qa-ops", "the always-on service's mode (install_service.sh)"),
         ("KAIBOT_START_HOUR", "qa-ops", "the service's daily start hour"),
         ("KAIBOT_LOG_KEEP", "qa-ops", "how many logs the service keeps"),
+        ("KAIBOT_SESSION_NOW", "qa-ops", "#852: the session clock of service_run.sh ('<ISO weekday> <HHMM>', New York "
+         "time; tests only): a clean exit inside a session is restarted"),
         ("KAIBOT_REFUSED_BACKOFF_S", "qa-ops", "the service's wait after a start refused with exit code 5 (300 s)"),
         ("KAIBOT_LAUNCH_AGENTS_DIR", "qa-ops", "where uninstall_service.sh looks for the launch agents"),
         ("KAIBOT_BACKUP_DIR", "qa-ops", "backup_local.sh's target"),

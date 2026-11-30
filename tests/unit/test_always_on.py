@@ -37,6 +37,9 @@ hc = load_hc()
 def sh(args, cwd, env=None, check=False):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("KAIBOT_", "HEALTHCHECKS_"))}
     e.update(env or {})
+    # #852: the service's session clock, pinned to a Saturday noon in New York (outside a session) unless a test
+    # sets it: a clean exit inside a session is restarted (exit 1), so no test depends on the time of day
+    e.setdefault("KAIBOT_SESSION_NOW", "6 1200")
     r = subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=60)
     if check:
         assert r.returncode == 0, r.stdout + r.stderr
@@ -849,6 +852,59 @@ def test_wrapper_exit_codes_drive_keepalive(wrapper):
     x = sh(["bash", "scripts/service_run.sh", "engine"], r, {**env, "FAKE_CODE": "3"})
     assert x.returncode == 1 and "exited with code 3" in x.stdout
     assert (tmp / "ran").read_text().count("ran") == 2 and not (r / "data/live/service.pid").exists()
+
+
+@pytest.mark.parametrize("now", ["1 0930", "3 1200", "5 1559"])
+def test_a_clean_exit_inside_a_session_is_restarted_with_an_alarm(wrapper, now):
+    """Audit 3 O-18 (#852): an engine that exits cleanly with no stop request while the market is open is started
+    again (exit 1: launchd restarts only after a non-zero exit) and the alarm says so; the 24 Nov outage began
+    with such an exit. The session clock is KAIBOT_SESSION_NOW here (sh() pins it outside a session otherwise)."""
+    r, env, tmp = wrapper
+    (r / "scripts/healthcheck.py").write_text(
+        f"import sys\nopen({str(tmp / 'alarms')!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n")
+    x = sh(["bash", "scripts/service_run.sh", "engine"], r, {**env, "KAIBOT_SESSION_NOW": now})
+    assert x.returncode == 1, x.stdout + x.stderr
+    assert "exited cleanly without a stop request inside a session: launchd starts it again" in x.stdout
+    assert "exited cleanly without a stop request inside a session" in (tmp / "alarms").read_text()
+    assert not (r / "data/live/service.pid").exists()
+
+
+@pytest.mark.parametrize("now", ["1 0929", "2 1600", "6 1200", "7 1000", "nonsense"])
+def test_a_clean_exit_outside_a_session_stays_stopped(wrapper, now):
+    r, env, tmp = wrapper
+    x = sh(["bash", "scripts/service_run.sh", "engine"], r, {**env, "KAIBOT_SESSION_NOW": now})
+    assert x.returncode == 0 and "engine exited cleanly" in x.stdout, x.stdout + x.stderr
+    assert "inside a session" not in x.stdout
+    if now == "nonsense":
+        assert "is not '<weekday> <HHMM>': taken as outside a session" in x.stdout
+
+
+@pytest.mark.parametrize("sig", ["INT", "TERM"])
+def test_a_stop_request_inside_a_session_stays_stopped(wrapper, sig):
+    """service.sh stop (SIGINT) or a logout (SIGTERM) inside a session: a planned stop, exit 0, no restart."""
+    import signal
+
+    r, env, tmp = wrapper
+    (r / "scripts/run_engine.sh").write_text(engine_for(tmp, 20))
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("KAIBOT_", "HEALTHCHECKS_"))}
+    e.update({**env, "KAIBOT_SESSION_NOW": "3 1200"})
+    p = subprocess.Popen(["bash", "scripts/service_run.sh", "engine"], cwd=r, env=e, stdout=subprocess.PIPE,
+                         text=True)
+    out = "".join(_read_until(p, "starting the engine"))
+    for _ in range(300):
+        if (tmp / "ran").exists():
+            break
+        time.sleep(0.05)
+    time.sleep(2)  # the engine runs; the service has set its stop trap right after starting it
+    p.send_signal(getattr(signal, f"SIG{sig}"))
+    out += _rest(p, 90)
+    assert p.returncode == 0 and "stopped (on request)" in out, out
+    assert "inside a session" not in out
+
+
+def test_the_session_clock_is_new_york_time_by_default():
+    text = (SCRIPTS / "service_run.sh").read_text()
+    assert "TZ=America/New_York date '+%u %H%M'" in text and "KAIBOT_SESSION_NOW" in text
 
 
 def test_wrapper_backs_off_after_a_refused_start_code_5(wrapper):
