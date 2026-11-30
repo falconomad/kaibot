@@ -80,6 +80,13 @@ LOST_LOOKUPS, LOST_AFTER_S = 2, 60.0
 _NY = ZoneInfo("America/New_York")  # the day an order belongs to (`_day_over`)
 LOOKUP_GAP_S = 30.0  # a miss counts only this long after the previous one (two lookups with real time between)
 REFUSED = (403, 422)
+# The reason of an order called lost (`_miss`): two lookups by client id, a minute, and no trace at the venue.
+LOST = "lost: never reached the venue"
+# Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the same verdict on an order whose submit THIS process made
+# and got no answer for (`unknown`). The call went out, so the venue may have it while every read lags; until its
+# New York day ends no new attempt goes out beside it (`lost_today`, engine/targets.reconcile_targets). An orphaned
+# intent of a dead process (`intent`, #775) is sent again under its own client id before it can be called lost
+LOST_UNANSWERED = f"{LOST} (its submit had no answer)"
 # Soak of 30 Nov 2026 (audit 3, T-5): a submit answered 429 was refused by the venue's rate limit before the order was
 # processed, so it never reached the venue: rejected with this reason (engine/fence.unproved), and the caller sends a
 # new attempt (a new client id) at its next pass. Never `unknown`: that record's shares count as working, and a send
@@ -593,12 +600,14 @@ class OrderManager:
         York day has not ended, or None. "Lost" is a verdict on evidence that can lag (a submit without an answer,
         lookups by client id and the open-orders list behind the venue, no fill yet): such an order may still be
         working at the venue until its day order expires, exactly as "Flatten and stop" already treats it
-        (commands._om_unsettled). A new attempt beside it would be a second order for one decision. A definite
-        "not taken" (a 429, the fence's refusal: `rejected` with another reason) is not lost and not returned."""
+        (commands._om_unsettled). A new attempt beside it would be a second order for one decision. Only an order
+        whose submit this process made without an answer (`LOST_UNANSWERED`) counts: an orphaned intent of a dead
+        process is #775's (sent again under its own client id first). A definite "not taken" (a 429, the fence's
+        refusal: `rejected` with another reason) is not lost and not returned."""
         for c in sorted(self.lost):
             r = self.orders.get(c)
             if r is not None and r.symbol == symbol and r.strategy == strategy and r.side == side \
-                    and r.purpose != "stop" and not _day_over(r, now):
+                    and r.purpose != "stop" and r.reason == LOST_UNANSWERED and not _day_over(r, now):
                 return r
         return None
 
@@ -679,8 +688,8 @@ class OrderManager:
             elif why:
                 self._state(r, St.UNKNOWN, reason=f"not lost: {why}"[:200], misses=misses, last_miss=now.isoformat())
                 self.errors.append((r.coid, f"not lost: {why}"[:200]))
-            else:
-                self._state(r, St.REJECTED, reason="lost: never reached the venue", misses=misses,
+            else:  # soak 30 Nov (seed 797035261): after a submit without an answer the call was made: say so
+                self._state(r, St.REJECTED, reason=LOST_UNANSWERED if r.state is St.UNKNOWN else LOST, misses=misses,
                             last_miss=now.isoformat())
         else:
             self._state(r, r.state, misses=misses, last_miss=now.isoformat())

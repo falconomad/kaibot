@@ -22,7 +22,7 @@ from test_order_manager import DAY, manager, mkt, run, venue
 
 from kaibot.broker.protocol import BrokerError, OrderRequest
 from kaibot.engine.execution import ExecutionPolicy
-from kaibot.engine.orders import St
+from kaibot.engine.orders import LOST, LOST_UNANSWERED, St
 from kaibot.engine.targets import Target, reconcile_targets
 
 
@@ -244,7 +244,7 @@ def _called_lost_by_lagging_reads(side="buy"):
     lagging(b, open_orders=True, fills=True)
     two_misses(om, clock)
     (r,) = om.orders.values()
-    assert r.state is St.REJECTED and r.reason.startswith("lost")
+    assert r.state is St.REJECTED and r.reason == LOST_UNANSWERED
     return b, clock, om, want, pol, q, r, real
 
 
@@ -299,3 +299,21 @@ def test_a_buy_the_rate_limit_answered_is_not_lost_and_is_sent_again():
     assert om.lost_today("A", "rule", "buy", clock()) is None
     res = reconcile_targets(om, pol, want, {}, now=clock(), session=DAY, quotes=q)
     assert res.sent and res.sent[0].coid.endswith("-2") and len(b.orders) == 1
+
+
+def test_an_orphaned_intent_called_lost_is_not_held_for_its_day():
+    """#775's case is not this one: a dead process journalled the intent and maybe never called the venue. Its
+    verdict keeps the old reason, so the next attempt may go out (the live path sends the orphan again under its
+    own client id first, `resend=True`; tests/crash relies on this)."""
+    b, clock = venue()
+    om, journal, _ = manager(b, clock)
+    req = mkt()
+    om._append("om_intent", {"coid": req.client_order_id, "strategy": "rule", "purpose": "buy", "session": DAY,
+                             "created": clock().isoformat(), **{k: getattr(req, k) for k in
+                                                                ("symbol", "side", "qty", "type")},
+                             "tif": req.time_in_force})
+    (r,) = om.orders.values()
+    assert r.state is St.INTENT
+    two_misses(om, clock)
+    assert r.state is St.REJECTED and r.reason == LOST
+    assert om.lost_today("A", "rule", "buy", clock()) is None
