@@ -56,6 +56,8 @@ BACKFILL = [
 ]
 FILES_0055 = [f"{n:04d}" for n in range(1, 56)]
 RECORD_0055 = {n: "applied" for n in FILES_0055}
+# Production today: the backfill, then 0056 applied by Product on 30 Nov 2026 through the Supabase connection.
+APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time")]
 
 
 def test_every_production_row_has_a_number():
@@ -127,7 +129,8 @@ def test_the_record_reader_reads_the_list_and_ranges():
 
 def test_the_repo_record_and_files_agree_with_a_backfilled_production():
     """The repository side of the ticket's done-when: with the backfill's rows, the comparison prints 0 differences."""
-    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL, mod.record_status(mod.RECORD.read_text()))
+    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL + APPLIED_0056,
+                        mod.record_status(mod.RECORD.read_text()))
     assert diffs == []
 
 
@@ -139,8 +142,8 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 16 differences")
-    f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL]))
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 18 differences")
+    f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out
 
@@ -167,7 +170,7 @@ cat "{data}"
 
 
 def test_main_through_a_libpq_service_is_read_only_and_puts_no_password_in_argv(tmp_path, monkeypatch, capsys):
-    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL)
+    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL + APPLIED_0056)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("PGPASSWORD", "must-not-be-used")
     assert mod.main(["--service", "kaibot-prod"]) == 0
