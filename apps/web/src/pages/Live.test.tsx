@@ -23,7 +23,18 @@ describe("Live (Home) page states", () => {
   });
 
   it("empty: a new paper run says no trades and no positions, in words", () => {
-    const html = render(<Live />, { ctx: ctxFor(run), seeds: [noTrades] });
+    // QA-Ops: the engine line depends on the clock (lib/engineclock.ts): before the open on a weekday, once the Mac's
+    // wake time has passed, it is "Engine expected since …" (#886), so this test failed every weekday from 13:45
+    // Berlin to the open. It is pinned inside market hours (Tue 1 Dec 2026, 11:00 New York), where a run that never
+    // connected always gets the offline warning.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T16:00:00Z"));
+    let html: string;
+    try {
+      html = render(<Live />, { ctx: ctxFor(run), seeds: [noTrades] });
+    } finally {
+      vi.useRealTimers();
+    }
     const t = text(html);
     expect(t).toContain("Holding nothing");
     expect(t).toContain("Nothing held right now.");
