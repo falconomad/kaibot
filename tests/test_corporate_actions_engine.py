@@ -25,6 +25,9 @@ class Feed:
 
 SPIN = {"spin_offs": [{"source_symbol": "B", "new_symbol": "BN", "ex_date": DAY2, "new_rate": 1, "source_rate": 2,
                        "id": "s1"}]}
+# audit 3 (#822): Alpaca's record of the 2-for-1 split the tests below apply (the ratio the ledger books)
+SPLIT = {"forward_splits": [{"id": "f1", "symbol": "B", "cusip": "c", "new_rate": 2, "old_rate": 1,
+                             "process_date": DAY2, "ex_date": DAY2}]}
 RENAME = {"name_changes": [{"old_symbol": "B", "new_symbol": "B2", "process_date": DAY2, "id": "n1"}]}
 
 
@@ -222,7 +225,7 @@ def test_a_spin_off_credited_after_the_session_start_is_adopted_at_the_next_tick
 
 
 def test_a_split_credited_after_the_session_start_is_booked_at_the_next_tick(tmp_path, monkeypatch):
-    a = Held(tmp_path, monkeypatch, Feed({}))
+    a = Held(tmp_path, monkeypatch, Feed(SPLIT))
     a.hold()
     a.ticks(a.open2, 0, 3)
     a.broker.pos["B"]["qty"] = QTY * 2  # a 2-for-1 split applied late, with Alpaca's SPLIT row
@@ -230,6 +233,28 @@ def test_a_split_credited_after_the_session_start_is_booked_at_the_next_tick(tmp
     a.ticks(a.open2, 3, 10)
     assert a.eng.ledger.book(a.rid).sleeves[(MD, "B")].qty == QTY * 2
     assert a.eng.kill is None and a.eng.recon.last.diffs == []
+
+
+def test_a_split_without_its_announced_ratio_is_not_booked_until_the_record_names_it(tmp_path, monkeypatch):
+    """Audit 3 (#822): the ratio is never inferred from share counts once a record is wired. Without Alpaca's
+    record of the split the shares are not booked (entries stay halted on the drift, one event says why); once the
+    record names it, the next check books it at the announced ratio."""
+    feed = Feed({})
+    a = Held(tmp_path, monkeypatch, feed)
+    a.hold()
+    a.ticks(a.open2, 0, 3)
+    a.broker.pos["B"]["qty"] = QTY * 2
+    a.broker.non_trade.append({"activity_type": "SPLIT", "id": "ssp1", "date": DAY2, "symbol": "B", "qty": str(QTY)})
+    a.ticks(a.open2, 3, 10)
+    assert a.eng.ledger.book(a.rid).sleeves[(MD, "B")].qty == QTY
+    assert a.eng.entry_block() is not None
+    said = [e for e in a.store.tables.get("event", []) if e.get("type") == "corporate_action_not_adopted"
+            and (e.get("payload") or {}).get("kind") == "split"]
+    assert len(said) == 1, said
+    feed.block = SPLIT
+    a.ticks(a.open2, 10, 20)
+    assert a.eng.ledger.book(a.rid).sleeves[(MD, "B")].qty == QTY * 2
+    assert len([x for *_, x in a.eng.journal.entries(kinds=("split",))]) == 1  # booked once, not at every retry
 
 
 def test_a_late_difference_without_a_record_still_halts_entries(tmp_path, monkeypatch):
@@ -299,7 +324,7 @@ def _rows(a, session):
 
 
 def test_after_a_split_at_the_open_the_fail_safes_read_the_split_share_count(tmp_path, monkeypatch):
-    a = Held(tmp_path, monkeypatch, Feed({}))
+    a = Held(tmp_path, monkeypatch, Feed(SPLIT))
     a.hold()
     a.broker.pos["B"]["qty"] = QTY * 2  # a 2-for-1 split before DAY2's open, with Alpaca's SPLIT row
     a.broker.non_trade.append({"activity_type": "SPLIT", "id": "ssp1", "date": DAY2, "symbol": "B", "qty": str(QTY)})

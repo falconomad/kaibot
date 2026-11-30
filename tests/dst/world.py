@@ -770,14 +770,14 @@ class World:
 
     def recent_actions(self, today: date, symbols) -> list:
         """Alpaca's corporate-actions record as the engine reads it (engine/corp_guard.RecentActions): what the
-        venue applied in the ten days to `today`, for these symbols."""
+        venue applied in the ten days to `today`, for these symbols (audit 3, #822: its splits too, with their
+        announced ratio, as RecentActions reads Alpaca's forward and reverse splits)."""
         from kaibot.engine.corp_guard import Link
 
         start = str(today - timedelta(days=10))
         want = {str(x).upper() for x in symbols}
         return [Link(a["kind"], a["symbol"], a["new_symbol"], a["on"], a["ratio"], a["ref"])
-                for a in self.broker.actions if a["kind"] != "split" and a["symbol"] in want
-                and start <= a["on"] <= str(today)]
+                for a in self.broker.actions if a["symbol"] in want and start <= a["on"] <= str(today)]
 
     def band_config(self) -> Path:
         """config/book_stop.yaml with `mode: band` and BAND_TABLE as the book's table, written under the root."""
@@ -1187,6 +1187,7 @@ class Checker:
         self.targets: dict[str, int] = {}  # symbol -> the largest journalled target
         self.fills_cash = 0.0  # the cash the journalled fills moved
         self.fills_qty: dict[str, float] = {}
+        self.split_refs: set = set()  # (run, ref) of the split entries folded (audit 3, T-17)
         self.cum: dict[str, float] = {}  # venue order id -> filled quantity last seen
         self.rid: int | None = None
         self.decided: set[str] = set()  # fill sessions with a journalled decision (a target list) of this run
@@ -1238,8 +1239,13 @@ class Checker:
                     w.bad(f"{b['coid']} left its final state {was} for {now}")
                 self.state[b["coid"]] = now
             elif kind == "split":  # audit 2, 5.20: the venue's split, booked (the shares multiply, no cash)
-                sym = b["symbol"]
-                self.fills_qty[sym] = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated
+                # entry of the same split is not a second split
+                ref = str(b.get("ref") or f"{b['symbol']}:{b.get('ex_date')}:{b.get('ratio')}")
+                if (b.get("run_id"), ref) not in self.split_refs:
+                    self.split_refs.add((b.get("run_id"), ref))
+                    sym = b["symbol"]
+                    self.fills_qty[sym] = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
             elif kind == "spinoff":  # the spun-off shares, adopted (no cash: the cost basis moves)
                 self.fills_qty[b["new_symbol"]] = self.fills_qty.get(b["new_symbol"], 0.0) + float(b["qty"])
             elif kind == "symbol_change":  # audit 3, E-2: the same shares under the new ticker (no cash)
@@ -1507,6 +1513,41 @@ class Checker:
             w.bad(f"booked executions the venue does not have: {sorted(ghost)}")
 
     # --- 7 and the liveness check
+    def end_state_differs(self, held: tuple, wanted: tuple, flat: set[str]) -> None:
+        """The book does not hold the latest decision's names: a violation, unless the difference is exactly names a
+        fail-safe sold since that decision and the venue holds none of (audit 3, #822: `failsafe_sold`)."""
+        w = self.w
+        if held == tuple(sorted(s for s in wanted if s not in flat)):
+            return
+        w.bad(f"at the end the book holds {held}; the latest decision wanted {tuple(sorted(wanted))}"
+              + (" (the owner flattened)" if w.s.flatten is not None else "")
+              + (f" (sold by a fail-safe, not bought back: {sorted(flat)})" if flat else ""))
+
+    def failsafe_sold(self, wanted) -> dict[str, datetime]:
+        """Audit 3 (#822): the names of `wanted` that a fail-safe sold at the venue on or after the latest
+        decision's fill session: a sale with no client order id (the watchdog's
+        `close_position`) or under a fail-safe stop's id (`kbdm-`, `kbwd-`). Name -> the time of its last such fill.
+        Never the engine's own sales (`kb<run>-`)."""
+        w = self.w
+        last = None
+        for day in w.week.sessions:
+            if w.s.plan[day] is not None and day in w.decidable:
+                last = day
+        if last is None or w.s.flatten is not None:
+            return {}
+        out: dict[str, datetime] = {}
+        for f in w.sim.fills:
+            o = w.sim.orders.get(f["order_id"]) or {}
+            coid = str(o.get("client_order_id") or "")
+            if f["side"] != "sell" or f["symbol"] not in wanted:
+                continue
+            if coid and not coid.startswith(("kbdm-", "kbwd-")):
+                continue
+            t = datetime.fromisoformat(str(f["transaction_time"]))
+            if f"{t.astimezone(NY):%Y-%m-%d}" >= last:
+                out[f["symbol"]] = max(t, out.get(f["symbol"], t))
+        return out
+
     def at_quiescence(self) -> None:
         w, eng, sim = self.w, self.eng, self.w.sim
         if eng is None:
@@ -1556,13 +1597,23 @@ class Checker:
                                       default=str) for r in remote)
                 if a != b:
                     w.bad(f"at quiescence the replica's table {table} differs from the journal's")
+        # audit 3 (#822, seed 796779455): a name a fail-safe sold at the venue since the latest decision (the
+        # watchdog's close, an emergency stop) "is not bought back before the next decision" (trend_momentum
+        # pre-registration, Amendment 11 item 2 and Amendment 13 item 3): the book must not hold it then, and the
+        # engine must not have bought it again after that sale. Only a name the venue then holds none of is excused
+        stopped = self.failsafe_sold(w.s.wanted(w.decidable))
+        for sym, at in sorted(stopped.items()):
+            again = [t for s, side, t in self.intent_at if s == sym and side == "buy" and t > at]
+            if again:
+                w.bad(f"{sym}, sold by a fail-safe at {at.astimezone(NY):%m-%d %H:%M}, was bought again at "
+                      f"{again[0].astimezone(NY):%m-%d %H:%M} before the next decision")
+        flat = {s for s in stopped if float((w.sim.positions().get(s) or {}).get("qty") or 0) <= 1e-9}
         held = tuple(sorted(mine))
         # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more; audit 3, E-2:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
         wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed)
         if held != tuple(sorted(wanted)):
-            w.bad(f"at the end the book holds {held}; the latest decision wanted {tuple(sorted(wanted))}"
-                  + (" (the owner flattened)" if w.s.flatten is not None else ""))
+            self.end_state_differs(held, wanted, flat)
         if w.s.flatten is not None and eng.run is not None:
             w.bad("the owner pressed Flatten and stop and the run has not ended")
 
