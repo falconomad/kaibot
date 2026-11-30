@@ -130,8 +130,16 @@ functions), and any engine restart then ran unreviewed `main`. Now:
 - **`data/`.** The runner has a `data/` of its own. `install_runner.sh` links into it each folder of the engine's
   `data/` that the jobs read (`daily/`, `bars_1m/`, `earnings/`, ...), **except** `data/live` (the engine's journal and
   state), `data/runner`, `RELEASE`, `HOLD` and `release_history.log`, which are never linked. What the jobs write
-  (`reports/`, `trials.jsonl`, `alarm/`, `fundamentals/`) is the runner's own: copied once from the engine's (an
-  APFS clone, no extra space), then written only in the runner's checkout. A tick refuses a `data/` that is itself
+  (`reports/`, `alarm/`, `fundamentals/`) is the runner's own: copied once from the engine's (an
+  APFS clone, no extra space), then written only in the runner's checkout. **The trial registry is not copied
+  (#873, decision 21):** `data/trials.jsonl` is a link to the engine's, so the owner's hand runs and the runner's
+  jobs append to one file (each append takes the lock `trials.jsonl.lock` beside the real file) and every gate count
+  reads the same rows. An install made before #873 has a copy of its own, and `install_runner.sh` warns about it.
+  To merge the two, once, with no job running:
+  `.venv/bin/python scripts/trial_registry.py compare ~/Projects/kaibot/data/trials.jsonl data/trials.jsonl` (exit 1:
+  they differ), then `... union --into ~/Projects/kaibot/data/trials.jsonl data/trials.jsonl --yes` (append-only),
+  then move the runner's copy aside (`mv data/trials.jsonl data/trials.jsonl.before-873`) and run
+  `./scripts/install_runner.sh` again: it links the engine's. A tick refuses a `data/` that is itself
   a link, or any link in it into the engine's `data/live`, `data/runner`, the whole `data/` or the engine's code. A
   job that writes `data/live/...` writes the runner's own folder, never the engine's.
 - **The engine says when its checkout drifts.** At every start `run_engine.sh` runs `scripts/checkout_drift.sh`:

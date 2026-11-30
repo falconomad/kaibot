@@ -455,7 +455,9 @@ def render_index(res: dict) -> str:
            f"Written {res['generated_at']} by `scripts/export_results.py` from {res['reports_read']} reports under "
            "`data/reports` on the research Mac. No rule was re-run. One page per pre-registration; the JSON beside "
            "each page holds every number.", "",
-           f"Trial registry: {res['registry']['configurations']:,} configurations in {res['registry']['rows']:,} rows. "
+           f"Trial registry: {res['registry']['configurations']:,} configurations in {res['registry']['rows']:,} rows"
+           + (f" ({res['registry']['superseded_rows']:,} runs replaced by their re-run count 0, decision 21)"
+              if res["registry"].get("superseded_rows") else "") + ". "
            f"Research window: {res['research_window'][0]} to {res['research_window'][1]}. Gate v3 marks: "
            "[`gate_v3_rescore.md`](gate_v3_rescore.md).", "",
            "| Rule | Pre-registered | Family | Runs on record | Newest report | Headline run: CAGR / max drawdown / "

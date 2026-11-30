@@ -28,6 +28,7 @@ import json
 import logging
 import math
 import os
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -104,7 +105,8 @@ def with_ids(rows: Iterable[Mapping[str, Any]]) -> list[dict]:
 
 
 def merge(*sources: Iterable[Mapping[str, Any]]) -> list[dict]:
-    """Rows of several sources as one registry: one row per trial id, keeping the larger `n_trials`."""
+    """Rows of several sources as one registry: one row per trial id, keeping the larger `n_trials`. The rows as
+    LOGGED (`push` copies these); the rows as COUNTED are `apply_reruns(merge(...))` (decision 21)."""
     out: dict[str, dict] = {}
     for src in sources:
         for r in with_ids(src):
@@ -114,10 +116,120 @@ def merge(*sources: Iterable[Mapping[str, Any]]) -> list[dict]:
     return list(out.values())
 
 
+# ---------------------------------------------------------------- decision 21: re-runs (#873, audit 3 S-9)
+
+
+@dataclass(frozen=True)
+class Defect:
+    """A named data or reporting defect, recorded BEFORE its re-runs (decision 21). A row in its scope logged
+    before `fixed_at` is replaced in the count by a row of the same configuration logged at or after `fixed_at`:
+    the old row stays in the file, flagged `superseded_by`, and counts 0; the re-run counts its own n_trials."""
+
+    id: str                          # the issue: "812", "708"
+    fixed_at: datetime               # the fix (or the re-runs' queueing) is on main from this time, UTC
+    what: str
+    strategies: frozenset[str] | None = None   # None: every strategy not excluded below
+    pit_only: bool = False           # only point-in-time rows (#812: the shrunken point-in-time view)
+    exclude: frozenset[str] = frozenset()
+
+    def covers(self, row: Mapping[str, Any]) -> bool:
+        st = row.get("strategy")
+        if not isinstance(st, str) or st in self.exclude:
+            return False
+        if self.strategies is not None and st not in self.strategies:
+            return False
+        if self.pit_only:
+            mode = row.get("universe_mode")
+            if mode not in ("point_in_time", "pit") and not (mode is None and "_pit_" in str(row.get("trial_id"))):
+                return False
+        return True
+
+
+def _utc(y, mo, d, h, mi, s=0) -> datetime:
+    from datetime import UTC
+
+    return datetime(y, mo, d, h, mi, s, tzinfo=UTC)
+
+
+# Append-only. A defect is added by the pull request that queues its re-runs, never after a re-run has posted.
+RERUN_DEFECTS: tuple[Defect, ...] = (
+    Defect("708", _utc(2026, 11, 26, 14, 44, 43),
+           "eleven runs' daily files had no exposure column (#678); re-run with the same data and settings, one more "
+           "output column (queued by #778)",
+           strategies=frozenset({"dip_reversal", "news_continuation", "orb_stocks_in_play", "spy_noise_band"})),
+    Defect("812", _utc(2026, 11, 27, 18, 22),
+           "the point-in-time view held 501 of the 726 keys until #817 merged; re-run on the 726-key view",
+           pit_only=True,
+           exclude=frozenset({"index_core", "spy_noise_band", "spy_noise_band_carry", "spy_trend_filter",
+                              "spy_late_momentum"})),
+)
+_RUN_STAMP = re.compile(r"_?20\d{6}T\d{6}")
+
+
+def config_key(row: Mapping[str, Any]) -> tuple[str, str] | None:
+    """One configuration across runs: the strategy and the trial id without its run time. Every replay script
+    names a trial `<report tag>_<label>` and the tag carries the run time (`..._20261113T084508`); the rest of the
+    tag (set, level, universe, index cap) and the label stay, so two caps or two universes never share a key."""
+    tid, st = row.get("trial_id"), row.get("strategy")
+    if not isinstance(tid, str) or not isinstance(st, str) or not _RUN_STAMP.search(tid):
+        return None
+    return st, _RUN_STAMP.sub("", tid, count=1)
+
+
+def _row_time(row: Mapping[str, Any]) -> datetime | None:
+    from datetime import UTC
+
+    v = row.get("ts")
+    if not isinstance(v, str):
+        return None
+    try:
+        t = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def apply_reruns(rows: list[dict], defects: tuple[Defect, ...] | None = None) -> list[dict]:
+    """Decision 21: the rows as counted. A row is superseded (n_trials 0 as counted, `n_trials_logged` keeps the
+    logged value, `superseded_by` names the replacement) when (a) a later row names its trial id in `supersedes`,
+    or (b) it is in a recorded defect's scope, logged before the fix, and a row of the same configuration was logged
+    at or after the fix. The file is never rewritten; only the count changes."""
+    defects = RERUN_DEFECTS if defects is None else defects
+    out = [dict(r) for r in rows]
+    by_id = {r.get("trial_id"): r for r in out}
+    replaced: dict[str, str] = {}
+    for r in out:
+        sup = r.get("supersedes")
+        for old in (sup if isinstance(sup, list) else []):
+            if isinstance(old, str) and old in by_id and old != r.get("trial_id"):
+                replaced.setdefault(old, r["trial_id"])
+    after: dict[tuple, list[tuple[datetime, dict]]] = {}
+    for r in out:
+        if (k := config_key(r)) is not None and (t := _row_time(r)) is not None:
+            after.setdefault(k, []).append((t, r))
+    for r in out:
+        k, t = config_key(r), _row_time(r)
+        if k is None or t is None or r.get("trial_id") in replaced:
+            continue
+        for d in defects:
+            if t >= d.fixed_at or not d.covers(r):
+                continue
+            new = [x for x in after.get(k, ()) if x[0] >= d.fixed_at and x[1] is not r]
+            if new:
+                replaced[r["trial_id"]] = min(new, key=lambda x: x[0])[1]["trial_id"]
+                break
+    for r in out:
+        if (by := replaced.get(r.get("trial_id"))) is not None and r.get("superseded_by") is None:
+            r["n_trials_logged"] = r.get("n_trials", 1)
+            r["n_trials"] = 0
+            r["superseded_by"] = by
+    return out
+
+
 def count_configurations(rows: Iterable[Mapping[str, Any]], unreadable: int = 0) -> int:
     """THE trial count: configurations tried, not rows. Sum of `n_trials` (1 when absent) over the distinct
     trials in `rows`, plus one for every line that could not be read."""
-    return sum(configurations_of(r) for r in merge(rows)) + int(unreadable)
+    return sum(configurations_of(r) for r in apply_reruns(merge(rows))) + int(unreadable)
 
 
 # ---------------------------------------------------------------- the file
@@ -252,14 +364,61 @@ def append(path: Path | str, row: Mapping[str, Any], *, verify_prereg: bool = Fa
     line = json.dumps(row, default=str)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    glue = ""
-    if path.is_file() and path.stat().st_size:
-        with path.open("rb") as fh:
-            fh.seek(-1, os.SEEK_END)
-            glue = "" if fh.read(1) == b"\n" else "\n"
-    with path.open("a") as fh:
-        fh.write(glue + line + "\n")
+    with _locked(path):  # #873 (O-8): the engine's and the runner's runs may share one file
+        glue = ""
+        if path.is_file() and path.stat().st_size:
+            with path.open("rb") as fh:
+                fh.seek(-1, os.SEEK_END)
+                glue = "" if fh.read(1) == b"\n" else "\n"
+        with path.open("a") as fh:
+            fh.write(glue + line + "\n")
     return json.loads(line)
+
+
+def copy_rows(path: Path | str, rows: Iterable[Mapping[str, Any]]) -> int:
+    """#873 (O-8): append rows that another copy of the registry already holds, verbatim, under the lock (no
+    registration check: they were logged once already). For `scripts/trial_registry.py union` only."""
+    path = Path(path)
+    lines = [json.dumps(dict(r), default=str) for r in rows]
+    if not lines:
+        return 0
+    with _locked(path):
+        glue = ""
+        if path.is_file() and path.stat().st_size:
+            with path.open("rb") as fh:
+                fh.seek(-1, os.SEEK_END)
+                glue = "" if fh.read(1) == b"\n" else "\n"
+        with path.open("a") as fh:
+            fh.write(glue + "\n".join(lines) + "\n")
+    return len(lines)
+
+
+class _locked:
+    """An exclusive flock on `<registry>.lock` beside the file (where the OS has flock), so two checkouts
+    appending to one registry never interleave a line. Without fcntl (Windows) it is a no-op."""
+
+    def __init__(self, path: Path):
+        # beside the RESOLVED file: the runner's data/trials.jsonl is a link to the engine's (install_runner.sh), so
+        # both checkouts take the one lock next to the one file
+        real = Path(path).resolve() if Path(path).exists() else Path(path)
+        self.path, self.fh = Path(str(real) + ".lock"), None
+
+    def __enter__(self):
+        try:
+            import fcntl
+        except ImportError:  # pragma: no cover
+            return self
+        self.fh = self.path.open("a")
+        fcntl.flock(self.fh, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        if self.fh is not None:
+            import fcntl
+
+            fcntl.flock(self.fh, fcntl.LOCK_UN)
+            self.fh.close()
+        return False
 
 
 # ---------------------------------------------------------------- the registry
@@ -287,6 +446,8 @@ class Registry:
         (`metrics.daily_sharpe_ann`). Their variance is the V of the deflated Sharpe."""
         out: dict[str, list[float]] = {}
         for r in self.rows:
+            if r.get("superseded_by"):  # decision 21: a replaced run is not a trial of its own
+                continue
             m = r.get("metrics")
             try:
                 v = float((m if isinstance(m, Mapping) else {}).get("daily_sharpe_ann"))
@@ -302,6 +463,8 @@ class Registry:
         Sharpes of `daily_sharpes`."""
         out: dict[str, list[float]] = {}
         for r in self.rows:
+            if r.get("superseded_by"):  # decision 21: a replaced run is not a trial of its own
+                continue
             m = r.get("metrics")
             try:
                 v = float((m if isinstance(m, Mapping) else {}).get(ACTIVE_SHARPE))
@@ -322,8 +485,20 @@ class Registry:
                 out[k] = n
         return out
 
+    def superseded(self) -> dict[str, int]:
+        """Decision 21: per defect-replaced strategy, the configurations its replaced rows had logged."""
+        out: dict[str, int] = {}
+        for r in self.rows:
+            if r.get("superseded_by"):
+                k = r.get("strategy") or "?"
+                out[k] = out.get(k, 0) + configurations_of({"n_trials": r.get("n_trials_logged")})
+        return out
+
     def summary(self) -> dict:
-        return {"configurations": self.configurations, "rows": len(self.rows), "unreadable_lines": self.unreadable,
+        sup = self.superseded()
+        return {"configurations": self.configurations, "rows": len(self.rows), "runs": len(self.rows),
+                "superseded_rows": sum(1 for r in self.rows if r.get("superseded_by")),
+                "configurations_replaced_by_reruns": sum(sup.values()), "unreadable_lines": self.unreadable,
                 "by_strategy": dict(sorted(self.by_strategy().items())), "sources": list(self.sources)}
 
 
@@ -376,7 +551,7 @@ def load(store=None, trials_file: Path | str | None = None) -> Registry:
             notes.append(f"file {trials_file}: {len(rows)} rows" + (f", {bad} unreadable lines" if bad else ""))
         else:
             notes.append(f"file {trials_file}: not found")
-    return Registry(tuple(merge(*sources)), tuple(notes), bad)
+    return Registry(tuple(apply_reruns(merge(*sources))), tuple(notes), bad)  # decision 21: rows as counted
 
 
 # ---------------------------------------------------------------- the database copy (after migration 0015)

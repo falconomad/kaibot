@@ -29,9 +29,12 @@ PLIST="$OUT/$LABEL.plist"
 ENGINE_PLIST="$HOME/Library/LaunchAgents/com.kaibot.engine.plist"
 # data/ of the engine never linked into the runner's data/: the engine's state, the old runner's state, the pins, the auto-release job's state and switch
 PRIVATE="live runner RELEASE HOLD release_history.log auto_release AUTO_RELEASE_OFF"
-# what the allowed jobs write under data/ (reports, trial log, alarm files, the SEC store): the runner's own copies,
-# cloned once from the engine's (APFS clones: no extra space), never links
-OWN="reports trials.jsonl alarm fundamentals"
+# what the allowed jobs write under data/ (reports, alarm files, the SEC store): the runner's own copies, cloned
+# once from the engine's (APFS clones: no extra space), never links. #873 (audit 3 O-8): NOT the trial registry:
+# data/trials.jsonl is linked to the engine's, so hand runs and runner jobs append to one file (under its lock,
+# kaibot.evaluation.trials) and every gate count reads the same rows. An install that already has a copy of its
+# own keeps it until the owner merges the two (scripts/trial_registry.py compare / union) and removes the copy.
+OWN="reports alarm fundamentals"
 
 plist_value() {  # plist_value FILE KEY: a string of a plist, or nothing
   [ -f "$1" ] || return 0
@@ -135,6 +138,12 @@ print(len(json.load(open(sys.argv[1]))))' "$RUNNER/data/runner/done.json") done 
     fi
   done
   [ "$linked" = 0 ] || echo "install_runner: linked $linked folder(s) of $ENGINE/data into $RUNNER/data (read by the jobs)"
+  if [ -f "$RUNNER/data/trials.jsonl" ] && [ ! -L "$RUNNER/data/trials.jsonl" ]; then
+    echo "install_runner: WARNING: $RUNNER/data/trials.jsonl is a copy of its own, not the engine's registry (#873)." \
+         "Merge and link it: .venv/bin/python scripts/trial_registry.py compare $ENGINE/data/trials.jsonl" \
+         "$RUNNER/data/trials.jsonl; then union --into $ENGINE/data/trials.jsonl $RUNNER/data/trials.jsonl --yes;" \
+         "then move the runner's copy aside and run this script again (docs/ops/research_runner.md)"
+  fi
 }
 
 case "$ACTION" in
