@@ -1938,8 +1938,10 @@ class LiveDaily:
                                                 "sent": [], "skipped": []})
                 done.append(r.name)
                 continue
-            # the venue said no to a BUY: not sent again today (an order that never reached it is: one called lost,
-            # and audit 2 5.8: a buy the lease's fence refused because a renewal failed, sent again at the next tick).
+            # the venue said no to a BUY: not sent again today (an order that never reached it is: audit 2 5.8, a buy
+            # the lease's fence refused because a renewal failed, or a 429, sent again at the next tick; a buy called
+            # lost is not refused, but the target loop sends no second buy beside it on its day, soak of 30 Nov 2026,
+            # seed 797035261: "lost" can be a lagging lookup, `OrderManager.lost_today`).
             # Audit 2 5.9: a refused SALE is sent again at every tick to the window's end (`_refused_sales` then
             # raises the alarm), under a new attempt: the venue took nothing, so there is nothing to double
             refused = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "buy"

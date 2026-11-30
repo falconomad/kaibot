@@ -10,9 +10,9 @@ migration in order, and asks the catalogue.
 
 - After every migration, the only function `anon` can reach in `public` and `kaibot` is `public.kb_invite_check`
   (the ticket's done-when, apart from `net`), and `anon` reaches no table there.
-- Two checks wait for a migration from Backend-quant (migrations/ is their folder; the SQL is in the PR for #892):
-  `net` closed to `anon` and `authenticated`, and new functions in `public` no longer executable by `anon` by
-  default. They are strict xfails: when that migration lands they pass, the xfail turns red, and the marker goes.
+- Since migration 0059 (#892): `net` is closed to `anon` and `authenticated`, and a function a later migration adds
+  is executable by neither by default (nor by PUBLIC), while `service_role` keeps reaching new functions in
+  `public` and `kaibot`.
 
 Needs KAIBOT_TEST_PG (CI and KAIBOT_TEST_PG_AUTO=1 build it); skipped otherwise.
 """
@@ -110,14 +110,10 @@ def test_authenticated_runs_only_kb_functions_in_public(db):
     assert names and all(n.startswith("public.kb_") for n in names), [n for n in names if "kb_" not in n]
 
 
-@pytest.mark.xfail(strict=True, reason="#892 hand-off: Backend-quant's migration revokes net from anon and "
-                                       "authenticated (audit 3 O-16); then remove this marker")
 def test_net_is_closed_to_anon_and_authenticated(db):
     assert reachable(db, "anon", "net") == [] and reachable(db, "authenticated", "net") == []
 
 
-@pytest.mark.xfail(strict=True, reason="#892 hand-off: Backend-quant's migration changes postgres's default "
-                                       "privileges in public (audit 3 O-16); then remove this marker")
 def test_a_function_added_later_is_not_open_to_anon_by_default(db):
     """The default-rights test: a migration that forgets its revoke must not open a function to the internet."""
     _psql(db, "create or replace function public.kb_rights_probe() returns int language sql as $$ select 1 $$;")
@@ -126,3 +122,16 @@ def test_a_function_added_later_is_not_open_to_anon_by_default(db):
         assert "public.kb_rights_probe" not in reachable(db, "authenticated", "public")
     finally:
         _psql(db, "drop function public.kb_rights_probe();")
+
+
+def test_service_role_still_reaches_a_function_added_later(db):
+    """0059 closes new functions to PUBLIC; the engine's key keeps them in public and kaibot (it got them through
+    PUBLIC before)."""
+    _psql(db, "create or replace function public.kb_rights_probe2() returns int language sql as $$ select 1 $$;"
+              "create or replace function kaibot.rights_probe3() returns int language sql as $$ select 1 $$;")
+    try:
+        assert _psql(db, "select has_function_privilege('service_role', 'public.kb_rights_probe2()', 'execute'), "
+                         "has_function_privilege('service_role', 'kaibot.rights_probe3()', 'execute'), "
+                         "has_function_privilege('anon', 'kaibot.rights_probe3()', 'execute');") == "t|t|f"
+    finally:
+        _psql(db, "drop function public.kb_rights_probe2(); drop function kaibot.rights_probe3();")

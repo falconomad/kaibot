@@ -20,7 +20,7 @@ import os
 import pytest
 from scenarios import buys_withheld_to_the_last_session, quiet, whole_send_behind_one_stop
 from test_822_stop_and_flatten import market_orders
-from world import D1, D2, D3, KNOWN, Outage, Scenario, World, et, run_scenario, run_seed
+from world import D1, D2, D3, Outage, Scenario, World, et, run_scenario, run_seed
 
 from kaibot.broker.faulty import Forced
 
@@ -77,12 +77,10 @@ def test_a_buy_withheld_to_the_last_session_breaks_12d(monkeypatch):
     assert any("the due buy of B on 2026-08-03" in v for v in res.violations), res.report()
 
 
-@pytest.mark.xfail(strict=True, reason="#926: a down single-order read holds sales behind cancelled stops")
-def test_a_down_order_read_does_not_hold_sales_behind_cancelled_stops(monkeypatch):
+def test_a_down_order_read_does_not_hold_sales_behind_cancelled_stops():
     """#926, found by the liveness mode: only the single-order read is down on D3. The venue cancels both stops at
-    once, the engine cannot confirm it, and B's and C's due sales wait the whole window, although the open-orders
-    list shows that neither stop is open. Without the KNOWN entry the oracle says so."""
-    monkeypatch.delitem(KNOWN, 926)
+    once; the engine confirms the cancels from the open-orders list (neither stop is listed), the activities (no
+    fill) and the position, and B's and C's due sales go out in the window."""
     res = run_scenario(stops_at_the_last_session(keep=(("endpoint", "order"),)))
     assert res.ok, res.report()
 
