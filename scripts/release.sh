@@ -236,6 +236,9 @@ status() {  # --status (#832, audit 3 O-4): read-only. What is checked out again
   fi
 }
 
+# #832, #904: --show, --status and --verify are look-only: no git call of theirs may start git's automatic
+# maintenance or gc (it writes .git/objects), as with `git -c maintenance.auto=false -c gc.auto=0`
+case "${1:-}" in --show|--status|--verify) export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'maintenance.auto'='false' 'gc.auto'='0'" ;; esac
 case "${1:-}" in
   --apply) apply; exit ;;
   --status) export GIT_OPTIONAL_LOCKS=0; status; exit 0 ;;

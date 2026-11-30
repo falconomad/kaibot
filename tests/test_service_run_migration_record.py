@@ -23,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
-ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in range(1, 57)]
+ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in range(1, 59)]
 
 
 def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, str]]:
@@ -48,6 +48,7 @@ def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, 
     psql.chmod(psql.stat().st_mode | stat.S_IXUSR)
     env = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
            "KAIBOT_ENV_FILE": str(env_file), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_DAILY_FETCH": "0",
+           "KAIBOT_AV_EARNINGS": "0",
            "KAIBOT_MIGRATIONS_WEEKDAY": str(today.isoweekday()), "PSQL_ARGV": str(tmp_path / "argv"), "TZ": "UTC"}
     return repo, env
 
@@ -73,7 +74,7 @@ def test_a_history_that_stops_early_fails_the_daily_job(tmp_path):
     r = _daily(repo, env)
     assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout
     log = (repo / "logs" / "migration_record.log").read_text()
-    assert "history: 0048 has no row" in log and "migration record: 18 differences" in log
+    assert "history: 0048 has no row" in log and "migration record: 22 differences" in log
 
 
 @pytest.fixture

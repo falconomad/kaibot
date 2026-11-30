@@ -10,6 +10,13 @@ checkout (`.git`, `.venv`, `data/` and `src/` included) before and after. The en
 stand-in here (`python -m kaibot.engine --check` needs the broker and Supabase): what it does to `data/live` is its
 own and is not measured by these tests.
 
+#904 found the check "changing" `.git/objects` now and then: git's automatic maintenance (git 2.47+ runs it detached,
+in the background) took `.git/objects/maintenance.lock` while the check ran. It came from a `git fetch` of these tests'
+own set-up, run just before the "before" snapshot. So the set-up's own git calls never start maintenance or gc, the
+clone is set to run them at once and in the foreground at any command that asks for them (so a look-only git call that
+starts them writes, every time), and every git call of the look-only modes must carry `maintenance.auto=false` and
+`gc.auto=0` (a recording `git` checks that, whichever git version runs the tests).
+
 Real git, a real virtual environment (made without pip; `pip` is a recording stand-in that "installs" by writing
 into `.venv`), a recording stand-in for docker. No network."""
 
@@ -29,11 +36,12 @@ SCRIPTS = ROOT / "scripts"
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
 G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
-     "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null",
-     # no background `git maintenance` after a fetch: it writes and deletes .git/objects/maintenance.lock while the
-     # test walks the checkout (a flake seen in CI on #948), and it is not what --check is tested for
-     "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
-     "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
+     "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
+NO_MAINTENANCE = "'maintenance.auto'='false' 'gc.auto'='0'"  # as `git -c maintenance.auto=false -c gc.auto=0`
+SETUP = {**G, "GIT_CONFIG_PARAMETERS": NO_MAINTENANCE}  # the tests' own git: nothing left running in the background
+# the clone: any command that asks for automatic maintenance gets it, with a gc, before it returns (#904)
+EAGER_MAINTENANCE = {"maintenance.auto": "true", "maintenance.autoDetach": "false", "gc.auto": "1",
+                     "gc.autoPackLimit": "1", "gc.autoDetach": "false"}
 # the engine's own check, as far as run_engine.sh is concerned: one report, ALL GOOD, exit 0. Started without
 # --check it would be an engine: it leaves a mark the tests look for
 STUB_ENGINE = """import json, os, sys
@@ -53,7 +61,8 @@ exit 1
 
 def sh(args, cwd, env, check=False):
     """A child with none of this process's KAIBOT_ settings and without the two variables the check must set itself."""
-    drop = ("KAIBOT_", "HEALTHCHECKS_", "GIT_OPTIONAL_LOCKS", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")
+    drop = ("KAIBOT_", "HEALTHCHECKS_", "GIT_OPTIONAL_LOCKS", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")
     e = {k: v for k, v in os.environ.items() if not k.startswith(drop)}
     e.update(env)
     r = subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=120)
@@ -63,7 +72,7 @@ def sh(args, cwd, env, check=False):
 
 
 def git(cwd, *args):
-    return sh(["git", *args], cwd, G, check=True).stdout.strip()
+    return sh(["git", *args], cwd, SETUP, check=True).stdout.strip()
 
 
 def snapshot(root: Path) -> dict[str, tuple]:
@@ -126,6 +135,8 @@ class Checkout:
         git(s, "remote", "add", "origin", str(self.origin))
         git(s, "push", "-q", "origin", "main")
         git(tmp, "clone", "-q", str(self.origin), str(self.dir))
+        for k, v in EAGER_MAINTENANCE.items():
+            git(self.dir, "config", k, v)
         self.first = self.head()
 
     def head(self) -> str:
@@ -387,6 +398,53 @@ def test_checkout_drift_reads_without_refreshing_gits_index(co):
     before = snapshot(co.dir)
     x = sh(["bash", "scripts/checkout_drift.sh", str(co.dir)], co.dir, co.env)
     assert x.returncode == 0 and changed(before, snapshot(co.dir)) == []
+
+
+# ---------------------------------------------------------------- #904: no git maintenance from a look-only mode
+def test_every_git_call_of_the_look_only_modes_starts_no_maintenance_or_gc(co):
+    """A `git` on the PATH that records each call's GIT_CONFIG_PARAMETERS before it runs the real git: every git call of
+    --check, release.sh --show/--status/--verify, checkout_drift.sh and service.sh status is told not to start git's
+    automatic maintenance or gc, which write `.git/objects` (`maintenance.lock`, packs) even beside a read."""
+    co.started_once()
+    co.remote_commit(tag="rel-20261201-1")
+    git(co.dir, "fetch", "-q", "--tags", "origin")
+    (co.dir / "data" / "RELEASE").write_text("rel-20261201-1\n")
+    rec, log = co.tmp / "gitrec", co.tmp / "git.calls"
+    rec.mkdir()
+    (rec / "git").write_text(f'#!/bin/sh\nprintf "%s|%s\\n" "$GIT_CONFIG_PARAMETERS" "$*" >> {log}\n'
+                             f'exec {shutil.which("git")} "$@"\n')
+    (rec / "git").chmod(0o755)
+    (co.tmp / "bin" / "launchctl").write_text('#!/bin/sh\n[ "$1" = print ] && printf "\tstate = running\n"\nexit 0\n')
+    (co.tmp / "bin" / "launchctl").chmod(0o755)
+    (co.tmp / "engine.log").write_text("2026-11-27 10:00:00 INFO tick\n")
+    env = {**co.env, "PATH": f"{rec}:{co.env['PATH']}", "KAIBOT_LOG_DIR": str(co.tmp)}
+    before = snapshot(co.dir)
+    for args in (["scripts/run_engine.sh", "--check", "--python"], ["scripts/release.sh", "--show"],
+                 ["scripts/release.sh", "--status"], ["scripts/release.sh", "--verify", "rel-20261201-1"],
+                 ["scripts/checkout_drift.sh", str(co.dir)], ["scripts/service.sh", "status"]):
+        x = sh(["bash", *args], co.dir, env)
+        assert x.returncode == 0, f"{args}: {x.stdout}{x.stderr}"
+    calls = log.read_text().splitlines()
+    assert len(calls) > 20  # each mode asked git something
+    bare = [c for c in calls if "'maintenance.auto'='false'" not in c.split("|")[0]
+            or "'gc.auto'='0'" not in c.split("|")[0]]
+    assert bare == [], f"{len(bare)} git call(s) of a look-only mode may start maintenance or gc: {bare[:8]}"
+    assert changed(before, snapshot(co.dir)) == []
+
+
+def test_the_clone_runs_git_maintenance_at_once_when_a_command_asks_for_it(co):
+    """The trap is set: in the clone, a git command that asks for automatic maintenance (a commit here) starts it in
+    the foreground, not detached, so what it writes lands before the command returns; told not to, as every git call of
+    the look-only modes is, it starts none. (Which tasks auto-maintenance then runs depends on the git version.)"""
+    def maintenance_started(env):
+        (co.dir / "local.txt").write_text(f"{len(env)}\n")
+        sh(["git", "add", "local.txt"], co.dir, env, check=True)
+        x = sh(["git", "commit", "-qm", "local"], co.dir, {**env, "GIT_TRACE": "1"}, check=True)
+        return [ln for ln in x.stderr.splitlines() if "run_command: git maintenance run --auto" in ln]
+
+    assert maintenance_started({**co.env, "GIT_CONFIG_PARAMETERS": NO_MAINTENANCE}) == []
+    (run,) = maintenance_started(co.env)
+    assert " --detach" not in run, run  # (a " --no-detach" is fine)
 
 
 # ---------------------------------------------------------------- the runbooks
