@@ -92,6 +92,8 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
   adds is executable by neither, nor by PUBLIC, until the migration grants it (`service_role` keeps new `public`
   and `kaibot` functions). In production the `net` part may be a no-op, because its objects are
   `supabase_admin`'s; 0059's NOTICE says which, and moving pg_net out of `public` is then the route.
+  **Production, 30 Nov 2026 (0059 applied 12:44 UTC):** the default privileges took; `net` did not (`anon` keeps
+  USAGE on `net` and EXECUTE on 12 functions). Closing it is a separate, reviewed plan (#892).
 - **Owner steps** (settings no pull request can change):
   1. Settings > General > Pull Requests: tick "Automatically delete head branches" (477 branches on 28 Nov 2026).
   2. Actions > the workflow `ci-experiment-221` (still active from a branch of 16 Nov) > "..." > Disable workflow.
