@@ -2,16 +2,18 @@
  "rule": "spy_noise_band",
  "preregistered": true,
  "family": "spy_intraday_momentum",
- "generated_at": "2026-11-23T12:27:51+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
-  "rule": 12,
-  "registry": 10847,
-  "family": 14
+  "rule": 13,
+  "registry": 9876,
+  "family": 15
  },
  "tbill": true,
  "reports_of_this_rule": [
   "spy_balanced_spy_noise_band_20261112T171909.json",
   "spy_balanced_spy_noise_band_20261113T084923.json",
+  "spy_cost_rerun_balanced_20261123T125724.json",
+  "spy_cost_rerun_balanced_20261126T153719.json",
   "spy_engine_balanced_20261121T172654.json"
  ],
  "runs": [
@@ -36,10 +38,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": null,
     "scenario": "0.5"
    },
    "account": {
@@ -859,7 +864,7 @@
         "winners_run": 346
        },
        "sources": [
-        "file data/trials.jsonl: 423 rows"
+        "file ~/Projects/kaibot/data/trials.jsonl: 423 rows"
        ]
       }
      }
@@ -1948,7 +1953,8 @@
      "change": "30-day lookback (needs 26 of 30)"
     }
    ],
-   "other_rows": []
+   "other_rows": [],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band",
@@ -1971,10 +1977,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": null,
     "scenario": "1"
    },
    "account": {
@@ -2794,7 +2803,7 @@
         "winners_run": 346
        },
        "sources": [
-        "file data/trials.jsonl: 423 rows"
+        "file ~/Projects/kaibot/data/trials.jsonl: 423 rows"
        ]
       }
      }
@@ -2802,7 +2811,8 @@
    },
    "verdict_as_reported": null,
    "neighbours": [],
-   "other_rows": []
+   "other_rows": [],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band",
@@ -2825,10 +2835,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": null,
     "scenario": "v2"
    },
    "account": {
@@ -3648,7 +3661,7 @@
         "winners_run": 346
        },
        "sources": [
-        "file data/trials.jsonl: 423 rows"
+        "file ~/Projects/kaibot/data/trials.jsonl: 423 rows"
        ]
       }
      }
@@ -5457,7 +5470,599 @@
      "change": "the close exit becomes a sale at the open of the 15:55 bar (checks unchanged)"
     }
    ],
-   "other_rows": []
+   "other_rows": [],
+   "superseded": null
+  },
+  {
+   "account_of": "spy_noise_band",
+   "run": "spy_cost_rerun, today, costs v2_index, v2idx",
+   "report": "spy_cost_rerun_balanced_20261126T153719.json",
+   "meta": {
+    "set": "spy_cost_rerun",
+    "universe_mode": "today",
+    "engine": "simbroker",
+    "cost_model": "v2_index",
+    "run_at": "2026-11-26T15:37:19+00:00",
+    "code_sha": "2744cf6",
+    "status": "cost re-run of the configuration of issue #202; not a verdict",
+    "prereg_sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ],
+    "start": "2016-01-01",
+    "end": "2024-12-31",
+    "bars": null,
+    "report_rule": "spy_noise_band",
+    "universe_keys": null,
+    "version": null,
+    "fill": null,
+    "execution": null,
+    "exposure_cap_pct": null,
+    "cost_model_row": null,
+    "trades_file": null,
+    "scenario": "v2idx"
+   },
+   "account": {
+    "label": "spy_noise_band|v2idx",
+    "role": "base",
+    "neighbour": null,
+    "cost": "v2idx",
+    "report_summary": {
+     "cagr_pct": 0.54,
+     "return_pct": 4.18,
+     "sharpe": 1.19,
+     "max_drawdown_pct": 0.45,
+     "trades": 888,
+     "positive_years": 8,
+     "n_years": 8
+    },
+    "own_window": {
+     "window": [
+      "2017-05-01",
+      "2024-12-31"
+     ],
+     "sessions": 1931,
+     "rule": {
+      "sessions": 1931,
+      "total_return": 0.04180991236684495,
+      "cagr": 0.005359621984334151,
+      "max_drawdown": 0.004536203781345227,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 1.1894204093692358,
+       "se": 0.31310245083915816,
+       "t": 3.7988217792017385,
+       "lags": 7,
+       "t_naive": 3.2925035570497583,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.5947102046846179,
+       "haircut_share": 0.5,
+       "warning": true,
+       "mean_ann": 0.005355495170544063,
+       "vol_ann": 0.004502609109746274
+      }
+     },
+     "mean_exposure": 0.0,
+     "costs_a_year": 0.0009469170763357461,
+     "spy": {
+      "sessions": 1931,
+      "total_return": 1.8016420354959544,
+      "cagr": 0.14390087660986994,
+      "max_drawdown": 0.3377737502311541,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.8249779930680892,
+       "se": 0.36038885188813896,
+       "t": 2.289132942780799,
+       "lags": 7,
+       "t_naive": 2.2836693865921736,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.4124889965340446,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.15139675526972318,
+       "vol_ann": 0.18351611381375085
+      }
+     },
+     "alpha_beta": {
+      "n": 1931,
+      "alpha": 0.004405948755728397,
+      "alpha_se": 0.0013543508422776025,
+      "alpha_t": 3.253181242401668,
+      "beta": 0.006271907301606213,
+      "beta_se": 0.0014138447802740832,
+      "r2": 0.06534602554832813,
+      "tracking_error": 0.0043541382552391,
+      "lags": 7,
+      "alpha_se_ols": 0.0015750607932223046
+     },
+     "exposure_matched_spy": {
+      "sessions": 1931,
+      "total_return": 0.0,
+      "cagr": 0.0,
+      "max_drawdown": 0.0,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.0,
+       "se": Infinity,
+       "t": 0.0,
+       "lags": 7,
+       "t_naive": 0.0,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.0,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.0,
+       "vol_ann": 0.0
+      }
+     },
+     "active_return": {
+      "sessions": 1931,
+      "annualised": 0.005355495170544063,
+      "se": 0.0014597019355952873,
+      "t": 3.668896395865924,
+      "lags": 7,
+      "p_one_sided": 0.00012179988300231592,
+      "tracking_error": 0.004502609109746274,
+      "information_ratio": 1.1894204093692358
+     },
+     "cash": {
+      "rf": {
+       "mean_ann": 0.023207689544754384,
+       "total": 0.19220120969453447,
+       "sessions": 1931
+      },
+      "mean_idle_share": 1.0,
+      "zero_cash": {
+       "rule": {
+        "sessions": 1931,
+        "total_return": 0.04180991236684495,
+        "cagr": 0.005359621984334151,
+        "max_drawdown": 0.004536203781345227,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 1.1894204093692358,
+         "se": 0.31310245083915816,
+         "t": 3.7988217792017385,
+         "lags": 7,
+         "t_naive": 3.2925035570497583,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.5947102046846179,
+         "haircut_share": 0.5,
+         "warning": true,
+         "mean_ann": 0.005355495170544063,
+         "vol_ann": 0.004502609109746274
+        }
+       },
+       "benchmark": {
+        "sessions": 1931,
+        "total_return": 1.8016420354959544,
+        "cagr": 0.14390087660986994,
+        "max_drawdown": 0.3377737502311541,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.8249779930680892,
+         "se": 0.36038885188813896,
+         "t": 2.289132942780799,
+         "lags": 7,
+         "t_naive": 2.2836693865921736,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.4124889965340446,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.15139675526972318,
+         "vol_ann": 0.18351611381375085
+        }
+       },
+       "alpha_beta": {
+        "n": 1931,
+        "alpha": 0.004405948755728397,
+        "alpha_se": 0.0013543508422776025,
+        "alpha_t": 3.253181242401668,
+        "beta": 0.006271907301606213,
+        "beta_se": 0.0014138447802740832,
+        "r2": 0.06534602554832813,
+        "tracking_error": 0.0043541382552391,
+        "lags": 7,
+        "alpha_se_ols": 0.0015750607932223046
+       },
+       "exposure_matched": {
+        "sessions": 1931,
+        "total_return": 0.0,
+        "cagr": 0.0,
+        "max_drawdown": 0.0,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.0,
+         "se": Infinity,
+         "t": 0.0,
+         "lags": 7,
+         "t_naive": 0.0,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.0,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.0,
+         "vol_ann": 0.0
+        }
+       }
+      },
+      "tbill_cash": {
+       "rule": {
+        "sessions": 1931,
+        "total_return": 0.2420433349242077,
+        "cagr": 0.028691295746786638,
+        "max_drawdown": 0.0029136030724881135,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 1.1894204093692358,
+         "se": 0.31310245083915816,
+         "t": 3.7988217792017385,
+         "lags": 7,
+         "t_naive": 3.2925035570497583,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.5947102046846179,
+         "haircut_share": 0.5,
+         "warning": true,
+         "mean_ann": 0.005355495170544063,
+         "vol_ann": 0.004502609109746274
+        }
+       },
+       "simulated_excess": {
+        "sessions": 1931,
+        "total_return": 0.04180991236684495,
+        "cagr": 0.005359621984334151,
+        "max_drawdown": 0.004536203781345227,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": -3.643689059563934,
+         "se": 0.43206828057168783,
+         "t": -8.433132501054729,
+         "lags": 7,
+         "t_naive": -10.086306822126605,
+         "se_naive": 0.36125106283408653,
+         "haircut": -1.821844529781967,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": -0.017589452921489872,
+         "vol_ann": 0.004827374848389212
+        }
+       },
+       "benchmark": {
+        "sessions": 1931,
+        "total_return": 1.8016420354959544,
+        "cagr": 0.14390087660986994,
+        "max_drawdown": 0.3377737502311541,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.6998684270142707,
+         "se": 0.35530166507709315,
+         "t": 1.9697865104640409,
+         "lags": 7,
+         "t_naive": 1.9373463472291637,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.3499342135071353,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.12845180717768928,
+         "vol_ann": 0.18353707957034346
+        }
+       },
+       "alpha_beta": {
+        "n": 1931,
+        "alpha": 0.004549672660248333,
+        "alpha_se": 0.0013641809859880557,
+        "alpha_t": 3.3350946149957323,
+        "beta": 0.006273345062253757,
+        "beta_se": 0.001413856180101926,
+        "r2": 0.06539092717399297,
+        "tracking_error": 0.0043540336656051155,
+        "lags": 7,
+        "alpha_se_ols": 0.001574427971331462
+       },
+       "exposure_matched": {
+        "sessions": 1931,
+        "total_return": 0.19220120969453447,
+        "cagr": 0.023207689544754384,
+        "max_drawdown": 2.499710604841887e-06,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.0,
+         "se": Infinity,
+         "t": 0.0,
+         "lags": 7,
+         "t_naive": 0.0,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.0,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.0,
+         "vol_ann": 0.0
+        }
+       },
+       "cash_added_cagr": 0.023331673762452487
+      }
+     }
+    },
+    "research_window": {
+     "window": [
+      "2017-05-01",
+      "2024-12-31"
+     ],
+     "sessions": 1931,
+     "rule": {
+      "sessions": 1931,
+      "total_return": 0.04180991236684495,
+      "cagr": 0.005359621984334151,
+      "max_drawdown": 0.004536203781345227,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 1.1894204093692358,
+       "se": 0.31310245083915816,
+       "t": 3.7988217792017385,
+       "lags": 7,
+       "t_naive": 3.2925035570497583,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.5947102046846179,
+       "haircut_share": 0.5,
+       "warning": true,
+       "mean_ann": 0.005355495170544063,
+       "vol_ann": 0.004502609109746274
+      }
+     },
+     "mean_exposure": 0.0,
+     "costs_a_year": 0.0009469170763357461,
+     "spy": {
+      "sessions": 1931,
+      "total_return": 1.8016420354959544,
+      "cagr": 0.14390087660986994,
+      "max_drawdown": 0.3377737502311541,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.8249779930680892,
+       "se": 0.36038885188813896,
+       "t": 2.289132942780799,
+       "lags": 7,
+       "t_naive": 2.2836693865921736,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.4124889965340446,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.15139675526972318,
+       "vol_ann": 0.18351611381375085
+      }
+     },
+     "alpha_beta": {
+      "n": 1931,
+      "alpha": 0.004405948755728397,
+      "alpha_se": 0.0013543508422776025,
+      "alpha_t": 3.253181242401668,
+      "beta": 0.006271907301606213,
+      "beta_se": 0.0014138447802740832,
+      "r2": 0.06534602554832813,
+      "tracking_error": 0.0043541382552391,
+      "lags": 7,
+      "alpha_se_ols": 0.0015750607932223046
+     },
+     "exposure_matched_spy": {
+      "sessions": 1931,
+      "total_return": 0.0,
+      "cagr": 0.0,
+      "max_drawdown": 0.0,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.0,
+       "se": Infinity,
+       "t": 0.0,
+       "lags": 7,
+       "t_naive": 0.0,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.0,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.0,
+       "vol_ann": 0.0
+      }
+     },
+     "active_return": {
+      "sessions": 1931,
+      "annualised": 0.005355495170544063,
+      "se": 0.0014597019355952873,
+      "t": 3.668896395865924,
+      "lags": 7,
+      "p_one_sided": 0.00012179988300231592,
+      "tracking_error": 0.004502609109746274,
+      "information_ratio": 1.1894204093692358
+     },
+     "cash": {
+      "rf": {
+       "mean_ann": 0.023207689544754384,
+       "total": 0.19220120969453447,
+       "sessions": 1931
+      },
+      "mean_idle_share": 1.0,
+      "zero_cash": {
+       "rule": {
+        "sessions": 1931,
+        "total_return": 0.04180991236684495,
+        "cagr": 0.005359621984334151,
+        "max_drawdown": 0.004536203781345227,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 1.1894204093692358,
+         "se": 0.31310245083915816,
+         "t": 3.7988217792017385,
+         "lags": 7,
+         "t_naive": 3.2925035570497583,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.5947102046846179,
+         "haircut_share": 0.5,
+         "warning": true,
+         "mean_ann": 0.005355495170544063,
+         "vol_ann": 0.004502609109746274
+        }
+       },
+       "benchmark": {
+        "sessions": 1931,
+        "total_return": 1.8016420354959544,
+        "cagr": 0.14390087660986994,
+        "max_drawdown": 0.3377737502311541,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.8249779930680892,
+         "se": 0.36038885188813896,
+         "t": 2.289132942780799,
+         "lags": 7,
+         "t_naive": 2.2836693865921736,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.4124889965340446,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.15139675526972318,
+         "vol_ann": 0.18351611381375085
+        }
+       },
+       "alpha_beta": {
+        "n": 1931,
+        "alpha": 0.004405948755728397,
+        "alpha_se": 0.0013543508422776025,
+        "alpha_t": 3.253181242401668,
+        "beta": 0.006271907301606213,
+        "beta_se": 0.0014138447802740832,
+        "r2": 0.06534602554832813,
+        "tracking_error": 0.0043541382552391,
+        "lags": 7,
+        "alpha_se_ols": 0.0015750607932223046
+       },
+       "exposure_matched": {
+        "sessions": 1931,
+        "total_return": 0.0,
+        "cagr": 0.0,
+        "max_drawdown": 0.0,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.0,
+         "se": Infinity,
+         "t": 0.0,
+         "lags": 7,
+         "t_naive": 0.0,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.0,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.0,
+         "vol_ann": 0.0
+        }
+       }
+      },
+      "tbill_cash": {
+       "rule": {
+        "sessions": 1931,
+        "total_return": 0.2420433349242077,
+        "cagr": 0.028691295746786638,
+        "max_drawdown": 0.0029136030724881135,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 1.1894204093692358,
+         "se": 0.31310245083915816,
+         "t": 3.7988217792017385,
+         "lags": 7,
+         "t_naive": 3.2925035570497583,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.5947102046846179,
+         "haircut_share": 0.5,
+         "warning": true,
+         "mean_ann": 0.005355495170544063,
+         "vol_ann": 0.004502609109746274
+        }
+       },
+       "simulated_excess": {
+        "sessions": 1931,
+        "total_return": 0.04180991236684495,
+        "cagr": 0.005359621984334151,
+        "max_drawdown": 0.004536203781345227,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": -3.643689059563934,
+         "se": 0.43206828057168783,
+         "t": -8.433132501054729,
+         "lags": 7,
+         "t_naive": -10.086306822126605,
+         "se_naive": 0.36125106283408653,
+         "haircut": -1.821844529781967,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": -0.017589452921489872,
+         "vol_ann": 0.004827374848389212
+        }
+       },
+       "benchmark": {
+        "sessions": 1931,
+        "total_return": 1.8016420354959544,
+        "cagr": 0.14390087660986994,
+        "max_drawdown": 0.3377737502311541,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.6998684270142707,
+         "se": 0.35530166507709315,
+         "t": 1.9697865104640409,
+         "lags": 7,
+         "t_naive": 1.9373463472291637,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.3499342135071353,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.12845180717768928,
+         "vol_ann": 0.18353707957034346
+        }
+       },
+       "alpha_beta": {
+        "n": 1931,
+        "alpha": 0.004549672660248333,
+        "alpha_se": 0.0013641809859880557,
+        "alpha_t": 3.3350946149957323,
+        "beta": 0.006273345062253757,
+        "beta_se": 0.001413856180101926,
+        "r2": 0.06539092717399297,
+        "tracking_error": 0.0043540336656051155,
+        "lags": 7,
+        "alpha_se_ols": 0.001574427971331462
+       },
+       "exposure_matched": {
+        "sessions": 1931,
+        "total_return": 0.19220120969453447,
+        "cagr": 0.023207689544754384,
+        "max_drawdown": 2.499710604841887e-06,
+        "sharpe": {
+         "n": 1931,
+         "sharpe": 0.0,
+         "se": Infinity,
+         "t": 0.0,
+         "lags": 7,
+         "t_naive": 0.0,
+         "se_naive": 0.36125106283408653,
+         "haircut": 0.0,
+         "haircut_share": 0.5,
+         "warning": false,
+         "mean_ann": 0.0,
+         "vol_ann": 0.0
+        }
+       },
+       "cash_added_cagr": 0.023331673762452487
+      }
+     }
+    },
+    "why": null,
+    "spy_kind": "spy_total_return"
+   },
+   "control": null,
+   "control_drew_from": "random_timing",
+   "gate_v2": null,
+   "verdict_as_reported": null,
+   "neighbours": [],
+   "other_rows": [],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band",
@@ -5480,10 +6085,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_20261113T084923/trades_spy_noise_band_0.5bp.csv",
     "scenario": "0.5 bp"
    },
    "account": {
@@ -6043,6 +6651,10 @@
     "percentile": 100.0,
     "runs": 500,
     "matched": true,
+    "slots": null,
+    "unfilled": 0,
+    "exposure_gap_max_pts": null,
+    "exposure_tolerance_pts": null,
     "p_value": 0.001996007984031936,
     "kind": "random_timing",
     "pool": null,
@@ -8836,7 +9448,8 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band",
@@ -8859,10 +9472,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_20261113T084923/trades_spy_noise_band_1bp.csv",
     "scenario": "1 bp"
    },
    "account": {
@@ -9436,7 +10052,8 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band",
@@ -9459,10 +10076,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_20261113T084923/trades_spy_noise_band_2bp.csv",
     "scenario": "2 bp"
    },
    "account": {
@@ -10036,7 +10656,8 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band",
@@ -10059,10 +10680,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_20261113T084923/trades_spy_noise_band_modelv1.csv",
     "scenario": "model v1"
    },
    "account": {
@@ -10636,10 +11260,12 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [
+  "experiments_spy_cost_rerun.md",
   "experiments_spy_engine.md",
   "experiments_spy_summary.md"
  ]

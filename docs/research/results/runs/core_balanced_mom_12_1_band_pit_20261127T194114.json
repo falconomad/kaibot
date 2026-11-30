@@ -1,0 +1,116 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.115442,
+    "percentile": 88.5,
+    "runs": 2000
+   },
+   "label": "mom_12_1_band|base|1x|cap100|hold",
+   "neighbours": [
+    {
+     "alpha": 0.022295,
+     "alpha_t": 0.520393,
+     "beta": 0.867693,
+     "cagr": 0.142933,
+     "label": "mom_12_1_band~exit30|base|1x|cap100|hold",
+     "max_drawdown": 0.33875,
+     "mean_exposure": 0.761794,
+     "neighbour": "exit30"
+    },
+    {
+     "alpha": 0.028548,
+     "alpha_t": 1.097187,
+     "beta": 0.439558,
+     "cagr": 0.093126,
+     "label": "mom_12_1_band~names10|base|1x|cap100|hold",
+     "max_drawdown": 0.189339,
+     "mean_exposure": 0.397491,
+     "neighbour": "names10"
+    },
+    {
+     "alpha": -0.021426,
+     "alpha_t": -0.510691,
+     "beta": 0.840128,
+     "cagr": 0.091255,
+     "label": "mom_12_1_band~only12|base|1x|cap100|hold",
+     "max_drawdown": 0.398342,
+     "mean_exposure": 0.725966,
+     "neighbour": "only12"
+    },
+    {
+     "alpha": -0.037189,
+     "alpha_t": -0.976477,
+     "beta": 0.665971,
+     "cagr": 0.051557,
+     "label": "mom_12_1_band~only6|base|1x|cap100|hold",
+     "max_drawdown": 0.359054,
+     "mean_exposure": 0.72836,
+     "neighbour": "only6"
+    },
+    {
+     "alpha": 0.01237,
+     "alpha_t": 0.239877,
+     "beta": 0.949787,
+     "cagr": 0.138949,
+     "label": "mom_12_1_band~risk15|base|1x|cap100|hold",
+     "max_drawdown": 0.383673,
+     "mean_exposure": 0.882627,
+     "neighbour": "risk15"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.005177,
+    "alpha_t": 0.12865,
+    "beta": 0.788266,
+    "cagr": 0.113263,
+    "costs_a_year": 0.000535,
+    "exposure_matched_spy_cagr": 0.104107,
+    "idle_cash_in_bills": {
+     "alpha": 0.005439,
+     "alpha_t": 0.135404,
+     "bills_a_year": 0.023208,
+     "cagr": 0.118962,
+     "sharpe_above_bills": 0.57609
+    },
+    "max_drawdown": 0.302034,
+    "mean_exposure": 0.750787,
+    "return_above_exposure_matched_spy": 0.017712,
+    "return_above_exposure_matched_spy_t": 0.476754,
+    "sessions": 1931,
+    "sharpe": 0.672404,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "mom_12_1_band",
+   "run": "core, point_in_time, costs v1",
+   "trials_for_rule": 38,
+   "why": null
+  }
+ ],
+ "code_sha": "b580907",
+ "cost_model": "v1",
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: fail; 4: fail; 5: fail; 6: pass."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "core_balanced_mom_12_1_band_pit_20261127T194114.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-27T19:41:14+00:00",
+ "set": "core",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}

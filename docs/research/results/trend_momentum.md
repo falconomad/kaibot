@@ -1,28 +1,82 @@
 # trend_momentum: results of every run on record
 
-Written 2026-11-23T12:27:51+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/trend_momentum.md`. Family in gate v3: cross_sectional_momentum.
+Written 2026-11-30T10:26:44+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/trend_momentum.md`. Family in gate v3: cross_sectional_momentum.
 
-- Trials logged: 19 configurations for this rule, 748 for its family, 10,847 in the whole registry.
+- Trials logged: 26 configurations for this rule, 761 for its family, 9,876 in the whole registry.
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_core_pit_summary.md`](as_reported/experiments_core_pit_summary.md), [`experiments_core_summary.md`](as_reported/experiments_core_summary.md).
-- **Superseded by #812:** 1 of the 2 runs below rests on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
+- **Superseded by #812:** 1 of the 6 runs below rests on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
+
+## engine_core, point_in_time, costs v2
+
+Report `index_core_trend_momentum_aggressive_pit_cap80_20261130T102644.json`, run 2026-11-30T10:26:44+00:00 at code `2310c33`. Account `sleeve|1x`. Engine: simbroker. Universe: point_in_time. Cost model: v2. SPY series: spy_total_return. Stocks in the view: 713.
+
+| Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
+|---|---|---|---|---|---|---|---|---|---|---|
+| As run: 2017-05-01 to 2024-12-31 | 8.01% | 20.15% | 0.57 | 82% | 14.39% / 33.78% | 10.47% / 19.53% | -1.82% (-0.54) | 0.53% (0.13) | 0.56 | 0.38% |
+| Research window: 2017-05-01 to 2024-12-31 | 8.01% | 20.15% | 0.57 | 82% | 14.39% / 33.78% | 10.47% / 19.53% | -1.82% (-0.54) | 0.53% (0.13) | 0.56 | 0.38% |
+
+- Idle cash, both versions (research window): bills paid 2.32% a year and 18% of the account was idle. At 0%: CAGR 8.01%, Sharpe 0.57, alpha 0.53% (t 0.13). In bills: CAGR 8.45%, Sharpe above bills 0.45, alpha -0.08% (t -0.02). SPY's Sharpe above bills: 0.70.
+- Matched random control: percentile 79.8 of 2000 runs, p 0.2024; kind exposure_matched; drew from: candidate_pool; drawdown percentile 99.7.
+- Gate v2 marks: none stored in this report.
+
+### Neighbours (the plateau check)
+
+Research window. "Against the frozen rule" is the neighbour's CAGR minus the frozen rule's.
+
+| Neighbour | What it changes | CAGR | Against the frozen rule | Max drawdown | Sharpe | Mean exposure | Return above SPY at its exposure (t) | Alpha (t) | Beta |
+|---|---|---|---|---|---|---|---|---|---|
+| reg60 | regression window 60 sessions (the 15%-move window stays 90) | 4.50% | -3.52 points | 20.67% | 0.36 | 81% | -5.16% (-1.56) | -2.62% (-0.66) | 0.54 |
+| reg125 | regression window 125 sessions (the 15%-move window stays 90) | 6.89% | -1.12 points | 22.03% | 0.50 | 82% | -3.09% (-0.87) | -0.09% (-0.02) | 0.53 |
+| exit30 | sell when out of the top 30% (buys still from the top 20%) | 7.85% | -0.16 points | 17.40% | 0.56 | 82% | -1.93% (-0.57) | 0.42% (0.10) | 0.55 |
+| nofilter | without the SPY 200-day market filter | 7.49% | -0.52 points | 28.21% | 0.49 | 94% | -3.72% (-0.97) | -2.61% (-0.69) | 0.76 |
+| risk15 | ATR risk 0.0015 of equity per position | 7.20% | -0.82 points | 25.97% | 0.49 | 83% | -2.49% (-0.62) | -0.37% (-0.08) | 0.58 |
+
+### Other accounts of the same report (the report's own numbers)
+
+| Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
+|---|---|---|---|---|---|
+| sleeve|2x | cost | 7.37% | 20.70% | 0.53 | 81.7% |
+
+## engine_core, point_in_time
+
+Report `engine_balanced_trend_momentum_pit_20261123T130025.json`, run 2026-11-23T13:00:25+00:00 at code `0743ef0`. Account `trend_momentum|base|1x|cap100|hold`. Engine: simbroker. Universe: point_in_time. Cost model: 1.0. SPY series: spy_total_return. Stocks in the view: 489.
+
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): re-run pending: the engine + SimBroker run on the 726-key view is the owner's, by hand (the runner refuses engine targets), #870.
+
+Status as the report states it: engine + SimBroker (decision 15): strategy plug-ins, closing-auction orders, cost model v1 with impact as pre-registered; the ledger is the documented stand-in until #117 lands
+
+| Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
+|---|---|---|---|---|---|---|---|---|---|---|
+| As run: 2017-05-01 to 2024-12-31 | 8.80% | 16.91% | 0.62 | 82% | 14.39% / 33.78% | 10.46% / 20.67% | -1.14% (-0.32) | 1.45% (0.34) | 0.54 | 0.20% |
+| Research window: 2017-05-01 to 2024-12-31 | 8.80% | 16.91% | 0.62 | 82% | 14.39% / 33.78% | 10.46% / 20.67% | -1.14% (-0.32) | 1.45% (0.34) | 0.54 | 0.20% |
+
+- Idle cash, both versions (research window): bills paid 2.32% a year and 18% of the account was idle. At 0%: CAGR 8.80%, Sharpe 0.62, alpha 1.45% (t 0.34). In bills: CAGR 9.25%, Sharpe above bills 0.50, alpha 0.81% (t 0.19). SPY's Sharpe above bills: 0.70.
+- Matched random control: percentile 92.8 of 2000 runs, p 0.0725; kind exposure_matched; drew from: candidate_pool; drawdown percentile not in the report.
+- Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: pass; 4: fail; 5: fail; 6: fail.
+
+### Other accounts of the same report (the report's own numbers)
+
+| Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
+|---|---|---|---|---|---|
+| trend_momentum|base|2x|cap100|hold | cost | 8.16% | 17.31% | 0.58 | 81.7% |
+| trend_momentum|base|3x|cap100|hold | cost | 7.92% | 17.50% | 0.57 | 81.7% |
+| trend_momentum|base|0x|cap100|hold | cost | 8.67% | 17.03% | 0.61 | 81.7% |
 
 ## core, point_in_time, costs v1
 
-Report `core_balanced_trend_momentum_pit_20261113T084508.json`, run 2026-11-13T08:45:08+00:00 at code `7c0123e`. Account `trend_momentum|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return.
-
-> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `tm-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7226768851).
+Report `core_balanced_trend_momentum_pit_20261127T190918.json`, run 2026-11-27T19:09:18+00:00 at code `b580907`. Account `trend_momentum|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return. Stocks in the view: 713.
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113 on the point-in-time S&P 500 (#123) and the daily store (#124: raw prices, dividends, SPY total return), cost model v1; it can fail Gate B, it cannot pass it (the go/no-go run is the engine with `SimBroker`, and cost model v2 is S71)
 
 | Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
 |---|---|---|---|---|---|---|---|---|---|---|
-| As run: 2017-05-01 to 2026-11-06 | 8.24% | 18.27% | 0.59 | 83% | 14.37% / 33.78% | 10.48% / 19.88% | -1.73% (-0.53) | 0.95% (0.26) | 0.54 | 0.20% |
-| Research window: 2017-05-01 to 2024-12-31 | 8.28% | 17.46% | 0.59 | 82% | 14.39% / 33.78% | 10.62% / 19.88% | -1.76% (-0.51) | 0.98% (0.23) | 0.54 | 0.20% |
+| As run: 2017-05-01 to 2024-12-31 | 8.28% | 18.15% | 0.59 | 82% | 14.39% / 33.78% | 10.59% / 19.39% | -1.70% (-0.50) | 0.88% (0.21) | 0.55 | 0.20% |
+| Research window: 2017-05-01 to 2024-12-31 | 8.28% | 18.15% | 0.59 | 82% | 14.39% / 33.78% | 10.59% / 19.39% | -1.70% (-0.50) | 0.88% (0.21) | 0.55 | 0.20% |
 
-- Idle cash, both versions (research window): bills paid 2.32% a year and 18% of the account was idle. At 0%: CAGR 8.28%, Sharpe 0.59, alpha 0.98% (t 0.23). In bills: CAGR 8.72%, Sharpe above bills 0.47, alpha 0.34% (t 0.08). SPY's Sharpe above bills: 0.70.
-- Matched random control: percentile 78.8 of 500 runs, p 0.2136; kind exposure_matched; drew from: candidate_pool; drawdown percentile not in the report.
+- Idle cash, both versions (research window): bills paid 2.32% a year and 18% of the account was idle. At 0%: CAGR 8.28%, Sharpe 0.59, alpha 0.88% (t 0.21). In bills: CAGR 8.72%, Sharpe above bills 0.47, alpha 0.25% (t 0.06). SPY's Sharpe above bills: 0.70.
+- Matched random control: percentile 78.5 of 2000 runs, p 0.2154; kind exposure_matched; drew from: candidate_pool; drawdown percentile 99.9.
 - Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: fail; 4: fail; 5: fail; 6: pass.
 
 ### Neighbours (the plateau check)
@@ -31,39 +85,39 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 
 | Neighbour | What it changes | CAGR | Against the frozen rule | Max drawdown | Sharpe | Mean exposure | Return above SPY at its exposure (t) | Alpha (t) | Beta |
 |---|---|---|---|---|---|---|---|---|---|
-| reg60 | regression window 60 sessions (the 15%-move window stays 90) | 2.71% | -5.57 points | 24.05% | 0.25 | 81% | -7.17% (-2.13) | -4.07% (-1.01) | 0.52 |
-| reg125 | regression window 125 sessions (the 15%-move window stays 90) | 5.37% | -2.90 points | 24.66% | 0.41 | 82% | -4.37% (-1.25) | -1.58% (-0.37) | 0.53 |
-| exit30 | sell when out of the top 30% (buys still from the top 20%) | 7.19% | -1.08 points | 20.38% | 0.52 | 82% | -2.58% (-0.75) | -0.05% (-0.01) | 0.54 |
-| nofilter | without the SPY 200-day market filter | 7.38% | -0.90 points | 24.89% | 0.49 | 94% | -3.66% (-0.95) | -2.59% (-0.68) | 0.75 |
-| risk15 | ATR risk 0.0015 of equity per position | 7.76% | -0.51 points | 18.87% | 0.53 | 83% | -2.29% (-0.58) | 0.35% (0.07) | 0.56 |
+| reg60 | regression window 60 sessions (the 15%-move window stays 90) | 4.44% | -3.84 points | 22.54% | 0.36 | 81% | -5.19% (-1.56) | -2.69% (-0.68) | 0.54 |
+| reg125 | regression window 125 sessions (the 15%-move window stays 90) | 6.89% | -1.38 points | 21.42% | 0.50 | 81% | -3.12% (-0.87) | -0.10% (-0.02) | 0.53 |
+| exit30 | sell when out of the top 30% (buys still from the top 20%) | 8.00% | -0.28 points | 17.32% | 0.57 | 82% | -1.98% (-0.58) | 0.66% (0.16) | 0.55 |
+| nofilter | without the SPY 200-day market filter | 7.67% | -0.61 points | 27.20% | 0.50 | 94% | -3.53% (-0.93) | -2.43% (-0.64) | 0.76 |
+| risk15 | ATR risk 0.0015 of equity per position | 7.53% | -0.75 points | 25.45% | 0.51 | 83% | -2.15% (-0.54) | -0.11% (-0.02) | 0.58 |
 
 ### Other accounts of the same report (the report's own numbers)
 
 | Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
 |---|---|---|---|---|---|
-| trend_momentum|base|0x|cap30|hold | cost | 3.31% | 8.49% | 0.58 | 26.2% |
-| trend_momentum|base|1x|cap30|hold | exposure | 3.02% | 8.57% | 0.53 | 26.1% |
-| trend_momentum|base|2x|cap30|hold | cost | 2.95% | 8.79% | 0.52 | 26.1% |
-| trend_momentum|base|3x|cap30|hold | cost | 3.05% | 8.55% | 0.54 | 26.2% |
-| trend_momentum|base|0x|cap60|hold | cost | 5.74% | 13.91% | 0.58 | 52.4% |
-| trend_momentum|base|1x|cap60|hold | exposure | 5.47% | 14.18% | 0.56 | 52.3% |
-| trend_momentum|base|2x|cap60|hold | cost | 5.31% | 13.98% | 0.54 | 52.4% |
-| trend_momentum|base|3x|cap60|hold | cost | 5.14% | 14.54% | 0.53 | 52.3% |
-| trend_momentum|base|0x|cap100|hold | cost | 8.40% | 18.53% | 0.60 | 83.4% |
-| trend_momentum|base|2x|cap100|hold | cost | 7.76% | 18.25% | 0.56 | 83.4% |
-| trend_momentum|base|3x|cap100|hold | cost | 7.74% | 18.27% | 0.56 | 83.4% |
-| trend_momentum|stress|0x|cap30|hold | cost | 3.09% | 9.51% | 0.55 | 26.2% |
-| trend_momentum|stress|1x|cap30|hold | fill | 2.64% | 9.98% | 0.48 | 26.2% |
-| trend_momentum|stress|2x|cap30|hold | cost | 2.67% | 9.15% | 0.48 | 26.3% |
-| trend_momentum|stress|3x|cap30|hold | cost | 2.48% | 10.30% | 0.45 | 26.1% |
-| trend_momentum|stress|0x|cap60|hold | cost | 5.78% | 13.53% | 0.59 | 52.3% |
-| trend_momentum|stress|1x|cap60|hold | fill | 5.81% | 12.07% | 0.59 | 52.4% |
-| trend_momentum|stress|2x|cap60|hold | cost | 5.42% | 12.68% | 0.56 | 52.3% |
-| trend_momentum|stress|3x|cap60|hold | cost | 5.31% | 12.37% | 0.55 | 52.4% |
-| trend_momentum|stress|0x|cap100|hold | cost | 8.01% | 18.50% | 0.58 | 83.4% |
-| trend_momentum|stress|1x|cap100|hold | fill | 7.46% | 18.70% | 0.55 | 83.4% |
-| trend_momentum|stress|2x|cap100|hold | cost | 7.09% | 18.43% | 0.52 | 83.4% |
-| trend_momentum|stress|3x|cap100|hold | cost | 6.52% | 20.21% | 0.49 | 83.4% |
+| trend_momentum|base|0x|cap30|hold | cost | 3.08% | 8.71% | 0.55 | 25.6% |
+| trend_momentum|base|1x|cap30|hold | exposure | 3.33% | 8.89% | 0.59 | 25.7% |
+| trend_momentum|base|2x|cap30|hold | cost | 3.60% | 7.80% | 0.63 | 25.7% |
+| trend_momentum|base|3x|cap30|hold | cost | 3.28% | 8.78% | 0.58 | 25.7% |
+| trend_momentum|base|0x|cap60|hold | cost | 5.83% | 15.26% | 0.59 | 51.2% |
+| trend_momentum|base|1x|cap60|hold | exposure | 5.46% | 15.67% | 0.56 | 51.2% |
+| trend_momentum|base|2x|cap60|hold | cost | 5.38% | 15.78% | 0.55 | 51.1% |
+| trend_momentum|base|3x|cap60|hold | cost | 5.29% | 15.60% | 0.54 | 51.2% |
+| trend_momentum|base|0x|cap100|hold | cost | 8.60% | 18.52% | 0.60 | 81.7% |
+| trend_momentum|base|2x|cap100|hold | cost | 8.22% | 18.26% | 0.58 | 81.7% |
+| trend_momentum|base|3x|cap100|hold | cost | 7.99% | 18.49% | 0.57 | 81.7% |
+| trend_momentum|stress|0x|cap30|hold | cost | 3.31% | 9.40% | 0.58 | 25.7% |
+| trend_momentum|stress|1x|cap30|hold | fill | 3.20% | 8.20% | 0.57 | 25.7% |
+| trend_momentum|stress|2x|cap30|hold | cost | 3.14% | 8.31% | 0.56 | 25.7% |
+| trend_momentum|stress|3x|cap30|hold | cost | 3.06% | 8.04% | 0.54 | 25.7% |
+| trend_momentum|stress|0x|cap60|hold | cost | 5.54% | 14.29% | 0.56 | 51.1% |
+| trend_momentum|stress|1x|cap60|hold | fill | 5.37% | 15.27% | 0.55 | 51.2% |
+| trend_momentum|stress|2x|cap60|hold | cost | 5.16% | 15.98% | 0.53 | 51.2% |
+| trend_momentum|stress|3x|cap60|hold | cost | 4.80% | 16.44% | 0.50 | 51.2% |
+| trend_momentum|stress|0x|cap100|hold | cost | 8.38% | 18.50% | 0.59 | 81.8% |
+| trend_momentum|stress|1x|cap100|hold | fill | 7.76% | 19.65% | 0.56 | 81.7% |
+| trend_momentum|stress|2x|cap100|hold | cost | 7.44% | 20.27% | 0.54 | 81.8% |
+| trend_momentum|stress|3x|cap100|hold | cost | 6.92% | 20.49% | 0.51 | 81.8% |
 
 ## core, today
 
@@ -143,3 +197,43 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 | trend_momentum|stress|1x|cap100|exit_approx | fill | 7.29% | 20.21% | 0.60 | 68.1% |
 | trend_momentum|stress|2x|cap100|exit_approx | cost | 6.81% | 21.08% | 0.57 | 68.1% |
 | trend_momentum|stress|3x|cap100|exit_approx | cost | 6.10% | 22.55% | 0.52 | 68.1% |
+
+## near_close_1550, point_in_time, costs v2, fill at_1550
+
+Report `near_close_1550_trend_momentum_balanced_pit_20261129T220939.json`, run 2026-11-29T22:09:39+00:00 at code `a3200c7`. Account `at_1550|1x`. Engine: simbroker. Universe: point_in_time. Cost model: v2. SPY series: spy_total_return. Stocks in the view: 713.
+
+| Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
+|---|---|---|---|---|---|---|---|---|---|---|
+| As run: 2017-05-01 to 2024-12-31 | 7.76% | 21.92% | 0.56 | 79% | 14.39% / 33.78% | 10.07% / 18.03% | -1.70% (-0.51) | 0.53% (0.13) | 0.54 | 0.37% |
+| Research window: 2017-05-01 to 2024-12-31 | 7.76% | 21.92% | 0.56 | 79% | 14.39% / 33.78% | 10.07% / 18.03% | -1.70% (-0.51) | 0.53% (0.13) | 0.54 | 0.37% |
+
+- Idle cash, both versions (research window): bills paid 2.32% a year and 21% of the account was idle. At 0%: CAGR 7.76%, Sharpe 0.56, alpha 0.53% (t 0.13). In bills: CAGR 8.29%, Sharpe above bills 0.45, alpha -0.04% (t -0.01). SPY's Sharpe above bills: 0.70.
+- Matched random control: none in this report.
+- Gate v2 marks: none stored in this report.
+
+### Other accounts of the same report (the report's own numbers)
+
+| Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
+|---|---|---|---|---|---|
+| close|2x | cost | 7.37% | 20.70% | 0.53 | 81.7% |
+| at_1550|2x | cost | 7.07% | 23.63% | 0.52 | 78.6% |
+
+## near_close_1550, point_in_time, costs v2, fill near_close
+
+Report `near_close_1550_trend_momentum_balanced_pit_20261129T220939.json`, run 2026-11-29T22:09:39+00:00 at code `a3200c7`. Account `close|1x`. Engine: simbroker. Universe: point_in_time. Cost model: v2. SPY series: spy_total_return. Stocks in the view: 713.
+
+| Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
+|---|---|---|---|---|---|---|---|---|---|---|
+| As run: 2017-05-01 to 2024-12-31 | 8.01% | 20.15% | 0.57 | 82% | 14.39% / 33.78% | 10.47% / 19.53% | -1.82% (-0.54) | 0.53% (0.13) | 0.56 | 0.38% |
+| Research window: 2017-05-01 to 2024-12-31 | 8.01% | 20.15% | 0.57 | 82% | 14.39% / 33.78% | 10.47% / 19.53% | -1.82% (-0.54) | 0.53% (0.13) | 0.56 | 0.38% |
+
+- Idle cash, both versions (research window): bills paid 2.32% a year and 18% of the account was idle. At 0%: CAGR 8.01%, Sharpe 0.57, alpha 0.53% (t 0.13). In bills: CAGR 8.45%, Sharpe above bills 0.45, alpha -0.08% (t -0.02). SPY's Sharpe above bills: 0.70.
+- Matched random control: none in this report.
+- Gate v2 marks: none stored in this report.
+
+### Other accounts of the same report (the report's own numbers)
+
+| Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
+|---|---|---|---|---|---|
+| close|2x | cost | 7.37% | 20.70% | 0.53 | 81.7% |
+| at_1550|2x | cost | 7.07% | 23.63% | 0.52 | 78.6% |

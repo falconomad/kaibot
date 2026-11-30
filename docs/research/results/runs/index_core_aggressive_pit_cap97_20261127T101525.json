@@ -1,0 +1,110 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": null,
+   "label": "base|1x",
+   "neighbours": [
+    {
+     "alpha": 0.023618,
+     "alpha_t": 1.237829,
+     "beta": 0.629376,
+     "cagr": 0.11734,
+     "label": "neighbour|daily",
+     "max_drawdown": 0.186444,
+     "mean_exposure": 0.845262,
+     "neighbour": "daily"
+    },
+    {
+     "alpha": 0.008079,
+     "alpha_t": 0.623817,
+     "beta": 0.685091,
+     "cagr": 0.108497,
+     "label": "neighbour|lookback63",
+     "max_drawdown": 0.233458,
+     "mean_exposure": 0.826324,
+     "neighbour": "lookback63"
+    },
+    {
+     "alpha": -0.00221,
+     "alpha_t": -0.896443,
+     "beta": 0.92677,
+     "cagr": 0.131411,
+     "label": "neighbour|nocap",
+     "max_drawdown": 0.315475,
+     "mean_exposure": 0.946091,
+     "neighbour": "nocap"
+    },
+    {
+     "alpha": 0.028855,
+     "alpha_t": 1.539045,
+     "beta": 0.553815,
+     "cagr": 0.112099,
+     "label": "neighbour|vol12",
+     "max_drawdown": 0.156398,
+     "mean_exposure": 0.782901,
+     "neighbour": "vol12"
+    },
+    {
+     "alpha": 0.018354,
+     "alpha_t": 1.066977,
+     "beta": 0.70722,
+     "cagr": 0.122802,
+     "label": "neighbour|vol18",
+     "max_drawdown": 0.208994,
+     "mean_exposure": 0.880423,
+     "neighbour": "vol18"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.026231,
+    "alpha_t": 1.415296,
+    "beta": 0.641023,
+    "cagr": 0.121961,
+    "costs_a_year": 0.000304,
+    "exposure_matched_spy_cagr": 0.123035,
+    "idle_cash_in_bills": {
+     "alpha": 0.020713,
+     "alpha_t": 1.154194,
+     "bills_a_year": 0.023208,
+     "cagr": 0.125013,
+     "sharpe_above_bills": 0.806968
+    },
+    "max_drawdown": 0.183184,
+    "mean_exposure": 0.851212,
+    "return_above_exposure_matched_spy": -0.00096,
+    "return_above_exposure_matched_spy_t": -1.466287,
+    "sessions": 1931,
+    "sharpe": 0.965427,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "index_core",
+   "run": "engine_core, point_in_time, costs v2",
+   "trials_for_rule": 18,
+   "why": null
+  }
+ ],
+ "code_sha": "06b4ad8",
+ "cost_model": "v2",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "index_core_aggressive_pit_cap97_20261127T101525.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-27T10:15:25+00:00",
+ "set": "engine_core",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 489,
+ "universe_mode": "point_in_time"
+}

@@ -1,0 +1,265 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.114443,
+    "percentile": 88.6,
+    "runs": 2000
+   },
+   "label": "book|1x",
+   "neighbours": [
+    {
+     "alpha": 0.021494,
+     "alpha_t": 1.315707,
+     "beta": 0.554512,
+     "cagr": 0.104357,
+     "label": "book_neighbour|budget5",
+     "max_drawdown": 0.155115,
+     "mean_exposure": 0.743611,
+     "neighbour": "budget5"
+    },
+    {
+     "alpha": 0.009019,
+     "alpha_t": 0.661898,
+     "beta": 0.622153,
+     "cagr": 0.100498,
+     "label": "book_neighbour|lookback63",
+     "max_drawdown": 0.209083,
+     "mean_exposure": 0.775245,
+     "neighbour": "lookback63"
+    },
+    {
+     "alpha": -0.000814,
+     "alpha_t": -0.176091,
+     "beta": 0.826828,
+     "cagr": 0.119271,
+     "label": "book_neighbour|nocap",
+     "max_drawdown": 0.283833,
+     "mean_exposure": 0.867984,
+     "neighbour": "nocap"
+    },
+    {
+     "alpha": 0.025393,
+     "alpha_t": 1.433409,
+     "beta": 0.50846,
+     "cagr": 0.101662,
+     "label": "book_neighbour|vol12",
+     "max_drawdown": 0.13866,
+     "mean_exposure": 0.727477,
+     "neighbour": "vol12"
+    },
+    {
+     "alpha": 0.015506,
+     "alpha_t": 0.947514,
+     "beta": 0.636236,
+     "cagr": 0.109514,
+     "label": "book_neighbour|vol18",
+     "max_drawdown": 0.177724,
+     "mean_exposure": 0.808514,
+     "neighbour": "vol18"
+    },
+    {
+     "alpha": 0.022495,
+     "alpha_t": 1.456154,
+     "beta": 0.628614,
+     "cagr": 0.116405,
+     "label": "control|0",
+     "max_drawdown": 0.180306,
+     "mean_exposure": 0.803426,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.024009,
+     "alpha_t": 1.546596,
+     "beta": 0.627478,
+     "cagr": 0.118081,
+     "label": "control|10",
+     "max_drawdown": 0.180673,
+     "mean_exposure": 0.801515,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.021923,
+     "alpha_t": 1.410795,
+     "beta": 0.628138,
+     "cagr": 0.116401,
+     "label": "control|15",
+     "max_drawdown": 0.180501,
+     "mean_exposure": 0.802604,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.022723,
+     "alpha_t": 1.464957,
+     "beta": 0.628497,
+     "cagr": 0.116273,
+     "label": "control|20",
+     "max_drawdown": 0.180649,
+     "mean_exposure": 0.802943,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.021173,
+     "alpha_t": 1.388883,
+     "beta": 0.626063,
+     "cagr": 0.114241,
+     "label": "control|5",
+     "max_drawdown": 0.180443,
+     "mean_exposure": 0.796602,
+     "neighbour": "control"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.022041,
+    "alpha_t": 1.248041,
+    "beta": 0.581466,
+    "cagr": 0.108701,
+    "costs_a_year": 0.000646,
+    "exposure_matched_spy_cagr": 0.112322,
+    "idle_cash_in_bills": {
+     "alpha": 0.016751,
+     "alpha_t": 0.976056,
+     "bills_a_year": 0.023208,
+     "cagr": 0.113492,
+     "sharpe_above_bills": 0.781411
+    },
+    "max_drawdown": 0.161176,
+    "mean_exposure": 0.78494,
+    "return_above_exposure_matched_spy": -0.003302,
+    "return_above_exposure_matched_spy_t": -0.96454,
+    "sessions": 1931,
+    "sharpe": 0.940699,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "index_core_trend_momentum",
+   "run": "engine_core, point_in_time, costs v2",
+   "trials_for_rule": 18,
+   "why": null
+  },
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.114443,
+    "percentile": 88.6,
+    "runs": 2000
+   },
+   "label": "sleeve|1x",
+   "neighbours": [
+    {
+     "alpha": 0.002596,
+     "alpha_t": 0.061961,
+     "beta": 0.542052,
+     "cagr": 0.075154,
+     "label": "sleeve_neighbour|exit30",
+     "max_drawdown": 0.194866,
+     "mean_exposure": 0.818808,
+     "neighbour": "exit30"
+    },
+    {
+     "alpha": -0.020425,
+     "alpha_t": -0.536493,
+     "beta": 0.747973,
+     "cagr": 0.079866,
+     "label": "sleeve_neighbour|nofilter",
+     "max_drawdown": 0.251278,
+     "mean_exposure": 0.942477,
+     "neighbour": "nofilter"
+    },
+    {
+     "alpha": -0.00528,
+     "alpha_t": -0.123326,
+     "beta": 0.534122,
+     "cagr": 0.065235,
+     "label": "sleeve_neighbour|reg125",
+     "max_drawdown": 0.248959,
+     "mean_exposure": 0.816663,
+     "neighbour": "reg125"
+    },
+    {
+     "alpha": -0.036839,
+     "alpha_t": -0.932237,
+     "beta": 0.529175,
+     "cagr": 0.032332,
+     "label": "sleeve_neighbour|reg60",
+     "max_drawdown": 0.236803,
+     "mean_exposure": 0.80604,
+     "neighbour": "reg60"
+    },
+    {
+     "alpha": 0.01194,
+     "alpha_t": 0.257743,
+     "beta": 0.565835,
+     "cagr": 0.087025,
+     "label": "sleeve_neighbour|risk15",
+     "max_drawdown": 0.175284,
+     "mean_exposure": 0.827878,
+     "neighbour": "risk15"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.009133,
+    "alpha_t": 0.21644,
+    "beta": 0.539279,
+    "cagr": 0.081939,
+    "costs_a_year": 0.003555,
+    "exposure_matched_spy_cagr": 0.104919,
+    "idle_cash_in_bills": {
+     "alpha": 0.002663,
+     "alpha_t": 0.063381,
+     "bills_a_year": 0.023208,
+     "cagr": 0.086392,
+     "sharpe_above_bills": 0.464658
+    },
+    "max_drawdown": 0.176854,
+    "mean_exposure": 0.817024,
+    "return_above_exposure_matched_spy": -0.017228,
+    "return_above_exposure_matched_spy_t": -0.495976,
+    "sessions": 1931,
+    "sharpe": 0.586396,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "trend_momentum",
+   "run": "engine_core, point_in_time, costs v2",
+   "trials_for_rule": 26,
+   "why": null
+  }
+ ],
+ "code_sha": "2744cf6",
+ "cost_model": "v2",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "index_core_trend_momentum_aggressive_pit_cap80_20261126T154126.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-26T15:41:26+00:00",
+ "set": "engine_core",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": {
+  "job": "index-core-book-80-after812-rerun-2026-11-30",
+  "keys": 489,
+  "mark": "Superseded by #812",
+  "replacement": "re-run queued on the 726-key view, job `index-core-book-80-after812-rerun-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending",
+  "report": "index_core_trend_momentum_aggressive_pit_cap80_20261126T154126.json",
+  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): re-run queued on the 726-key view, job `index-core-book-80-after812-rerun-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.",
+  "url": null
+ },
+ "universe_keys": 489,
+ "universe_mode": "point_in_time"
+}

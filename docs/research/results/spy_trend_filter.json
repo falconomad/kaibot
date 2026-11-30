@@ -2,10 +2,10 @@
  "rule": "spy_trend_filter",
  "preregistered": true,
  "family": "index_trend_timing",
- "generated_at": "2026-11-23T12:27:51+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 6,
-  "registry": 10847,
+  "registry": 9876,
   "family": 6
  },
  "tbill": true,
@@ -34,10 +34,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_trend_filter",
+    "universe_keys": null,
     "version": null,
     "fill": "base",
+    "execution": null,
     "exposure_cap_pct": null,
-    "cost_model_row": "v2"
+    "cost_model_row": "v2",
+    "trades_file": null
    },
    "account": {
     "label": "spy_trend_filter|v2|base|1x",
@@ -598,6 +601,10 @@
     "percentile": 11.600000000000001,
     "runs": 500,
     "matched": true,
+    "slots": null,
+    "unfilled": 0,
+    "exposure_gap_max_pts": null,
+    "exposure_tolerance_pts": null,
     "p_value": 0.8842315369261478,
     "kind": "random_timing",
     "pool": null,
@@ -6549,7 +6556,8 @@
      "positive_years": 7,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_trend_filter",
@@ -6572,10 +6580,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_trend_filter",
+    "universe_keys": null,
     "version": null,
     "fill": "base",
+    "execution": null,
     "exposure_cap_pct": null,
-    "cost_model_row": "v1"
+    "cost_model_row": "v1",
+    "trades_file": null
    },
    "account": {
     "label": "spy_trend_filter|v1|base|1x",
@@ -7136,6 +7147,10 @@
     "percentile": 11.600000000000001,
     "runs": 500,
     "matched": true,
+    "slots": null,
+    "unfilled": 0,
+    "exposure_gap_max_pts": null,
+    "exposure_tolerance_pts": null,
     "p_value": 0.8842315369261478,
     "kind": "random_timing",
     "pool": null,
@@ -13087,7 +13102,8 @@
      "positive_years": 7,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [

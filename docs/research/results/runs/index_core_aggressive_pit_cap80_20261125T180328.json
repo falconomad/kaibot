@@ -1,0 +1,110 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": null,
+   "label": "base|1x",
+   "neighbours": [
+    {
+     "alpha": 0.01824,
+     "alpha_t": 1.169178,
+     "beta": 0.517181,
+     "cagr": 0.095466,
+     "label": "neighbour|daily",
+     "max_drawdown": 0.155765,
+     "mean_exposure": 0.693017,
+     "neighbour": "daily"
+    },
+    {
+     "alpha": 0.007563,
+     "alpha_t": 0.684911,
+     "beta": 0.568397,
+     "cagr": 0.091484,
+     "label": "neighbour|lookback63",
+     "max_drawdown": 0.196147,
+     "mean_exposure": 0.691514,
+     "neighbour": "lookback63"
+    },
+    {
+     "alpha": -0.001073,
+     "alpha_t": -0.777162,
+     "beta": 0.770846,
+     "cagr": 0.111323,
+     "label": "neighbour|nocap",
+     "max_drawdown": 0.269885,
+     "mean_exposure": 0.78477,
+     "neighbour": "nocap"
+    },
+    {
+     "alpha": 0.025304,
+     "alpha_t": 1.654034,
+     "beta": 0.45523,
+     "cagr": 0.094029,
+     "label": "neighbour|vol12",
+     "max_drawdown": 0.124554,
+     "mean_exposure": 0.645137,
+     "neighbour": "vol12"
+    },
+    {
+     "alpha": 0.014719,
+     "alpha_t": 1.030707,
+     "beta": 0.584851,
+     "cagr": 0.101519,
+     "label": "neighbour|vol18",
+     "max_drawdown": 0.175355,
+     "mean_exposure": 0.729176,
+     "neighbour": "vol18"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.021688,
+    "alpha_t": 1.416574,
+    "beta": 0.528488,
+    "cagr": 0.1009,
+    "costs_a_year": 0.00025,
+    "exposure_matched_spy_cagr": 0.10177,
+    "idle_cash_in_bills": {
+     "alpha": 0.017103,
+     "alpha_t": 1.153918,
+     "bills_a_year": 0.023208,
+     "cagr": 0.107782,
+     "sharpe_above_bills": 0.807247
+    },
+    "max_drawdown": 0.153268,
+    "mean_exposure": 0.703078,
+    "return_above_exposure_matched_spy": -0.000791,
+    "return_above_exposure_matched_spy_t": -1.464757,
+    "sessions": 1931,
+    "sharpe": 0.96605,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "index_core",
+   "run": "engine_core, point_in_time, costs v2",
+   "trials_for_rule": 18,
+   "why": null
+  }
+ ],
+ "code_sha": "aea3752",
+ "cost_model": "v2",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "index_core_aggressive_pit_cap80_20261125T180328.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-25T18:03:28+00:00",
+ "set": "engine_core",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 489,
+ "universe_mode": "point_in_time"
+}
