@@ -51,7 +51,8 @@ def session_1550(data_dir: Path | str, symbol: str, start=None, end=None) -> pd.
         files = [f for f in files if f.stem >= str(np.datetime64(start, "M"))]
     if not files:
         return None
-    df = pd.concat([pd.read_parquet(f, columns=["ts", "o", "c", "v"]) for f in files], ignore_index=True)
+    df = pd.concat([pd.read_parquet(f, columns=["ts", "o", "c", "v"]).assign(basis=basis_date(f)) for f in files],
+                   ignore_index=True)
     et = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(ET)
     df["m"] = et.dt.hour * 60 + et.dt.minute - OPEN_MIN
     df["date"] = et.dt.tz_localize(None).dt.normalize()
@@ -61,7 +62,8 @@ def session_1550(data_dir: Path | str, symbol: str, start=None, end=None) -> pd.
     if not len(df):
         return None
     df = df.sort_values(["date", "m"], kind="stable")
-    out = pd.DataFrame({"c": df.groupby("date", sort=True)["c"].last()})
+    out = pd.DataFrame({"c": df.groupby("date", sort=True)["c"].last(),
+                        "basis": df.groupby("date", sort=True)["basis"].last()})
     late = df[df["m"] >= M_1550].groupby("date", sort=True).first()
     out["c1555"] = late["o"].reindex(out.index)
     out["v_last"] = late["v"].reindex(out.index)
@@ -69,7 +71,20 @@ def session_1550(data_dir: Path | str, symbol: str, start=None, end=None) -> pd.
     out = out.reset_index()
     out["date"] = out["date"].astype("datetime64[ns]")
     out.insert(0, "symbol", symbol)
-    return out[["symbol", "date", "c", "c1555", "v_first", "v_last"]]
+    return out[["symbol", "date", "c", "c1555", "v_first", "v_last", "basis"]]
+
+
+def basis_date(path: Path) -> pd.Timestamp:
+    """#878 (audit 3 D-13): the day a month file's split adjustment is as of: the download day its writer put in
+    the parquet metadata (`kaibot_split_basis_date`), else the file's modification day (files written before #878;
+    a month file is never rewritten, so that is its download day unless it was copied)."""
+    import pyarrow.parquet as pq
+
+    meta = pq.read_schema(path).metadata or {}
+    raw = meta.get(b"kaibot_split_basis_date")
+    if raw:
+        return pd.Timestamp(raw.decode())
+    return pd.Timestamp(pd.Timestamp(path.stat().st_mtime, unit="s").date())
 
 
 def arrays(store_root: Path | str, data, data_dir: Path | str, *, start=None, end) -> tuple[np.ndarray, np.ndarray,

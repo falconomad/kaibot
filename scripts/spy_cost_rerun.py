@@ -164,6 +164,8 @@ def run(a: argparse.Namespace) -> dict:
         data / "trials" / f"{tid}.csv", index=False)
     earlier_name, earlier = earlier_rows(out, a.level, days[0], days[-1])
     rep = {"set": SET, "rule": se.RULE, "status": "cost re-run of the configuration of issue #202; not a verdict",
+           # #878 (audit 3 S-15): the bucket was measured on 2026 paper fills and quotes, inside the hold-out period
+           "cost_bucket_source": "hold-out-derived: measured on 2026 sessions (scripts/calibrate_index_costs.py)",
            "run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "level": a.level,
            "start": a.start, "test_start": a.test_start, "end": a.end, "equity": a.equity,
            "window": [days[0], days[-1]], "scenario": SCENARIO,

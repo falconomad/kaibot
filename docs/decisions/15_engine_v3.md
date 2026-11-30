@@ -212,6 +212,18 @@ point-in-time universe, cost model v2) **failed Gate B** for both momentum rules
 | 60% exposure cap | | 14.18% | |
 | 30% exposure cap | | 8.57% | |
 
+> **Erratum (M26 ticket 12.9, #878; third engine audit S-16).** The run described above was **not** the engine
+> with `SimBroker` on cost model v2. The report it cites,
+> `core_balanced_trend_momentum_pit_20261113T084508.json` (page `docs/research/results/trend_momentum.md`), says
+> "Engine: research_harness ... Cost model: v1". The table is that report's "as run" window, 2017-05-01 to
+> 2026-11-06, which includes 464 sessions now in the hold-out (every session from 2025-01-01,
+> `config/holdout.yaml`). On the research window (to 2024-12-31) the same report gives 8.28% CAGR, 17.46% maximum
+> drawdown, Sharpe 0.59. It also ran on the 501-key point-in-time view of #812; the re-run on 726 keys (27 Nov
+> 2026, [#812](https://github.com/falconomad/kaibot/issues/812#issuecomment-7226768851)) gives 8.28%, 18.15%,
+> 0.59 and fails the same marks 2, 3, 4 and 5. The first engine + `SimBroker` run of `trend_momentum` is dated
+> 23 Nov 2026; its 726-key re-run is the owner's, by hand (#870). The decision below is unchanged: it rests on the
+> fail, which both runs show.
+
 ### The decision
 
 The stakeholder decided on 13 Nov 2026 to trade `trend_momentum` **on paper anyway, as a clearly labelled

@@ -24,7 +24,8 @@ decided_in: docs/research/engine_audit/decisions.md   # D5
 #     rule: my_rule                        # the pre-registration name (docs/prereg/my_rule.md)
 #     purpose: final_check                 # final_check | gate_c_tracking | data_check
 #     scripts: [momentum_core.py]          # the scripts that may read under it
-#     max_runs: 12                         # reads allowed in all (one script call that reads data = one read)
+#     max_runs: 1                          # reads allowed in all (one script call that reads data = one read);
+#                                          # a final_check allows exactly 1 (#878): the one look is one call
 #     decided_by: Product
 #     decided_on: 2027-02-01
 #     reason: "passed gate v3 on the research window (issue #...); one final check, declared in the pre-registration"

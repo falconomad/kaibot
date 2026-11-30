@@ -206,7 +206,8 @@ def load_allowed(path: Path = ALLOWED, root: Path = ROOT) -> Config:
         specs[target] = Spec(target, flags, bool(raw.get("env")), bool(raw.get("heavy")), bool(raw.get("sec")),
                              float(raw.get("timeout_min", 60)), tuple(writes))
     return Config(repo, specs, int(doc.get("max_jobs_per_run", 5)), int(doc.get("tail_lines", 150)),
-                  tuple(str(p) for p in doc.get("sec_process_patterns") or ()))
+                  tuple(str(p) for p in doc.get("sec_process_patterns") or ()),
+                  {"holdout_from": holdout_from(root) or holdout_from(ROOT)})
 
 
 def load_queue(path: Path = QUEUE) -> list:
@@ -251,6 +252,28 @@ def check_args(spec: Spec, args) -> tuple[str, ...]:
     return tuple(out)
 
 
+def holdout_from(root: Path = ROOT) -> str | None:
+    """#878 (audit 3 S-15, D-16): the first held-back session of config/holdout.yaml (ISO), or None."""
+    try:
+        v = (yaml.safe_load((root / "config" / "holdout.yaml").read_text()) or {}).get("holdout_from")
+    except (OSError, yaml.YAMLError):
+        return None
+    return str(v) if v is not None else None
+
+
+def check_end(args: tuple[str, ...], first_held: str | None) -> None:
+    """#878: no job may name an --end (or --start) on or after the hold-out's first session, whatever its script's
+    pattern allows: the runner never reads the hold-out (an opening needs --open-holdout, which it refuses)."""
+    if not first_held:
+        return
+    for flag in ("--end", "--start"):
+        if flag in args:
+            v = args[args.index(flag) + 1]
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) and v >= first_held:
+                raise JobError(f"{flag} {v} is inside the hold-out (every session from {first_held} on is held "
+                               "back: config/holdout.yaml); a research job ends on 2024-12-31 or earlier")
+
+
 def check_job(raw, cfg: Config) -> Job:
     if not isinstance(raw, dict):
         raise JobError("a job must be a mapping")
@@ -274,7 +297,9 @@ def check_job(raw, cfg: Config) -> Job:
     if not isinstance(needs, list) or len(needs) > MAX_NEEDS or not all(
             isinstance(n, str) and ID_RE.fullmatch(n) and n != jid for n in needs):
         raise JobError(f"needs must be a list of at most {MAX_NEEDS} other job ids")
-    return Job(jid, spec, check_args(spec, raw.get("args")), issue, note, tuple(needs))
+    args = check_args(spec, raw.get("args"))
+    check_end(args, cfg.extra.get("holdout_from"))
+    return Job(jid, spec, args, issue, note, tuple(needs))
 
 
 def argv(job: Job, python: str, env_file: str = ENV_FILE) -> list[str]:

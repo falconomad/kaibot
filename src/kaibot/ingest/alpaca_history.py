@@ -103,6 +103,8 @@ def fetch_bars(api: Alpaca, symbol: str, start: datetime, end: datetime, out: Pa
         "n": [int(b.get("n", 0)) for b in rows], "vw": [float(b.get("vw", b["c"])) for b in rows],
     })
     out.parent.mkdir(parents=True, exist_ok=True)
+    # #878 (audit 3 D-13): the split basis of these bars is the download day (`adjustment=split`)
+    table = table.replace_schema_metadata({b"kaibot_split_basis_date": datetime.now(UTC).date().isoformat().encode()})
     pq.write_table(table, out)
     return table.num_rows
 

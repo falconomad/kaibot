@@ -139,7 +139,7 @@ def test_minute_files_off_the_stores_basis_are_dropped_not_used(tmp_path, fixtur
     data, *_ = fixture_data
     _write_minutes(tmp_path, data, ["P00", "SPY"], None, split_scale=2.0)  # 2x, with no split in the store
     one = m1550.session_1550(tmp_path, "P00", end=str(data.dates[-1]))
-    assert set(one.columns) == {"symbol", "date", "c", "c1555", "v_first", "v_last"}
+    assert set(one.columns) == {"symbol", "date", "c", "c1555", "v_first", "v_last", "basis"}  # #878: the basis
     p, v, notes = m1550.arrays(dr.FIXTURE, data, tmp_path, end=str(data.dates[-1]))
     assert np.isnan(p[:, data.col("P00")]).all() and notes["intraday_scale_mismatch"] > 0
     assert notes["symbols_with_minutes"] == 2
