@@ -27,8 +27,8 @@ while [ $# -gt 0 ]; do
 done
 PLIST="$OUT/$LABEL.plist"
 ENGINE_PLIST="$HOME/Library/LaunchAgents/com.kaibot.engine.plist"
-# data/ of the engine never linked into the runner's data/: the engine's state, the old runner's state, the pins
-PRIVATE="live runner RELEASE HOLD release_history.log"
+# data/ of the engine never linked into the runner's data/: the engine's state, the old runner's state, the pins, the auto-release job's state and switch
+PRIVATE="live runner RELEASE HOLD release_history.log auto_release AUTO_RELEASE_OFF"
 # what the allowed jobs write under data/ (reports, trial log, alarm files, the SEC store): the runner's own copies,
 # cloned once from the engine's (APFS clones: no extra space), never links
 OWN="reports trials.jsonl alarm fundamentals"

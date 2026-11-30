@@ -150,6 +150,7 @@ def test_the_known_readers_still_read_it_themselves():
     assert {f for s in sw.SWITCHES.values() for f in s.readers} == {"src/kaibot/common/helper_session.py",
                                                                       "src/kaibot/common/secret_files.py",
                                                                       "scripts/healthcheck.py",
+                                                                      "scripts/auto_release.py",
                                                                       "scripts/research_runner.py"}
 
 

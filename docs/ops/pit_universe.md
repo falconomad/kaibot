@@ -198,7 +198,9 @@ live-trading fault: PSKY became SKYD on 6 Oct 2026, nobody entered it, and one o
    `tests/fixtures/pit_members/alpaca_asof_2026-11-05.csv`. `tests/unit/test_pit_members_resolve.py` fails for a
    current member whose last ticker has no recorded bar within 10 days of its as-of date: that is the test PSKY
    would have failed on 6 Oct. Never fill the row from the membership itself.
-4. **On the Mac, after the merge:** rebuild the fetch list and fetch the new keys, then check:
+4. **On the Mac, once a release holds the merge** (the auto-release job promotes it, [auto_release.md](auto_release.md);
+   by hand, outside 09:30-16:00 New York: `./scripts/release.sh --latest` and `./scripts/service.sh restart`; never
+   `git pull` in this folder): rebuild the fetch list and fetch the new keys, then check:
 
    ```bash
    cd ~/Projects/kaibot     # no pull here: if a script above is missing or older than this page, restart the engine first

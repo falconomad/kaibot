@@ -8,7 +8,9 @@
 #   nightly-soak fresh seeds for 20 minutes, then the hunt for the planted bugs with random seeds; a failing seed
 #                opens an issue (or adds a comment to the open one) with the seed and the command that runs it again.
 #                Its report's coverage section (audit 2 5.20) counts the weeks, the book stop's modes (band mode's
-#                checks and alerts), the corporate actions (split, spin-off, merger) and plays the exit-code-5 drill
+#                checks and alerts), the corporate actions (split, spin-off, merger) and plays the exit-code-5 drill.
+#                Its soak.json (commit, seeds, failed, drills) is what the release workflow reads: a release is made
+#                only from a commit whose night was green (docs/ops/auto_release.md)
 # A seed that fails is added to tests/dst/regression_seeds.txt with its week and engine build and stays there (#859).
 name: dst
 on:
@@ -20,9 +22,16 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Audit 3, T-2/T-3: only a pull request's runs cancel each other (its newer push supersedes them). A push to main runs
+# to the end under its own commit's group (the release workflow needs the `seeds` result of the commit it tags), and
+# the nightly soak has a group of its own that no push can cancel (until now 48% of the DST runs on main and two of
+# six soaks were cancelled by a merge).
 concurrency:
-  group: dst-${{ github.ref }}
-  cancel-in-progress: true
+  group: >-
+    ${{ github.event_name == 'pull_request' && format('dst-pr-{0}', github.ref)
+    || github.event_name == 'push' && format('dst-push-{0}', github.sha)
+    || format('dst-soak-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   PYTHONHASHSEED: "0"  # the faults do not depend on it (they are hashed by name); the trace's order of events may
 jobs:
@@ -63,7 +72,7 @@ jobs:
         run: |
           set -o pipefail
           uv run python tests/dst/soak.py --minutes 20 --jobs 4 --hunt 40 --drills "refused start loop" \
-            --out soak.md 2>&1 | tee soak.log
+            --out soak.md --json soak.json --commit "$GITHUB_SHA" 2>&1 | tee soak.log
       - name: summary
         if: always()
         run: |
@@ -75,6 +84,7 @@ jobs:
           name: dst-soak
           path: |
             soak.md
+            soak.json
             soak.log
           if-no-files-found: ignore
           retention-days: 30
