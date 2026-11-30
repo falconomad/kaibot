@@ -123,7 +123,8 @@ def test_the_daily_job_refreshes_the_store_twice_and_backs_up_once(tmp_path):
     (r / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPTS / "service_run.sh", r / "scripts")
     for n, body in (("backup_local.sh", f"echo backup >> {tmp_path}/calls"),
-                    ("fetch_daily.sh", f"echo fetch >> {tmp_path}/calls; echo stored SPY")):
+                    ("fetch_daily.sh", f"echo fetch >> {tmp_path}/calls; echo stored SPY"),
+                    ("fetch_av_earnings.sh", "exit 0")):  # #891: the Alpha Vantage step (test_av_night_job.py)
         (r / "scripts" / n).write_text(f"#!/bin/bash\n{body}\n")
         (r / "scripts" / n).chmod(0o755)
     env = {"HOME": str(tmp_path), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_ENV_FILE": str(tmp_path / "x"),
@@ -139,7 +140,8 @@ def daily_repo(tmp_path):
     (r / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPTS / "service_run.sh", r / "scripts")
     for n, body in (("backup_local.sh", f"echo backup >> {tmp_path}/calls"),
-                    ("fetch_daily.sh", f"echo fetch >> {tmp_path}/calls; echo stored SPY")):
+                    ("fetch_daily.sh", f"echo fetch >> {tmp_path}/calls; echo stored SPY"),
+                    ("fetch_av_earnings.sh", "exit 0")):  # #891: the Alpha Vantage step (test_av_night_job.py)
         (r / "scripts" / n).write_text(f"#!/bin/bash\n{body}\n")
         (r / "scripts" / n).chmod(0o755)
     env = {"HOME": str(tmp_path), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_ENV_FILE": str(tmp_path / "x"),

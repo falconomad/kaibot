@@ -4,7 +4,8 @@
 #                           (scripts/run_ticker_checks.py, read-only, log ticker_checks.log) beside it, and the price
 #                           relay (scripts/price_stream.py) when KAIBOT_PRICE_STREAM=on
 #   service_run.sh daily    nightly job: rotate logs, back up local files, refresh the daily bar store (a second run
-#                           the same day only refreshes the store); on Saturdays also the migration record check (#888)
+#                           the same day only refreshes the store), the Alpha Vantage batch once a day (#891,
+#                           KAIBOT_AV_EARNINGS); on Saturdays also the migration record check (#888)
 # Settings (written into the plist by install_service.sh): KAIBOT_SERVICE_MODE (docker|python), KAIBOT_ENV_FILE,
 # KAIBOT_LOG_DIR. KAIBOT_PRICE_STREAM=on adds the price relay (scripts/price_stream.py, log price_stream.log; off by
 # default; read like the others, on/off or 1/0). KAIBOT_TICKER_CHECKS=0 turns the worker off and KAIBOT_DAILY_FETCH=0 skips the nightly bar refresh,
@@ -512,6 +513,16 @@ run_daily() {
     say "daily job: refresh the daily bar store (scripts/fetch_daily.sh; log logs/fetch_daily.log)"
     { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; ./scripts/fetch_daily.sh </dev/null; } >>logs/fetch_daily.log 2>&1 ||
       failed+=(fetch_daily)
+  fi
+  # #891 (audit 3 O-9): the Alpha Vantage night batch, once a day, under the service (its PATH, this job's ping)
+  # instead of a third launchd agent; after the bar refresh, which leaves the .venv it runs on. It installs nothing.
+  local av_mark="data/live/av_earnings.$(date +%F)"
+  if switch KAIBOT_AV_EARNINGS 1 && [ ! -f "$av_mark" ]; then
+    say "daily job: Alpha Vantage earnings (scripts/fetch_av_earnings.sh; log logs/av_earnings.log)"
+    rc=0
+    { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; ./scripts/fetch_av_earnings.sh --remove-old-agent; \
+      ./scripts/fetch_av_earnings.sh; } </dev/null >>logs/av_earnings.log 2>&1 || rc=$?
+    if [ "$rc" = 0 ]; then rm -f data/live/av_earnings.*; : > "$av_mark"; else failed+=(av_earnings); fi
   fi
   if switch KAIBOT_NOTICES 0; then  # #378: the dashboard's market notices; off unless 1. Never fails the daily job
     local py=.venv/bin/python; [ -x "$py" ] || py=python3
