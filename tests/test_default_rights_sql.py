@@ -111,7 +111,26 @@ def test_authenticated_runs_only_kb_functions_in_public(db):
 
 
 def test_net_is_closed_to_anon_and_authenticated(db):
+    """Here `postgres` owns the stand-in `net`, so 0059's revoke takes. In production `net` is `supabase_admin`'s and
+    0059 changed nothing (30 Nov 2026): the plan to close it is docs/ops/pg_net_close.md, and the next check is the
+    guard that holds until then."""
     assert reachable(db, "anon", "net") == [] and reachable(db, "authenticated", "net") == []
+
+
+def test_nothing_anon_or_authenticated_runs_calls_net(db):
+    """docs/ops/pg_net_close.md: while production's `net` stays open to the API roles, they must not reach pg_net
+    through a function they may run. No function anon or authenticated can execute in public or kaibot names
+    `net.`, and every function that does is a postgres-owned security definer closed to both (the dead-man's)."""
+    rows = _psql(db, r"""select p.oid::regprocedure::text || '|' || p.proowner::regrole::text || '|' || p.prosecdef
+                           || '|' || (has_function_privilege('anon', p.oid, 'execute')
+                                      or has_function_privilege('authenticated', p.oid, 'execute'))
+                          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                         where n.nspname in ('public', 'kaibot') and p.prosrc ~* '\mnet\.http_'
+                         order by 1;""").splitlines()
+    callers = [r.split("|") for r in rows]
+    assert {c[0].split("(")[0] for c in callers} >= {"kaibot.deadman_check", "kaibot.deadman_ping"}
+    assert all(owner == "postgres" and definer == "true" and api == "false" for _, owner, definer, api in callers), \
+        callers
 
 
 def test_a_function_added_later_is_not_open_to_anon_by_default(db):
