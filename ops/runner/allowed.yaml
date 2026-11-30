@@ -108,12 +108,15 @@ scripts:
       --end: '2024-12-31'
       --experiment: 'control|high_vix|mornings|mornings_wide_stop|wide_stop'
 
+  # #870 (M26 12.1, audit 3 D-12): also the five daily one-shot rules, whose point-in-time runs of 13 and 21 Nov used
+  # the 501-key view of #812; re-run once each on the 726-key view, same configuration, --end the last research
+  # session only (as for #708's two intraday rules). Each logs trial rows (n_trials 1 per base-fill 1x row).
   scripts/oneshots.py:
     heavy: true
-    timeout_min: 60
+    timeout_min: 90
     flags:
       --end: '2024-12-31'
-      --rule: 'news_continuation|orb_stocks_in_play'
+      --rule: 'news_continuation|orb_stocks_in_play|pullback_uptrend|ath_breakout|post_earnings_week|weekly_fall_rebound|news_gap_week'
 
   scripts/spy_cost_rerun.py:
     heavy: true

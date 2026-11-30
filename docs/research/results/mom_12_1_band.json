@@ -3780,7 +3780,16 @@
      "positive_years": 8,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": {
+    "mark": "Superseded by #812",
+    "report": "core_balanced_mom_12_1_band_pit_20261113T084643.json",
+    "replacement": "replaced by the re-run on the 726-key view, job `mom-band-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227169141)",
+    "job": "mom-band-core-pit-after812-2026-11-27",
+    "url": "https://github.com/falconomad/kaibot/issues/812#issuecomment-7227169141",
+    "keys": null,
+    "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `mom-band-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227169141)."
+   }
   },
   {
    "account_of": "mom_12_1_band",
@@ -7906,7 +7915,8 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "mom_12_1_band_nofilter",
@@ -11672,7 +11682,16 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": {
+    "mark": "Superseded by #812",
+    "report": "core_balanced_mom_12_1_band_nofilter_pit_20261113T084759.json",
+    "replacement": "replaced by the re-run on the 726-key view, job `mom-band-nofilter-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227636912)",
+    "job": "mom-band-nofilter-core-pit-after812-2026-11-27",
+    "url": "https://github.com/falconomad/kaibot/issues/812#issuecomment-7227636912",
+    "keys": null,
+    "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `mom-band-nofilter-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227636912)."
+   }
   },
   {
    "account_of": "mom_12_1_band_nofilter",
@@ -15798,7 +15817,8 @@
      "positive_years": 9,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [

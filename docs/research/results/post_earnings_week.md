@@ -6,10 +6,13 @@ Written 2026-11-23T12:27:50+00:00 by `scripts/export_results.py` from the report
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_oneshots_summary.md`](as_reported/experiments_oneshots_summary.md).
+- **Superseded by #812:** 1 of the 1 runs below rests on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
 
 ## oneshots, point_in_time
 
 Report `oneshots_post_earnings_week_20261113T085630.json`, run 2026-11-13T08:56:30.479497+00:00 at code `7c0123e`. Account `post_earnings_week|base|1x|cap100`. Engine: research_harness. Universe: point_in_time. Cost model: 1.0. SPY series: spy_not_stated.
+
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): re-run queued on the 726-key view, job `oneshots-post-earnings-week-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113, cost model v1; a one-shot can fail here, it cannot pass (the go/no-go run is the engine with `SimBroker`)
 

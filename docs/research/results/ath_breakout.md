@@ -6,10 +6,13 @@ Written 2026-11-23T12:27:50+00:00 by `scripts/export_results.py` from the report
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_oneshots_summary.md`](as_reported/experiments_oneshots_summary.md).
+- **Superseded by #812:** 3 of the 3 runs below rest on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
 
 ## oneshots, point_in_time
 
 Report `oneshots_ath_breakout_20261113T085319.json`, run 2026-11-13T08:53:19.142259+00:00 at code `7c0123e`. Account `ath_breakout|base|1x|cap100|seed171`. Engine: research_harness. Universe: point_in_time. Cost model: 1.0. SPY series: spy_not_stated.
+
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): re-run queued on the 726-key view, job `oneshots-ath-breakout-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113, cost model v1; a one-shot can fail here, it cannot pass (the go/no-go run is the engine with `SimBroker`)
 
@@ -52,6 +55,8 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 
 Report `oneshots_ath_breakout_20261113T085319.json`, run 2026-11-13T08:53:19.142259+00:00 at code `7c0123e`. Account `ath_breakout_k20|base|1x|cap100|seed60`. Engine: research_harness. Universe: point_in_time. Cost model: 1.0. SPY series: spy_not_stated.
 
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): re-run queued on the 726-key view, job `oneshots-ath-breakout-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
+
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113, cost model v1; a one-shot can fail here, it cannot pass (the go/no-go run is the engine with `SimBroker`)
 
 | Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
@@ -66,6 +71,8 @@ Status as the report states it: PROVISIONAL (decision 15): research harness of #
 ## oneshots, point_in_time (version ath_breakout_k5)
 
 Report `oneshots_ath_breakout_20261113T085319.json`, run 2026-11-13T08:53:19.142259+00:00 at code `7c0123e`. Account `ath_breakout_k5|base|1x|cap100|seed11`. Engine: research_harness. Universe: point_in_time. Cost model: 1.0. SPY series: spy_not_stated.
+
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): re-run queued on the 726-key view, job `oneshots-ath-breakout-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113, cost model v1; a one-shot can fail here, it cannot pass (the go/no-go run is the engine with `SimBroker`)
 

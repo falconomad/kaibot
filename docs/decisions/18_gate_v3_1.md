@@ -92,6 +92,17 @@ where the verdict is read.
 
 ## 5. Effect on the published re-score
 
+> **Superseded by #812** (M26 12.1, #870): the book figures this record quotes in sections 5 and 10 (the book at 80%
+> 10.87% against the core's 10.09%, the sleeve's −1.14% a year, "the 0.78 points") come from runs of 24 to 26 Nov on
+> the 501-key point-in-time view, before the fix of #817 (27 Nov 2026 18:22 UTC). The core's own figures
+> (`index_core`, SPY only) are not affected. Replacements: the book at 27% ([job
+> `index-core-book-after812-2026-11-27`](https://github.com/falconomad/kaibot/issues/812#issuecomment-7228469422):
+> 4.17%, control 4.79% to 4.89%), at 97% ([job
+> `index-core-book-97-after812-2026-11-27`](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263343063))
+> and at 80% (job `index-core-book-80-after812-rerun-2026-11-30`, queued: the first re-run was cut off on 28 Nov and
+> never posted). The gate table on `main` until the after-#812 re-score is merged is also a 501-key table. The rules
+> and marks this record adopts are not affected: only the quoted numbers are.
+
 - No book or sleeve verdict can turn from fail into pass: B2 and B3 only gain a condition.
 - `index_core` (27% and 80%) and `index_core_trend_momentum` (27% and 80%) already fail B2 on its branches. They
   now show N = 12, the chance test's DSR, and "hindsight" for Amendment 4 of `docs/prereg/index_core.md` (committed
@@ -185,6 +196,10 @@ The two amendments change no setting, neighbour, mark or run, only the label. Th
 gate v3.1 prints them as hindsight (section 4). That is correct, and it makes nothing easier to pass.
 
 ## 10. Ticket 6.6: a sleeve is judged against the same budget in SPY, on five start offsets (#706)
+
+> **Superseded by #812:** the figures in the next paragraph are 501-key numbers; see the note under section 5 for
+> their replacements. The re-runs on 726 keys at 27% and 97% still show the book behind its control book at every
+> offset; the 80% re-run is pending.
 
 The audit marked this [confirmed]: "Sleeve value judged against idle cash; one path per configuration". The book
 with the `trend_momentum` sleeve at 80% earned 10.87% against the core's 10.09%, but the sleeve's selection effect

@@ -6,10 +6,13 @@ Written 2026-11-23T12:27:50+00:00 by `scripts/export_results.py` from the report
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_core_pit_summary.md`](as_reported/experiments_core_pit_summary.md), [`experiments_core_summary.md`](as_reported/experiments_core_summary.md).
+- **Superseded by #812:** 2 of the 4 runs below rest on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
 
 ## core, point_in_time, costs v1
 
 Report `core_balanced_mom_12_1_band_pit_20261113T084643.json`, run 2026-11-13T08:46:43+00:00 at code `7c0123e`. Account `mom_12_1_band|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return.
+
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `mom-band-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227169141).
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113 on the point-in-time S&P 500 (#123) and the daily store (#124: raw prices, dividends, SPY total return), cost model v1; it can fail Gate B, it cannot pass it (the go/no-go run is the engine with `SimBroker`, and cost model v2 is S71)
 
@@ -144,6 +147,8 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 ## core, point_in_time, costs v1 (version mom_12_1_band_nofilter)
 
 Report `core_balanced_mom_12_1_band_nofilter_pit_20261113T084759.json`, run 2026-11-13T08:47:59+00:00 at code `7c0123e`. Account `mom_12_1_band_nofilter|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return.
+
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `mom-band-nofilter-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227636912).
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113 on the point-in-time S&P 500 (#123) and the daily store (#124: raw prices, dividends, SPY total return), cost model v1; it can fail Gate B, it cannot pass it (the go/no-go run is the engine with `SimBroker`, and cost model v2 is S71)
 

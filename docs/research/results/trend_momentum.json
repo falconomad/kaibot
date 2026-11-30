@@ -3778,7 +3778,16 @@
      "positive_years": 7,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": {
+    "mark": "Superseded by #812",
+    "report": "core_balanced_trend_momentum_pit_20261113T084508.json",
+    "replacement": "replaced by the re-run on the 726-key view, job `tm-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7226768851)",
+    "job": "tm-core-pit-after812-2026-11-27",
+    "url": "https://github.com/falconomad/kaibot/issues/812#issuecomment-7226768851",
+    "keys": null,
+    "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `tm-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7226768851)."
+   }
   },
   {
    "account_of": "trend_momentum",
@@ -7904,7 +7913,8 @@
      "positive_years": 7,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [
