@@ -87,12 +87,9 @@ def test_a_down_order_read_does_not_hold_sales_behind_cancelled_stops(monkeypatc
     assert res.ok, res.report()
 
 
-@pytest.mark.xfail(strict=True, reason="#929: one failed account read skips every buy of the session")
-def test_one_failed_account_read_does_not_cost_the_sessions_buys(monkeypatch):
-    """#929, found by 12d (seed 110): the send's once-a-session shorting read meets one 429 at D1 15:50; shorting
-    counts as on (fail closed) and is not read again that session, so B is skipped at every pass of the window.
-    Without the KNOWN entry 12d says so."""
-    monkeypatch.delitem(KNOWN, 929)
+def test_one_failed_account_read_does_not_cost_the_sessions_buys():
+    """#929, found by 12d (seed 110): the send's shorting read meets one 429 at D1 15:50; shorting counts as on for
+    that pass (fail closed) and the account is read again at the next pass, so B is bought in its window."""
     res = run_scenario(quiet({D1: ("B",)}, forced=(Forced("rate_limit", "account|20260803T1950"),)))
     assert res.ok, res.report()
 

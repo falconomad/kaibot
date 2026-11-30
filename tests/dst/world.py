@@ -274,8 +274,8 @@ KNOWN: dict[int, str] = {
     # as a full-position sale, unsized, and the rest of the send goes out (test_dst_corporate_actions.py)
     926: "liveness mode: with the single-order read kept down, a name whose stop is pending_cancel in the engine "
          "counts as waiting (Checker.sales_side), and is excused from the end state",
-    929: "12d counts no pass as a chance to buy while the engine takes shorting as on (its once-a-session read of "
-         "the account failed and is not tried again that session; Checker._buy_blocked)",
+    # #929 is fixed: a failed read of the account's shorting_enabled is tried again at the next pass of the same send
+    # window (LiveDaily._shorting_due), so one 429 at 15:50 no longer skips the session's buys
 }
 
 
@@ -1579,8 +1579,6 @@ class Checker:
                 return None
         except Exception:
             return None
-        if 929 in KNOWN and eng.daily is not None and eng.daily.shorting is True:
-            return None  # (KNOWN: until #929 is fixed)
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
         if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail"):
             return None

@@ -250,6 +250,9 @@ def local_hours(day: date) -> tuple[datetime, int] | None:
 DAILY_KINDS = ("md_decision", "md_send", "md_sent", "md_cancel", "md_review", "md_unfilled")
 PREOPEN_FROM, PREOPEN_UNTIL = time(8, 30), time(9, 31)  # #131: the pre-open review runs before the session
 REVIEW_WAIT_UNTIL_S = 300.0  # the send stops waiting for a running review 5 minutes before the window ends
+# #929: a failed read of the account's shorting_enabled is tried again in the same session, at most this many times
+# and at least this far apart (one try per pass of the send window: the window has seven passes)
+SHORTING_READS_MAX, SHORTING_READ_GAP_S = 10, 30.0
 # Product call on #207 (13 Nov 2026): a rule whose book reached its run end stays RETIRED across runs and restarts,
 # until the stakeholder re-enables it explicitly: KAIBOT_REENABLE=<rule>:<retirement date>, read once at start-up.
 RETIRE_KINDS = ("md_retired", "md_reenabled")
@@ -752,7 +755,8 @@ class LiveDaily:
         self._failsafe_ids: dict[str, str | None] = {}  # #855: venue order id -> its fail-safe sale id, or None
         self._failsafe_stops: dict[str, bool] = {}  # soak 30 Nov: venue order id -> is it a fail-safe stop
         self.shorting: bool | None = None  # the paper account's shorting_enabled, read at start-up and each session
-        self._shorting_day: date | None = None
+        self._shorting_day: date | None = None  # the session whose read SUCCEEDED (#929: a failed one is tried again)
+        self._shorting_tries: tuple[date | None, int, datetime | None] = (None, 0, None)  # (session, failed, last)
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
         self._presend: set[tuple[str, str]] = set()  # (rule, session) whose planned buys the fail-safes were given
         self.gate = _Gate(account)
@@ -1835,18 +1839,39 @@ class LiveDaily:
         et = now.astimezone(NY)
         return self.send_from(et.date()) <= et.time() < self.send_until(et.date())
 
-    def _read_shorting(self, day: date | None = None) -> None:
+    def _read_shorting(self, day: date | None = None) -> bool:
         """QA-Ops review of #207: multi-day buys need shorting OFF at the paper account (a late stop must never open a
-        short). Read at start-up and once per session; unreadable counts as on (fail closed)."""
+        short). Read at start-up and once per session; unreadable counts as on (fail closed).
+        #929: only a read that worked marks the session as read. A failed one (a 429 or 503 on the account) keeps
+        shorting on and is tried again at a later pass of the same window (`_shorting_due`): before, one failed read
+        at 15:50 skipped every buy of the session. Returns whether the account was read."""
         try:
             v = (self.broker.account() or {}).get("shorting_enabled")
-            on = True if v is None else (v is True or str(v).lower() == "true")
+            on, read = (True if v is None else (v is True or str(v).lower() == "true")), True
         except Exception:
-            on = True
+            on, read = True, False
         if on and self.shorting is not True:
             self.event("multi_day_shorting_on", {"action": "multi-day buys refused until shorting is off at the "
-                                                           "paper account: ./scripts/alpaca_no_shorting.sh"})
-        self.shorting, self._shorting_day = on, day
+                                                           "paper account: ./scripts/alpaca_no_shorting.sh",
+                                                 **({} if read else {"why": "the account could not be read"})})
+        self.shorting = on
+        if read:
+            self._shorting_day = day
+        else:
+            was, n, _ = self._shorting_tries
+            self._shorting_tries = (day, (n if was == day else 0) + 1, self.now())
+        return read
+
+    def _shorting_due(self, session: date) -> bool:
+        """#929: read the account's shorting now? Once a session after a read that worked; after a failed read
+        again, at most SHORTING_READS_MAX failed reads a session and at least SHORTING_READ_GAP_S apart (one try per
+        pass, also with several rules). Shorting stays on (buys refused, sales unaffected) until a read works."""
+        if self._shorting_day == session:
+            return False
+        day, n, last = self._shorting_tries
+        if day != session:
+            return True
+        return n < SHORTING_READS_MAX and (last is None or (self.now() - last).total_seconds() >= SHORTING_READ_GAP_S)
 
     def send(self, session: date) -> list[str]:
         """Session `session`, inside the send window: each rule's targets, journalled before any order, sent once
@@ -1869,7 +1894,7 @@ class LiveDaily:
         for r in self.active():
             if self._send_entry(r.name, session, "md_sent") is not None:
                 continue
-            if self._shorting_day != session:
+            if self._shorting_due(session):
                 self._read_shorting(session)
             self.gate.shorting = self.shorting
             self.gate.open_unread = False  # read again below, at every tick
