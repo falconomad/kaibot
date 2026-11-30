@@ -40,7 +40,22 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
    An optional `note:` (one line of plain text, at most 200 characters) is printed as **Label:** in that comment
    and in the results pull request (#812: `note: re-run after #812 (726-key universe)`).
 4. To run the same thing again, add a **new** id. Ids in `done.json` are skipped forever, including jobs that
-   failed, timed out or were rejected.
+   failed, timed out, were rejected or were interrupted.
+5. **Order is not enough: say what a job needs (#872, audit 3 O-7).** An optional `needs: [<id>, ...]` lists jobs
+   that must have finished `ok` before this one runs. A job that writes `docs/research/results/` (an export or a
+   re-score) and has a `note:` also needs every earlier job with the same note: the batch it summarises. A need is
+   also met by a job queued **after** it with the same script and arguments that finished `ok` (the same run queued
+   again under a new id); an earlier job with the same arguments never counts. A job whose need has not run yet
+   is `waiting` (it runs on a later tick); one whose need failed, timed out, was rejected or was interrupted is
+   `blocked`, and the runner posts one comment on its issue saying which need. Neither is written to `done.json`.
+
+   ```yaml
+     - id: gate-v3-1-rescore-after812-complete-2026-11-30
+       script: scripts/gate_v3_rescore.py
+       args: []
+       posts_to_issue: 812
+       needs: [index-core-book-80-after812-rerun-2026-11-30]
+   ```
 
 Allowed scripts and flags (the full patterns are in `allowed.yaml`):
 
@@ -162,7 +177,11 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   With `KAIBOT_HEADLINE_EDGAR` off, the default, the engine sends no SEC request at all.
 - **Runaway jobs.** Every script has a timeout. When it passes, the job's whole process group gets SIGTERM, then
   SIGKILL. A job is recorded as `started` before it runs, so a job that crashes the Mac is not started again on
-  its own.
+  its own. **Interrupted jobs (#872).** A running job holds the runner's lock for its whole run, so an entry still
+  `started` when a tick holds the lock has no process: the tick that ran it died (the Mac went down or slept, or
+  the runner was killed). That tick marks it `interrupted`, keeps a note in `data/runner/out/<id>.md`, posts one
+  comment on its issue naming the queued jobs that need it, and blocks them (step 5 above). To run it, queue it
+  again under a new id.
 - **Market hours.** Allowed (stakeholder, #600, 24 Nov 2026). Heavy jobs run under `nice -n 10`, so the engine
   keeps priority.
 - **The quiet window around the close (audit 2 7.8, #718).** The engine sends its daily orders in the 10 minutes
