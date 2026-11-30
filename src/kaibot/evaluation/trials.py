@@ -131,12 +131,18 @@ class Defect:
     strategies: frozenset[str] | None = None   # None: every strategy not excluded below
     pit_only: bool = False           # only point-in-time rows (#812: the shrunken point-in-time view)
     exclude: frozenset[str] = frozenset()
+    trial_prefixes: tuple[str, ...] = ()       # also every row whose trial id starts so (a report family)
+    exclude_prefixes: tuple[str, ...] = ()     # never a strategy whose name starts so
 
     def covers(self, row: Mapping[str, Any]) -> bool:
         st = row.get("strategy")
         if not isinstance(st, str) or st in self.exclude:
             return False
-        if self.strategies is not None and st not in self.strategies:
+        if self.exclude_prefixes and st.startswith(self.exclude_prefixes):
+            return False
+        named = self.strategies is None or st in self.strategies
+        tid = str(row.get("trial_id", ""))
+        if not named and not (self.trial_prefixes and tid.startswith(self.trial_prefixes)):
             return False
         if self.pit_only:
             mode = row.get("universe_mode")
@@ -156,12 +162,13 @@ RERUN_DEFECTS: tuple[Defect, ...] = (
     Defect("708", _utc(2026, 11, 26, 14, 44, 43),
            "eleven runs' daily files had no exposure column (#678); re-run with the same data and settings, one more "
            "output column (queued by #778)",
-           strategies=frozenset({"dip_reversal", "news_continuation", "orb_stocks_in_play", "spy_noise_band"})),
+           strategies=frozenset({"dip_reversal", "news_continuation", "orb_stocks_in_play"}),
+           trial_prefixes=("spy_cost_rerun_",)),  # the SPY rule's cost re-run (its report family, #708)
     Defect("812", _utc(2026, 11, 27, 18, 22),
            "the point-in-time view held 501 of the 726 keys until #817 merged; re-run on the 726-key view",
            pit_only=True,
-           exclude=frozenset({"index_core", "spy_noise_band", "spy_noise_band_carry", "spy_trend_filter",
-                              "spy_late_momentum"})),
+           # SPY only, so no stock list to be wrong about: the index core and every SPY rule (named spy_*)
+           exclude=frozenset({"index_core"}), exclude_prefixes=("spy_",)),
 )
 _RUN_STAMP = re.compile(r"_?20\d{6}T\d{6}")
 

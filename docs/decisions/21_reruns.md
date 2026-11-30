@@ -65,8 +65,8 @@ re-run to add a column. And which results were re-run after #812 was a choice ma
 
 | Defect | Fixed on `main` (UTC) | Scope | Re-runs |
 |---|---|---|---|
-| #708 | 26 Nov 2026 14:44:43 (#778 queued the re-runs) | `dip_reversal` (the walk-forward experiments), `news_continuation`, `orb_stocks_in_play`, `spy_noise_band` | the eleven re-runs of #708 |
-| #812 | 27 Nov 2026 18:22 (#817 merged) | point-in-time rows of every strategy but the SPY-only ones (`index_core`, `spy_noise_band`, `spy_noise_band_carry`, `spy_trend_filter`, `spy_late_momentum`) | #820's nine jobs and #870's: the five daily one-shots, the 80% book again |
+| #708 | 26 Nov 2026 14:44:43 (#778 queued the re-runs) | `dip_reversal` (the walk-forward experiments), `news_continuation`, `orb_stocks_in_play`, and the reports of `spy_cost_rerun` (the `spy_noise_band` cost re-run) | the eleven re-runs of #708 |
+| #812 | 27 Nov 2026 18:22 (#817 merged) | point-in-time rows of every strategy but the SPY-only ones (`index_core` and every rule named `spy_*`) | #820's nine jobs and #870's: the five daily one-shots, the 80% book again |
 
 #266 stays as it was: the momentum script already logs the first runs on spin-off-corrected inputs with `n_trials`
 0 at write time, which gives the same count.

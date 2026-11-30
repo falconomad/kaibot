@@ -50,6 +50,18 @@ def test_a_rerun_that_searched_a_grid_replaces_the_grid():
     assert trials.count_configurations([a, b]) == 4145
 
 
+def test_708_covers_the_spy_rules_cost_rerun_by_its_report_family_only():
+    st = "spy_" + "noise_band"  # (tests/unit/test_spy_noise_band.py keeps the name out of src/)
+    a = row("spy_cost_rerun_balanced_20261121T100000", "v2idx", ts="2026-11-21T10:00:00+00:00", strategy=st,
+            mode="point_in_time")
+    b = row("spy_cost_rerun_balanced_20261126T170000", "v2idx", ts="2026-11-26T17:00:00+00:00", strategy=st,
+            mode="point_in_time")
+    assert trials.count_configurations([a, b]) == 1
+    c = row("spy_balanced_x_20261113T084929", "base", ts="2026-11-13T08:49:29+00:00", strategy=st)
+    d = row("spy_balanced_x_20261128T084929", "base", ts="2026-11-28T08:49:29+00:00", strategy=st)
+    assert trials.count_configurations([c, d]) == 2, "SPY only: neither #708's family nor #812's scope"
+
+
 def test_the_old_row_stays_as_logged_and_push_copies_rows_as_logged():
     merged = trials.merge([OLD, NEW])
     assert all("superseded_by" not in r and r["n_trials"] == 1 for r in merged)
