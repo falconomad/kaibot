@@ -10,6 +10,9 @@ Each new week is one kind of session the four summer sessions never had:
     march_gap                 New York moves to summer time on 8 Mar 2026 inside the run, Berlin only on 29 Mar
     october_gap               Berlin moved back on 25 Oct, New York moves on 1 Nov 2026 inside the run
 
+Audit 3, T-11 (#863), the year-end weeks (test_dst_year_end.py): christmas (Thu 24 Dec 2026 closes at 13:00, Fri 25
+Dec closed), christmas_no_calendar (the calendar down on 24 Dec), new_year (31 Dec, 1 Jan 2027 closed, 4 Jan).
+
 A seed draws its week (`world.week_of`); the `dst` workflow's 200 seeds put about half of them in the new weeks.
 """
 
@@ -20,7 +23,10 @@ import shutil
 import pytest
 from scenarios import FINDINGS, calendar_fallback_regular_close, quiet_in
 from world import (
+    CHRISTMAS,
+    CHRISTMAS_NO_CALENDAR,
     MARCH_GAP,
+    NEW_YEAR,
     NY,
     OCTOBER_GAP,
     SUMMER,
@@ -31,6 +37,7 @@ from world import (
     Scenario,
     World,
     et,
+    first_draw,
     minute_frames,
     run_scenario,
     run_seed,
@@ -38,13 +45,16 @@ from world import (
     week_of,
 )
 
-NEW_WEEKS = (THANKSGIVING, THANKSGIVING_NO_CALENDAR, MARCH_GAP, OCTOBER_GAP)
+NEW_WEEKS = (THANKSGIVING, THANKSGIVING_NO_CALENDAR, MARCH_GAP, OCTOBER_GAP, CHRISTMAS, CHRISTMAS_NO_CALENDAR, NEW_YEAR)
+YEAR_END = {CHRISTMAS.name, CHRISTMAS_NO_CALENDAR.name, NEW_YEAR.name}  # audit 3, T-11 (#863): a quarter of the
+# non-summer seeds, their own draw
 # a seed of each new week (its own draw: `week_of`), run on every pull request beside the numbered ones
 WEEK_SEEDS = {w.name: next(s for s in range(1, 200) if week_of(s) is w) for w in NEW_WEEKS}
 # audit 2 5.3 / #733 from a seed: seeds that draw the unreadable-calendar week and send on 27 Nov. Before #733 (at
 # eb3c7bd, and here with `calendar_fallback_regular_close` planted) each breaks invariant 11: the 27 Nov decision is
 # not sent in the 12:50-12:57 window, the engine waits for 15:50, the venue has closed, it goes out late on 30 Nov
-# (audit 2 5.20: seed 40 now meets a spin-off on 27 Nov, KNOWN #780, whose session sends nothing; 75 in its place)
+# (audit 2 5.20: seed 40 now meets a spin-off on 27 Nov, KNOWN #780, whose session sends nothing; 75 in its place.
+# Audit 3 #863: run in the week they drew then, `first_draw`: 60 and 75 now draw a year-end week)
 SEEDS_733 = (25, 35, 60, 75)
 
 
@@ -59,13 +69,17 @@ def test_every_session_type_has_a_week_and_the_seeds_draw_each():
     assert kinds["thanksgiving"] == {"holiday", "early_close"}
     assert kinds["thanksgiving_no_calendar"] == {"holiday", "early_close", "calendar_unreadable"}
     assert kinds["march_gap"] == kinds["october_gap"] == {"dst_change", "dst_gap"}
+    assert kinds["christmas"] == {"holiday", "early_close"}  # 24 Dec closes at 13:00, 25 Dec closed (#863)
+    assert kinds["christmas_no_calendar"] == {"holiday", "early_close", "calendar_unreadable"}
+    assert kinds["new_year"] == {"holiday", "year_change"}  # 1 Jan 2027 closed; its history has 24 and 25 Dec
     drawn: dict[str, int] = {}
     for seed in range(1, 401):
         s = Scenario.from_seed(seed)
         drawn[s.week.name] = drawn.get(s.week.name, 0) + 1
         assert s.book_loop is (s.week is not SUMMER)  # the new weeks run the live process's engine
         assert set(s.plan) == set(s.week.sessions) and set(s.ready) == set(s.week.evenings)
-    assert set(drawn) == {w.name for w in WEEKS} and min(drawn.values()) >= 30, drawn
+    assert set(drawn) == {w.name for w in WEEKS}, drawn
+    assert all(n >= (10 if name in YEAR_END else 30) for name, n in drawn.items()), drawn
     # the summer seeds draw what they drew before 5.16 (the week has its own stream)
     assert Scenario.from_seed(1).week is SUMMER and Scenario.from_seed(1, week=SUMMER) == Scenario.from_seed(1)
 
@@ -77,8 +91,8 @@ def test_the_generator_puts_its_events_on_the_new_sessions():
     for seed in range(1, 801):
         s = Scenario.from_seed(seed)
         w = s.week
-        if w.closes:
-            day = w.closes[0][0]
+        if any(d in w.sessions for d, _ in w.closes):
+            day = next(d for d, _ in w.closes if d in w.sessions)
             seen["early_close_fill"] += s.plan[day] is not None
             seen["early_close_window_outage"] += any(
                 et(day, "12:40") <= o.arm <= et(day, "13:03") for o in s.outages)
@@ -163,12 +177,12 @@ def test_733s_bug_reproduces_from_a_seed_without_the_fix(seed, monkeypatch):
     """Audit 2 5.16's "5.3's bug reproduces from a seed before its fix": each seed draws the unreadable-calendar
     week. As the engine is, it holds the invariants; with #733's fallback taken away (the 16:00 close the code
     used before it) the 27 Nov decision misses its 12:50-12:57 window (invariant 11)."""
-    assert week_of(seed) is THANKSGIVING_NO_CALENDAR
-    res = run_seed(seed)
+    assert first_draw(seed) is THANKSGIVING_NO_CALENDAR
+    res = run_seed(seed, week=first_draw(seed))
     assert res.ok, res.report()
     assert any("md_send session=2026-11-27" in t and t[6:11] < "12:57" for t in res.trace), res.report()
     calendar_fallback_regular_close(monkeypatch)
-    bad = run_seed(seed)
+    bad = run_seed(seed, week=first_draw(seed))
     assert any("invariant 11: the decision for 2026-11-27 was not sent in its window" in v
                for v in bad.violations), bad.report()
 
