@@ -34,4 +34,16 @@ decided_in: docs/research/engine_audit/decisions.md   # D5
 # purpose gate_c_tracking: the SimBroker replay of sessions the paper engine already traded (Gate C compares the
 #   two); it judges tracking, not the rule.
 # purpose data_check: a data-quality run whose output holds no rule result.
-openings: []
+openings:
+  # #874 (M26 12.5, audit 3 S-2): the weekly Gate C tracking of the paper experiment, approved by Product on
+  # 30 Nov 2026 (proposal: #874 issuecomment-7272666637). The paper record itself needs no opening; the SimBroker
+  # replay of the same sessions (scripts/tracking_report.py) reads their daily bars, which are inside the hold-out.
+  # It judges tracking (decision 15 s.11 stop rule 2), never a rule. One read per weekly run; 13 cover a quarter.
+  - id: 2026-11-30.trend_momentum.gate_c_tracking
+    rule: trend_momentum
+    purpose: gate_c_tracking
+    scripts: [tracking_report.py]
+    max_runs: 13
+    decided_by: Product
+    decided_on: 2026-11-30
+    reason: "the paper experiment's own purpose is tracking and it was never measured (audit 3 S-2); one weekly replay of the sessions the paper engine traded, #874"

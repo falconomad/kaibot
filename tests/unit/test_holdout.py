@@ -36,12 +36,21 @@ def check(end, tmp_path, *, h=None, script="momentum_core.py", rule="my_rule", o
 # ---------------------------------------------------------------- the committed window
 
 
-def test_the_committed_window_is_18_to_24_months_and_has_no_opening():
+# Every opening on record, each added by its own pull request, never with other work. #874 (M26 12.5, Product
+# 30 Nov 2026): the weekly Gate C tracking replay of the paper experiment's sessions; it judges tracking, not a rule
+OPENINGS_ON_RECORD = {"2026-11-30.trend_momentum.gate_c_tracking": ("trend_momentum", "gate_c_tracking",
+                                                                     ("tracking_report.py",), 13)}
+
+
+def test_the_committed_window_is_18_to_24_months_and_has_only_the_openings_on_record():
     h = ho.load(ROOT)
     assert h.start == date(2025, 1, 1) and h.research_end == date(2024, 12, 31)
     months = (date(2026, 11, 20) - h.start).days / 30.44  # the history ends on 20 Nov 2026
     assert 18.0 <= months <= 24.0
-    assert h.openings == (), "an opening is added by its own pull request, never with other work"
+    assert {o.id: (o.rule, o.purpose, o.scripts, o.max_runs) for o in h.openings} == OPENINGS_ON_RECORD, \
+        "an opening is added by its own pull request, never with other work"
+    assert all(o.purpose != "final_check" for o in h.openings), "no rule has passed: no final look is due"
+    assert all((ROOT / "scripts" / s).is_file() for o in h.openings for s in o.scripts)
     raw = (ROOT / "config" / "holdout.yaml").read_bytes()
     assert h.sha == __import__("hashlib").sha256(raw).hexdigest()
 
