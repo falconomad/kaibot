@@ -362,10 +362,15 @@ def fetch_calendar(universe: Iterable[str], root: Path, get: Callable[[dict], ob
     return CalendarResult("fetched", parse_calendar_csv(answer, universe)), state
 
 
-def push_calendar(rows: list[dict], fetched_at: datetime, store) -> dict:
-    """Upsert the rows and prune past report dates in one call (kaibot.earnings_calendar_refresh, migration 0054)."""
-    return store.rpc("earnings_calendar_refresh",
-                     {"p_rows": rows, "p_fetched_at": fetched_at.astimezone(UTC).isoformat(timespec="seconds")})
+HELPER_FN = "kb_helper_calendar_refresh"   # the helper's narrow path (migration 0058, #838)
+SERVICE_FN = "earnings_calendar_refresh"   # 0054's function: the service key's path until the helper's works
+
+
+def push_calendar(rows: list[dict], fetched_at: datetime, store, fn: str = HELPER_FN) -> dict:
+    """Upsert the rows and prune past report dates in one call: as the helper through public.kb_helper_calendar_refresh
+    (migration 0058, which runs 0054's kaibot.earnings_calendar_refresh), or, until that path works, with the service
+    key through kaibot.earnings_calendar_refresh itself (#838: scripts/fetch_av_earnings.py picks)."""
+    return store.rpc(fn, {"p_rows": rows, "p_fetched_at": fetched_at.astimezone(UTC).isoformat(timespec="seconds")})
 
 
 def mark_pushed(root: Path, day: str) -> None:

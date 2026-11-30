@@ -1127,6 +1127,34 @@ def test_a_stop_reaches_the_worker_too(checks):
     assert gone(pid) and "worker-term" in (tmp / "worker.calls").read_text()
 
 
+@pytest.mark.parametrize("line", ["starting the engine", "ticker-check worker on"])
+def test_a_stop_while_the_engine_and_its_helpers_start_is_not_lost(checks, line):
+    """#869 (audit 3 T-15), the cause of test_a_stop_reaches_the_worker_too's 40 s timeouts: a SIGINT that came
+    between the engine's start and `trap stop` (while `say` or `stream_on` ran a command substitution) was dropped by
+    bash when that command ended normally, so the service sat out the engine's whole run. Sent here at the moment
+    the line is said (deterministic, where the flaky test hit it under CI load): the stop is acted on at once."""
+    r, env, tmp = checks
+    (r / "scripts/run_engine.sh").write_text(engine_for(tmp, 120))  # the engine's own end: two minutes away
+    p = subprocess.Popen(["bash", "scripts/service_run.sh", "engine"], cwd=r, env=env, stdout=subprocess.PIPE,
+                         text=True)
+    try:
+        said = []
+        for ln in p.stdout:
+            said.append(ln)
+            if line in ln:
+                break
+        t0 = time.monotonic()
+        p.send_signal(__import__("signal").SIGINT)
+        out, _ = p.communicate(timeout=100)
+        took = time.monotonic() - t0
+    finally:
+        p.kill()
+    assert p.returncode == 0 and "stopped (on request" in out, "".join(said) + out
+    assert took < 60, f"the stop took {took:.0f} s: it waited for the engine's own end"
+    assert not (r / "data/live/ticker_checks.pid").exists()
+    assert all(gone(int(w.split()[1])) for w in worker_starts(tmp))
+
+
 def test_a_worker_left_by_a_killed_service_run_is_stopped_first(checks):
     r, env, tmp = checks
     (r / "data/live").mkdir(parents=True)
