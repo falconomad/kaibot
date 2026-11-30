@@ -126,9 +126,19 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
 ```
 
 - **Weekly on the Mac.** The daily job runs it on Saturdays (`scripts/service_run.sh`, log
-  `logs/migration_record.log`). A difference fails the daily job, so the Healthchecks alarm says
-  `daily job failed: migration_record`. Until the service below is set up, Saturday's daily job fails with
-  "migration record check not set up": a check that is quietly off is how the record drifted.
+  `logs/migration_record.log`). What Saturday's daily job does:
+
+  | State | The daily job | Healthchecks |
+  |---|---|---|
+  | Set up, `0 differences` | `daily job finished` | `/log` ("kaibot daily job finished") |
+  | **Not set up** (no `KAIBOT_MIGRATIONS_PGSERVICE`) | `daily job: WARNING migration record check not set up ...`, then `daily job finished; WARNING: migration record check not set up ...`; psql is not run | `/log` with the warning: a note in the check's log, **no alarm** |
+  | Set up, a **difference** (the check exits 1) | `daily job FAILED: migration_record` | `/fail` ("kaibot daily job failed: migration_record"): the alarm |
+  | Set up, the history **cannot be read** (psql cannot connect, a wrong `~/.pgpass`, a timeout; the check exits 2 with `FAILED to read the history`) | `daily job FAILED: migration_record` | `/fail`, the same alarm |
+
+  Not set up is a warning, not a failure (as the backup's off-box copy, #933), so a setup step the owner has not
+  done yet does not ring the alarm every Saturday. The warning is still in the log and in Healthchecks each week: a
+  check that is quietly off is how the record drifted. Once the service is set up, every difference and every
+  failure to read the history is the alarm.
 - **One-time setup (the owner, 5 minutes).** The password never goes on a command line (O-13).
   `~/.pg_service.conf`:
   ```ini
