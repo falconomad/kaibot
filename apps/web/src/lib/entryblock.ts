@@ -60,6 +60,7 @@ const CHECKS: Record<string, string> = {
   price_not_positive: "a daily price is zero or missing",
   split_not_applied: "a price step the size of a split has no split recorded",
   universe_stale: "the list of S&P 500 members has not been updated",
+  universe_incomplete: "too many S&P 500 members have no daily prices in the store",
   price_jump: "a price moved far out of its usual range",
   checks_failed: "the checks themselves could not run",
 };

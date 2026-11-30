@@ -16,6 +16,11 @@ Market checks (block every buy while they fail)
     universe_stale         the S&P 500 change log (ingest/sp500/changes.csv, the point-in-time universe) has no
                            change for UNIVERSE_MAX_AGE_DAYS: the index changes at least every quarter (the longest
                            gap since 2016 is 91 days), so the file has not been updated
+    universe_incomplete    audit 3, #843 (T-1): more than 1% of the current S&P 500 members (5 of 500) have no key
+                           in the daily store, so the live view would rank a universe with dozens of members
+                           missing in silence (ingest/universe_guard). Up to that many are held back and named in
+                           the counts (an addition before its first fetch, a rename the store has not caught up
+                           with); the decision is taken either way, and its sales go out
     checks_failed          a check itself raised: fail closed (always blocks while the switch is on)
 Stock checks (block buys of that stock only)
     daily_bar_stale        the stock's newest daily bar is older than SPY's (a refresh that stopped part-way)
@@ -65,12 +70,13 @@ REASONS: dict[str, Reason] = {r.code: r for r in (
     Reason("price_not_positive", "both", "a daily price is zero, negative or missing"),
     Reason("split_not_applied", "stock", "a split-sized price step with no split in the corporate-actions table"),
     Reason("universe_stale", "market", "the S&P 500 change log has not been updated"),
+    Reason("universe_incomplete", "market", "too many current S&P 500 members have no key in the daily store"),
     Reason("price_jump", "stock", "a move far beyond the stock's usual range with no corporate action"),
     Reason("checks_failed", "market", "the data checks could not run (fail closed)"),
 )}
 # the switch's choices (KAIBOT_DAILY_CHECKS_BLOCK); "on" means all but the last (kaibot.common.switches "checks")
 CHOICES = ("benchmark_bar_missing", "daily_bar_stale", "price_not_positive", "split_not_applied", "universe_stale",
-           "price_jump")
+           "universe_incomplete", "price_jump")
 PREFIX = "data check "
 
 
@@ -306,6 +312,8 @@ class DailyEntryChecks:
     market: str = "SPY"
     changes: Path | None = None  # the S&P 500 change log (default: kaibot.ingest.sp500_pit.CHANGES)
     max_universe_age_days: int = UNIVERSE_MAX_AGE_DAYS
+    # #843: the universe file of the live view (default: config/universe_history.yaml, what the engine's loader reads)
+    universe_file: Path | None = None
     _market: tuple | None = field(default=None, repr=False)
     _stock: dict = field(default_factory=dict, repr=False)
     last_market: list[Block] = field(default_factory=list)
@@ -316,6 +324,11 @@ class DailyEntryChecks:
             from kaibot.ingest.sp500_pit import CHANGES
 
             self.changes = CHANGES
+        if self.universe_file is None:
+            from kaibot.ingest.sp500_pit import UNIVERSE
+
+            self.universe_file = UNIVERSE
+        self.universe: dict | None = None  # #843: the last `universe_guard.coverage` (for the heartbeat)
         unknown = set(self.blocking) - set(CHOICES)
         if unknown:
             raise ValueError(f"unknown daily checks {sorted(unknown)}")
@@ -336,14 +349,26 @@ class DailyEntryChecks:
 
     def market_findings(self, now: datetime, expected: date) -> list[Block]:
         today = now.astimezone(ET).date()
-        key = (expected, today, _fingerprint(bars_path(self.root, self.market)), _fingerprint(Path(self.changes)))
+        key = (expected, today, _fingerprint(bars_path(self.root, self.market)), _fingerprint(Path(self.changes)),
+               _fingerprint(self.root / "bars"), _fingerprint(Path(self.universe_file)))  # a key added or removed
         if self._market is None or self._market[0] != key:
             found = market_findings(self._bars(self.market), expected, today=today,
                                     changes_age=universe_age(Path(self.changes), today), market=self.market,
                                     max_age_days=self.max_universe_age_days)
+            if "universe_incomplete" in self.blocking:  # read only when it can block: the switch decides
+                found += self._universe(today)
             self._market = (key, found)
         self.last_market = self._market[1]
         return self._market[1]
+
+    def _universe(self, today: date) -> list[Block]:
+        """#843: the universe guard on the store's keys (no bar is read). Raises when the membership cannot be read
+        (the caller fails closed: `checks_failed`)."""
+        from kaibot.ingest import universe_guard as ug
+
+        self.universe = ug.store_coverage(self.root, Path(self.universe_file), Path(self.changes), today)
+        why = ug.refusal(self.universe)
+        return [Block("universe_incomplete", why)] if why else []
 
     def market_blocks(self, now: datetime, expected: date) -> list[Block]:
         return [b for b in self.market_findings(now, expected) if b.code in self.blocking]
@@ -367,4 +392,8 @@ class DailyEntryChecks:
                      "market": [b.as_dict() for b in self.last_market],
                      "stocks": [b.as_dict() for b in stocks[:10]]}
         out["blocked"] = sum(b.code in self.blocking for b in (*self.last_market, *stocks))
+        if self.universe is not None:  # #843: the live universe in numbers, and who is held back
+            u = self.universe
+            out["universe"] = {"companies": u["companies"], "current": u["current"], "with_key": u["with_key"],
+                               "missing": u["missing"][:20], "missing_count": len(u["missing"])}
         return out

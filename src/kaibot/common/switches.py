@@ -106,9 +106,9 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        "of the multi-day path: off, on (all but price_jump; the default since #695) or a comma list "
        "(kaibot.ingest.entry_checks)",
        default=("benchmark_bar_missing", "daily_bar_stale", "price_not_positive", "split_not_applied",
-                "universe_stale"),
+                "universe_stale", "universe_incomplete"),
        choices=("benchmark_bar_missing", "daily_bar_stale", "price_not_positive", "split_not_applied",
-                "universe_stale", "price_jump")),
+                "universe_stale", "universe_incomplete", "price_jump")),
     _s("KAIBOT_ENGINE_FETCH", "flag", "backend-quant", "audit 2 5.12 (#692): the engine starts "
        "scripts/fetch_daily.sh itself, at start-up or on waking, when the daily store lacks the bars its next "
        "multi-day send needs (on unless switched off)", default=True),

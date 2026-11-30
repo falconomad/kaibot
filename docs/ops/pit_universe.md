@@ -170,6 +170,25 @@ What the cross-check does not prove:
 will show how good it is. The 288 config still lists BK, MMC and EQR, which now trade as BNY, MRSH and VMRK. If #124
 stores no bars under the old names, the second-chance lines cover them. Fix the config in a later universe story.
 
+## The universe guard (#843, audit 3 findings T-1 and D-4)
+
+The live view matches the store's keys to the membership; a current member without a key is simply not a column.
+#812 dropped 225 of 500 members that way with every test green, and a store missing every eighth member's key still
+loaded 651 of 714 companies without a word. Three things now say it:
+
+- **In the engine**: the daily-data check `universe_incomplete` (on by default, `docs/ops/switches.md`) counts the
+  current members the store holds a key of (`ingest/universe_guard`, from the key names alone) whenever a buy is
+  about to leave. With more than 1% missing (the 6th of 500) it blocks **every buy** and names them: `data check
+  universe_incomplete: 63 of 500 current S&P 500 members have no key in the daily store (...): A, AAPL, ...`. The
+  decision is still taken and its sales, exits and stops go out. Up to 5 missing members (an index addition before
+  its first fetch, a rename the store has not caught up with) are held back and named, nothing more. The counts
+  are in the heartbeat (`multi_day.data_checks.universe`: companies, current, with_key, missing).
+- **After every fetch**: `./scripts/fetch_daily.sh` runs `scripts/check_pit_store.py` and writes its verdict into
+  `logs/fetch_daily.log`; a `FAIL` is a `/fail` ping on the engine's Healthchecks check (`scripts/healthcheck.py`).
+- **In CI**: the committed universe loads to the same 714 companies and 726 keys at four run dates (the store day,
+  14 days later, 2 Jan 2027, 110 days later), and the planted bug (every eighth member's key removed) is refused by
+  name (`tests/unit/test_universe_guard.py`).
+
 ## Files
 
 | File | What |

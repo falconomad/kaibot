@@ -76,4 +76,19 @@ case "$rc" in
      echo "docs/ops/daily_bars.md). Older findings alone do not fail this run." ;;
   *) echo "The offline check stopped (exit $rc): see logs/fetch_daily_check.log." ;;
 esac
+# Audit 3, #843 (T-1): the point-in-time store check after every fetch (offline, seconds): does the store hold a key of
+# every current S&P 500 member, as the live view will read it tonight? Its verdict goes into the log and, on FAIL,
+# to the engine's Healthchecks check as a /fail ping (scripts/healthcheck.py; nothing is sent without its URL). It
+# never changes this script's exit code: the engine's own guard (daily-data check universe_incomplete) blocks buys.
+echo "Checking the point-in-time store (offline)…"
+prc=0
+.venv/bin/python scripts/check_pit_store.py --data data 2>&1 | tee logs/check_pit_store.log || prc=$?
+VERDICT="$(tail -n 1 logs/check_pit_store.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== pit store check $(date '+%Y-%m-%d %H:%M:%S %Z') (exit $prc): $VERDICT" >>"$LOG"
+fi
+if [ "$prc" != 0 ] && [ -f scripts/healthcheck.py ]; then
+  .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily store: $VERDICT" >/dev/null 2>&1 \
+    || echo "The pit store check failed and its ping could not be sent."
+fi
 exit "$rc"
