@@ -4,7 +4,7 @@ Raw daily bars from 2016 for SPY, the 11 sector ETFs and the 288 stocks of `conf
 table of splits and dividends, kept under `data/daily`. Prices are adjusted when they are read, as of a decision
 date: signals read adjusted prices, orders and costs read raw prices. This repairs audit finding E4 (bars
 split-adjusted as of the download date, cost floors applied to back-adjusted prices, no dividends in the strategy
-or in the SPY benchmark). **Research data only: the live engine never reads it** (a test enforces this).
+or in the SPY benchmark). **Live data too** (audit 3, D-18): since the multi-day path went live the engine reads this store every evening for its decision and its daily-data checks, so a fetch, a check and a fix here are live-trading changes.
 
 ## The one command (on the Mac, from the repo root)
 
@@ -18,7 +18,7 @@ or in the SPY benchmark). **Research data only: the live engine never reads it**
 | Time | about 7 minutes for today's 300 symbols (about 17 minutes while the engine runs); the checks take 1-2 minutes more |
 | Size | about 180 MB of transfer, 50 MB on disk |
 | Basis of both numbers | an estimate, not a measurement: about 620 requests, and file sizes measured on synthetic data of the same shape |
-| With `data/universe/former_members.csv` (story S83) | every former index member is added, as of a date inside its life; expect roughly double |
+| The point-in-time S&P 500 (story S83, #847) | every other company of the index since 2016 is added, as of a date inside its life, the list built from the membership itself (`--pit-universe`); expect roughly double |
 | Resumable | stop with Ctrl-C and run it again: finished symbols are skipped |
 | Requests | two per symbol plus a few dozen for the corporate actions, at 120 a minute (40 while the engine runs); Alpaca allows 200 |
 | Other forms | `./scripts/fetch_daily.sh --status` (what is stored), `./scripts/fetch_daily.sh --check` (checks only, no keys) |

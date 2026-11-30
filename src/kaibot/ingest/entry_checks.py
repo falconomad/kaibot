@@ -13,9 +13,12 @@ Market checks (block every buy while they fail)
                            03:30 ET the night after the session, after the nightly refresh and its catch-up run)
     price_not_positive     SPY has an open, high, low or close that is zero, negative or missing in its last
                            WINDOW bars
-    universe_stale         the S&P 500 change log (ingest/sp500/changes.csv, the point-in-time universe) has no
-                           change for UNIVERSE_MAX_AGE_DAYS: the index changes at least every quarter (the longest
-                           gap since 2016 is 91 days), so the file has not been updated
+    universe_stale         the S&P 500 change log (ingest/sp500/changes.csv, the point-in-time universe) has had
+                           no new row for UNIVERSE_BLOCK_DAYS (95) days. The live path reads the log every evening,
+                           so an index change is a release step; the engine announces the expiry from
+                           UNIVERSE_WARN_DAYS (45) of age on (`change_log_expiry`). 95 days lies past the longest gap
+                           between two changes since 2016 (91 days, 23 Dec 2024 to 24 Mar 2025), so a quiet quarter
+                           does not block buys (Product, #847; was 120 days)
     universe_incomplete    audit 3, #843 (T-1): more than 1% of the current S&P 500 members (5 of 500) have no key
                            in the daily store, so the live view would rank a universe with dozens of members
                            missing in silence (ingest/universe_guard). Up to that many are held back and named in
@@ -134,7 +137,10 @@ SIGMA_N = 8.0
 SIGMA_LOOKBACK = 60
 MIN_HISTORY = 20  # excess returns needed for a standard deviation
 MIN_JUMP = 0.10  # log excess return: smaller moves are never a jump, however quiet the stock
-UNIVERSE_MAX_AGE_DAYS = 120
+# #847 (audit 3, D-4/E-8; Product's numbers): the change log warns at 45 days of age and blocks every buy at 95
+UNIVERSE_BLOCK_DAYS = 95  # from this age on the change log blocks every buy (universe_stale)
+UNIVERSE_MAX_AGE_DAYS = UNIVERSE_BLOCK_DAYS - 1  # the oldest age that still passes
+UNIVERSE_WARN_DAYS = 45  # from this age on the engine announces the expiry (`change_log_expiry`, calendar alert)
 EXPLAINS_JUMP = (*SHARE_TYPES, "spin_off")
 PRICE_COLUMNS = ("o", "h", "l", "c")
 
@@ -226,8 +232,8 @@ def sigma_jumps(bars: pd.DataFrame, market: pd.DataFrame, actions: pd.DataFrame 
     return out
 
 
-def universe_age(changes: Path, today: date) -> tuple[int, date] | None:
-    """(days since the newest change, its date) in the S&P 500 change log; None when it has no dated row."""
+def newest_change(changes: Path) -> date | None:
+    """The date of the newest row of the S&P 500 change log; None when it has no dated row."""
     newest = None
     for line in Path(changes).read_text().splitlines():
         head = line.split(",", 1)[0].strip()
@@ -237,7 +243,21 @@ def universe_age(changes: Path, today: date) -> tuple[int, date] | None:
             except ValueError:
                 continue
             newest = d if newest is None or d > newest else newest
+    return newest
+
+
+def universe_age(changes: Path, today: date) -> tuple[int, date] | None:
+    """(days since the newest change, its date) in the S&P 500 change log; None when it has no dated row."""
+    newest = newest_change(changes)
     return None if newest is None else ((today - newest).days, newest)
+
+
+def change_log_expiry(changes: Path, max_age_days: int = UNIVERSE_MAX_AGE_DAYS) -> tuple[date, date] | None:
+    """#847: (the first day `universe_stale` blocks buys, the newest row's date) of the S&P 500 change log; None
+    when it has no dated row (then the check blocks at once). For the engine's calendar alert: announced from
+    UNIVERSE_WARN_DAYS of age, `max_age_days + 1 - UNIVERSE_WARN_DAYS` days (50) before that day."""
+    newest = newest_change(changes)
+    return None if newest is None else (newest + timedelta(days=max_age_days + 1), newest)
 
 
 def market_findings(spy: pd.DataFrame | None, expected: date, *, today: date, changes_age: tuple[int, date] | None,
@@ -257,7 +277,8 @@ def market_findings(spy: pd.DataFrame | None, expected: date, *, today: date, ch
         out.append(Block("universe_stale", "the S&P 500 change log has no dated change"))
     elif changes_age[0] > max_age_days:
         out.append(Block("universe_stale", f"the S&P 500 change log's newest change is {changes_age[1]}, "
-                                           f"{changes_age[0]} days ago (limit {max_age_days})"))
+                                           f"{changes_age[0]} days ago (buys are blocked from "
+                                           f"{max_age_days + 1} days)"))
     return out
 
 
