@@ -43,7 +43,7 @@ Restart and recovery (crash, 10-minute outage, API outage, half-written order, t
   **Every autumn** add the next year's holidays and early closes to that table, next to `macro_calendar.yaml`.
   Check (read-only): `select day, close_et from kaibot.market_calendar_exception where day between '2026-11-26' and
   '2026-11-27';` gives the holiday (`close_et` null) and the 13:00 close, and `select jobname, schedule from cron.job
-  where jobname like 'kaibot_deadman%';` gives the row `kaibot_deadman`, `* 13-21 * * 1-5` (and, once 0057 is applied, the alert-only `kaibot_deadman_watch`, `* * * * *`).
+  where jobname like 'kaibot_deadman%';` gives the row `kaibot_deadman`, `* 13-21 * * 1-5` and the alert-only `kaibot_deadman_watch`, `* * * * *` (0057, applied 30 Nov 2026).
 
 ## A heartbeat the watchdog cannot read (M9 1.6)
 The heartbeat lives in Supabase. When the watchdog cannot **read** it (Supabase unreachable from the Mac), it asks
