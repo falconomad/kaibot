@@ -5,8 +5,11 @@
 #   engine_entry.sh --check         the engine's read-only check; allowed for any build (no lease, no order)
 #
 # The image knows the commit it was built from (KAIBOT_BUILD_COMMIT, baked in by scripts/build_image.sh from a rel-*
-# tag). The host knows what it promoted: <data dir>/promoted, one line "<tag> <full commit>", written by
-# `./scripts/release.sh <tag>` (or --latest) and removed by `--clear` / `main`. With KAIBOT_REQUIRE_PROMOTED=1 (the
+# tag). The host knows what it promoted: one line "<tag> <full commit>", written by `./scripts/release.sh <tag>` (or
+# --latest) to the host's data/promotion/promoted and removed by `--clear` / `main`. #841 (audit 3 O-22): the record
+# sits OUTSIDE the engine's volume: compose mounts data/promotion read-only at /promotion (KAIBOT_PROMOTION_FILE,
+# default /promotion/promoted), so the engine container can read it but never write it. /data/promoted (the old
+# place, inside the read-write volume) is never read. With KAIBOT_REQUIRE_PROMOTED=1 (the
 # VM's setting; default 0, the Mac, where release.sh and KAIBOT_FOLLOW_MAIN guard the checkout) an image whose commit
 # is not the promoted one, or that was not built from a release, does not start: exit code 6 and a REFUSED line.
 # Nothing is started, no lease is taken, the broker is not touched. Runbook: docs/ops/always_on.md, "Pinned releases".
@@ -14,8 +17,7 @@
 set -eu
 
 EXIT_UNPROMOTED=6
-DATA_DIR="${KAIBOT_DATA_DIR:-/data}"
-RECORD="$DATA_DIR/promoted"
+RECORD="${KAIBOT_PROMOTION_FILE:-/promotion/promoted}"
 
 # KAIBOT_REQUIRE_PROMOTED: the process environment when set there, else the .env the engine reads (KAIBOT_ENV_FILE),
 # else 0. Only 0 and 1 count; anything else is refused (a typo must not switch the check off).

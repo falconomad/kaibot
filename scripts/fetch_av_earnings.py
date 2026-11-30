@@ -11,10 +11,14 @@ symbols first; cached ones older than 100 days are re-read only once every symbo
 Alpha Vantage's rate-limit answer ("Information" / "Note"), which is never stored as data.
 
 First, once a UTC day: the upcoming-earnings calendar (EARNINGS_CALENDAR, horizon 3month: ONE request for every US
-symbol), filtered to the engine universe and written to kaibot.earnings_calendar through
-kaibot.earnings_calendar_refresh (migration 0054) with the Supabase service key of the --env file (never printed).
-DISPLAY ONLY: the dashboard's "Upcoming earnings" card reads it; the engine never does. No service key, or the
-migration not applied yet: a WARNING, the CSV stays cached and is pushed again (no new request) by the next run.
+symbol), filtered to the engine universe and written to kaibot.earnings_calendar. #838 (10B.5, third audit O-11):
+signed in as the HELPER (helper.env, docs/ops/helper_role.md) through public.kb_helper_calendar_refresh (migration
+0058), never with the service key, once that path works. Until then (no helper.env yet, 0058 not applied, the helper
+not registered) the run says so in a WARNING and writes with the --env file's Supabase service key through 0054's
+kaibot.earnings_calendar_refresh, as before, so the Home card never goes stale while the owner's setup waits; the
+first run on which the helper path works uses it and nothing else. A helper.env that holds a service key is refused
+and never used. DISPLAY ONLY: the dashboard's "Upcoming earnings" card reads it; the engine never does. Neither path
+working (or 0054 not applied): a WARNING, the CSV stays cached and is pushed again (no new request) by the next run.
 
 Key: ALPHAVANTAGE_API_KEY in ~/Projects/kaibot-secrets/data.env (KAIBOT_DATA_ENV_FILE names another file), else in
 the --env file the research runner passes, else the environment. No key: a WARNING and exit 0 (nothing to do yet).
@@ -43,8 +47,38 @@ def universe() -> list[str]:
     return sorted({m.spells[c][-1].tickers[-1] for c in m.current()})
 
 
+class ServiceKeyCalendar:
+    """The service-key path (0054's kaibot.earnings_calendar_refresh), only until the helper's path works (#838)."""
+
+    calendar_fn = av.SERVICE_FN
+
+    def __init__(self, store):
+        self.store = store
+
+    def rpc(self, fn: str, args: dict):
+        if fn != av.SERVICE_FN:
+            raise ValueError(f"the service key writes only the calendar here, not {fn}")
+        return self.store.rpc(fn, args)
+
+
+def make_helper():
+    """The helper's sign-in (#838), from the helpers' own file only (KAIBOT_HELPER_ENV_FILE, else
+    ~/Projects/kaibot-secrets/helper.env): (session, "") or (None, why not). Nothing of the file is printed."""
+    from kaibot.common.helper_session import HelperSession, helper_env
+    from kaibot.engine.config import DEFAULT_SUPABASE_URL
+
+    try:
+        env = helper_env()
+    except SystemExit as e:  # a helper.env holding a service key, or incomplete: refused, never used
+        return None, str(e)
+    if env is None:
+        return None, "no helper.env yet (docs/ops/helper_role.md)"
+    return HelperSession.from_env(env, DEFAULT_SUPABASE_URL), ""
+
+
 def make_store(env_file: str | None):
-    """The service-role client for the calendar write, or None (a WARNING says why). The key is never printed."""
+    """The service-key client for the calendar write, from the --env file's SUPABASE_URL and service key only, or
+    None. Used only while the helper's path does not work (#838). The key is never printed."""
     from kaibot.common.secret_files import read_names
     from kaibot.engine.config import DEFAULT_SUPABASE_URL
     from kaibot.engine.store import Store
@@ -54,10 +88,29 @@ def make_store(env_file: str | None):
     key = env.get("SUPABASE_SERVICE_KEY") or env.get("SUPABASE_SERVICE_ROLE_KEY")
     if not key:
         return None
-    return Store(env.get("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"), key).quick(timeout=20.0)
+    return ServiceKeyCalendar(Store(env.get("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"), key).quick(timeout=20.0))
 
 
-def run_calendar(symbols: list[str], data: Path, get, budget: int, env_file: str | None, store_factory=None) -> int:
+def write_calendar(rows, fetched_at, env_file, helper_factory=None, store_factory=None):
+    """(answer, "helper" | "service key") of the one write, or raises the last error. The helper first; the service
+    key only when the helper's path is not there yet or fails, and only when helper.env holds no service key."""
+    helper, why = (helper_factory or make_helper)()
+    if helper is not None:
+        try:
+            return av.push_calendar(rows, fetched_at, helper, av.HELPER_FN), "helper"
+        except Exception as e:  # noqa: BLE001 - 0058 not applied, the helper not registered: the old path, said
+            why = f"the helper's path failed ({str(e)[:160]})"
+    elif "holds a Supabase service key" in why:
+        raise RuntimeError(why)  # a broken setup is fixed, never worked around with the service key
+    store = (store_factory or make_store)(env_file)
+    if store is None:
+        raise LookupError(f"no calendar path: {why}, and no SUPABASE_SERVICE_KEY in the --env file")
+    print(f"WARNING: calendar written with the service key until the helper's path works: {why}")
+    return av.push_calendar(rows, fetched_at, store, getattr(store, "calendar_fn", av.SERVICE_FN)), "service key"
+
+
+def run_calendar(symbols: list[str], data: Path, get, budget: int, env_file: str | None, store_factory=None,
+                 helper_factory=None) -> int:
     from datetime import UTC, datetime
 
     res, st = av.fetch_calendar(symbols, data, get, budget=budget)
@@ -66,21 +119,16 @@ def run_calendar(symbols: list[str], data: Path, get, budget: int, env_file: str
         return res.exit_code
     if res.status == "cached" and st.calendar_pushed_day == st.day:
         return 0
-    store = (store_factory or make_store)(env_file)
-    if store is None:
-        print("WARNING: no SUPABASE_SERVICE_KEY in the --env file: the calendar is cached on disk only "
-              "(the dashboard card stays empty)")
-        return 0
     try:
-        out = av.push_calendar(res.rows, datetime.now(UTC), store)
+        out, how = write_calendar(res.rows, datetime.now(UTC), env_file, helper_factory, store_factory)
     except Exception as e:  # noqa: BLE001 - display data: never blocks the backfill
         msg = str(e)
-        hint = (" (migration 0054 not applied yet: docs/ops/migrations_pending.md)"
-                if "PGRST202" in msg or "earnings_calendar_refresh" in msg or "404" in msg else "")
+        hint = (" (a calendar migration not applied yet: docs/ops/migrations_pending.md)"
+                if "PGRST202" in msg or "calendar_refresh" in msg or "404" in msg else "")
         print(f"WARNING: calendar not written to the database{hint}: {msg[:200]}")
         return 0
     av.mark_pushed(data, st.day)
-    print(f"calendar written: {out}")
+    print(f"calendar written ({how}): {out}")
     return 0
 
 

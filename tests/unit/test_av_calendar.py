@@ -115,7 +115,9 @@ def test_push_is_one_rpc_with_the_rows_and_the_time():
 
     rows = av.parse_calendar_csv(CSV, ["AAPL"])
     assert av.push_calendar(rows, datetime(2026, 11, 27, 1, tzinfo=UTC), Store())["upserted"] == 1
-    assert calls == [("earnings_calendar_refresh", {"p_rows": rows, "p_fetched_at": "2026-11-27T01:00:00+00:00"})]
+    assert calls == [("kb_helper_calendar_refresh", {"p_rows": rows, "p_fetched_at": "2026-11-27T01:00:00+00:00"})]
+    av.push_calendar(rows, datetime(2026, 11, 27, 1, tzinfo=UTC), Store(), av.SERVICE_FN)
+    assert calls[-1][0] == "earnings_calendar_refresh"
 
 
 def _script():
@@ -125,46 +127,100 @@ def _script():
     return mod
 
 
-def test_script_calendar_without_service_key_or_migration_is_non_blocking(tmp_path, monkeypatch, capsys):
+class Rec:
+    """A calendar path: records each rpc; `fail` raises like PostgREST does for a missing or refused function."""
+
+    def __init__(self, fail=None, calendar_fn=None):
+        self.calls, self.fail = [], fail
+        if calendar_fn:
+            self.calendar_fn = calendar_fn
+
+    def rpc(self, fn, args):
+        self.calls.append(fn)
+        if self.fail:
+            raise RuntimeError(self.fail)
+        return {"upserted": len(args["p_rows"]), "pruned": 0, "rows": 3}
+
+
+def test_the_calendar_needs_no_owner_step_and_moves_to_the_helper_by_itself(tmp_path, monkeypatch, capsys):
+    """#838: with no helper.env (the owner's setup not done), the calendar is still written, with the service key, as
+    before: the Home card never goes stale. Once the helper's path works it is used, and the service key is not."""
     mod = _script()
     secret = "SERVICEKEY-XYZ"
     env = tmp_path / ".env"
     env.write_text(f"SUPABASE_SERVICE_KEY={secret}\nALPACA_API_KEY=trade\n")
     monkeypatch.setattr(mod.av.time, "sleep", lambda s: None)
-    # no service key: cached on disk, exit 0
-    assert mod.run_calendar(UNI, tmp_path / "a", Get(), 20, None) == 0
-    assert "WARNING: no SUPABASE_SERVICE_KEY" in capsys.readouterr().out
-
-    class Missing:
-        def rpc(self, fn, args):
-            raise RuntimeError("POST rpc/earnings_calendar_refresh -> 404: PGRST202")
-
-    assert mod.run_calendar(UNI, tmp_path / "b", Get(), 20, str(env), store_factory=lambda e: Missing()) == 0
+    svc = Rec(calendar_fn="earnings_calendar_refresh")
+    no_helper = lambda: (None, "no helper.env yet (docs/ops/helper_role.md)")  # noqa: E731
+    assert mod.run_calendar(UNI, tmp_path / "a", Get(), 20, str(env), store_factory=lambda e: svc,
+                            helper_factory=no_helper) == 0
     out = capsys.readouterr().out
-    assert "migration 0054 not applied" in out and secret not in out
+    assert svc.calls == ["earnings_calendar_refresh"] and "calendar written (service key)" in out
+    assert "WARNING: calendar written with the service key until the helper's path works: no helper.env" in out
+    # helper.env exists but 0058 is not applied yet: the helper is tried, then the service key, said
+    helper, svc = Rec(fail="POST rpc/kb_helper_calendar_refresh -> 404: PGRST202"), Rec(
+        calendar_fn="earnings_calendar_refresh")
+    assert mod.run_calendar(UNI, tmp_path / "b", Get(), 20, str(env), store_factory=lambda e: svc,
+                            helper_factory=lambda: (helper, "")) == 0
+    out = capsys.readouterr().out
+    assert helper.calls == ["kb_helper_calendar_refresh"] and svc.calls == ["earnings_calendar_refresh"]
+    assert "the helper's path failed" in out and secret not in out
+    # the helper's path works: the service key is not even built
+    helper, built = Rec(), []
+    assert mod.run_calendar(UNI, tmp_path / "c", Get(), 20, str(env), store_factory=lambda e: built.append(e),
+                            helper_factory=lambda: (helper, "")) == 0
+    out = capsys.readouterr().out
+    assert helper.calls == ["kb_helper_calendar_refresh"] and built == [] and "calendar written (helper)" in out
+    assert "service key" not in out
 
-    class Ok:
-        def __init__(self):
-            self.n = 0
 
-        def rpc(self, fn, args):
-            self.n += 1
-            return {"upserted": len(args["p_rows"]), "pruned": 0, "rows": 3}
+def test_neither_path_working_is_non_blocking_and_retried_from_disk(tmp_path, monkeypatch, capsys):
+    mod = _script()
+    monkeypatch.setattr(mod.av.time, "sleep", lambda s: None)
+    no_helper = lambda: (None, "no helper.env yet")  # noqa: E731
+    missing = Rec(fail="POST rpc/earnings_calendar_refresh -> 404: PGRST202", calendar_fn="earnings_calendar_refresh")
+    assert mod.run_calendar(UNI, tmp_path / "b", Get(), 20, None, store_factory=lambda e: missing,
+                            helper_factory=no_helper) == 0
+    assert "calendar migration not applied" in capsys.readouterr().out
+    assert mod.run_calendar(UNI, tmp_path / "a", Get(), 20, None, store_factory=lambda e: None,
+                            helper_factory=no_helper) == 0
+    assert "no calendar path" in capsys.readouterr().out
+    ok, get = Rec(calendar_fn="earnings_calendar_refresh"), Get()
+    assert mod.run_calendar(UNI, tmp_path / "b", get, 20, None, store_factory=lambda e: ok,
+                            helper_factory=no_helper) == 0  # from disk
+    assert len(ok.calls) == 1 and get.calls == []  # the failed write is retried without a new request
+    assert mod.run_calendar(UNI, tmp_path / "b", get, 20, None, store_factory=lambda e: ok,
+                            helper_factory=no_helper) == 0
+    assert len(ok.calls) == 1  # pushed today already: nothing to do
 
-    ok = Ok()
-    get = Get()
-    assert mod.run_calendar(UNI, tmp_path / "b", get, 20, str(env), store_factory=lambda e: ok) == 0  # from disk
-    assert ok.n == 1 and get.calls == []  # the failed write is retried without a new request
-    assert mod.run_calendar(UNI, tmp_path / "b", get, 20, str(env), store_factory=lambda e: ok) == 0
-    assert ok.n == 1  # pushed today already: nothing to do
-    assert secret not in capsys.readouterr().out
+
+def test_a_helper_env_holding_a_service_key_is_refused_and_never_worked_around(tmp_path, monkeypatch, capsys):
+    mod = _script()
+    env = tmp_path / ".env"
+    env.write_text("ALPACA_API_KEY=trade\nSUPABASE_SERVICE_KEY=svc\n")
+    monkeypatch.setenv("KAIBOT_HELPER_ENV_FILE", str(tmp_path / "helper.env"))
+    assert mod.make_helper() == (None, "no helper.env yet (docs/ops/helper_role.md)")
+    helper = ("SUPABASE_PUBLISHABLE_KEY=sb_publishable_x\nSUPABASE_HELPER_EMAIL=h@x.invalid\n"
+              "SUPABASE_HELPER_PASSWORD=pw\n")
+    (tmp_path / "helper.env").write_text(helper)
+    s, why = mod.make_helper()
+    assert type(s).__name__ == "HelperSession" and s._key == "sb_publishable_x" and why == ""
+    (tmp_path / "helper.env").write_text(helper + "SUPABASE_SERVICE_KEY=svc\n")
+    s, why = mod.make_helper()
+    assert s is None and "holds a Supabase service key" in why
+    built = []
+    with pytest.raises(RuntimeError, match="holds a Supabase service key"):
+        mod.write_calendar([], datetime(2026, 12, 1, tzinfo=UTC), str(env), store_factory=lambda e: built.append(e))
+    assert built == []  # no fall-back to the service key over a broken helper file
 
 
-def test_make_store_reads_only_the_supabase_names(tmp_path):
+def test_the_service_key_path_reads_only_the_supabase_names_and_writes_only_the_calendar(tmp_path):
     mod = _script()
     env = tmp_path / ".env"
     env.write_text("ALPACA_API_KEY=trade\nSUPABASE_SERVICE_KEY=svc\n")
     s = mod.make_store(str(env))
-    assert s is not None and s.h["apikey"] == "svc" and s.attempts == 1
+    assert isinstance(s, mod.ServiceKeyCalendar) and s.store.h["apikey"] == "svc" and s.store.attempts == 1
+    with pytest.raises(ValueError):
+        s.rpc("kb_command", {})
     env.write_text("ALPACA_API_KEY=trade\n")
     assert mod.make_store(str(env)) is None and mod.make_store(None) is None

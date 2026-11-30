@@ -213,7 +213,10 @@ def mac(tmp_path, pings):
     commit("c0")
     git(work, "tag", "-a", "rel-20261129-1", "-m", ci_message("rel-20261129-1", shas["c0"]))  # older than the pin
     commit("c1")
-    git(work, "tag", "-a", "rel-20261130-1", "-m", "Last code that traded (27 Nov), before #817")  # the pin
+    # the pin. In production rel-20261130-1 was made by hand ("Last code that traded (27 Nov), before #817") and
+    # release.sh accepts it by its name AND commit (HAND_RELEASES, #841); here it is on another commit, so it carries
+    # a record, or the roll-back to it would be refused like any hand tag
+    git(work, "tag", "-a", "rel-20261130-1", "-m", ci_message("rel-20261130-1", shas["c1"]))
     commit("c2")
     git(work, "tag", "-a", "rel-20261201-1", "-m", ci_message("rel-20261201-1", shas["c2"]))  # good
     commit("c3")

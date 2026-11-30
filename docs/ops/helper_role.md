@@ -101,3 +101,18 @@ Users > delete the user (its `kaibot.helper` row goes with it).
 - Supabase's documentation describes the INSERT policy on `realtime.messages` as what authorises a signed-in
   user to send a broadcast on a private channel. Whether Realtime's REST broadcast endpoint applies it to a
   user's token the same way as a websocket send was not confirmed from the documentation; step 4 tests it.
+
+## The calendar writer (#838, M22 10B.5; migration 0058)
+
+| Process | Signs in as | Can call | Cannot |
+|---|---|---|---|
+| the Alpha Vantage job (`scripts/fetch_av_earnings.py`), the calendar write | **the helper** (`helper.env`, above) | `kb_helper_calendar_refresh(rows, fetched_at)`: 0054's upsert-and-prune of `kaibot.earnings_calendar`, at most 5000 rows a call | anything else |
+
+No step of its own: the job uses the helper as soon as `helper.env` exists and the call works, and until then keeps
+writing with the service key, as before, saying so in a `WARNING` ([alphavantage.md](alphavantage.md)). The
+heartbeat watcher has its own narrow read since #852 (`kb_monitor_engine`, migration 0057; [monitoring.md](monitoring.md)).
+
+0058 also takes insert, update, delete and truncate on `kaibot.owner` and `kaibot.helper` away from `service_role`:
+the service key can no longer replace the owner or list itself a helper. The owner is still claimed by the
+dashboard's sign-in (`kb_claim_owner`, a definer function), and helpers are listed in the SQL editor, as above.
+

@@ -8,7 +8,7 @@
 # A release must be an annotated (or signed) tag whose commit is on main (scripts/release.sh's rule, the same code).
 # The image carries the release in KAIBOT_CODE_SHA ("<tag>@<short>": every heartbeat and decision records it) and its
 # full commit in KAIBOT_BUILD_COMMIT and the OCI revision label; scripts/engine_entry.sh compares that commit with the
-# host's promotion (data/live/promoted) before the engine starts. Also tagged kaibot-engine:latest, the name compose
+# host's promotion (data/promotion/promoted, mounted read-only at /promotion; #841) before the engine starts. Also tagged kaibot-engine:latest, the name compose
 # and run_engine.sh run. Prints the image id last. Pushes nothing (a registry is the cloud move's, January).
 set -euo pipefail
 cd "$(dirname "$0")/.."

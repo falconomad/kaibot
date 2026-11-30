@@ -3,7 +3,8 @@
 # checked after every pass. The ordinary `ci` run pays for three seeds, the regression seeds and the planted bugs;
 # this workflow is the search:
 #   seeds        every pull request and main: seeds 1 to 200 (the same for everyone: a pull request is never turned
-#                red by a draw another did not get) on four processes, about three minutes; then every crash point
+#                red by a draw another did not get) and seeds 1 to 100 in the liveness mode (audit 3 T-5: two faults
+#                kept for the last session) on four processes, about five minutes; then every crash point
 #                of the real engine (tests/crash/test_engine_crash_points.py, audit 2 5.19), about four minutes
 #   nightly-soak fresh seeds for 20 minutes, then the hunt for the planted bugs with random seeds; a failing seed
 #                opens an issue (or adds a comment to the open one) with the seed and the command that runs it again.
@@ -45,8 +46,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with: {version: "0.11.32", enable-cache: true}
       - run: uv sync --locked
-      - name: 200 seeds, the regression seeds, the planted bugs
-        env: {KAIBOT_DST_SEEDS: "200"}
+      - name: 200 seeds, 100 of them again in the liveness mode, the regression seeds, the planted bugs
+        env: {KAIBOT_DST_SEEDS: "200", KAIBOT_DST_LIVENESS_SEEDS: "100"}  # liveness: audit 3 T-5, #860
         run: uv run pytest tests/dst -q -p no:cacheprovider -n 4 --dist worksteal --durations=5
       - name: every crash point of the real engine (audit 2 5.19, #699; about four minutes)
         env: {KAIBOT_ENGINE_CRASH: "all"}
