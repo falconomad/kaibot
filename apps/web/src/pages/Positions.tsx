@@ -183,7 +183,7 @@ export function Positions() {
                     <StockBadge symbol={t.symbol} size={44} />
                     <span className="row-mid"><b>{t.symbol}</b>
                       <span className="muted">{ruleName(t.strategy)} · {t.exit_ts ? exitText(t.exit_reason) : "open"} · {dateEt(t.entry_ts)}</span>
-                      {(() => { const x = findExperiment(t.strategy, exps); return x && <span className="row-tag">{experimentTag(x)}</span>; })()}</span>
+                      {(() => { const x = findExperiment(t.strategy, exps); return x && <ExpTag text={experimentTag(x)} />; })()}</span>
                     <span className="row-end num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b><span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></span>
                   </button>
                 </li>
@@ -212,6 +212,13 @@ function ExperimentInfo({ e }: { e: Experiment }) {
   return <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: 14, marginTop: 6 }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
 }
 
+/** The row's experiment tag: one word, as on Activity (mobile audit, 4 Dec 2026: the whole sentence, "Experiment: ten-year
+ *  test being re-run", broke into four lines beside a six-figure value at 320 px). The sentence stays in the tooltip, for
+ *  screen readers, in the banner above the list and in the row's sheet. */
+export function ExpTag({ text }: { text: string }) {
+  return <span className="row-tag" title={text}><span aria-hidden="true">Experiment</span><span className="sr-only">{text}</span></span>;
+}
+
 const openKey = (o: Open) => `${o.kind}-${o.symbol}-${o.kind === "book" ? o.p.rule : ""}`;
 
 /** One open row. Memoised on its figures and words (all primitives, and a stable `onOpen`): a streamed price
@@ -226,7 +233,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
         <span className="row-mid">
           <b>{symbol}</b>
           <span className="muted">{sub}</span>
-          {book && (exp || tag) ? <span className="row-tags">{exp && <span className="row-tag">{exp}</span>}{tag && <span className="row-plan">{tag}</span>}</span> : null}
+          {book && (exp || tag) ? <span className="row-tags">{exp && <ExpTag text={exp} />}{tag && <span className="row-plan">{tag}</span>}</span> : null}
         </span>
         <span className="row-end num"><b><Tick value={value} from={from}>{money(value)}</Tick></b>
           {gain !== null && <Tick value={gain} from={from} className={tone(gain)}>{signedMoney(gain)}</Tick>}
