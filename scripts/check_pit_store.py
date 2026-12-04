@@ -20,6 +20,8 @@ check takes before every buy; a refusal is a FAIL. The research runner may run t
 the block day the verdict is a FAIL.
 `--manifest` (#846, audit 3 D-5/D-6): exit 0 only when the verdict is OK AND the store's manifest keys.csv lists
 every key the store holds (the keys are named by the store, never recomputed); its last line says which.
+#849: the live view is the universe config/profiles.yaml names (`multi_day.live_universe`); `--universe full_index`
+checks the full index before a release switches to it (the keys traded under their tickers, members without a sector).
 Exit 0: OK; 1: FAIL. Logic: src/kaibot/ingest/pit_store_check.py.
 """
 
@@ -45,11 +47,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="#844: also fail unless every key the membership names is in the store (K of K keys)")
     ap.add_argument("--manifest", action="store_true",
                     help="#846: also fail unless the store's manifest keys.csv lists every key the store holds")
+    ap.add_argument("--universe", choices=("tickers", "full_index"), default=None,
+                    help="#849: the live universe to check (default: config/profiles.yaml multi_day.live_universe)")
     a = ap.parse_args(argv)
     root = Path(a.data) if a.data else Path(switches.get("KAIBOT_DAILY_DATA") or ROOT / "data")
     if not root.is_absolute():
         root = ROOT / root
-    rep = psc.check(root, Path(a.universe_file))
+    rep = psc.check(root, Path(a.universe_file), wide=None if a.universe is None else a.universe == "full_index")
     if a.json:
         print(json.dumps(rep, indent=1, default=str))
     print(psc.render(rep))

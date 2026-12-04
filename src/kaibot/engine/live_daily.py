@@ -209,6 +209,11 @@ NOT_A_TICKER = "not_a_ticker"
 # scripts/check_pit_store.sh): the daily store holds it under SYMBOL@ASOF and nothing maps that key to its ticker yet
 KEY_NOT_MAPPED = "store key not mapped"
 NOT_TRADABLE_SHOWN = 40  # names listed in one event (the count is always whole)
+# #849 (audit 3, 10C.7): why a current index member is not in the WIDE live tradable set: no sector (the 40% sector
+# cap would not bind for it; config/universe_history.yaml and ingest/sp500/sectors.csv name none)
+NO_SECTOR = "no sector"
+# #849: the live universe (config/profiles.yaml `multi_day.live_universe`, read once at the engine's start)
+TICKERS, FULL_INDEX = "tickers", "full_index"
 
 
 def local_close(day: date) -> time | None:
@@ -449,12 +454,28 @@ class StoreLoader:
     current index member the store holds under SYMBOL@ASOF, 225 of 500 since #817) is never tradable in the live
     view (`tickers_only`): the venue knows no such asset. The view says which (`data.notes["live_universe"]`), the
     path writes `multi_day_not_tradable` at its start and at each decision, and `./scripts/check_pit_store.sh`
-    counts them apart."""
+    counts them apart.
+
+    #849 (audit 3, 10C.7; `wide`, config/profiles.yaml `multi_day.live_universe: full_index`): the full index. At the
+    view's boundary every stock column named by a store key whose company is an index member at the view's last
+    session, or still trades then, is renamed to the ticker that denoted the company that session (`widen`:
+    `APP@2026-11-05` -> APP, `PSKY@...` -> SKYD after 6 Oct 2026, `BNY@2026-11-05` -> BNY); the view keeps the
+    ticker-to-key map (`data.notes["ticker_key"]`, `key_of`) for the reads that go to the store by key (the
+    daily-data checks). Every current member gets a sector (the universe file's, else ingest/sp500/sectors.csv); a
+    member with none is held back (`NO_SECTOR`), as is a key no ticker can be found for. Only with the store's
+    "fetch complete" marker (#848, 10C.6): without it the wide view is not ready (fail closed). The narrow view
+    (`wide` False, the default) is exactly as before."""
 
     LOOKBACK_DAYS = 600  # ~410 sessions: the longest signal window (SPY's 200-day average) plus ATR and ADV
 
-    def __init__(self, root: Path, universe_file: Path, mode: str = "pit", market: str = "SPY") -> None:
+    def __init__(self, root: Path, universe_file: Path, mode: str = "pit", market: str = "SPY", *,
+                 wide: bool = False, sectors: Mapping[str, str] | None = None) -> None:
         self.root, self.universe_file, self.mode, self.market = Path(root), Path(universe_file), mode, market
+        if wide and mode != "pit":
+            raise ValueError("the full-index live universe (#849) needs the point-in-time view (mode 'pit')")
+        self.wide = bool(wide)  # fixed for the life of the loader: the engine reads it once, at its start
+        self._sectors = None if sectors is None else {str(k).upper(): str(v) for k, v in sectors.items()}
+        self.ticker_key: dict[str, str] = {}  # #849: ticker -> store key of the last view (`widen`)
         self._gate = None  # kaibot.ingest.daily_integrity.StoreGate, made at the first decision
 
     def available(self, k: date, now: datetime) -> str | None:
@@ -482,6 +503,10 @@ class StoreLoader:
         from kaibot.ingest.daily_bars import complete_path, read_complete
 
         done = read_complete(self.root / "daily")
+        if done is None and self.wide:  # #849: the full index only on a store whose last full fetch finished
+            return (f"the full-index live universe (#849) needs the daily fetch's completion marker "
+                    f"{complete_path(self.root / 'daily')} (#848), which this store does not have yet: run "
+                    "./scripts/fetch_daily.sh to the end")
         if done is not None:
             through = done.get("through")
             if not through:
@@ -518,13 +543,46 @@ class StoreLoader:
         data = DailyData.from_market(m)
         if data.dates[-1].astype(object) != k:
             raise DataNotReady(f"the daily view ends {data.dates[-1]}, not {k}")
-        why = self.incomplete(data)  # on every member and on the tickers alone (06b4ad8), before any is held back
-        if why:
-            raise DataNotReady(why)
         data.terminal = {}
         data.dropped = dropped
-        data.notes["live_universe"] = tickers_only(data)  # audit 3, E-1
+        if not self.wide:
+            why = self.incomplete(data)  # on every member and on the tickers alone (06b4ad8), before any is held back
+            if why:
+                raise DataNotReady(why)
+            data.notes["live_universe"] = tickers_only(data)  # audit 3, E-1
+            return data
+        # #849: tickers at the view's boundary, then the coverage check on the stocks the wide view can trade
+        from kaibot.ingest.sp500_pit import Membership
+
+        ms = Membership.load(universe=self.universe_file, store=self.root / "daily")
+        wide_boundary(data, ms, self.sectors(), self.universe_sectors())
+        why = self.incomplete(data)
+        if why:
+            raise DataNotReady(why)
+        self.ticker_key = dict(data.notes["ticker_key"])
         return data
+
+    def sectors(self) -> dict[str, str]:
+        """#849: company -> sector ETF for the members the universe file does not list (ingest/sp500/sectors.csv,
+        or the mapping the loader was given)."""
+        if self._sectors is None:
+            from kaibot.ingest.sp500_pit import read_sectors
+
+            self._sectors = read_sectors()
+        return self._sectors
+
+    def universe_sectors(self) -> dict[str, str]:
+        """The universe file's sectors (symbol -> ETF), Amendment 4's source for its own names."""
+        import yaml
+
+        from kaibot.replay import multiday_core as mc
+
+        return mc.universe_sectors(yaml.safe_load(self.universe_file.read_text()))
+
+    def key_of(self, symbol: str) -> str:
+        """#849: the store key of a ticker of the last view (the ticker itself when it is its own key, or on the
+        narrow view)."""
+        return self.ticker_key.get(symbol, symbol)
 
     def not_tradable(self) -> dict | None:
         """Audit 3, E-1, for the path's start (no bars are read; None in mode "today"): the current index members
@@ -544,8 +602,24 @@ class StoreLoader:
         have = set(DailyStore(self.root / "daily").keys())
         ms = Membership.load(universe=self.universe_file)
         current = sorted(ms.current())
-        keys = [next((k for k in ms.keys(c) if k in listed or k in have), None) for c in current]
-        return {"members": len(current), "not_mapped": sorted(k for k in keys if k is not None and not is_ticker(k))}
+        keys = {c: next((k for k in ms.keys(c) if k in listed or k in have), None) for c in current}
+        if not self.wide:
+            return {"members": len(current),
+                    "not_mapped": sorted(k for k in keys.values() if k is not None and not is_ticker(k))}
+        # #849: on the wide view a key is mapped to the company's ticker of today; only a member without one, or
+        # without a sector, is held back
+        today, uni, sec = ms.today, self.universe_sectors(), self.sectors()
+        not_mapped, no_sector = [], []
+        for c, k in keys.items():
+            if k is None:
+                continue
+            t = k if is_ticker(k) else ms.ticker_on(c, today)
+            if t is None or not is_ticker(t):
+                not_mapped.append(k)
+            elif not (uni.get(t) or uni.get(ms.universe_ticker(c) or "") or sec.get(c)):
+                no_sector.append(t)
+        return {"members": len(current), "not_mapped": sorted(not_mapped), "no_sector": sorted(no_sector),
+                "wide": True}
 
     MIN_COVERAGE = 0.97  # of the stocks that had a bar the session before: a normal day misses a few halted names
 
@@ -584,7 +658,85 @@ class StoreLoader:
         return None
 
 
-def tickers_only(data: DailyData) -> dict:
+def widen(data: DailyData, ms, sectors: Mapping[str, str], universe_sectors: Mapping[str, str]) -> dict:
+    """#849 (audit 3, 10C.7; findings E-1, D-1, D-10): the full-index live view. Changes `data` in place:
+
+    - every stock column named by a store key (SYMBOL@ASOF) is renamed to the ticker that denoted its company on the
+      view's last session (`Membership.ticker_on`), when the company is an index member that session or its series
+      still has a bar that session (a former member still trading: never bought, but a held one is still found and
+      sold). A key of a company that is neither (a delisted name: WBD after 6 Oct 2026, SIVB) keeps its key: never
+      tradable (`tickers_only`). A key whose ticker is already a column, or another key's, keeps its key too
+      (`kept`, with why);
+    - every stock column that is a member at the last session gets a sector: the universe file's (by its ticker, or
+      the company's universe ticker: BNY reads BK's XLF), else `sectors` (company -> ETF, ingest/sp500/sectors.csv).
+      A member without one is listed in `no_sector` (the caller holds it back: the sector cap must bind for it).
+
+    The map is a pure function of the store's keys, the membership and the view's last session, so the same ticker
+    names the same column every evening (a held name is found again the next session). Returns {"ticker_key":
+    {ticker: key}, "kept": {key: why}, "no_sector": [tickers or keys]}."""
+    cols = [int(j) for j in np.asarray(data.stocks, dtype=int)]
+    last = data.dates[-1].astype(object)
+    if data.member is None:
+        raise ValueError("the full-index live universe (#849) needs the point-in-time membership mask")
+    taken = set(data.symbols)
+    ticker_key: dict[str, str] = {}
+    kept: dict[str, str] = {}
+    company: dict[int, str] = {}
+    for j in cols:
+        key = data.symbols[j]
+        c = ms.company_of_store_key(key, last)
+        if c is not None:
+            company[j] = c
+        if is_ticker(key):
+            continue
+        if c is None:
+            kept[key] = "denotes no index member"
+            continue
+        member, alive = bool(data.member[-1, j]), math.isfinite(float(data.raw_c[-1, j]))
+        if not (member or alive):
+            continue  # a delisted name: no ticker to send, nothing to hold
+        t = ms.ticker_on(c, last)
+        if t is None or not is_ticker(t):
+            kept[key] = f"no ticker of {c} on {last}"
+        elif t in taken:
+            kept[key] = f"{t} names another column"
+        else:
+            ticker_key[t] = key
+            taken.add(t)
+            data.symbols[j] = t
+            if key in data.sector:
+                data.sector[t] = data.sector.pop(key)
+            if key in data.dropped:
+                data.dropped[t] = data.dropped.pop(key)
+    data._col = {s: j for j, s in enumerate(data.symbols)}
+    no_sector: list[str] = []
+    for j in cols:
+        sym = data.symbols[j]
+        if data.sector.get(sym):
+            continue
+        c = company.get(j)
+        x = universe_sectors.get(sym) or (universe_sectors.get(ms.universe_ticker(c) or "") if c else None) \
+            or (sectors.get(c) if c else None)
+        if x:
+            data.sector[sym] = str(x)
+        elif bool(data.member[-1, j]):
+            no_sector.append(sym)
+    return {"ticker_key": ticker_key, "kept": kept, "no_sector": sorted(no_sector)}
+
+
+def wide_boundary(data: DailyData, ms, sectors: Mapping[str, str], universe_sectors: Mapping[str, str]) -> dict:
+    """#849: the full-index view's boundary, the one the live loader applies to the store's view (and the
+    simulation to its own): `widen`, then `tickers_only` on what is left (a key no ticker was found for, a member
+    without a sector). Changes `data` in place; sets `notes["live_universe"]` and `notes["ticker_key"]`."""
+    wide = widen(data, ms, sectors, universe_sectors)
+    info = tickers_only(data, wide["no_sector"])
+    info.update(wide=True, mapped=len(wide["ticker_key"]), no_sector=list(wide["no_sector"]), kept=dict(wide["kept"]))
+    data.notes["live_universe"] = info
+    data.notes["ticker_key"] = dict(wide["ticker_key"])
+    return info
+
+
+def tickers_only(data: DailyData, hold_back: Sequence[str] = ()) -> dict:
     """Audit 3, E-1: take every stock column whose name is not a ticker (`protocol.is_ticker`) out of the live
     tradable set of this view, for every row: it is never a member here, so never ranked, bought or counted
     (`data.ok`). Such a name is a daily-store key (SYMBOL@ASOF): the venue knows no such asset, its quote request
@@ -594,13 +746,15 @@ def tickers_only(data: DailyData) -> dict:
      company no longer uses: never bought either, and said so)}."""
     cols = [int(j) for j in np.asarray(data.stocks, dtype=int)]
     keys = [j for j in cols if not is_ticker(data.symbols[j])]
+    held = set(hold_back)
+    extra = [j for j in cols if data.symbols[j] in held and j not in keys]  # #849: a member without a sector
     not_mapped: list[str] = []
-    if keys:
+    if keys or extra:
         if data.member is None:  # mode "today": every stock of the file is a member
             data.member = np.ones(data.raw_c.shape, dtype=bool)
         not_mapped = sorted(data.symbols[j] for j in keys if bool(data.member[-1, j]))
-        data.member[:, keys] = False
-        data.ok[:, keys] = False
+        data.member[:, keys + extra] = False
+        data.ok[:, keys + extra] = False
     no_bar = sorted(data.symbols[j] for j in cols if (data.member is None or bool(data.member[-1, j]))
                     and not math.isfinite(float(data.raw_c[-1, j])))
     return {"not_mapped": not_mapped, "no_bar": no_bar}
@@ -614,11 +768,13 @@ def universe_counts(data: DailyData) -> dict:
     cols = np.asarray(data.stocks, dtype=int)
     info = data.notes.get("live_universe") or {}
     not_mapped, no_bar = list(info.get("not_mapped") or []), list(info.get("no_bar") or [])
+    no_sector = list(info.get("no_sector") or [])  # #849: members of the wide view held back for want of a sector
     dropped = {data.col(x) for x in data.dropped if x in data._col}
     member = data.member[-1, cols] if data.member is not None else np.ones(len(cols), dtype=bool)
     tradable = [j for j in cols[data.ok[-1, cols]].tolist() if j not in dropped]
-    return {"stocks": len(cols), "members": int(member.sum()) + len(not_mapped), "tradable": len(tradable),
-            "not_mapped": not_mapped, "no_bar": no_bar}
+    return {"stocks": len(cols), "members": int(member.sum()) + len(not_mapped) + len(no_sector),
+            "tradable": len(tradable), "not_mapped": not_mapped, "no_bar": no_bar, "no_sector": no_sector,
+            "wide": bool(info.get("wide"))}
 
 
 def decision_universe(data: DailyData) -> dict:
@@ -629,7 +785,10 @@ def decision_universe(data: DailyData) -> dict:
         u = universe_counts(data)
     except Exception as e:  # noqa: BLE001 - a count must never stop a decision
         return {"error": type(e).__name__}
-    return {k: int(u[k]) for k in ("stocks", "members", "tradable")}
+    out = {k: int(u[k]) for k in ("stocks", "members", "tradable")}
+    if u.get("wide"):  # #849: a decision on the full-index view says so
+        out["universe"] = FULL_INDEX
+    return out
 
 
 def retired_note(b: dict) -> str:
@@ -1076,13 +1235,27 @@ class LiveDaily:
             return
         try:
             got = ask()
-            if got and got.get("not_mapped"):
-                self._say_not_tradable({"at": "start", "members": got.get("members")}, got["not_mapped"])
+            if got and (got.get("not_mapped") or got.get("no_sector")):
+                self._say_not_tradable({"at": "start", "members": got.get("members")}, got.get("not_mapped") or [],
+                                       no_sector=got.get("no_sector") or ())
         except Exception as e:  # the decision's own load says why, loudly (`multi_day_waiting`)
             log.warning("E-1: the members not tradable yet could not be counted or said at the start (%s: %s)",
                         type(e).__name__, str(e)[:160])
 
-    def _say_not_tradable(self, head: dict, not_mapped: Sequence[str], no_bar: Sequence[str] = ()) -> None:
+    def _say_not_tradable(self, head: dict, not_mapped: Sequence[str], no_bar: Sequence[str] = (),
+                          no_sector: Sequence[str] = ()) -> None:
+        if not not_mapped and no_sector:  # #849: on the wide view, only members without a sector are held back
+            n = len(no_sector)
+            log.warning("#849: %d index member%s not tradable: %s (%s%s). Add %s to ingest/sp500/sectors.csv", n,
+                        "" if n == 1 else "s", NO_SECTOR, ", ".join(no_sector[:8]), ", ..." if n > 8 else "",
+                        "it" if n == 1 else "them")
+            self.event("multi_day_not_tradable", {
+                **head, "not_tradable": n, "why": NO_SECTOR, "symbols": list(no_sector[:NOT_TRADABLE_SHOWN]),
+                **({"no_bar": list(no_bar[:NOT_TRADABLE_SHOWN])} if no_bar else {}),
+                "text": f"{n} member{'' if n == 1 else 's'} not tradable: {NO_SECTOR}",
+                "action": "add the company's sector to src/kaibot/ingest/sp500/sectors.csv (a release step, "
+                          "docs/ops/pit_universe.md); until then it is left out of the ranking and not bought"})
+            return
         n = len(not_mapped)
         log.warning("E-1: %d index member%s not tradable yet: %s (%s%s). They are never ranked or bought until "
                     "their keys are mapped to tickers", n, "" if n == 1 else "s", KEY_NOT_MAPPED,
@@ -1090,6 +1263,7 @@ class LiveDaily:
         self.event("multi_day_not_tradable", {
             **head, "not_tradable": n, "why": KEY_NOT_MAPPED, "symbols": list(not_mapped[:NOT_TRADABLE_SHOWN]),
             **({"no_bar": list(no_bar[:NOT_TRADABLE_SHOWN])} if no_bar else {}),
+            **({"no_sector": list(no_sector[:NOT_TRADABLE_SHOWN])} if no_sector else {}),
             "text": f"{n} member{'' if n == 1 else 's'} not tradable yet: {KEY_NOT_MAPPED}",
             "action": "nothing to do: these index members are left out of the ranking and are not bought until "
                       "the live path names them by their tickers (the widening of the live universe)"})
@@ -1518,11 +1692,12 @@ class LiveDaily:
                                                       "dropped": {s: w[:160] for s, w in data.dropped.items()}})
             else:
                 self._dropped.pop(r.name, None)
-            if (data.notes.get("live_universe") or {}).get("not_mapped"):
+            info = data.notes.get("live_universe") or {}
+            if info.get("not_mapped") or info.get("no_sector"):
                 uni = universe_counts(data)  # audit 3, E-1: index members the view holds back (key, not a ticker)
                 self._say_not_tradable({"at": "decision", "strategy": r.name, "session": str(closed),
                                         "members": uni["members"], "tradable": uni["tradable"]},
-                                       uni["not_mapped"], uni["no_bar"])
+                                       uni["not_mapped"], uni["no_bar"], uni["no_sector"])
             tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
             tl = sold_outside(tl, outside)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
@@ -1641,7 +1816,12 @@ class LiveDaily:
             if symbol is None:
                 blocks = ec.market_blocks(now, expected_session(now, self.prev_session))
             else:
-                blocks = ec.stock_blocks(symbol)
+                # #849: the store holds a widened name under its key (APP@2026-11-05): its checks read that file,
+                # and say the ticker
+                key = getattr(self.load, "key_of", lambda x: x)(symbol)
+                blocks = ec.stock_blocks(key)
+                if key != symbol:
+                    blocks = [replace(b, symbol=symbol) if b.symbol == key else b for b in blocks]
         except Exception as e:  # noqa: BLE001 - fail closed: no buy on data nobody could check
             log.exception("daily-data check failed: buys are blocked until it runs again")
             blocks = [Block("checks_failed", f"{type(e).__name__}: {e}"[:160], symbol)]

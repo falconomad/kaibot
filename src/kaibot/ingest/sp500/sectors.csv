@@ -1,0 +1,232 @@
+# The sector of every current S&P 500 member that config/universe_history.yaml does not list (#849, audit 3 D-10),
+# as the ETF of its GICS sector (the universe file's own convention: sectors: {ETF: [symbols]}). The universe
+# file stays the sector of its 288 names. Source: the GICS Sector column of the S&P 500 constituents table of
+# github.com/datasets/s-and-p-500-companies (data/constituents.csv, read 4 Dec 2026; Public Domain Dedication).
+# A company id as in changes.csv / ticker_map.csv. An index addition needs its row here too (docs/ops/pit_universe.md;
+# tests/unit/test_wide_universe_849.py fails on a current member without a sector).
+company,sector,gics_sector
+ACGL,XLF,Financials
+ADM,XLP,Consumer Staples
+AEE,XLU,Utilities
+AES,XLU,Utilities
+AIZ,XLF,Financials
+AJG,XLF,Financials
+AKAM,XLK,Information Technology
+ALGN,XLV,Health Care
+ALLE,XLI,Industrials
+AMCR,XLB,Materials
+AME,XLI,Industrials
+AMP,XLF,Financials
+AOS,XLI,Industrials
+APO,XLF,Financials
+APP,XLC,Communication Services
+ARE,XLRE,Real Estate
+ARES,XLF,Financials
+ATO,XLU,Utilities
+AVY,XLB,Materials
+AWK,XLU,Utilities
+AXON,XLI,Industrials
+BALL,XLB,Materials
+BAX,XLV,Health Care
+BE,XLI,Industrials
+BEN,XLF,Financials
+BF.B,XLP,Consumer Staples
+BG,XLP,Consumer Staples
+BR,XLI,Industrials
+BRK.B,XLF,Financials
+BRO,XLF,Financials
+BXP,XLRE,Real Estate
+CAH,XLV,Health Care
+CASY,XLP,Consumer Staples
+CBOE,XLF,Financials
+CDW,XLK,Information Technology
+CF,XLB,Materials
+CFG,XLF,Financials
+CHD,XLP,Consumer Staples
+CHRW,XLI,Industrials
+CIEN,XLK,Information Technology
+CINF,XLF,Financials
+CLX,XLP,Consumer Staples
+CMS,XLU,Utilities
+CNC,XLV,Health Care
+CNP,XLU,Utilities
+COHR,XLK,Information Technology
+COO,XLV,Health Care
+COR,XLV,Health Care
+CPAY,XLF,Financials
+CPRT,XLI,Industrials
+CPT,XLRE,Real Estate
+CRH,XLB,Materials
+CRL,XLV,Health Care
+CRWD,XLK,Information Technology
+CSGP,XLRE,Real Estate
+CTAS,XLI,Industrials
+CTSH,XLK,Information Technology
+CVNA,XLY,Consumer Discretionary
+DASH,XLY,Consumer Discretionary
+DDOG,XLK,Information Technology
+DECK,XLY,Consumer Discretionary
+DGX,XLV,Health Care
+DOC,XLRE,Real Estate
+DOV,XLI,Industrials
+DRI,XLY,Consumer Discretionary
+DTE,XLU,Utilities
+DVA,XLV,Health Care
+ECHO,XLC,Communication Services
+EFX,XLI,Industrials
+EG,XLF,Financials
+EME,XLI,Industrials
+EQT,XLE,Energy
+ERIE,XLF,Financials
+ES,XLU,Utilities
+ESS,XLRE,Real Estate
+ETR,XLU,Utilities
+EVRG,XLU,Utilities
+EXE,XLE,Energy
+EXPD,XLI,Industrials
+EXPE,XLY,Consumer Discretionary
+FDS,XLF,Financials
+FDXF,XLI,Industrials
+FE,XLU,Utilities
+FERG,XLI,Industrials
+FFIV,XLK,Information Technology
+FICO,XLK,Information Technology
+FISV,XLF,Financials
+FIX,XLI,Industrials
+FLEX,XLK,Information Technology
+FOXA,XLC,Communication Services
+FRT,XLRE,Real Estate
+FSLR,XLK,Information Technology
+FTV,XLI,Industrials
+GDDY,XLK,Information Technology
+GEHC,XLV,Health Care
+GEN,XLK,Information Technology
+GEV,XLI,Industrials
+GL,XLF,Financials
+GNRC,XLI,Industrials
+GPC,XLY,Consumer Discretionary
+GPN,XLF,Financials
+GRMN,XLY,Consumer Discretionary
+HAS,XLY,Consumer Discretionary
+HBAN,XLF,Financials
+HIG,XLF,Financials
+HII,XLI,Industrials
+HONA,XLI,Industrials
+HRL,XLP,Consumer Staples
+HSIC,XLV,Health Care
+HST,XLRE,Real Estate
+HUBB,XLI,Industrials
+HWM,XLI,Industrials
+IBKR,XLF,Financials
+IEX,XLI,Industrials
+IFF,XLB,Materials
+ILMN,XLV,Health Care
+INCY,XLV,Health Care
+INVH,XLRE,Real Estate
+IR,XLI,Industrials
+IT,XLK,Information Technology
+IVZ,XLF,Financials
+J,XLI,Industrials
+JBHT,XLI,Industrials
+JBL,XLK,Information Technology
+JKHY,XLF,Financials
+KEY,XLF,Financials
+KEYS,XLK,Information Technology
+KIM,XLRE,Real Estate
+L,XLF,Financials
+LDOS,XLI,Industrials
+LH,XLV,Health Care
+LII,XLI,Industrials
+LITE,XLK,Information Technology
+LNT,XLU,Utilities
+LULU,XLY,Consumer Discretionary
+LYB,XLB,Materials
+MAA,XLRE,Real Estate
+MAS,XLI,Industrials
+MGM,XLY,Consumer Discretionary
+MKC,XLP,Consumer Staples
+MPWR,XLK,Information Technology
+MSCI,XLF,Financials
+MSI,XLK,Information Technology
+MTB,XLF,Financials
+MTD,XLV,Health Care
+NCLH,XLY,Consumer Discretionary
+NDAQ,XLF,Financials
+NDSN,XLI,Industrials
+NI,XLU,Utilities
+NRG,XLU,Utilities
+NTAP,XLK,Information Technology
+NTRS,XLF,Financials
+NVR,XLY,Consumer Discretionary
+NWSA,XLC,Communication Services
+OKTA,XLK,Information Technology
+P,XLK,Information Technology
+PAYX,XLI,Industrials
+PFG,XLF,Financials
+PHM,XLY,Consumer Discretionary
+PKG,XLB,Materials
+PNR,XLI,Industrials
+PNW,XLU,Utilities
+PODD,XLV,Health Care
+PPL,XLU,Utilities
+PTC,XLK,Information Technology
+PWR,XLI,Industrials
+Q,XLK,Information Technology
+RDDT,XLC,Communication Services
+REG,XLRE,Real Estate
+RF,XLF,Financials
+RJF,XLF,Financials
+RL,XLY,Consumer Discretionary
+ROK,XLI,Industrials
+ROL,XLI,Industrials
+RVTY,XLV,Health Care
+SJM,XLP,Consumer Staples
+SKYD,XLC,Communication Services
+SMCI,XLK,Information Technology
+SNA,XLI,Industrials
+SNDK,XLK,Information Technology
+SOLV,XLV,Health Care
+STE,XLV,Health Care
+STLD,XLB,Materials
+STX,XLK,Information Technology
+SW,XLB,Materials
+SWK,XLI,Industrials
+SWKS,XLK,Information Technology
+SYF,XLF,Financials
+TDG,XLI,Industrials
+TDY,XLK,Information Technology
+TECH,XLV,Health Care
+TER,XLK,Information Technology
+TKO,XLC,Communication Services
+TPL,XLE,Energy
+TPR,XLY,Consumer Discretionary
+TRGP,XLE,Energy
+TRMB,XLK,Information Technology
+TROW,XLF,Financials
+TSN,XLP,Consumer Staples
+TWLO,XLK,Information Technology
+TXT,XLI,Industrials
+TYL,XLK,Information Technology
+UDR,XLRE,Real Estate
+UHS,XLV,Health Care
+VEEV,XLV,Health Care
+VLTO,XLI,Industrials
+VRSK,XLI,Industrials
+VRSN,XLK,Information Technology
+VRT,XLI,Industrials
+VST,XLU,Utilities
+VTR,XLRE,Real Estate
+VTRS,XLV,Health Care
+VYLR,XLP,Consumer Staples
+WAB,XLI,Industrials
+WAT,XLV,Health Care
+WDC,XLK,Information Technology
+WRB,XLF,Financials
+WSM,XLY,Consumer Discretionary
+WST,XLV,Health Care
+WTW,XLF,Financials
+WY,XLRE,Real Estate
+XYL,XLI,Industrials
+XYZ,XLF,Financials
+ZBH,XLV,Health Care
+ZBRA,XLK,Information Technology

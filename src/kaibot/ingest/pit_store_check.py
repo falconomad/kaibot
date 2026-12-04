@@ -100,7 +100,15 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=
             "mismatch": None}
 
 
-def live_view(root: Path, universe_file: Path, now: datetime | None = None) -> dict:
+def wide_default() -> bool:
+    """#849: the live universe the engine of this checkout would trade (config/profiles.yaml
+    `multi_day.live_universe`): True for the full index."""
+    from kaibot.risk.profiles import live_universe
+
+    return live_universe() == "full_index"
+
+
+def live_view(root: Path, universe_file: Path, now: datetime | None = None, wide: bool | None = None) -> dict:
     """Load the evening view of the store's last session as `live_daily.StoreLoader` does. Returns
     {"session", "stocks", "members", "tradable", "dropped", "not_tradable", "no_bar"} or {"session", "error"};
     nothing is written. `not_tradable`: the members the live path holds back because their store key is not a
@@ -124,18 +132,24 @@ def live_view(root: Path, universe_file: Path, now: datetime | None = None) -> d
         t = pd.Timestamp(ts)
         t = t.tz_localize("UTC") if t.tzinfo is None else t
         now = max(now, t.to_pydatetime())
-    loader = live_daily.StoreLoader(Path(root), Path(universe_file))
+    wide = wide_default() if wide is None else bool(wide)
+    loader = live_daily.StoreLoader(Path(root), Path(universe_file), wide=wide)
     try:
         data = loader(k, now)
     except live_daily.DataNotReady as e:
-        return {"session": str(k), "error": str(e)}
+        return {"session": str(k), "error": str(e), "universe": "full_index" if wide else "tickers"}
     uni = live_daily.universe_counts(data)
-    return {"session": str(k), "stocks": uni["stocks"], "members": uni["members"], "tradable": uni["tradable"],
-            "dropped": dict(data.dropped), "not_tradable": uni["not_mapped"], "no_bar": uni["no_bar"]}
+    out = {"session": str(k), "stocks": uni["stocks"], "members": uni["members"], "tradable": uni["tradable"],
+           "dropped": dict(data.dropped), "not_tradable": uni["not_mapped"], "no_bar": uni["no_bar"],
+           "universe": "full_index" if wide else "tickers"}
+    if wide:  # #849: how many keys the view trades under their tickers, and what it holds back for want of a sector
+        info = data.notes.get("live_universe") or {}
+        out.update(mapped=int(info.get("mapped") or 0), no_sector=list(uni["no_sector"]))
+    return out
 
 
 def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = None,
-          changes: Path | None = None) -> dict:
+          changes: Path | None = None, wide: bool | None = None) -> dict:
     import yaml
 
     from kaibot.ingest.daily_store import DailyStore
@@ -153,7 +167,7 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
     rep["store"] = str(store)
     listed = {r["key"] for r in read_manifest(store)} if store.is_dir() else set()
     rep["manifest"] = {"rows": len(listed), "unlisted": len(set(named_keys(store)) - listed) if store.is_dir() else 0}
-    rep["live"] = live_view(root, universe_file, now)
+    rep["live"] = live_view(root, universe_file, now, wide)
     rep["universe_guard"] = guard(store, Path(universe_file), now)
     rep["change_log"] = change_log(changes, now)
     rep["ok"], rep["verdict"] = verdict(rep)
@@ -251,6 +265,10 @@ def verdict(rep: Mapping) -> tuple[bool, str]:
         return False, (f"FAIL: live path would trade only {live['tradable']} stocks — "
                        f"{len(rep['missing_current'])} current members have no key in the store")
     held_back = not_tradable_line(live)
+    if live.get("no_sector"):  # #849: a wide view's member without a sector is held back: said in the verdict
+        n = len(live["no_sector"])
+        held_back = "; ".join(x for x in (held_back, f"{n} member{'' if n == 1 else 's'} not tradable: no sector")
+                              if x)
     return True, f"OK: live path would trade {live['tradable']} stocks" + (f"; {held_back}" if held_back else "")
 
 
@@ -340,6 +358,14 @@ def render(rep: Mapping) -> str:
         out.append(f"Live view of {live['session']}: {live['stocks']} stocks loaded, {live['members']} members that "
                    f"session, {live['tradable']} tradable (price, liquidity, member, not dropped), "
                    f"{len(live['dropped'])} dropped by the integrity gate")
+        if live.get("universe") == "full_index":  # #849
+            out.append(f"  Live universe: the full index (#849): {live.get('mapped', 0)} store keys traded under "
+                       "their tickers")
+        if live.get("no_sector"):
+            names = live["no_sector"]
+            out.append(f"  {len(names)} member{'' if len(names) == 1 else 's'} not tradable: no sector (add to "
+                       f"src/kaibot/ingest/sp500/sectors.csv): {', '.join(names[:MAX_LISTED])}"
+                       + (f", ... and {len(names) - MAX_LISTED} more" if len(names) > MAX_LISTED else ""))
         held_back = not_tradable_line(live)
         if held_back:
             names = live["not_tradable"]

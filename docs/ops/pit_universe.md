@@ -329,6 +329,11 @@ finding D-2). Each change is a pull request by the Data team:
    fetched by the research runner (`scripts/fetch_daily.py --key SYMBOL@ASOF`, a job in `ops/runner/queue.yaml`), as
    `daily-key-skyd-2026-11-29` does for `SKYD@2026-11-05`.
 
+   **And its sector** (#849): an added member the universe file does not list needs its row in
+   `src/kaibot/ingest/sp500/sectors.csv` (company, the ETF of its GICS sector, the GICS sector's name). On the
+   full-index view a member without a sector is held back (`multi_day_not_tradable`, "no sector"), and
+   `tests/unit/test_wide_universe_849.py` fails until the row is there.
+
 A rename also changes what other readers ask for: the Alpha Vantage earnings universe
 (`scripts/fetch_av_earnings.py`) is the current members' last tickers, so it asks for SKYD, no longer PSKY. The IVV
 cross-check matches issuer names (`ivv_names.csv`): a cross-check on a date after a rename needs the fund's name for
@@ -378,3 +383,31 @@ the runs on record**, which read the first preferred key: inside 2016-2024 the c
 late now read their whole history (WBD with Discovery's DISCA years from 2016 instead of only from 2022-04; CTRA
 with its own years from 2016 instead of Contura Energy's 2018-11 to 2021-02 bars, which were another company's), so
 their signals, the dollar-volume filter and some rankings and trades change. No rule, parameter or window changes.
+
+## The full index on the live path (#849, audit 3 10C.7, findings E-1, D-1, D-10)
+
+`config/profiles.yaml` `multi_day.live_universe` names the live multi-day path's universe. It is part of the release
+and read once, at the engine's start: the engine changes universe only with a release (and a restart outside
+09:30-16:00 New York), never in the middle of a session.
+
+- `tickers` (the default until a release switches it): the members the store holds under their plain ticker, as
+  since #824 (audit 3 E-1). `./scripts/check_pit_store.sh` says `OK: live path would trade N stocks; M members not
+  tradable yet: store key not mapped`.
+- `full_index`: every member. At the view's boundary (`engine/live_daily.widen`) a stock column named by a store key
+  (`APP@2026-11-05`) is renamed to the ticker that denoted the company on the view's last session
+  (`Membership.ticker_on`: SKYD from 6 Oct 2026 also under a key PSKY@... the store wrote before; BNY under
+  `BNY@2026-11-05`, never the dead plain file `BK`). A key of a company that is neither a member nor still trading
+  (WBD after its merger, SIVB) keeps its key and is never tradable. The view keeps a ticker-to-key map for the reads
+  that go to the store by key (the daily-data checks of #473). Every current member gets a sector: the universe
+  file's (through the company's universe ticker: BNY reads BK's XLF), else `ingest/sp500/sectors.csv`; a member
+  without one is held back. Orders, quote reads and corporate-action reads name tickers only; the broker guard of
+  #824 stays.
+- The full index needs the store's fetch-complete marker (`data/daily/fetch_complete.json`, #848): without it the
+  evening's view is not ready (no decision; the path waits, `multi_day_waiting`). The narrow view does not ask.
+
+Before a release switches to `full_index`: `./scripts/check_pit_store.sh --universe full_index` on the Mac must end in
+`OK: live path would trade N stocks` with N about 500 and print `Live universe: the full index (#849): K store keys
+traded under their tickers`, and the nightly soak must have run the full-index seeds (`tests/dst/soak.py`, one seed
+in forty; `tests/dst/test_dst_wide_universe.py`, invariant 16). Back to the narrow view: set `live_universe:
+tickers` in a release; names the wide view bought that the narrow view cannot name are then sold
+(`not_in_daily_view`) at the next decision.
