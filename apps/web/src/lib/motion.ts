@@ -3,7 +3,7 @@
 // browser's localStorage; a browser that refuses storage (private mode, blocked) keeps the default and nothing breaks.
 // Reduced motion stops them too, whatever the switch says, and a change of either takes effect at once.
 // Unit-tested in motion.dom.test.tsx.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 
 export const PAUSE_KEY = "kb-pause-animations";
 const listeners = new Set<() => void>();
@@ -53,6 +53,11 @@ export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced, r
  *  (scrolling away and back, a poll, a live price). The ref is a callback, so an element that mounts later (a chart
  *  whose data arrives after the page) is observed when it appears. */
 export type DrawState = "still" | "wait" | "go" | "done";
+/** The visit of the page a chart is on: Shell gives every navigation (each tap on a tab, the top nav or a link) a new
+ *  value, the router's location key. A new visit sends the chart back to "wait", so it draws again when it is in view,
+ *  whether or not React remounted it (a page kept mounted, a draw state held above the route). Scrolling, polls and live
+ *  prices do not change it. Outside the Shell (tests, sign-in) it is "" and never changes. */
+export const VisitContext = createContext("");
 export const DRAW_THRESHOLD = 0.35;
 /** It must stay in view this long: a chart that is in view only while the cards above it are still arriving (and then
  *  pushed below the fold) must not draw where nobody sees it. */
@@ -62,6 +67,10 @@ export function useDrawOnView<T extends Element>(): [(el: T | null) => void, Dra
   const can = !reduce && typeof IntersectionObserver !== "undefined";
   const [el, setEl] = useState<T | null>(null);
   const [phase, setPhase] = useState<"wait" | "go" | "done">("wait");
+  // a new visit of the page: wait again (a state update during render, React's pattern for state derived from a prop)
+  const visit = useContext(VisitContext);
+  const [visitSeen, setVisitSeen] = useState(visit);
+  if (visit !== visitSeen) { setVisitSeen(visit); setPhase("wait"); }
   useEffect(() => {
     if (!can || phase !== "wait" || !el) return;
     let timer: ReturnType<typeof setTimeout> | undefined;

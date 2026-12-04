@@ -653,13 +653,13 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @keyframes kb-point-pulse { from { opacity: .6; transform: none; } to { opacity: 0; transform: scale(2.4); } }
 /* Owner, 4 Dec 2026: every chart draws in once it is 35% in view (lib/motion.ts useDrawOnView sets data-draw), once per
    mount. "wait": not drawn yet, its box at full size (nothing shifts); "go": it draws; "still" (reduced motion, no
-   IntersectionObserver) and "done": drawn. The pot chart's line opens left to right in --d-draw (1500 ms, ease-out); its
+   IntersectionObserver) and "done": drawn. The pot chart's line opens left to right in --d-draw (2500 ms, ease-out; owner, 4 Dec 2026: 1500 ms slowed by 40%); its
    live point and end labels fade in as the line reaches them. */
 .chart-draw { transform-box: fill-box; transform-origin: left; animation: kb-draw-x var(--d-draw) var(--ease) both; }
 .chart-wait { transform-box: fill-box; transform-origin: left; transform: scaleX(0); }
 .potchart[data-draw=wait] :is(.fade-late, .chart-point) { opacity: 0; animation: none; }
 .potchart:is([data-draw=go], [data-draw=done]) :is(.fade-late, .chart-point):not(.point-pop) { animation: kb-fade .4s var(--ease) calc(var(--d-draw) * .85) both; }
-/* the other graphs grow from their left edge in --d-grow (1000 ms), labels fading in at 60% of it. `backwards`, not `both`:
+/* the other graphs grow from their left edge in --d-grow (1650 ms), labels fading in at 60% of it. `backwards`, not `both`:
    after the draw nothing holds them, so a later change of value (a poll, an edit) moves by the element's own transition
    and never replays the draw */
 @keyframes kb-grow-in { from { transform: scaleX(0); } }
