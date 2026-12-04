@@ -523,6 +523,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("dirs", nargs="+")
     s.add_argument("--out")
     s.add_argument("--strict", action="store_true", help="exit 1 when a target or part is missing or unfinished")
+    s.add_argument("--only", default="", help="comma-separated targets a trial run ran (default: all are expected)")
     a = ap.parse_args(argv)
     if a.cmd == "run":
         rep = run(a.target, a.minutes, a.jobs, Path(a.out), Path(a.work) if a.work else None, a.shard)
@@ -532,11 +533,14 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(plan(a.only)))
         return 0
     reports, broken = read_reports(a.dirs)
-    text = summary(reports, broken=broken)
+    want = {x.strip() for x in a.only.split(",") if x.strip()}
+    # a trial run (`--only`, the workflow's `only` input) expects the targets it ran, not the others
+    expected = {n: shards_of(t) for n, t in load_targets().items() if not want or n in want}
+    text = summary(reports, broken=broken, expected=expected)
     if a.out:
         Path(a.out).write_text(text)
     print(text)
-    why = unfinished(reports, broken=broken)
+    why = unfinished(reports, expected, broken=broken)
     if a.strict and why:
         print("not finished:\n" + "\n".join(why), file=sys.stderr)
         return 1

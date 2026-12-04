@@ -196,6 +196,10 @@ def test_an_empty_results_file_is_no_result_and_strict_fails_after_writing(tmp_p
     assert out.exists()  # the report is written before the run is failed
     (tmp_path / "mutation-journal" / "journal.json").write_text(json.dumps(_rep("journal")))
     assert mr.main(["summary", str(tmp_path), "--strict"]) == 0
+    # a trial run of one target (the workflow's `only`): the others are not expected
+    (tmp_path / "mutation-journal" / "journal.json").unlink()
+    assert mr.main(["summary", str(tmp_path), "--strict", "--only", "lease"]) == 0
+    assert mr.main(["summary", str(tmp_path), "--strict", "--only", "journal"]) == 1
 
 
 def test_the_tests_temporary_directory_is_pruned(tmp_path):
