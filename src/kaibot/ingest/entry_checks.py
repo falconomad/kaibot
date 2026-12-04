@@ -28,9 +28,13 @@ Market checks (block every buy while they fail)
 Stock checks (block buys of that stock only)
     daily_bar_stale        the stock's newest daily bar is older than SPY's (a refresh that stopped part-way)
     price_not_positive     a zero, negative or missing price in the stock's last WINDOW bars
-    split_not_applied      within SPLIT_WINDOW sessions, a close-to-close step at a split ratio (2, 3, 4, 5, 10, 20
-                           or the inverse, within SPLIT_TOL) with no split or stock dividend in the store's corporate
-                           actions table on that bar: the adjusted series the rule reads is wrong
+    split_not_applied      within SPLIT_WINDOW sessions, a close-to-close step at a split ratio (SPLIT_RATIOS: whole
+                           ratios 2-20 and 25-200, fractional ones from 5-for-4 to 5-for-1, or the inverse; within
+                           SPLIT_TOL; #850) with no split or stock dividend in the store's corporate-actions table on
+                           that bar: the adjusted series the rule reads is wrong. Buys only, as every check here; a
+                           HELD name with such a step in its last SPLIT_HOLD_SESSIONS bars stops its rule's decision
+                           instead (kaibot.ingest.daily_integrity.split_holds), so the rule never sells it on a
+                           split the table lacks
     price_jump             within WINDOW sessions, a move in excess of SPY's beyond SIGMA_N standard deviations of
                            that excess over the SIGMA_LOOKBACK sessions before it (and at least MIN_JUMP) with no
                            corporate action on that bar. Not in the switch's "on" set: a real news move looks the
@@ -131,8 +135,15 @@ def expected_session(now: datetime, prev_session: Callable[[date], date]) -> dat
 
 WINDOW = 5  # sessions: bad prices and jumps are looked for in the newest bars only
 SPLIT_WINDOW = 60  # sessions: a split the table lacks stays wrong in the adjusted series, so it is looked for longer
-SPLIT_RATIOS = (2.0, 3.0, 4.0, 5.0, 10.0, 20.0)
+# Audit 3 D-11 (#850): every split ratio companies use, not six. New shares per old share, forward; a reverse split
+# is the inverse. Whole ratios 2..20 and the round larger ones (a 1-for-200 reverse split is on record, EXE 2020);
+# fractional ratios a/b with b of 2 to 5 from 5-for-4 (1.25) up to 5: 3-for-2, 4-for-3, 5-for-2, 7-for-4 ...
+# A 6-for-5 (1.2, a 17% step) is left out: as rare as splits come, and a 17% day is an ordinary news move.
+SPLIT_RATIOS = tuple(sorted({float(n) for n in (*range(2, 21), 25, 30, 40, 50, 60, 75, 100, 150, 200)}
+                            | {a / b for b in range(2, 6) for a in range(b + 1, 5 * b + 1)
+                               if math.gcd(a, b) == 1 and a / b >= 1.25}))
 SPLIT_TOL = 0.04  # relative: a 2-for-1 split is a close ratio of 0.48 to 0.52
+SPLIT_HOLD_SESSIONS = 5  # #850: a held name's unexplained split-sized step holds its rule's decision this long
 SIGMA_N = 8.0
 SIGMA_LOOKBACK = 60
 MIN_HISTORY = 20  # excess returns needed for a standard deviation
@@ -181,6 +192,17 @@ def _explained(ex: np.ndarray, before: np.datetime64, on: np.datetime64) -> bool
     return bool(((ex > before) & (ex <= on)).any()) if len(ex) else False
 
 
+def split_sized(q: float, tol: float = SPLIT_TOL) -> bool:
+    """Is the close ratio `q` (close / previous close) a split's step, within `tol`? A fall: a forward split of any
+    ratio in SPLIT_RATIOS (whole or fractional). A rise: a reverse split, whose ratios are whole (1-for-n): a
+    fractional reverse split (3-for-4) is as good as unheard of, and counting it would call every 30% rise a split."""
+    if not (np.isfinite(q) and q > 0):
+        return False
+    if q < 1:
+        return any(abs(q * n - 1) <= tol for n in SPLIT_RATIOS)
+    return any(abs(q / n - 1) <= tol for n in SPLIT_RATIOS if n == int(n))
+
+
 def split_steps(bars: pd.DataFrame, actions: pd.DataFrame | None, window: int = SPLIT_WINDOW,
                 tol: float = SPLIT_TOL) -> list[tuple[str, float]]:
     """(date, close ratio) of each step in the newest `window` bars whose ratio is a split ratio (or its inverse)
@@ -193,8 +215,7 @@ def split_steps(bars: pd.DataFrame, actions: pd.DataFrame | None, window: int = 
         if not (np.isfinite(c[i]) and np.isfinite(c[i - 1]) and c[i] > 0 and c[i - 1] > 0):
             continue
         q = c[i] / c[i - 1]
-        if any(abs(q * n - 1) <= tol or abs(q / n - 1) <= tol for n in SPLIT_RATIOS) \
-                and not _explained(ex, d[i - 1], d[i]):
+        if split_sized(q, tol) and not _explained(ex, d[i - 1], d[i]):
             out.append((str(d[i]), float(q)))
     return out
 

@@ -116,14 +116,17 @@ def test_only_the_owner_calls_and_nobody_reads_the_table(seeded):
 
 
 @needs_pg
-def test_the_rls_policy_lets_only_the_owner_see_rows_when_a_grant_exists(seeded):
-    """Second lock: even with a table grant (there is none), RLS shows rows to the owner only."""
+def test_rls_shows_no_row_to_authenticated_even_with_a_grant(seeded):
+    """Second lock: even with a table grant (there is none), RLS shows no row to anyone signed in, the owner
+    included. Since 0060 (#892) the owner-select policy is gone: it could never apply, and the owner reads through
+    kb_headlines."""
     assert psql("select has_function_privilege('authenticated', 'kaibot.is_owner()', 'execute');", role=None) == "f"
     psql("grant usage on schema kaibot to authenticated; grant select on kaibot.headline to authenticated;"
          "grant execute on function kaibot.is_owner() to authenticated;", role=None)
     try:
-        assert psql("select count(*) from kaibot.headline;", uid=OWNER) == "3"
+        assert psql("select count(*) from kaibot.headline;", uid=OWNER) == "0"
         assert psql("select count(*) from kaibot.headline;", uid=OTHER) == "0"
+        assert psql("select count(*) from kaibot.headline;", role=None) == "3"  # the table's owner (the functions)
     finally:
         psql("revoke select on kaibot.headline from authenticated; revoke usage on schema kaibot from authenticated;"
              "revoke execute on function kaibot.is_owner() from authenticated;", role=None)

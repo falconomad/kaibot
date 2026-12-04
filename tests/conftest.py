@@ -7,6 +7,7 @@ same tests as one plain `pytest` run; nothing is skipped or marked. Without the 
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 from ci_shard import parse_shard, shard_of
@@ -107,6 +108,20 @@ def _synthetic_bars_have_no_holdout(request: pytest.FixtureRequest, monkeypatch:
     from kaibot.evaluation import holdout
 
     monkeypatch.setattr(holdout, "check", lambda *args, **kwargs: None)
+
+
+# ---------------------------------------------------------------- #837: the research runner's check gate
+
+
+@pytest.fixture(autouse=True)
+def _runner_commit_checks_green(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#837: a runner tick reads the GitHub check runs of its commit before its first job. Tests never ask GitHub:
+    every commit's checks read green here. tests/unit/test_runner_checks_837.py tests the gate with its own reads
+    (it keeps the real `commit_checks` from import time)."""
+    rr = sys.modules.get("research_runner")
+    if rr is not None and hasattr(rr, "commit_checks"):
+        monkeypatch.setattr(rr, "commit_checks", lambda *a, **k: [
+            {"name": "python", "status": "completed", "conclusion": "success"}])
 
 
 # ---------------------------------------------------------------- #514: no environment variable leaks between tests

@@ -143,25 +143,67 @@ fi
 bash scripts/checkout_drift.sh "$PWD" || true
 
 awake() { if command -v caffeinate >/dev/null 2>&1; then caffeinate -is "$@"; else "$@"; fi; }
-# --check (QA-Ops, the 24-25 Nov 2026 incident: the Mac mini slept 17 hours): the Mac's sleep settings (pmset -g).
-# System sleep must be 0 (never) on AC power, else a FAILED line and --check exits 1. Not a Mac: skipped.
+# --check (QA-Ops, the 24-25 Nov 2026 incident: the Mac mini slept 17 hours; audit 3 O-19, #853): the Mac's power
+# settings (pmset -g custom). System sleep must be 0 (never) under EVERY power profile (AC, and battery or UPS where
+# the Mac has one), and "restart after a power failure" (autorestart) on under AC power, else a FAILED line and --check
+# exits 1. A Mac without per-profile sections: the current settings. Not a Mac: skipped.
 mac_sleep() {
   echo "mac_sleep (pmset -g):"
   if ! command -v pmset >/dev/null 2>&1; then echo "  no pmset (not a Mac): skipped"; return 0; fi
-  local all ac v
+  local all custom profiles bad="" ac v line name
   all="$(pmset -g 2>/dev/null || true)"
   printf '%s\n' "$all" | grep -E '^[[:space:]]*(sleep|disksleep|displaysleep|standby|powernap|autorestart)[[:space:]]' \
     | sed -e 's/^[[:space:]]*/  /' || true
-  # the AC profile's own value (pmset -g custom, "AC Power:"); a Mac without that section: the current settings
-  ac="$(pmset -g custom 2>/dev/null | awk '/^AC Power:/ {on = 1; next} /^[^[:space:]].*:[[:space:]]*$/ {on = 0} on')"
-  [ -n "$ac" ] || ac="$all"
-  v="$(printf '%s\n' "$ac" | awk '$1 == "sleep" {print $2; exit}')"
-  if [ "$v" = 0 ]; then
-    echo "  system sleep on AC power: 0 (never): ok"; return 0
+  custom="$(pmset -g custom 2>/dev/null || true)"
+  # one line per profile: "<profile>|<sleep>|<autorestart>" ("AC Power", "Battery Power", "UPS Power")
+  profiles="$(printf '%s\n' "$custom" | awk '
+    /^[^[:space:]].*Power:[[:space:]]*$/ { if (p != "") print p "|" s "|" r; p = $0; sub(/:[[:space:]]*$/, "", p); s = ""; r = ""; next }
+    p != "" && $1 == "sleep" { s = $2 } p != "" && $1 == "autorestart" { r = $2 }
+    END { if (p != "") print p "|" s "|" r }')"
+  if [ -z "$profiles" ]; then  # no per-profile sections: the current settings stand for AC power
+    profiles="AC Power|$(printf '%s\n' "$all" | awk '$1 == "sleep" {print $2; exit}')|$(printf '%s\n' "$all" | awk '$1 == "autorestart" {print $2; exit}')"
   fi
-  echo "  FAILED: system sleep on AC power is ${v:-unknown}, not 0: the Mac can fall asleep and stop the engine"
-  echo "  (heartbeat, nightly bar refresh). Fix: sudo pmset -c sleep 0 disksleep 0 (docs/ops/always_on.md)."
+  while IFS='|' read -r name v ac; do
+    [ -n "$name" ] || continue
+    if [ "$v" = 0 ]; then echo "  system sleep on ${name}: 0 (never): ok"
+    else echo "  FAILED: system sleep on ${name} is ${v:-unknown}, not 0: the Mac can fall asleep and stop the engine"; bad=1; fi
+    if [ "$name" = "AC Power" ]; then
+      if [ "$ac" = 1 ]; then echo "  restart after a power failure (autorestart): on: ok"
+      else echo "  FAILED: restart after a power failure (autorestart) is ${ac:-unknown} on AC power, not 1"; bad=1; fi
+    fi
+  done <<< "$profiles"
+  [ -z "$bad" ] && return 0
+  echo "  (heartbeat, nightly bar refresh). Fix, every profile at once: sudo pmset -a sleep 0 disksleep 0 autorestart 1"
+  echo "  (docs/ops/always_on.md)."
   return 1
+}
+# #853 (audit 3 O-19): what decides whether the Mac comes back by itself after a restart. Reported, never failed:
+# both are the owner's choice (docs/ops/always_on.md, "Restarts: updates and FileVault"). Not a Mac: skipped.
+mac_restart() {
+  echo "mac_restart (updates, FileVault, automatic login):"
+  if ! command -v defaults >/dev/null 2>&1; then echo "  no defaults (not a Mac): skipped"; return 0; fi
+  local upd fv user
+  upd="$(defaults read /Library/Preferences/com.apple.SoftwareUpdate AutomaticallyInstallMacOSUpdates 2>/dev/null || true)"
+  case "$upd" in
+    0) echo "  macOS updates: download only (not installed by themselves): ok" ;;
+    *) echo "  WARNING: macOS may install updates and restart by itself (AutomaticallyInstallMacOSUpdates ${upd:-not set})."
+       echo "    Fix: System Settings > General > Software Update > Automatic updates: \"Install macOS updates\" off, or"
+       echo "    sudo defaults write /Library/Preferences/com.apple.SoftwareUpdate AutomaticallyInstallMacOSUpdates -bool false" ;;
+  esac
+  fv="$(fdesetup status 2>/dev/null || true)"
+  user="$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true)"
+  case "$fv" in
+    *"FileVault is On"*)
+      echo "  WARNING: FileVault is on: after a restart the Mac waits at the unlock screen and the engine starts only"
+      echo "    when someone unlocks it (automatic login is not possible with FileVault). The choice is the owner's:"
+      echo "    docs/ops/always_on.md, \"Restarts: updates and FileVault\"." ;;
+    *"FileVault is Off"*)
+      if [ -n "$user" ]; then echo "  FileVault off, automatic login as $user: the Mac comes back by itself: ok"
+      else echo "  WARNING: FileVault is off but there is no automatic login: after a restart the engine waits for a login"
+           echo "    (System Settings > Users & Groups > Automatically log in as)."; fi ;;
+    *) echo "  FileVault: unknown (fdesetup gave no answer)" ;;
+  esac
+  return 0
 }
 finish() {  # the engine through caffeinate; with --check, then the Mac's sleep settings and the secrets' modes
   [ "$CHECK" = 1 ] || { awake "$@"; return; }
@@ -177,6 +219,7 @@ finish() {  # the engine through caffeinate; with --check, then the Mac's sleep 
       [ "$rc" != 0 ] || rc=1
     fi
   fi
+  mac_restart
   if ! mac_sleep; then
     echo "Fix the FAILED line above (the Mac's sleep setting), then run --check again."
     [ "$rc" != 0 ] || rc=1

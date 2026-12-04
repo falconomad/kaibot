@@ -20,7 +20,7 @@ import os
 import pytest
 from scenarios import buys_withheld_to_the_last_session, quiet, whole_send_behind_one_stop
 from test_822_stop_and_flatten import market_orders
-from world import D1, D2, D3, Outage, Scenario, World, et, run_scenario, run_seed
+from world import D1, D2, D3, WEEKS, KeptBroker, Outage, Scenario, World, et, run_scenario, run_seed
 
 from kaibot.broker.faulty import Forced
 
@@ -92,6 +92,38 @@ def test_one_failed_account_read_does_not_cost_the_sessions_buys():
     assert res.ok, res.report()
 
 
+def test_a_buy_sent_after_a_failed_account_read_and_called_lost_is_not_sent_again():
+    """#929 with #959/#967: the shorting read fails at D1 15:50, so B's buy goes out at a later pass; the venue
+    takes it, the answer is lost and the lookups lag until the manager calls it lost. The read tried again must not
+    open a way around the rule: a buy whose submit had no answer is never sent again on its day (one client id)."""
+    buy = f"-B-{D1.replace('-', '')}-buy-1"
+    res = run_scenario(quiet({D1: ("B",)}, book_loop=True, forced=(
+        Forced("rate_limit", "account|20260803T1950"), Forced("submit_timeout_accepted", buy),
+        Forced("lookup_lag", buy, 10), Forced("listing_lag", buy), Forced("hold", buy, 6))))
+    assert res.ok, res.report()
+    assert any(t.startswith("08-03 15:50") and "fault rate_limit account" in t for t in res.trace), res.report()
+    assert any(buy in t and "reason=lost" in t for t in res.trace), res.report()  # called lost inside the window
+    assert not any(buy in t and "resent" in t for t in res.trace), res.report()
+    assert len({t.split("coid=")[1].split()[0] for t in res.trace if " om_intent " in t and "-B-20260803-buy-" in t}) \
+        == 1, res.report()
+
+
+def test_a_sale_whose_submit_was_lost_goes_again_under_its_own_id_while_the_account_read_fails():
+    """#929 with #967: on D2 every pass's account read fails (shorting stays on: buys wait, sales go out); B's sale
+    is taken by the venue, its answer lost and called lost. It is sent again only under its own client id."""
+    sale = f"-B-{D2.replace('-', '')}-sell-1"
+    res = run_scenario(quiet({D1: ("B",), D2: ()}, book_loop=True, forced=(
+        *(Forced("rate_limit", f"account|20260804T{m}") for m in ("1950", "1951", "1952", "1953", "1954", "1955",
+                                                                   "1956")),
+        Forced("submit_timeout_accepted", sale + "|"), Forced("lookup_lag", sale + "|", 10),
+        Forced("listing_lag", sale + "|"), Forced("hold", sale + "|", 6))))
+    assert res.ok, res.report()
+    assert sum(t.startswith("08-04 15:5") and "fault rate_limit account" in t for t in res.trace) >= 2, res.report()
+    assert any(sale in t and "resent: called lost" in t for t in res.trace), res.report()
+    assert len({t.split("coid=")[1].split()[0] for t in res.trace if " om_intent " in t and "-B-20260804-sell-" in t}) \
+        == 1, res.report()
+
+
 def test_the_liveness_mode_is_drawn_on_its_own_stream():
     """The same seed in the liveness mode is the same scenario plus the kept faults (on the live build)."""
     for seed in range(1, 41):
@@ -105,3 +137,28 @@ def test_the_liveness_mode_is_drawn_on_its_own_stream():
 def test_the_invariants_hold_in_the_liveness_mode(seed):
     res = run_seed(seed, liveness=True)
     assert res.ok, res.report()
+
+
+# ---------------------------------------------------------------- soak of 30 Nov 2026 (run 46421465873)
+def test_flatten_and_stop_waits_only_for_the_stock_whose_stop_cancels_are_kept_lost():
+    """Seed 797043064: the owner presses "Flatten and stop" at 14:41 on the last session; D is sold, but B's shares
+    rest behind the watchdog's stop, every cancel of which the liveness mode loses until 30 minutes after the close
+    (and the single-order read stays down). The venue refuses a sale of shares a working stop holds, so the flatten
+    cannot finish in that session: the run stays open for B, and for B alone (the end state's own excuse)."""
+    res = run_seed(797043064, week=next(w for w in WEEKS if w.name == "summer"), book_loop=True, liveness=True)
+    assert res.ok, res.report()
+    waits = [t for t in res.trace if "the run has not ended: Flatten and stop waits for" in t]
+    assert waits and "['B']" in waits[0], res.report()
+
+
+def test_without_the_kept_record_the_unfinished_flatten_is_a_violation(monkeypatch):
+    """The teeth: the same run, the kept cancels no longer recorded as kept (so B is not the excused stock): the run
+    that has not ended is a violation again, as it is for any stock the liveness mode did not keep."""
+    real = KeptBroker._note
+
+    def unmarked(self, fault, what):
+        return real(self, fault, what.removesuffix(" kept") if fault == "cancel_lost" else what)
+
+    monkeypatch.setattr(KeptBroker, "_note", unmarked)
+    res = run_seed(797043064, week=next(w for w in WEEKS if w.name == "summer"), book_loop=True, liveness=True)
+    assert "the owner pressed Flatten and stop and the run has not ended" in res.violations, res.report()

@@ -1978,7 +1978,13 @@ class LiveDaily:
             # (audit 2 5.8: or a buy the lease's fence refused for a failed renewal: it never reached the venue)
             retry = bool(stuck or res.deferred or res.canceled or skipped or withheld) \
                 or any(x.state in UNCONFIRMED or (x.state is St.REJECTED and (unproved(x.reason) or x.side == "sell"))
-                       for x in res.sent)  # (audit 2 5.9: a refused sale keeps the send open to the window's end)
+                       for x in res.sent) \
+                or bool(self._unconfirmed(r.name, session))  # (audit 2 5.9: a refused sale keeps it open too)
+            # #944: so does an order of this send nobody has confirmed yet (a submit without an answer), also when
+            # this pass sent nothing: its shares count as working, so a pass had nothing to send or skip and closed
+            # the send, and when the order was called lost the due sale waited a session (seed 93). Open, the pass
+            # after the verdict sends it again under its own client id (`OrderManager.lost_attempt`), which the
+            # venue refuses when it had the order all along (seed 69): never two
             # soak of 30 Nov 2026 (audit 3, T-5): a submit the venue's rate limit answered (429) never reached it:
             # rejected as not taken (`orders.NOT_TAKEN`, `unproved`), so the send stays open and the next pass sends
             # a new attempt, as for the fence's refusal (5.8). Before, it was `unknown`: the next pass found its
@@ -2937,6 +2943,10 @@ class LiveDaily:
             body.update(equity=eq, cash=cash, skipped=plan.skipped, guarded=dict(plan.guarded),
                         basis_gaps=list(plan.basis_gaps))
         return body
+
+    def _unconfirmed(self, rule: str, session: date) -> list[str]:
+        """#944: the client ids of `rule`'s orders of `session` (not stops) the venue has not confirmed yet."""
+        return [x.coid for x in self.orders_of(session) if x.strategy == rule and x.state in UNCONFIRMED]
 
     def orders_of(self, session: date) -> list[OrderRecord]:
         om = self.om

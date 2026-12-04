@@ -148,6 +148,18 @@ def verdict(rep: Mapping) -> tuple[bool, str]:
     return True, f"OK: live path would trade {live['tradable']} stocks" + (f"; {held_back}" if held_back else "")
 
 
+def complete(rep: Mapping) -> tuple[bool, str]:
+    """#844 (audit 3, D-2): is every key the membership names in the store, with bars (the done-when "726 of 726
+    keys")? The verdict above lets a former member without bars (the hole policy's no_bars) and a missing sector ETF
+    pass, because the live path loads without them; `--complete` asks for all of them. (ok, the "Keys: ..." line)."""
+    have, want = int(rep["keys_matched"]), int(rep["keys_expected"])
+    if have >= want:
+        return True, f"Keys: {have} of {want} (complete)"
+    gaps = [f"{len(rep['missing_current'])} current members", f"{len(rep['missing_former'])} former members",
+            f"{len(rep['missing_plain'])} ETF/SPY keys"]
+    return False, f"Keys: {have} of {want} (incomplete: missing {', '.join(gaps)})"
+
+
 def not_tradable_line(live: Mapping) -> str | None:
     """Audit 3, E-1: "M members not tradable yet: store key not mapped" (None: every member's key is a ticker)."""
     n = len(live.get("not_tradable") or [])
@@ -206,6 +218,7 @@ def render(rep: Mapping) -> str:
             out.append(f"  {len(names)} member{'' if len(names) == 1 else 's'} with no bar of {live['session']} "
                        f"(not tradable: a series that stopped?): {', '.join(names[:MAX_LISTED])}"
                        + (f", ... and {len(names) - MAX_LISTED} more" if len(names) > MAX_LISTED else ""))
+    out.append(complete(rep)[1])  # #844: the done-when's count, on every run (`--complete` makes it the verdict)
     out.append(rep["verdict"])
     return "\n".join(out)
 
