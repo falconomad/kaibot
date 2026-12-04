@@ -34,6 +34,10 @@ describe("the engine's clock against the broker's (#435)", () => {
   });
   it("the end reads as the end", () => {
     expect(clockSkewText({ state: "ok", limit_s: 5 })).toBe("The engine's clock agrees with the broker's again: new orders go out");
+    // #994: the engine keeps time by the broker's clock while the Mac's is slow
+    expect(clockSkewText({ state: "ok", corrected_s: -150, seconds: -150 })).toBe("Mac clock is 150 s slow; the engine is using Alpaca's clock. Set the Mac's clock.");
+    expect(clockSkewText({ state: "ok", corrected_s: -600.4 })).toBe("Mac clock is 10 minutes slow; the engine is using Alpaca's clock. Set the Mac's clock.");
+    expect(clockSkewText({ state: "ok", corrected_s: "x" })).toBe("The engine's clock agrees with the broker's again: new orders go out");
   });
   it("an unreadable broker clock, and a payload without a state", () => {
     expect(clockSkewText({ state: "unreadable", broker: "None" })).toBe("The broker's clock can't be read: new orders wait until it can");
