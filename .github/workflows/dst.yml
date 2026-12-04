@@ -39,7 +39,7 @@ jobs:
   seeds:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20  # the bound: 200 seeds take about three minutes, the crash sweep about four
+    timeout-minutes: 30  # the bound: 200 seeds take about three minutes, the crash sweep about four, the matrix five
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -52,6 +52,25 @@ jobs:
       - name: every crash point of the real engine (audit 2 5.19, #699; about four minutes)
         env: {KAIBOT_ENGINE_CRASH: "all"}
         run: uv run pytest tests/crash/test_engine_crash_points.py -q -p no:cacheprovider -n 4 --dist worksteal -rxX
+      - name: the crash matrix's order-path points (audit 3 T-8, #864; about five minutes)
+        env: {KAIBOT_CRASH_MATRIX: "order"}
+        run: uv run pytest tests/crash/test_engine_crash_matrix.py -q -p no:cacheprovider -n 4 --dist worksteal
+  crash-matrix:
+    # audit 3 T-8 (#864): every crash point of every case of tests/crash/crash_matrix.py, nightly (about 3,000 kills)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with: {version: "0.11.32", enable-cache: true}
+      - run: uv sync --locked
+      - name: every crash point of every case
+        env: {KAIBOT_CRASH_MATRIX: "all"}
+        run: uv run pytest tests/crash/test_engine_crash_matrix.py -q -p no:cacheprovider -n 4 --dist worksteal
   nightly-soak:
     # runs the repository's code with a read-only token; `soak-report` (no repository code) writes the issue (#561)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

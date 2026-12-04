@@ -204,6 +204,24 @@ synthetic, so use them for returns, betas and relative strength only). The check
 same fallback is one substitution: for sessions before XLC's first bar, pass SPY's bars as the sector series of
 those 18 stocks.
 
+## The fetch-complete marker, the lock and shorter answers (#848, audit 3 D-7, D-14)
+
+- **The marker.** A full run of `scripts/fetch_daily.py` (the universe and the point-in-time members, with the
+  corporate actions: what `fetch_daily.sh` and the engine's own fetch ask) ends by writing
+  `data/daily/fetch_complete.json`: `{"through": <the last complete session>, "keys": …, "finished_at": …}`. A run
+  for `--symbols`, `--key` or without the actions does not write it. Once the store has the marker, the live loader
+  decides on session k only when the marker says k. Before that the decision waits ("the daily fetch for k has not
+  finished"), and the engine's fetch is started again. A store without the marker (filled before #848) is read as
+  before, and the next full run writes it.
+- **One lock for every writer.** `fetch_daily.sh` and the engine's fetch run under `data/fetch_daily.lock` and pass
+  `--lock-held`. Any other run of `fetch_daily.py` (the documented repair, a runner job) takes the lock itself. While
+  another fetch holds it, the run asks nothing and says "Another daily fetch is running". Temporary files carry the
+  writer's process id, so two writers never share one.
+- **A shorter answer is refused.** When Alpaca answers a key with fewer sessions than its stored file, the file is
+  kept, the line says `REFUSED a shorter answer`, the run ends with 1 (the nightly job's `/fail`), and the store is
+  not marked complete. Bars do not disappear from a company's history, so this is a truncated or wrong reply. If the
+  history really changed, the repair is `fetch_daily.py --refresh --allow-shorter --symbols KEY`.
+
 ## The checks (`./scripts/fetch_daily.sh --check`, offline)
 
 1. **Minute history against the daily bars**, for 20 fixed symbols (splits, large dividends, spin-offs, renamed
@@ -319,3 +337,19 @@ plan table):
 - Capital-gains distributions (a type Alpaca added in August 2026) are not requested: none are expected for
   stocks, SPY or the sector ETFs. If Alpaca's bars adjust for one, the check shows it as `missing_in_table`.
 - The corporate-actions table is rebuilt on every run; an action Alpaca adds late appears with the next run.
+
+## Corporate actions by company, the volume bound (#851, audit 3 D-9, D-21)
+
+- **Actions joined by company.** Alpaca's rows carry only a ticker. A key that denotes an index member is now
+  joined by its company's ticker periods (`sp500_pit.Membership.ticker_periods`, from `ticker_map.csv`): the fetch
+  asks the actions of every ticker the company was listed under, and a row goes to the key when its symbol was the
+  company's ticker on the row's date. ELV holds ANTM's dividends of 2016-2022, BALL the 2017 split listed under BLL,
+  BNY BK's dividends before 2026-05-20; META no longer holds the dividends of the ETF that used the ticker META
+  before Meta Platforms. Name changes and spin-offs may sit 10 days either side of a rename. Keys of no member (SPY,
+  the sector ETFs) are joined by their ticker, as before. The next full fetch rewrites the table; research re-runs
+  then differ slightly from the runs on record (more dividends credited to renamed names).
+- **A bound on volume.** A bar whose volume is more than 50 times the median of the key's previous 60 bars (at least
+  20; splits and stock dividends of the table taken out) is dropped by both readers (`DailyStore.bars`, `panel`) with
+  a warning in the log, and `panel` names it in `notes["volume_dropped"]`. Only earlier bars set the median (point in
+  time). The nightly check lists each as `volume_bound` (a warning: it never fails the run). A held name whose newest
+  bar is dropped has no bar that evening, so its rule waits, as for any stock the daily view drops.

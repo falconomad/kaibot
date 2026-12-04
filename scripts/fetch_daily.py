@@ -150,6 +150,43 @@ def pit_requests(start: date, today: date, root: Path | None = None) -> list[db.
     return list(out.values())
 
 
+def print_hole_log(data: Path, today: date) -> None:
+    """#851 (audit 3, D-8): the hole log in the nightly check. Every membership spell whose bars are missing, begin
+    late or end early under the key the view reads (`sp500_pit.hole_log`) is written to <data>/universe/holes.csv
+    and counted; the late-starting rows are named. A report only: it never changes the exit code."""
+    from collections import Counter
+
+    from kaibot.ingest import sp500_pit as pit
+
+    store = data / db.STORE
+    try:
+        m = pit.Membership.load(today=today, store=store)
+        rows = pit.hole_log(m, store)
+        out = data / "universe" / "holes.csv"
+        pit.write_hole_log(rows, out)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Hole log: not written ({type(e).__name__}: {str(e)[:160]})")
+        return
+    by = Counter(r["kind"] for r in rows)
+    print(f"Hole log: {len(rows)} spells with holes ({', '.join(f'{v} {k}' for k, v in sorted(by.items())) or 'none'})"
+          f" in {out}")
+    late = [r for r in rows if r["kind"] == "starts_late"]
+    for r in late[:20]:
+        print(f"  starts late: {r['company']} under {r['key']}: first bar {r['first_bar']}, member from "
+              f"{r['spell_start']} ({r['member_days_lost']} days)")
+    if len(late) > 20:
+        print(f"  ... and {len(late) - 20} more")
+
+
+def action_periods(today: date):
+    """#851 (audit 3, D-9): the corporate actions are asked under every ticker of each key's company and joined by
+    company (`sp500_pit.action_periods`), from the committed membership on `today`."""
+    from kaibot.ingest.sp500_pit import Membership
+    from kaibot.ingest.sp500_pit import action_periods as periods
+
+    return lambda spans: periods(Membership.load(today=today), spans)
+
+
 @contextmanager
 def fetch_lock(root: Path):
     """The lock scripts/fetch_daily.sh runs under, for a run that does not come through it (--key, the research
@@ -219,6 +256,11 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
     ap.add_argument("--no-actions", action="store_true", help="skip the corporate actions")
     ap.add_argument("--refresh", action="store_true", help="download every key again")
     ap.add_argument("--retry-holes", action="store_true", help="ask again for keys that returned nothing")
+    ap.add_argument("--allow-shorter", action="store_true",
+                    help="#848: a deliberate repair may replace a key's file with a shorter answer (never by default)")
+    ap.add_argument("--lock-held", action="store_true",
+                    help="#848: the caller holds data/fetch_daily.lock (fetch_daily.sh, the engine's fetch); without "
+                         "it this run takes the lock itself, and does nothing when another fetch holds it")
     ap.add_argument("--status", action="store_true", help="show what is stored and exit")
     ap.add_argument("--write-manifest", action="store_true",
                     help="write <data>/daily/keys.csv from the store's own files and exit (offline, #846)")
@@ -236,6 +278,7 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         from kaibot.ingest.daily_integrity import run_integrity
         run_check(Path(a.data), [s.strip().upper() for s in a.sample.split(",") if s.strip()] or None)
         res = run_integrity(Path(a.data))
+        print_hole_log(Path(a.data), now.astimezone(ET).date())
         print(f"Details: {root / 'check'}")
         return 3 if res["errors"] else 0  # an error the live daily path would read (old findings do not count)
     if a.write_manifest:
@@ -266,7 +309,14 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         api = Alpaca(key, secret, per_min=a.per_min)
 
     if not a.key:
-        return download(a, api, reqs, root, now)
+        # audit 3 D-14 (#848): one lock for every writer. fetch_daily.sh and the engine's fetch take it before they
+        # start this (and say so with --lock-held); a run started any other way takes it here
+        with fetch_lock(root) as got:
+            if not got and not a.lock_held:
+                print(f"Another daily fetch is running (lock {Path(root).resolve().parent / LOCK}): this one is not "
+                      "started (that one is doing the work).", flush=True)
+                return 0
+            return download(a, api, reqs, root, now)
     with fetch_lock(root) as got:
         if not got:
             print(f"Another daily fetch is running (lock {Path(root).resolve().parent / LOCK}): nothing was asked. "
@@ -309,12 +359,13 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     n_asof = sum(r.asof is not None for r in reqs)
     print(f"Daily bars for {len(reqs)} keys ({n_asof} as of a date), {a.start} -> {through} (complete sessions "
           f"only), raw prices, into {root}. Finished keys are skipped.", flush=True)
-    counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0}
+    counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
+    shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     for i, r in enumerate(reqs, 1):
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
-                               retry_holes=a.retry_holes)
+                               retry_holes=a.retry_holes, allow_shorter=a.allow_shorter)
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)
@@ -334,6 +385,10 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         elif out.status == "kept":
             print(f"[{i}/{len(reqs)}] {r.key}: Alpaca returned nothing usable now ({out.reason}); the stored bars "
                   f"{out.first}..{out.last} are kept", flush=True)
+        elif out.status == "shorter":
+            shorter.append(r.key)
+            print(f"[{i}/{len(reqs)}] {r.key}: REFUSED a shorter answer, the stored file is kept: {out.reason}",
+                  flush=True)
         elif out.status == "hole":
             print(f"[{i}/{len(reqs)}] {r.key}: no usable bars ({out.reason}"
                   + (f"; Alpaca returned {out.first}..{out.last}, not the company of {r.asof}" if out.first else "")
@@ -364,7 +419,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print("No key has bars, so there are no corporate actions to fetch.")
             return 1
         try:
-            info = db.sync_actions(api, root, start, now, log=lambda s: print(s, flush=True))
+            info = db.sync_actions(api, root, start, now, log=lambda s: print(s, flush=True),
+                                   periods=action_periods(now.astimezone(ET).date()))
         except HttpError as err:
             print(f"Corporate actions failed: HTTP {err.status}. The bars are stored, but prices cannot be adjusted "
                   "until this works. Run the same command again."
@@ -378,7 +434,22 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
     print_status(root, reqs)
+    if shorter:
+        print(f"FAILED: {len(shorter)} key(s) answered with fewer sessions than their stored file, which was kept: "
+              f"{', '.join(shorter[:10])}. Not marked complete. Tell the Data team; a deliberate repair: "
+              "--refresh --allow-shorter --symbols KEY", flush=True)
+        return 1
+    if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
+        db.write_complete(root, through, now, len(reqs))
+        print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
     return 0
+
+
+def full_run(a: argparse.Namespace) -> bool:
+    """#848: a run that asked for every key the live view reads: the universe file plus the point-in-time members
+    (--pit-universe, or the --symbols-file of KAIBOT_FORMER_MEMBERS, as fetch_daily.sh asks), not --symbols,
+    --no-universe or --key, with the corporate actions. Only such a run writes the "fetch complete" marker."""
+    return not (a.symbols or a.no_universe or a.key or a.no_actions) and bool(a.pit_universe or a.symbols_file)
 
 
 if __name__ == "__main__":
