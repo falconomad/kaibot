@@ -1379,6 +1379,11 @@ class Checker:
         self.intents: set[str] = set()
         self.booked: set[str] = set()
         self.state: dict[str, str] = {}  # coid -> its last journalled state
+        self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
+        self.intent_of: dict[str, tuple[str, str, str]] = {}  # coid -> (symbol, side, session) of its intent
+        # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
+        # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
+        self.lost_buys: set[tuple[str, str]] = set()
         self.targets: dict[str, int] = {}  # symbol -> the largest journalled target (summed over the sleeves)
         self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
         self.sleeve_booked: dict[str, set[str]] = {}  # #864: execution -> the sleeves its fill entries booked it to
@@ -1436,6 +1441,7 @@ class Checker:
                 w.decidable.add(str(b["fill_session"]))
             elif kind == "om_intent":
                 self.intents.add(b["coid"])
+                self.intent_of[b["coid"]] = (str(b.get("symbol")), str(b.get("side")), str(b.get("session")))
                 self.state[b["coid"]] = "intent"
                 self.intent_at.append((str(b.get("symbol")), str(b.get("side")),
                                        w.clock()))
@@ -1443,10 +1449,20 @@ class Checker:
                 if str(b.get("state")) == "rejected" and "lease not proved" in str(b.get("reason") or ""):
                     self.fenced.append((str(b["coid"]), w.clock()))
                 was, now = self.state.get(b["coid"]), str(b.get("state"))
-                if was in TERMINAL and now != was and not (was == "rejected" and now in ("accepted", "filled",
-                                                                                         "partially_filled")):
+                # #944: a "lost" verdict is the manager's reading, not the venue's word: the next order of the
+                # decision is that same client id sent again (`OrderManager.lost_attempt`), so a record rejected as
+                # lost may become an intent again, with exactly that reason. Nothing else leaves a final state
+                resent = (was == "rejected" and now == "intent" and self.lost_reason.get(b["coid"], False)
+                          and str(b.get("reason") or "").startswith("resent: called lost"))
+                if was in TERMINAL and now != was and not resent and not (
+                        was == "rejected" and now in ("accepted", "filled", "partially_filled")):
                     w.bad(f"{b['coid']} left its final state {was} for {now}")
                 self.state[b["coid"]] = now
+                self.lost_reason[b["coid"]] = now == "rejected" and str(b.get("reason") or "").startswith("lost")
+                sym_side = self.intent_of.get(b["coid"])
+                if self.lost_reason[b["coid"]] and sym_side is not None and sym_side[1] == "buy" \
+                        and "(its submit had no answer)" in str(b.get("reason") or ""):  # orders.LOST_UNANSWERED
+                    self.lost_buys.add((sym_side[2], sym_side[0]))
             elif kind == "split":  # audit 2, 5.20: the venue's split, booked (the shares multiply, no cash)
                 # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated
                 # entry of the same split is not a second split
@@ -1579,12 +1595,12 @@ class Checker:
 
     # --- 12a: what reached the venue
     def on_venue_answered(self, what: str) -> None:
-        """After a submit: a sale (a market purpose) counts as sent for 12a unless the venue's rate limit answered it
-        (429). Soak of 30 Nov 2026 (audit 3, T-5): a 429 is a definite "not taken", so the engine must try again in
-        the window (orders.NOT_TAKEN); before, every attempt counted, and a sale whose only try of the window was a
-        429 passed 12a while the engine had closed its send on it. An attempt without an answer (a timeout, a 5xx)
-        still counts: the engine cannot know it never arrived, and sending it again on a wrong "lost" would double
-        it (seed 69)."""
+        """After a submit: a sale (a market purpose) reached the venue for 12a when the venue answered it, taking it
+        or refusing it (a refusal is 12b's to judge); a buy the same for 12d. A submit answered 429 (the endpoint down
+        for writes the same), or lost on the way, did not (soak of 30 Nov 2026, audit 3 T-5; #944: the engine now
+        sends a lost sale again in its window, under its own client id, and a buy called lost is by rule not sent
+        again: 12d excuses it, `lost_buys`). Before, every attempt counted, so a sale whose only try of the window
+        never arrived passed 12a (seed 93). A pass where the order is unconfirmed is no chance (`sales_side`)."""
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
@@ -1592,11 +1608,13 @@ class Checker:
             return
         w = self.w
         minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
-        if w.broker.log and w.broker.log[-1] == (minute, "rate_limit", "submit"):
-            return
-        # (12d, audit 3 T-5: a buy the same way: a 429 is no buy that reached the venue)
-        (self.sold if side == "sell" else self.bought).setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append(
-            (sym, w.clock()))
+        last = w.broker.log[-1] if w.broker.log else None
+        unanswered = last is not None and last[0] == minute and (
+            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("submit_timeout_lost", coid)))
+        if not unanswered:  # the venue took it, or refused it (a fault's refusal or its own, e.g. a merged stock)
+            # (12d, audit 3 T-5: a buy the same way: a 429'd or lost submit is no buy that reached the venue)
+            (self.sold if side == "sell" else self.bought).setdefault(
+                f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
 
     # --- 8 (intent before send), 9 (the window)
     def on_venue_write(self, what: str) -> None:
@@ -1880,6 +1898,8 @@ class Checker:
                 continue
             if sym in stopped:  # #822 class 4: a name a fail-safe sold is not bought back before the next decision
                 continue
+            if (day, sym) in self.lost_buys:  # #944: a buy called lost after no answer is not sent again (rule)
+                continue
             n = sum(sym not in blocked for _, blocked in self.buy_chances.get(day, []))
             fenced = any(c.split("-")[-4] == sym for c, t in self.fenced if start <= t < end and len(c.split("-")) >= 4)
             if n >= 2 and not fenced and not any(s == sym and start <= t < end + timedelta(minutes=3)
@@ -2130,7 +2150,17 @@ class Checker:
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is not None and eng.run is not None:
-            w.bad("the owner pressed Flatten and stop and the run has not ended")
+            # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
+            # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30
+            # minutes after the last close: the venue refuses a sale of shares a working stop holds, so "Flatten and
+            # stop" cannot finish in that session and sells it at the next open (after the run's last day). The run
+            # may stay open for exactly that: anything else the venue still holds is a flatten that did not finish
+            left = {s for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+            if left and left <= kept:
+                w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, whose stop's cancels the "
+                      "liveness mode lost through the last session")
+            else:
+                w.bad("the owner pressed Flatten and stop and the run has not ended")
 
 
     def official_closes(self, book) -> None:

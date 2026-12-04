@@ -544,7 +544,10 @@ class OrdersAndLedger(RuleBasedStateMachine):
                 continue
             new = St(b["state"])
             adopted = c in lost and str(b.get("reason") or "").startswith("adopted") and new in LOST_ADOPTED
-            assert new is state[c] or new in LEGAL[state[c]] or adopted, \
+            # #944: the second way out: an order called lost is sent again under its own client id (an intent
+            # again, reason "resent: called lost"); the venue's one order per client id keeps it one order (inv3)
+            resent = c in lost and new is St.INTENT and str(b.get("reason") or "").startswith("resent: called lost")
+            assert new is state[c] or new in LEGAL[state[c]] or adopted or resent, \
                 f"{c}: illegal transition {state[c]} -> {new}"
             if new is St.REJECTED and str(b.get("reason") or "").startswith("lost"):
                 lost.add(c)

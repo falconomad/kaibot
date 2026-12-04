@@ -156,7 +156,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         if side == "sell" and stops is not None and not stops.release(t.key, float(held.get(t.key, 0.0)) + diff):
             res.deferred.append(t.key)
             continue
-        coid = om.next_coid(run, t.strategy, t.symbol, session, t.purpose)
+        coid = om.next_coid(run, t.strategy, t.symbol, session, t.purpose, side)
         bid, ask = (quotes or {}).get(t.symbol, (None, None))
         try:
             req = policy.request(t.symbol, side, abs(diff), now, coid, bid=bid, ask=ask)

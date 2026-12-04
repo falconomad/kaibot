@@ -20,7 +20,7 @@ import os
 import pytest
 from scenarios import buys_withheld_to_the_last_session, quiet, whole_send_behind_one_stop
 from test_822_stop_and_flatten import market_orders
-from world import D1, D2, D3, KNOWN, Outage, Scenario, World, et, run_scenario, run_seed
+from world import D1, D2, D3, KNOWN, WEEKS, KeptBroker, Outage, Scenario, World, et, run_scenario, run_seed
 
 from kaibot.broker.faulty import Forced
 
@@ -108,3 +108,28 @@ def test_the_liveness_mode_is_drawn_on_its_own_stream():
 def test_the_invariants_hold_in_the_liveness_mode(seed):
     res = run_seed(seed, liveness=True)
     assert res.ok, res.report()
+
+
+# ---------------------------------------------------------------- soak of 30 Nov 2026 (run 46421465873)
+def test_flatten_and_stop_waits_only_for_the_stock_whose_stop_cancels_are_kept_lost():
+    """Seed 797043064: the owner presses "Flatten and stop" at 14:41 on the last session; D is sold, but B's shares
+    rest behind the watchdog's stop, every cancel of which the liveness mode loses until 30 minutes after the close
+    (and the single-order read stays down). The venue refuses a sale of shares a working stop holds, so the flatten
+    cannot finish in that session: the run stays open for B, and for B alone (the end state's own excuse)."""
+    res = run_seed(797043064, week=next(w for w in WEEKS if w.name == "summer"), book_loop=True, liveness=True)
+    assert res.ok, res.report()
+    waits = [t for t in res.trace if "the run has not ended: Flatten and stop waits for" in t]
+    assert waits and "['B']" in waits[0], res.report()
+
+
+def test_without_the_kept_record_the_unfinished_flatten_is_a_violation(monkeypatch):
+    """The teeth: the same run, the kept cancels no longer recorded as kept (so B is not the excused stock): the run
+    that has not ended is a violation again, as it is for any stock the liveness mode did not keep."""
+    real = KeptBroker._note
+
+    def unmarked(self, fault, what):
+        return real(self, fault, what.removesuffix(" kept") if fault == "cancel_lost" else what)
+
+    monkeypatch.setattr(KeptBroker, "_note", unmarked)
+    res = run_seed(797043064, week=next(w for w in WEEKS if w.name == "summer"), book_loop=True, liveness=True)
+    assert "the owner pressed Flatten and stop and the run has not ended" in res.violations, res.report()

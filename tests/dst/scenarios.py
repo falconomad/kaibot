@@ -96,10 +96,13 @@ def cancel_never_sent_again(mp) -> None:
 
 def lost_without_evidence(mp) -> None:
     """M9 1.11 taken away: an order two lookups did not find is called lost, and the decision is sent again. Since
-    #535 a fill of an order called lost is adopted, a second guard against the same hole: one guard gone is not
-    visible from outside (the point of having two), so the plant takes that away too."""
+    #535 a fill of an order called lost is adopted, a second guard against the same hole, and since #944 the next
+    attempt reuses the lost order's client id, a third: one guard gone is not visible from outside (the point of
+    having more than one), so the plant takes those away too."""
     mp.setattr(OrderManager, "_lost_evidence", lambda self, r, over=False: (None, None))
     mp.setattr(OrderManager, "_claim", lambda self, a: None)
+    # #944: a third guard, the next attempt under the lost order's own client id (the venue refuses a duplicate)
+    mp.setattr(OrderManager, "lost_attempt", lambda self, base: None)
 
 
 def unbooked_fill_of_today_only(mp) -> None:
