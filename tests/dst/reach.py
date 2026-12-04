@@ -75,7 +75,8 @@ FAULT_KINDS = ("submit_timeout_accepted", "submit_timeout_lost", "lookup_lag", "
 # the rows the per-PR budget must reach (all of them but those a run of the budget meets too rarely to require;
 # they are still counted in the table)
 REQUIRED = (*ROWS, *(f"fault {k}" for k in FAULT_KINDS))
-NOT_REQUIRED: tuple[str, ...] = ()
+# lease_lost: no per-PR seed loses its lease (the first CI run of the check, #991: 0 of 308); counted, not required
+NOT_REQUIRED: tuple[str, ...] = ("lease_lost",)
 
 
 def reached(stats: dict, trace: list[str]) -> list[str]:

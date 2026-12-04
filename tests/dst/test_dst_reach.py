@@ -52,7 +52,7 @@ def test_a_seed_reaches_the_path_and_without_the_long_delay_the_check_fails(tmp_
 
 def test_the_check_passes_when_every_path_is_reached(tmp_path):
     reach.write(str(tmp_path), "all", {"fault_kinds": list(reach.FAULT_KINDS), "watchdog_acts": 1, "kills": 1,
-                                       "pauses": 1, "mac_sleeps": 1, "tick_errors": 1, "lease_lost": 1,
+                                       "pauses": 1, "mac_sleeps": 1, "tick_errors": 1, "lease_lost": 0,
                                        "book_stop": "band", "close_checks": ["7b"], "kept": ["x"]},
                 [r'08-04 15:59:07 watchdog: {"state": "engine_stale", "closed": ["B"]}',
                  "08-05 09:31:07 journal 174 fill coid=kb1-trend_momentum-B-20260803-buy-1 activity=a side=buy"])

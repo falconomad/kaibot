@@ -126,9 +126,13 @@ def test_a_sale_whose_submit_was_lost_goes_again_under_its_own_id_while_the_acco
 
 
 def test_the_liveness_mode_is_drawn_on_its_own_stream():
-    """The same seed in the liveness mode is the same scenario plus the kept faults (on the live build)."""
+    """The same seed in the liveness mode is the same scenario plus the kept faults (on the live build). (Not a seed
+    the ordinary mode draws into #807's watchdog close, audit 3 T-9: that focus is the ordinary mode's only.)"""
     for seed in range(1, 41):
         a, b = Scenario.from_seed(seed), Scenario.from_seed(seed, liveness=True)
+        if a.forced:
+            assert not b.forced
+            continue
         assert a.keep == () and b.keep[0] == ("cancel", "stop") and b.keep[1][0] == "endpoint"
         assert b.book_loop and (a.plan, a.ready, a.outages, a.flatten, a.week) == (b.plan, b.ready, b.outages,
                                                                                   b.flatten, b.week)
