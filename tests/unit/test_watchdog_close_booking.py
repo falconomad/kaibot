@@ -101,3 +101,24 @@ def test_the_daily_path_books_a_watchdog_sale_only_once_the_ledger_holds_its_sha
     other = SimpleNamespace(**{**vars(me), "_watchdog_closes": lambda: {"o-else": {"symbol": "A"}}})
     _, _, om2, _, _, sale2 = _foreign_fills()
     assert LiveDaily._book_failsafe_closes(other, om2) == [] and sale2 in om2.foreign
+
+
+def test_a_booked_failsafe_sale_keeps_the_carry_over_from_buying_the_name_back():
+    """Soak 4 Dec (run 46440728327, seed 797049690): the decision saw none of A held (an earlier buy's fill activity
+    came late), the watchdog closed those shares, and once both fills were booked the sleeve held its base again
+    (0 = 0 + 0). `ended_buys` must read the sale from its own record, in the window and for its sleeve only, also
+    after a restart (the record is folded from the journal)."""
+    from datetime import date, timedelta
+
+    from kaibot.engine.daily import ended_buys
+
+    b, clock, om, journal, close, sale = _foreign_fills()
+    later = str(date.fromisoformat(DAY) + timedelta(days=1))
+    assert ended_buys(om, "rule", DAY, later, base={}, held={}) == {}  # nothing sold yet
+    om.book_failsafe_sale(sale, [("rule", 100.0)], session=DAY, reason="watchdog close")
+    assert ended_buys(om, "rule", DAY, later, base={}, held={}) == {"A": "sold"}
+    assert ended_buys(om, "rule", DAY, DAY) == {"A": "sold"}  # a fail-safe sale today counts, like a filled stop
+    assert ended_buys(om, "other", DAY, later, base={}, held={}) == {}  # another sleeve's shares were not sold
+    assert ended_buys(om, "rule", later, later, base={}, held={}) == {}  # before the window: the decision knew it
+    again, _, _ = manager(b, clock, journal=journal, run_id=1)
+    assert ended_buys(again, "rule", DAY, later, base={}, held={}) == {"A": "sold"}
