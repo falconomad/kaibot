@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { EXPERIMENT_LABEL, STATUS_TAG, TEST_PHASE, RETIRED_TEXT, ruleName, ruleStatus, ruleStatusText } from "../lib/explain";
 import { Skeleton } from "./Skeleton";
 import { experimentView, type Experiment } from "../lib/experiment";
-import { ExperimentBadge } from "./Experiment";
+import { ExperimentBadge, Whole } from "./Experiment";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
 
 export const Loading = Skeleton;
@@ -57,7 +57,7 @@ export function RuleName({ code, tag = true, exp, limits, plain }: { code: strin
     realMoney: false, level: null, capPct: null, retirePct: null } : null);
   return (
     <span title={`code: ${code}`}>{ruleName(code)}
-      {tag && e && (plain ? <> <span className="tag exp-tag">{experimentView(e).text}</span></> : <> <ExperimentBadge e={e} limits={limits} /></>)}
+      {tag && e && (plain ? <> <span className="tag exp-tag"><Whole text={experimentView(e).text} /></span></> : <> <ExperimentBadge e={e} limits={limits} /></>)}
       {tag && !e && txt && st && <> <span className={`tag ${STATUS_TAG[st]}`}>{st === "retired" ? RETIRED_TEXT : txt}</span></>}
     </span>
   );

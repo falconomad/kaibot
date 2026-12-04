@@ -26,6 +26,7 @@ import { useMarks } from "../components/Marks";
 import { SAME_AMOUNT_NOTE, homeLine, investedShare, potLive, vsSameText, vsSpyText } from "../lib/marks";
 import { FreshNote } from "../components/Fresh";
 import { ErrorBoundary } from "../components/ErrorBoundary";
+import { Reserve } from "../components/Reserve";
 import { bookFreshness, holdingsFreshness, newsFreshness } from "../lib/freshness";
 import { nextAction } from "../lib/nextaction";
 import { NAME } from "../brand/brand";
@@ -34,6 +35,10 @@ import { PRICE_SOURCE, lagFreshness } from "../lib/ownernotes";
 // #378: the market notices are their own chunk (the first load's budget is nearly full); nothing shows until it loads.
 // The market notices and the headline line (migration 0043): one chunk of their own, not first load
 const Lines = lazy(() => import("../components/Lines"));
+/** What Home holds for the late lines on a first visit: the upcoming-earnings card with its title, its line and its
+ *  source (components/UpcomingEarnings.tsx), measured: 139 px under 360 px (its line takes three lines), 117 px from 360
+ *  to 430 px, 94 px wider. More than the card is a gap under it on that one visit; less would move the page. */
+export const earningsBasePx = (width: number) => (width < 360 ? 139 : 117);
 // N10 (#724): "Since you last looked" is its own chunk with its CSS; nothing shows until it loads
 const SinceLastLook = lazy(() => import("../components/SinceLastLook"));
 
@@ -180,10 +185,12 @@ export function Live() {
       {newer && <NewRunRow next={newer} overview={overview} onShow={pickRun ? () => pickRun(newer.id) : undefined} />}
       <HomeStatus run={run} overview={overview} risk={risk} engineLive={chip.live} engine={chip} book={book} events={healthCache.data?.events} />
       {run.kind === "paper" && !ended && (
-        <ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary>
+        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
       )}
       <StartBanner state={startState(run, overview)} />
-      {run.kind === "paper" && <Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense>}
+      {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
+          own height when it will show (a paper run that is not over) */}
+      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
 
       {/* #738: each card has its own error boundary, so one broken card leaves the others on the page */}
       <ErrorBoundary name="Pot">

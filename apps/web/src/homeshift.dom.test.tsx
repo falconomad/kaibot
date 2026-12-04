@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+// The last mobile-audit follow-ups (owner, 4 Dec 2026): Home's late cards never move what is under them (the
+// upcoming-earnings card came in ~600 ms after the first paint and pushed the pot chart down 133 px), and an experiment
+// pill never breaks at the hyphen of "ten-year".
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import css from "./app.css?raw";
+import { Reserve, reservedHeight } from "./components/Reserve";
+import { Whole } from "./components/Experiment";
+import { earningsBasePx } from "./pages/Live";
+
+vi.mock("./lib/api", () => import("./pages/testkit-api"));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root | null = null;
+let resize: (() => void) | null = null;
+let height = 0;
+beforeEach(() => {
+  localStorage.clear(); resize = null; height = 0;
+  vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resize = cb; } observe() {} disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height } as DOMRect));
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+});
+afterEach(async () => { await act(async () => root?.unmount()); root = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+async function mount(ui: React.ReactElement) {
+  document.body.innerHTML = '<div id="r"></div>';
+  root = createRoot(document.getElementById("r")!);
+  await act(async () => root!.render(ui));
+}
+const box = () => document.querySelector<HTMLElement>("[data-reserve]")!;
+
+describe("Home's late blocks hold their space from the first paint", () => {
+  it("a first visit holds `base`; the block's height is kept for this screen width", async () => {
+    await mount(<Reserve id="lines" base={117}>{null}</Reserve>);
+    expect(box().style.minHeight).toBe("117px"); // before the card arrives: its space is already there
+    height = 139;
+    await act(async () => resize?.());
+    expect(localStorage.getItem("kb.reserve.lines.390")).toBe("139");
+  });
+  it("the next visit holds the kept height from its first render", async () => {
+    localStorage.setItem("kb.reserve.lines.390", "139");
+    await mount(<Reserve id="lines" base={117}><p>card</p></Reserve>);
+    expect(box().style.minHeight).toBe("139px");
+  });
+  it("a width of its own: another screen width starts from `base`", async () => {
+    localStorage.setItem("kb.reserve.lines.320", "139");
+    await mount(<Reserve id="lines" base={117}>{null}</Reserve>);
+    expect(box().style.minHeight).toBe("117px");
+  });
+  it("an expected block not here yet (0 px) never overwrites the kept height; a block with no base may keep 0", async () => {
+    localStorage.setItem("kb.reserve.lines.390", "139");
+    await mount(<Reserve id="lines" base={117}>{null}</Reserve>);
+    height = 0;
+    await act(async () => resize?.());
+    expect(localStorage.getItem("kb.reserve.lines.390")).toBe("139");
+    await act(async () => root!.unmount());
+    await mount(<Reserve id="since">{null}</Reserve>);
+    expect(box().hasAttribute("style")).toBe(false);
+    await act(async () => resize?.());
+    expect(localStorage.getItem("kb.reserve.since.390")).toBe("0");
+  });
+  it("reads storage defensively: nothing, junk or a refusing store mean `base`", () => {
+    expect(reservedHeight("x", 390, { getItem: () => null })).toBeUndefined();
+    expect(reservedHeight("x", 390, { getItem: () => "abc" })).toBeUndefined();
+    expect(reservedHeight("x", 390, { getItem: () => { throw new Error("denied"); } })).toBeUndefined();
+    expect(reservedHeight("x", 390, { getItem: () => "94" })).toBe(94);
+  });
+  it("the first-visit base is the earnings card's measured height: 139 px under 360 px, 117 px from there", () => {
+    expect(earningsBasePx(320)).toBe(139);
+    expect(earningsBasePx(360)).toBe(117);
+    expect(earningsBasePx(1280)).toBe(117);
+  });
+  it("the wrapper keeps the page's gap, and takes no room (and no gap) with nothing to hold and nothing in it", () => {
+    expect(css).toMatch(/\.reserve, \.reserve-in \{ display: flex; flex-direction: column; gap: inherit; min-width: 0; \}/);
+    expect(css).toMatch(/\.reserve:not\(\[style\]\):has\(> \.reserve-in:empty\) \{ display: none; \}/);
+  });
+});
+
+describe("an experiment pill never breaks at a hyphen", () => {
+  it("keeps \"ten-year\" and \"re-run\" whole; the words are unchanged", () => {
+    const html = renderToStaticMarkup(<Whole text="Experiment · ten-year test being re-run · paper only" />);
+    expect(html).toBe('Experiment · <span class="nobr">ten-year</span> test being <span class="nobr">re-run</span> · paper only');
+    expect(html.replace(/<[^>]+>/g, "")).toBe("Experiment · ten-year test being re-run · paper only");
+    expect(css).toMatch(/\.nobr \{ white-space: nowrap; \}/);
+  });
+});
