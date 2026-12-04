@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 
 import pytest
+import reach
 from scenarios import buys_halved, buys_tripled, one_share_buys, quiet
 from world import BOOK_NAMES, SUMMER, World, big_plan, run_scenario, run_seed
 
@@ -68,4 +69,5 @@ def test_on_the_three_stocks_the_sizing_bugs_go_unseen(monkeypatch):
 @pytest.mark.parametrize("seed", range(FIRST, FIRST + BOOK_SEEDS))
 def test_the_invariants_hold_on_the_big_book(seed):
     res = run_seed(seed, book=BOOK_NAMES)
+    reach.note(f"book-{seed}", res)  # audit 3 T-9 (#865): what the seed reached
     assert res.ok, res.report()

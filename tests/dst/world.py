@@ -85,6 +85,7 @@ import numpy as np
 import pandas as pd
 from fakes import FakeStore
 
+from kaibot.broker import faulty
 from kaibot.broker.faulty import (
     AUDIT2_FAULTS,
     CA_FAULTS,
@@ -95,6 +96,7 @@ from kaibot.broker.faulty import (
     FaultyBroker,
     FaultyData,
     FaultyStore,
+    Forced,
 )
 from kaibot.broker.protocol import BrokerError
 from kaibot.broker.sim import NY, WORKING, SimBroker
@@ -139,6 +141,10 @@ KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "ac
 BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
 # (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
+# audit 3, T-9 (#865): the share of the seeds drawn into the watchdog's close of an unbooked buy (#807's path): the
+# first buy's activity hidden for DROP_MINUTES' longest delay (1500 minutes, past the next session's close), the
+# watchdog on, and the engine paused over the next session's close. Seeds 1-600 had no such case at all
+WATCHDOG_CLOSE_SHARE = 0.1
 # the band table of a band-mode run (trend_momentum at balanced): a 95% line of 0.01%, so the alert (a record, nothing
 # sold) is met about once a session, and a 99% line far beyond the simulation's gentle walks, so the band is read and
 # judged at every check and never ends the book (the book's end is its own tests' business: test_m11_book_band)
@@ -284,6 +290,8 @@ KNOWN: dict[int, str] = {
     # position (OrderManager._gone_from_open), so a down order read no longer holds sales behind cancelled stops
     # #929 is fixed: a failed read of the account's shorting_enabled is tried again at the next pass of the same send
     # window (LiveDaily._shorting_due), so one 429 at 15:50 no longer skips the session's buys
+    # #989 is fixed by #987: a fail-safe sale booked to the sleeve counts as sold (daily.ended_buys), so the carry-over
+    # no longer buys back a name the watchdog closed after the decision in force (#865's watchdog-close focus found it)
 }
 
 
@@ -389,13 +397,15 @@ class Scenario:
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
                   book_loop: bool | None = None, liveness: bool = False, book: int = 0) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
-        engine (None: the live process's book loop in every week but the summer one, which keeps the engine it was
-        drawn with before 5.16, and in the liveness mode). `liveness` (audit 3, T-5): the same scenario with two
+        engine (None: the live process's book loop, in every week since audit 3 T-9; False: the retired intraday
+        build, for the regression lines that name it). `liveness` (audit 3, T-5): the same scenario with two
         faults kept for the last session (`keep`, its own stream: nothing else the seed draws moves). `book`
         (audit 3, T-7): the same scenario on a book of that many names (`big_plan`, its own stream), on the live
         process's engine, without corporate actions (the size check reads one share basis)."""
         week = week_of(seed) if week is None else week
-        book_loop = (week is not SUMMER or liveness or bool(book)) if book_loop is None else book_loop
+        # audit 3, T-9 (#865): every week, the summer one too, on the live process's engine (`Engine(intraday=False)`);
+        # the retired intraday build runs only where a regression line names it
+        book_loop = True if book_loop is None else book_loop
         lease = book_loop and week is not SUMMER  # the new weeks run the live process's loop, lease and all
         D0, D1, D2, D3 = week.evenings  # noqa: N806 (the week's days, named as the module's summer ones)
         r = random.Random(f"kaibot-dst-{seed}")
@@ -476,9 +486,20 @@ class Scenario:
         if book:
             plan = big_plan(seed, week, book)
             profile = profile.without(*CA_FAULTS)
+        watchdog = r.random() < 0.5
+        forced: tuple = ()
+        rd = random.Random(f"kaibot-dst-wdclose-{seed}")  # audit 3, T-9 (#865): its own stream (nothing else moves)
+        draw = rd.random() < WATCHDOG_CLOSE_SHARE
+        name = rd.choice(first)
+        if not liveness and not book and draw:
+            # the longest delay of DROP_MINUTES (1500 minutes: past the next session's close); without it in the menu
+            # the delay is shorter, the buy is booked before the watchdog's close, and the path is not reached
+            forced = (Forced("fill_dropped", f"|{name}|buy", max(faulty.DROP_MINUTES)),)
+            watchdog = True
+            outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
-                   watchdog=r.random() < 0.5, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book)
+                   watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
+                   book_stop=book_stop, keep=keep, book=book, forced=forced)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
