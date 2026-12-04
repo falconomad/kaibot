@@ -183,7 +183,8 @@ export function Tape() {
                   })()}
                   <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{r.kind === "item" ? ` · ${timeEt(r.ts)}` : ""}</span>
                     {exp && <span className="row-tag" aria-label={experimentTag(exp)} title={experimentTag(exp)}>Experiment</span>}</span>
-                  {v.value && <span className={`row-end num ${v.valueTone}`}><b>{v.value}</b></span>}
+                  {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}
+                  {v.value && <span className="row-end num"><b className={v.valueTone || undefined}>{v.value}</b></span>}
                 </button>
               </li>
             );

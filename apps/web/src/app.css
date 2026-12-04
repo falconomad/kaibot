@@ -548,6 +548,14 @@ main > * { min-width: 0; max-width: 100%; }
   font-size: var(--t-cap); font-weight: 700; white-space: normal; }
 .row-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--t-md); text-align: right; max-width: 40%; }
 .row-end span { font-size: var(--t-sm); font-weight: 600; }
+/* a row that is a link (Report's trades, Engine's rows) reads as a row, like the button rows: the underline of links in
+   running text (p a, li a) is not for it (mobile audit, 4 Dec 2026) */
+li > a.row, li > a.row:hover { text-decoration: none; }
+/* rows inside a card (Report's trades): the card's own padding is already around them, so on small phones the row's is
+   12 px and its gap 10 px, and the middle column keeps room for whole words (at 320 px it was ~90 px: "momentu / m") */
+@media (max-width: 420px) { .card .rows .row { padding: 12px; gap: 10px; } }
+/* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
+@media (max-width: 360px) { .row { padding: 12px; gap: 10px; } }
 .row-ico { flex: none; width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
   background: var(--surface-2); color: var(--text-2); }
 .row-ico.bought, .row-ico.took { color: var(--accent-text); } .row-ico.halt { color: var(--down); background: var(--down-tint); }
