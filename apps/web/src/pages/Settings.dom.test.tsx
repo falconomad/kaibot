@@ -57,7 +57,7 @@ describe("Settings with minimal or missing data", () => {
     const errors = await show(answer);
     expect(errors).toEqual([]);
     const t = page();
-    for (const h of ["This run", "The levels", "All runs", "Pause animations", "Invite someone", "Account"]) expect(t).toContain(h);
+    for (const h of ["This run", "The levels", "All runs", "Pause animations", "Invite someone", "Two-factor sign-in", "Account"]) expect(t).toContain(h);
     if (left) expect(t).toContain(left); else expect(t).not.toContain("places left");
     expect(document.querySelector('table[aria-label="Invites"]')).toBeNull();
     expect(glitches()).toEqual([]);
