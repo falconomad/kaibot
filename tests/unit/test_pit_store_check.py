@@ -201,3 +201,35 @@ def test_the_script_exits_1_on_fail_and_prints_the_verdict_last(world, tmp_path,
     assert out[0].endswith("--write-manifest writes it once, read-only towards the bars; #846)")
     wrapper = (ROOT / "scripts" / "check_pit_store.sh").read_text()
     assert "scripts/check_pit_store.py" in wrapper and "pip install" not in wrapper and "curl" not in wrapper
+
+
+def test_844_the_key_count_is_printed_and_complete_fails_on_a_missing_key(world, tmp_path, capsys):
+    """#844 (audit 3, D-2), done when "./scripts/check_pit_store.sh exits 0 with 726 of 726 keys". The plain verdict
+    passes without the fixture's sector ETF (the live path loads without it); `--complete` does not, and says why."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_pit_store
+
+    uni, _ = world(KEY)
+    args = ["--data", str(tmp_path), "--universe-file", str(uni)]
+    assert check_pit_store.main(args) == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1].startswith("OK:")
+    assert out[-2] == "Keys: 31 of 32 (incomplete: missing 0 current members, 0 former members, 1 ETF/SPY keys)"
+    assert check_pit_store.main([*args, "--complete"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-2].startswith("OK:") and out[-1].startswith("FAIL (--complete): Keys: 31 of 32 (incomplete")
+
+
+def test_844_complete_passes_when_every_key_is_there(world, tmp_path, capsys):
+    uni, _ = world(KEY)
+    rep = psc.check(tmp_path, uni)
+    rep = {**rep, "keys_matched": rep["keys_expected"], "missing_plain": []}
+    assert psc.complete(rep) == (True, "Keys: 32 of 32 (complete)")
+
+
+def test_844_complete_never_turns_a_fail_into_a_pass(world, tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_pit_store
+
+    uni, _ = world(None)
+    assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni), "--complete"]) == 1

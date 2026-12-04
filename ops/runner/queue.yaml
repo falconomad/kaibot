@@ -278,6 +278,14 @@ jobs:
     args: []
     posts_to_issue: 812
     note: "re-run after #812 (726-key universe)"
+  # #844 (audit 3, D-2): daily-key-skyd-2026-11-29 found the daily fetch lock held ("Another daily fetch is running")
+  # and asked nothing (exit 1, 0.0 min; a done id is never reused). The same job under a new id: one point-in-time
+  # key, idempotent, no trial, no rule, writes data/daily/ only. Afterwards the store check closes the ticket:
+  # ./scripts/check_pit_store.sh --complete (expected: "Keys: 726 of 726 (complete)", the OK line, exit 0).
+  - id: daily-key-skyd-2026-11-30
+    script: scripts/fetch_daily.py
+    args: ["--key", "SKYD@2026-11-05", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 844
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one
