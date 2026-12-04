@@ -17,8 +17,10 @@ from kaibot.engine.core import CLOCK_SKEW_MAX_S
 
 def skewed(a, seconds: float | None, slow_call_s: float = 0.0):
     """The broker's clock reads `seconds` ahead of the host's (the host is slow); None: it sends no timestamp.
-    `slow_call_s`: the call itself takes that long on the host's clock."""
+    `slow_call_s`: the call itself takes that long on the host's clock. The monotonic clock keeps pace with the
+    host's (#994): it is the broker's clock that moved, so these stay skews (the engine does not correct by it)."""
     real = type(a.broker).clock
+    a.eng.monotonic = lambda: a.clock.t.timestamp()
 
     def clock():
         c = real(a.broker)
