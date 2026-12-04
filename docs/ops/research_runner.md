@@ -312,7 +312,51 @@ or a second "machine" GitHub account would limit it further; not done here.
 
 To retire it: `./scripts/runner_token.sh --remove` and delete the token on GitHub (Settings > Developer settings).
 Not done in #711: running the runner as a separate macOS user that cannot read the secrets folder (the issue's
-second half); until then a job could still read files of the owner's user (see "Safety rules").
+second half); until then a job could still read files of the owner's user (see "Safety rules"). That is #837, next.
+
+## Its own macOS user (#837, audit 3 O-5 and O-8): not set up yet
+
+**Today** the runner runs as the owner's own macOS user. A job can therefore read everything that user can: the
+secrets folder, the engine's `.venv`, its price store (`data/daily`, `data/bars_1m`) and `data/live`, and can
+write them. #837 moves the runner to a user of its own, with its own Python environment and its own token, for which
+the engine's files are read-only and the secrets folder is closed.
+
+**The ticket's check** is `scripts/runner_isolation_check.py`, run as that user (it prints no secret, writes nothing
+that stays, and exits 0 only when every line is OK):
+
+```bash
+sudo -u <the runner's user> /usr/bin/python3 ~<runner>/kaibot-runner/scripts/runner_isolation_check.py \
+    --engine /Users/<owner>/Projects/kaibot --secrets /Users/<owner>/Projects/kaibot-secrets
+```
+
+Every line must be `OK`: not root and not the engine's user; the secrets folder cannot be listed and none of its
+files read; nothing can be created in the engine's `.venv`, `src/`, `data/` or any folder of `data/`, and no file
+there opened for writing. A line `INFO data/trials.jsonl: ...` says whether the user can append to the shared trial
+registry (#873); it is not judged (decision 3 below).
+
+**What the move needs, and who.** The owner, on the Mac, with an administrator password:
+1. A standard, hidden macOS user for the runner (no login window, no admin rights).
+2. The runner's checkout under that user's home, its own `.venv` from the hash-locked
+   `requirements-research.txt` (no link to the engine's), and its own token file there (mode 600), not in the
+   owner's secrets folder.
+3. A launchd **daemon** (`/Library/LaunchDaemons`, `UserName` = that user) instead of the owner's agent: an agent
+   runs only while its user is logged in.
+4. The owner's folders as they must be: the secrets folder `700` (it is, #842); the engine's checkout and its
+   `data/` not writable by group or others. Then the check above.
+
+**Decisions before the install script can do it (Product, with the owner):**
+1. **Jobs marked `env`** (the SEC and fundamentals fetchers: `SEC_USER_AGENT` and the data keys) and
+   `fetch_av_earnings.py` (`data.env`, `helper.env`) open files in the owner's secrets folder, which the new user
+   cannot read. Proposal: a small secrets file of the runner's own, with only those names (no trading pair, no
+   service key), and `--env` pointing at it.
+2. **The weekly Gate C job** (`engine_journal: true`) copies the engine's `data/live/journal.sqlite` read-only.
+   SQLite in WAL mode may need to write `journal.sqlite-shm` to read, which the new user cannot. To be tried on the
+   Mac; else the engine writes a read-only copy for it.
+3. **The trial registry** `data/trials.jsonl` is one file for hand runs and runner jobs (#873). With two users,
+   either a group both belong to may append to it, or the runner keeps its own and the owner merges with
+   `trial_registry.py union`.
+Once these are decided, `install_runner.sh` gains the daemon, the own `.venv` and the own token (QA-Ops), and this
+section becomes the setup.
 
 ## One-time setup (owner, on the Mac)
 
