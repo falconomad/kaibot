@@ -39,15 +39,18 @@ jobs:
   seeds:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30  # the bound: 200 seeds take about three minutes, the crash sweep about four, the matrix five
+    # the bound: 200 seeds take about three minutes, the crash sweep about four, the matrix five; #849's full-index
+    # world (its tests and the wide seeds, about two minutes each) put the whole job past 30 minutes
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with: {version: "0.11.32", enable-cache: true}
       - run: uv sync --locked
-      - name: 200 seeds, 100 of them again in the liveness mode, 8 on the big book, the regression seeds, the plants
+      - name: 200 seeds, 100 of them again in the liveness mode, 8 on the big book, 3 on the full index, the regression seeds, the plants
         env: {KAIBOT_DST_SEEDS: "200", KAIBOT_DST_LIVENESS_SEEDS: "100", KAIBOT_DST_BOOK_SEEDS: "8",  # #860, #862
+              KAIBOT_DST_WIDE_SEEDS: "3",  # #849: the big book on the full index's store keys (about 2 min a seed)
               KAIBOT_DST_REACH: reach}  # audit 3 T-9 (#865): each seed writes what it reached
         run: uv run pytest tests/dst -q -p no:cacheprovider -n 4 --dist worksteal --durations=5
       - name: what the seeds reached (audit 3 T-9, #865; tests/dst/reach.py)

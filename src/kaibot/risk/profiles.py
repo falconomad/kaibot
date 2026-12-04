@@ -185,3 +185,18 @@ def load_book_limits(path: Path = DEFAULT_PATH, *, research: bool = False) -> di
 def book_limits_provisional(path: Path = DEFAULT_PATH) -> bool:
     """False since 13 Nov 2026: the stakeholder confirmed the level values (decision 15 section 11)."""
     return bool(yaml.safe_load(path.read_text())["multi_day"].get("provisional", True))
+
+
+LIVE_UNIVERSES = ("tickers", "full_index")
+
+
+def live_universe(path: Path = DEFAULT_PATH) -> str:
+    """#849 (audit 3, 10C.7): the live multi-day path's universe, `multi_day.live_universe` ("tickers" when absent):
+    "tickers", the index members the daily store holds under their plain ticker (audit 3 E-1, #824); "full_index",
+    every member, its store key mapped to its ticker at the view's boundary (engine/live_daily.widen). A file in the
+    release, read once at the engine's start: the live engine changes universe only with a release, never
+    mid-session. Any other value is refused (the engine does not start)."""
+    v = (yaml.safe_load(path.read_text()).get("multi_day") or {}).get("live_universe", "tickers")
+    if v not in LIVE_UNIVERSES:
+        raise ValueError(f"multi_day.live_universe={v!r} must be one of {', '.join(LIVE_UNIVERSES)}")
+    return str(v)

@@ -70,6 +70,11 @@ multi_day:
   # on top of `levels` above and BOOK_HARD_CEILINGS. retire_drawdown_pct: the experiment's retirement trigger
   # (1.5 x the ten-year test's max drawdown at that cap; section 11). Since #206 the engine enforces it: it tightens
   # the book's run_drawdown_end_pct above (the smaller wins), and reaching it closes the multi-day book.
+  # #849 (audit 3, 10C.7): the live universe. tickers: the members the daily store holds under their plain ticker
+  # (#824). full_index: every S&P 500 member, its store key mapped to its ticker at the view's boundary, a sector
+  # for each (ingest/sp500/sectors.csv), and only on a store with the fetch-complete marker (#848). Read once at
+  # the engine's start: it changes with a release, never mid-session (owner's decision of 4 Dec 2026 on #897).
+  live_universe: tickers
   rules:
     trend_momentum:
       enabled: true

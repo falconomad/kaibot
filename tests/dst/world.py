@@ -384,9 +384,17 @@ class Scenario:
     #   ("halt", symbol, from, until)    the venue halts the stock: no print in [from, until) (no bar, so no fill,
     #                                    and its latest quote is the one before the halt)
     host: tuple = ()
+    # #849 (audit 3, 10C.7): the full-index book. The engine's daily view is the STORE's: one column per company of
+    # the committed S&P 500 membership (714), named by its store key (225 current members as SYMBOL@ASOF, renamed
+    # ones under a key that predates the rename, delisted ones under a key whose bars stop), read through the live
+    # loader's own boundary (`live_daily.wide_boundary`). The venue knows only the tickers that trade that week
+    # (`wide_universe`): invariant 16 (`Checker.ticker_side`)
+    wide: bool = False
 
     @property
     def stocks(self) -> tuple[str, ...]:
+        if self.wide:
+            return wide_universe(self.week).tickers
         return book_names(self.book) if self.book else STOCKS
 
     @property
@@ -395,13 +403,19 @@ class Scenario:
 
     @classmethod
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
-                  book_loop: bool | None = None, liveness: bool = False, book: int = 0) -> Scenario:
+                  book_loop: bool | None = None, liveness: bool = False, book: int = 0,
+                  wide: bool = False) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
         engine (None: the live process's book loop, in every week since audit 3 T-9; False: the retired intraday
         build, for the regression lines that name it). `liveness` (audit 3, T-5): the same scenario with two
         faults kept for the last session (`keep`, its own stream: nothing else the seed draws moves). `book`
         (audit 3, T-7): the same scenario on a book of that many names (`big_plan`, its own stream), on the live
-        process's engine, without corporate actions (the size check reads one share basis)."""
+        process's engine, without corporate actions (the size check reads one share basis). `wide` (#849): the
+        big book on the full index (`wide_universe`), in a week after the index's last change (the seed's own draw
+        among them, `wide_week`), with the cash binding and invariants 15 and 16."""
+        if wide:
+            week = wide_week(seed) if week is None else week
+            book = book or BOOK_NAMES
         week = week_of(seed) if week is None else week
         # audit 3, T-9 (#865): every week, the summer one too, on the live process's engine (`Engine(intraday=False)`);
         # the retired intraday build runs only where a regression line names it
@@ -484,7 +498,7 @@ class Scenario:
             book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
         profile = profile.scaled(scale)
         if book:
-            plan = big_plan(seed, week, book)
+            plan = wide_plan(seed, week) if wide else big_plan(seed, week, book)
             profile = profile.without(*CA_FAULTS)
         watchdog = r.random() < 0.5
         forced: tuple = ()
@@ -499,7 +513,7 @@ class Scenario:
             outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book, forced=forced)
+                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -580,6 +594,130 @@ def big_plan(seed: int, week: Week, n: int) -> dict:
             held = keep + new
             plan[day] = tuple(held)
     return plan
+
+
+# #849: the removed members that still trade (a held one must stay sellable under its ticker; never bought again)
+STILL_TRADING = ("BLDR", "CTVA", "KVUE", "TAP", "TTD")
+# a member that merged away inside the view's window: its key's bars stop on its last session
+MERGED_AWAY = {"WBD": "2026-10-05"}
+# a renamed member whose store key predates the rename (the store keeps a key for ever, #846)
+OLD_KEYS = {"SKYD": "PSKY@2026-09-28"}
+
+
+@dataclass(frozen=True)
+class WideUniverse:
+    """#849: the full index as the daily store holds it, for a week (`wide_universe`). `keys`: one store key per
+    company of the committed membership, the column the loader reads (a universe-file ticker while its series is
+    alive, else the company's dated key, `OLD_KEYS` planted); `ticker`: key -> the ticker the venue knows the company
+    by that week (the change log's last ticker of a current member, or of a removed one that still trades), or None
+    (delisted: the venue knows no such asset); `ends`: key -> its last bar (None: alive)."""
+
+    keys: tuple
+    ticker: dict
+    ends: dict
+    today: date
+
+    @property
+    def tickers(self) -> tuple:
+        return tuple(sorted(t for t in self.ticker.values() if t))
+
+    def membership(self):
+        from kaibot.ingest import sp500_pit as pit
+
+        return pit.Membership.load(today=self.today)
+
+
+_WIDE: dict = {}
+
+
+def wide_universe(week: Week) -> WideUniverse:
+    """The committed membership's 714 companies on the week's last day. Written out from the spells (each company's
+    tickers as listed) and the three planted tables above, not from the loader's own mapping (`Membership.ticker_on`):
+    the simulation's expected tickers are its own."""
+    if week.name in _WIDE:
+        return _WIDE[week.name]
+    from kaibot.ingest import sp500_pit as pit
+
+    today = date.fromisoformat(week.days[4])
+    m = pit.Membership.load(today=today)
+    current = m.current()
+    keys, ticker, ends = [], {}, {}
+    for c, sps in m.spells.items():
+        sp = sps[-1]
+        u = m.universe_ticker(c)
+        alive = c in current or c in STILL_TRADING
+        if c in OLD_KEYS:
+            k = OLD_KEYS[c]
+        elif u is not None and u == sp.tickers[-1] and alive:
+            k = u
+        else:
+            k = m.keys(c)[-1]  # the dated key a first fetch writes (the Mac's store: #846)
+        keys.append(k)
+        ticker[k] = sp.tickers[-1] if alive and c not in MERGED_AWAY else None
+        ends[k] = (None if alive and c not in MERGED_AWAY else
+                   MERGED_AWAY.get(c) or (sp.last_day.isoformat() if sp.last_day else None))
+    _WIDE[week.name] = WideUniverse(tuple(keys), ticker, ends, today)
+    return _WIDE[week.name]
+
+
+def wide_week(seed: int) -> Week:
+    """#849: a wide seed's week, among those after the index's last change in the committed log (4 Nov 2026), so the
+    store's keys and the venue's tickers are the ones of that week. Its own draw (nothing else moves)."""
+    return random.Random(f"kaibot-dst-wide-{seed}").choice(
+        (THANKSGIVING, THANKSGIVING_NO_CALENDAR, CHRISTMAS, CHRISTMAS_NO_CALENDAR, NEW_YEAR))
+
+
+def wide_plan(seed: int, week: Week) -> dict:
+    """#849: the big book's decisions over the full index's tickers, as `big_plan`; the first decision ranks a renamed
+    member under a key older than its ticker (SKYD), a renamed member under its dated key (BNY) and a member the
+    store keys SYMBOL@ASOF (ACGL) first, so every seed buys them."""
+    names = list(wide_universe(week).tickers)
+    members = wide_universe(week).membership().current()
+    names = [n for n in names if n in members or n not in STILL_TRADING]
+    r = random.Random(f"kaibot-dst-wide-plan-{seed}")
+    D1, D2, D3 = week.sessions  # noqa: N806
+    lead = ["SKYD", "BNY", "ACGL"]
+    first = lead + r.sample([n for n in names if n not in lead], r.randint(17, 27))
+    plan: dict = {D1: tuple(first), D2: None, D3: None}
+    held, dropped = list(first), set()
+    for day, p in ((D2, 0.5), (D3, 0.3)):
+        if r.random() < p:
+            keep = [s for s in held if r.random() < 0.8]
+            free = [s for s in names if s not in held and s not in dropped]
+            new = r.sample(free, min(len(free), r.randint(2, 8)))
+            dropped |= set(held) - set(keep)
+            held = keep + new
+            plan[day] = tuple(held)
+    return plan
+
+
+def store_view(daily: DailyData, wu: WideUniverse) -> DailyData:
+    """#849: the daily store's view of the same bars: one column per company named by its store key (`wu.keys`),
+    the venue's ticker's bars under it, a delisted key's bars stopping at its last day (none at all for a company
+    gone before the view begins), the point-in-time membership mask; the sector ETF and SPY as they are."""
+    n = len(daily.dates)
+    cols = list(wu.keys)
+    stocks = list(range(len(cols)))
+    names = [*cols, "SPY"]
+    shape = (n, len(names))
+    arrays = {f: np.full(shape, np.nan) for f in ("sig_c", "sig_h", "sig_l", "raw_o", "raw_c", "raw_h", "raw_l",
+                                                  "v_first", "v_last", "raw_v", "sig_unfilled_c")}
+    days = daily.dates.astype(object)
+    proxy = daily.col(wu.tickers[0])
+    for j, k in enumerate(names):
+        t = "SPY" if k == "SPY" else wu.ticker[k]
+        src = daily.col(t) if t is not None else proxy
+        end = wu.ends.get(k)
+        keep = np.ones(n, dtype=bool) if t is not None or end is None else np.asarray(
+            [d <= date.fromisoformat(end) for d in days])
+        if t is None and end is None:
+            keep[:] = False
+        for f, a in arrays.items():
+            a[keep, j] = getattr(daily, f)[keep, src]
+    member = np.zeros(shape, dtype=bool)
+    member[:, :len(cols)] = wu.membership().mask(daily.dates, cols)
+    return DailyData(dates=daily.dates, symbols=names, **arrays, stocks=np.asarray(stocks), spy=len(cols),
+                     member=member)
 
 
 def minute_frames(seed: int, week: Week = SUMMER, stocks: tuple = ()) -> dict[str, pd.DataFrame]:
@@ -820,7 +958,7 @@ class Result:
                  + (f"  kept for the last session {list(s.keep)}" if s.keep else ""),
                  f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed} --week "
                  f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else "")
-                 + (f" --book {s.book}" if s.book else ""),
+                 + (" --wide" if s.wide else f" --book {s.book}" if s.book else ""),
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
                  f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "")
                  + (" book" if s.book else "") + "  # why",
@@ -856,6 +994,17 @@ class World:
         self.journal_fails = [(f[1], f[2]) for f in scenario.host if f[0] == "journal_fail"]
         self.history = HistoricalData(frames, self.clock)
         self.daily_all = daily_from(whole, week, self.stocks)
+        self.wide = wide_universe(week) if scenario.wide else None  # #849: the store's keys, the venue's tickers
+        if self.wide is not None:
+            self.store_all = store_view(self.daily_all, self.wide)
+            self._ms = self.wide.membership()
+            import yaml
+
+            from kaibot.ingest import sp500_pit as pit
+            from kaibot.replay import multiday_core as mc
+
+            self._sectors = pit.read_sectors()
+            self._uni_sectors = mc.universe_sectors(yaml.safe_load(pit.UNIVERSE.read_text()))
         self.fuse = Fuse()
         # the summer week's venue takes its calendar from the bars, as it always did; every other week names its
         # sessions and their closes (a holiday has no row, an early close its 13:00)
@@ -893,6 +1042,14 @@ class World:
                 return out
 
             self.data._faulty = halted_quotes
+        if scenario.wide:  # #849, invariant 16b: every quote request the engine makes, as it reaches the venue
+            asked = self.data._faulty
+
+            def quotes_asked(symbols, _q=asked):
+                self.check.quote_side(list(symbols))
+                return _q(symbols)
+
+            self.data._faulty = quotes_asked
         self.replica = Replica(self.clock)
         self.remote = FaultyStore(self.replica, scenario.seed, scenario.profile, now=self.clock, on_write=self.fuse)
         self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
@@ -995,7 +1152,13 @@ class World:
         ready = self.s.ready.get(str(k))
         if ready is None or now < ready:
             raise ld.DataNotReady(f"the daily store has no SPY bar for {k}")
-        return ld.as_of(self.daily_all, self.daily_all.index_of(k))
+        if self.wide is None:
+            return ld.as_of(self.daily_all, self.daily_all.index_of(k))
+        # #849: the store's view, through the live loader's own boundary (store keys -> tickers, sectors, hold-backs)
+        view = ld.as_of(self.store_all, self.store_all.index_of(k))
+        ld.wide_boundary(view, self._ms, self._sectors, self._uni_sectors)
+        self.check.view_side(k, view)
+        return view
 
     # ------------------------------------------------------------ the engine process
     def boot(self) -> None:
@@ -1051,6 +1214,8 @@ class World:
             self.check.split(a["symbol"], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
             self.daily_all = daily_from(self.history.frames, self.week, self.stocks)
+            if self.wide is not None:
+                self.store_all = store_view(self.daily_all, self.wide)
 
     def recent_actions(self, today: date, symbols) -> list:
         """Alpaca's corporate-actions record as the engine reads it (engine/corp_guard.RecentActions): what the
@@ -1488,6 +1653,9 @@ class World:
         self.stats["fault_kinds"] = sorted({f[1] for f in faults})
         # audit 2, 5.20: what the nightly coverage counts besides the faults
         self.stats["week"] = self.week.name
+        if self.wide is not None:  # #849: what invariant 16 judged
+            self.stats["wide"] = {"orders": self.check.wide_orders, "quote_requests": self.check.wide_quotes,
+                                  "views": self.check.wide_views[-1:] and list(self.check.wide_views[-1])}
         self.stats["book_stop"] = self.s.book_stop
         self.stats["kept"] = sorted({f"{f} {w.split(' ')[0]}" for _, f, w in self.broker.log if w.endswith(" kept")})
         self.stats["band_checks"] = self.check.band_checks
@@ -1522,6 +1690,8 @@ class Checker:
         self.sleeve_qty: dict[str, float] = {}  # #864: execution -> the shares its per-sleeve entries booked
         self.fills_cash = 0.0  # the cash the journalled fills moved
         self.fills_qty: dict[str, float] = {}
+        self.wide_orders = self.wide_quotes = 0  # #849, invariant 16: the orders and quote requests judged
+        self.wide_views: list[tuple] = []  # (evening, tradable, members, keys traded under their tickers)
         self.split_refs: set = set()  # (run, ref) of the split entries folded (audit 3, T-17)
         self.cum: dict[str, float] = {}  # venue order id -> filled quantity last seen
         self.rid: int | None = None
@@ -1659,6 +1829,46 @@ class Checker:
             elif kind == "md_withheld" and b.get("run_id") == self.rid:
                 self.withheld.add((str(b.get("session")), str(b.get("symbol"))))
 
+    # --- 16 (#849): the full index trades only what the venue knows
+    def venue_knows(self, symbol: str) -> bool:
+        return symbol in set(self.w.wide.tickers)
+
+    def ticker_side(self, symbol: str, side: str) -> None:
+        """16a: every order the engine sends names a ticker the venue knows that week (no store key, no delisted
+        name, no ticker that is not the company's of that week)."""
+        self.wide_orders += 1
+        if not self.venue_knows(symbol):
+            self.w.bad(f"invariant 16a: a {side} order for {symbol!r} reached the venue, which knows no such asset",
+                       defects={("16a", symbol)})
+
+    def quote_side(self, symbols: list) -> None:
+        """16b: every quote request names only tickers the venue knows (one bad name fails Alpaca's whole request)."""
+        self.wide_quotes += 1
+        bad = [x for x in symbols if not self.venue_knows(str(x))]
+        if bad:
+            self.w.bad(f"invariant 16b: a quote request names {bad[:5]}, which the venue does not know",
+                       defects={("16b", x) for x in bad})
+
+    def view_side(self, k, view) -> None:
+        """16c: each evening's view, at the loader's boundary: every name it can trade is a ticker the venue knows,
+        every current member has a sector, and every name the run holds is found in it (a held name the view
+        lost is sold as `not_in_daily_view`, never sized)."""
+        w = self.w
+        tradable = [view.symbols[j] for j in view.stocks if view.ok[-1, j]]
+        bad = [x for x in tradable if not self.venue_knows(x)]
+        if bad:
+            w.bad(f"invariant 16c: the view of {k} can trade {bad[:5]}, which the venue does not know",
+                  defects={("16c", x) for x in bad})
+        members = [view.symbols[j] for j in view.stocks if view.member[-1, j]]
+        own = [x for x in members if not view.sector.get(x)]
+        if own or view.notes["live_universe"].get("no_sector"):
+            w.bad(f"invariant 16c: members of the view of {k} without a sector: {own[:5]}", defects={("16c", "sector")})
+        held = {x for x, q in self.fills_qty.items() if q > 1e-9}
+        lost = sorted(held - set(view.symbols))
+        if lost:
+            w.bad(f"invariant 16c: the view of {k} has no column for the held {lost}", defects={("16c", "held")})
+        self.wide_views.append((str(k), len(tradable), len(members), len(view.notes.get("ticker_key") or {})))
+
     # --- 15 (audit 3, T-7, #862): the big book's sizes, recomputed from the view and the limits
     SIZE_TOL = 0.2  # the check's own ATR and equity may differ from the builder's by this much (not its sizes)
 
@@ -1754,6 +1964,8 @@ class Checker:
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
+        if w.wide is not None:  # #849: every order, the engine's and the watchdog's alike
+            self.ticker_side(sym, side)
         if not coid.startswith("kb"):
             return
         if self.eng is not None:
@@ -2345,11 +2557,11 @@ BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and t
 
 
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
-             book_loop: bool | None = None, liveness: bool = False, book: int = 0) -> Result:
+             book_loop: bool | None = None, liveness: bool = False, book: int = 0, wide: bool = False) -> Result:
     """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
-    `liveness`: in the liveness mode (audit 3, T-5)."""
+    `liveness`: in the liveness mode (audit 3, T-5); `wide`: the big book on the full index (#849)."""
     return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness,
-                                           book=book), root)
+                                           book=book, wide=wide), root)
 
 
 def run_scenario(scenario: Scenario, root: Path | None = None) -> Result:

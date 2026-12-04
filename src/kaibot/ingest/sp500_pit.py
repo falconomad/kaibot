@@ -54,6 +54,7 @@ CHANGES = PKG / "changes.csv"
 TICKER_MAP = PKG / "ticker_map.csv"
 SUPPLEMENT = PKG / "supplement.csv"
 OUTCOMES = PKG / "outcomes.csv"
+SECTORS = PKG / "sectors.csv"  # #849 (audit 3, D-10): the sector of each current member the universe file does not list
 ROOT = Path(__file__).resolve().parents[3]
 UNIVERSE = ROOT / "config" / "universe_history.yaml"
 
@@ -211,6 +212,12 @@ def read_ticker_map(path: Path = TICKER_MAP) -> dict[str, list[Alias]]:
 
 def read_outcomes(path: Path = OUTCOMES) -> dict[str, tuple[float, str]]:
     return {r["company"].strip().upper(): (float(r["terminal_return"]), r["outcome"].strip()) for r in _rows(path)}
+
+
+def read_sectors(path: Path = SECTORS) -> dict[str, str]:
+    """#849 (audit 3, D-10): company -> the ETF of its sector, for the current members the universe file does not
+    list (sectors.csv). The universe file stays the sector of its own names."""
+    return {r["company"].strip().upper(): r["sector"].strip() for r in _rows(path)}
 
 
 def read_universe(path: Path = UNIVERSE) -> list[str]:
@@ -412,6 +419,15 @@ class Membership:
             last = max([d for d in (prev, *before) if d is not None], default=None)
             out.append(TickerPeriod(company, None if last is None else last + timedelta(days=1), None))
         return out
+
+    def ticker_on(self, company: str, d: date) -> str | None:
+        """#849: the ticker that denoted `company` on day `d` (`ticker_periods`): what the venue knows the company by
+        that day (SKYD from 2026-10-06, PSKY before; BNY from 2026-05-21, BK before). None when no period covers
+        `d` (a company id TICKER#YEAR after its ticker went to another company)."""
+        for p in self.ticker_periods(company):
+            if p.covers(d):
+                return p.symbol
+        return None
 
     def company_of_store_key(self, key: str, last_bar: date | None = None) -> str | None:
         """The membership company a store key denotes: a SYMBOL@ASOF key by its date (`company_of_key`), a plain key

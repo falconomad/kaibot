@@ -275,10 +275,16 @@ def daily_path(data=None, review=None, shadow=None, note=None):
         return None
 
     from kaibot.engine import live_daily
+    from kaibot.risk.profiles import live_universe
 
     root = _switch("KAIBOT_DAILY_DATA") or ROOT / "data"
-    load = live_daily.StoreLoader(root, ROOT / "config" / "universe_history.yaml")
+    # #849: the live universe, from the release's config/profiles.yaml, read once here (never again in this process)
+    wide = live_universe() == live_daily.FULL_INDEX
+    load = live_daily.StoreLoader(root, ROOT / "config" / "universe_history.yaml", wide=wide)
     log.info("multi-day daily path: ON (%s; daily store %s)", ", ".join(enabled_multi_day()), root / "daily")
+    if wide:
+        log.warning("multi-day live universe: the FULL S&P 500 (#849; config/profiles.yaml multi_day.live_universe: "
+                    "full_index): store keys are traded under their tickers; needs the fetch-complete marker (#848)")
     from kaibot.engine.corp_guard import CorporateActionGuard
 
     # #266 (trend_momentum.md Amendment 6): no buy of a stock with an announced split, spin-off, merger or symbol

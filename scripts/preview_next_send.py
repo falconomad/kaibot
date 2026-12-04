@@ -291,7 +291,10 @@ def preview(journal_file: str | Path, daily_root: str | Path, *, now: datetime |
 
             rules = ld.rules_for(enabled_multi_day(), load_profiles()[level], level)
         if load is None:
-            load = ld.StoreLoader(Path(daily_root), Path(universe_file or ROOT / "config" / "universe_history.yaml"))
+            from kaibot.risk.profiles import live_universe
+
+            load = ld.StoreLoader(Path(daily_root), Path(universe_file or ROOT / "config" / "universe_history.yaml"),
+                                  wide=live_universe() == ld.FULL_INDEX)  # #849: the engine's own universe
         account = JournalAccount(journal, rid)
         live = ld.LiveDaily(NoBroker(), journal, lambda: now, list(rules), load, account,
                             next_session=next_session, prev_session=prev_session,

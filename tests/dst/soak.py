@@ -10,7 +10,8 @@ puts it into an issue). `--json` gets the same result for machines (auto-release
 seeds run and failed, the drills; the release workflow reads it from the night's artifact and tags only a commit
 whose soak ran at least its minimum of seeds with none failing.
 
-Audit 3, T-7 (#862): one seed in twenty (`seed % 20 == 10`) runs on the big book of 80 names.
+Audit 3, T-7 (#862): one seed in twenty (`seed % 20 == 10`) runs on the big book of 80 names; #849: one in forty
+(`seed % 40 == 30`) on the big book over the full index's store keys (invariant 16).
 Audit 3, T-5 (#860): every fourth seed (`seed % 4 == 0`) runs in the liveness mode (two faults kept for the last
 session, tests/dst/test_dst_liveness.py); its report and regression line say so.
 
@@ -55,6 +56,7 @@ def _init(plant: str | None) -> None:
 
 LIVENESS_EVERY = 4  # audit 3, T-5 (#860): every fourth seed of the soak runs in the liveness mode
 BOOK_EVERY = 20  # audit 3, T-7 (#862): and one in twenty (seed % 20 == 10) on the big book (about 15 times slower)
+WIDE_EVERY = 40  # #849: and one in forty (seed % 40 == 30) on the big book over the full index (about 80 times slower)
 
 
 def _run(seed: int) -> tuple[int, bool, str, dict]:
@@ -63,8 +65,9 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
     try:
         from world import BOOK_NAMES
 
-        res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0,
-                       book=BOOK_NAMES if seed % BOOK_EVERY == BOOK_EVERY // 2 else 0)
+        wide = seed % WIDE_EVERY == 3 * WIDE_EVERY // 4
+        res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0 and not wide,
+                       book=BOOK_NAMES if seed % BOOK_EVERY == BOOK_EVERY // 2 or wide else 0, wide=wide)
     except Exception as e:  # the harness itself broke: that is a failure of the seed too
         import traceback
 
