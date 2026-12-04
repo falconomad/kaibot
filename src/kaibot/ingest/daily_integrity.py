@@ -20,6 +20,8 @@ warnings (worth a look, often real)
     jump             close-to-close move beyond JUMP (up or down) with no split, stock dividend or spin-off of
                      that key landing on the bar (a missing corporate action, or a bad print)
     zero_volume      a bar with no shares traded
+    volume_bound     #851 (D-21): volume above daily_store.VOLUME_BOUND (50) times the median of the bars before
+                     it, on one share basis: the readers drop that bar (`DailyStore.bars`, `panel`) with a warning
     off_stamp        `available_ts` is not the store's own stamp for that session (see below), but not early
                      enough to be an error: a bar written by another tool, or a stamp rule that has drifted
 
@@ -59,7 +61,7 @@ import pandas as pd
 from kaibot.ingest import nyse_sessions
 from kaibot.ingest.alpaca_history import ET
 from kaibot.ingest.daily_bars import COMPLETE_AT, SHARE_TYPES, bars_path
-from kaibot.ingest.daily_store import DailyStore
+from kaibot.ingest.daily_store import DailyStore, volume_outliers
 
 LIVE_WINDOW_DAYS = 600  # = engine/live_daily.StoreLoader.LOOKBACK_DAYS (a test pins it)
 JUMP = 0.5  # |close / previous close - 1| above this is a jump
@@ -68,7 +70,7 @@ AVAILABLE_AFTER = timedelta(minutes=15)  # SIP history is free and complete only
 REL_TOL = 1e-9  # float noise allowed in the high / low ordering
 EXPLAINS_JUMP = (*SHARE_TYPES, "spin_off")
 ERRORS = ("bad_price", "ohlc_order", "bad_volume", "duplicate_date", "unsorted", "not_a_session", "early_available")
-WARNINGS = ("missing_sessions", "stale", "jump", "zero_volume", "off_stamp")
+WARNINGS = ("missing_sessions", "stale", "jump", "zero_volume", "off_stamp", "volume_bound")
 FINDING_COLUMNS = ["key", "date", "severity", "kind", "detail"]
 SUMMARY_COLUMNS = ["key", "verdict", "bars", "first", "last", "errors", "warnings", *ERRORS, *WARNINGS]
 
@@ -138,6 +140,14 @@ def check_bars(key: str, bars: pd.DataFrame, actions: pd.DataFrame | None = None
         out.append(_finding(key, dates[i], "bad_volume", f"v={v[i]}"))
     for i in np.flatnonzero(v == 0):
         out.append(_finding(key, dates[i], "zero_volume"))
+    share = [] if actions is None or not len(actions) or "ratio" not in actions else [
+        (ex, r, np.nan) for ex, r, t in zip(np.asarray(actions["ex_date"]).astype("datetime64[D]"),
+                                            pd.to_numeric(actions["ratio"], errors="coerce"), actions["type"],
+                                            strict=True) if t in SHARE_TYPES]
+    over, mult = volume_outliers(dates, v, share)
+    for i in np.flatnonzero(over):
+        out.append(_finding(key, dates[i], "volume_bound",
+                            f"v={v[i]:.0f}, {mult[i]:.0f}x the median of the bars before it: dropped by the readers"))
 
     # --- the NYSE calendar
     first, last = dates[0].astype(object), dates[-1].astype(object)
@@ -223,7 +233,7 @@ def check_store(store: DailyStore, keys: Sequence[str] | None = None) -> tuple[p
         acts = None
     findings, rows = [], []
     for key in keys:
-        bars = store.bars(key)
+        bars = store.bars(key, bound=False)  # #851: the stored bars, so a bar the readers drop is listed
         mine = acts[acts["key"] == key] if acts is not None else None
         fs = check_bars(key, bars, mine)
         findings += fs
