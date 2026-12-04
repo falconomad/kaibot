@@ -36,10 +36,10 @@ def test_the_watchdog_does_not_act_on_a_live_engine(monkeypatch):
     acts: list[tuple[str, bool]] = []
     poll = World.watchdog
 
-    def watched(self):
+    def watched(self, beat=True):
         before = self.stats["watchdog_acts"]
-        alive = self.alive()
-        poll(self)
+        alive = self.alive() and beat
+        poll(self, beat)
         if self.stats["watchdog_acts"] > before:
             acts.append((str(self.clock()), alive))
 
@@ -65,7 +65,7 @@ def test_one_defect_is_reported_once(monkeypatch):
     # in the world the seed was found in: its watchdog read the last pass's heartbeat (before T-16's fix above, the
     # watchdog's stop that sells under the split came from that; with the fix the seed no longer meets the split
     # under a stop at all)
-    monkeypatch.setattr(World, "watchdog", lambda self: None if self.dog is None or self.healed
+    monkeypatch.setattr(World, "watchdog", lambda self, beat=True: None if self.dog is None or self.healed
                         or self.mac_asleep is not None else self.poll())
     res = run_seed(796863339, week=OCT, book_loop=True)
     assert len(res.violations) == 1, res.report()

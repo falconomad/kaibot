@@ -1184,15 +1184,17 @@ class World:
             with contextlib.suppress(Exception):
                 self.replica.heartbeat("engine", {"state": "alive"})
 
-    def watchdog(self) -> None:
+    def watchdog(self, beat: bool = True) -> None:
         """The real watchdog's poll. Audit 3 T-16 (#868): it acts on a heartbeat older than STALE_S, nine missed
         beats of a loop that beats every ten seconds. The world moves its clock in steps (from 09:25 to the session's
         first minute, from one evening mark to the next), and between two passes a live loop would have beaten all
         along: its beat is written before the poll, so only an engine that is down, paused or asleep goes stale
-        (seed 796779796: a stop on a live engine whose last beat was the world's 09:25 pass, 360 s before)."""
+        (seed 796779796: a stop on a live engine whose last beat was the world's 09:25 pass, 360 s before). At the
+        Mac's wake (`beat=False`) the watchdog's missed interval runs before the woken loop's first beat."""
         if self.dog is None or self.healed or self.mac_asleep is not None:  # it runs on the Mac too
             return
-        self.beat_alive()
+        if beat:
+            self.beat_alive()
         self.poll()
 
     def poll(self) -> None:
@@ -1274,7 +1276,7 @@ class World:
             self.clock.set(t)
         self.slept += (t - o.arm).total_seconds()
         self.say("the Mac wakes")
-        self.watchdog()
+        self.watchdog(beat=False)  # launchd runs the watchdog's missed interval first, before the loop beats
         if o.restart and self.eng is not None:
             self.down_until = t
             self.die("started again after the Mac woke")
