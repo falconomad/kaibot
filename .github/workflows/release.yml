@@ -6,7 +6,8 @@ name: release
 #     commit, at least MIN_SEEDS seeds, 0 failed and every drill passed;
 #   - every required check of main's ruleset (python, python-tests (1/2), python-tests (2/2), web: read from the
 #     ruleset too, so a check added there is required here) and DST's `seeds` passed on that commit, and the `ci` and
-#     `supply-chain` runs of its push to main completed with success;
+#     `supply-chain` runs of its push to main completed with success (a check with several runs on the commit passed
+#     when one succeeded and every other is skipped or neutral);
 #   - it is on main and newer than (a descendant of) the newest release.
 # At most one release a UTC day: when a rel-<today>-* tag exists, nothing is made. The tag's message records the
 # commit, the soak run, its seed count and this run. Made twice a day after the soak (the cron below; a day whose
@@ -95,8 +96,16 @@ jobs:
               2>/dev/null || true; printf '%s\n' "$REQUIRED" | tr ';' '\n'; } | sed '/^$/d' | sort -u > required.txt
           gh api --paginate "repos/$REPO/commits/$sha/check-runs?filter=latest&per_page=100" \
             --jq '.check_runs[] | "\(.name)\t\(.status) \(.conclusion)"' > checks.txt
+          # A name can have several check runs on one commit (DST's `seeds` runs in the push run and is skipped by
+          # design in a dispatched soak run of the same commit). It passed when at least one run succeeded and no
+          # other run is anything but skipped or neutral (failure, cancelled, timed_out, action_required, not yet
+          # completed, ...). Skipped and neutral duplicates are ignored; a name with only those still refuses.
           while IFS= read -r name; do
-            got=$(awk -F '\t' -v n="$name" '$1 == n {print $2}' checks.txt | head -n 1)
+            got=$(awk -F '\t' -v n="$name" '$1 != n {next}
+                    $2 == "completed success" {ok = 1; next}
+                    $2 == "completed skipped" || $2 == "completed neutral" {if (ign == "") ign = $2; next}
+                    bad == "" {bad = $2}
+                    END {print (bad != "" ? bad : (ok ? "completed success" : ign))}' checks.txt)
             [ "$got" = "completed success" ] || no "the required check '$name' is '${got:-missing}' on ${sha:0:7}"
           done < required.txt
           for wf in ci.yml supply-chain.yml; do
