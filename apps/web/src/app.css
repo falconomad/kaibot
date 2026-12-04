@@ -47,7 +47,7 @@ main > *, .enter { animation: kb-in var(--d-base) var(--ease) both; }
 .live-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: 999px; }
 .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: kb-pulse 2s var(--ease) infinite; }
 /* skeletons breathe with opacity (the shimmer animated background-position, which repaints every frame) */
-.sk { display: block; flex: 1 1 auto; min-width: 0; background: var(--surface-2); animation: kb-breathe 1.6s ease-in-out infinite; }
+.sk { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; background: var(--surface-2); animation: kb-breathe 1.6s ease-in-out infinite; }
 .sk-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sk-row { display: flex; flex-wrap: wrap; gap: 16px; }
 .sk-row > * { flex: 1 1 260px; }
@@ -723,3 +723,12 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 }
 @media (max-width: 400px) { header.top .ts-chip .trading-line { font-size: 12px; } }
 @media (max-width: 380px) { header.top .ts-chip .trading-ss { display: none; } header.top .ts-chip .trading-st { display: inline; } }
+/* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
+   "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
+   padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
+   = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged. */
+@media (max-width: 340px) {
+  header.top { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; }
+  header.top .ts-chip, header.top .engine-chip { padding: 0 6px; }
+}

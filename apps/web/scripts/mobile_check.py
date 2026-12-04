@@ -57,7 +57,8 @@ waits a fixed 1.2-1.8 s for its motion and data to settle (65 page loads at five
 --interact and --stress). With both themes (#720) it is 130 page loads before --interact: about 9 minutes (--themes
 dark for the old run). That is over the 2 minutes a check may add to the web job. Run it before a PR that changes
 layout. Third audit, W-18 (#887): it runs every night instead (.github/workflows/web-nightly.yml), with check:a11y and
-check:pwa, and Home, Positions and Activity are also measured at 360x640 (SMALLEST).
+check:pwa, and Home, Positions and Activity are also measured at 360x640 (SMALLEST). Mobile audit (4 Dec 2026): every
+page is also measured at 320x568 (TINY), for horizontal overflow only.
 """
 # ruff: noqa: E501  (the browser scripts in this file are JavaScript inside strings; a few lines run past 120)
 from __future__ import annotations
@@ -87,6 +88,10 @@ PHONES = [(375, 812), (390, 844), (430, 932)]
 # runs this check, so a layout that breaks at 360 px is found without anyone remembering to run it.
 SMALLEST = (360, 640)
 SMALLEST_ROUTES = {"home", "trades", "tape"}  # audit.ROUTES names: Home, Positions (/trades), Activity (/tape)
+# Mobile audit (owner, 4 Dec 2026): the narrowest phones (320 px: iPhone SE 1st gen, small Androids, a zoomed iPhone) on
+# every route. At 320 the one-row header was 7 px too wide and every page scrolled sideways, and no size here caught it.
+# Measured for horizontal overflow only (the owner's rule: no horizontal scroll at 320 px), so the run stays short.
+TINY = (320, 568)
 DESKTOP = [(1280, 800), (1440, 900)]
 
 # The check's clock. No result may depend on when the check runs: Home shows the daily note only outside market hours
@@ -186,6 +191,17 @@ def brand_name() -> str:
     """The display name, read from the one place it is written (src/brand/brand.ts)."""
     source = (WEB / "src" / "brand" / "brand.ts").read_text()
     return re.search(r'^export const BRAND = "([^"]+)";$', source, re.M).group(1)
+
+
+# TINY: the page's width against the screen's, and the outermost elements past its right edge (fixed bars included: a
+# fixed bar is as wide as the page it sits on, so it is never the cause and is left out)
+TINY_JS = r"""() => { const vw = window.visualViewport ? Math.round(window.visualViewport.width) : innerWidth;
+  const page = document.documentElement.scrollWidth;
+  const past = [...document.body.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect();
+    return r.width > 0 && r.right > vw + 1 && getComputedStyle(e).position !== 'fixed'; });
+  const top = past.filter((e) => !past.includes(e.parentElement)).slice(0, 3)
+    .map((e) => `${e.tagName.toLowerCase()}.${(e.getAttribute('class') || '').split(' ')[0]} (${Math.round(e.getBoundingClientRect().right)})`);
+  return { over: page > vw + 1, page, who: top.join(', ') }; }"""
 
 
 # Where the app's name is shown wrongly: the earlier name ("kaibot", in any case), today's name with a capital, or
@@ -1037,7 +1053,7 @@ def main(a) -> int:
     now = OPEN  # never the wall clock: see OPEN and CLOSED above
     want = set(a.routes.split(",")) if a.routes else None
     routes = [r for r in audit.ROUTES if want is None or r[0] in want]
-    sizes = [s for s in [SMALLEST] + PHONES + DESKTOP if not a.widths or str(s[0]) in a.widths.split(",")]
+    sizes = [s for s in [TINY, SMALLEST] + PHONES + DESKTOP if not a.widths or str(s[0]) in a.widths.split(",")]
     themes = a.themes.split(",")
     session = signed_in(now)
     fails: list[str] = []
@@ -1073,6 +1089,13 @@ def main(a) -> int:
                 for e in threw:  # reported above with the page's name; not again at the end
                     PAGE_ERRORS.remove(e)
                 theme_ok(page, f"{shown}@{w}", theme, fails)
+                if (w, h) == TINY:
+                    wide = page.evaluate(TINY_JS)
+                    print(f"{shown:13} {w:5}  overflow={'YES' if wide['over'] else 'no':3}  page={wide['page']}  {wide['who']}", flush=True)
+                    if wide["over"]:
+                        fails.append(f"{shown}@{w}: page wider than the screen ({wide['page']} px): {wide['who']}")
+                    ctx.close()
+                    continue
                 rows.append({**check(page, shown, w, metrics, fails), "theme": theme})
                 ctx.close()
         if a.interact:
@@ -1088,7 +1111,7 @@ def main(a) -> int:
         fails.append(f"a page threw: {e}")
     if a.json:
         pathlib.Path(a.json).write_text(json.dumps(rows, indent=1))
-    print("\n".join("FAIL " + f for f in fails) or f"PASS: no overflow, no tap target under 44 px at 360 (Home, Positions, Activity)/375/390/430, no page threw or showed under {MIN_WORDS} words")
+    print("\n".join("FAIL " + f for f in fails) or f"PASS: no overflow at 320 (every page), no overflow and no tap target under 44 px at 360 (Home, Positions, Activity)/375/390/430, no page threw or showed under {MIN_WORDS} words")
     return 1 if fails else 0
 
 

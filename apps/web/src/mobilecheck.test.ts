@@ -69,3 +69,23 @@ describe("the mobile check does not depend on when it runs", () => {
     expect(check).toMatch(/if live and \(st\["line"\] or st\["days"\] != want/);
   });
 });
+
+// Mobile audit (owner, 4 Dec 2026): no page may scroll sideways at 320 px. The browser check measures it every night
+// (TINY); this keeps the size and its overflow rule in the check, and the header's room for it in the stylesheet.
+import css from "./app.css?raw";
+
+describe("320 px: no horizontal scroll on any page", () => {
+  it("the check measures every route at 320 px and fails on a page wider than the screen", () => {
+    expect(check).toMatch(/^TINY = \(320, 568\)$/m);
+    expect(check).toMatch(/sizes = \[s for s in \[TINY, SMALLEST\] \+ PHONES \+ DESKTOP/);
+    expect(check).toMatch(/if \(w, h\) == TINY:[^]*?if wide\["over"\]:\n\s+fails\.append/);
+  });
+  it("under 340 px the header gives the trading chip its room: 12 px sides, a 6 px gap and a 34 px logo", () => {
+    const tiny = /@media \(max-width: 340px\) \{([^]*?)\n\}/.exec(css)?.[1] ?? "";
+    expect(tiny).toMatch(/header\.top \{ padding-left: 12px; padding-right: 12px; gap: 6px; \}/);
+    expect(tiny).toMatch(/header\.top \.logo \{ height: 34px; \}/);
+  });
+  it("a loading placeholder is never wider than its column (the 320 px hero bar pushed the page 16 px wide)", () => {
+    expect(css).toMatch(/\.sk \{ display: block; flex: 1 1 auto; min-width: 0; max-width: 100%;/);
+  });
+});
