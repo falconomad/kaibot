@@ -76,9 +76,10 @@ tests = ["tests/unit/test_execution.py", "tests/unit/test_lost_resend.py", "test
          "tests/test_open_orders_sales_first.py", "tests/unit/test_presend_gate.py"]
 
 [flatten]
-# the full flatten and the multi-day sleeves' sales (engine/flatten.py)
+# the full flatten and the multi-day sleeves' sales (engine/flatten.py). Its tests run whole engine sessions (4 s
+# each); with test_m9_flatten_stop, test_m9_md_exit_idle and test_md_exit_restart as well, three parts tried 457 of
+# 883 mutants in 40 minutes (trial run 47303858374), so those three are left out
 source = "src/kaibot/engine/flatten.py"
-tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py",
-         "tests/test_m9_flatten_stop.py", "tests/test_m9_md_exit_idle.py", "tests/test_md_exit_restart.py"]
-shards = 3
+tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py"]
+shards = 6
 
