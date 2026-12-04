@@ -51,3 +51,13 @@ def test_845_the_check_job_needs_the_skyd_key_and_posts_on_845():
     assert j.spec.target == CHECK and j.args == () and j.issue == 845
     assert j.needs == ("daily-key-skyd-2026-11-30",)
     assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")
+
+
+def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_writes_the_manifest():
+    spec = rr.load_allowed().specs[CHECK]
+    assert spec.flags["--manifest"] is None and rr.check_args(spec, ["--manifest"]) == ("--manifest",)
+    with pytest.raises(rr.JobError):
+        rr.check_args(spec, ["--manifest", "keys.csv"])
+    (j,) = _jobs("pit-store-check-846-")
+    assert j.spec.target == CHECK and j.args == ("--manifest",) and j.issue == 846
+    assert j.needs == ("daily-key-skyd-2026-11-30",)

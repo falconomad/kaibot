@@ -7,6 +7,7 @@
 #   ./scripts/check_pit_store.sh            the store at $KAIBOT_DAILY_DATA (default data/)
 #   ./scripts/check_pit_store.sh --json     the full report first
 #   ./scripts/check_pit_store.sh --complete also fail unless every key is in the store (#844: "726 of 726 keys")
+#   ./scripts/check_pit_store.sh --manifest also fail unless keys.csv lists every key of the store (#846)
 # Every run prints the universe guard's line (#843): the counts the engine's buy guard takes; a refusal is a FAIL.
 # Exit 0: OK; 1: FAIL.
 set -euo pipefail

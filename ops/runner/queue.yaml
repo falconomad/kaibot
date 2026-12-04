@@ -306,6 +306,15 @@ jobs:
     args: []
     needs: [daily-key-skyd-2026-11-30]
     posts_to_issue: 845
+  # #846 (10C.4, D-5/D-6): the store names its keys. The SKYD key job writes the manifest (every download does,
+  # #906), so --manifest passes only once keys.csv lists every key: the first line reads "keys named by the store's
+  # manifest keys.csv, N rows" with no "keys it does not list yet", the run ends in "Manifest: keys.csv lists all N
+  # keys of the store", exit 0.
+  - id: pit-store-check-846-2026-12-04
+    script: scripts/check_pit_store.py
+    args: ["--manifest"]
+    needs: [daily-key-skyd-2026-11-30]
+    posts_to_issue: 846
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one

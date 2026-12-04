@@ -297,3 +297,49 @@ def test_843_a_guard_that_cannot_run_fails_closed(world, tmp_path, monkeypatch):
     assert rep["universe_guard"] == {"error": "ValueError: changes.csv cannot be read"}
     assert not rep["ok"] and rep["verdict"] == ("FAIL: live path would block every buy — universe guard could not "
                                                "run: ValueError: changes.csv cannot be read")
+
+
+# ------------------------------------------------------------------------- #846: the store names its keys (--manifest)
+
+
+def test_846_manifest_fails_until_the_store_names_every_key_it_holds(world, tmp_path, capsys):
+    """#846 (audit 3, D-5/D-6): `--manifest` passes only when keys.csv lists every key of the store, so the keys the
+    engine reads are the store's own, never recomputed from a date."""
+    from kaibot.ingest import daily_bars as db
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_pit_store
+
+    uni, _ = world(KEY)
+    args = ["--data", str(tmp_path), "--universe-file", str(uni)]
+    assert check_pit_store.main(args) == 0  # the plain verdict does not ask for a manifest
+    capsys.readouterr()
+    assert check_pit_store.main([*args, "--manifest"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1].startswith("FAIL (--manifest): Manifest: the store has no keys.csv yet")
+    assert "it has no manifest yet" in out[0]
+
+    info = db.write_manifest(tmp_path / "daily", datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
+    assert check_pit_store.main([*args, "--manifest"]) == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1] == f"Manifest: keys.csv lists all {info['rows']} keys of the store"
+    assert out[0].endswith(f"(keys named by the store's manifest keys.csv, {info['rows']} rows; #846)")
+
+    # a key written after the manifest (a file the manifest does not list yet): named, and --manifest fails
+    bars = tmp_path / "daily" / "bars"
+    shutil.copy(bars / "symbol=P00.parquet", bars / "symbol=NEW@2026-11-05.parquet")
+    assert check_pit_store.main([*args, "--manifest"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1] == (f"FAIL (--manifest): Manifest: keys.csv lists {info['rows']} keys, 1 keys of the store are "
+                       "not in it yet (the next download, or --write-manifest, adds them)")
+
+
+def test_846_manifest_never_turns_a_fail_into_a_pass(world, tmp_path):
+    from kaibot.ingest import daily_bars as db
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_pit_store
+
+    uni, _ = world(None)
+    db.write_manifest(tmp_path / "daily", datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
+    assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni), "--manifest"]) == 1

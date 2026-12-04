@@ -285,6 +285,11 @@ the old list or the new one, never a part of one. It runs under the fetch lock: 
 or the engine's own), it writes nothing and says so, and that download writes the manifest when it ends. An engine of
 an older release ignores the file (it lies beside `bars/`, not in it).
 
+**Seen in production without a hand run** (#846): every download writes the manifest, so the research runner's key job
+(`daily-key-skyd-2026-11-30`) writes it too. `./scripts/check_pit_store.sh --manifest` then fails unless keys.csv
+lists every key of the store (`Manifest: keys.csv lists all N keys of the store`, exit 0). The runner's job
+`pit-store-check-846-...` runs it on the engine's store after the key job and posts the result on #846.
+
 ## Files
 
 | File | What |
