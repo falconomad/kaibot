@@ -298,6 +298,14 @@ jobs:
     args: []
     needs: [daily-key-skyd-2026-11-30]
     posts_to_issue: 843
+  # #845 (10C.3, D-3): the list "Current members with more than one key in the store" shows BNY, MRSH and VMRK read
+  # from their dated keys (BNY@2026-11-05, MRSH@2026-11-05, VMRK@2026-11-05), not BK, MMC or EQR; no "Current
+  # members without a bar of <session>" block; the OK verdict, exit 0.
+  - id: pit-store-check-845-2026-12-04
+    script: scripts/check_pit_store.py
+    args: []
+    needs: [daily-key-skyd-2026-11-30]
+    posts_to_issue: 845
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one

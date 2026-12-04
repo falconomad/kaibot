@@ -29,6 +29,9 @@ and a refusal is a FAIL ("live path would block every buy"), so a store the guar
 The last FAIL line is #845 (audit 3, D-3): a current member whose chosen key (`Membership.choose_key`, by the
 stored bars) lacks the store's last session is not tradable that evening and is named with its key and last bar: a
 ticker the vendor retired (BK for BNY), a refresh that did not reach the key, or a stock without a trade that day.
+Every current member the store holds two or more keys of is listed with the key the view reads and the others, each
+with its last bar ("BNY: reads BNY@2026-11-05 (last bar ...), not BK (last bar 2026-05-20)"): the production check
+of #845 in one run.
 """
 
 from __future__ import annotations
@@ -65,6 +68,18 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=
         (missing_current if c in current else missing_former).append(row)
     matched = len(chosen)
     plain_missing = [k for k in plain if k not in have]
+    # #845: every current member the store holds more than one key of, with the key the view reads and the others
+    two_keys: list[dict] = []
+    if last_bar is not None:
+        named = m.named_in(have)
+        for c in sorted(current):
+            keys = m.candidates(c, have, named)
+            if len(keys) > 1 and c in chosen:
+                bars = {k: last_bar(k) for k in keys}
+                two_keys.append({"company": c, "key": chosen[c],
+                                 "last_bar": bars[chosen[c]].isoformat() if bars[chosen[c]] else None,
+                                 "others": [{"key": k, "last_bar": bars[k].isoformat() if bars[k] else None}
+                                            for k in keys if k != chosen[c]]})
     stale: list[dict] = []
     if session is not None:
         for c in sorted(current):
@@ -73,6 +88,7 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=
             if got is None or got < session:
                 stale.append({"company": c, "key": k, "last_bar": got.isoformat() if got else None})
     return {"last_session": session.isoformat() if session else None, "stale_current": stale,
+            "two_keys": two_keys,
             "companies_expected": len(m.spells), "current_members": len(current),
             "keys_expected": len(m.spells) + len(plain),
             "companies_matched": matched, "keys_matched": matched + len(plain) - len(plain_missing),
@@ -247,6 +263,15 @@ def render(rep: Mapping) -> str:
             out.append(f"  - {r['company']}: key {r['key']}, last bar {r['last_bar'] or 'none'}")
         if len(stale) > MAX_LISTED:
             out.append(f"  ... and {len(stale) - MAX_LISTED} more")
+    two = rep.get("two_keys") or []
+    if two:  # #845: which key each renamed member is read from, so one run shows BNY read from BNY@..., not BK
+        out.append(f"Current members with more than one key in the store: {len(two)} (the view reads the key that "
+                   "reaches furthest; #845)")
+        for r in two[:MAX_LISTED]:
+            others = "; ".join(f"{o['key']} (last bar {o['last_bar'] or 'none'})" for o in r["others"])
+            out.append(f"  - {r['company']}: reads {r['key']} (last bar {r['last_bar'] or 'none'}), not {others}")
+        if len(two) > MAX_LISTED:
+            out.append(f"  ... and {len(two) - MAX_LISTED} more")
     if live.get("error"):
         out.append(f"Live view of {live.get('session')}: refused: {live['error']}")
     else:
