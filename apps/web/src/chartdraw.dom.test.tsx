@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Charts draw in when they come into view (owner, 4 Dec 2026): each chart waits, undrawn at its full size, until 35% of it
-// has been in view for 300 ms (IntersectionObserver), then draws once: the pot line left to right in --d-draw (2500 ms, ease-out), the
+// Charts draw in when they come into view (owner, 4 Dec 2026): each chart waits, undrawn at its full size, until it
+// has been partly in view for 300 ms (15% of it, or 15% of the screen) (IntersectionObserver), then draws once: the pot line left to right in --d-draw (2500 ms, ease-out), the
 // ladder, day bar and meters grow in --d-grow (~1650 ms): the owner slowed both by 40% (4 Dec 2026), 1500 and 1000 ms ÷ 0.6. Every mount waits and draws again (first visit, reload,
 // leaving and coming back); within a mount it never replays (scrolling away and back, a poll, a live price). With reduced
 // motion, or without IntersectionObserver, it is drawn at once.
@@ -14,19 +14,19 @@ import { Meter, RouteVisit, TabBar } from "./components/Shell";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { Ladder } from "./pages/TradeDetail";
 import { DayBar } from "./pages/StrategyShared";
-import { DRAW_DWELL_MS, resetMotionMemo } from "./lib/motion";
+import { DRAW_DWELL_MS, DRAW_STEPS, drawVisible, resetMotionMemo } from "./lib/motion";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // A controllable IntersectionObserver: tests say when an element comes into view.
-type Obs = { cb: IntersectionObserverCallback; els: Set<Element>; threshold: number; io: IntersectionObserver };
+type Obs = { cb: IntersectionObserverCallback; els: Set<Element>; threshold: number | number[]; io: IntersectionObserver };
 let observers: Obs[] = [];
 class FakeIO {
   private o: Obs;
   constructor(cb: IntersectionObserverCallback, opts?: IntersectionObserverInit) {
-    this.o = { cb, els: new Set(), threshold: Number(opts?.threshold ?? 0), io: this as unknown as IntersectionObserver };
+    this.o = { cb, els: new Set(), threshold: opts?.threshold ?? 0, io: this as unknown as IntersectionObserver };
     observers.push(this.o);
   }
   observe(el: Element) { this.o.els.add(el); }
@@ -34,11 +34,14 @@ class FakeIO {
   disconnect() { this.o.els.clear(); }
   takeRecords() { return []; }
 }
-/** Report every observed element as `ratio` in view (0: out of view), then let `ms` pass (by default past the dwell). */
-async function view(ratio: number, ms = DRAW_DWELL_MS + 50) {
+/** Report every observed element as `ratio` in view (0: out of view), then let `ms` pass (by default past the dwell).
+ *  The screen is 664 px tall (a 390 px iPhone's Safari with its toolbars); the element is `tall` px (a 200 px chart). */
+const SCREEN = 664;
+async function view(ratio: number, ms = DRAW_DWELL_MS + 50, tall = 200) {
   await act(async () => {
     for (const o of observers) {
-      const entries = [...o.els].map((target) => ({ target, isIntersecting: ratio > 0, intersectionRatio: ratio }) as unknown as IntersectionObserverEntry);
+      const entries = [...o.els].map((target) => ({ target, isIntersecting: ratio > 0, intersectionRatio: ratio,
+        intersectionRect: { height: ratio * tall }, rootBounds: { height: SCREEN } }) as unknown as IntersectionObserverEntry);
       if (entries.length) o.cb(entries, o.io);
     }
   });
@@ -73,9 +76,30 @@ describe("the pot chart draws when it comes into view", () => {
     expect(state()).toBe("wait");
     expect(clipRect()?.getAttribute("class")).toBe("chart-wait");
     expect(document.querySelector(".chart svg")?.getAttribute("viewBox")).toBe("0 0 760 240"); // the space is there
-    await view(0.2); // under the 0.35 threshold: still waiting
+    await view(0.1); // 10% of a 200 px chart, 3% of the screen: still waiting
     expect(state()).toBe("wait");
-    expect(observers[0].threshold).toBe(0.35);
+    expect(observers[0].threshold).toEqual(DRAW_STEPS); // called back at every 5%, so 15% is seen as it is crossed
+    expect(DRAW_STEPS).toContain(0.15);
+  });
+  it("starts with 15% of it visible (owner, 4 Dec 2026: on a phone only its top 17% showed and it never drew)", async () => {
+    await mount(<PotChart data={series(10080)} start={10000} />);
+    await view(0.15);
+    expect(state()).toBe("go");
+  });
+  it("or when its visible part fills 15% of the screen: a chart taller than the screen, 10% of it showing", async () => {
+    await mount(<PotChart data={series(10080)} start={10000} />);
+    await view(0.1, undefined, 1200); // 120 px of a 1200 px chart: 18% of a 664 px screen
+    expect(state()).toBe("go");
+  });
+  it("the rule itself: 15% of the chart or 15% of the screen, whichever comes first; nothing when not intersecting", () => {
+    const e = (ratio: number, h: number, screen: number | null = SCREEN) =>
+      ({ isIntersecting: ratio > 0, intersectionRatio: ratio, intersectionRect: { height: h }, rootBounds: screen === null ? null : { height: screen } }) as never;
+    expect(drawVisible(e(0.17, 43))).toBe(true); // the owner's phone: the chart's top 43 px of 250
+    expect(drawVisible(e(0.14, 28))).toBe(false);
+    expect(drawVisible(e(0.05, 100))).toBe(true); // 100 px is 15% of 664
+    expect(drawVisible(e(0.05, 99))).toBe(false);
+    expect(drawVisible(e(0.05, 100, null), 664)).toBe(true); // no root bounds (an iframe): the window's height
+    expect(drawVisible(e(0, 0))).toBe(false);
   });
   it("in view only for a moment (pushed below the fold as the cards above it arrive): no draw", async () => {
     await mount(<PotChart data={series(10080)} start={10000} />);
