@@ -291,7 +291,15 @@ def test_sandbox_has_no_network_and_no_credentials(tmp_path, monkeypatch):
     assert res.outcome == "passed", res.output
 
 
-def test_triage_classifies_and_decide_records_the_human(tmp_path):
+def test_triage_classifies_and_decide_records_the_human(tmp_path, monkeypatch):
+    # the ledger's rows are stamped with the wall clock; the monthly report below asks for TODAY's month (this test
+    # failed every day from 1 Dec 2026, when the wall clock left November)
+    class _Now(core.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return core.datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=tz)
+
+    monkeypatch.setattr(core, "datetime", _Now)
     mode = _sandbox()
     r = _root(tmp_path)
     gw = FakeGateway(_answer(("test_add_commutes", "property", None, GOOD),
