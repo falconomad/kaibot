@@ -16,7 +16,7 @@ import { useRunCtx } from "../components/Shell";
 import { type Experiment, findExperiment } from "../lib/experiment";
 
 // Price ladder: entry, stop, target and exit on one vertical price scale.
-function Ladder({ t }: { t: Trade }) {
+export function Ladder({ t }: { t: Trade }) {
   const pts = [
     { k: "target", v: t.target_px, c: "var(--gain)", l: "target" },
     { k: "entry", v: t.entry_px, c: "var(--ink)", l: "entry" },
@@ -24,20 +24,22 @@ function Ladder({ t }: { t: Trade }) {
     { k: "exit", v: t.exit_px, c: "var(--sea)", l: "exit" },
   ].filter((p) => p.v !== null) as { k: string; v: number; c: string; l: string }[];
   const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
+  // Drawn at about 1:1 on a phone (mobile audit, 4 Dec 2026): 260 units wide, so a 320 px screen shows the 13 px labels
+  // at ~13 px (420 units drew them at ~7 px), and at most 320 px wide above, so they never grow past ~16 px.
   const H = 200, pad = 20, y = (v: number) => pad + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * pad);
   // stagger labels that would overlap
   const placed = [...pts].sort((a, b) => y(a.v) - y(b.v)).map((p) => ({ ...p, ly: y(p.v) }));
   for (let i = 1; i < placed.length; i++) if (placed[i].ly - placed[i - 1].ly < 16) placed[i].ly = placed[i - 1].ly + 16;
   return (
-    <svg viewBox={`0 0 420 ${H + 10}`} style={{ width: "100%", maxWidth: 460 }} role="img"
+    <svg viewBox={`0 0 260 ${H + 10}`} style={{ width: "100%", maxWidth: 320 }} role="img"
       aria-label={`Entry ${px(t.entry_px)}, stop ${px(t.stop_px)}, target ${px(t.target_px)}, exit ${px(t.exit_px)}`}>
-      {t.stop_px !== null && <rect x="40" y={Math.min(y(t.entry_px), y(t.stop_px))} width="120" height={Math.abs(y(t.stop_px) - y(t.entry_px))} fill="var(--loss)" opacity="0.10" />}
-      {t.target_px !== null && <rect x="40" y={Math.min(y(t.entry_px), y(t.target_px))} width="120" height={Math.abs(y(t.target_px) - y(t.entry_px))} fill="var(--gain)" opacity="0.10" />}
+      {t.stop_px !== null && <rect x="0" y={Math.min(y(t.entry_px), y(t.stop_px))} width="100" height={Math.abs(y(t.stop_px) - y(t.entry_px))} fill="var(--loss)" opacity="0.10" />}
+      {t.target_px !== null && <rect x="0" y={Math.min(y(t.entry_px), y(t.target_px))} width="100" height={Math.abs(y(t.target_px) - y(t.entry_px))} fill="var(--gain)" opacity="0.10" />}
       {placed.map((p) => (
         <g key={p.k}>
-          <line x1="40" x2="170" y1={y(p.v)} y2={y(p.v)} stroke={p.c} strokeWidth={p.k === "exit" ? 2 : 1.5} strokeDasharray={p.k === "exit" ? "4 3" : undefined} />
-          <path d={`M170,${y(p.v)} L190,${p.ly}`} stroke="var(--rule)" fill="none" />
-          <text x="196" y={p.ly + 4} fontSize="12" fill="var(--ink)" className="num">{p.l} {px(p.v)}</text>
+          <line x1="0" x2="110" y1={y(p.v)} y2={y(p.v)} stroke={p.c} strokeWidth={p.k === "exit" ? 2 : 1.5} strokeDasharray={p.k === "exit" ? "4 3" : undefined} />
+          <path d={`M110,${y(p.v)} L124,${p.ly}`} stroke="var(--rule)" fill="none" />
+          <text x="128" y={p.ly + 4} fontSize="13" fill="var(--ink)" className="num">{p.l} {px(p.v)}</text>
         </g>
       ))}
     </svg>
@@ -128,13 +130,16 @@ export function TradeDetailPage() {
         </p>
       </section>
       <section className="card" aria-label="This trade">
-        <div className="kv" style={{ gridTemplateColumns: "1fr auto" }}>
+        {/* the labels are short and keep one line; the values take the rest and wrap (with "1fr auto" the rule's long
+            value took its whole width and "Why it closed" broke into three lines on every phone; mobile audit) */}
+        <div className="kv" style={{ gridTemplateColumns: "auto minmax(0, 1fr)" }}>
           <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${timeEt(t.exit_ts)} ET` : ""}</span>
           <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULES[t.strategy] && <div className="muted" style={{ fontSize: 14, fontWeight: 400 }}>It {RULES[t.strategy].what}</div>}</span>
           <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
         </div>
-        <Ladder t={t} />
+        {/* draws in on mount: zones and price lines grow from the left, labels fade in after them (app.css .ladder-in) */}
+        <div className="ladder-in"><Ladder t={t} /></div>
       </section>
       <StockSummary symbol={t.symbol} />
       {TABS.map(([k, l]) => (

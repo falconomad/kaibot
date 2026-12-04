@@ -62,6 +62,7 @@ def _engine(*, records=(), venue=None, ledger=None, om_run=7, om_fail=False, ven
                         _md_sleeves=lambda: {("trend_momentum", s): None for s in sleeves})
     e._om_unsettled = lambda: core.Engine._om_unsettled(e)
     e._om_unbooked_sale = lambda: core.Engine._om_unbooked_sale(e)
+    e._om_unbooked_buy = lambda: core.Engine._om_unbooked_buy(e)
     return e
 
 
@@ -90,11 +91,18 @@ def test_a_resting_protective_stop_does_not_keep_the_run():
     assert flat(_engine(records=[_rec("s1", side="sell", state=St.ACCEPTED, cum=0.0, purpose="stop")], venue={}))
 
 
-def test_unbooked_shares_the_venue_does_not_hold_leave_nothing_to_sell():
-    """A fail-safe sold them meanwhile (or they were never there): no share is left, the run may end. The late
-    activity, when it comes, is a reconciliation difference (#529), not a sale."""
-    assert flat(_engine(records=[_rec("b1")], venue={}))
-    assert flat(_engine(records=[_rec("b1")], venue={"B": 10.0}, ledger={"B": 10.0}))  # the venue holds only booked
+def test_unbooked_shares_of_a_buy_keep_the_run_also_when_the_venue_does_not_hold_them():
+    """Soak of 4 Dec 2026 (run 47377580681): a fail-safe sold them meanwhile. That sale is booked only once the
+    buy's late activity is (#855), and only while the run lives: ending it here lost both bookings for good."""
+    assert not flat(_engine(records=[_rec("b1")], venue={}))
+    assert not flat(_engine(records=[_rec("b1")], venue={"B": 10.0}, ledger={"B": 10.0}))  # the venue holds only booked
+    assert flat(_engine(records=[_rec("b1", booked=23.0)], venue={}))  # booked (and sold): nothing left to wait for
+
+
+def test_an_unreadable_order_manager_keeps_the_run():
+    e = _engine(records=[_rec("b1")], venue={})
+    e.daily.om = type("Unreadable", (), {"run_id": 7, "settling": property(lambda self: 1 / 0)})()
+    assert core.Engine._om_unbooked_buy(e) is True
 
 
 def test_a_filled_sale_whose_activity_has_not_arrived_keeps_the_run_591():

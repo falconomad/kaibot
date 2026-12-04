@@ -47,7 +47,7 @@ main > *, .enter { animation: kb-in var(--d-base) var(--ease) both; }
 .live-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: 999px; }
 .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: kb-pulse 2s var(--ease) infinite; }
 /* skeletons breathe with opacity (the shimmer animated background-position, which repaints every frame) */
-.sk { display: block; flex: 1 1 auto; min-width: 0; background: var(--surface-2); animation: kb-breathe 1.6s ease-in-out infinite; }
+.sk { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; background: var(--surface-2); animation: kb-breathe 1.6s ease-in-out infinite; }
 .sk-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sk-row { display: flex; flex-wrap: wrap; gap: 16px; }
 .sk-row > * { flex: 1 1 260px; }
@@ -290,6 +290,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   table.list td:has(.exp) { min-width: 180px; }
   table.list td.r, table.list th { white-space: nowrap; }
   table.list .hide-sm { display: none; }
+  /* Settings' levels (mobile audit): the table scrolls inside its card; its last column, a sentence, keeps 16em so it
+     does not wrap a word a line and make each row ~200 px tall */
+  table.list td.lv-strat { min-width: 16em; }
+  /* a date or an amount is one piece: "Nov 4, 2026" never breaks after the comma (Settings' runs) */
+  table.list td.num { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding: 6px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--bar-bg); backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--surface-2); }
@@ -424,6 +429,9 @@ main > * { min-width: 0; max-width: 100%; }
 .meters-home { gap: 10px; }
 .page-title { margin: 0; font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.03em; }
 .more-meters { display: flex; gap: 10px; flex-wrap: wrap; } .more-meters .meter { flex: 1 1 200px; }
+/* mobile audit (4 Dec 2026): a meter's figure ("−0.62% / −1.50%") is one piece. Where it does not fit beside its label
+   (320 px) it moves under the label whole, instead of breaking after the slash */
+.meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: 4px 0; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row); padding: 10px 20px; color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
@@ -548,6 +556,14 @@ main > * { min-width: 0; max-width: 100%; }
   font-size: var(--t-cap); font-weight: 700; white-space: normal; }
 .row-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--t-md); text-align: right; max-width: 40%; }
 .row-end span { font-size: var(--t-sm); font-weight: 600; }
+/* a row that is a link (Report's trades, Engine's rows) reads as a row, like the button rows: the underline of links in
+   running text (p a, li a) is not for it (mobile audit, 4 Dec 2026) */
+li > a.row, li > a.row:hover { text-decoration: none; }
+/* rows inside a card (Report's trades): the card's own padding is already around them, so on small phones the row's is
+   12 px and its gap 10 px, and the middle column keeps room for whole words (at 320 px it was ~90 px: "momentu / m") */
+@media (max-width: 420px) { .card .rows .row { padding: 12px; gap: 10px; } }
+/* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
+@media (max-width: 360px) { .row { padding: 12px; gap: 10px; } }
 .row-ico { flex: none; width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
   background: var(--surface-2); color: var(--text-2); }
 .row-ico.bought, .row-ico.took { color: var(--accent-text); } .row-ico.halt { color: var(--down); background: var(--down-tint); }
@@ -632,6 +648,14 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @keyframes kb-point-pop { from { transform: scale(0); } to { transform: none; } }
 @keyframes kb-point-pulse { from { opacity: .6; transform: none; } to { opacity: 0; transform: scale(2.4); } }
 .chart-draw { transform-box: fill-box; transform-origin: left; animation: kb-draw-x var(--d-draw) var(--ease) both; }
+/* the other graphs draw in on mount the same way (owner, 4 Dec 2026): bars and zones grow from their left edge, labels fade
+   in once most of the draw is done. `backwards`, not `both`: after the draw nothing holds them, so a later change of value
+   (a poll, an edit) moves by the element's own transition and never replays the draw */
+@keyframes kb-grow-in { from { transform: scaleX(0); } }
+.chart-grow { transform-box: fill-box; transform-origin: left; animation: kb-grow-in var(--d-draw) var(--ease) backwards; }
+.ladder-in svg :is(text, path) { animation: kb-fade var(--d-base) var(--ease) calc(var(--d-draw) * .6) backwards; }
+.ladder-in svg :is(rect, line) { transform-box: fill-box; transform-origin: left; animation: kb-grow-in var(--d-draw) var(--ease) backwards; }
+.meter .bar i { animation: kb-grow-in var(--d-draw) var(--ease) backwards; }
 .chart .point-pop { transform-box: fill-box; transform-origin: center; animation: kb-point-pop var(--d-point) var(--ease-pop) both; }
 .chart .point-pulse { transform-box: fill-box; transform-origin: center; opacity: 0; animation: kb-point-pulse .6s var(--ease) var(--d-point) forwards; }
 /* the live point over the stretched phone chart (PotChart): a round dot with one faint ring, centred on the line's end */
@@ -723,3 +747,12 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 }
 @media (max-width: 400px) { header.top .ts-chip .trading-line { font-size: 12px; } }
 @media (max-width: 380px) { header.top .ts-chip .trading-ss { display: none; } header.top .ts-chip .trading-st { display: inline; } }
+/* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
+   "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
+   padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
+   = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged. */
+@media (max-width: 340px) {
+  header.top { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; }
+  header.top .ts-chip, header.top .engine-chip { padding: 0 6px; }
+}

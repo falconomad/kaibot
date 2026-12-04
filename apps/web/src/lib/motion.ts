@@ -42,5 +42,10 @@ export const useAnimationsPaused = () => useSyncExternalStore(subscribe, pausedN
 /** True when the looping motion must not run: the switch is on, or the system asks for reduced motion. */
 export const useMotionStill = () => useSyncExternalStore(subscribe, still, still);
 
+const reduced = () => !!reduceQuery()?.matches;
+/** True when the system asks for reduced motion (the switch above is for looping motion only). The charts read it: their
+ *  draw-in on mount is not rendered at all then, besides the global CSS rule that stops every animation. */
+export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced, reduced);
+
 /** Tests only. */
 export const resetMotionMemo = () => { memo = null; };
