@@ -278,8 +278,8 @@ def test_a_restart_does_each_step_exactly_once(data, tmp_path, where):
 @pytest.mark.parametrize("when", ["before_venue", "after_venue"])
 def test_a_crash_in_the_middle_of_a_send_sends_every_order_once(data, tmp_path, when):
     """The process dies inside the target loop: before the venue got the third order (the intent is journalled,
-    no order exists: looked up by client id, found lost, sent again under the next attempt's id) or after it (the
-    order exists, its answer is lost: adopted by client id, never sent twice)."""
+    no order exists: looked up by client id, not found, sent again under its OWN client id, #775; #944: never under
+    a new attempt's id) or after it (the order exists, its answer is lost: adopted by client id, never sent twice)."""
     s = mom.VERSIONS["trend_momentum"]
     lim = momentum_limits(s, POL, 100.0)
     ref = reference(data, s, ld.live_builder(s, lim))
@@ -301,8 +301,11 @@ def test_a_crash_in_the_middle_of_a_send_sends_every_order_once(data, tmp_path, 
     assert seen["crashed"] and h.restarts == 1
     assert venue_orders(h.broker) == venue_orders(ref.broker)
     assert venue_fills(h.broker) == venue_fills(ref.broker)
-    states = [b for *_, b in h.journal.entries(kinds=("om_state",)) if b.get("reason", "").startswith("lost")]
-    assert (len(states) == 1) == (when == "before_venue")
+    # #944: one client id per order, whichever way the crash fell: no second attempt id, ever
+    intents = [b["coid"] for *_, b in h.journal.entries(kinds=("om_intent",))]
+    assert len(intents) == len(set(intents)) and not any(c.endswith("-2") for c in intents), intents
+    resent = [b for *_, b in h.journal.entries(kinds=("om_state",)) if str(b.get("reason", "")).startswith("resent")]
+    assert bool(resent) == (when == "before_venue"), resent  # the orphan sent again under its own id (#775)
 
 
 # ---------------------------------------------------------------- the book's limits
@@ -530,6 +533,43 @@ def test_a_fetch_that_has_not_finished_is_not_ready_once_the_store_has_its_marke
     assert loader.available(day, late) is None and loader(day, late).dates[-1].astype(object) == day
     db.complete_path(tmp_path / "daily").write_text("not json")
     assert "cannot be read" in loader.available(day, late)
+
+
+@pytest.mark.parametrize("ratio", [1.5, 8.0])
+def test_a_split_sized_step_the_table_lacks_drops_the_stock_so_a_holder_waits(tmp_path, data, ratio):
+    """#850 (audit 3 D-11): a held name whose raw closes fell by a split ratio (here 3-for-2: an unexplained fall of
+    33%, and 8-for-1) with no split in the corporate-actions table leaves the evening's view, with the reason. A rule
+    that holds a dropped stock does not decide (`after_close`: "waiting", never the "gap" sale on a wrong adjusted
+    series; tests/test_live_daily_engine.py::test_a_held_stock_that_fails_the_check_means_no_decision_and_no_sale).
+    Five sessions on, the step is the data checks' business only (buys blocked), and the view keeps the stock."""
+    import json
+
+    meta = json.loads((dr.FIXTURE / "fixture.json").read_text())
+    sym = meta["stocks"][0]
+    at = data.day(I0 + 6)
+
+    def edit(s, df):
+        if s == sym:
+            later = (df["date"] >= at).to_numpy()
+            for col in ("o", "h", "l", "c"):
+                df.loc[later, col] = df.loc[later, col] / ratio
+        return df
+
+    uni, full = _stamped_store(tmp_path, edit=edit)
+    day = data.day(I0 + 7)
+    late = datetime.combine(day, time(20, 16), NY).astimezone(UTC)
+    view = ld.StoreLoader(tmp_path, uni, mode="today")(day, late)
+    assert list(view.dropped) == [sym]
+    assert "split_not_applied: close ratio 0." in view.dropped[sym] and "waits at most 5 sessions" in view.dropped[sym]
+    later_day = data.day(I0 + 6 + ec_hold() + 1)
+    later = datetime.combine(later_day, time(20, 16), NY).astimezone(UTC)
+    assert ld.StoreLoader(tmp_path, uni, mode="today")(later_day, later).dropped == {}
+
+
+def ec_hold() -> int:
+    from kaibot.ingest import entry_checks
+
+    return entry_checks.SPLIT_HOLD_SESSIONS
 
 
 @pytest.mark.parametrize("what", ["spy", "structural", "too_many", "early_stamp"])

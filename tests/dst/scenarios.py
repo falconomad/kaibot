@@ -96,10 +96,13 @@ def cancel_never_sent_again(mp) -> None:
 
 def lost_without_evidence(mp) -> None:
     """M9 1.11 taken away: an order two lookups did not find is called lost, and the decision is sent again. Since
-    #535 a fill of an order called lost is adopted, a second guard against the same hole: one guard gone is not
-    visible from outside (the point of having two), so the plant takes that away too."""
+    #535 a fill of an order called lost is adopted, a second guard against the same hole, and since #944 the next
+    attempt reuses the lost order's client id, a third: one guard gone is not visible from outside (the point of
+    having more than one), so the plant takes those away too."""
     mp.setattr(OrderManager, "_lost_evidence", lambda self, r, over=False: (None, None))
     mp.setattr(OrderManager, "_claim", lambda self, a: None)
+    # #944: a third guard, the next attempt under the lost order's own client id (the venue refuses a duplicate)
+    mp.setattr(OrderManager, "lost_attempt", lambda self, base: None)
 
 
 def unbooked_fill_of_today_only(mp) -> None:
@@ -236,6 +239,34 @@ def whole_send_behind_one_stop(mp) -> None:
         return set(self.account.held(rule)) | {"B", "C", "D"} if stuck else stuck
 
     mp.setattr(ld.LiveDaily, "_drop_failsafe_stops", planted)
+
+
+def _scale_buys(mp, k: float) -> None:
+    """Audit 3, T-7's planted sizing bugs: every buy (and carried buy) of the plan at `k` times the builder's shares,
+    at least one share. The plan is journalled with the wrong shares: invariant 5 (no buy beyond the journalled
+    target) cannot see it."""
+    real = ld.LiveDaily._plan
+
+    def planted(self, r, session, rid):
+        p = real(self, r, session, rid)
+        if p and p.get("targets"):
+            p["targets"] = [[s, max(1, int(q * k)) if purpose in ("buy", "carry") and int(q) > 0 else q, purpose, w]
+                            for s, q, purpose, w in p["targets"]]
+        return p
+
+    mp.setattr(ld.LiveDaily, "_plan", planted)
+
+
+def buys_halved(mp) -> None:
+    _scale_buys(mp, 0.5)
+
+
+def buys_tripled(mp) -> None:
+    _scale_buys(mp, 3.0)
+
+
+def one_share_buys(mp) -> None:
+    _scale_buys(mp, 1e-9)
 
 
 # ---------------------------------------------------------------- one scenario per finding

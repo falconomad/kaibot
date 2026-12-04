@@ -68,6 +68,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import random
 import shutil
@@ -356,6 +357,13 @@ class Scenario:
     # whose fail-safe stop rests at the venue at the heal, if any); ("endpoint", call) that read answers 503. The
     # other stocks' due orders must still leave in the last window (12a, 12d)
     keep: tuple = ()
+    # audit 3, T-7 (#862): the big book. 0: the three stocks B, C, D; else that many synthetic names (`book_names`),
+    # a plan of 20-30 of them in rank order, the run's cash binding, and the independent size check (invariant 15)
+    book: int = 0
+
+    @property
+    def stocks(self) -> tuple[str, ...]:
+        return book_names(self.book) if self.book else STOCKS
 
     @property
     def heal_day(self) -> str:
@@ -363,13 +371,15 @@ class Scenario:
 
     @classmethod
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
-                  book_loop: bool | None = None, liveness: bool = False) -> Scenario:
+                  book_loop: bool | None = None, liveness: bool = False, book: int = 0) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
         engine (None: the live process's book loop in every week but the summer one, which keeps the engine it was
         drawn with before 5.16, and in the liveness mode). `liveness` (audit 3, T-5): the same scenario with two
-        faults kept for the last session (`keep`, its own stream: nothing else the seed draws moves)."""
+        faults kept for the last session (`keep`, its own stream: nothing else the seed draws moves). `book`
+        (audit 3, T-7): the same scenario on a book of that many names (`big_plan`, its own stream), on the live
+        process's engine, without corporate actions (the size check reads one share basis)."""
         week = week_of(seed) if week is None else week
-        book_loop = (week is not SUMMER or liveness) if book_loop is None else book_loop
+        book_loop = (week is not SUMMER or liveness or bool(book)) if book_loop is None else book_loop
         lease = book_loop and week is not SUMMER  # the new weeks run the live process's loop, lease and all
         D0, D1, D2, D3 = week.evenings  # noqa: N806 (the week's days, named as the module's summer ones)
         r = random.Random(f"kaibot-dst-{seed}")
@@ -447,9 +457,12 @@ class Scenario:
         elif random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
             book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
         profile = profile.scaled(scale)
+        if book:
+            plan = big_plan(seed, week, book)
+            profile = profile.without(*CA_FAULTS)
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=r.random() < 0.5, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep)
+                   book_stop=book_stop, keep=keep, book=book)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -499,9 +512,36 @@ def trading_days(week: Week = SUMMER) -> list[str]:
     return [str(d.date()) for d in days]
 
 
-def minute_frames(seed: int, week: Week = SUMMER) -> dict[str, pd.DataFrame]:
+def book_names(n: int) -> tuple[str, ...]:
+    """The big book's stocks (audit 3, T-7, #862): `n` synthetic tickers, plain ones (no dated key)."""
+    return tuple(f"S{i:02d}" for i in range(n))
+
+
+def big_plan(seed: int, week: Week, n: int) -> dict:
+    """The big book's decisions (#862, its own stream): D1 wants 20-30 of the n names, in rank order (the builder
+    buys best first until the room runs out); D2 (half the seeds) and D3 (a third) keep most of the held names, drop
+    some and add new ones. As in the three-stock plan, a dropped name is not wanted again."""
+    r = random.Random(f"kaibot-dst-book-{seed}")
+    names = list(book_names(n))
+    D1, D2, D3 = week.sessions  # noqa: N806
+    first = r.sample(names, r.randint(20, 30))
+    plan: dict = {D1: tuple(first), D2: None, D3: None}
+    held, dropped = list(first), set()
+    for day, p in ((D2, 0.5), (D3, 0.3)):
+        if r.random() < p:
+            keep = [s for s in held if r.random() < 0.8]
+            free = [s for s in names if s not in held and s not in dropped]
+            new = r.sample(free, min(len(free), r.randint(2, 8)))
+            dropped |= set(held) - set(keep)
+            held = keep + new
+            plan[day] = tuple(held)
+    return plan
+
+
+def minute_frames(seed: int, week: Week = SUMMER, stocks: tuple = ()) -> dict[str, pd.DataFrame]:
     """Minute bars of the three stocks, XLK and SPY from HISTORY_DAYS sessions before D0 to D4: gentle random walks,
-    different for every seed. A session has bars only while it is open (none after a 13:00 close)."""
+    different for every seed. A session has bars only while it is open (none after a 13:00 close). `stocks`: the
+    big book's names (#862), from their own stream after the five (which draw exactly what they drew before)."""
     rng = np.random.default_rng(seed)
     ns = []
     for d in trading_days(week):
@@ -515,10 +555,19 @@ def minute_frames(seed: int, week: Week = SUMMER) -> dict[str, pd.DataFrame]:
         o = np.r_[p0, c[:-1]]
         h, lo = np.maximum(o, c) * 1.0003, np.minimum(o, c) * 0.9997
         out[s] = pd.DataFrame({"ts": ts, "o": o, "h": h, "l": lo, "c": c, "v": 2e5, "vw": (h + lo + c) / 3})
+    rb = np.random.default_rng([seed, 862])
+    for s in stocks:
+        if s in out:
+            continue
+        p0, vol = float(rb.uniform(15.0, 400.0)), float(rb.uniform(1.5e-4, 4e-4))
+        c = p0 * np.exp(np.cumsum(rb.normal(2e-6, vol, len(ts))))
+        o = np.r_[p0, c[:-1]]
+        h, lo = np.maximum(o, c) * 1.0003, np.minimum(o, c) * 0.9997
+        out[s] = pd.DataFrame({"ts": ts, "o": o, "h": h, "l": lo, "c": c, "v": 2e5, "vw": (h + lo + c) / 3})
     return out
 
 
-def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER) -> DailyData:
+def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER, stocks: tuple = STOCKS) -> DailyData:
     """300 sessions of daily bars up to D4: the last ones are the minute bars' own days, the earlier ones a steady
     rise to them: enough history for the rule's averages, and steep enough against the few gentle days of minute bars
     that every stock stays above its 100-day average and SPY above its 200-day average. The carry-over and the late
@@ -527,7 +576,7 @@ def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER) -> DailyDat
     n = 300
     dates = np.busday_offset(np.datetime64(week.days[4]), -np.arange(n)[::-1], roll="backward",
                              holidays=list(week.holidays)).astype("datetime64[D]")
-    symbols = [*STOCKS, "SPY"]
+    symbols = [*stocks, "SPY"]
     c = np.zeros((n, len(symbols)))
     o = np.zeros_like(c)
     tail = HISTORY_DAYS + 5
@@ -542,7 +591,7 @@ def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER) -> DailyDat
     h, lo, v = np.maximum(o, c) * 1.01, np.minimum(o, c) * 0.99, np.full(c.shape, 2e6)
     return DailyData(dates=dates, symbols=symbols, sig_c=c.copy(), sig_h=h, sig_l=lo, raw_o=o, raw_c=c.copy(),
                      raw_h=h, raw_l=lo, v_first=v * 0.02, v_last=v * 0.02, raw_v=v,
-                     stocks=np.arange(len(STOCKS)), spy=len(STOCKS), sig_unfilled_c=c.copy())
+                     stocks=np.arange(len(stocks)), spy=len(stocks), sig_unfilled_c=c.copy())
 
 
 class Venue(SimBroker):
@@ -690,9 +739,11 @@ class Result:
                  f"week {s.week.name}  engine {'book loop' if s.book_loop else 'intraday'}  book stop {s.book_stop}"
                  + (f"  kept for the last session {list(s.keep)}" if s.keep else ""),
                  f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed} --week "
-                 f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else ""),
+                 f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else "")
+                 + (f" --book {s.book}" if s.book else ""),
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
-                 f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "") + "  # why",
+                 f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "")
+                 + (" book" if s.book else "") + "  # why",
                  f"the last {tail} lines of the trace:", *[f"  {t}" for t in self.trace[-tail:]]]
         return "\n".join(lines)
 
@@ -707,9 +758,10 @@ class World:
         self.root.mkdir(parents=True, exist_ok=True)
         self.week = week = scenario.week
         self.clock = SimClock(et(week.days[0], week.close(week.days[0])) + timedelta(minutes=1, seconds=7))
-        frames = minute_frames(scenario.seed, week)
+        self.stocks = scenario.stocks
+        frames = minute_frames(scenario.seed, week, self.stocks)
         self.history = HistoricalData(frames, self.clock)
-        self.daily_all = daily_from(frames, week)
+        self.daily_all = daily_from(frames, week, self.stocks)
         self.fuse = Fuse()
         # the summer week's venue takes its calendar from the bars, as it always did; every other week names its
         # sessions and their closes (a holiday has no row, an early close its 13:00)
@@ -837,7 +889,8 @@ class World:
             journal = FusedJournal(self.jpath, self.clock, self.fuse)
         try:
             store = JournalStore(journal, self.remote, live=True, mono=self.mono)
-            market = LiveMarket(self.data, list(STOCKS), {s: "XLK" for s in STOCKS}, "SPY", self.root / "hist",
+            market = LiveMarket(self.data, list(self.stocks), {s: "XLK" for s in self.stocks}, "SPY",
+                                self.root / "hist",
                                 lambda: pd.Series(18.0, index=pd.date_range("2025-01-01", "2026-12-31")))
             # the live process builds `Engine(intraday=False)` (engine/book_loop.py, no intraday strategies); the
             # world's default stays the engine it was written for, which drives the same daily path
@@ -877,7 +930,7 @@ class World:
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
-            self.daily_all = daily_from(self.history.frames, self.week)
+            self.daily_all = daily_from(self.history.frames, self.week, self.stocks)
 
     def recent_actions(self, today: date, symbols) -> list:
         """Alpaca's corporate-actions record as the engine reads it (engine/corp_guard.RecentActions): what the
@@ -1311,6 +1364,11 @@ class Checker:
         self.intents: set[str] = set()
         self.booked: set[str] = set()
         self.state: dict[str, str] = {}  # coid -> its last journalled state
+        self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
+        self.intent_of: dict[str, tuple[str, str, str]] = {}  # coid -> (symbol, side, session) of its intent
+        # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
+        # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
+        self.lost_buys: set[tuple[str, str]] = set()
         self.targets: dict[str, int] = {}  # symbol -> the largest journalled target
         self.fills_cash = 0.0  # the cash the journalled fills moved
         self.fills_qty: dict[str, float] = {}
@@ -1334,6 +1392,7 @@ class Checker:
         self.bought: dict[str, list[tuple[str, datetime]]] = {}
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.withheld: set[tuple[str, str]] = set()
+        self.sized: list[tuple[str, int]] = []  # (session, buys) the size check judged (15, #862)
         self.intent_at: list[tuple[str, str, datetime]] = []  # (symbol, side, when) of every journalled order intent
         self.kinds: dict[str, int] = {}  # journal entries by kind (the run's coverage, audit 2 5.20)
         self.band_checks = 0  # passes whose book check judged the book by its band (audit 2 5.20)
@@ -1364,6 +1423,7 @@ class Checker:
                 w.decidable.add(str(b["fill_session"]))
             elif kind == "om_intent":
                 self.intents.add(b["coid"])
+                self.intent_of[b["coid"]] = (str(b.get("symbol")), str(b.get("side")), str(b.get("session")))
                 self.state[b["coid"]] = "intent"
                 self.intent_at.append((str(b.get("symbol")), str(b.get("side")),
                                        w.clock()))
@@ -1371,10 +1431,20 @@ class Checker:
                 if str(b.get("state")) == "rejected" and "lease not proved" in str(b.get("reason") or ""):
                     self.fenced.append((str(b["coid"]), w.clock()))
                 was, now = self.state.get(b["coid"]), str(b.get("state"))
-                if was in TERMINAL and now != was and not (was == "rejected" and now in ("accepted", "filled",
-                                                                                         "partially_filled")):
+                # #944: a "lost" verdict is the manager's reading, not the venue's word: the next order of the
+                # decision is that same client id sent again (`OrderManager.lost_attempt`), so a record rejected as
+                # lost may become an intent again, with exactly that reason. Nothing else leaves a final state
+                resent = (was == "rejected" and now == "intent" and self.lost_reason.get(b["coid"], False)
+                          and str(b.get("reason") or "").startswith("resent: called lost"))
+                if was in TERMINAL and now != was and not resent and not (
+                        was == "rejected" and now in ("accepted", "filled", "partially_filled")):
                     w.bad(f"{b['coid']} left its final state {was} for {now}")
                 self.state[b["coid"]] = now
+                self.lost_reason[b["coid"]] = now == "rejected" and str(b.get("reason") or "").startswith("lost")
+                sym_side = self.intent_of.get(b["coid"])
+                if self.lost_reason[b["coid"]] and sym_side is not None and sym_side[1] == "buy" \
+                        and "(its submit had no answer)" in str(b.get("reason") or ""):  # orders.LOST_UNANSWERED
+                    self.lost_buys.add((sym_side[2], sym_side[0]))
             elif kind == "split":  # audit 2, 5.20: the venue's split, booked (the shares multiply, no cash)
                 # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated
                 # entry of the same split is not a second split
@@ -1422,8 +1492,69 @@ class Checker:
                         got[str(sym)] = max(got.get(str(sym), 0), int(shares))
                 for sym, shares, *_ in b.get("targets") or []:
                     self.targets[sym] = max(self.targets.get(sym, 0), int(shares))
+                if w.s.book and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
+                    self.size_side(b)
             elif kind == "md_withheld" and b.get("run_id") == self.rid:
                 self.withheld.add((str(b.get("session")), str(b.get("symbol"))))
+
+    # --- 15 (audit 3, T-7, #862): the big book's sizes, recomputed from the view and the limits
+    SIZE_TOL = 0.2  # the check's own ATR and equity may differ from the builder's by this much (not its sizes)
+
+    def size_side(self, b: dict) -> None:
+        """Invariant 15, the big book only: every new name's buy in a journalled send, checked against sizes this
+        check computes itself, from the evening's daily view (the close and a 20-session ATR of its own: the mean
+        true range), the run's equity from the fold of its journalled fills marked at that close, and the
+        pre-registered sizing's parameters (the builder's limits: k, the per-name cap, the 3% cash reserve):
+
+            ideal  = min(equity x k / ATR, equity x per-name cap / close), in whole shares (weight 1)
+            15a    no buy above ideal x (1 + SIZE_TOL) + 1 share
+            15b    no buy but the last below ideal x (1 - SIZE_TOL) - 1 share (the ranked fill buys in full until the
+                   room runs out, and cuts only the name where it runs out), unless an outer guard cut it (`guarded`)
+            15c    the buys cost no more than the cash, the plan's sales and less the reserve allow, to 1% of equity
+
+        Never the engine's own numbers: the check reads the limits, the bars and the fills, not the plan's sizes."""
+        from kaibot.engine.live_daily import CASH_RESERVE
+
+        w = self.w
+        data = w.daily_all
+        try:
+            k = data.index_of(date.fromisoformat(str(b["decided"])))
+        except Exception:
+            return
+        col = {s: j for j, s in enumerate(data.symbols)}
+        lim = w.rule.builder.limits
+        kk = min(float(w.rule.builder.k), lim.atr_risk_pct / 100)
+
+        def close(s):
+            return float(data.raw_c[k, col[s]])
+
+        def atr(s):
+            j = col[s]
+            h, lo, c = data.raw_h[k - 19:k + 1, j], data.raw_l[k - 19:k + 1, j], data.raw_c[k - 20:k, j]
+            return float(np.mean(np.maximum(h - lo, np.maximum(abs(h - c), abs(lo - c)))))
+
+        held = {s: q for s, q in self.fills_qty.items() if abs(q) > 1e-9}
+        amount = float(self.eng.ledger.book(self.rid).amount) if self.eng is not None and self.rid else AMOUNT
+        cash = amount + self.fills_cash
+        eq = cash + sum(q * close(s) for s, q in held.items() if s in col)
+        guarded = set(b.get("guarded") or {})
+        buys = [(s, int(q)) for s, q, purpose, *_ in b.get("targets") or [] if purpose == "buy" and int(q) > 0]
+        sales = sum(held.get(s, 0.0) * close(s) for s, q, purpose, *_ in b.get("targets") or []
+                    if purpose == "sell" and s in col)
+        for n, (s, q) in enumerate(buys):
+            ideal = math.floor(min(eq * kk / atr(s), eq * lim.max_name_pct / 100 / close(s)))
+            if q > ideal * (1 + self.SIZE_TOL) + 1:
+                w.bad(f"invariant 15a: the buy of {q} {s} on {b['session']} is above its size: {ideal} shares "
+                      f"(equity {eq:.0f}, close {close(s):.2f}, ATR {atr(s):.2f})")
+            if n < len(buys) - 1 and s not in guarded and q < ideal * (1 - self.SIZE_TOL) - 1:
+                w.bad(f"invariant 15b: the buy of {q} {s} on {b['session']} is below its size: {ideal} shares "
+                      f"(equity {eq:.0f}, close {close(s):.2f}, ATR {atr(s):.2f}), and it is not the last buy")
+        spent = sum(q * close(s) for s, q in buys)
+        room = cash + sales - CASH_RESERVE * eq
+        if spent > room + 0.01 * eq:
+            w.bad(f"invariant 15c: the buys of {b['session']} cost {spent:.0f}, the cash, sales and reserve allow "
+                  f"{room:.0f}")
+        self.sized.append((str(b["session"]), len(buys)))
 
     def split(self, symbol: str, ratio: float) -> None:
         """Audit 2, 5.20: the venue split `symbol`: the targets journalled so far are in the old shares."""
@@ -1432,12 +1563,12 @@ class Checker:
 
     # --- 12a: what reached the venue
     def on_venue_answered(self, what: str) -> None:
-        """After a submit: a sale (a market purpose) counts as sent for 12a unless the venue's rate limit answered it
-        (429). Soak of 30 Nov 2026 (audit 3, T-5): a 429 is a definite "not taken", so the engine must try again in
-        the window (orders.NOT_TAKEN); before, every attempt counted, and a sale whose only try of the window was a
-        429 passed 12a while the engine had closed its send on it. An attempt without an answer (a timeout, a 5xx)
-        still counts: the engine cannot know it never arrived, and sending it again on a wrong "lost" would double
-        it (seed 69)."""
+        """After a submit: a sale (a market purpose) reached the venue for 12a when the venue answered it, taking it
+        or refusing it (a refusal is 12b's to judge); a buy the same for 12d. A submit answered 429 (the endpoint down
+        for writes the same), or lost on the way, did not (soak of 30 Nov 2026, audit 3 T-5; #944: the engine now
+        sends a lost sale again in its window, under its own client id, and a buy called lost is by rule not sent
+        again: 12d excuses it, `lost_buys`). Before, every attempt counted, so a sale whose only try of the window
+        never arrived passed 12a (seed 93). A pass where the order is unconfirmed is no chance (`sales_side`)."""
         if not what.startswith("venue.submit "):
             return
         _, sym, side, coid = what.split(" ", 3)
@@ -1445,11 +1576,13 @@ class Checker:
             return
         w = self.w
         minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
-        if w.broker.log and w.broker.log[-1] == (minute, "rate_limit", "submit"):
-            return
-        # (12d, audit 3 T-5: a buy the same way: a 429 is no buy that reached the venue)
-        (self.sold if side == "sell" else self.bought).setdefault(f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append(
-            (sym, w.clock()))
+        last = w.broker.log[-1] if w.broker.log else None
+        unanswered = last is not None and last[0] == minute and (
+            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("submit_timeout_lost", coid)))
+        if not unanswered:  # the venue took it, or refused it (a fault's refusal or its own, e.g. a merged stock)
+            # (12d, audit 3 T-5: a buy the same way: a 429'd or lost submit is no buy that reached the venue)
+            (self.sold if side == "sell" else self.bought).setdefault(
+                f"{w.clock().astimezone(NY):%Y-%m-%d}", []).append((sym, w.clock()))
 
     # --- 8 (intent before send), 9 (the window)
     def on_venue_write(self, what: str) -> None:
@@ -1695,7 +1828,7 @@ class Checker:
         mine = book.qty_by_symbol() if book else {}
         out |= {s for s, p in w.sim.pos.items() if float(p.get("qty") or 0.0) > float(mine.get(s, 0.0)) + 1e-9}
         if om is not None:
-            out |= {s for s in STOCKS if om.unbooked(s) > 1e-9}
+            out |= {s for s in w.stocks if om.unbooked(s) > 1e-9}
         return frozenset(out)
 
     def _judge_sales(self, day: str, start: datetime, end: datetime) -> None:
@@ -1732,6 +1865,8 @@ class Checker:
             if target <= self.held_qty.get(day, {}).get(sym, 0.0) + 1e-9 or (day, sym) in self.withheld:
                 continue
             if sym in stopped:  # #822 class 4: a name a fail-safe sold is not bought back before the next decision
+                continue
+            if (day, sym) in self.lost_buys:  # #944: a buy called lost after no answer is not sent again (rule)
                 continue
             n = sum(sym not in blocked for _, blocked in self.buy_chances.get(day, []))
             fenced = any(c.split("-")[-4] == sym for c, t in self.fenced if start <= t < end and len(c.split("-")) >= 4)
@@ -1825,7 +1960,7 @@ class Checker:
         for base, n in alive.items():
             if n > 1:
                 w.bad(f"{n} working venue orders for one decision ({base})")
-        for s in STOCKS:
+        for s in w.stocks:
             have = float((sim.pos.get(s) or {}).get("qty") or 0.0)
             if have < -1e-9:
                 w.bad(f"the venue holds a short position in {s}: {have:g}")
@@ -1976,10 +2111,24 @@ class Checker:
                 # one a flatten waits for: no last window to judge; 12a and 12d judged every window it did have
                 w.say("the end state is not judged: a kept read held the last session's engine or flatten")
                 return
+        if w.s.book and w.s.flatten is None and wanted:
+            # #862: the big book's cash binds, so the ranked fill buys the best-ranked names until the room runs out
+            # (their sizes are invariant 15's): the book holds no name the latest decision dropped, and its best
+            wanted = tuple(s for s in wanted if s in held) or wanted[:1]
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is not None and eng.run is not None:
-            w.bad("the owner pressed Flatten and stop and the run has not ended")
+            # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
+            # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30
+            # minutes after the last close: the venue refuses a sale of shares a working stop holds, so "Flatten and
+            # stop" cannot finish in that session and sells it at the next open (after the run's last day). The run
+            # may stay open for exactly that: anything else the venue still holds is a flatten that did not finish
+            left = {s for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+            if left and left <= kept:
+                w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, whose stop's cancels the "
+                      "liveness mode lost through the last session")
+            else:
+                w.bad("the owner pressed Flatten and stop and the run has not ended")
 
 
     def official_closes(self, book) -> None:
@@ -2025,11 +2174,15 @@ class Checker:
                           f"ledger at {p['mark']:.4f}")
 
 
+BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and the regression lines (`book`)
+
+
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
-             book_loop: bool | None = None, liveness: bool = False) -> Result:
+             book_loop: bool | None = None, liveness: bool = False, book: int = 0) -> Result:
     """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
     `liveness`: in the liveness mode (audit 3, T-5)."""
-    return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness), root)
+    return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness,
+                                           book=book), root)
 
 
 def run_scenario(scenario: Scenario, root: Path | None = None) -> Result:

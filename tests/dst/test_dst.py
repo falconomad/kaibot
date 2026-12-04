@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from scenarios import FINDINGS, quiet
-from world import D0, D1, D2, KNOWN, WEEKS, Outage, Scenario, et, run_scenario, run_seed
+from world import BOOK_NAMES, D0, D1, D2, KNOWN, WEEKS, Outage, Scenario, et, run_scenario, run_seed
 
 from kaibot.broker.faulty import Forced
 
@@ -30,7 +30,8 @@ def regression_seeds(text: str) -> list[tuple]:
     exactly that week on exactly that engine build: the ones it failed in. (Before, every seed ran in the summer
     week on the retired intraday engine, where six of #822's nine pass unfixed.) A line without both is refused:
     the file cannot silently fall back to a week the seed never failed in. Audit 3, T-5 (#860): a fourth word
-    `liveness` runs the seed in the liveness mode (test_dst_liveness.py), as the soak's report gives it."""
+    `liveness` runs the seed in the liveness mode (test_dst_liveness.py), `book` on the big book (#862,
+    test_dst_big_book.py), as the soak's report gives it."""
     weeks = {w.name for w in WEEKS}
     out = []
     for n, line in enumerate(text.splitlines(), 1):
@@ -38,9 +39,9 @@ def regression_seeds(text: str) -> list[tuple]:
         if not body:
             continue
         if len(body) not in (3, 4) or not body[0].isdigit() or body[1] not in weeks or body[2] not in ENGINES \
-                or body[3:] not in ([], ["liveness"]):
+                or body[3:] not in ([], ["liveness"], ["book"]):
             raise ValueError(f"regression_seeds.txt line {n}: {line.strip()!r} is not `seed week engine` (week one "
-                             f"of {sorted(weeks)}, engine one of {sorted(ENGINES)}; then `liveness` or nothing)")
+                             f"of {sorted(weeks)}, engine one of {sorted(ENGINES)}; `liveness`, `book` or nothing)")
         out.append((int(body[0]), body[1], body[2], *body[3:]))
     return out
 
@@ -59,7 +60,7 @@ def test_a_seed_that_once_failed_still_passes(line):
     # in the week and on the engine build it failed in, as the line says (#859), in its mode (#860)
     seed, week, engine, *mode = line
     res = run_seed(seed, week=next(w for w in WEEKS if w.name == week), book_loop=ENGINES[engine],
-                   liveness=mode == ["liveness"])
+                   liveness=mode == ["liveness"], book=BOOK_NAMES if mode == ["book"] else 0)
     assert res.ok, res.report()
 
 
