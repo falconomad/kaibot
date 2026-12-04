@@ -56,6 +56,11 @@ CANCEL_UNCONFIRMED = 409  # the adapter's "cancel not confirmed in time": alread
 CASH_TOLERANCE_USD, CASH_TOLERANCE_PCT = 1.0, 0.05
 RECHECK_MINUTES = 15  # S78: a blocking reconciliation difference is checked again this often
 CLOCK_SKEW_MAX_S = 5.0  # M9 1.10 (#435): the host clock may differ from the broker's by this much, not more
+# #994 (audit 3 T-11, #867): beyond CLOCK_SKEW_MAX_S the engine keeps time by the broker's clock when the monotonic
+# clock confirms that it is this machine's clock that moved (`Engine._broker_clock`), up to this offset; beyond it
+# no new order goes out (a clock that far off is not trusted to be corrected by arithmetic)
+CLOCK_CORRECT_MAX_S = 900.0
+CLOCK_AGREE_S = 1.0  # #994: a correction under way ends once the clocks are this close
 BREACH_CONFIRM_S = 60.0  # #211: a book breach must hold on two checks at least this far apart
 # M9 1.1 (audit R1): the prices the book's run end is measured on. A minute bar counts by itself only when it ended
 # at most MD_BAR_MAX_AGE_MIN minutes ago and its close is within MD_FAR_PCT % of the holding's last close mark;

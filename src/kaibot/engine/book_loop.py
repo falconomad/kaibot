@@ -1,6 +1,7 @@
 """The multi-day book's own loop (M10 1.19, #444; engine audit, Stage 1B): one pass per completed minute.
 
-    clock      the broker's clock, compared with this machine's (M9 1.10); closed: the day is finalised, its
+    clock      the broker's clock, compared with this machine's (M9 1.10), and the engine's clock kept by it when this
+               machine's clock moved (#994, `Engine._broker_clock`); closed: the day is finalised, its
                provisional close is marked again at the official closes once the daily bars are in (third audit,
                W-1 / W-5: `Engine._official_closes`), and the rules decide for the next session
                (`Engine._tick_closed`)
@@ -42,8 +43,8 @@ NY = ZoneInfo("America/New_York")
 def tick(eng) -> dict:
     """One pass. Returns the heartbeat's status. Safe to run again for the same minute: a minute whose work is
     complete (`done_m`) is never run twice, and every step is journalled before it acts."""
+    clk = eng._broker_clock()  # ---- clock (first: #994, the engine's clock may be corrected by it)
     now = eng.now()
-    clk = eng._broker_clock()  # ---- clock
     if not clk["is_open"]:
         return eng._tick_closed(clk, now)
     if eng.run is None and not eng._md_exits:  # (a flatten sale still to book keeps the loop going)

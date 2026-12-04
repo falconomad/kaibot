@@ -225,8 +225,8 @@ class IntradayEngine(Engine):
 
     # ================= moved from engine/core.py, unchanged =================
     def _tick(self) -> dict:  # #551: `_tick`, not `tick`: Engine.tick runs it under the journal-damage check
+        clk = self._broker_clock()  # M9 1.10: the broker's clock, compared with the host's (#994: first)
         now = self.now()
-        clk = self._broker_clock()  # M9 1.10: the broker's clock, compared with the host's
         if not clk["is_open"]:
             return self._tick_closed(clk, now)
         if self.run is None and not self.pos and not self._md_exits:  # S80: a multi-day sale still to book

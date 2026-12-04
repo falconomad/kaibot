@@ -75,11 +75,16 @@ def test_a_backward_clock_step(day, since, at, fast, why, tmp_path):
     assert filled(w, "C", "buy") > 0 and filled(w, "B", "sell") == filled(w, "B", "buy")
 
 
-@pytest.mark.xfail(strict=True, reason="#867 finding: a Mac clock that stays 150 s slow misses the next session's "
-                                       "window and every official close (reported to the engine team)")
 def test_a_clock_that_stays_slow(tmp_path):
-    res, _ = run({D1: ("B",), D2: ("C",)}, (("clock_back", et(D1, "15:52"), 150, None),), tmp_path)
+    """#994 (found here, #867): the Mac's clock steps back 150 s inside D1's window and stays slow. The engine keeps
+    time by the venue's clock (the monotonic clock confirms it, `Engine._broker_clock`): the next sessions' windows
+    and every official close are met, by the venue's clock."""
+    res, w = run({D1: ("B",), D2: ("C",)}, (("clock_back", et(D1, "15:52"), 150, None),), tmp_path)
     assert res.ok, res.report()
+    assert filled(w, "C", "buy") > 0 and filled(w, "B", "sell") == filled(w, "B", "buy")
+    for sym in ("B", "C"):
+        buys = {o["client_order_id"].rsplit("-", 1)[0] for o in orders(w, sym, "buy")}
+        assert len(buys) == 1, f"one buy decision for {sym}: {sorted(buys)}"
 
 
 # ---------------------------------------------------------------- a halted symbol

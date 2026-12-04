@@ -61,6 +61,8 @@ from kaibot.engine.core_common import (  # noqa: F401  (#694: moved there; impor
     CASH_TOLERANCE_PCT,
     CASH_TOLERANCE_USD,
     CLEAN_TICKS_TO_CLEAR,
+    CLOCK_AGREE_S,
+    CLOCK_CORRECT_MAX_S,
     CLOCK_SKEW_MAX_S,
     CLOSE_MAX_S,
     COMMAND_KINDS,
@@ -224,6 +226,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.policies, self.fomc, self.process, self.now = policies, fomc, process, now
         self.calendar_until = calendar_until  # last date the event calendar covers; None = not checked
         self.clock_skew: dict | None = None  # M9 1.10: set while the host clock and the broker's disagree
+        # #994: set while the engine keeps time by the broker's clock ({"seconds": host minus broker, ...}): this
+        # machine's clock moved and the monotonic clock confirms the broker's (`_broker_clock`)
+        self.clock_offset: dict | None = None
+        self._venue_mono: float | None = None  # #994: the broker's time less the monotonic clock, at the last read
         self.events = events if events is not None else from_fomc_dates(fomc)  # {day: [(event, minute)]}
         self.strategies = strategies or {}  # {level: [live strategies]}; missing level -> registry.DEFAULT_LIVE
         for names in self.strategies.values():  # #161: a multi-day rule never loads on the live path
@@ -1096,6 +1102,23 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         r = self.day.rules if self.day else None
         return (r.pause_losses, r.pause_minutes) if r else (PAUSE_AFTER_LOSSES, PAUSE_MINUTES)
 
+    # ================= the engine's clock (#994) =================
+    @property
+    def now(self):
+        """The engine's clock, `() -> datetime`: this machine's (the `now` it was given) less the offset to the
+        broker's while `clock_offset` is set (#994). Every window (the send, the entry hours, the flatten, the
+        official close) and every time the engine journals is read off it. Set it with a host clock."""
+        return self._engine_now
+
+    @now.setter
+    def now(self, clock) -> None:
+        self._host_now = clock
+
+    def _engine_now(self) -> datetime:
+        t = self._host_now()
+        c = self.__dict__.get("clock_offset")
+        return t if c is None else t - timedelta(seconds=c["seconds"])
+
     # ================= per tick =================
     def _broker_clock(self) -> dict:
         """M9 1.10 (#435, audit M9): the broker's clock, read at every tick, and its timestamp compared with the
@@ -1105,26 +1128,70 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         the call; beyond that, more than CLOCK_SKEW_MAX_S apart is a skew: `clock_skew` is set, no new order is
         sent (`entry_block`, `_may_enter`, the daily path's send) and one `clock_skew` event is written; it clears,
         with a second event, at the first tick the clocks agree. An answer without a readable timestamp counts as
-        a skew (fail closed). Exits, protective stops, cancels and the flatten are not held."""
-        t0 = self.now()
+        a skew (fail closed). Exits, protective stops, cancels and the flatten are not held.
+
+        #994 (audit 3 T-11, #867): a Mac clock stepped back and left slow is not a broker fault. The
+        broker's time less the monotonic clock is kept at every read (`_venue_mono`); the monotonic clock does not
+        step with the wall clock. When the clocks disagree by more than CLOCK_SKEW_MAX_S but the broker's time has
+        kept pace with the monotonic clock since the last read (within CLOCK_SKEW_MAX_S), it is this machine's clock
+        that moved: `clock_offset` is set and the engine keeps time by the broker's clock (`now`), when this machine's
+        clock is slow, by up to CLOCK_CORRECT_MAX_S. A fast one stays a skew: macOS's monotonic clock stops while the
+        Mac sleeps, so a wall clock ahead of it may be a sleep, and a broker clock behind by as much would pass for a
+        fast Mac. Without such a read before it (a start with the clock already off, a sleep in between, a broker
+        clock that jumped) it stays a skew, as before; a skew keeps the engine's time where the last read put it.
+        One `clock_skew` event ({state: ok, corrected_s}) says the correction began; the next one says when the
+        clocks agree again or a skew starts."""
+        host = self._host_now
+        t0, m0 = host(), self.monotonic()
         clk = self.broker.clock()
-        t1 = self.now()
+        t1, m1 = host(), self.monotonic()
         ts = _clock_ts(clk.get("timestamp"))
+        offset = had = self.clock_offset  # a skew keeps the engine's time where it was (no order goes out then)
         if ts is None:
             skew = {"state": "unreadable", "broker": str(clk.get("timestamp"))[:40], "host": t1.isoformat(),
                     "limit_s": CLOCK_SKEW_MAX_S}
         else:
             off = (t0 - ts).total_seconds() if ts < t0 else (t1 - ts).total_seconds() if ts > t1 else 0.0
-            skew = None if abs(off) <= CLOCK_SKEW_MAX_S else {
-                "state": "skewed", "seconds": round(off, 1), "broker": ts.isoformat(), "host": t1.isoformat(),
-                "limit_s": CLOCK_SKEW_MAX_S}  # seconds: host minus broker (negative: the host clock is slow)
-        was, self.clock_skew = self.clock_skew, skew
+            # how far the broker's time moved from the monotonic clock since the last read (0 inside the call)
+            v, base = ts.timestamp(), self._venue_mono
+            paced = None if base is None else (v - (base + m0) if v < base + m0 else v - (base + m1)
+                                               if v > base + m1 else 0.0)
+            skew = offset = None
+            # only a slow clock: a wall clock that ran ahead of the monotonic one may be a sleep (macOS's monotonic
+            # clock stops then), and a sleep with a broker clock as far behind would pass for a fast Mac
+            paced_ok = (paced is not None and abs(paced) <= CLOCK_SKEW_MAX_S
+                        and -CLOCK_CORRECT_MAX_S <= off < 0)
+            # a correction under way goes on down to a second apart (no event at every tick of a clock near 5 s)
+            if paced_ok and abs(off) > (CLOCK_AGREE_S if had is not None else CLOCK_SKEW_MAX_S):
+                offset = {"seconds": round(off, 3), "broker": ts.isoformat(), "host": t1.isoformat(),
+                          "limit_s": CLOCK_SKEW_MAX_S, "max_s": CLOCK_CORRECT_MAX_S}
+            elif abs(off) > CLOCK_SKEW_MAX_S:
+                offset = had
+                skew = {"state": "skewed", "seconds": round(off, 1), "broker": ts.isoformat(), "host": t1.isoformat(),
+                        "limit_s": CLOCK_SKEW_MAX_S,  # seconds: host minus broker (negative: the host clock is slow)
+                        "monotonic": ("no earlier read to compare with" if paced is None else
+                                      f"the broker's clock moved {paced:+.1f} s against it"
+                                      if abs(paced) > CLOCK_SKEW_MAX_S else
+                                      "agrees, but only a slow clock is corrected" if off > 0 else
+                                      f"agrees, but the clocks are beyond the {CLOCK_CORRECT_MAX_S:.0f} s correction")}
+            if skew is None:  # a read the engine keeps time by: the next one is compared with it
+                self._venue_mono = v - (m0 + m1) / 2
+        was, self.clock_skew, self.clock_offset = self.clock_skew, skew, offset
         if skew is not None and (was is None or was["state"] != skew["state"]):
             log.error("clock skew: the host clock and the broker's disagree (%s): no new orders until they agree; "
                       "set this machine's clock (System Settings, Date & Time, set automatically)", skew)
             self.store.event("clock_skew", {**skew, "action": "no new orders until the clocks agree; exits, stops "
                                                               "and the flatten go on"}, self._rid())
-        elif skew is None and was is not None:
+        elif skew is None and offset is not None and (had is None or was is not None):
+            log.error("clock skew: this machine's clock is %.0f s %s the broker's and the monotonic clock confirms "
+                      "the broker's: the engine keeps time by the broker's clock; set this machine's clock (System "
+                      "Settings, Date & Time, set automatically)", abs(offset["seconds"]),
+                      "behind" if offset["seconds"] < 0 else "ahead of")
+            self.store.event("clock_skew", {"state": "ok", "corrected_s": offset["seconds"], **offset,
+                                            "action": "the engine keeps time by the broker's clock (the monotonic "
+                                                      "clock confirms it): orders go out in their windows; set this "
+                                                      "machine's clock"}, self._rid())
+        elif skew is None and offset is None and (was is not None or had is not None):
             log.warning("clock skew over: the host clock and the broker's agree again")
             self.store.event("clock_skew", {"state": "ok", "host": t1.isoformat(), "limit_s": CLOCK_SKEW_MAX_S},
                              self._rid())
