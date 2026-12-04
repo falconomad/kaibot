@@ -32,11 +32,14 @@ dashboard (`apps/web`) can now enrol an authenticator app and asks for its code 
 **Lost the phone?** Supabase > Authentication > Users > your account > delete the MFA factor. The next sign-in is
 email-only again; enrol a new app as above.
 
-## Follow-up (not done): make the database require aal2
+## Make the database require aal2 (#998, migration 0061)
 
-Today this is a check in the dashboard only. A stolen email link still gives an `aal1` token that the database accepts,
-because no policy looks at the token's `aal` claim. To close that, a later migration (Backend-quant's folder,
-`migrations/`; not part of this change) should refuse `aal1` for accounts that have a verified factor:
+Done in `migrations/0061_mfa_aal2_owner_helper.sql` (#998; status in [migrations_pending.md](migrations_pending.md),
+tests in `tests/test_mfa_aal2_sql.py`), as planned below; `kaibot.owner_run()` also checks `kaibot.mfa_ok()` itself, and the
+restrictive policy calls `public.kb_mfa_ok()`, a definer wrapper, because `authenticated` has no USAGE on `kaibot`.
+Until it is applied, the dashboard's check is the only one: a stolen email link gives an `aal1` token that the
+database accepts, because no policy looks at the token's `aal` claim. The plan (as written for #997) was to refuse
+`aal1` for accounts that have a verified factor:
 
 - Every `kb_*` function is `security definer` and gates on `kaibot.is_owner()`, `kaibot.owner_run()` or
   `kaibot.is_helper()`, so RLS on the tables does not see these calls. The one place to add it is those helpers, e.g.
