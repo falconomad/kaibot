@@ -27,6 +27,7 @@ is written as the engine's own steps are: idempotent, so that the restart simply
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 import tempfile
@@ -440,21 +441,31 @@ def run(at: int | None = None, phase: str = "before", damage: str | None = None)
     """The scenario, killed at crash point (`at`, `phase`) if given, restarted from the disk image (damaged as
     `damage` says), and run to its end."""
     w = World(Fuse(at, phase))
-    e = Engine(w, w.image_dir())
-    restarts = 0
-    i = 0
-    while i < len(STEPS):
-        try:
-            STEPS[i](w, e)
-            i += 1
-        except Kill:
-            restarts += 1
-            image = e.image(damage)
-            e.abandon()
-            e = Engine(w, image)
-            s_open_run(w, e)  # start-up: the run and its book are there (a damaged image may have lost the last one)
-            e.recover()  # then the interrupted step runs again, as the engine's next pass would
-    settle(w, e)
+    e = None
+    try:
+        e = Engine(w, w.image_dir())
+        restarts = 0
+        i = 0
+        while i < len(STEPS):
+            try:
+                STEPS[i](w, e)
+                i += 1
+            except Kill:
+                restarts += 1
+                image = e.image(damage)
+                e.abandon()
+                e = Engine(w, image)
+                s_open_run(w, e)  # start-up: the run and its book are there (a damaged image may have lost the last)
+                e.recover()  # then the interrupted step runs again, as the engine's next pass would
+        settle(w, e)
+    except BaseException:
+        # #866: a run that raises (a mutant, a bug) removes its disk images: the weekly mutation run kills this
+        # scenario hundreds of times, and the images it left behind filled the runner's disk on 29 Nov 2026
+        if e is not None:
+            with contextlib.suppress(Exception):
+                e.abandon()
+        w.close()
+        raise
     return Outcome(w, e, restarts, w.fuse.fired, w.fuse.log)
 
 

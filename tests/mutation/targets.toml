@@ -2,16 +2,25 @@
 # scripts/mutation_run.py runs mutmut on one target at a time; the weekly `mutation` workflow runs them all, each in
 # its own job with its own time budget. The tests are the fast, focused ones (mutmut runs only the tests that reach
 # the mutated function, for every mutant): no simulation soak, no subprocess kill tests.
+#
+# #866 (audit 3 T-10): the decision, sizing, target and flatten modules joined the money-critical seven, and the
+# weekly run must finish. `shards = N` splits a target's functions into N parts of about the same number of
+# mutants, each run in its own job with the full budget (scripts/mutation_run.py `plan`, `run --shard I/N`). The
+# counts are set from the jobs' times: a part should finish in about half its 40 minutes. A function larger than
+# half a part's share is split into ten pieces by the last digit of its mutants' numbers (the trial of 4 Dec 2026:
+# reconcile's `compare` alone spent a part; watchdog's parts took up to 34 minutes).
 
 [ledger]
 source = "src/kaibot/engine/ledger.py"
 tests = ["tests/test_ledger.py", "tests/unit/test_ledger_corporate.py", "tests/unit/test_cash_drift.py",
          "tests/stateful"]
+shards = 2
 
 [orders]
 source = "src/kaibot/engine/orders.py"
 tests = ["tests/unit/test_order_manager.py", "tests/unit/test_lost_resend.py", "tests/unit/test_replace_client_id.py",
          "tests/unit/test_unbooked_wait_bound.py", "tests/test_flatten_via_om.py", "tests/stateful"]
+shards = 3
 
 [journal]
 source = "src/kaibot/engine/journal.py"
@@ -20,6 +29,7 @@ tests = ["tests/test_journal.py", "tests/test_journal_followups.py", "tests/test
          "tests/unit/test_journal_kind_index.py", "tests/unit/test_journal_survivors.py",
          "tests/unit/test_journal_survivors_store.py", "tests/test_replica_poison.py",
          "tests/crash/test_crash_points.py", "tests/fuzz"]
+shards = 4
 
 [risk_caps]
 source = "src/kaibot/risk/gate.py"
@@ -30,6 +40,7 @@ tests = ["tests/unit/test_gate.py", "tests/unit/test_gate_book.py", "tests/unit/
 [reconcile]
 source = "src/kaibot/engine/reconcile.py"
 tests = ["tests/test_reconcile_engine.py", "tests/test_recon_fill_checks.py", "tests/test_accept_reconcile_command.py"]
+shards = 6
 
 [lease]
 source = "src/kaibot/engine/lease.py"
@@ -40,3 +51,37 @@ tests = ["tests/test_engine_lease.py", "tests/test_engine_lease_machine.py", "te
 source = "src/kaibot/engine/watchdog.py"
 tests = ["tests/test_watchdog.py", "tests/test_watchdog_local_liveness.py", "tests/unit/test_failsafe.py",
          "tests/test_failsafe_drills.py"]
+shards = 6
+
+# ---- #866: the daily decision, the sizing, the target loop and the flatten
+
+[decision]
+# the daily path's decision core: the target list after the close, the session's plan, carried targets, the
+# ended buys (engine/daily.py; the research runner in the same file is reached only by the tests that run it)
+source = "src/kaibot/engine/daily.py"
+# (not test_momentum_band.py: its script test needs a git checkout, and the scratch copy has none)
+tests = ["tests/unit/test_execution.py", "tests/unit/test_costs_v2_daily.py", "tests/unit/test_daily_stop_scope.py", "tests/unit/test_m9_late_decision.py",
+         "tests/unit/test_held_outside_view.py", "tests/unit/test_index_core.py"]
+shards = 3
+
+[sizing]
+# the portfolio builder: whole-share targets under every cap (risk/portfolio.py)
+source = "src/kaibot/risk/portfolio.py"
+tests = ["tests/unit/test_portfolio.py", "tests/unit/test_index_core.py", "tests/unit/test_execution.py"]
+shards = 2
+
+[targets]
+# the target loop: orders = target - (held + working), per sleeve (engine/targets.py)
+source = "src/kaibot/engine/targets.py"
+tests = ["tests/unit/test_execution.py", "tests/unit/test_lost_resend.py", "tests/unit/test_unbooked_wait_bound.py",
+         "tests/unit/test_intent_resend.py", "tests/unit/test_adopt_failsafe_stops.py",
+         "tests/test_open_orders_sales_first.py", "tests/unit/test_presend_gate.py"]
+
+[flatten]
+# the full flatten and the multi-day sleeves' sales (engine/flatten.py). Its tests run whole engine sessions (4 s
+# each); with test_m9_flatten_stop, test_m9_md_exit_idle and test_md_exit_restart as well, three parts tried 457 of
+# 883 mutants in 40 minutes (trial run 47303858374), so those three are left out
+source = "src/kaibot/engine/flatten.py"
+tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py"]
+shards = 6
+
