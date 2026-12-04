@@ -53,6 +53,15 @@ STOPPED = "P28"  # the fixture's delisting: its last NYSE session is 2024-01-12,
 LEFT = pit.Change(date(2024, 1, 16), (), (STOPPED,))  # ... and it left the index the day after its last bar
 
 
+@pytest.fixture(autouse=True)
+def _change_log_clock(monkeypatch):
+    """#847: the change log's age is judged on 4 Dec 2026 unless a test names its own clock, so no test here turns
+    red the day the committed log grows old (the log only grows: its newest row never moves back)."""
+    real = psc.change_log
+    monkeypatch.setattr(psc, "change_log",
+                        lambda changes=None, now=None: real(changes, now or datetime(2026, 12, 4, 17, tzinfo=UTC)))
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     def make(key, today=date(2026, 11, 27), stopped_left=True):
@@ -343,3 +352,66 @@ def test_846_manifest_never_turns_a_fail_into_a_pass(world, tmp_path):
     uni, _ = world(None)
     db.write_manifest(tmp_path / "daily", datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
     assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni), "--manifest"]) == 1
+
+
+# ----------------------------------------------------------------- #847: the change log's warning and block days
+
+
+def _log(tmp_path: Path, newest: str) -> Path:
+    p = tmp_path / "changes.csv"
+    p.write_text(f"# test log\ndate,added,removed,source\n2016-01-01,\"A,B\",,x\n{newest},C,B,x\n")
+    return p
+
+
+@pytest.mark.parametrize("today, state", [
+    (date(2026, 12, 18), "ok"),        # 44 days
+    (date(2026, 12, 19), "warning"),   # 45 days: the engine's calendar_expiring from this session start
+    (date(2027, 2, 4), "warning"),     # the ticket's clock: an expiry warning
+    (date(2027, 2, 6), "warning"),     # 94 days: the last day buys pass
+    (date(2027, 2, 7), "blocked"),     # 95 days: universe_stale blocks every buy
+])
+def test_847_the_change_log_line_names_the_warning_and_block_days(tmp_path, today, state):
+    from kaibot.ingest import entry_checks as ec
+
+    log = _log(tmp_path, "2026-11-04")
+    now = datetime.combine(today, datetime.min.time(), NY).replace(hour=12)
+    c = psc.change_log(log, now)
+    assert c == {"path": str(log), "newest": "2026-11-04", "age_days": (today - date(2026, 11, 4)).days,
+                 "warn_from": "2026-12-19", "blocks_from": "2027-02-07", "state": state}
+    # the same days as the engine's own check: universe_stale blocks exactly from blocks_from
+    blocked = any(b.code == "universe_stale" for b in ec.market_findings(
+        None, today, today=today, changes_age=ec.universe_age(log, today)))
+    assert blocked == (state == "blocked")
+    line = psc.change_log_line(c)
+    assert line.startswith(f"S&P 500 change log (#847): newest change 2026-11-04, {c['age_days']} days old; the "
+                           "engine warns from 2026-12-19, buys are blocked from 2027-02-07: ")
+
+
+def test_847_the_check_prints_the_line_and_fails_once_buys_are_blocked(world, tmp_path):
+    uni, _ = world(KEY)
+    log = _log(tmp_path, "2026-11-04")
+    rep = psc.check(tmp_path, uni, changes=log, now=datetime(2027, 2, 4, 17, tzinfo=UTC))
+    assert rep["ok"] and rep["change_log"]["state"] == "warning"
+    assert any(ln.startswith("S&P 500 change log (#847):") and ln.endswith(
+        "WARNING: expiring (calendar_expiring at every session start). An index change is entered as a release "
+        "step (docs/ops/pit_universe.md)") for ln in psc.render(rep).splitlines())
+    rep = psc.check(tmp_path, uni, changes=log, now=datetime(2027, 2, 8, 17, tzinfo=UTC))
+    assert not rep["ok"] and rep["verdict"] == ("FAIL: live path would block every buy — the S&P 500 change log is "
+                                               "96 days old (newest change 2026-11-04; blocked from 2027-02-07)")
+
+
+def test_847_a_log_without_a_dated_row_fails(world, tmp_path):
+    uni, _ = world(KEY)
+    log = tmp_path / "changes.csv"
+    log.write_text("date,added,removed,source\n")
+    rep = psc.check(tmp_path, uni, changes=log)
+    assert not rep["ok"] and rep["verdict"].endswith("the S&P 500 change log cannot be read: the change log has no "
+                                                     "dated row")
+
+
+def test_847_the_committed_log_is_read_by_default():
+    from kaibot.ingest import entry_checks as ec
+    from kaibot.ingest.sp500_pit import CHANGES
+
+    c = psc.change_log(now=datetime(2026, 12, 4, 17, tzinfo=UTC))
+    assert c["path"] == str(CHANGES) and c["newest"] == ec.newest_change(CHANGES).isoformat()

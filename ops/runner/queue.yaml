@@ -315,6 +315,15 @@ jobs:
     args: ["--manifest"]
     needs: [daily-key-skyd-2026-11-30]
     posts_to_issue: 846
+  # #847 (10C.5, D-4/E-8): the line "S&P 500 change log (#847): newest change 2026-11-04, N days old; the engine
+  # warns from 2026-12-19, buys are blocked from 2027-02-07: ok", read on the engine's store with main's log. Not the
+  # closing run on its own: #847 closes on the 21 Dec 2026 change entered as a release step (its PR queues the
+  # next check) or on the engine's calendar_expiring of 19 Dec.
+  - id: pit-store-check-847-2026-12-04
+    script: scripts/check_pit_store.py
+    args: []
+    needs: [daily-key-skyd-2026-11-30]
+    posts_to_issue: 847
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one

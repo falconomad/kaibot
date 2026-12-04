@@ -351,4 +351,11 @@ With the committed log (newest row 4 Nov 2026) the warning starts on 19 Dec 2026
 7 Feb 2027. The 21 Dec 2026 rebalance is entered as a normal data change once #900, #901 and #906 are merged, not before
 (D-6: before #906 a row dated in the future makes keys drift).
 
+`./scripts/check_pit_store.sh` prints the same days on every run (#847), from the same function as the engine
+(`entry_checks.change_log_expiry`): `S&P 500 change log (#847): newest change 2026-11-04, 30 days old; the engine
+warns from 2026-12-19, buys are blocked from 2027-02-07: ok` (`WARNING: expiring` from the 45th day). From the 95th
+day the check FAILs (`live path would block every buy — the S&P 500 change log is N days old`), so the night fetch
+pings `/fail` as well. The research runner's job `pit-store-check-847-...` posts the line on #847; the pull request
+that enters an index change queues the next one after the night fetch.
+
 To refresh after new index changes from fja's next update instead: run `--update` and commit `changes.csv`.

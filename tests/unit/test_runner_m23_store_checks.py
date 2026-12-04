@@ -61,3 +61,9 @@ def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_wr
     (j,) = _jobs("pit-store-check-846-")
     assert j.spec.target == CHECK and j.args == ("--manifest",) and j.issue == 846
     assert j.needs == ("daily-key-skyd-2026-11-30",)
+
+
+def test_847_the_check_job_needs_the_skyd_key_and_posts_on_847():
+    (j,) = _jobs("pit-store-check-847-")
+    assert j.spec.target == CHECK and j.args == () and j.issue == 847
+    assert j.needs == ("daily-key-skyd-2026-11-30",)
