@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 
 import pytest
+import reach
 from scenarios import FINDINGS, quiet
 from world import BOOK_NAMES, D0, D1, D2, KNOWN, WEEKS, Outage, Scenario, et, run_scenario, run_seed
 
@@ -52,6 +53,7 @@ REGRESSION = regression_seeds((Path(__file__).parent / "regression_seeds.txt").r
 @pytest.mark.parametrize("seed", range(FIRST, FIRST + SEEDS))
 def test_the_invariants_hold_under_seed(seed):
     res = run_seed(seed)
+    reach.note(f"seed-{seed}", res)  # audit 3 T-9 (#865): what the seed reached
     assert res.ok, res.report()
 
 

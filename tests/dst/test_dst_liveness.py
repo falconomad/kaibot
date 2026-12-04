@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 
 import pytest
+import reach
 from scenarios import buys_withheld_to_the_last_session, quiet, whole_send_behind_one_stop
 from test_822_stop_and_flatten import market_orders
 from world import D1, D2, D3, KNOWN, WEEKS, KeptBroker, Outage, Scenario, World, et, run_scenario, run_seed
@@ -107,6 +108,7 @@ def test_the_liveness_mode_is_drawn_on_its_own_stream():
 @pytest.mark.parametrize("seed", range(FIRST, FIRST + LIVENESS_SEEDS))
 def test_the_invariants_hold_in_the_liveness_mode(seed):
     res = run_seed(seed, liveness=True)
+    reach.note(f"liveness-{seed}", res)  # audit 3 T-9 (#865): what the seed reached
     assert res.ok, res.report()
 
 
