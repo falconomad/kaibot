@@ -10,6 +10,12 @@ import { NAME } from "../brand/brand";
 export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
 export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
 
+/** A hyphenated word in a pill ("ten-year", "re-run") never breaks at its hyphen ("ten- / year" at 375 px; owner, 4 Dec
+ *  2026): each is kept whole in a nowrap span. The text, and what a screen reader says, are unchanged. */
+export function Whole({ text }: { text: string }) {
+  return <>{text.split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span key={i} className="nobr">{part}</span> : part))}</>;
+}
+
 /** The calm badge: "Experiment · failed the ten-year test · paper only". Hover shows the one-line explanation; a tap
  *  (or Enter) opens it in a bottom sheet with the rule's limits (v4). Clicks never reach a clickable row underneath. */
 export function ExperimentBadge({ e, limits = false }: { e: Experiment; limits?: boolean }) {
@@ -19,7 +25,7 @@ export function ExperimentBadge({ e, limits = false }: { e: Experiment; limits?:
   return (
     <span className="exp" onClick={stop} onKeyDown={stop}>
       <button type="button" className="exp-btn" title={v.tip} aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen(true)}><span className="tag exp-tag">{v.text}</span></button>
+        onClick={() => setOpen(true)}><span className="tag exp-tag"><Whole text={v.text} /></span></button>
       {limits && (v.cap || v.stop) && <span className="muted exp-limits">{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}
       <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(e.strategy)}><ExperimentSheetBody e={e} /></Sheet>
     </span>
@@ -33,7 +39,7 @@ export function ExperimentSheetBody({ e, md }: { e: Experiment; md?: ReturnType<
   const st = md?.rules.find((r) => r.rule === e.strategy) ?? null;
   return (
     <>
-      <span className="tag info exp-pill">{v.text}</span>
+      <span className="tag info exp-pill"><Whole text={v.text} /></span>
       <p style={{ marginTop: 12 }}>{v.tip}</p>
       {(v.cap || v.stop) && (
         <div className="kv">

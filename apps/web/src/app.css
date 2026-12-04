@@ -774,3 +774,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
   .row-tag { padding: 2px 5px; font-size: 12px; letter-spacing: 0; }
   .row-tag::before { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
 }
+
+/* Home's late blocks (components/Reserve.tsx): a column with the page's own gap, holding its last height from the first
+   paint; with no height to hold and nothing in it, it takes no room and adds no gap */
+.reserve, .reserve-in { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+.reserve:not([style]):has(> .reserve-in:empty) { display: none; }
+.nobr { white-space: nowrap; }
