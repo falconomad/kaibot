@@ -524,7 +524,9 @@ def routes(tmp, **over):
             "parameters": {"required_status_checks": [{"context": "python"}, {"context": "web"},
                                                       *over.pop("ruleset_extra", [])]}}],
         f"GET repos/{R}/commits/{SHA}/check-runs": {"check_runs": [
-            {"name": n, "status": "completed", "conclusion": c} for n, c in checks.items()]},
+            *({"name": n, "status": s, "conclusion": c} for n, s, c in over.pop("runs_before", [])),
+            *({"name": n, "status": "completed", "conclusion": c} for n, c in checks.items()),
+            *({"name": n, "status": s, "conclusion": c} for n, s, c in over.pop("runs_after", []))]},
         f"GET repos/{R}/actions/workflows/ci.yml/runs": {"workflow_runs": [{"status": "completed",
                                                                             "conclusion": "success"}]},
         f"GET repos/{R}/actions/workflows/supply-chain.yml/runs": {"workflow_runs": [
@@ -605,6 +607,34 @@ def test_an_unproven_commit_is_refused(tmp_path, over, why):
     r, o, summary, calls = play(tmp_path, "candidate", {}, **over)
     assert r.returncode == 0, r.stdout + r.stderr
     assert o == {"go": "false"} and "No release: " in summary and why in summary, summary
+
+
+# release run 47318747215 (4 Dec 2026): f672068 had two `seeds` check runs, success from the push run of dst.yml and
+# skipped (by design) from a dispatched soak run of the same commit; the workflow read the skipped one and refused.
+@pytest.mark.parametrize("where", ["runs_before", "runs_after"])
+@pytest.mark.parametrize("dup", [("completed", "skipped"), ("completed", "neutral")])
+def test_a_skipped_or_neutral_duplicate_of_a_passed_check_is_ignored(tmp_path, where, dup):
+    r, o, summary, _ = play(tmp_path, "candidate", {}, **{where: [("seeds", *dup), ("web", *dup)]})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+
+
+@pytest.mark.parametrize("where", ["runs_before", "runs_after"])
+@pytest.mark.parametrize("dup", [("completed", "failure"), ("completed", "cancelled"), ("completed", "timed_out"),
+                                 ("completed", "action_required"), ("in_progress", "null")])
+def test_a_bad_duplicate_of_a_passed_check_still_refuses(tmp_path, where, dup):
+    r, o, summary, _ = play(tmp_path, "candidate", {}, **{where: [("seeds", *dup)]})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "false"}, (o, summary)
+    assert f"the required check 'seeds' is '{dup[0]} {dup[1]}' on ccccccc" in summary, summary
+
+
+@pytest.mark.parametrize("only", [["skipped"], ["skipped", "skipped"], ["neutral", "skipped"]])
+def test_a_check_with_only_skipped_or_neutral_runs_still_refuses(tmp_path, only):
+    r, o, summary, _ = play(tmp_path, "candidate", {}, checks={"seeds": only[0]},
+                            runs_after=[("seeds", "completed", c) for c in only[1:]])
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "false"} and f"the required check 'seeds' is 'completed {only[0]}'" in summary, summary
 
 
 def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):

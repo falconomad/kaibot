@@ -76,7 +76,7 @@ def test_every_session_type_has_a_week_and_the_seeds_draw_each():
     for seed in range(1, 401):
         s = Scenario.from_seed(seed)
         drawn[s.week.name] = drawn.get(s.week.name, 0) + 1
-        assert s.book_loop is (s.week is not SUMMER)  # the new weeks run the live process's engine
+        assert s.book_loop  # every week runs the live process's engine (audit 3 T-9, #865: the summer one too)
         assert set(s.plan) == set(s.week.sessions) and set(s.ready) == set(s.week.evenings)
     assert set(drawn) == {w.name for w in WEEKS}, drawn
     assert all(n >= (10 if name in YEAR_END else 30) for name, n in drawn.items()), drawn

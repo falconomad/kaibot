@@ -72,6 +72,7 @@ import math
 import os
 import random
 import shutil
+import sqlite3
 import tempfile
 import uuid
 from dataclasses import dataclass, field, replace
@@ -84,6 +85,7 @@ import numpy as np
 import pandas as pd
 from fakes import FakeStore
 
+from kaibot.broker import faulty
 from kaibot.broker.faulty import (
     AUDIT2_FAULTS,
     CA_FAULTS,
@@ -94,6 +96,7 @@ from kaibot.broker.faulty import (
     FaultyBroker,
     FaultyData,
     FaultyStore,
+    Forced,
 )
 from kaibot.broker.protocol import BrokerError
 from kaibot.broker.sim import NY, WORKING, SimBroker
@@ -138,6 +141,10 @@ KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "ac
 BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
 # (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
+# audit 3, T-9 (#865): the share of the seeds drawn into the watchdog's close of an unbooked buy (#807's path): the
+# first buy's activity hidden for DROP_MINUTES' longest delay (1500 minutes, past the next session's close), the
+# watchdog on, and the engine paused over the next session's close. Seeds 1-600 had no such case at all
+WATCHDOG_CLOSE_SHARE = 0.1
 # the band table of a band-mode run (trend_momentum at balanced): a 95% line of 0.01%, so the alert (a record, nothing
 # sold) is met about once a session, and a 99% line far beyond the simulation's gentle walks, so the band is read and
 # judged at every check and never ends the book (the book's end is its own tests' business: test_m11_book_band)
@@ -283,6 +290,8 @@ KNOWN: dict[int, str] = {
     # position (OrderManager._gone_from_open), so a down order read no longer holds sales behind cancelled stops
     # #929 is fixed: a failed read of the account's shorting_enabled is tried again at the next pass of the same send
     # window (LiveDaily._shorting_due), so one 429 at 15:50 no longer skips the session's buys
+    # #989 is fixed by #987: a fail-safe sale booked to the sleeve counts as sold (daily.ended_buys), so the carry-over
+    # no longer buys back a name the watchdog closed after the decision in force (#865's watchdog-close focus found it)
 }
 
 
@@ -363,6 +372,18 @@ class Scenario:
     # audit 3, T-7 (#862): the big book. 0: the three stocks B, C, D; else that many synthetic names (`book_names`),
     # a plan of 20-30 of them in rank order, the run's cash binding, and the independent size check (invariant 15)
     book: int = 0
+    # audit 3, T-11 (#867): faults of the engine's own host, only when a hand-written scenario names them (never drawn:
+    # no seed's run changes). Each a tuple:
+    #   ("journal_fail", from, until)    every journal append in [from, until) fails: sqlite's "disk I/O error"
+    #                                    (a full or failing disk), nothing written
+    #   ("clock_back", at, seconds[, since])  the Mac's wall clock runs `seconds` fast from `since` (default: an
+    #                                    hour before) and at `at` steps back to the right time (an NTP
+    #                                    correction): the engine lives those seconds again. With since=None it is
+    #                                    right until `at` and then stays `seconds` slow. The venue's, Supabase's
+    #                                    and the monotonic clock do not step
+    #   ("halt", symbol, from, until)    the venue halts the stock: no print in [from, until) (no bar, so no fill,
+    #                                    and its latest quote is the one before the halt)
+    host: tuple = ()
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -376,13 +397,15 @@ class Scenario:
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
                   book_loop: bool | None = None, liveness: bool = False, book: int = 0) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
-        engine (None: the live process's book loop in every week but the summer one, which keeps the engine it was
-        drawn with before 5.16, and in the liveness mode). `liveness` (audit 3, T-5): the same scenario with two
+        engine (None: the live process's book loop, in every week since audit 3 T-9; False: the retired intraday
+        build, for the regression lines that name it). `liveness` (audit 3, T-5): the same scenario with two
         faults kept for the last session (`keep`, its own stream: nothing else the seed draws moves). `book`
         (audit 3, T-7): the same scenario on a book of that many names (`big_plan`, its own stream), on the live
         process's engine, without corporate actions (the size check reads one share basis)."""
         week = week_of(seed) if week is None else week
-        book_loop = (week is not SUMMER or liveness or bool(book)) if book_loop is None else book_loop
+        # audit 3, T-9 (#865): every week, the summer one too, on the live process's engine (`Engine(intraday=False)`);
+        # the retired intraday build runs only where a regression line names it
+        book_loop = True if book_loop is None else book_loop
         lease = book_loop and week is not SUMMER  # the new weeks run the live process's loop, lease and all
         D0, D1, D2, D3 = week.evenings  # noqa: N806 (the week's days, named as the module's summer ones)
         r = random.Random(f"kaibot-dst-{seed}")
@@ -463,9 +486,20 @@ class Scenario:
         if book:
             plan = big_plan(seed, week, book)
             profile = profile.without(*CA_FAULTS)
+        watchdog = r.random() < 0.5
+        forced: tuple = ()
+        rd = random.Random(f"kaibot-dst-wdclose-{seed}")  # audit 3, T-9 (#865): its own stream (nothing else moves)
+        draw = rd.random() < WATCHDOG_CLOSE_SHARE
+        name = rd.choice(first)
+        if not liveness and not book and draw:
+            # the longest delay of DROP_MINUTES (1500 minutes: past the next session's close); without it in the menu
+            # the delay is shorter, the buy is booked before the watchdog's close, and the path is not reached
+            forced = (Forced("fill_dropped", f"|{name}|buy", max(faulty.DROP_MINUTES)),)
+            watchdog = True
+            outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
-                   watchdog=r.random() < 0.5, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book)
+                   watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
+                   book_stop=book_stop, keep=keep, book=book, forced=forced)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -615,6 +649,13 @@ class Venue(SimBroker):
         self.wash_check = True
         self.shorting_enabled = False
 
+    halts: list = []  # audit 3 T-11 (#867): (symbol, from, until): no trade in the stock while it is halted
+
+    def _work(self, o: dict, bar, t: datetime, sess) -> None:
+        if any(o["symbol"] == sym and a <= t < b for sym, a, b in self.halts):
+            return  # halted: the order rests (a DAY order expires at the close, as at the exchange)
+        super()._work(o, bar, t, sess)
+
     def positions(self):
         now = self.clk()
         out = {}
@@ -710,12 +751,32 @@ class Fuse:
             raise Kill(what)
 
 
+class HostClock:
+    """The Mac's wall clock as the engine reads it (audit 3 T-11, #867): the world's, with the backward steps of
+    `Scenario.host` "clock_back" (at, seconds, since): `seconds` fast in [since, at), then right again; since None:
+    right until `at`, then `seconds` slow. Without a step it is the world's clock."""
+
+    def __init__(self, clock, steps: tuple = ()) -> None:
+        self.clock, self.steps = clock, tuple(steps)
+
+    def __call__(self) -> datetime:
+        t = self.clock()
+        off = 0.0
+        for at, secs, since in self.steps:
+            if since is None:
+                off -= secs if t >= at else 0.0
+            elif since <= t < at:
+                off += secs
+        return t + timedelta(seconds=off)
+
+
 class FusedJournal(Journal):
     """The engine's journal with a crash point before and after every append."""
 
-    def __init__(self, path, now, fuse: Fuse) -> None:
+    def __init__(self, path, now, fuse: Fuse, failing=None) -> None:
         super().__init__(path, now)
         self.fuse = fuse
+        self.failing = failing  # audit 3 T-11 (#867): () -> True while the host's disk fails every write
         # the kill is simulated inside one process, so the operating system never loses a write: no fsync per entry
         # (tests/crash/test_crash_sigkill.py keeps the engine's own settings and really kills)
         self.db.execute("pragma synchronous=off")
@@ -723,9 +784,18 @@ class FusedJournal(Journal):
     def append(self, kind: str, body: dict) -> int:
         what = f"journal.{kind}"
         self.fuse("before", what)
+        if self.failing is not None and self.failing(kind):
+            raise sqlite3.OperationalError("disk I/O error")
         seq = super().append(kind, body)
         self.fuse("after", what)
         return seq
+
+
+def share_defects(mine: dict, theirs: dict) -> set:
+    """Audit 3 T-17 (#868): one defect per symbol whose ledger count is not the venue's (zero counts as absent)."""
+    names = set(mine) | set(theirs)
+    return {("shares", n, round(float(mine.get(n, 0.0)), 6), round(float(theirs.get(n, 0.0)), 6)) for n in names
+            if abs(float(mine.get(n, 0.0)) - float(theirs.get(n, 0.0))) > 1e-9}
 
 
 # ---------------------------------------------------------------- the world
@@ -770,13 +840,28 @@ class World:
         self.clock = SimClock(et(week.days[0], week.close(week.days[0])) + timedelta(minutes=1, seconds=7))
         self.stocks = scenario.stocks
         frames = minute_frames(scenario.seed, week, self.stocks)
+        whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
+        self.halts = [(f[1], f[2], f[3]) for f in scenario.host if f[0] == "halt"]
+        for f in scenario.host:  # audit 3 T-11 (#867): a halted stock has no print while it is halted
+            if f[0] == "halt":
+                _, sym, a, b = f
+                df = frames[sym]
+                ts = pd.to_datetime(df["ts"], utc=True)
+                frames[sym] = df[~((ts >= pd.Timestamp(a)) & (ts < pd.Timestamp(b)))].reset_index(drop=True)
+            elif f[0] not in ("journal_fail", "clock_back"):
+                raise ValueError(f"Scenario.host: {f[0]!r} is not journal_fail, clock_back or halt")
+        self.host_clock = HostClock(self.clock, tuple(
+            (f[1], f[2], f[3] if len(f) > 3 else f[1] - timedelta(hours=1)) for f in scenario.host
+            if f[0] == "clock_back"))
+        self.journal_fails = [(f[1], f[2]) for f in scenario.host if f[0] == "journal_fail"]
         self.history = HistoricalData(frames, self.clock)
-        self.daily_all = daily_from(frames, week, self.stocks)
+        self.daily_all = daily_from(whole, week, self.stocks)
         self.fuse = Fuse()
         # the summer week's venue takes its calendar from the bars, as it always did; every other week names its
         # sessions and their closes (a holiday has no row, an early close its 13:00)
         cal = None if week is SUMMER else {d: ("09:30", week.close(d)) for d in trading_days(week)}
         self.sim = Venue(self.history.history, self.clock, cal)
+        self.sim.halts = self.halts
         self.broker = KeptBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
@@ -797,6 +882,17 @@ class World:
 
             self.broker = FencedBroker(self.broker)  # an instance attribute: the wrapper's other calls are unchanged
         self.data = FaultyData(self.history, scenario.seed, scenario.profile)
+        if self.halts:  # a halted stock's latest quote is the last one before the halt (audit 3 T-11, #867)
+            quotes = self.data._faulty  # what latest_quotes and quotes_within (the pre-send gate's read) answer
+
+            def halted_quotes(symbols, _q=quotes):
+                out, now = _q(symbols), self.clock()
+                for sym, a, b in self.halts:
+                    if sym in out and a <= now < b:
+                        out[sym] = {**out[sym], "t": a.isoformat()}
+                return out
+
+            self.data._faulty = halted_quotes
         self.replica = Replica(self.clock)
         self.remote = FaultyStore(self.replica, scenario.seed, scenario.profile, now=self.clock, on_write=self.fuse)
         self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
@@ -825,6 +921,7 @@ class World:
         self.healed = False
         self.trace: list[str] = []
         self.violations: list[str] = []
+        self.defects: set = set()  # audit 3 T-17 (#868): what the violations so far are symptoms of (`bad`)
         self.disturbed: list[tuple[datetime, datetime]] = []  # (from, to) the engine was not running (7b, 14)
         self.stats = {"passes": 0, "kills": 0, "pauses": 0, "boots": 0, "boot_failures": 0, "tick_errors": 0,
                       "watchdog_acts": 0, "mac_sleeps": 0, "lease_lost": 0}
@@ -850,7 +947,15 @@ class World:
     def say(self, what: str) -> None:
         self.trace.append(f"{self.clock().astimezone(NY):%m-%d %H:%M:%S} {what}")
 
-    def bad(self, what: str) -> None:
+    def bad(self, what: str, defects=()) -> None:
+        """A violation. `defects` (audit 3 T-17, #868): what it is a symptom of; a violation whose every defect was
+        reported already is the same defect seen again (a share count off at 7b, again at the next close, at
+        quiescence and in the engine's own reconciliation): it goes to the trace, not to the violations."""
+        defects = set(defects)
+        if defects and defects <= self.defects:
+            self.say(f"(the same defect again) {what}")
+            return
+        self.defects |= defects
         if what not in self.violations:
             self.violations.append(what)
             self.say(f"VIOLATION {what}")
@@ -901,7 +1006,7 @@ class World:
         jid = uuid.UUID(int=int.from_bytes(hashlib.blake2b(f"kaibot-dst-{self.s.seed}".encode(),
                                                            digest_size=16).digest(), "big"))
         with mock.patch.object(uuid, "uuid4", lambda: jid):
-            journal = FusedJournal(self.jpath, self.clock, self.fuse)
+            journal = FusedJournal(self.jpath, self.host_clock, self.fuse, failing=self._journal_failing)
         try:
             store = JournalStore(journal, self.remote, live=True, mono=self.mono)
             market = LiveMarket(self.data, list(self.stocks), {s: "XLK" for s in self.stocks}, "SPY",
@@ -914,7 +1019,7 @@ class World:
             # close and once more at 20:15 New York (engine/official_close.py), kills and faults included
             extra = {"intraday": False, "strategies": {lv: [] for lv in load_profiles()},
                      "official_closes": DailyCloses(self.data)} if self.s.book_loop else {}
-            eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.clock,
+            eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.host_clock,
                          daily=lambda e: ld.for_engine(e, self.load, rules=self.rules),
                          recent_actions=self.recent_actions, **extra)
             eng.market.candidates_at = lambda m: pd.DataFrame()  # no intraday candidates: the daily path only
@@ -973,6 +1078,15 @@ class World:
         path.write_text(yaml.safe_dump(cfg))
         return path
 
+    def _journal_failing(self, kind: str) -> bool:
+        """Audit 3 T-11 (#867): does the host's disk fail this append now (`Scenario.host` "journal_fail")?"""
+        now = self.clock()
+        if any(a <= now < b for a, b in self.journal_fails):
+            self.stats["journal_write_fails"] = self.stats.get("journal_write_fails", 0) + 1
+            self.say(f"fault journal_fail {kind}")
+            return True
+        return False
+
     def mono(self) -> float:
         """The engine's monotonic clock: the wall clock less the time the Mac slept (macOS's monotonic clock does not
         run while the machine sleeps; engine/lease.py takes the larger of the two ages for that reason)."""
@@ -989,12 +1103,12 @@ class World:
         from kaibot.engine.gap import GapWatch
         from kaibot.engine.lease import EngineLease, machine_key
 
-        gaps = GapWatch(eng.store, eng._rid, "dst", process=eng.process, now=self.clock)
+        gaps = GapWatch(eng.store, eng._rid, "dst", process=eng.process, now=self.host_clock)
         with contextlib.suppress(Exception):
             gaps.before_start(self.remote)
         host, holder, os_id = self.host  # the machine (M20 9.6: tests/dst/test_dst_two_hosts.py runs two)
         lease = EngineLease(eng.store, holder, host,
-                            mono=self.mono, wall=lambda: self.clock().timestamp(), journal=eng.journal,
+                            mono=self.mono, wall=lambda: self.host_clock().timestamp(), journal=eng.journal,
                             machine=machine_key(host, os_id))
         lease.acquire()  # LeaseUnavailable / LeaseHeld: the process exits, launchd starts it again
         eng.lease = lease
@@ -1156,15 +1270,33 @@ class World:
                                             "idempotency_key": "dst-flatten", "applied_at": None})
             self.say("owner: flatten and stop")
 
+    def alive(self) -> bool:
+        """The engine process runs its loop now: up, not paused, the Mac awake, and not reducing only after a
+        degraded start (that engine writes no heartbeat: engine/__main__.make_beat)."""
+        return self.eng is not None and self.asleep_until is None and self.mac_asleep is None \
+            and not (self.lease is not None and self.lease.degraded)
+
     def beat_alive(self) -> None:
         """A live, unpaused loop beats every ten seconds whether a tick is due or not."""
-        if self.eng is not None and self.asleep_until is None and self.mac_asleep is None:
+        if self.alive():
             with contextlib.suppress(Exception):
                 self.replica.heartbeat("engine", {"state": "alive"})
 
-    def watchdog(self) -> None:
+    def watchdog(self, beat: bool = True) -> None:
+        """The real watchdog's poll. Audit 3 T-16 (#868): it acts on a heartbeat older than STALE_S, nine missed
+        beats of a loop that beats every ten seconds. The world moves its clock in steps (from 09:25 to the session's
+        first minute, from one evening mark to the next), and between two passes a live loop would have beaten all
+        along: its beat is written before the poll, so only an engine that is down, paused or asleep goes stale
+        (seed 796779796: a stop on a live engine whose last beat was the world's 09:25 pass, 360 s before). At the
+        Mac's wake (`beat=False`) the watchdog's missed interval runs before the woken loop's first beat."""
         if self.dog is None or self.healed or self.mac_asleep is not None:  # it runs on the Mac too
             return
+        if beat:
+            self.beat_alive()
+        self.poll()
+
+    def poll(self) -> None:
+        """One step of the real watchdog, on the heartbeat as it is."""
         try:
             out = self.dog.step()
         except Exception as e:
@@ -1242,7 +1374,7 @@ class World:
             self.clock.set(t)
         self.slept += (t - o.arm).total_seconds()
         self.say("the Mac wakes")
-        self.watchdog()
+        self.watchdog(beat=False)  # launchd runs the watchdog's missed interval first, before the loop beats
         if o.restart and self.eng is not None:
             self.down_until = t
             self.die("started again after the Mac woke")
@@ -1704,7 +1836,7 @@ class Checker:
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
         if mine != theirs:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
-                  f"{theirs}")
+                  f"{theirs}", share_defects(mine, theirs))
         elif abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's cash moved "
                   f"{book.cash - book.amount:.4f}, the venue's {sim.cash - VENUE_CASH:.4f}")
@@ -1712,7 +1844,7 @@ class Checker:
                     if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
         if executed - self.booked:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes {len(executed - self.booked)} executions are not "
-                  f"booked: {sorted(executed - self.booked)[:4]}")
+                  f"booked: {sorted(executed - self.booked)[:4]}", {("unbooked", x) for x in executed - self.booked})
 
     def _undisturbed(self, start: datetime, now: datetime, faults_from: datetime | None = None) -> bool:
         """No outage (`World.disturbed`: a kill until the engine is back, a pause, a Mac sleep, a pass the engine was
@@ -2073,7 +2205,7 @@ class Checker:
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items()}
         if mine != theirs:
-            w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}")
+            w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}", share_defects(mine, theirs))
         if abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
             w.bad(f"at quiescence the ledger's cash moved {book.cash - book.amount:.4f}, the venue's "
                   f"{sim.cash - VENUE_CASH:.4f}")
@@ -2081,7 +2213,7 @@ class Checker:
                     if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
         if executed - self.booked:
             w.bad(f"at quiescence {len(executed - self.booked)} executions are not booked: "
-                  f"{sorted(executed - self.booked)[:4]}")
+                  f"{sorted(executed - self.booked)[:4]}", {("unbooked", x) for x in executed - self.booked})
         om = eng.daily.om if eng.daily is not None else None
         for r in (om.orders.values() if om is not None else ()):
             if r.state in UNCONFIRMED or r.state in (St.PENDING_CANCEL, St.PENDING_REPLACE):
@@ -2092,7 +2224,12 @@ class Checker:
                 w.bad(f"at quiescence the venue still works {o['client_order_id']}")
         rec = eng.recon.check("dst")
         if rec.diffs:
-            w.bad(f"at quiescence the engine's reconciliation finds differences: {rec.summary()['diffs']}")
+            # the engine's own reading of a share count already reported is the same defect (audit 3 T-17, #868)
+            diffs = rec.summary()["diffs"]
+            same = {("shares", d["symbol"], round(float(d.get("ledger") or 0.0), 6),
+                     round(float(d.get("broker") or 0.0), 6)) if d.get("kind") == "quantity" else ("recon", repr(d))
+                    for d in diffs}
+            w.bad(f"at quiescence the engine's reconciliation finds differences: {diffs}", same)
         w.rep.pump()
         if w.rep.pending():
             w.bad(f"at quiescence {w.rep.pending()} rows have not reached the replica ({w.rep.last_error})")

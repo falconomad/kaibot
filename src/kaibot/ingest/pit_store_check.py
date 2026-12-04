@@ -20,15 +20,26 @@ under a SYMBOL@ASOF key is not tradable until that key is mapped to its ticker (
 `engine/live_daily.tickers_only`): it is counted apart ("M members not tradable yet: store key not mapped"), never in
 N. The report also lists the members that have no bar of the last session (a series that stopped): not in N either.
 
+#843 (audit 3, T-1): every run also prints the universe guard's line, the same counts the engine's daily-data check
+`universe_incomplete` takes before every buy (`ingest/universe_guard.store_coverage`, from the key names alone):
+  Universe guard (#843): C companies, M current members, W with a key, K missing; buys allowed
+  Universe guard (#843): ...; refuses every buy: <why>
+and a refusal is a FAIL ("live path would block every buy"), so a store the guard would refuse never reads OK.
+
 The last FAIL line is #845 (audit 3, D-3): a current member whose chosen key (`Membership.choose_key`, by the
 stored bars) lacks the store's last session is not tradable that evening and is named with its key and last bar: a
 ticker the vendor retired (BK for BNY), a refresh that did not reach the key, or a stock without a trade that day.
+#847 (audit 3, D-4/E-8): every run prints the S&P 500 change log's age, the day the engine starts warning (45 days)
+and the day `universe_stale` blocks every buy (95 days); from that day on the check FAILs too.
+Every current member the store holds two or more keys of is listed with the key the view reads and the others, each
+with its last bar ("BNY: reads BNY@2026-11-05 (last bar ...), not BK (last bar 2026-05-20)"): the production check
+of #845 in one run.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from kaibot.ingest.sp500_pit import UNIVERSE, Membership, store_last_bar
@@ -59,6 +70,18 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=
         (missing_current if c in current else missing_former).append(row)
     matched = len(chosen)
     plain_missing = [k for k in plain if k not in have]
+    # #845: every current member the store holds more than one key of, with the key the view reads and the others
+    two_keys: list[dict] = []
+    if last_bar is not None:
+        named = m.named_in(have)
+        for c in sorted(current):
+            keys = m.candidates(c, have, named)
+            if len(keys) > 1 and c in chosen:
+                bars = {k: last_bar(k) for k in keys}
+                two_keys.append({"company": c, "key": chosen[c],
+                                 "last_bar": bars[chosen[c]].isoformat() if bars[chosen[c]] else None,
+                                 "others": [{"key": k, "last_bar": bars[k].isoformat() if bars[k] else None}
+                                            for k in keys if k != chosen[c]]})
     stale: list[dict] = []
     if session is not None:
         for c in sorted(current):
@@ -67,6 +90,7 @@ def key_report(m: Membership, store_keys: Iterable[str], cfg: Mapping, last_bar=
             if got is None or got < session:
                 stale.append({"company": c, "key": k, "last_bar": got.isoformat() if got else None})
     return {"last_session": session.isoformat() if session else None, "stale_current": stale,
+            "two_keys": two_keys,
             "companies_expected": len(m.spells), "current_members": len(current),
             "keys_expected": len(m.spells) + len(plain),
             "companies_matched": matched, "keys_matched": matched + len(plain) - len(plain_missing),
@@ -110,7 +134,8 @@ def live_view(root: Path, universe_file: Path, now: datetime | None = None) -> d
             "dropped": dict(data.dropped), "not_tradable": uni["not_mapped"], "no_bar": uni["no_bar"]}
 
 
-def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = None) -> dict:
+def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = None,
+          changes: Path | None = None) -> dict:
     import yaml
 
     from kaibot.ingest.daily_store import DailyStore
@@ -129,14 +154,95 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
     listed = {r["key"] for r in read_manifest(store)} if store.is_dir() else set()
     rep["manifest"] = {"rows": len(listed), "unlisted": len(set(named_keys(store)) - listed) if store.is_dir() else 0}
     rep["live"] = live_view(root, universe_file, now)
+    rep["universe_guard"] = guard(store, Path(universe_file), now)
+    rep["change_log"] = change_log(changes, now)
     rep["ok"], rep["verdict"] = verdict(rep)
     return rep
+
+
+def guard(store: Path, universe_file: Path, now: datetime | None = None) -> dict:
+    """#843 (audit 3, T-1): the universe guard on this store, as the engine's daily-data check `universe_incomplete`
+    computes it (`universe_guard.store_coverage` with the committed membership on the New York day of `now`), and
+    its refusal (None: buys allowed). {"error": ...} when the membership or the store cannot be read: the engine's
+    check then fails closed (`checks_failed`), and so does this report."""
+    from kaibot.ingest import universe_guard as ug
+    from kaibot.ingest.alpaca_history import ET
+
+    today = (now or datetime.now(UTC)).astimezone(ET).date()
+    try:
+        cov = ug.store_coverage(store, universe_file, today=today)
+    except Exception as e:  # a report: the engine's check fails closed on the same error
+        return {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+    return {**cov, "refusal": ug.refusal(cov)}
+
+
+def change_log(changes: Path | None = None, now: datetime | None = None) -> dict:
+    """#847 (audit 3, D-4/E-8): the S&P 500 change log's age and the days its check turns: the engine announces the
+    expiry (`calendar_expiring`, calendar `sp500_change_log`) from UNIVERSE_WARN_DAYS (45) of age and
+    `universe_stale` blocks every buy from UNIVERSE_BLOCK_DAYS (95). {"newest", "age_days", "warn_from",
+    "blocks_from", "state": "ok" | "warning" | "blocked"}, or {"error"} when the log cannot be read."""
+    from kaibot.ingest import entry_checks as ec
+    from kaibot.ingest.alpaca_history import ET
+    from kaibot.ingest.sp500_pit import CHANGES
+
+    path = Path(changes or CHANGES)
+    today = (now or datetime.now(UTC)).astimezone(ET).date()
+    try:
+        exp = ec.change_log_expiry(path)
+    except OSError as e:
+        return {"path": str(path), "error": f"{type(e).__name__}: {str(e)[:200]}"}
+    if exp is None:
+        return {"path": str(path), "error": "the change log has no dated row"}
+    blocks, newest = exp
+    warn = newest + timedelta(days=ec.UNIVERSE_WARN_DAYS)
+    state = "blocked" if today >= blocks else "warning" if today >= warn else "ok"
+    return {"path": str(path), "newest": newest.isoformat(), "age_days": (today - newest).days,
+            "warn_from": warn.isoformat(), "blocks_from": blocks.isoformat(), "state": state}
+
+
+def change_log_line(c: Mapping | None) -> str | None:
+    """#847: "S&P 500 change log (#847): newest change D, N days old; the engine warns from W, buys are blocked from
+    B" (and what holds today). None for a report written before #847."""
+    if not c:
+        return None
+    if c.get("error"):
+        return f"S&P 500 change log (#847): cannot be read ({c['error']}); universe_stale blocks every buy"
+    tail = {"ok": "ok", "warning": "WARNING: expiring (calendar_expiring at every session start)",
+            "blocked": "BLOCKED: universe_stale blocks every buy"}[c["state"]]
+    return (f"S&P 500 change log (#847): newest change {c['newest']}, {c['age_days']} days old; the engine warns from "
+            f"{c['warn_from']}, buys are blocked from {c['blocks_from']}: {tail}. An index change is entered as a "
+            "release step (docs/ops/pit_universe.md)")
+
+
+def guard_line(g: Mapping | None) -> str | None:
+    """#843: "Universe guard (#843): C companies, M current members, W with a key, K missing; buys allowed" (or why it
+    refuses). None for a report written before #843."""
+    if not g:
+        return None
+    if g.get("error"):
+        return f"Universe guard (#843): could not run ({g['error']}); the engine's check fails closed"
+    head = (f"Universe guard (#843): {g['companies']} companies, {g['current']} current members, {g['with_key']} with "
+            f"a key, {len(g['missing'])} missing")
+    if g.get("refusal"):
+        return f"{head}; refuses every buy: {g['refusal']}"
+    names = ", ".join(g["missing"][:MAX_LISTED])
+    return f"{head}{f' ({names})' if names else ''}; buys allowed"
 
 
 def verdict(rep: Mapping) -> tuple[bool, str]:
     live = rep["live"]
     if live.get("error"):
         return False, f"FAIL: live path would stop (no orders) — {live['error']}"
+    g = rep.get("universe_guard") or {}
+    if g.get("error") or g.get("refusal"):  # #843: what the engine's universe_incomplete check would do tonight
+        return False, ("FAIL: live path would block every buy — universe guard "
+                       + (f"could not run: {g['error']}" if g.get("error") else f"refuses: {g['refusal']}"))
+    c = rep.get("change_log") or {}
+    if c.get("error") or c.get("state") == "blocked":  # #847: what universe_stale does to every buy tonight
+        return False, ("FAIL: live path would block every buy — the S&P 500 change log "
+                       + (f"cannot be read: {c['error']}" if c.get("error") else
+                          f"is {c['age_days']} days old (newest change {c['newest']}; blocked from "
+                          f"{c['blocks_from']})"))
     if rep.get("stale_current") and not rep["missing_current"]:  # #845: a chosen key without the last session
         return False, (f"FAIL: live path would trade only {live['tradable']} stocks — "
                        f"{len(rep['stale_current'])} current members have no bar of {rep['last_session']} under "
@@ -158,6 +264,20 @@ def complete(rep: Mapping) -> tuple[bool, str]:
     gaps = [f"{len(rep['missing_current'])} current members", f"{len(rep['missing_former'])} former members",
             f"{len(rep['missing_plain'])} ETF/SPY keys"]
     return False, f"Keys: {have} of {want} (incomplete: missing {', '.join(gaps)})"
+
+
+def manifest_whole(rep: Mapping) -> tuple[bool, str]:
+    """#846 (audit 3, D-5/D-6): does the store name its keys? True when its manifest keys.csv lists every key the store
+    holds (bars or a hole marker), so the key of each company is read from the manifest, never recomputed. For
+    `--manifest`: (ok, the line that says why not)."""
+    man = rep.get("manifest") or {"rows": 0, "unlisted": 0}
+    if not man["rows"]:
+        return False, ("Manifest: the store has no keys.csv yet (a download writes it; ./scripts/fetch_daily.sh "
+                       "--write-manifest writes it once)")
+    if man["unlisted"]:
+        return False, (f"Manifest: keys.csv lists {man['rows']} keys, {man['unlisted']} keys of the store are not in "
+                       "it yet (the next download, or --write-manifest, adds them)")
+    return True, f"Manifest: keys.csv lists all {man['rows']} keys of the store"
 
 
 def not_tradable_line(live: Mapping) -> str | None:
@@ -184,6 +304,9 @@ def render(rep: Mapping) -> str:
            f"Missing: {len(rep['missing_current'])} current members, {len(rep['missing_former'])} former members "
            "(former: the hole policy's no_bars, not an error), "
            f"{len(rep['missing_plain'])} ETF/SPY keys"]
+    gl = guard_line(rep.get("universe_guard"))
+    if gl:  # #843: the engine's buy guard, in the same numbers as the heartbeat's multi_day.data_checks.universe
+        out.append(gl)
     rows = [*rep["missing_current"], *rep["missing_former"]]
     for r in rows[:MAX_LISTED]:
         if r.get("hole"):
@@ -202,6 +325,15 @@ def render(rep: Mapping) -> str:
             out.append(f"  - {r['company']}: key {r['key']}, last bar {r['last_bar'] or 'none'}")
         if len(stale) > MAX_LISTED:
             out.append(f"  ... and {len(stale) - MAX_LISTED} more")
+    two = rep.get("two_keys") or []
+    if two:  # #845: which key each renamed member is read from, so one run shows BNY read from BNY@..., not BK
+        out.append(f"Current members with more than one key in the store: {len(two)} (the view reads the key that "
+                   "reaches furthest; #845)")
+        for r in two[:MAX_LISTED]:
+            others = "; ".join(f"{o['key']} (last bar {o['last_bar'] or 'none'})" for o in r["others"])
+            out.append(f"  - {r['company']}: reads {r['key']} (last bar {r['last_bar'] or 'none'}), not {others}")
+        if len(two) > MAX_LISTED:
+            out.append(f"  ... and {len(two) - MAX_LISTED} more")
     if live.get("error"):
         out.append(f"Live view of {live.get('session')}: refused: {live['error']}")
     else:
@@ -218,6 +350,9 @@ def render(rep: Mapping) -> str:
             out.append(f"  {len(names)} member{'' if len(names) == 1 else 's'} with no bar of {live['session']} "
                        f"(not tradable: a series that stopped?): {', '.join(names[:MAX_LISTED])}"
                        + (f", ... and {len(names) - MAX_LISTED} more" if len(names) > MAX_LISTED else ""))
+    cl = change_log_line(rep.get("change_log"))
+    if cl:  # #847: the change log's age and the days the engine warns and blocks
+        out.append(cl)
     out.append(complete(rep)[1])  # #844: the done-when's count, on every run (`--complete` makes it the verdict)
     out.append(rep["verdict"])
     return "\n".join(out)

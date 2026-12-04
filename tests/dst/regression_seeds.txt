@@ -20,11 +20,11 @@
 796778659 summer intraday          # #822 class 1: a watchdog stop on C whose cancel is lost all window held the whole send (test_822_stop_and_flatten)
 796778852 summer intraday          # #822 class 1: B's stop cancelled, C's not; B's due sale waited behind C's stop
 796863045 summer intraday          # #822 class 1: the same family (soak of 28 Nov)
-796779796 thanksgiving_no_calendar book_loop # #822 class 1: the stop on D (a 360 s heartbeat) held the early close's buy of B to 30 Nov
+796779796 thanksgiving_no_calendar book_loop # #822 class 1: the stop on D (a 360 s heartbeat) held the early close's buy of B to 30 Nov (#868: a live loop beats before the watchdog polls; no stop now, class 1 is test_822_stop_and_flatten.py)
 796779069 thanksgiving book_loop   # #822 class 2: Flatten and stop at 15:51 after the 15:50 send; fills unbooked, run not ended (test_822_stop_and_flatten)
 796779451 october_gap book_loop    # #822 class 3: a 2-for-1 split under a resting watchdog stop; the ratio was inferred from share counts (test_822_split_and_failsafe_sale)
 796779001 march_gap book_loop      # #822 class 3: a kill after a submit, a partial fill, a watchdog stop, then a 2-for-1 split of the same stock
-796863339 october_gap book_loop    # #822 class 3: a 3-for-1 split, the stop sold 15 of 45, ratio 2 inferred; the split journalled at every pass (T-17)
+796863339 october_gap book_loop    # #822 class 3: a 3-for-1 split, the stop sold 15 of 45, ratio 2 inferred; the split journalled at every pass (T-17) (#868: one violation; test_dst_fidelity.py)
 796779455 march_gap book_loop      # #822 class 4: the watchdog closed an unbooked buy; per the pre-registration it is not bought back before the next decision
 797021937 october_gap book_loop    # soak 30 Nov (run 46370097723): a 2-for-1 split under an un-adopted watchdog stop; fixed by #911 (429s in the trace, not the cause)
 797022191 march_gap book_loop      # soak 30 Nov: the watchdog stop rested in a stock a cash merger removed; the account guard stopped every buy (test_soak_30nov_failsafe_stops)
@@ -34,3 +34,4 @@
 797035261 summer intraday          # soak 30 Nov (run 46401219740, at 2310c33; also 06b4ad8): a buy called lost on lagging reads was sent again in the open send: two buys (test_lost_resend)
 797035261 summer book_loop         # the same seed on the live process's build: the same double buy before the fix (OrderManager.lost_today)
 797043064 summer book_loop liveness # soak 30 Nov (run 46421465873, main 3f08a09; also e9457fc^): Flatten and stop waits for the stock whose stop cancels the liveness mode keeps lost; the run-ended check now takes the end state's excuse (test_dst_liveness)
+797049690 new_year book_loop book # soak 4 Dec (run 46440728327, main 5b20286; also e9457fc^ src): a buy filled, its fill late, the decision planned it again; the watchdog closed it and the carry-over bought it back (failsafe_sales in ended_buys; test_watchdog_close_booking)

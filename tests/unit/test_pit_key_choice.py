@@ -211,6 +211,35 @@ def test_the_whole_check_on_the_mac_like_store(mac):
     assert rep["ok"] and rep["verdict"].startswith("OK: live path would trade ")
 
 
+def test_845_one_store_check_shows_which_key_each_renamed_member_is_read_from(mac):
+    """#845's production check in one run (a runner job posts it): BNY, MRSH and VMRK are listed as read from their
+    dated keys, each with its last bar, and the retired tickers BK, MMC and EQR with theirs."""
+    rep = psc.check(mac, h.UNIVERSE, now=h.NOW)
+    two = {r["company"]: r for r in rep["two_keys"]}
+    assert set(RENAMED) <= set(two)
+    for c, (plain, dated) in RENAMED.items():
+        assert two[c]["key"] == dated and two[c]["last_bar"] == str(h.LAST)
+        assert {"key": plain, "last_bar": str({"BK": BK_ENDS, "MMC": MMC_ENDS, "EQR": EQR_ENDS}[plain])} \
+            in two[c]["others"]
+    text = psc.render(rep).splitlines()
+    assert any(ln.startswith("Current members with more than one key in the store: ") for ln in text)
+    assert f"  - BNY: reads BNY@2026-11-05 (last bar {h.LAST}), not BK (last bar {BK_ENDS})" in text
+    assert not any("without a bar of" in ln for ln in text) and rep["ok"]
+
+
+def test_845_a_member_read_through_a_dead_file_is_listed_and_fails(mac, monkeypatch):
+    """The planted bug (main's choice before #845, the first preferred key present): the list says BNY reads BK,
+    and the check fails on the stale key."""
+    def first_present(self, company, present, last_bar=None, end=None, named=None):
+        return next((k for k in self.keys(company) if k in present), None)
+
+    monkeypatch.setattr(pit.Membership, "choose_key", first_present)
+    rep = psc.check(mac, h.UNIVERSE, now=h.NOW)
+    two = {r["company"]: r for r in rep["two_keys"]}
+    assert two["BNY"]["key"] == "BK" and two["BNY"]["last_bar"] == str(BK_ENDS)
+    assert not rep["ok"]
+
+
 # ---------------------------------------------------------------- the new code on the store the Mac holds today
 
 

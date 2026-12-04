@@ -53,6 +53,15 @@ STOPPED = "P28"  # the fixture's delisting: its last NYSE session is 2024-01-12,
 LEFT = pit.Change(date(2024, 1, 16), (), (STOPPED,))  # ... and it left the index the day after its last bar
 
 
+@pytest.fixture(autouse=True)
+def _change_log_clock(monkeypatch):
+    """#847: the change log's age is judged on 4 Dec 2026 unless a test names its own clock, so no test here turns
+    red the day the committed log grows old (the log only grows: its newest row never moves back)."""
+    real = psc.change_log
+    monkeypatch.setattr(psc, "change_log",
+                        lambda changes=None, now=None: real(changes, now or datetime(2026, 12, 4, 17, tzinfo=UTC)))
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     def make(key, today=date(2026, 11, 27), stopped_left=True):
@@ -233,3 +242,176 @@ def test_844_complete_never_turns_a_fail_into_a_pass(world, tmp_path):
 
     uni, _ = world(None)
     assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni), "--complete"]) == 1
+
+
+# ------------------------------------------------------------------------------------------- #843: the universe guard
+
+
+def test_843_every_run_prints_the_universe_guard_in_the_engine_s_numbers(world, tmp_path):
+    """#843 (audit 3, T-1): one store check shows what the engine's `universe_incomplete` check computes before every
+    buy (the heartbeat's multi_day.data_checks.universe), so a runner job can post it."""
+    from kaibot.ingest import universe_guard as ug
+
+    uni, _ = world(KEY)
+    rep = psc.check(tmp_path, uni)
+    g = rep["universe_guard"]
+    assert {k: g[k] for k in ("companies", "current", "with_key", "missing")} == {
+        "companies": 30, "current": 29, "with_key": 29, "missing": []}
+    assert g["refusal"] is None and g == {**ug.store_coverage(tmp_path / "daily", uni), "refusal": None}
+    text = psc.render(rep).splitlines()
+    assert ("Universe guard (#843): 30 companies, 29 current members, 29 with a key, 0 missing; buys allowed"
+            in text)
+    assert rep["ok"]
+
+
+def test_843_one_member_waiting_for_its_first_fetch_is_named_and_buys_stay_allowed(world, tmp_path):
+    uni, _ = world(None)
+    rep = psc.check(tmp_path, uni)
+    assert rep["universe_guard"]["missing"] == [OUTSIDE] and rep["universe_guard"]["refusal"] is None
+    assert (f"Universe guard (#843): 30 companies, 29 current members, 28 with a key, 1 missing ({OUTSIDE}); "
+            "buys allowed") in psc.render(rep).splitlines()
+    assert rep["verdict"].endswith("1 current members have no key in the store")  # the store check's own FAIL
+
+
+def test_843_planted_bug_a_store_missing_more_members_than_the_guard_allows_fails_by_name(world, tmp_path):
+    """The audit's planted bug B, at the fixture's size: more current members without a key than the guard lets wait
+    (1 of 29). The check says the live path would block every buy, and names them; the exit code is 1."""
+    uni, _ = world(None)
+    gone = ["P03", "P11"]
+    for s in gone:  # members outside the universe file (as every eighth key of the audit's bug) with no key
+        (tmp_path / "daily" / "bars" / f"symbol={s}.parquet").unlink()
+    cfg = json.loads(uni.read_text())
+    uni.write_text(json.dumps({**cfg, "sectors": {"XLK": [s for s in cfg["sectors"]["XLK"] if s not in gone]}}))
+    rep = psc.check(tmp_path, uni)
+    g = rep["universe_guard"]
+    assert g["missing"] == sorted([OUTSIDE, *gone]) and g["refusal"]
+    assert not rep["ok"] and rep["verdict"].startswith(
+        "FAIL: live path would block every buy — universe guard refuses: 3 of 29 current S&P 500 members have no key")
+    for s in [OUTSIDE, *gone]:
+        assert s in rep["verdict"]
+    assert any(ln.startswith("Universe guard (#843): 30 companies, 29 current members, 26 with a key, 3 missing; "
+                             "refuses every buy:") for ln in psc.render(rep).splitlines())
+
+
+def test_843_a_guard_that_cannot_run_fails_closed(world, tmp_path, monkeypatch):
+    from kaibot.ingest import universe_guard as ug
+
+    uni, _ = world(KEY)
+
+    def broken(*a, **k):
+        raise ValueError("changes.csv cannot be read")
+
+    monkeypatch.setattr(ug, "store_coverage", broken)
+    rep = psc.check(tmp_path, uni)
+    assert rep["universe_guard"] == {"error": "ValueError: changes.csv cannot be read"}
+    assert not rep["ok"] and rep["verdict"] == ("FAIL: live path would block every buy — universe guard could not "
+                                               "run: ValueError: changes.csv cannot be read")
+
+
+# ------------------------------------------------------------------------- #846: the store names its keys (--manifest)
+
+
+def test_846_manifest_fails_until_the_store_names_every_key_it_holds(world, tmp_path, capsys):
+    """#846 (audit 3, D-5/D-6): `--manifest` passes only when keys.csv lists every key of the store, so the keys the
+    engine reads are the store's own, never recomputed from a date."""
+    from kaibot.ingest import daily_bars as db
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_pit_store
+
+    uni, _ = world(KEY)
+    args = ["--data", str(tmp_path), "--universe-file", str(uni)]
+    assert check_pit_store.main(args) == 0  # the plain verdict does not ask for a manifest
+    capsys.readouterr()
+    assert check_pit_store.main([*args, "--manifest"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1].startswith("FAIL (--manifest): Manifest: the store has no keys.csv yet")
+    assert "it has no manifest yet" in out[0]
+
+    info = db.write_manifest(tmp_path / "daily", datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
+    assert check_pit_store.main([*args, "--manifest"]) == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1] == f"Manifest: keys.csv lists all {info['rows']} keys of the store"
+    assert out[0].endswith(f"(keys named by the store's manifest keys.csv, {info['rows']} rows; #846)")
+
+    # a key written after the manifest (a file the manifest does not list yet): named, and --manifest fails
+    bars = tmp_path / "daily" / "bars"
+    shutil.copy(bars / "symbol=P00.parquet", bars / "symbol=NEW@2026-11-05.parquet")
+    assert check_pit_store.main([*args, "--manifest"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1] == (f"FAIL (--manifest): Manifest: keys.csv lists {info['rows']} keys, 1 keys of the store are "
+                       "not in it yet (the next download, or --write-manifest, adds them)")
+
+
+def test_846_manifest_never_turns_a_fail_into_a_pass(world, tmp_path):
+    from kaibot.ingest import daily_bars as db
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_pit_store
+
+    uni, _ = world(None)
+    db.write_manifest(tmp_path / "daily", datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
+    assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni), "--manifest"]) == 1
+
+
+# ----------------------------------------------------------------- #847: the change log's warning and block days
+
+
+def _log(tmp_path: Path, newest: str) -> Path:
+    p = tmp_path / "changes.csv"
+    p.write_text(f"# test log\ndate,added,removed,source\n2016-01-01,\"A,B\",,x\n{newest},C,B,x\n")
+    return p
+
+
+@pytest.mark.parametrize("today, state", [
+    (date(2026, 12, 18), "ok"),        # 44 days
+    (date(2026, 12, 19), "warning"),   # 45 days: the engine's calendar_expiring from this session start
+    (date(2027, 2, 4), "warning"),     # the ticket's clock: an expiry warning
+    (date(2027, 2, 6), "warning"),     # 94 days: the last day buys pass
+    (date(2027, 2, 7), "blocked"),     # 95 days: universe_stale blocks every buy
+])
+def test_847_the_change_log_line_names_the_warning_and_block_days(tmp_path, today, state):
+    from kaibot.ingest import entry_checks as ec
+
+    log = _log(tmp_path, "2026-11-04")
+    now = datetime.combine(today, datetime.min.time(), NY).replace(hour=12)
+    c = psc.change_log(log, now)
+    assert c == {"path": str(log), "newest": "2026-11-04", "age_days": (today - date(2026, 11, 4)).days,
+                 "warn_from": "2026-12-19", "blocks_from": "2027-02-07", "state": state}
+    # the same days as the engine's own check: universe_stale blocks exactly from blocks_from
+    blocked = any(b.code == "universe_stale" for b in ec.market_findings(
+        None, today, today=today, changes_age=ec.universe_age(log, today)))
+    assert blocked == (state == "blocked")
+    line = psc.change_log_line(c)
+    assert line.startswith(f"S&P 500 change log (#847): newest change 2026-11-04, {c['age_days']} days old; the "
+                           "engine warns from 2026-12-19, buys are blocked from 2027-02-07: ")
+
+
+def test_847_the_check_prints_the_line_and_fails_once_buys_are_blocked(world, tmp_path):
+    uni, _ = world(KEY)
+    log = _log(tmp_path, "2026-11-04")
+    rep = psc.check(tmp_path, uni, changes=log, now=datetime(2027, 2, 4, 17, tzinfo=UTC))
+    assert rep["ok"] and rep["change_log"]["state"] == "warning"
+    assert any(ln.startswith("S&P 500 change log (#847):") and ln.endswith(
+        "WARNING: expiring (calendar_expiring at every session start). An index change is entered as a release "
+        "step (docs/ops/pit_universe.md)") for ln in psc.render(rep).splitlines())
+    rep = psc.check(tmp_path, uni, changes=log, now=datetime(2027, 2, 8, 17, tzinfo=UTC))
+    assert not rep["ok"] and rep["verdict"] == ("FAIL: live path would block every buy — the S&P 500 change log is "
+                                               "96 days old (newest change 2026-11-04; blocked from 2027-02-07)")
+
+
+def test_847_a_log_without_a_dated_row_fails(world, tmp_path):
+    uni, _ = world(KEY)
+    log = tmp_path / "changes.csv"
+    log.write_text("date,added,removed,source\n")
+    rep = psc.check(tmp_path, uni, changes=log)
+    assert not rep["ok"] and rep["verdict"].endswith("the S&P 500 change log cannot be read: the change log has no "
+                                                     "dated row")
+
+
+def test_847_the_committed_log_is_read_by_default():
+    from kaibot.ingest import entry_checks as ec
+    from kaibot.ingest.sp500_pit import CHANGES
+
+    c = psc.change_log(now=datetime(2026, 12, 4, 17, tzinfo=UTC))
+    assert c["path"] == str(CHANGES) and c["newest"] == ec.newest_change(CHANGES).isoformat()

@@ -256,7 +256,7 @@ def load_market(a: argparse.Namespace, data: Path, stocks: list[str], etfs: list
             print(f"SPY total return: {note['source']}", flush=True)
         return m, bars_fingerprint(data, symbols, a.start, a.end), symbols, info
     from kaibot.ingest.daily_store import DailyStore
-    from kaibot.ingest.sp500_pit import Membership, read_outcomes, terminal_return
+    from kaibot.ingest.sp500_pit import Membership, read_outcomes, store_last_bar, terminal_return, view_end
 
     root = data / "daily"
     store = DailyStore(root)
@@ -265,9 +265,11 @@ def load_market(a: argparse.Namespace, data: Path, stocks: list[str], etfs: list
         sys.exit(f"no {spy} in the daily store {root}: run ./scripts/fetch_daily.sh first (docs/ops/daily_bars.md)")
     member = None
     if mode == "point_in_time":
-        ms = Membership.load(universe=Path(a.universe_file))
+        ms = Membership.load(universe=Path(a.universe_file), store=root)  # #846: the store names its keys
         cand = [*stocks, *sorted(have - set(stocks) - set(etfs) - {spy})]
-        km = ms.key_map(cand)  # company -> column of its first stored key
+        # #851 (D-8): the key the daily view reads (engine/daily_report.load_store): by the stored bars, the live key
+        # holding the company's whole history (WBD@2026-09-28 over plain WBD), never a retired ticker's dead file
+        km = ms.key_map(cand, last_bar=store_last_bar(root), end=view_end(a.end))
         chosen = set(km.values())
         names = [cand[j] for j in sorted(chosen)]
         company = {cand[j]: c for c, j in km.items()}

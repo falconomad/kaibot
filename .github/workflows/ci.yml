@@ -12,16 +12,24 @@ jobs:
   python-tests:  # the suite in two disjoint parts on two runners (#221); `python` below is the check to require
     name: python-tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    env: {UV_PYTHON_PREFERENCE: only-system}  # #867: the setup-python installation below, never a uv download
     strategy:
       fail-fast: false
       matrix: {shard: ["1/2", "2/2"]}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}  # full history: the pre-registration check reads it (#161)
+      # audit 3 T-14 (#867): the engine image's Python (.python-version) as a plain installation. uv's own managed
+      # Python is reached through a version symlink outside every directory the test-writing agent's sandbox binds
+      # (tests/test_testwriter.py: "python: not found" inside it), so this job takes the runner's tool cache instead
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version-file: .python-version}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with: {version: "0.11.32", enable-cache: true}  # same uv as scripts/lock_deps.sh was run with
       - run: ./scripts/lock_deps.sh --check  # uv.lock and the requirements exports agree (one locked set, #122)
       - run: uv sync --locked
+      - name: the interpreter (audit 3 T-14, #867; .python-version, the engine image's Python)
+        run: uv run python -VV | tee -a "$GITHUB_STEP_SUMMARY"
       - run: uv run ruff check .
       # KAIBOT_TEST_SHARD (tests/conftest.py) puts every test in exactly one part; 4 xdist workers per runner
       # (4 vCPU, 16 GB). Same tests and Hypothesis example counts as plain `pytest -q`. See docs/ops/hygiene.md.
