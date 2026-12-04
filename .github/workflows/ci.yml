@@ -22,6 +22,8 @@ jobs:
         with: {version: "0.11.32", enable-cache: true}  # same uv as scripts/lock_deps.sh was run with
       - run: ./scripts/lock_deps.sh --check  # uv.lock and the requirements exports agree (one locked set, #122)
       - run: uv sync --locked
+      - name: the interpreter (audit 3 T-14, #867; .python-version, the engine image's Python)
+        run: uv run python -VV | tee -a "$GITHUB_STEP_SUMMARY"
       - run: uv run ruff check .
       # KAIBOT_TEST_SHARD (tests/conftest.py) puts every test in exactly one part; 4 xdist workers per runner
       # (4 vCPU, 16 GB). Same tests and Hypothesis example counts as plain `pytest -q`. See docs/ops/hygiene.md.
