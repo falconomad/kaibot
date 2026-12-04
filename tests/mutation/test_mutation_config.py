@@ -251,3 +251,29 @@ def test_the_workflow_runs_the_plan_and_fails_an_unfinished_run():
     uploads = [i for i, s in enumerate(steps) if "upload-artifact" in str(s.get("uses", ""))]
     assert strict and uploads and max(uploads) < strict[0], "the summary is uploaded before the run is failed"
     assert "needs.summarize.result != 'skipped'" in jobs["report"]["if"]
+
+
+def test_a_file_the_tests_write_cannot_grow_without_end(tmp_path, monkeypatch):
+    """#866's trial: a journal mutant's crash-world WAL grew 7 GB in two minutes. mutmut's process (and every test it
+    forks) runs under RLIMIT_FSIZE: the write past it fails with EFBIG (Python ignores SIGXFSZ)."""
+    fake = tmp_path / "fake_mutmut.py"
+    fake.write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "meta = Path('mutants/x.py.meta'); meta.parent.mkdir(parents=True, exist_ok=True)\n"
+        "try:\n"
+        "    Path('big').write_bytes(b'x' * (3 * 2 ** 20))\n"
+        "    code = 0\n"
+        "except OSError:\n"
+        "    code = 1\n"
+        "meta.write_text(json.dumps({'exit_code_by_key': {'a': code}}))\n")
+    monkeypatch.setattr(mr, "mutmut_bin", lambda: [sys.executable, str(fake)])
+    monkeypatch.setattr(mr, "MAX_FILE_BYTES", 2 ** 20)
+    work = tmp_path / "work"
+    work.mkdir()
+    with open(tmp_path / "log", "w") as log:
+        complete, _ = mr.run_mutmut(work, 1, 1, log, work / "mutants" / "x.py.meta")
+    assert complete
+    assert mr.results(work, "x.py") == {"a": "killed"}  # the write failed: the "test" failed
+    assert (work / "big").stat().st_size <= 2 ** 20
+    assert mr.status_of(-25) == "suspicious"  # an exit code mutmut does not name is not an exception here

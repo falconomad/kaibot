@@ -21,6 +21,8 @@ empty results file, so no score was posted. Since then:
   same number of mutants (mutmut's own mutant names, largest function first, into the part with fewest), and each
   part runs in its own job (`run TARGET --shard I/N`, mutmut given that part's functions). `plan` prints the jobs;
 - each part reports only its own mutants, and `complete` means every one of them was tried;
+- no file a test writes may grow past MAX_FILE_BYTES (a mutant that makes a journal grow without end is killed by
+  the failed write, not by the disk);
 - the tests run with their own temporary directory inside the scratch copy: entries older than PRUNE_AGE_S are
   removed while mutmut runs (a test killed by a mutant leaves its directory behind: tests/crash's disk images
   added up to the whole disk), and the run stops, as at the end of the budget, if the disk's free space falls
@@ -57,6 +59,10 @@ SKIP = {".git", ".venv", ".tmp", "apps", "data", "logs", "mutants", "mutation-re
 SURVIVORS_SHOWN = 300  # per target, in the JSON (the Markdown shows fewer)
 PRUNE_AGE_S = 20 * 60  # a test's temporary directory older than this is left over from a killed test
 MIN_FREE_GB = 2.0  # stop mutmut (as at the end of the budget) before the disk fills
+# no file the tests write may grow past this (RLIMIT_FSIZE): a journal mutant whose crash-world journal grew without
+# end wrote 7 GB of WAL in two minutes (#866's trial run, journal part 3 of 4 stopped "disk nearly full"). Python
+# ignores SIGXFSZ, so the write fails (EFBIG), the test fails, and the mutant counts as killed
+MAX_FILE_BYTES = 512 * 2 ** 20
 
 
 def load_targets() -> dict[str, dict]:
@@ -226,6 +232,13 @@ def prune(tmp: Path, age_s: float = PRUNE_AGE_S) -> int:
     return gone
 
 
+def _cap_files() -> None:
+    """In mutmut's process, before it starts (inherited by every test it forks): the file size limit."""
+    import resource
+
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE_BYTES, MAX_FILE_BYTES))
+
+
 def run_mutmut(work: Path, minutes: float, jobs: int, log, meta: Path | None = None,
                names: list[str] | None = None, stopped: dict | None = None) -> tuple[bool, float]:
     """True: every mutant was tried; False: the budget ran out first (or the disk, `stopped["why"]`). `names`: the
@@ -240,7 +253,7 @@ def run_mutmut(work: Path, minutes: float, jobs: int, log, meta: Path | None = N
     stopped = {} if stopped is None else stopped
     t0 = time.monotonic()
     p = subprocess.Popen([*mutmut_bin(), "run", "--max-children", str(jobs), *(names or [])], cwd=work, env=env,
-                         stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                         stdout=log, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=_cap_files)
     end = t0 + minutes * 60
     while True:
         try:
@@ -284,7 +297,7 @@ def status_of(code) -> str:
         from mutmut.stats import status_by_exit_code
     except ImportError:
         return _STATUS.get(code, "suspicious")
-    return status_by_exit_code[code]
+    return status_by_exit_code.get(code, "suspicious")  # an exit code mutmut does not name: not a crash of ours
 
 
 def results(work: Path, source: str) -> dict[str, str]:
