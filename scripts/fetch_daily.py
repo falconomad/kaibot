@@ -150,6 +150,43 @@ def pit_requests(start: date, today: date, root: Path | None = None) -> list[db.
     return list(out.values())
 
 
+def print_hole_log(data: Path, today: date) -> None:
+    """#851 (audit 3, D-8): the hole log in the nightly check. Every membership spell whose bars are missing, begin
+    late or end early under the key the view reads (`sp500_pit.hole_log`) is written to <data>/universe/holes.csv
+    and counted; the late-starting rows are named. A report only: it never changes the exit code."""
+    from collections import Counter
+
+    from kaibot.ingest import sp500_pit as pit
+
+    store = data / db.STORE
+    try:
+        m = pit.Membership.load(today=today, store=store)
+        rows = pit.hole_log(m, store)
+        out = data / "universe" / "holes.csv"
+        pit.write_hole_log(rows, out)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Hole log: not written ({type(e).__name__}: {str(e)[:160]})")
+        return
+    by = Counter(r["kind"] for r in rows)
+    print(f"Hole log: {len(rows)} spells with holes ({', '.join(f'{v} {k}' for k, v in sorted(by.items())) or 'none'})"
+          f" in {out}")
+    late = [r for r in rows if r["kind"] == "starts_late"]
+    for r in late[:20]:
+        print(f"  starts late: {r['company']} under {r['key']}: first bar {r['first_bar']}, member from "
+              f"{r['spell_start']} ({r['member_days_lost']} days)")
+    if len(late) > 20:
+        print(f"  ... and {len(late) - 20} more")
+
+
+def action_periods(today: date):
+    """#851 (audit 3, D-9): the corporate actions are asked under every ticker of each key's company and joined by
+    company (`sp500_pit.action_periods`), from the committed membership on `today`."""
+    from kaibot.ingest.sp500_pit import Membership
+    from kaibot.ingest.sp500_pit import action_periods as periods
+
+    return lambda spans: periods(Membership.load(today=today), spans)
+
+
 @contextmanager
 def fetch_lock(root: Path):
     """The lock scripts/fetch_daily.sh runs under, for a run that does not come through it (--key, the research
@@ -236,6 +273,7 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         from kaibot.ingest.daily_integrity import run_integrity
         run_check(Path(a.data), [s.strip().upper() for s in a.sample.split(",") if s.strip()] or None)
         res = run_integrity(Path(a.data))
+        print_hole_log(Path(a.data), now.astimezone(ET).date())
         print(f"Details: {root / 'check'}")
         return 3 if res["errors"] else 0  # an error the live daily path would read (old findings do not count)
     if a.write_manifest:
@@ -364,7 +402,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print("No key has bars, so there are no corporate actions to fetch.")
             return 1
         try:
-            info = db.sync_actions(api, root, start, now, log=lambda s: print(s, flush=True))
+            info = db.sync_actions(api, root, start, now, log=lambda s: print(s, flush=True),
+                                   periods=action_periods(now.astimezone(ET).date()))
         except HttpError as err:
             print(f"Corporate actions failed: HTTP {err.status}. The bars are stored, but prices cannot be adjusted "
                   "until this works. Run the same command again."

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import textwrap
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -291,7 +291,15 @@ def test_sandbox_has_no_network_and_no_credentials(tmp_path, monkeypatch):
     assert res.outcome == "passed", res.output
 
 
-def test_triage_classifies_and_decide_records_the_human(tmp_path):
+def test_triage_classifies_and_decide_records_the_human(tmp_path, monkeypatch):
+    # the ledger stamps each row with the wall clock and the report below asks for November 2026: the clock is
+    # TODAY's, or the test fails from the first of the next month on (it did on 1 Dec 2026)
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(TODAY.year, TODAY.month, TODAY.day, 12, 0, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(core, "datetime", Frozen)
     mode = _sandbox()
     r = _root(tmp_path)
     gw = FakeGateway(_answer(("test_add_commutes", "property", None, GOOD),
