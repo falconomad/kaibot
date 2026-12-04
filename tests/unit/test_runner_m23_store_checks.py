@@ -43,3 +43,11 @@ def test_843_the_check_job_runs_after_the_skyd_key_and_posts_on_843():
     assert j.spec.target == CHECK and j.args == () and j.issue == 843
     assert j.needs == ("daily-key-skyd-2026-11-30",)
     assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")
+
+
+def test_845_the_check_job_needs_the_skyd_key_and_posts_on_845():
+    ids = [j["id"] for j in rr.load_queue()]
+    (j,) = _jobs("pit-store-check-845-")
+    assert j.spec.target == CHECK and j.args == () and j.issue == 845
+    assert j.needs == ("daily-key-skyd-2026-11-30",)
+    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")

@@ -200,7 +200,10 @@ first of the three was retired, so no research result changes. A view of `daily_
 needs the same argument before any run of it may read 2026. `./scripts/check_pit_store.sh` names every current member whose chosen key has no bar of the
 store's last session (company, key, last bar) and ends with `FAIL: ... K current members have no bar of <session>
 under the key the view reads`: the next rename of a universe-file name shows there the evening it happens. A member
-without a trade that day (a halt) fails it too, for that day; the listed last bar tells the two apart.
+without a trade that day (a halt) fails it too, for that day; the listed last bar tells the two apart. Every run
+also lists the current members the store holds more than one key of, with the key the view reads and the others
+(`  - BNY: reads BNY@2026-11-05 (last bar ...), not BK (last bar 2026-05-20)`), so one run (or the runner's job
+`pit-store-check-845-...`) shows the choice on the engine's store.
 
 **The universe file still lists BK, MMC and EQR.** Its own rule is "today's list", so they should read BNY, MRSH and
 VMRK, but the file is also the key list of four stores, and renaming a ticker in it is a data migration, not an
