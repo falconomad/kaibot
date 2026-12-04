@@ -572,12 +572,12 @@ class StoreLoader:
         return self._sectors
 
     def universe_sectors(self) -> dict[str, str]:
-        """The universe file's sectors (symbol -> ETF), Amendment 4's source for its own names."""
+        """The universe file's sectors (symbol -> ETF), Amendment 4's source for its own names (the same reading as
+        the research harness's `universe_sectors`, which the live path does not import)."""
         import yaml
 
-        from kaibot.replay import multiday_core as mc
-
-        return mc.universe_sectors(yaml.safe_load(self.universe_file.read_text()))
+        cfg = yaml.safe_load(self.universe_file.read_text())
+        return {str(x): str(etf) for etf, syms in (cfg.get("sectors") or {}).items() for x in syms}
 
     def key_of(self, symbol: str) -> str:
         """#849: the store key of a ticker of the last view (the ticker itself when it is its own key, or on the
