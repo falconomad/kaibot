@@ -62,12 +62,19 @@ def test_the_check_passes_when_every_path_is_reached(tmp_path):
     assert reach.main(["check", str(tmp_path / "none")]) == 1  # no seed wrote anything: a failure, not a pass
 
 
-@pytest.mark.xfail(strict=True, reason="KNOWN #989: the carry-over buys back a name a fail-safe sold")
-def test_known_carry_buys_back_a_name_a_fail_safe_sold():
-    """#989, found by the path above (seeds 113, 164, 171): D2's decision still wants B, whose D1 buy is unbooked
-    when the watchdog closes it over D2's close; D3's carry-over buys B again before the next decision."""
-    assert 989 in KNOWN
+def test_the_carry_does_not_buy_back_a_name_a_fail_safe_sold():
+    """#989 (fixed by #987), found by the path above (seeds 113, 164, 171): D2's decision still wants B, whose D1 buy
+    is unbooked when the watchdog closes it over D2's close; D3's carry-over must not buy B again before the next
+    decision."""
+    assert 989 not in KNOWN
     res = run_scenario(quiet({D1: ("B",), D2: ("B",)}, watchdog=True,
                              outages=(Outage(et(D2, "15:58"), 2, kill=False),),
                              forced=(Forced("fill_dropped", "|B|buy", 1500),)))
+    assert res.ok, res.report()
+    assert "watchdog_close_unbooked" in reach.reached(res.stats, res.trace), res.report()
+
+
+@pytest.mark.parametrize("seed", [113, 164, 171])
+def test_the_seeds_that_found_989_pass(seed):
+    res = run_seed(seed)
     assert res.ok, res.report()

@@ -289,8 +289,8 @@ KNOWN: dict[int, str] = {
     # position (OrderManager._gone_from_open), so a down order read no longer holds sales behind cancelled stops
     # #929 is fixed: a failed read of the account's shorting_enabled is tried again at the next pass of the same send
     # window (LiveDaily._shorting_due), so one 429 at 15:50 no longer skips the session's buys
-    989: "the watchdog-close focus (#865) is not drawn on a name the decision for D2 still wants: after the "
-         "fail-safe's sale the carry-over of that decision buys it back before the next decision",
+    # #989 is fixed by #987: a fail-safe sale booked to the sleeve counts as sold (daily.ended_buys), so the carry-over
+    # no longer buys back a name the watchdog closed after the decision in force (#865's watchdog-close focus found it)
 }
 
 
@@ -478,8 +478,6 @@ class Scenario:
         rd = random.Random(f"kaibot-dst-wdclose-{seed}")  # audit 3, T-9 (#865): its own stream (nothing else moves)
         draw = rd.random() < WATCHDOG_CLOSE_SHARE
         name = rd.choice(first)
-        if 989 in KNOWN and name in (plan[D2] or ()):
-            draw = False  # KNOWN #989: the carry-over of D2's decision would buy it back
         if not liveness and not book and draw:
             # the longest delay of DROP_MINUTES (1500 minutes: past the next session's close); without it in the menu
             # the delay is shorter, the buy is booked before the watchdog's close, and the path is not reached
