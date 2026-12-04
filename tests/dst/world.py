@@ -728,6 +728,13 @@ class FusedJournal(Journal):
         return seq
 
 
+def share_defects(mine: dict, theirs: dict) -> set:
+    """Audit 3 T-17 (#868): one defect per symbol whose ledger count is not the venue's (zero counts as absent)."""
+    names = set(mine) | set(theirs)
+    return {("shares", n, round(float(mine.get(n, 0.0)), 6), round(float(theirs.get(n, 0.0)), 6)) for n in names
+            if abs(float(mine.get(n, 0.0)) - float(theirs.get(n, 0.0))) > 1e-9}
+
+
 # ---------------------------------------------------------------- the world
 @dataclass
 class Result:
@@ -825,6 +832,7 @@ class World:
         self.healed = False
         self.trace: list[str] = []
         self.violations: list[str] = []
+        self.defects: set = set()  # audit 3 T-17 (#868): what the violations so far are symptoms of (`bad`)
         self.disturbed: list[tuple[datetime, datetime]] = []  # (from, to) the engine was not running (7b, 14)
         self.stats = {"passes": 0, "kills": 0, "pauses": 0, "boots": 0, "boot_failures": 0, "tick_errors": 0,
                       "watchdog_acts": 0, "mac_sleeps": 0, "lease_lost": 0}
@@ -850,7 +858,15 @@ class World:
     def say(self, what: str) -> None:
         self.trace.append(f"{self.clock().astimezone(NY):%m-%d %H:%M:%S} {what}")
 
-    def bad(self, what: str) -> None:
+    def bad(self, what: str, defects=()) -> None:
+        """A violation. `defects` (audit 3 T-17, #868): what it is a symptom of; a violation whose every defect was
+        reported already is the same defect seen again (a share count off at 7b, again at the next close, at
+        quiescence and in the engine's own reconciliation): it goes to the trace, not to the violations."""
+        defects = set(defects)
+        if defects and defects <= self.defects:
+            self.say(f"(the same defect again) {what}")
+            return
+        self.defects |= defects
         if what not in self.violations:
             self.violations.append(what)
             self.say(f"VIOLATION {what}")
@@ -1156,15 +1172,31 @@ class World:
                                             "idempotency_key": "dst-flatten", "applied_at": None})
             self.say("owner: flatten and stop")
 
+    def alive(self) -> bool:
+        """The engine process runs its loop now: up, not paused, the Mac awake, and not reducing only after a
+        degraded start (that engine writes no heartbeat: engine/__main__.make_beat)."""
+        return self.eng is not None and self.asleep_until is None and self.mac_asleep is None \
+            and not (self.lease is not None and self.lease.degraded)
+
     def beat_alive(self) -> None:
         """A live, unpaused loop beats every ten seconds whether a tick is due or not."""
-        if self.eng is not None and self.asleep_until is None and self.mac_asleep is None:
+        if self.alive():
             with contextlib.suppress(Exception):
                 self.replica.heartbeat("engine", {"state": "alive"})
 
     def watchdog(self) -> None:
+        """The real watchdog's poll. Audit 3 T-16 (#868): it acts on a heartbeat older than STALE_S, nine missed
+        beats of a loop that beats every ten seconds. The world moves its clock in steps (from 09:25 to the session's
+        first minute, from one evening mark to the next), and between two passes a live loop would have beaten all
+        along: its beat is written before the poll, so only an engine that is down, paused or asleep goes stale
+        (seed 796779796: a stop on a live engine whose last beat was the world's 09:25 pass, 360 s before)."""
         if self.dog is None or self.healed or self.mac_asleep is not None:  # it runs on the Mac too
             return
+        self.beat_alive()
+        self.poll()
+
+    def poll(self) -> None:
+        """One step of the real watchdog, on the heartbeat as it is."""
         try:
             out = self.dog.step()
         except Exception as e:
@@ -1704,7 +1736,7 @@ class Checker:
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
         if mine != theirs:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
-                  f"{theirs}")
+                  f"{theirs}", share_defects(mine, theirs))
         elif abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's cash moved "
                   f"{book.cash - book.amount:.4f}, the venue's {sim.cash - VENUE_CASH:.4f}")
@@ -1712,7 +1744,7 @@ class Checker:
                     if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
         if executed - self.booked:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes {len(executed - self.booked)} executions are not "
-                  f"booked: {sorted(executed - self.booked)[:4]}")
+                  f"booked: {sorted(executed - self.booked)[:4]}", {("unbooked", x) for x in executed - self.booked})
 
     def _undisturbed(self, start: datetime, now: datetime, faults_from: datetime | None = None) -> bool:
         """No outage (`World.disturbed`: a kill until the engine is back, a pause, a Mac sleep, a pass the engine was
@@ -2073,7 +2105,7 @@ class Checker:
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items()}
         if mine != theirs:
-            w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}")
+            w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}", share_defects(mine, theirs))
         if abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
             w.bad(f"at quiescence the ledger's cash moved {book.cash - book.amount:.4f}, the venue's "
                   f"{sim.cash - VENUE_CASH:.4f}")
@@ -2081,7 +2113,7 @@ class Checker:
                     if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
         if executed - self.booked:
             w.bad(f"at quiescence {len(executed - self.booked)} executions are not booked: "
-                  f"{sorted(executed - self.booked)[:4]}")
+                  f"{sorted(executed - self.booked)[:4]}", {("unbooked", x) for x in executed - self.booked})
         om = eng.daily.om if eng.daily is not None else None
         for r in (om.orders.values() if om is not None else ()):
             if r.state in UNCONFIRMED or r.state in (St.PENDING_CANCEL, St.PENDING_REPLACE):
@@ -2092,7 +2124,12 @@ class Checker:
                 w.bad(f"at quiescence the venue still works {o['client_order_id']}")
         rec = eng.recon.check("dst")
         if rec.diffs:
-            w.bad(f"at quiescence the engine's reconciliation finds differences: {rec.summary()['diffs']}")
+            # the engine's own reading of a share count already reported is the same defect (audit 3 T-17, #868)
+            diffs = rec.summary()["diffs"]
+            same = {("shares", d["symbol"], round(float(d.get("ledger") or 0.0), 6),
+                     round(float(d.get("broker") or 0.0), 6)) if d.get("kind") == "quantity" else ("recon", repr(d))
+                    for d in diffs}
+            w.bad(f"at quiescence the engine's reconciliation finds differences: {diffs}", same)
         w.rep.pump()
         if w.rep.pending():
             w.bad(f"at quiescence {w.rep.pending()} rows have not reached the replica ({w.rep.last_error})")
