@@ -39,3 +39,5 @@
 797402385 summer book_loop         # soak 4 Dec: the same chain (7b: 20260803195000::1 not booked)
 797402715 summer book_loop         # soak 4 Dec: the same chain
 797402814 summer book_loop         # soak 4 Dec: the same chain, the run ended over a kill (quiescence only)
+797402395 march_gap book_loop      # soak 4 Dec (run 47377580681, main 4cc1d58; also f672068): D2's carry of B refused by the lease's fence (renewal failed), counted as the venue's refusal: B never carried again (test_soak_4dec_unproved_carry)
+797403181 march_gap book_loop      # soak 4 Dec: D's buy fenced, the next attempt killed before its submit (lost): the fenced one decided, D never carried
