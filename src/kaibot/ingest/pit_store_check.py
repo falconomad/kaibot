@@ -218,6 +218,20 @@ def complete(rep: Mapping) -> tuple[bool, str]:
     return False, f"Keys: {have} of {want} (incomplete: missing {', '.join(gaps)})"
 
 
+def manifest_whole(rep: Mapping) -> tuple[bool, str]:
+    """#846 (audit 3, D-5/D-6): does the store name its keys? True when its manifest keys.csv lists every key the store
+    holds (bars or a hole marker), so the key of each company is read from the manifest, never recomputed. For
+    `--manifest`: (ok, the line that says why not)."""
+    man = rep.get("manifest") or {"rows": 0, "unlisted": 0}
+    if not man["rows"]:
+        return False, ("Manifest: the store has no keys.csv yet (a download writes it; ./scripts/fetch_daily.sh "
+                       "--write-manifest writes it once)")
+    if man["unlisted"]:
+        return False, (f"Manifest: keys.csv lists {man['rows']} keys, {man['unlisted']} keys of the store are not in "
+                       "it yet (the next download, or --write-manifest, adds them)")
+    return True, f"Manifest: keys.csv lists all {man['rows']} keys of the store"
+
+
 def not_tradable_line(live: Mapping) -> str | None:
     """Audit 3, E-1: "M members not tradable yet: store key not mapped" (None: every member's key is a ticker)."""
     n = len(live.get("not_tradable") or [])

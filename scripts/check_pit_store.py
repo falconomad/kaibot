@@ -15,7 +15,9 @@ The line before the verdict counts the keys: "Keys: K of E (complete)" or "(inco
 the membership names is in the store (former members and the sector ETFs included); its last line then says why not.
 #843 (audit 3, T-1): every run prints the universe guard's line, the numbers the engine's `universe_incomplete`
 check takes before every buy; a refusal is a FAIL. The research runner may run this script (`ops/runner/allowed.yaml`:
-`--json` and `--complete` only) on the engine's store and post the report on an issue.
+`--json`, `--complete` and `--manifest` only) on the engine's store and post the report on an issue.
+`--manifest` (#846, audit 3 D-5/D-6): exit 0 only when the verdict is OK AND the store's manifest keys.csv lists
+every key the store holds (the keys are named by the store, never recomputed); its last line says which.
 Exit 0: OK; 1: FAIL. Logic: src/kaibot/ingest/pit_store_check.py.
 """
 
@@ -39,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="print the report as JSON before the verdict")
     ap.add_argument("--complete", action="store_true",
                     help="#844: also fail unless every key the membership names is in the store (K of K keys)")
+    ap.add_argument("--manifest", action="store_true",
+                    help="#846: also fail unless the store's manifest keys.csv lists every key the store holds")
     a = ap.parse_args(argv)
     root = Path(a.data) if a.data else Path(switches.get("KAIBOT_DAILY_DATA") or ROOT / "data")
     if not root.is_absolute():
@@ -53,6 +57,11 @@ def main(argv: list[str] | None = None) -> int:
         whole, line = psc.complete(rep)
         if not whole:
             print(f"FAIL (--complete): {line}")
+            return 1
+    if a.manifest:
+        named, line = psc.manifest_whole(rep)
+        print(line if named else f"FAIL (--manifest): {line}")
+        if not named:
             return 1
     return 0
 
