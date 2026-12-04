@@ -61,7 +61,7 @@ export function Settings() {
                 <td><b>{l.name}</b>{k === plan.current && <span className="muted"> · current</span>}</td>
                 <td className="r num">{l.risk}% ({money((run.amount_usd * l.risk) / 100)})</td>
                 <td className="r num">−{l.stop}%</td><td className="r num">{l.pos}%</td><td className="r num">{l.maxPositions}</td>
-                <td className="r num">−{l.runDd}%</td><td className="muted">{l.strategies}</td>
+                <td className="r num">−{l.runDd}%</td><td className="muted lv-strat">{l.strategies}</td>
               </tr>
             );
           })}</tbody>

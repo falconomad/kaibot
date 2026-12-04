@@ -290,6 +290,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   table.list td:has(.exp) { min-width: 180px; }
   table.list td.r, table.list th { white-space: nowrap; }
   table.list .hide-sm { display: none; }
+  /* Settings' levels (mobile audit): the table scrolls inside its card; its last column, a sentence, keeps 16em so it
+     does not wrap a word a line and make each row ~200 px tall */
+  table.list td.lv-strat { min-width: 16em; }
+  /* a date or an amount is one piece: "Nov 4, 2026" never breaks after the comma (Settings' runs) */
+  table.list td.num { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding: 6px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--bar-bg); backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--surface-2); }
@@ -424,6 +429,9 @@ main > * { min-width: 0; max-width: 100%; }
 .meters-home { gap: 10px; }
 .page-title { margin: 0; font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.03em; }
 .more-meters { display: flex; gap: 10px; flex-wrap: wrap; } .more-meters .meter { flex: 1 1 200px; }
+/* mobile audit (4 Dec 2026): a meter's figure ("−0.62% / −1.50%") is one piece. Where it does not fit beside its label
+   (320 px) it moves under the label whole, instead of breaking after the slash */
+.meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: 4px 0; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row); padding: 10px 20px; color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }

@@ -40,4 +40,11 @@ describe("Run & settings page states", () => {
     expect(text(html)).toContain("Try again");
     expect(text(html)).toContain("All runs");
   });
+
+  it("phones (mobile audit, 4 Dec 2026): the levels' last column keeps 16em, so its rows stay short", async () => {
+    const css = (await import("../app.css?raw")).default;
+    const html = render(<Settings />, { ctx: ctxFor(run) });
+    expect(html.match(/<td class="muted lv-strat">/g)).toHaveLength(3);
+    expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*table\.list td\.lv-strat \{ min-width: 16em; \}/);
+  });
 });
