@@ -9,7 +9,8 @@ import "./app.css";
 import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
-import { NotOwner, SignIn } from "./pages/SignIn";
+import { MfaCode, NotOwner, SignIn } from "./pages/SignIn";
+import { aalOf, needsCode } from "./lib/mfa";
 import { Live } from "./pages/Live";
 import { Skeleton } from "./components/Skeleton";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
@@ -70,17 +71,23 @@ function Gate() {
     const { data } = supa.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => data.subscription.unsubscribe();
   }, []);
+  // Two-factor sign-in (#892; lib/mfa.ts): an account with a verified authenticator app gives its code before anything
+  // of the dashboard is fetched. Decided from the session in this render (no flash); an account without one is let
+  // through as before, so turning MFA on can't lock the owner out.
+  const code = !!session && needsCode(aalOf(session));
   // Server decides ownership: the first account to sign in claims the dashboard; everyone else is refused.
-  const owner = useQuery({ queryKey: ["owner", session?.user.id], queryFn: api.claimOwner, enabled: !!session, staleTime: Infinity });
+  const owner = useQuery({ queryKey: ["owner", session?.user.id], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity });
   // Not the owner: an invited member (0045's kb_me) gets their own page; anyone else, or before 0045, "Not your dashboard".
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
   const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
   const { pathname, search } = useLocation();
 
-  if (session === undefined || (session && owner.isPending)) return <Skeleton variant="center" />;
+  if (session === undefined) return <Skeleton variant="center" />;
   if (!session) return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : <SignIn />;
+  if (code) return <MfaCode session={session} />;
+  if (owner.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;

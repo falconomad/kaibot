@@ -6,6 +6,8 @@ export { fixInviteList } from "../lib/invites";
 const never = () => new Promise<never>(() => {});
 export const api = new Proxy({}, { get: () => never }) as typeof import("../lib/api").api;
 export const supa = {
-  auth: { signOut: never, signInWithOtp: never, getSession: never, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+  auth: { signOut: never, signInWithOtp: never, getSession: never, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    mfa: { listFactors: never, enroll: never, challengeAndVerify: never, unenroll: never, getAuthenticatorAssuranceLevel: never },
+    refreshSession: never },
   rpc: never,
 } as unknown as typeof import("../lib/api").supa;

@@ -9,6 +9,7 @@ import { ErrorState } from "../components/States";
 import { Controls } from "./Controls";
 import { InstallApp } from "../components/InstallApp";
 import { InviteCard } from "../components/InviteCard";
+import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
 
@@ -97,6 +98,9 @@ export function Settings() {
 
       {/* 0045: the owner invites people (stakeholder, 24 Nov 2026) */}
       <InviteCard />
+
+      {/* Two-factor sign-in (#892; owner steps Dec, step 18) */}
+      <MfaCard />
 
       <section className="card" aria-labelledby="acct-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
         <div style={{ flex: "1 1 300px" }}>

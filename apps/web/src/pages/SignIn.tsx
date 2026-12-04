@@ -1,9 +1,11 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { supa } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NAME } from "../brand/brand";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
+import { cleanCode, codeError, isCode } from "../lib/mfa";
+import type { Session } from "../lib/supa";
 
 // #481: the installed app signs in with the code from the email; on demand, and nothing in a browser tab.
 const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
@@ -63,5 +65,49 @@ export function NotOwner({ failed, retry }: { failed: boolean; retry: () => void
       {failed && <button onClick={retry}>Try again</button>}
       <button onClick={() => supa.auth.signOut()}>Sign out</button>
     </div></div>
+  );
+}
+
+/** Two-factor sign-in (#892): the account has a verified authenticator app and this session hasn't used it (aal1, next
+ *  aal2; lib/mfa.ts). Nothing of the dashboard is fetched or shown until the code is right. On success Supabase Auth
+ *  stores the aal2 session and tells the gate (MFA_CHALLENGE_VERIFIED), which then shows the dashboard. */
+export function MfaCode({ session }: { session: Session }) {
+  const fromSession = (session.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified");
+  const [factorId, setFactorId] = useState<string | undefined>(fromSession[0]?.id);
+  const [code, setCode] = useState("");
+  const [state, setState] = useState<"idle" | "checking" | "error">("idle");
+  const [err, setErr] = useState("");
+  // The account's factors as the server has them now (the session's copy is from when its token was issued).
+  useEffect(() => {
+    let live = true;
+    supa.auth.mfa.listFactors().then(({ data }) => { if (live && data?.totp[0]) setFactorId(data.totp[0].id); }, () => {});
+    return () => { live = false; };
+  }, []);
+
+  async function check(e: React.FormEvent) {
+    e.preventDefault();
+    if (!factorId || !isCode(code)) return;
+    setState("checking");
+    const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
+    if (error) { setErr(codeError(error)); setState("error"); setCode(""); } else setState("idle");
+  }
+
+  return (
+    <div className="center">
+      <form className="card" onSubmit={check}>
+        <div className="brand-row"><Logo large /><span className="pill">PAPER</span></div>
+        <h1 style={{ margin: 0, fontSize: 18 }}>Enter your code</h1>
+        <p className="muted" style={{ margin: 0 }}>Two-factor sign-in is on for {session.user.email ?? "this account"}. Open your
+          authenticator app and type the 6-digit code for {NAME}.</p>
+        <label className="cap" htmlFor="mfa-code">6-digit code</label>
+        <input id="mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
+          value={code} onChange={(e) => setCode(e.target.value)} aria-describedby={state === "error" ? "mfa-err" : undefined} />
+        {state === "error" && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
+        {!factorId && <p className="loss" style={{ margin: 0 }} role="alert">No authenticator app was found for this account. Sign out and in again.</p>}
+        <button className="primary" disabled={state === "checking" || !factorId || !isCode(code)}>
+          {state === "checking" ? "Checking…" : "Continue"}</button>
+        <button type="button" onClick={() => supa.auth.signOut()}>Sign out</button>
+      </form>
+    </div>
   );
 }

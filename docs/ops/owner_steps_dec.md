@@ -90,7 +90,9 @@ chat or an issue.
 17. **The account of 24 Nov.** Supabase > Authentication > Users: delete the unconfirmed account created on 24 Nov
     2026. Keep it only if you are about to make it the helper (step 22).
 18. **Two-factor sign-in.** Supabase > Authentication > Multi-Factor: enable **TOTP**, then enrol your own account on
-    the dashboard's sign-in.
+    the dashboard: **Run & settings** (phone: More > Run & settings) > **Two-factor sign-in** > **Add an authenticator
+    app**, scan the QR code, type the 6-digit code > **Turn on**. The next sign-in asks for the code after the email
+    link. Full steps, a lost phone, and the later database follow-up: `docs/ops/mfa.md`.
 19. **Close pg_net to the public roles** (only Supabase can do it). Dashboard > Help > Contact support, category
     "Database", with this text:
     > Project `dosdkdlxejqynbgkjhup`: please run as `supabase_admin`:
