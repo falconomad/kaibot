@@ -74,8 +74,10 @@ def default_cmd(data: Path | None = None) -> list[str]:
     py, dl = shlex.quote(sys.executable), shlex.quote(str(PY_SCRIPT))
     q = shlex.quote(str(d))
     former = d / "universe" / "former_members.csv"  # as fetch_daily.sh adds it (story S83), when it is there
-    extra = f" --symbols-file {shlex.quote(str(former))}" if former.exists() else ""
-    both = f"{py} {dl} --data {q} --per-min {ENGINE_PER_MIN}{extra} && {py} {dl} --data {q} --check"
+    # as fetch_daily.sh: the former-members file when there is one, else the point-in-time members from the
+    # membership itself (#847; #848: only such a full run marks the store complete for the live loader)
+    extra = f" --symbols-file {shlex.quote(str(former))}" if former.exists() else " --pit-universe"
+    both = f"{py} {dl} --data {q} --per-min {ENGINE_PER_MIN} --lock-held{extra} && {py} {dl} --data {q} --check"
     return [sys.executable, str(LOCK_SCRIPT), str(d / "fetch_daily.lock"), "--", "/bin/sh", "-c", both]
 
 

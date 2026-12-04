@@ -513,6 +513,28 @@ def test_a_stock_with_a_bad_bar_is_dropped_from_the_view_and_the_rule_decides_on
     assert view.member[-1, others].any()  # the rest stay rankable
 
 
+def test_a_fetch_that_has_not_finished_is_not_ready_once_the_store_has_its_marker(tmp_path, data):
+    """#848 (audit 3, D-7): SPY's bar (and here every member's) says only that the fetch got that far. Once the store
+    carries the "fetch complete" marker, session k is ready only when the last complete run reached k: a run still
+    going leaves its tail names and its corporate actions out. A store without the marker reads as before."""
+    from kaibot.ingest import daily_bars as db
+
+    uni, _ = _stamped_store(tmp_path)
+    day = data.day(I0 + 7)
+    late = datetime.combine(day, time(20, 16), NY).astimezone(UTC)
+    loader = ld.StoreLoader(tmp_path, uni, mode="today")
+    assert loader.available(day, late) is None  # no marker: as before #848
+    db.write_complete(tmp_path / "daily", data.day(I0 + 6), late, 10)  # one session behind
+    why = loader.available(day, late)
+    assert why and "has not finished" in why and str(data.day(I0 + 6)) in why
+    with pytest.raises(ld.DataNotReady, match="has not finished"):
+        loader(day, late)
+    db.write_complete(tmp_path / "daily", day, late, 10)
+    assert loader.available(day, late) is None and loader(day, late).dates[-1].astype(object) == day
+    db.complete_path(tmp_path / "daily").write_text("not json")
+    assert "cannot be read" in loader.available(day, late)
+
+
 @pytest.mark.parametrize("ratio", [1.5, 8.0])
 def test_a_split_sized_step_the_table_lacks_drops_the_stock_so_a_holder_waits(tmp_path, data, ratio):
     """#850 (audit 3 D-11): a held name whose raw closes fell by a split ratio (here 3-for-2: an unexplained fall of
