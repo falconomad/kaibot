@@ -274,7 +274,10 @@ def test_every_download_writes_the_manifest_and_the_stores_key_is_the_only_key_o
 def test_a_store_keyed_on_another_day_is_refreshed_under_its_own_key(tmp_path, alpaca):
     """The Mac's store if it had been fetched a week later: the key it holds is the one a --key job may ask."""
     store = tmp_path / "data" / "daily"
-    h.build_store(tmp_path / "data", ["ACGL@2026-10-29"], last=D(2026, 11, 6))  # behind: the fetch has work to do
+    # behind: the fetch has work to do. The file holds only sessions the fake Alpaca has too (from START): a stored
+    # history longer than the answer would be a shorter answer, which #848 refuses (test_fetch_complete_848.py)
+    behind = sum(d <= D(2026, 11, 6) for d in h.nyse_sessions.sessions(DAYS[0], D(2026, 11, 6)))
+    h.build_store(tmp_path / "data", ["ACGL@2026-10-29"], last=D(2026, 11, 6), sessions=behind)
     assert "ACGL@2026-10-29" in load_script().pit_keys(store) and KEY not in load_script().pit_keys(store)
     assert KEY in load_script().pit_keys() and KEY in load_script().pit_keys(tmp_path / "nowhere")
     assert run(tmp_path, "--key", "ACGL@2026-10-29", "--no-actions") == 0
