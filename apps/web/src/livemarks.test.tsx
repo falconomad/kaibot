@@ -267,7 +267,7 @@ describe("W-4: Home says how much of the pot is invested and how much is cash, n
     expect(t).toContain("SPY, same start $89,563 −5.7%");
     expect(html).toContain(LINE);
     // right after the legend, inside the chart every width shows
-    expect(html).toMatch(/<section aria-label="Pot over time" class="home-chart"><div class="potchart compact"><div class="legend chart-legend">(?:(?!<\/section>).)*<\/div><p class="chart-caption">13% invested, 87% cash/s);
+    expect(html).toMatch(/<section aria-label="Pot over time" class="home-chart"><div class="potchart compact" data-draw="still"><div class="legend chart-legend">(?:(?!<\/section>).)*<\/div><p class="chart-caption">13% invested, 87% cash/s);
   });
   it("it needs no tap and no wide screen: not in Details, not in a desktop-only element, and no rule hides the chart on a phone", () => {
     at("2026-11-28T22:30:00Z");

@@ -54,8 +54,11 @@ describe("type and the font swap", () => {
 });
 
 describe("the chart", () => {
-  it("draws its line with a clip that grows by transform (on every mount: chartdraw.dom.test.tsx)", () => {
-    expect(renderToStaticMarkup(<PotChart data={data} start={10000} />)).toContain('<clipPath id="kb-potdraw"><rect class="chart-draw"');
+  it("draws its line with a clip that grows by transform (when in view, per mount: chartdraw.dom.test.tsx)", () => {
+    // no IntersectionObserver here (a server render): drawn at once, with no clip
+    const html = renderToStaticMarkup(<PotChart data={data} start={10000} />);
+    expect(html).toContain('<div class="potchart" data-draw="still">');
+    expect(html).not.toContain("kb-potdraw");
     expect(css).toMatch(/@keyframes kb-draw-x \{ from \{ transform: scaleX\(0\); \} to \{ transform: none; \} \}/);
     expect(css).toMatch(/\.chart-draw \{[^}]*animation: kb-draw-x var\(--d-draw\)/);
   });

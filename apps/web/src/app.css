@@ -647,15 +647,22 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @keyframes kb-draw-x { from { transform: scaleX(0); } to { transform: none; } }
 @keyframes kb-point-pop { from { transform: scale(0); } to { transform: none; } }
 @keyframes kb-point-pulse { from { opacity: .6; transform: none; } to { opacity: 0; transform: scale(2.4); } }
+/* Owner, 4 Dec 2026: every chart draws in once it is 35% in view (lib/motion.ts useDrawOnView sets data-draw), once per
+   mount. "wait": not drawn yet, its box at full size (nothing shifts); "go": it draws; "still" (reduced motion, no
+   IntersectionObserver) and "done": drawn. The pot chart's line opens left to right in --d-draw (1500 ms, ease-out); its
+   live point and end labels fade in as the line reaches them. */
 .chart-draw { transform-box: fill-box; transform-origin: left; animation: kb-draw-x var(--d-draw) var(--ease) both; }
-/* the other graphs draw in on mount the same way (owner, 4 Dec 2026): bars and zones grow from their left edge, labels fade
-   in once most of the draw is done. `backwards`, not `both`: after the draw nothing holds them, so a later change of value
-   (a poll, an edit) moves by the element's own transition and never replays the draw */
+.chart-wait { transform-box: fill-box; transform-origin: left; transform: scaleX(0); }
+.potchart[data-draw=wait] :is(.fade-late, .chart-point) { opacity: 0; animation: none; }
+.potchart:is([data-draw=go], [data-draw=done]) :is(.fade-late, .chart-point):not(.point-pop) { animation: kb-fade .4s var(--ease) calc(var(--d-draw) * .85) both; }
+/* the other graphs grow from their left edge in --d-grow (1000 ms), labels fading in at 60% of it. `backwards`, not `both`:
+   after the draw nothing holds them, so a later change of value (a poll, an edit) moves by the element's own transition
+   and never replays the draw */
 @keyframes kb-grow-in { from { transform: scaleX(0); } }
-.chart-grow { transform-box: fill-box; transform-origin: left; animation: kb-grow-in var(--d-draw) var(--ease) backwards; }
-.ladder-in svg :is(text, path) { animation: kb-fade var(--d-base) var(--ease) calc(var(--d-draw) * .6) backwards; }
-.ladder-in svg :is(rect, line) { transform-box: fill-box; transform-origin: left; animation: kb-grow-in var(--d-draw) var(--ease) backwards; }
-.meter .bar i { animation: kb-grow-in var(--d-draw) var(--ease) backwards; }
+.chart-grow, .ladder-in svg :is(rect, line) { transform-box: fill-box; transform-origin: left; }
+[data-draw=go] .chart-grow, .ladder-in[data-draw=go] svg :is(rect, line), .meter[data-draw=go] .bar i { animation: kb-grow-in var(--d-grow) var(--ease) backwards; }
+.ladder-in[data-draw=go] svg :is(text, path) { animation: kb-fade var(--d-base) var(--ease) calc(var(--d-grow) * .6) backwards; }
+[data-draw=wait] .chart-grow, .ladder-in[data-draw=wait] svg :is(rect, line, text, path), .meter[data-draw=wait] .bar i { visibility: hidden; }
 .chart .point-pop { transform-box: fill-box; transform-origin: center; animation: kb-point-pop var(--d-point) var(--ease-pop) both; }
 .chart .point-pulse { transform-box: fill-box; transform-origin: center; opacity: 0; animation: kb-point-pulse .6s var(--ease) var(--d-point) forwards; }
 /* the live point over the stretched phone chart (PotChart): a round dot with one faint ring, centred on the line's end */

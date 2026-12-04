@@ -19,6 +19,7 @@ import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { Logo } from "./Logo";
 import { CREDIT_URL } from "../lib/logos";
+import { useDrawOnView } from "../lib/motion";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
@@ -105,8 +106,10 @@ function TabBar({ dot }: { dot: EngineDot }) {
 
 /** Memoised (plain values): Home re-renders on every streamed price, a limit meter only when its own figures move. */
 export const Meter = memo(function Meter({ label, value, frac }: { label: string; value: string; frac: number }) {
+  // the bar grows to its value once the meter is in view (owner, 4 Dec 2026; lib/motion.ts useDrawOnView)
+  const [viewRef, drawState] = useDrawOnView<HTMLDivElement>();
   return (
-    <div className="meter">
+    <div className="meter" ref={viewRef} data-draw={drawState}>
       <div className="row"><span className="cap">{label}</span><span className="num" style={{ fontSize: 13 }}>{value}</span></div>
       <div className="bar" role="meter" aria-label={label} aria-valuenow={Math.round(frac * 100)} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, frac))})`, background: frac >= 0.8 ? "var(--fail)" : undefined }} />

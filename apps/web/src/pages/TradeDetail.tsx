@@ -13,6 +13,7 @@ import { StockBadge, companyName } from "../components/StockBadge";
 import { StockSummary } from "../components/StockSummary";
 import { experimentsOf } from "../components/Experiment";
 import { useRunCtx } from "../components/Shell";
+import { useDrawOnView } from "../lib/motion";
 import { type Experiment, findExperiment } from "../lib/experiment";
 
 // Price ladder: entry, stop, target and exit on one vertical price scale.
@@ -44,6 +45,12 @@ export function Ladder({ t }: { t: Trade }) {
       ))}
     </svg>
   );
+}
+
+/** The ladder, drawn in once it is in view (owner, 4 Dec 2026; lib/motion.ts useDrawOnView; app.css .ladder-in). */
+function LadderIn({ t }: { t: Trade }) {
+  const [viewRef, drawState] = useDrawOnView<HTMLDivElement>();
+  return <div className="ladder-in" ref={viewRef} data-draw={drawState}><Ladder t={t} /></div>;
 }
 
 const TABS = [["why", "Why: what the rule saw"], ["gate", "Gate checks"], ["room", "Agent room"], ["fills", "Fills and costs"]] as const;
@@ -139,7 +146,7 @@ export function TradeDetailPage() {
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
         </div>
         {/* draws in on mount: zones and price lines grow from the left, labels fade in after them (app.css .ladder-in) */}
-        <div className="ladder-in"><Ladder t={t} /></div>
+        <LadderIn t={t} />
       </section>
       <StockSummary symbol={t.symbol} />
       {TABS.map(([k, l]) => (

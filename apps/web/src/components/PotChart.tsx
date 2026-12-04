@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
-import { useReducedMotion } from "../lib/motion";
+import { useDrawOnView } from "../lib/motion";
 
 // Pot vs SPY scaled to the same start. One y-axis (both are dollars). Brand system v1 (#265): the pot's line is the
 // brand blue and ends in the live point; the benchmark is neutral grey, told apart by its dots and its label.
 const W = 760, H = 240, M = { t: 12, r: 92, b: 24, l: 64 };
 
 // Brand system v1 (section 4), owner 4 Dec 2026: the line draws itself left to right each time the chart appears (first
-// visit, reload, and coming back to the page: on mount), in --d-draw (800 ms, ease-out), with a clip that grows by a
+// visit, reload, and coming back to the page: on mount) once 35% of it is in view, in --d-draw (1500 ms, ease-out), with a clip that grows by a
 // transform (no repaint of the line). A poll or a live price never replays it: the clip stays mounted, so only the
 // paths' `d` morphs. With reduced motion there is no clip at all. The live point pops and pulses once on a new value.
 
@@ -54,7 +54,9 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   compact?: boolean; base?: { pot: number; spy: number }; caption?: string | null;
   /** Live prices move the last point every 10 s: it follows without the pop, which that often would be a loop. */ quiet?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  const draw = !useReducedMotion();
+  // owner, 4 Dec 2026: drawn when 35% of it is in view, once per mount (lib/motion.ts useDrawOnView)
+  const [viewRef, drawState, drawn] = useDrawOnView<HTMLDivElement>();
+  const draw = drawState === "wait" || drawState === "go";
   // A new last value (a poll, a live price): the point pops once. Not on the first render, not when nothing changed.
   const lastPot = data.at(-1)?.pot;
   const prevPot = useRef(lastPot);
@@ -99,7 +101,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   if (Math.abs(ly1 - ly2) < 14) { const mid = (ly1 + ly2) / 2; const s = ly1 < ly2 ? -1 : 1; ly1 = mid + s * 7; ly2 = mid - s * 7; }
 
   return (
-    <div className={compact ? "potchart compact" : "potchart"}>
+    <div className={compact ? "potchart compact" : "potchart"} data-draw={drawState}>
       <div className="legend chart-legend">
         <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>
         <span><i className="sw spy" aria-hidden="true" />SPY, same start{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span></span>
@@ -114,7 +116,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
           </table>
         </div>
       ) : (
-        <div className="chart">
+        <div className="chart" ref={viewRef}>
           <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} role="img" aria-label={`Pot ${money(last.pot)} versus SPY ${money(last.spy)} at the end${markers.length ? `; ${markers.length} chapter change${markers.length === 1 ? "" : "s"} marked` : ""}`}
             onPointerMove={move} onPointerLeave={() => setHover(null)}>
             {g.ticks.map((t) => (
@@ -141,7 +143,9 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
                 <stop offset="0" stopColor="var(--s-pot)" stopOpacity="0.14" /><stop offset="1" stopColor="var(--s-pot)" stopOpacity="0" />
               </linearGradient>
             </defs>
-            {draw && <clipPath id="kb-potdraw"><rect className="chart-draw" x={0} y={0} width={W} height={H} /></clipPath>}
+            {/* "wait": the clip is closed (nothing drawn, the box at its full size); "go": it opens left to right; then it is removed */}
+            {draw && <clipPath id="kb-potdraw"><rect className={drawState === "go" ? "chart-draw" : "chart-wait"} x={0} y={0} width={W} height={H}
+              onAnimationEnd={drawn} /></clipPath>}
             <g clipPath={draw ? "url(#kb-potdraw)" : undefined}>
               <path className="morph" d={g.area} fill="url(#kb-potfill)" />
               <path className="morph" d={g.spy} fill="none" stroke="var(--s-spy)" strokeWidth="1.5" strokeDasharray="0.1 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
