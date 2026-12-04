@@ -3,7 +3,7 @@
 // browser's localStorage; a browser that refuses storage (private mode, blocked) keeps the default and nothing breaks.
 // Reduced motion stops them too, whatever the switch says, and a change of either takes effect at once.
 // Unit-tested in motion.dom.test.tsx.
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 export const PAUSE_KEY = "kb-pause-animations";
 const listeners = new Set<() => void>();
@@ -46,6 +46,37 @@ const reduced = () => !!reduceQuery()?.matches;
 /** True when the system asks for reduced motion (the switch above is for looping motion only). The charts read it: their
  *  draw-in on mount is not rendered at all then, besides the global CSS rule that stops every animation. */
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced, reduced);
+
+/** A chart's draw-in (owner, 4 Dec 2026): "wait" until it has been at least 35% in view for 300 ms, then "go" (the CSS draws it, once),
+ *  then "done" when `finish` is called (the PotChart's clip comes off). "still" with reduced motion or without
+ *  IntersectionObserver: drawn at once. Per mount: a new mount waits and draws again; within one mount it never replays
+ *  (scrolling away and back, a poll, a live price). The ref is a callback, so an element that mounts later (a chart
+ *  whose data arrives after the page) is observed when it appears. */
+export type DrawState = "still" | "wait" | "go" | "done";
+export const DRAW_THRESHOLD = 0.35;
+/** It must stay in view this long: a chart that is in view only while the cards above it are still arriving (and then
+ *  pushed below the fold) must not draw where nobody sees it. */
+export const DRAW_DWELL_MS = 300;
+export function useDrawOnView<T extends Element>(): [(el: T | null) => void, DrawState, () => void] {
+  const reduce = useReducedMotion();
+  const can = !reduce && typeof IntersectionObserver !== "undefined";
+  const [el, setEl] = useState<T | null>(null);
+  const [phase, setPhase] = useState<"wait" | "go" | "done">("wait");
+  useEffect(() => {
+    if (!can || phase !== "wait" || !el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const io = new IntersectionObserver((entries) => {
+      const seen = entries.at(-1);
+      if (seen?.isIntersecting && seen.intersectionRatio >= DRAW_THRESHOLD - 0.01) {
+        timer ??= setTimeout(() => { io.disconnect(); setPhase("go"); }, DRAW_DWELL_MS);
+      } else if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+    }, { threshold: DRAW_THRESHOLD });
+    io.observe(el);
+    return () => { io.disconnect(); if (timer !== undefined) clearTimeout(timer); };
+  }, [can, phase, el]);
+  const finish = useCallback(() => setPhase((p) => (p === "go" ? "done" : p)), []);
+  return [setEl, can ? phase : "still", finish];
+}
 
 /** Tests only. */
 export const resetMotionMemo = () => { memo = null; };

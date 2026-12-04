@@ -14,6 +14,7 @@ import estimatorJson from "../data/estimator.json";
 import themesJson from "../data/themes.json";
 import { NAME } from "../brand/brand";
 
+import { useDrawOnView } from "../lib/motion";
 export const EST = estimatorJson as unknown as EstimatorData;
 export const UNIVERSE = Object.keys(EST.dip_per_month);
 export const usd0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
@@ -70,8 +71,9 @@ export function DayBar({ body, wide }: { body: ConfigBody; wide?: boolean }) {
   const x = (m: number) => ((m - SESSION_OPEN) / 390) * W;
   const s = toMin(body.timing.entry_start), e = toMin(body.timing.entry_end), q = body.timing.event_window_min;
   const fomc = 14 * 60;
+  const [viewRef, drawState] = useDrawOnView<SVGSVGElement>();
   return (
-    <svg viewBox={`0 0 ${W} 40`} width="100%" height="40" role="img"
+    <svg ref={viewRef} data-draw={drawState} viewBox={`0 0 ${W} 40`} width="100%" height="40" role="img"
       aria-label={`New trades from ${body.timing.entry_start} to ${body.timing.entry_end} Eastern; Fed and CPI quiet window plus or minus ${q} minutes; sell-all at 15:55`}>
       <rect x="0" y="6" width={W} height="14" rx="7" fill="var(--surface-2)" />
       <rect className="kb-anim chart-grow" x={x(s)} y="6" width={Math.max(0, x(e) - x(s))} height="14" rx="7" fill="var(--sea)" />
