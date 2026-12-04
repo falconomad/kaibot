@@ -16,6 +16,8 @@ the membership names is in the store (former members and the sector ETFs include
 #843 (audit 3, T-1): every run prints the universe guard's line, the numbers the engine's `universe_incomplete`
 check takes before every buy; a refusal is a FAIL. The research runner may run this script (`ops/runner/allowed.yaml`:
 `--json`, `--complete` and `--manifest` only) on the engine's store and post the report on an issue.
+#847: every run prints the S&P 500 change log's age and the days the engine warns (45) and blocks buys (95); from
+the block day the verdict is a FAIL.
 `--manifest` (#846, audit 3 D-5/D-6): exit 0 only when the verdict is OK AND the store's manifest keys.csv lists
 every key the store holds (the keys are named by the store, never recomputed); its last line says which.
 Exit 0: OK; 1: FAIL. Logic: src/kaibot/ingest/pit_store_check.py.
