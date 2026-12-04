@@ -74,5 +74,10 @@ describe("Onboarding contract: what the engine runs now", () => {
     seed.states = [3, 5000, "balanced", true];
     expect(text(render(<Onboarding />, at))).not.toMatch(/ending every day flat|No overnight positions/);
   });
-});
 
+  it("the amount fits a 320 px screen: its size shrinks with the screen, from 32 px down to 24 px", () => {
+    seed.states = [1, 100000, "balanced", false];
+    const html = render(<Onboarding />);
+    expect(html).toMatch(/<input type="text" inputMode="numeric" aria-label="Amount in US dollars" class="hero" style="[^"]*font-size:clamp\(24px, 8vw, 32px\)[^"]*" value="\$100,000"/);
+  });
+});
