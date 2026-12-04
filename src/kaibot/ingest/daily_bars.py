@@ -668,8 +668,27 @@ def store_spans(root: Path) -> list[Span]:
     return out
 
 
-def attribute_actions(rows: Iterable[dict], spans: Iterable[Span]) -> list[dict]:
+# #851 (audit 3, D-9): the informational rows (a name change is dated on its process day, a spin-off on its own) may
+# carry the old or the new ticker a few days either side of a rename; prices are adjusted by the exact ticker only
+INFO_SLACK_DAYS = 10
+
+
+def owns(periods: Sequence, symbol: str, day: date, kind: str) -> bool:
+    """#851: is an action of `symbol` dated `day` one of the company whose ticker periods are `periods`
+    (`sp500_pit.TickerPeriod`: symbol, first, last)? Adjusting rows need the exact ticker of that day."""
+    slack = 0 if kind in ADJUSTING_TYPES else INFO_SLACK_DAYS
+    return any(p.symbol == symbol and p.covers(day, slack) for p in periods)
+
+
+def attribute_actions(rows: Iterable[dict], spans: Iterable[Span],
+                      periods: Mapping[str, Sequence] | None = None) -> list[dict]:
     """Tie each action to the store keys whose bars it can affect, and flag repeats.
+
+    #851 (audit 3, D-9): `periods` (key -> the ticker periods of the company the key denotes,
+    `sp500_pit.Membership.ticker_periods`) joins by company instead of by ticker string: an action goes to such a
+    key when its symbol was the company's ticker on the action's date, so ELV gets ANTM's dividends of 2016-2022
+    and META no longer gets the actions of the ETF that used the ticker META before Meta Platforms. A key without
+    periods (SPY, the sector ETFs, a name of no index member) is joined by its ticker as below.
 
     A ticker can belong to different companies over time (DOW before 2017 and DOW since 2019), and Alpaca's rows
     carry only the ticker. So an action goes to a key when the ticker matches and its ex-date lies inside that
@@ -678,13 +697,17 @@ def attribute_actions(rows: Iterable[dict], spans: Iterable[Span]) -> list[dict]
 
     Alpaca sometimes lists one payment twice (two ids, often two CUSIPs). Rows with the same key, type, ex-date,
     amount and special flag as an earlier row get `dup=True`; nothing is deleted."""
+    periods = periods or {}
     by_symbol: dict[str, list[Span]] = {}
     for s in spans:
-        by_symbol.setdefault(s.symbol, []).append(s)
+        for sym in dict.fromkeys(p.symbol for p in periods[s.key]) if periods.get(s.key) else (s.symbol,):
+            by_symbol.setdefault(sym, []).append(s)
     out: list[dict] = []
     for r in rows:
         for s in by_symbol.get(r["symbol"], []):
             e = r["ex_date"]
+            if periods.get(s.key) and not owns(periods[s.key], r["symbol"], e, r["type"]):
+                continue
             lo_ok = e > s.first if r["type"] in ADJUSTING_TYPES else e >= s.first
             if lo_ok and (not s.ended or e <= s.last):
                 out.append({**r, "key": s.key})
@@ -767,13 +790,20 @@ def with_fixes(kept: Sequence[dict], spans: Iterable[Span], fixes: Sequence[dict
 
 
 def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CHUNK,
-                 log: Callable[[str], None] | None = None) -> dict:
-    """Fetch the corporate actions of every key in the store and replace the table (small: always all of it)."""
+                 log: Callable[[str], None] | None = None,
+                 periods: Callable[[Sequence[Span]], Mapping[str, Sequence]] | None = None) -> dict:
+    """Fetch the corporate actions of every key in the store and replace the table (small: always all of it).
+
+    #851: `periods` (spans -> key -> ticker periods, `sp500_pit.action_periods`) asks the actions of every ticker
+    a key's company was listed under and joins them by company (`attribute_actions`)."""
     root = Path(root)
     spans = store_spans(root)
     today = now.astimezone(ET).date()
-    rows, info = fetch_actions(api, [s.symbol for s in spans], start, today, chunk, log)
-    kept = attribute_actions(rows, spans)
+    per = dict(periods(spans)) if periods is not None else {}
+    symbols = [s.symbol for s in spans] + [p.symbol for ps in per.values() for p in ps]
+    rows, info = fetch_actions(api, symbols, start, today, chunk, log)
+    kept = attribute_actions(rows, spans, per)
+    info["by_company"] = len(per)
     n_alpaca = len(kept)
     kept = with_fixes(kept, spans, load_fixes())
     by_type: dict[str, int] = {}
