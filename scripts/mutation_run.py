@@ -118,11 +118,11 @@ def module_of(source: str) -> str:
     return ".".join(Path(source).with_suffix("").parts[1:])
 
 
-def split(weights: dict[str, int], n: int) -> list[list[str]]:
+def split(weights: dict[str, float], n: int) -> list[list[str]]:
     """Functions (mangled name -> mutants) into n parts of about the same number of mutants: largest first, each
     into the part with the fewest so far (the lower part on a tie). The same source gives the same parts."""
     parts: list[list[str]] = [[] for _ in range(n)]
-    load = [0] * n
+    load = [0.0] * n
     for f, w in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0])):
         k = min(range(n), key=lambda j: (load[j], j))
         parts[k].append(f)
@@ -320,13 +320,33 @@ def diff_of(work: Path, mutant: str) -> str:
         return f"(no diff: {e})"
 
 
+def units(weights: dict[str, int], n: int) -> dict[str, float]:
+    """What the parts are made of: a function, or, for a function larger than half a part's share, ten pieces of it
+    by the last digit of its mutants' numbers (`f|d`). One function's mutants can take a whole budget (reconcile's
+    `compare`, 187 mutants, ran out of a 40-minute part in #866's trial)."""
+    share = sum(weights.values()) / max(n, 1)
+    out: dict[str, float] = {}
+    for f, w in weights.items():
+        if n > 1 and w > share / 2:
+            out.update({f"{f}|{d}": w / 10 for d in range(10)})
+        else:
+            out[f] = w
+    return out
+
+
+def unit_pattern(mod: str, unit: str) -> str:
+    """The mutmut name pattern of a unit (always with a `*`: mutmut then matches names, never looks one up)."""
+    f, _, d = unit.partition("|")
+    return f"{mod}.{f}__mutmut_*{d}"
+
+
 def part_names(target: dict, i: int, n: int) -> tuple[set[str], list[str]]:
-    """Part i of n: its functions (mangled names) and the mutant name patterns mutmut is given."""
+    """Part i of n: its units (`units`) and the mutant name patterns mutmut is given."""
     if n == 1:
         return set(), []
-    mine = split(function_weights(ROOT / target["source"]), n)[i - 1]
+    mine = split(units(function_weights(ROOT / target["source"]), n), n)[i - 1]
     mod = module_of(target["source"])
-    return set(mine), [f"{mod}.{f}__mutmut_*" for f in mine]
+    return set(mine), [unit_pattern(mod, u) for u in mine]
 
 
 def run(name: str, minutes: float, jobs: int, out: Path, work: Path | None = None, shard: str | None = None) -> dict:
@@ -352,7 +372,7 @@ def run(name: str, minutes: float, jobs: int, out: Path, work: Path | None = Non
                                         names, stopped)
         res = results(work, target["source"])
         if n > 1:  # the file's results hold every part's mutants: keep this part's
-            res = {k: v for k, v in res.items() if function_of(k) in functions}
+            res = {k: v for k, v in res.items() if any(fnmatchcase(k, pat) for pat in names)}
         complete = complete and bool(res) and all(v != "not checked" for v in res.values())
         if not res or all(v == "not checked" for v in res.values()) and took < minutes * 60 - 5 and not stopped:
             tail = (out / f"{rid}.log").read_text()[-3000:]

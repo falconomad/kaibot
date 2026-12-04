@@ -277,3 +277,22 @@ def test_a_file_the_tests_write_cannot_grow_without_end(tmp_path, monkeypatch):
     assert mr.results(work, "x.py") == {"a": "killed"}  # the write failed: the "test" failed
     assert (work / "big").stat().st_size <= 2 ** 20
     assert mr.status_of(-25) == "suspicious"  # an exit code mutmut does not name is not an exception here
+
+
+def test_a_large_function_is_split_by_the_last_digit_and_every_mutant_is_in_one_part():
+    """#866's trial: reconcile's `compare` (187 mutants) alone spent a 40-minute part. A function larger than half a
+    part's share goes into ten pieces by the last digit of its mutants' numbers; each mutant matches one pattern."""
+    from fnmatch import fnmatchcase
+
+    weights = {"x_compare": 187, "x_small": 10, "xǁReconcilerǁcheck": 66}
+    u = mr.units(weights, 4)
+    assert "x_compare" not in u and len([k for k in u if k.startswith("x_compare|")]) == 10
+    assert "x_small" in u and abs(sum(u.values()) - sum(weights.values())) < 1e-9
+    parts = mr.split(u, 4)
+    pats = [[mr.unit_pattern("kaibot.engine.reconcile", x) for x in p] for p in parts]
+    for f, w in weights.items():
+        for k in range(1, w + 1):
+            key = f"kaibot.engine.reconcile.{f}__mutmut_{k}"
+            assert sum(any(fnmatchcase(key, q) for q in ps) for ps in pats) == 1, key
+    assert all("*" in q for ps in pats for q in ps)
+    assert mr.units(weights, 1) == weights

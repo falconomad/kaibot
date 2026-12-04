@@ -6,7 +6,9 @@
 # #866 (audit 3 T-10): the decision, sizing, target and flatten modules joined the money-critical seven, and the
 # weekly run must finish. `shards = N` splits a target's functions into N parts of about the same number of
 # mutants, each run in its own job with the full budget (scripts/mutation_run.py `plan`, `run --shard I/N`). The
-# counts are set from the jobs' times: a part should finish in about half its 40 minutes.
+# counts are set from the jobs' times: a part should finish in about half its 40 minutes. A function larger than
+# half a part's share is split into ten pieces by the last digit of its mutants' numbers (the trial of 4 Dec 2026:
+# reconcile's `compare` alone spent a part; watchdog's parts took up to 34 minutes).
 
 [ledger]
 source = "src/kaibot/engine/ledger.py"
@@ -38,7 +40,7 @@ tests = ["tests/unit/test_gate.py", "tests/unit/test_gate_book.py", "tests/unit/
 [reconcile]
 source = "src/kaibot/engine/reconcile.py"
 tests = ["tests/test_reconcile_engine.py", "tests/test_recon_fill_checks.py", "tests/test_accept_reconcile_command.py"]
-shards = 3
+shards = 6
 
 [lease]
 source = "src/kaibot/engine/lease.py"
@@ -49,7 +51,7 @@ tests = ["tests/test_engine_lease.py", "tests/test_engine_lease_machine.py", "te
 source = "src/kaibot/engine/watchdog.py"
 tests = ["tests/test_watchdog.py", "tests/test_watchdog_local_liveness.py", "tests/unit/test_failsafe.py",
          "tests/test_failsafe_drills.py"]
-shards = 4
+shards = 6
 
 # ---- #866: the daily decision, the sizing, the target loop and the flatten
 
