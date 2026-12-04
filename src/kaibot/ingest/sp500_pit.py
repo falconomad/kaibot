@@ -221,6 +221,19 @@ def read_universe(path: Path = UNIVERSE) -> list[str]:
     return [str(s) for syms in cfg["sectors"].values() for s in syms]
 
 
+@dataclass(frozen=True)
+class TickerPeriod:
+    """#851: a ticker of one company and the days it denoted that company (None: open-ended)."""
+
+    symbol: str
+    first: date | None
+    last: date | None
+
+    def covers(self, d: date, slack_days: int = 0) -> bool:
+        s = timedelta(days=slack_days)
+        return (self.first is None or d >= self.first - s) and (self.last is None or d <= self.last + s)
+
+
 class KeyMismatchError(ValueError):
     """A member's bar-store key is not among the columns although the store holds the company (#812)."""
 
@@ -379,6 +392,36 @@ class Membership:
         c = self.company_of(sym, d)
         return c if any(sp.covers(d) for sp in self.spells.get(c, ())) else None
 
+    def ticker_periods(self, company: str) -> list[TickerPeriod]:
+        """#851 (audit 3, D-9): the tickers a company was listed under, each with the days it denoted the company
+        (first, last; None: open-ended), oldest first, from ticker_map.csv: ELV is ANTM through 2022-06-27 and ELV
+        from 2022-06-28; META is FB through 2022-06-08 and META only from 2022-06-09 (before, META was an ETF's
+        ticker); DOW (Dow Inc.) is DOW only after 2017-08-31 (before, Dow Chemical, DOW#2017). What the corporate
+        actions are joined by: an action belongs to the company whose ticker its symbol was on its date."""
+        own = [a for als in self.aliases.values() for a in als
+               if a.kind != "dup" and self.company_of(a.ticker, a.until) == company]
+        own.sort(key=lambda a: a.until)
+        out: list[TickerPeriod] = []
+        prev: date | None = None
+        for a in own:
+            out.append(TickerPeriod(a.ticker, None if prev is None else prev + timedelta(days=1), a.until))
+            prev = a.until
+        if "#" not in company:  # TICKER#YEAR: its ticker went to another company after its last alias
+            # the ticker denotes this company only after every row that gives it to another (a reused ticker)
+            before = [a.until for a in self.aliases.get(company, ()) if a.kind != "dup"]
+            last = max([d for d in (prev, *before) if d is not None], default=None)
+            out.append(TickerPeriod(company, None if last is None else last + timedelta(days=1), None))
+        return out
+
+    def company_of_store_key(self, key: str, last_bar: date | None = None) -> str | None:
+        """The membership company a store key denotes: a SYMBOL@ASOF key by its date (`company_of_key`), a plain key
+        as the company that had the ticker on the key's last bar (`last_bar`; None: today), when that company was in
+        the index. None for a key of no member (SPY, the sector ETFs, a name never in the index)."""
+        if "@" in key:
+            return self.company_of_key(key)
+        c = self.company_of(key, last_bar or self.today)
+        return c if c in self.spells else None
+
     def proposal(self, company: str) -> tuple[str, date]:
         """(symbol, as-of date) a FIRST fetch asks a company's bars under: its last ticker in the index, as of a
         date inside its last spell on which that ticker was its ticker. A company that left: ASOF_LAG_DAYS before
@@ -480,7 +523,28 @@ class Membership:
         if left is not None:
             need = min(need, left)
         alive = [k for k in have if last[k] >= need - timedelta(days=KEY_DEAD_DAYS)]
-        return alive[0]
+        return self._earliest_start(company, alive, getattr(last_bar, "first", None))
+
+    def _earliest_start(self, company: str, alive: Sequence[str], first_bar: Callable[[str], date | None] | None,
+                        ) -> str:
+        """#851 (audit 3, D-8): the preferred key among `alive`, unless its bars begin more than HOLE_SLACK_DAYS
+        after the company's first membership day (from 2016) and another live key of the company begins earlier:
+        then the key whose bars begin first. A plain key is asked as of today, so for a company that was renamed
+        or delisted it can hold only the newest ticker's bars (WBD from 2022-04, without Discovery's DISCA years)
+        or another company's (CTRA: Contura Energy 2018-11..2021-02, then Coterra), while the key asked as of a
+        date inside the company's life holds its whole history. The first bar of a stored series never moves, so
+        keys a night apart never swap on this. `first_bar`: key -> its first stored bar (`store_last_bar(...)
+        .first`); without it the preference order decides, as before."""
+        if first_bar is None or len(alive) < 2:
+            return alive[0]
+        first = {k: first_bar(k) for k in alive}
+        if first[alive[0]] is None:
+            return alive[0]
+        begin = max(self.spells[company][0].start, START)
+        if first[alive[0]] <= begin + timedelta(days=HOLE_SLACK_DAYS):
+            return alive[0]
+        early = min((k for k in alive if first[k] is not None), key=lambda k: (first[k], alive.index(k)))
+        return early if first[early] < first[alive[0]] - timedelta(days=HOLE_SLACK_DAYS) else alive[0]
 
     def choose_keys(self, present: Iterable[str], last_bar: Callable[[str], date | None] | None = None,
                     end: date | None = None) -> dict[str, str]:
@@ -559,6 +623,18 @@ class Membership:
             out.append({"year": y, "start": len(self.companies_on(lo)), "end": len(self.companies_on(hi)),
                         "distinct": len(during), "added": adds, "removed": rems})
         return out
+
+
+def action_periods(m: Membership, spans: Iterable) -> dict[str, list[TickerPeriod]]:
+    """#851 (audit 3, D-9): store key -> the ticker periods of the company it denotes, for every key of the daily
+    store (`daily_bars.store_spans`: key, last) that denotes an index member; what `daily_bars.sync_actions` joins
+    the corporate actions by. A key of no member (SPY, the sector ETFs) is left out: joined by its ticker."""
+    out: dict[str, list[TickerPeriod]] = {}
+    for s in spans:
+        c = m.company_of_store_key(s.key, s.last)
+        if c is not None:
+            out[s.key] = m.ticker_periods(c)
+    return out
 
 
 def terminal_return(company: str, outcomes: Mapping[str, tuple[float, str]] | None = None) -> float:
@@ -650,23 +726,54 @@ def store_last_bar(store: Path) -> Callable[[str], date | None]:
     bar file (or no bar, or a file that cannot be read). From the footer `ingest/daily_bars` writes, without reading
     bars; a file without that footer (not written by the fetch) has its date column read instead. Each key is read
     once. What `Membership.choose_key` and `key_map` take as `last_bar`."""
-    from kaibot.ingest.daily_bars import bars_path, read_meta
+    return StoreBars(store)
 
-    seen: dict[str, date | None] = {}
 
-    def last(key: str) -> date | None:
-        if key not in seen:
+class StoreBars:
+    """`store_last_bar(store)`: called with a key, the date of its last stored bar; `.first(key)` the date of its
+    first (#851: what `Membership.choose_key` reads to prefer a key holding the company's whole history)."""
+
+    def __init__(self, store: Path) -> None:
+        self.store = Path(store)
+        self._seen: dict[str, tuple[date, date] | None] = {}
+
+    def _span(self, key: str) -> tuple[date, date] | None:
+        if key not in self._seen:
+            from kaibot.ingest.daily_bars import bars_path, read_meta
+
             try:
-                seen[key] = date.fromisoformat(str(read_meta(bars_path(store, key))["last"]))
+                meta = read_meta(bars_path(self.store, key))
+                self._seen[key] = (date.fromisoformat(str(meta["first"])), date.fromisoformat(str(meta["last"])))
             except (KeyError, TypeError, ValueError):
                 try:
-                    days = _store_dates(store, key)
+                    days = _store_dates(self.store, key)
                 except (OSError, ValueError, KeyError):  # an unreadable file: the integrity gate says so, loudly
                     days = None
-                seen[key] = days[-1] if days else None
-        return seen[key]
+                self._seen[key] = (days[0], days[-1]) if days else None
+        return self._seen[key]
 
-    return last
+    def __call__(self, key: str) -> date | None:
+        span = self._span(key)
+        return span[1] if span else None
+
+    def first(self, key: str) -> date | None:
+        span = self._span(key)
+        return span[0] if span else None
+
+
+class _Dates:
+    """key -> its sorted stored dates, as a `last_bar` with `.first` (the hole log's reader)."""
+
+    def __init__(self, dates: Mapping[str, Sequence[date]]) -> None:
+        self.dates = dates
+
+    def __call__(self, key: str) -> date | None:
+        ds = self.dates.get(key)
+        return ds[-1] if ds else None
+
+    def first(self, key: str) -> date | None:
+        ds = self.dates.get(key)
+        return ds[0] if ds else None
 
 
 def view_end(end) -> date | None:
@@ -696,7 +803,7 @@ def hole_log(m: Membership, store: Path, outcomes: Mapping[str, tuple[float, str
     for c, sps in m.spells.items():
         # #845: the key the view reads (never a retired ticker's dead file while another key reaches further)
         dates = {k: ds for k in m.keys(c) if (ds := _store_dates(store, k))}
-        key = m.choose_key(c, dates, {k: ds[-1] for k, ds in dates.items()}.get) or m.keys(c)[-1]
+        key = m.choose_key(c, dates, _Dates(dates)) or m.keys(c)[-1]  # #851: and the one with the whole history
         days = dates.get(key)
         tr, why = outcomes.get(c, (DEFAULT_TERMINAL_RETURN, "no known outcome: default"))
         for sp in sps:

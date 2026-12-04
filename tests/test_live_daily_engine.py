@@ -356,6 +356,53 @@ def test_multi_day_buys_wait_while_shorting_is_on(tmp_path, monkeypatch):
     assert [o["side"] for o in a.md_orders()] == ["buy"]
 
 
+def test_one_failed_account_read_at_the_send_does_not_cost_the_sessions_buys(tmp_path, monkeypatch):
+    """#929: the send's shorting read meets one 429. Shorting counts as on for that pass (fail closed), and the
+    account is read again at the next pass of the same window: the buy goes out that session."""
+    from kaibot.broker.protocol import BrokerError
+
+    a = DailyAccount(tmp_path, monkeypatch)
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND)
+    real, calls = a.broker.account, []
+
+    def once(*args, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise BrokerError(429, "rate limited")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(a.broker, "account", once)
+    a.ticks(a.open2, SEND, SEND + 1)
+    assert a.md_orders() == [] and a.eng.daily.shorting is True  # the failed read: buys wait this pass
+    a.ticks(a.open2, SEND + 1, SEND + 3)
+    assert [o["side"] for o in a.md_orders()] == ["buy"]  # read again at the next pass: the buy went out
+    assert a.eng.daily.shorting is False and len(calls) == 2  # and read once more only: the session is read
+
+
+def test_an_account_that_cannot_be_read_is_tried_a_bounded_number_of_times(tmp_path, monkeypatch):
+    """#929: an account read that keeps failing is tried again once per pass, at most SHORTING_READS_MAX times a
+    session; buys stay refused (fail closed) the whole time."""
+    from kaibot.broker.protocol import BrokerError
+
+    a = DailyAccount(tmp_path, monkeypatch)
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND)
+    calls = []
+
+    def down(*args, **kw):
+        calls.append(1)
+        raise BrokerError(503, "down")
+
+    monkeypatch.setattr(a.broker, "account", down)
+    monkeypatch.setattr(ld, "SHORTING_READS_MAX", 3)
+    a.ticks(a.open2, SEND, SEND + 7)
+    assert a.md_orders() == [] and a.eng.daily.shorting is True
+    assert len(calls) == 3
+
+
 def test_on_an_early_close_the_send_window_is_the_close_less_10_to_less_3_minutes():
     from datetime import date, time
 

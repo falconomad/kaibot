@@ -67,7 +67,7 @@ trap 'echo; echo "Stopped. Run again to resume."; exit 130' INT TERM
 LOG=logs/fetch_daily.log
 TO_LOG="$LOG"
 [ "$LOG" -ef /dev/stdout ] && TO_LOG=/dev/null
-awake .venv/bin/python scripts/fetch_daily.py --env "$ENV_FILE" --per-min "$PER_MIN" ${ARGS[@]+"${ARGS[@]}"} \
+awake .venv/bin/python scripts/fetch_daily.py --env "$ENV_FILE" --per-min "$PER_MIN" --lock-held ${ARGS[@]+"${ARGS[@]}"} \
   2>&1 | tee "$TO_LOG"
 echo "Checking (offline)…"
 rc=0
