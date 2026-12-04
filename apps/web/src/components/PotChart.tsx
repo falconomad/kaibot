@@ -9,7 +9,7 @@ import { useDrawOnView } from "../lib/motion";
 const W = 760, H = 240, M = { t: 12, r: 92, b: 24, l: 64 };
 
 // Brand system v1 (section 4), owner 4 Dec 2026: the line draws itself left to right each time the chart appears (first
-// visit, reload, and coming back to the page: on mount) once 35% of it is in view, in --d-draw (1500 ms, ease-out), with a clip that grows by a
+// visit, reload, and coming back to the page: on mount) once 35% of it is in view, in --d-draw (2500 ms, ease-out), with a clip that grows by a
 // transform (no repaint of the line). A poll or a live price never replays it: the clip stays mounted, so only the
 // paths' `d` morphs. With reduced motion there is no clip at all. The live point pops and pulses once on a new value.
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Charts draw in when they come into view (owner, 4 Dec 2026): each chart waits, undrawn at its full size, until 35% of it
-// has been in view for 300 ms (IntersectionObserver), then draws once: the pot line left to right in --d-draw (1400-1600 ms, ease-out), the
-// ladder, day bar and meters grow in --d-grow (900-1100 ms). Every mount waits and draws again (first visit, reload,
+// has been in view for 300 ms (IntersectionObserver), then draws once: the pot line left to right in --d-draw (2500 ms, ease-out), the
+// ladder, day bar and meters grow in --d-grow (~1650 ms): the owner slowed both by 40% (4 Dec 2026), 1500 and 1000 ms ÷ 0.6. Every mount waits and draws again (first visit, reload,
 // leaving and coming back); within a mount it never replays (scrolling away and back, a poll, a live price). With reduced
 // motion, or without IntersectionObserver, it is drawn at once.
 import { act } from "react";
@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import tokens from "./tokens.css?raw";
 import { PotChart } from "./components/PotChart";
-import { Meter } from "./components/Shell";
+import { Meter, RouteVisit, TabBar } from "./components/Shell";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { Ladder } from "./pages/TradeDetail";
 import { DayBar } from "./pages/StrategyShared";
 import { DRAW_DWELL_MS, resetMotionMemo } from "./lib/motion";
@@ -162,9 +163,9 @@ describe("the grow-ins (ladder, day bar, meters) wait for the view too", () => {
 
 describe("the motion itself (CSS)", () => {
   const ms = (name: string) => Number(new RegExp(`--${name}: (\\d+)ms`).exec(tokens)![1]);
-  it("the pot line takes 1400-1600 ms and the grow-ins 900-1100 ms, ease-out", () => {
-    expect(ms("d-draw")).toBeGreaterThanOrEqual(1400); expect(ms("d-draw")).toBeLessThanOrEqual(1600);
-    expect(ms("d-grow")).toBeGreaterThanOrEqual(900); expect(ms("d-grow")).toBeLessThanOrEqual(1100);
+  it("the pot line takes 2500 ms and the grow-ins about 1650 ms (1500 and 1000 ms slowed by 40%), ease-out", () => {
+    expect(ms("d-draw")).toBe(2500);
+    expect(ms("d-grow")).toBeGreaterThanOrEqual(1600); expect(ms("d-grow")).toBeLessThanOrEqual(1700);
     expect(tokens).toMatch(/--ease: cubic-bezier\(\.2, \.7, \.2, 1\)/);
     expect(css).toMatch(/\.chart-draw \{[^}]*animation: kb-draw-x var\(--d-draw\) var\(--ease\)/);
     expect(css).toMatch(/\[data-draw=go\] \.chart-grow, \.ladder-in\[data-draw=go\] svg :is\(rect, line\), \.meter\[data-draw=go\] \.bar i \{ animation: kb-grow-in var\(--d-grow\) var\(--ease\) backwards; \}/);
@@ -179,5 +180,64 @@ describe("the motion itself (CSS)", () => {
     expect(css).toMatch(/@keyframes kb-draw-x \{ from \{ transform: scaleX\(0\); \} to \{ transform: none; \} \}/);
     expect(css).toMatch(/@keyframes kb-grow-in \{ from \{ transform: scaleX\(0\); \} \}/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}/);
+  });
+});
+
+describe("switching tabs draws the chart again (owner, 4 Dec 2026: Positions → Home did not replay on her phone)", () => {
+  // The Shell's own pieces: RouteVisit gives each navigation a new visit and the real tab bar navigates. Two charts:
+  // one on the Home route (remounted by the router) and one kept mounted above the routes (never remounted).
+  const Layout = () => (
+    <RouteVisit>
+      <div id="kept"><PotChart data={series(10080)} start={10000} /></div>
+      <Outlet />
+      <TabBar dot={null} />
+    </RouteVisit>
+  );
+  const app = (
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes><Route element={<Layout />}>
+        <Route index element={<div id="home"><PotChart data={series(10080)} start={10000} /></div>} />
+        <Route path="positions" element={<p>Positions page</p>} />
+      </Route></Routes>
+    </MemoryRouter>
+  );
+  const kept = () => document.querySelector("#kept .potchart")?.getAttribute("data-draw");
+  const home = () => document.querySelector("#home .potchart")?.getAttribute("data-draw") ?? "gone";
+  const tab = async (name: string) => {
+    const a = [...document.querySelectorAll<HTMLAnchorElement>("nav.tabbar a")].find((x) => x.textContent === name)!;
+    await act(async () => { a.click(); });
+  };
+  const finish = async () => {
+    await act(async () => { for (const r of document.querySelectorAll("clipPath rect")) for (const type of ["animationend", "webkitAnimationEnd"]) r.dispatchEvent(new Event(type, { bubbles: true })); });
+  };
+
+  it("Home → Positions → Home through the tab bar: waits, then draws again in view, remounted or not", async () => {
+    await mount(app);
+    expect([kept(), home()]).toEqual(["wait", "wait"]);
+    await view(0.6);
+    expect([kept(), home()]).toEqual(["go", "go"]);
+    await finish();
+    expect([kept(), home()]).toEqual(["done", "done"]);
+
+    await tab("Positions");
+    expect(home()).toBe("gone");
+    expect(kept()).toBe("wait"); // a new visit, though this chart was never unmounted
+
+    await tab("Home");
+    expect([kept(), home()]).toEqual(["wait", "wait"]);
+    await view(0.6);
+    expect([kept(), home()]).toEqual(["go", "go"]);
+  });
+  it("within one visit: scrolling away and back does not replay it", async () => {
+    await mount(app);
+    await view(0.6); await finish();
+    await view(0); await view(1);
+    expect([kept(), home()]).toEqual(["done", "done"]);
+  });
+  it("with reduced motion a tab switch leaves it drawn", async () => {
+    reduce = true;
+    await mount(app);
+    await tab("Positions"); await tab("Home");
+    expect([kept(), home()]).toEqual(["still", "still"]);
   });
 });

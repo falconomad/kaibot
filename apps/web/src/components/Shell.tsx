@@ -19,7 +19,7 @@ import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { Logo } from "./Logo";
 import { CREDIT_URL } from "../lib/logos";
-import { useDrawOnView } from "../lib/motion";
+import { VisitContext, useDrawOnView } from "../lib/motion";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
@@ -79,7 +79,14 @@ export const UNDER_MORE = ["/more", "/report", "/gate", "/strategy", "/settings"
  *  (asleep at night is no dot). */
 export type EngineDot = "breach" | "offline" | null;
 
-function TabBar({ dot }: { dot: EngineDot }) {
+/** Every navigation is a new visit for the page's charts (lib/motion.ts VisitContext): Home → Positions → Home through
+ *  the tab bar or the top nav draws Home's chart again, also if the page was not remounted (owner, 4 Dec 2026). */
+export function RouteVisit({ children }: { children: React.ReactNode }) {
+  const { key } = useLocation();
+  return <VisitContext.Provider value={key}>{children}</VisitContext.Provider>;
+}
+
+export function TabBar({ dot }: { dot: EngineDot }) {
   const { pathname } = useLocation();
   useGlow(anchorFor(pathname));
   const moreActive = UNDER_MORE.some((p) => pathname === p || pathname.startsWith(p + "/"));
@@ -373,8 +380,10 @@ export function Shell() {
       ) : (
         <div className="body" key="ready">
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
-            <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
-              retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
+            <RouteVisit>
+              <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
+                retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
+            </RouteVisit>
           </main>
         </div>
       )}
