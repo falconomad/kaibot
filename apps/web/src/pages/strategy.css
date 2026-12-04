@@ -124,8 +124,10 @@ input[type=range].kb:disabled { opacity: .45; cursor: not-allowed; }
 .kb-stepper { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; padding: 3px; }
 .kb-stepper button { min-height: 44px; width: 44px; padding: 0; border: 0; font-size: 18px; }
 .kb-stepper output { min-width: 96px; text-align: center; font-weight: 600; }
-.kb-search { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--stale); }
-.kb-search input { border: 0 !important; background: transparent !important; min-height: 44px !important; padding: 0 !important; outline: none; }
+/* 260 px basis (mobile audit follow-up): where the field and its button cannot both fit, the button goes under the field
+   instead of cutting the placeholder ("Exclude a stock, e.g. IN" at 414 px) */
+.kb-search { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--stale); }
+.kb-search input { text-overflow: ellipsis; border: 0 !important; background: transparent !important; min-height: 44px !important; padding: 0 !important; outline: none; }
 /* The input's own outline is off (it would cut through the pill), so the pill shows the focus instead. */
 .kb-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .kb-symlist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }

@@ -295,6 +295,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   table.list td.lv-strat { min-width: 16em; }
   /* a date or an amount is one piece: "Nov 4, 2026" never breaks after the comma (Settings' runs) */
   table.list td.num { white-space: nowrap; }
+  /* a run's name ("Paper 1") is one piece too */
+  table.list td.run-name, table.list td.run-status { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding: 6px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--bar-bg); backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--surface-2); }
@@ -553,7 +555,9 @@ main > * { min-width: 0; max-width: 100%; }
 .row-mid b { font-size: var(--t-md); font-weight: 600; overflow-wrap: anywhere; }
 .row-mid .muted { font-size: var(--t-sm); overflow-wrap: anywhere; }
 .row-tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: var(--r-tag); background: var(--accent-tint); color: var(--accent-text);
-  font-size: var(--t-cap); font-weight: 700; white-space: normal; }
+  font-size: var(--t-cap); font-weight: 700; white-space: nowrap; }
+/* the tag is one word with its flask ("Experiment", Activity and Positions): the two never part, also beside a six-figure
+   value at 320 px (mobile audit follow-up, 4 Dec 2026) */
 .row-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--t-md); text-align: right; max-width: 40%; }
 .row-end span { font-size: var(--t-sm); font-weight: 600; }
 /* a row that is a link (Report's trades, Engine's rows) reads as a row, like the button rows: the underline of links in
@@ -755,4 +759,11 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
   header.top { padding-left: 12px; padding-right: 12px; gap: 6px; }
   header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; }
   header.top .ts-chip, header.top .engine-chip { padding: 0 6px; }
+}
+/* the experiment tag on the narrowest phones (mobile audit follow-up, 4 Dec 2026): it keeps its flask and word on one
+   line (nowrap, above) and fits beside a six-figure value at 320 px, where the row's middle column is ~90 px: 12 px text
+   (the type floor), a 12 px flask with 4 px to the word, 5 px sides */
+@media (max-width: 360px) {
+  .row-tag { padding: 2px 5px; font-size: 12px; letter-spacing: 0; }
+  .row-tag::before { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
 }

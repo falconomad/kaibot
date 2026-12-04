@@ -82,8 +82,8 @@ export function Settings() {
           <thead><tr><th>Run</th><th>Kind</th><th>Status</th><th className="r">Amount</th><th>From</th><th>To</th></tr></thead>
           <tbody>{runs.map((r) => (
             <tr key={r.id} style={r.id === run.id ? { background: "var(--paper)" } : undefined}>
-              <td><b>{r.label ?? `Run ${r.id}`}</b></td><td className="muted">{r.kind}</td>
-              <td>{STATUS[r.status] ?? r.status}{["scheduled", "running", "paused"].includes(r.status) ? "" : <span className="muted"> · read-only</span>}</td>
+              <td className="run-name"><b>{r.label ?? `Run ${r.id}`}</b></td><td className="muted">{r.kind}</td>
+              <td className="run-status">{STATUS[r.status] ?? r.status}{["scheduled", "running", "paused"].includes(r.status) ? "" : <span className="muted"> · read-only</span>}</td>
               <td className="r num">{money(r.amount_usd)}</td>
               <td className="num">{r.started_on ? day(r.started_on) : "—"}</td><td className="num">{r.ended_on ? day(r.ended_on) : "—"}</td>
             </tr>))}</tbody>
