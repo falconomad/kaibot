@@ -398,7 +398,15 @@ def ended_buys(om: OrderManager, strategy: str, since: str, before: str, *,
       resting stop is no sale, a filled one is;
     - "unbooked" when a finished buy of that time filled shares at the venue that the ledger has not booked yet
       (`cum` above `booked`, the #337 case across sessions): `held` does not know those shares, so the difference
-      to the target must not be sent again until they are booked."""
+      to the target must not be sent again until they are booked.
+
+    Soak 4 Dec (run 46440728327, seed 797049690): a fail-safe sale booked to the sleeve (the watchdog's close or a
+    dead-man sale, `OrderManager.book_failsafe_sale`: a ledger fill, not an order of the manager) in the same
+    window is "sold" by its own record (`om.failsafe_sales`), not only by the shares. The shares alone miss it when
+    the decision's `base` did not know the shares the fail-safe sold: a buy of an earlier session filled at the
+    venue, its fill activity late, so the decision saw none held and planned the buy again; the watchdog closed
+    those shares as unexplained, and once both fills were booked the sleeve held its base again (0 = 0 + 0) and
+    the carry-over bought the name back before the next decision."""
     out: dict[str, str] = {}
     sold: set[str] = set()
     unbooked: set[str] = set()
@@ -424,6 +432,10 @@ def ended_buys(om: OrderManager, strategy: str, since: str, before: str, *,
         if r.state is St.CANCELED and marks and not marks.isdisjoint((r.coid, r.order_id, *r.ids, *r.client_ids)):
             continue
         out[r.symbol] = str(r.state)
+    for first, sleeves, _ in getattr(om, "failsafe_sales", {}).values():  # the fail-safe's sales, by their record
+        if since <= str(first.get("session") or "") <= before \
+                and any(st == strategy and float(q) > 1e-9 for st, q in sleeves):
+            sold.add(str(first.get("symbol")))
     if base is not None and held is not None:
         for sym in set(base) | set(bought):
             if float(held.get(sym, 0.0)) + 1e-6 < float(base.get(sym, 0.0)) + bought.get(sym, 0.0):
