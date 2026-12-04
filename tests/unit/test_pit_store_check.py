@@ -233,3 +233,67 @@ def test_844_complete_never_turns_a_fail_into_a_pass(world, tmp_path):
 
     uni, _ = world(None)
     assert check_pit_store.main(["--data", str(tmp_path), "--universe-file", str(uni), "--complete"]) == 1
+
+
+# ------------------------------------------------------------------------------------------- #843: the universe guard
+
+
+def test_843_every_run_prints_the_universe_guard_in_the_engine_s_numbers(world, tmp_path):
+    """#843 (audit 3, T-1): one store check shows what the engine's `universe_incomplete` check computes before every
+    buy (the heartbeat's multi_day.data_checks.universe), so a runner job can post it."""
+    from kaibot.ingest import universe_guard as ug
+
+    uni, _ = world(KEY)
+    rep = psc.check(tmp_path, uni)
+    g = rep["universe_guard"]
+    assert {k: g[k] for k in ("companies", "current", "with_key", "missing")} == {
+        "companies": 30, "current": 29, "with_key": 29, "missing": []}
+    assert g["refusal"] is None and g == {**ug.store_coverage(tmp_path / "daily", uni), "refusal": None}
+    text = psc.render(rep).splitlines()
+    assert ("Universe guard (#843): 30 companies, 29 current members, 29 with a key, 0 missing; buys allowed"
+            in text)
+    assert rep["ok"]
+
+
+def test_843_one_member_waiting_for_its_first_fetch_is_named_and_buys_stay_allowed(world, tmp_path):
+    uni, _ = world(None)
+    rep = psc.check(tmp_path, uni)
+    assert rep["universe_guard"]["missing"] == [OUTSIDE] and rep["universe_guard"]["refusal"] is None
+    assert (f"Universe guard (#843): 30 companies, 29 current members, 28 with a key, 1 missing ({OUTSIDE}); "
+            "buys allowed") in psc.render(rep).splitlines()
+    assert rep["verdict"].endswith("1 current members have no key in the store")  # the store check's own FAIL
+
+
+def test_843_planted_bug_a_store_missing_more_members_than_the_guard_allows_fails_by_name(world, tmp_path):
+    """The audit's planted bug B, at the fixture's size: more current members without a key than the guard lets wait
+    (1 of 29). The check says the live path would block every buy, and names them; the exit code is 1."""
+    uni, _ = world(None)
+    gone = ["P03", "P11"]
+    for s in gone:  # members outside the universe file (as every eighth key of the audit's bug) with no key
+        (tmp_path / "daily" / "bars" / f"symbol={s}.parquet").unlink()
+    cfg = json.loads(uni.read_text())
+    uni.write_text(json.dumps({**cfg, "sectors": {"XLK": [s for s in cfg["sectors"]["XLK"] if s not in gone]}}))
+    rep = psc.check(tmp_path, uni)
+    g = rep["universe_guard"]
+    assert g["missing"] == sorted([OUTSIDE, *gone]) and g["refusal"]
+    assert not rep["ok"] and rep["verdict"].startswith(
+        "FAIL: live path would block every buy — universe guard refuses: 3 of 29 current S&P 500 members have no key")
+    for s in [OUTSIDE, *gone]:
+        assert s in rep["verdict"]
+    assert any(ln.startswith("Universe guard (#843): 30 companies, 29 current members, 26 with a key, 3 missing; "
+                             "refuses every buy:") for ln in psc.render(rep).splitlines())
+
+
+def test_843_a_guard_that_cannot_run_fails_closed(world, tmp_path, monkeypatch):
+    from kaibot.ingest import universe_guard as ug
+
+    uni, _ = world(KEY)
+
+    def broken(*a, **k):
+        raise ValueError("changes.csv cannot be read")
+
+    monkeypatch.setattr(ug, "store_coverage", broken)
+    rep = psc.check(tmp_path, uni)
+    assert rep["universe_guard"] == {"error": "ValueError: changes.csv cannot be read"}
+    assert not rep["ok"] and rep["verdict"] == ("FAIL: live path would block every buy — universe guard could not "
+                                               "run: ValueError: changes.csv cannot be read")

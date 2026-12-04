@@ -20,6 +20,12 @@ under a SYMBOL@ASOF key is not tradable until that key is mapped to its ticker (
 `engine/live_daily.tickers_only`): it is counted apart ("M members not tradable yet: store key not mapped"), never in
 N. The report also lists the members that have no bar of the last session (a series that stopped): not in N either.
 
+#843 (audit 3, T-1): every run also prints the universe guard's line, the same counts the engine's daily-data check
+`universe_incomplete` takes before every buy (`ingest/universe_guard.store_coverage`, from the key names alone):
+  Universe guard (#843): C companies, M current members, W with a key, K missing; buys allowed
+  Universe guard (#843): ...; refuses every buy: <why>
+and a refusal is a FAIL ("live path would block every buy"), so a store the guard would refuse never reads OK.
+
 The last FAIL line is #845 (audit 3, D-3): a current member whose chosen key (`Membership.choose_key`, by the
 stored bars) lacks the store's last session is not tradable that evening and is named with its key and last bar: a
 ticker the vendor retired (BK for BNY), a refresh that did not reach the key, or a stock without a trade that day.
@@ -129,14 +135,50 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
     listed = {r["key"] for r in read_manifest(store)} if store.is_dir() else set()
     rep["manifest"] = {"rows": len(listed), "unlisted": len(set(named_keys(store)) - listed) if store.is_dir() else 0}
     rep["live"] = live_view(root, universe_file, now)
+    rep["universe_guard"] = guard(store, Path(universe_file), now)
     rep["ok"], rep["verdict"] = verdict(rep)
     return rep
+
+
+def guard(store: Path, universe_file: Path, now: datetime | None = None) -> dict:
+    """#843 (audit 3, T-1): the universe guard on this store, as the engine's daily-data check `universe_incomplete`
+    computes it (`universe_guard.store_coverage` with the committed membership on the New York day of `now`), and
+    its refusal (None: buys allowed). {"error": ...} when the membership or the store cannot be read: the engine's
+    check then fails closed (`checks_failed`), and so does this report."""
+    from kaibot.ingest import universe_guard as ug
+    from kaibot.ingest.alpaca_history import ET
+
+    today = (now or datetime.now(UTC)).astimezone(ET).date()
+    try:
+        cov = ug.store_coverage(store, universe_file, today=today)
+    except Exception as e:  # a report: the engine's check fails closed on the same error
+        return {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+    return {**cov, "refusal": ug.refusal(cov)}
+
+
+def guard_line(g: Mapping | None) -> str | None:
+    """#843: "Universe guard (#843): C companies, M current members, W with a key, K missing; buys allowed" (or why it
+    refuses). None for a report written before #843."""
+    if not g:
+        return None
+    if g.get("error"):
+        return f"Universe guard (#843): could not run ({g['error']}); the engine's check fails closed"
+    head = (f"Universe guard (#843): {g['companies']} companies, {g['current']} current members, {g['with_key']} with "
+            f"a key, {len(g['missing'])} missing")
+    if g.get("refusal"):
+        return f"{head}; refuses every buy: {g['refusal']}"
+    names = ", ".join(g["missing"][:MAX_LISTED])
+    return f"{head}{f' ({names})' if names else ''}; buys allowed"
 
 
 def verdict(rep: Mapping) -> tuple[bool, str]:
     live = rep["live"]
     if live.get("error"):
         return False, f"FAIL: live path would stop (no orders) — {live['error']}"
+    g = rep.get("universe_guard") or {}
+    if g.get("error") or g.get("refusal"):  # #843: what the engine's universe_incomplete check would do tonight
+        return False, ("FAIL: live path would block every buy — universe guard "
+                       + (f"could not run: {g['error']}" if g.get("error") else f"refuses: {g['refusal']}"))
     if rep.get("stale_current") and not rep["missing_current"]:  # #845: a chosen key without the last session
         return False, (f"FAIL: live path would trade only {live['tradable']} stocks — "
                        f"{len(rep['stale_current'])} current members have no bar of {rep['last_session']} under "
@@ -184,6 +226,9 @@ def render(rep: Mapping) -> str:
            f"Missing: {len(rep['missing_current'])} current members, {len(rep['missing_former'])} former members "
            "(former: the hole policy's no_bars, not an error), "
            f"{len(rep['missing_plain'])} ETF/SPY keys"]
+    gl = guard_line(rep.get("universe_guard"))
+    if gl:  # #843: the engine's buy guard, in the same numbers as the heartbeat's multi_day.data_checks.universe
+        out.append(gl)
     rows = [*rep["missing_current"], *rep["missing_former"]]
     for r in rows[:MAX_LISTED]:
         if r.get("hole"):

@@ -1,0 +1,45 @@
+"""M23 (audit 3; #843, #845, #846, #847): the production checks of the point-in-time store as research runner jobs.
+The allow-list entry of scripts/check_pit_store.py is read-only (no keys, no writes, no path flag) and each ticket's
+job is queued to need the SKYD key job (#844) and posts on its own ticket."""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+
+from kaibot.engine.config import ROOT
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import research_runner as rr  # noqa: E402
+
+CHECK = "scripts/check_pit_store.py"
+
+
+def _jobs(prefix: str) -> list:
+    cfg = rr.load_allowed()
+    return [rr.check_job(j, cfg) for j in rr.load_queue() if j["id"].startswith(prefix)]
+
+
+def test_843_the_store_check_is_allowed_read_only():
+    spec = rr.load_allowed().specs[CHECK]
+    assert {"--json", "--complete"} <= set(spec.flags) and all(v is None for v in spec.flags.values())
+    assert not spec.env and not spec.writes and not spec.sec and spec.heavy and spec.timeout_min <= 15
+    assert not spec.holdout_opening and not spec.engine_journal
+    for args in ([], ["--json"], ["--complete"], ["--json", "--complete"]):
+        assert rr.check_args(spec, args) is not None
+
+
+@pytest.mark.parametrize("args", [["--data", "/"], ["--universe-file", "x.yaml"], ["--env", "x"], ["--json=1"],
+                                  ["--complete", "x"], ["--d", "/"], ["--univ", "x"], ["--json", "--json"]])
+def test_843_the_store_check_takes_no_path_and_no_value(args):
+    with pytest.raises(rr.JobError):
+        rr.check_args(rr.load_allowed().specs[CHECK], args)
+
+
+def test_843_the_check_job_runs_after_the_skyd_key_and_posts_on_843():
+    ids = [j["id"] for j in rr.load_queue()]
+    (j,) = _jobs("pit-store-check-843-")
+    assert j.spec.target == CHECK and j.args == () and j.issue == 843
+    assert j.needs == ("daily-key-skyd-2026-11-30",)
+    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")

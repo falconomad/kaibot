@@ -196,8 +196,7 @@ retired ticker was alive reads what it read before**: every research window on r
 first of the three was retired, so no research result changes. A view of `daily_report.load_store` that reaches into
 2026 no longer closes a held BK, MMC or EQR at the hole policy's -30%. The 15:50 minute targets
 (`ingest/minute_pit.targets`) and the hole log choose the same way. The research harness's own loader
-(`scripts/momentum_core.py`) still takes the first preferred key: inside the research window the two agree, and it
-needs the same argument before any run of it may read 2026. `./scripts/check_pit_store.sh` names every current member whose chosen key has no bar of the
+(`scripts/momentum_core.py`) chooses the same way since #851 (below). `./scripts/check_pit_store.sh` names every current member whose chosen key has no bar of the
 store's last session (company, key, last bar) and ends with `FAIL: ... K current members have no bar of <session>
 under the key the view reads`: the next rename of a universe-file name shows there the evening it happens. A member
 without a trade that day (a halt) fails it too, for that day; the listed last bar tells the two apart.
@@ -234,6 +233,14 @@ loaded 651 of 714 companies without a word. Three things now say it:
   The line before the verdict counts the keys (`Keys: 726 of 726 (complete)`, or what is missing). The verdict lets
   a former member without bars and a missing sector ETF pass (the live path loads without them);
   `./scripts/check_pit_store.sh --complete` also fails on those, which is #844's done-when (726 of 726, exit 0).
+  Every run also prints the engine guard's own numbers, from the same function (`universe_guard.store_coverage`),
+  so the store check and the heartbeat cannot disagree: `Universe guard (#843): 714 companies, 500 current members,
+  500 with a key, 0 missing; buys allowed`. When the guard would refuse, the check fails too: `FAIL: live path would
+  block every buy — universe guard refuses: ...`, with the names (#843).
+- **From the research runner** (#843): the check is on the runner's allow-list (`scripts/check_pit_store.py`,
+  `--json` and `--complete` only; read-only, no keys). A job in `ops/runner/queue.yaml` runs it on the engine's store
+  (the runner's `data/daily` link) with `main`'s membership and posts the report on its issue, so a production check
+  needs no hand run on the Mac. M23's checks are queued that way (`pit-store-check-<ticket>-...`).
 - **In CI**: the committed universe loads to the same 714 companies and 726 keys at four run dates (the store day,
   14 days later, 2 Jan 2027, 110 days later), and the planted bug (every eighth member's key removed) is refused by
   name (`tests/unit/test_universe_guard.py`).
@@ -349,4 +356,10 @@ night to the next. HWM, BBWI, APTV and BKR have no early bars under any key: the
 
 `./scripts/fetch_daily.sh --check` (the nightly check) now writes the hole log `data/universe/holes.csv` itself and
 prints one line of counts plus every late-starting spell; it never changes the exit code.
-`scripts/momentum_core.py` still takes the first preferred key (see #845 above).
+`scripts/momentum_core.py --universe pit` chooses its keys the same way as the daily view (`key_map` with
+`store_last_bar` and the run's `--end`; the membership attached to the store), so the harness and the engine read
+the same key for every company (`tests/unit/test_momentum_core_keys_851.py`). **Research results differ slightly from
+the runs on record**, which read the first preferred key: inside 2016-2024 the companies whose preferred key starts
+late now read their whole history (WBD with Discovery's DISCA years from 2016 instead of only from 2022-04; CTRA
+with its own years from 2016 instead of Contura Energy's 2018-11 to 2021-02 bars, which were another company's), so
+their signals, the dollar-volume filter and some rankings and trades change. No rule, parameter or window changes.
