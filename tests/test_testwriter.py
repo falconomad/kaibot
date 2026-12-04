@@ -323,7 +323,11 @@ def test_triage_classifies_and_decide_records_the_human(tmp_path):
     row = core.decide(ids["test_add_two_and_three"], "reject", "reviewer", "duplicate", root=r)
     assert not list((r / "tests" / "candidates" / "proposed").glob("*.py"))
 
-    rep = core.monthly(core.read_ledger(r / "tests/candidates/ledger.jsonl"), "2026-11", 2.0)
+    # the ledger stamps each row with the wall clock (`core.append`); the month is TODAY's, so the rows are put on
+    # TODAY (from 1 Dec 2026 on, the wall clock's month was not November and this check failed on main)
+    rows = [{**x, "ts": f"{TODAY.isoformat()}T12:00:00+00:00"}
+            for x in core.read_ledger(r / "tests/candidates/ledger.jsonl")]
+    rep = core.monthly(rows, "2026-11", 2.0)
     assert (rep["calls"], rep["proposed"], rep["accepted"], rep["rejected"]) == (1, 3, 2, 1)
     assert rep["spend_usd"] == pytest.approx(0.012) and rep["under_cap"]
     assert not core.monthly([], "2026-11", 0.0)["calls"]
