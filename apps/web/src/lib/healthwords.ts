@@ -6,7 +6,8 @@
 //   for an `engine_errors` halt ({kind, clean_ticks, day, why}; #483), and a late corporate action that makes the
 //   books agree again for a `drift` halt ({kind, day, why}; #285). The halt row itself is never deleted.
 // - `clock_skew` reports the start ({state: "skewed", seconds: host minus broker} or {state: "unreadable"}) and the
-//   end ({state: "ok"}) under one name (#435).
+//   end ({state: "ok"}) under one name (#435). #994: an ok event with `corrected_s` (host minus broker, negative: the
+//   Mac is slow) says the engine keeps time by the broker's clock until the Mac's clock is set.
 // - `command_waiting` {command_id, kind, why, action} (#427) and `command_rejected` {command_id, kind, reason,
 //   payload} (#440) start with "command_" but are not "you asked to ...": kind is the command they are about.
 import { COMMAND_TEXT, commandText } from "./explain";
@@ -27,7 +28,10 @@ export function haltClearedText(p: Payload): string {
 
 /** The engine's clock against the broker's: the start, the unreadable case and the end read differently. */
 export function clockSkewText(p: Payload): string {
-  const state = str(p?.state), s = num(p?.seconds);
+  const state = str(p?.state), s = num(p?.seconds), c = num(p?.corrected_s);
+  const span = (v: number) => (Math.abs(v) >= 600 ? `${Math.round(Math.abs(v) / 60)} minutes` : `${Math.round(Math.abs(v))} s`);
+  if (state === "ok" && c !== null && c !== 0)
+    return `Mac clock is ${span(c)} ${c < 0 ? "slow" : "fast"}; the engine is using Alpaca's clock. Set the Mac's clock.`;
   if (state === "ok") return "The engine's clock agrees with the broker's again: new orders go out";
   if (state === "unreadable") return "The broker's clock can't be read: new orders wait until it can";
   if (state === "skewed" && s !== null && s !== 0) {
