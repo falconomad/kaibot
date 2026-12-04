@@ -57,16 +57,15 @@ shards = 4
 # the daily path's decision core: the target list after the close, the session's plan, carried targets, the
 # ended buys (engine/daily.py; the research runner in the same file is reached only by the tests that run it)
 source = "src/kaibot/engine/daily.py"
-tests = ["tests/unit/test_execution.py", "tests/unit/test_momentum_band.py", "tests/unit/test_costs_v2_daily.py",
-         "tests/unit/test_daily_stop_scope.py", "tests/unit/test_m9_late_decision.py",
+# (not test_momentum_band.py: its script test needs a git checkout, and the scratch copy has none)
+tests = ["tests/unit/test_execution.py", "tests/unit/test_costs_v2_daily.py", "tests/unit/test_daily_stop_scope.py", "tests/unit/test_m9_late_decision.py",
          "tests/unit/test_held_outside_view.py", "tests/unit/test_index_core.py"]
 shards = 3
 
 [sizing]
 # the portfolio builder: whole-share targets under every cap (risk/portfolio.py)
 source = "src/kaibot/risk/portfolio.py"
-tests = ["tests/unit/test_portfolio.py", "tests/unit/test_index_core.py", "tests/unit/test_index_core_cap80.py",
-         "tests/unit/test_execution.py"]
+tests = ["tests/unit/test_portfolio.py", "tests/unit/test_index_core.py", "tests/unit/test_execution.py"]
 shards = 2
 
 [targets]

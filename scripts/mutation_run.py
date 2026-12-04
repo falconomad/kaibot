@@ -91,10 +91,16 @@ def parse_shard(text: str | None) -> tuple[int, int]:
     return i, n
 
 
-def plan() -> list[dict]:
-    """The weekly workflow's matrix: one entry per target and part."""
+def plan(only: str = "") -> list[dict]:
+    """The weekly workflow's matrix: one entry per target and part (`only`: comma-separated targets, a trial)."""
+    want = {x.strip() for x in only.split(",") if x.strip()}
+    targets = load_targets()
+    if want - set(targets):
+        raise SystemExit(f"unknown target(s) {sorted(want - set(targets))}: {', '.join(targets)}")
     out = []
-    for name, t in load_targets().items():
+    for name, t in targets.items():
+        if want and name not in want:
+            continue
         n = shards_of(t)
         out += [{"target": name, "shard": f"{i}/{n}", "id": name if n == 1 else f"{name}-{i}of{n}"}
                 for i in range(1, n + 1)]
@@ -477,7 +483,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     r.add_argument("--out", default="mutation-results")
     r.add_argument("--work", help="keep the scratch directory here")
-    sub.add_parser("plan")
+    pl = sub.add_parser("plan")
+    pl.add_argument("--only", default="", help="comma-separated targets (a trial run); default: all")
     s = sub.add_parser("summary")
     s.add_argument("dirs", nargs="+")
     s.add_argument("--out")
@@ -488,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         print(summary([rep], shown=5, expected={}))
         return 0
     if a.cmd == "plan":
-        print(json.dumps(plan()))
+        print(json.dumps(plan(a.only)))
         return 0
     reports, broken = read_reports(a.dirs)
     text = summary(reports, broken=broken)

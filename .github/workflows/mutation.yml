@@ -15,6 +15,7 @@ on:
     inputs:
       minutes: {description: "budget per module, minutes", default: "40"}
       post: {description: "rewrite the tracking issue (false: a trial run of a branch)", type: boolean, default: true}
+      only: {description: "comma-separated targets (a trial run; empty: all)", default: ""}
 permissions:
   contents: read
 concurrency:
@@ -34,7 +35,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - id: plan
-        run: echo "parts=$(python3 scripts/mutation_run.py plan)" >> "$GITHUB_OUTPUT"
+        env: {ONLY: "${{ inputs.only || '' }}"}
+        run: echo "parts=$(python3 scripts/mutation_run.py plan --only "$ONLY")" >> "$GITHUB_OUTPUT"
   module:
     needs: plan
     runs-on: ubuntu-latest

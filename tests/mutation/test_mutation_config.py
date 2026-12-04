@@ -126,6 +126,10 @@ def test_the_plan_has_one_job_per_part_and_every_part_once():
         n = mr.shards_of(t)
         assert sorted(j["shard"] for j in jobs if j["target"] == name) == [f"{i}/{n}" for i in range(1, n + 1)]
     json.dumps(jobs)  # the workflow reads it with fromJSON
+    trial = mr.plan("lease, flatten")
+    assert {j["target"] for j in trial} == {"lease", "flatten"}
+    with pytest.raises(SystemExit):
+        mr.plan("nope")
 
 
 def test_the_parts_cover_each_function_once_and_are_balanced():
