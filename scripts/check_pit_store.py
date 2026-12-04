@@ -13,6 +13,9 @@ after the OK.
 The line before the verdict counts the keys: "Keys: K of E (complete)" or "(incomplete: missing ...)".
 `--complete` (#844, audit 3 D-2: "exits 0 with 726 of 726 keys"): exit 0 only when the verdict is OK AND every key
 the membership names is in the store (former members and the sector ETFs included); its last line then says why not.
+#843 (audit 3, T-1): every run prints the universe guard's line, the numbers the engine's `universe_incomplete`
+check takes before every buy; a refusal is a FAIL. The research runner may run this script (`ops/runner/allowed.yaml`:
+`--json` and `--complete` only) on the engine's store and post the report on an issue.
 Exit 0: OK; 1: FAIL. Logic: src/kaibot/ingest/pit_store_check.py.
 """
 

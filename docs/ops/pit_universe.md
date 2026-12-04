@@ -234,6 +234,14 @@ loaded 651 of 714 companies without a word. Three things now say it:
   The line before the verdict counts the keys (`Keys: 726 of 726 (complete)`, or what is missing). The verdict lets
   a former member without bars and a missing sector ETF pass (the live path loads without them);
   `./scripts/check_pit_store.sh --complete` also fails on those, which is #844's done-when (726 of 726, exit 0).
+  Every run also prints the engine guard's own numbers, from the same function (`universe_guard.store_coverage`),
+  so the store check and the heartbeat cannot disagree: `Universe guard (#843): 714 companies, 500 current members,
+  500 with a key, 0 missing; buys allowed`. When the guard would refuse, the check fails too: `FAIL: live path would
+  block every buy — universe guard refuses: ...`, with the names (#843).
+- **From the research runner** (#843): the check is on the runner's allow-list (`scripts/check_pit_store.py`,
+  `--json` and `--complete` only; read-only, no keys). A job in `ops/runner/queue.yaml` runs it on the engine's store
+  (the runner's `data/daily` link) with `main`'s membership and posts the report on its issue, so a production check
+  needs no hand run on the Mac. M23's checks are queued that way (`pit-store-check-<ticket>-...`).
 - **In CI**: the committed universe loads to the same 714 companies and 726 keys at four run dates (the store day,
   14 days later, 2 Jan 2027, 110 days later), and the planted bug (every eighth member's key removed) is refused by
   name (`tests/unit/test_universe_guard.py`).
