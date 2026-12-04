@@ -59,6 +59,7 @@ from kaibot.broker.shadow_costs import half_spread
 from kaibot.broker.sim import NY, AuctionCostsV2, AuctionImpactCosts, SimBroker
 from kaibot.engine.clock import SimClock
 from kaibot.engine.execution import NEAR_CLOSE_MIN, REGULAR_CLOSE, ExecutionPolicy, minus
+from kaibot.engine.fence import unproved
 from kaibot.engine.journal import Journal, canon
 from kaibot.engine.ledger import Book as LedgerBook
 from kaibot.engine.ledger import Ledger, price_key
@@ -383,7 +384,13 @@ def ended_buys(om: OrderManager, strategy: str, since: str, before: str, *,
     (the order manager's state word), oldest first so the latest wins; "sold" when any sale of the symbol went out
     in that time (a forced sale before a disputed split, a sale pending from the decision): such a name is never
     bought back before the next decision. An order refused as `lost` (it never reached the venue) does not count:
-    it is sent again under a new attempt. Nor does a buy the watchdog cancelled (M9 1.6: `failsafe_cancels`, the
+    it is sent again under a new attempt. Nor does one the lease's fence refused for a failed renewal, or whose
+    submit the venue's rate limit answered as not taken (`fence.unproved`, audit 2 5.8 and the soak of 30 Nov): it
+    never reached the venue either, its own session's send stays open for it, and when that session ends before
+    a new attempt went out (the renewal still failing at the close, a kill), the buy is carried like a lost one.
+    Soak of 4 Dec 2026 (run 47377580681, seeds 797402395 and 797403181, also on the live release f672068): it
+    counted as "rejected" (refused by the venue), so the name was never carried, and the book ended without a name
+    the latest decision wanted. Nor does a buy the watchdog cancelled (M9 1.6: `failsafe_cancels`, the
     order ids and client ids in the watchdog's local record, engine/failsafe.watchdog_cancels): that cancel was
     ours, not the venue's answer to the order, so the buy is carried like a lost one. What it filled before the
     cancel stays counted, and the live path alone passes the record (the research venue has no watchdog).
@@ -427,7 +434,7 @@ def ended_buys(om: OrderManager, strategy: str, since: str, before: str, *,
         bought[r.symbol] = bought.get(r.symbol, 0.0) + r.booked
         if not r.open and r.cum > r.booked + 1e-9:
             unbooked.add(r.symbol)
-        if r.state is St.REJECTED and str(r.reason or "").startswith("lost"):
+        if r.state is St.REJECTED and (str(r.reason or "").startswith("lost") or unproved(r.reason)):
             continue
         if r.state is St.CANCELED and marks and not marks.isdisjoint((r.coid, r.order_id, *r.ids, *r.client_ids)):
             continue

@@ -501,6 +501,33 @@ def test_ended_buys_reads_a_sale_from_the_shares_and_a_fill_that_is_not_booked_f
     assert ended_buys(om, "r", "d1", "d3", base={"K": 9.0}, held=held)["K"] == "sold"  # held before, fewer now
 
 
+def test_ended_buys_carries_a_buy_that_never_reached_the_venue():
+    """Soak of 4 Dec 2026 (seeds 797402395, 797403181): a buy the lease's fence refused for a failed renewal, or
+    whose submit the rate limit answered as not taken (`fence.unproved`), never reached the venue: like one called
+    lost it does not count, and an earlier venue answer (or none) decides. A refusal by the venue itself still
+    counts."""
+    from types import SimpleNamespace as O
+
+    from kaibot.engine.daily import ended_buys
+    from kaibot.engine.orders import NOT_TAKEN, St
+
+    def order(sym, session, state, reason, created):
+        return O(strategy="r", symbol=sym, side="buy", session=session, state=state, qty=10.0, booked=0.0, cum=0.0,
+                 purpose="buy", reason=reason, created=created, open=False)
+
+    fenced = "403: fenced: lease not proved (renewal failed): no new entry"
+    om = O(orders={n: o for n, o in enumerate([
+        order("B", "d2", St.REJECTED, fenced, "d2a"),                                  # the carry, fenced
+        order("D", "d1", St.REJECTED, fenced, "d1a"),                                  # fenced, then
+        order("D", "d1", St.REJECTED, "lost: never reached the venue", "d1b"),         # killed before the submit
+        order("E", "d1", St.REJECTED, f"429: {NOT_TAKEN}: rate limit exceeded", "d1a"),
+        order("F", "d1", St.EXPIRED, None, "d1a"),                                     # the venue's answer
+        order("F", "d2", St.REJECTED, fenced, "d2a"),                                  # stays the last one
+        order("G", "d1", St.REJECTED, "403: insufficient buying power", "d1a"),        # refused by the venue
+    ])})
+    assert ended_buys(om, "r", "d1", "d3") == {"F": "expired", "G": "rejected"}
+
+
 # ---------------------------------------------------------------- 4. live: refused
 
 

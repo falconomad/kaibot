@@ -35,3 +35,5 @@
 797035261 summer book_loop         # the same seed on the live process's build: the same double buy before the fix (OrderManager.lost_today)
 797043064 summer book_loop liveness # soak 30 Nov (run 46421465873, main 3f08a09; also e9457fc^): Flatten and stop waits for the stock whose stop cancels the liveness mode keeps lost; the run-ended check now takes the end state's excuse (test_dst_liveness)
 797049690 new_year book_loop book # soak 4 Dec (run 46440728327, main 5b20286; also e9457fc^ src): a buy filled, its fill late, the decision planned it again; the watchdog closed it and the carry-over bought it back (failsafe_sales in ended_buys; test_watchdog_close_booking)
+797402395 march_gap book_loop      # soak 4 Dec (run 47377580681, main 4cc1d58; also f672068): D2's carry of B refused by the lease's fence (renewal failed), counted as the venue's refusal: B never carried again (test_soak_4dec_unproved_carry)
+797403181 march_gap book_loop      # soak 4 Dec: D's buy fenced, the next attempt killed before its submit (lost): the fenced one decided, D never carried
