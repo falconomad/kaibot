@@ -35,3 +35,7 @@
 797035261 summer book_loop         # the same seed on the live process's build: the same double buy before the fix (OrderManager.lost_today)
 797043064 summer book_loop liveness # soak 30 Nov (run 46421465873, main 3f08a09; also e9457fc^): Flatten and stop waits for the stock whose stop cancels the liveness mode keeps lost; the run-ended check now takes the end state's excuse (test_dst_liveness)
 797049690 new_year book_loop book # soak 4 Dec (run 46440728327, main 5b20286; also e9457fc^ src): a buy filled, its fill late, the decision planned it again; the watchdog closed it and the carry-over bought it back (failsafe_sales in ended_buys; test_watchdog_close_booking)
+797402129 summer book_loop         # soak 4 Dec (run 47377580681, main 4cc1d58; also f672068 src): a buy's activity 1500 min late, Flatten and stop, the watchdog sold it at the close; the run ended on the venue's shares, neither fill booked (test_soak_4dec_unbooked_failsafe)
+797402385 summer book_loop         # soak 4 Dec: the same chain (7b: 20260803195000::1 not booked)
+797402715 summer book_loop         # soak 4 Dec: the same chain
+797402814 summer book_loop         # soak 4 Dec: the same chain, the run ended over a kill (quiescence only)
