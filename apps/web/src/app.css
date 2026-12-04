@@ -651,7 +651,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @keyframes kb-draw-x { from { transform: scaleX(0); } to { transform: none; } }
 @keyframes kb-point-pop { from { transform: scale(0); } to { transform: none; } }
 @keyframes kb-point-pulse { from { opacity: .6; transform: none; } to { opacity: 0; transform: scale(2.4); } }
-/* Owner, 4 Dec 2026: every chart draws in once it is 35% in view (lib/motion.ts useDrawOnView sets data-draw), once per
+/* Owner, 4 Dec 2026: every chart draws in once it is partly in view (15% of it, or 15% of the screen) (lib/motion.ts useDrawOnView sets data-draw), once per
    mount. "wait": not drawn yet, its box at full size (nothing shifts); "go": it draws; "still" (reduced motion, no
    IntersectionObserver) and "done": drawn. The pot chart's line opens left to right in --d-draw (2500 ms, ease-out; owner, 4 Dec 2026: 1500 ms slowed by 40%); its
    live point and end labels fade in as the line reaches them. */

@@ -47,7 +47,8 @@ const reduced = () => !!reduceQuery()?.matches;
  *  draw-in on mount is not rendered at all then, besides the global CSS rule that stops every animation. */
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced, reduced);
 
-/** A chart's draw-in (owner, 4 Dec 2026): "wait" until it has been at least 35% in view for 300 ms, then "go" (the CSS draws it, once),
+/** A chart's draw-in (owner, 4 Dec 2026): "wait" until it has been partly in view for 300 ms (drawVisible: 15% of
+ *  it, or 15% of the screen; owner, 4 Dec 2026), then "go" (the CSS draws it, once),
  *  then "done" when `finish` is called (the PotChart's clip comes off). "still" with reduced motion or without
  *  IntersectionObserver: drawn at once. Per mount: a new mount waits and draws again; within one mount it never replays
  *  (scrolling away and back, a poll, a live price). The ref is a callback, so an element that mounts later (a chart
@@ -58,7 +59,18 @@ export type DrawState = "still" | "wait" | "go" | "done";
  *  whether or not React remounted it (a page kept mounted, a draw state held above the route). Scrolling, polls and live
  *  prices do not change it. Outside the Shell (tests, sign-in) it is "" and never changes. */
 export const VisitContext = createContext("");
-export const DRAW_THRESHOLD = 0.35;
+/** Seen enough to start (owner, 4 Dec 2026, after 35% of the chart kept it waiting on a phone, where only its top 17%
+ *  showed above Safari's toolbar): at least 15% of the chart is visible, or its visible part fills at least 15% of the
+ *  screen (a chart taller than the screen), whichever comes first. */
+export const DRAW_MIN = 0.15;
+export function drawVisible(e: Pick<IntersectionObserverEntry, "isIntersecting" | "intersectionRatio" | "intersectionRect" | "rootBounds">,
+  viewportH = typeof window === "undefined" ? 0 : window.innerHeight): boolean {
+  if (!e.isIntersecting) return false;
+  const screen = e.rootBounds?.height || viewportH;
+  return e.intersectionRatio >= DRAW_MIN - 0.005 || (screen > 0 && e.intersectionRect.height / screen >= DRAW_MIN);
+}
+/** Called back at every 5% of the chart, so both rules are seen as the page scrolls. */
+export const DRAW_STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
 /** It must stay in view this long: a chart that is in view only while the cards above it are still arriving (and then
  *  pushed below the fold) must not draw where nobody sees it. */
 export const DRAW_DWELL_MS = 300;
@@ -76,10 +88,10 @@ export function useDrawOnView<T extends Element>(): [(el: T | null) => void, Dra
     let timer: ReturnType<typeof setTimeout> | undefined;
     const io = new IntersectionObserver((entries) => {
       const seen = entries.at(-1);
-      if (seen?.isIntersecting && seen.intersectionRatio >= DRAW_THRESHOLD - 0.01) {
+      if (seen && drawVisible(seen)) {
         timer ??= setTimeout(() => { io.disconnect(); setPhase("go"); }, DRAW_DWELL_MS);
       } else if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
-    }, { threshold: DRAW_THRESHOLD });
+    }, { threshold: DRAW_STEPS });
     io.observe(el);
     return () => { io.disconnect(); if (timer !== undefined) clearTimeout(timer); };
   }, [can, phase, el]);

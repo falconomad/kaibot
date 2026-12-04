@@ -9,7 +9,7 @@ import { useDrawOnView } from "../lib/motion";
 const W = 760, H = 240, M = { t: 12, r: 92, b: 24, l: 64 };
 
 // Brand system v1 (section 4), owner 4 Dec 2026: the line draws itself left to right each time the chart appears (first
-// visit, reload, and coming back to the page: on mount) once 35% of it is in view, in --d-draw (2500 ms, ease-out), with a clip that grows by a
+// visit, reload, and coming back to the page: on mount) once it is partly in view (lib/motion.ts drawVisible), in --d-draw (2500 ms, ease-out), with a clip that grows by a
 // transform (no repaint of the line). A poll or a live price never replays it: the clip stays mounted, so only the
 // paths' `d` morphs. With reduced motion there is no clip at all. The live point pops and pulses once on a new value.
 
@@ -54,7 +54,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   compact?: boolean; base?: { pot: number; spy: number }; caption?: string | null;
   /** Live prices move the last point every 10 s: it follows without the pop, which that often would be a loop. */ quiet?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  // owner, 4 Dec 2026: drawn when 35% of it is in view, once per mount (lib/motion.ts useDrawOnView)
+  // owner, 4 Dec 2026: drawn once it is partly in view (15% of it, or 15% of the screen), once per visit (lib/motion.ts useDrawOnView)
   const [viewRef, drawState, drawn] = useDrawOnView<HTMLDivElement>();
   const draw = drawState === "wait" || drawState === "go";
   // A new last value (a poll, a live price): the point pops once. Not on the first render, not when nothing changed.
