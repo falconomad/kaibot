@@ -171,6 +171,10 @@ type HealthData = Awaited<ReturnType<typeof api.health>>;
 /** v4 Engine (docs/design/mobile_first_v4.md, "Engine"): is it running, and is it safe. The status, a halt, four
  *  safety checks and today first; the technical detail (version, fingerprints, LLM budget, processes, halts, the
  *  operations log) behind one "Technical details" row. */
+/** The engine's host on its row, whole ("kai-macbook.local"); only a very long one is cut, with an ellipsis, never
+ *  silently mid-word (it was cut at 16 characters: "kai-macbook.loca"; mobile audit follow-up, 4 Dec 2026). */
+export const shortHost = (h: unknown) => { const s = String(h ?? ""); return s.length > 24 ? `${s.slice(0, 23)}…` : s; };
+
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   const { run, overview, risk, stops = UNKNOWN_STOPS } = useRunCtx();
@@ -235,7 +239,7 @@ export function Health() {
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
         <CheckRow ok={chip.live || chip.asleep} name="Engine" line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
-          : `${chip.text} · ${String(d.host ?? "").slice(0, 16) || "host unknown"}`}>
+          : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
           <p>{PROC.engine.what}.</p>
           <div className="kv"><span>Heartbeat state (the engine's own word)</span><span /><span className="v">{String(d.state ?? "—")}</span>
             <span>Last heartbeat</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>

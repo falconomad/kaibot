@@ -193,7 +193,11 @@ function niceStep(raw: number) {
   const p = 10 ** Math.floor(Math.log10(raw)); const f = raw / p;
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
 }
-/** Axis labels that never repeat: thousands only when the step is a whole thousand (audit #13). */
-function tick(v: number, step: number) { return step >= 1000 ? `$${(v / 1000).toFixed(0)}k` : whole(v); }
+/** Axis labels that never repeat: thousands only when the step is a whole thousand (audit #13); a million and up in
+ *  millions, with as many decimals as the step needs ("$1.0M", not "$1000k"; "$1.25M" on a 50k step). */
+export function tick(v: number, step: number) {
+  if (Math.abs(v) >= 1e6 && step >= 1000) return `$${(v / 1e6).toFixed(step >= 1e6 ? 0 : step >= 1e5 ? 1 : step >= 1e4 ? 2 : 3)}M`;
+  return step >= 1000 ? `$${(v / 1000).toFixed(0)}k` : whole(v);
+}
 /** The end labels use the same figure as the hero, to the dollar. */
 function whole(v: number) { return `$${Math.round(v).toLocaleString("en-US")}`; }
