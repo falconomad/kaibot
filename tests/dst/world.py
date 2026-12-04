@@ -357,6 +357,9 @@ class Scenario:
     # whose fail-safe stop rests at the venue at the heal, if any); ("endpoint", call) that read answers 503. The
     # other stocks' due orders must still leave in the last window (12a, 12d)
     keep: tuple = ()
+    # audit 3, T-8 (#864): two multi-day rules on the same plan (the second, `Scripted2`, under mom_12_1_band's
+    # name), so a stock is held in two sleeves and a fail-safe sale of it is booked to both (#855)
+    rules: int = 1
     # audit 3, T-7 (#862): the big book. 0: the three stocks B, C, D; else that many synthetic names (`book_names`),
     # a plan of 20-30 of them in rank order, the run's cash binding, and the independent size check (invariant 15)
     book: int = 0
@@ -501,6 +504,13 @@ class Scripted(mom.TrendMomentum):
         return TargetList(self.name, ctx.fill_session, {s: 1.0 for s in want},
                           features={"keep": sorted(held & set(want)), "buy": sorted(set(want) - held),
                                     "sell": {s: "not wanted" for s in sorted(held - set(want))}}, resize=False)
+
+
+@dataclass(frozen=True)
+class Scripted2(Scripted):
+    """The second rule of a two-sleeve scenario (#864): the same scripted decisions under mom_12_1_band's name."""
+
+    name: str = "mom_12_1_band"
 
 
 def trading_days(week: Week = SUMMER) -> list[str]:
@@ -793,6 +803,11 @@ class World:
         pol = load_profiles()["balanced"]
         self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
             self.rule_s, pol, rule_book_limits(MD, "balanced", research=True))))
+        self.rules = [self.rule]
+        if scenario.rules == 2:
+            r2 = Scripted2(plan=self.rule_s.plan)
+            self.rules.append(ld.Rule(r2, ld.live_builder(r2, ld.live_limits(
+                r2, pol, rule_book_limits(MD, "balanced", research=True)))))
         self.jpath = self.root / "journal.sqlite"
         self.eng: Engine | None = None
         self.rep: Replicator | None = None
@@ -900,7 +915,7 @@ class World:
             extra = {"intraday": False, "strategies": {lv: [] for lv in load_profiles()},
                      "official_closes": DailyCloses(self.data)} if self.s.book_loop else {}
             eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.clock,
-                         daily=lambda e: ld.for_engine(e, self.load, rules=[self.rule]),
+                         daily=lambda e: ld.for_engine(e, self.load, rules=self.rules),
                          recent_actions=self.recent_actions, **extra)
             eng.market.candidates_at = lambda m: pd.DataFrame()  # no intraday candidates: the daily path only
             eng.sleep = lambda s: None
@@ -1369,7 +1384,10 @@ class Checker:
         # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
         # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
         self.lost_buys: set[tuple[str, str]] = set()
-        self.targets: dict[str, int] = {}  # symbol -> the largest journalled target
+        self.targets: dict[str, int] = {}  # symbol -> the largest journalled target (summed over the sleeves)
+        self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
+        self.sleeve_booked: dict[str, set[str]] = {}  # #864: execution -> the sleeves its fill entries booked it to
+        self.sleeve_qty: dict[str, float] = {}  # #864: execution -> the shares its per-sleeve entries booked
         self.fills_cash = 0.0  # the cash the journalled fills moved
         self.fills_qty: dict[str, float] = {}
         self.split_refs: set = set()  # (run, ref) of the split entries folded (audit 3, T-17)
@@ -1477,7 +1495,17 @@ class Checker:
                     else:
                         w.bad(f"the owner booked {b['qty']} on {b.get('coid')}, the venue's unbooked executions of "
                               f"it are {[(f['id'], f['qty']) for f in execs]}")
-                if aid in self.booked:
+                # #855/#864: a fail-safe sale of a stock held in two sleeves is one execution booked by one entry per
+                # sleeve (each names all of them, `sleeves`); twice to one sleeve, or beyond its shares, is a double
+                strategy = str(b.get("strategy"))
+                if aid is not None and b.get("sleeves"):
+                    got = self.sleeve_booked.setdefault(aid, set())
+                    venue_qty = sum(float(f["qty"]) for f in w.sim.fills if str(f["id"]) == aid)
+                    self.sleeve_qty[aid] = self.sleeve_qty.get(aid, 0.0) + float(b["qty"])
+                    if strategy in got or self.sleeve_qty[aid] > venue_qty + 1e-9:
+                        w.bad(f"execution {aid} was booked twice")
+                    got.add(strategy)
+                elif aid in self.booked:
                     w.bad(f"execution {aid} was booked twice")
                 if aid is not None:
                     self.booked.add(aid)
@@ -1490,8 +1518,10 @@ class Checker:
                     got = self.send_targets.setdefault(str(b.get("session")), {})
                     for sym, shares, *_ in b.get("targets") or []:
                         got[str(sym)] = max(got.get(str(sym), 0), int(shares))
-                for sym, shares, *_ in b.get("targets") or []:
-                    self.targets[sym] = max(self.targets.get(sym, 0), int(shares))
+                for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
+                    key = (str(b.get("strategy")), sym)
+                    self.sleeve_targets[key] = max(self.sleeve_targets.get(key, 0), int(shares))
+                    self.targets[sym] = sum(v for (_, s), v in self.sleeve_targets.items() if s == sym)
                 if w.s.book and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
                     self.size_side(b)
             elif kind == "md_withheld" and b.get("run_id") == self.rid:
@@ -1560,6 +1590,8 @@ class Checker:
         """Audit 2, 5.20: the venue split `symbol`: the targets journalled so far are in the old shares."""
         if symbol in self.targets:
             self.targets[symbol] = int(round(self.targets[symbol] * ratio))
+        for key in [k for k in self.sleeve_targets if k[1] == symbol]:
+            self.sleeve_targets[key] = int(round(self.sleeve_targets[key] * ratio))
 
     # --- 12a: what reached the venue
     def on_venue_answered(self, what: str) -> None:
