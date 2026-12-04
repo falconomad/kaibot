@@ -185,8 +185,15 @@ class Commands:
         (`_om_unsettled`) no order still open (working, unconfirmed, or being cancelled: it can still fill, and once
         the run is ended no sync sends its cancel again or books its fill), and no finished order whose filled shares
         the ledger has not booked yet while the venue holds more of that symbol than the ledger (those shares are
-        sold once the fill is booked; a fill that is never reported is the owner's to book, #529). Unbooked shares
-        the venue does not hold (sold by a fail-safe meanwhile) leave nothing to sell and do not keep the run.
+        sold once the fill is booked; a fill that is never reported is the owner's to book, #529).
+
+        Soak of 4 Dec 2026 (run 47377580681, seeds 797402129, 797402385, 797402715, 797402814): unbooked shares of
+        a BUY keep the run also when the venue no longer holds them (`_om_unbooked_buy`). A fail-safe (the watchdog
+        at the close) sold them meanwhile, and since audit 3 E-7 (#855) that sale is booked only once the ledger
+        holds its shares, that is after the buy's late activity is booked. The run used to end at once: no sync
+        read either fill again, the ended run's ledger missed both for good (its cash short by the difference, under
+        the reconciliation's tolerance, so no check saw it either). It waits as an unbooked buy the venue holds does,
+        with the same bound (`_cmd_unbooked_aged`: from the order's next day the owner books or writes off, #529).
 
         #591: a finished SALE of the run whose fill is not booked yet keeps the run too (`_om_unbooked_sale`). The
         venue holds less than the ledger then, so the check below passed it, and once the run is ended no sync
@@ -200,7 +207,7 @@ class Commands:
         if unsettled is None:
             return False
         open_orders, unbooked = unsettled
-        if open_orders or self._om_unbooked_sale():
+        if open_orders or self._om_unbooked_sale() or self._om_unbooked_buy():
             return False
         if not symbols and not unbooked:
             return True
@@ -258,6 +265,20 @@ class Commands:
             return False
         try:
             return any(r.side == "sell" for r in list(om.settling.values()))
+        except Exception as e:
+            log.warning("flatten and stop: the order manager could not be read (%s): not ended yet", e)
+            return True
+
+    def _om_unbooked_buy(self) -> bool:
+        """Soak of 4 Dec 2026: does the run's daily-path order manager hold a finished BUY whose filled shares are
+        not booked yet, whatever the venue holds now (a fail-safe may have sold them)? True also when it cannot be
+        read (never end a run on a read that failed)."""
+        om = getattr(self.daily, "om", None) if self.daily is not None else None
+        rid = self._rid()
+        if om is None or rid is None or om.run_id != rid:
+            return False
+        try:
+            return any(r.side == "buy" for r in list(om.settling.values()))
         except Exception as e:
             log.warning("flatten and stop: the order manager could not be read (%s): not ended yet", e)
             return True
