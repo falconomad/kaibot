@@ -9,7 +9,8 @@ and those tests stay skipped, as before.
 What stands in for Supabase (only so the migrations apply; the tests themselves exercise the kaibot SQL):
 - roles anon, authenticated, service_role;
 - `auth.users` (id, email, raw_user_meta_data, email_confirmed_at) and `auth.uid()`, which reads the session setting
-  `test.uid` (the tests set it per call); the postgres role gets `kaibot.allow_direct_signup = 'on'` (0045's trigger);
+  `test.uid` (the tests set it per call); `auth.jwt()`, which reads `request.jwt.claims` as Supabase's does, and
+  `auth.mfa_factors` (0061); the postgres role gets `kaibot.allow_direct_signup = 'on'` (0045's trigger);
 - the legacy public tables 0003 locks;
 - Realtime's `realtime.messages` (RLS on) and `realtime.topic()`, which reads `test.topic` (0032);
 - pg_net's `net` schema, Vault's `vault`, pg_cron's `cron` (as in tests/pg_harness.py). The two
@@ -47,7 +48,12 @@ alter role postgres set kaibot.allow_direct_signup = 'on';
 create function auth.uid() returns uuid language sql stable as
   $f$ select nullif(current_setting('test.uid', true), '')::uuid $f$;
 create function auth.role() returns text language sql stable as $f$ select 'authenticated'::text $f$;
-create function auth.jwt() returns jsonb language sql stable as $f$ select '{}'::jsonb $f$;
+-- as Supabase's: the request's claims (PostgREST and Realtime set request.jwt.claims); '{}' when unset
+create function auth.jwt() returns jsonb language sql stable as
+  $f$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $f$;
+-- 0061 (#998): the verified TOTP factors (status 'verified' or 'unverified', as Supabase Auth's enum)
+create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null,
+  factor_type text not null default 'totp', status text not null, created_at timestamptz default now());
 do $$ declare t text; begin
   foreach t in array array['agent_goal_snapshots', 'decision_engine_meta', 'decision_memory', 'manual_ticker_checks',
     'portfolio', 'position_snapshots', 'recommendation_signals', 'recommendation_trace', 'trade_decisions',
