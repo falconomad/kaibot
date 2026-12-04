@@ -72,6 +72,7 @@ import math
 import os
 import random
 import shutil
+import sqlite3
 import tempfile
 import uuid
 from dataclasses import dataclass, field, replace
@@ -363,6 +364,18 @@ class Scenario:
     # audit 3, T-7 (#862): the big book. 0: the three stocks B, C, D; else that many synthetic names (`book_names`),
     # a plan of 20-30 of them in rank order, the run's cash binding, and the independent size check (invariant 15)
     book: int = 0
+    # audit 3, T-11 (#867): faults of the engine's own host, only when a hand-written scenario names them (never drawn:
+    # no seed's run changes). Each a tuple:
+    #   ("journal_fail", from, until)    every journal append in [from, until) fails: sqlite's "disk I/O error"
+    #                                    (a full or failing disk), nothing written
+    #   ("clock_back", at, seconds[, since])  the Mac's wall clock runs `seconds` fast from `since` (default: an
+    #                                    hour before) and at `at` steps back to the right time (an NTP
+    #                                    correction): the engine lives those seconds again. With since=None it is
+    #                                    right until `at` and then stays `seconds` slow. The venue's, Supabase's
+    #                                    and the monotonic clock do not step
+    #   ("halt", symbol, from, until)    the venue halts the stock: no print in [from, until) (no bar, so no fill,
+    #                                    and its latest quote is the one before the halt)
+    host: tuple = ()
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -615,6 +628,13 @@ class Venue(SimBroker):
         self.wash_check = True
         self.shorting_enabled = False
 
+    halts: list = []  # audit 3 T-11 (#867): (symbol, from, until): no trade in the stock while it is halted
+
+    def _work(self, o: dict, bar, t: datetime, sess) -> None:
+        if any(o["symbol"] == sym and a <= t < b for sym, a, b in self.halts):
+            return  # halted: the order rests (a DAY order expires at the close, as at the exchange)
+        super()._work(o, bar, t, sess)
+
     def positions(self):
         now = self.clk()
         out = {}
@@ -710,12 +730,32 @@ class Fuse:
             raise Kill(what)
 
 
+class HostClock:
+    """The Mac's wall clock as the engine reads it (audit 3 T-11, #867): the world's, with the backward steps of
+    `Scenario.host` "clock_back" (at, seconds, since): `seconds` fast in [since, at), then right again; since None:
+    right until `at`, then `seconds` slow. Without a step it is the world's clock."""
+
+    def __init__(self, clock, steps: tuple = ()) -> None:
+        self.clock, self.steps = clock, tuple(steps)
+
+    def __call__(self) -> datetime:
+        t = self.clock()
+        off = 0.0
+        for at, secs, since in self.steps:
+            if since is None:
+                off -= secs if t >= at else 0.0
+            elif since <= t < at:
+                off += secs
+        return t + timedelta(seconds=off)
+
+
 class FusedJournal(Journal):
     """The engine's journal with a crash point before and after every append."""
 
-    def __init__(self, path, now, fuse: Fuse) -> None:
+    def __init__(self, path, now, fuse: Fuse, failing=None) -> None:
         super().__init__(path, now)
         self.fuse = fuse
+        self.failing = failing  # audit 3 T-11 (#867): () -> True while the host's disk fails every write
         # the kill is simulated inside one process, so the operating system never loses a write: no fsync per entry
         # (tests/crash/test_crash_sigkill.py keeps the engine's own settings and really kills)
         self.db.execute("pragma synchronous=off")
@@ -723,6 +763,8 @@ class FusedJournal(Journal):
     def append(self, kind: str, body: dict) -> int:
         what = f"journal.{kind}"
         self.fuse("before", what)
+        if self.failing is not None and self.failing(kind):
+            raise sqlite3.OperationalError("disk I/O error")
         seq = super().append(kind, body)
         self.fuse("after", what)
         return seq
@@ -770,13 +812,28 @@ class World:
         self.clock = SimClock(et(week.days[0], week.close(week.days[0])) + timedelta(minutes=1, seconds=7))
         self.stocks = scenario.stocks
         frames = minute_frames(scenario.seed, week, self.stocks)
+        whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
+        self.halts = [(f[1], f[2], f[3]) for f in scenario.host if f[0] == "halt"]
+        for f in scenario.host:  # audit 3 T-11 (#867): a halted stock has no print while it is halted
+            if f[0] == "halt":
+                _, sym, a, b = f
+                df = frames[sym]
+                ts = pd.to_datetime(df["ts"], utc=True)
+                frames[sym] = df[~((ts >= pd.Timestamp(a)) & (ts < pd.Timestamp(b)))].reset_index(drop=True)
+            elif f[0] not in ("journal_fail", "clock_back"):
+                raise ValueError(f"Scenario.host: {f[0]!r} is not journal_fail, clock_back or halt")
+        self.host_clock = HostClock(self.clock, tuple(
+            (f[1], f[2], f[3] if len(f) > 3 else f[1] - timedelta(hours=1)) for f in scenario.host
+            if f[0] == "clock_back"))
+        self.journal_fails = [(f[1], f[2]) for f in scenario.host if f[0] == "journal_fail"]
         self.history = HistoricalData(frames, self.clock)
-        self.daily_all = daily_from(frames, week, self.stocks)
+        self.daily_all = daily_from(whole, week, self.stocks)
         self.fuse = Fuse()
         # the summer week's venue takes its calendar from the bars, as it always did; every other week names its
         # sessions and their closes (a holiday has no row, an early close its 13:00)
         cal = None if week is SUMMER else {d: ("09:30", week.close(d)) for d in trading_days(week)}
         self.sim = Venue(self.history.history, self.clock, cal)
+        self.sim.halts = self.halts
         self.broker = KeptBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
@@ -797,6 +854,17 @@ class World:
 
             self.broker = FencedBroker(self.broker)  # an instance attribute: the wrapper's other calls are unchanged
         self.data = FaultyData(self.history, scenario.seed, scenario.profile)
+        if self.halts:  # a halted stock's latest quote is the last one before the halt (audit 3 T-11, #867)
+            quotes = self.data._faulty  # what latest_quotes and quotes_within (the pre-send gate's read) answer
+
+            def halted_quotes(symbols, _q=quotes):
+                out, now = _q(symbols), self.clock()
+                for sym, a, b in self.halts:
+                    if sym in out and a <= now < b:
+                        out[sym] = {**out[sym], "t": a.isoformat()}
+                return out
+
+            self.data._faulty = halted_quotes
         self.replica = Replica(self.clock)
         self.remote = FaultyStore(self.replica, scenario.seed, scenario.profile, now=self.clock, on_write=self.fuse)
         self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
@@ -901,7 +969,7 @@ class World:
         jid = uuid.UUID(int=int.from_bytes(hashlib.blake2b(f"kaibot-dst-{self.s.seed}".encode(),
                                                            digest_size=16).digest(), "big"))
         with mock.patch.object(uuid, "uuid4", lambda: jid):
-            journal = FusedJournal(self.jpath, self.clock, self.fuse)
+            journal = FusedJournal(self.jpath, self.host_clock, self.fuse, failing=self._journal_failing)
         try:
             store = JournalStore(journal, self.remote, live=True, mono=self.mono)
             market = LiveMarket(self.data, list(self.stocks), {s: "XLK" for s in self.stocks}, "SPY",
@@ -914,7 +982,7 @@ class World:
             # close and once more at 20:15 New York (engine/official_close.py), kills and faults included
             extra = {"intraday": False, "strategies": {lv: [] for lv in load_profiles()},
                      "official_closes": DailyCloses(self.data)} if self.s.book_loop else {}
-            eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.clock,
+            eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.host_clock,
                          daily=lambda e: ld.for_engine(e, self.load, rules=self.rules),
                          recent_actions=self.recent_actions, **extra)
             eng.market.candidates_at = lambda m: pd.DataFrame()  # no intraday candidates: the daily path only
@@ -973,6 +1041,15 @@ class World:
         path.write_text(yaml.safe_dump(cfg))
         return path
 
+    def _journal_failing(self, kind: str) -> bool:
+        """Audit 3 T-11 (#867): does the host's disk fail this append now (`Scenario.host` "journal_fail")?"""
+        now = self.clock()
+        if any(a <= now < b for a, b in self.journal_fails):
+            self.stats["journal_write_fails"] = self.stats.get("journal_write_fails", 0) + 1
+            self.say(f"fault journal_fail {kind}")
+            return True
+        return False
+
     def mono(self) -> float:
         """The engine's monotonic clock: the wall clock less the time the Mac slept (macOS's monotonic clock does not
         run while the machine sleeps; engine/lease.py takes the larger of the two ages for that reason)."""
@@ -989,12 +1066,12 @@ class World:
         from kaibot.engine.gap import GapWatch
         from kaibot.engine.lease import EngineLease, machine_key
 
-        gaps = GapWatch(eng.store, eng._rid, "dst", process=eng.process, now=self.clock)
+        gaps = GapWatch(eng.store, eng._rid, "dst", process=eng.process, now=self.host_clock)
         with contextlib.suppress(Exception):
             gaps.before_start(self.remote)
         host, holder, os_id = self.host  # the machine (M20 9.6: tests/dst/test_dst_two_hosts.py runs two)
         lease = EngineLease(eng.store, holder, host,
-                            mono=self.mono, wall=lambda: self.clock().timestamp(), journal=eng.journal,
+                            mono=self.mono, wall=lambda: self.host_clock().timestamp(), journal=eng.journal,
                             machine=machine_key(host, os_id))
         lease.acquire()  # LeaseUnavailable / LeaseHeld: the process exits, launchd starts it again
         eng.lease = lease
