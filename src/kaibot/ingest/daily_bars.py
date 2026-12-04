@@ -177,14 +177,43 @@ def actions_path(root: Path) -> Path:
     return Path(root) / "corporate_actions.parquet"
 
 
+def complete_path(root: Path) -> Path:
+    """#848: the "fetch complete" marker of the store (written by a full run of scripts/fetch_daily.py)."""
+    return Path(root) / "fetch_complete.json"
+
+
+def write_complete(root: Path, through: date, now: datetime, keys: int) -> None:
+    """#848 (audit 3 D-7): a full download of every key, its holes, manifest and corporate actions finished through
+    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available)."""
+    _write_json(complete_path(root), {"through": through.isoformat(), "keys": keys,
+                                      "finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+
+
+def read_complete(root: Path) -> dict | None:
+    """The marker, or None when there is none (a store filled before #848) or it cannot be read ({} then)."""
+    p = complete_path(root)
+    if not p.exists():
+        return None
+    try:
+        doc = json.loads(p.read_text())
+        return doc if isinstance(doc, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def holes_path(root: Path) -> Path:
     return Path(root) / "holes.csv"
+
+
+def _tmp(path: Path) -> Path:
+    """Audit 3 D-14 (#848): a temporary name of this process's own, so two writers never share one file."""
+    return path.with_name(f"{path.name}.{os.getpid()}.tmp")
 
 
 def write_table(table: pa.Table, path: Path, meta: dict) -> None:
     """Atomic: a reader or an interrupted run never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = _tmp(path)
     pq.write_table(table.replace_schema_metadata({META_KEY: json.dumps(meta, sort_keys=True).encode()}), tmp,
                    compression="zstd")
     os.replace(tmp, path)
@@ -201,7 +230,7 @@ def read_meta(path: Path) -> dict:
 
 def _write_json(path: Path, doc: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = _tmp(path)
     tmp.write_text(json.dumps(doc, sort_keys=True))
     os.replace(tmp, path)
 
@@ -268,7 +297,7 @@ def write_manifest(root: Path, now: datetime) -> dict:
                      "written": (old.get(key) or {}).get("written") or stamp})
     path = manifest_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = _tmp(path)
     with tmp.open("w", newline="") as fh:
         w = csv.DictWriter(fh, MANIFEST_COLUMNS, lineterminator="\n")
         w.writeheader()
@@ -370,7 +399,7 @@ def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
 @dataclass
 class Outcome:
     key: str
-    status: str  # fetched | fresh | kept | hole | hole_known
+    status: str  # fetched | fresh | kept | hole | hole_known | shorter
     rows: int = 0
     first: str = ""
     last: str = ""
@@ -389,7 +418,7 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 
 
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
-              refresh: bool = False, retry_holes: bool = False) -> Outcome:
+              refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
@@ -440,6 +469,16 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
             if e.status not in SKIP_STATUSES:
                 raise
             ref_state = "none"
+    # audit 3 D-14 (#848): an answer with fewer sessions than the file it would replace is never written. Bars do not
+    # disappear from a company's history; a shorter answer is a truncated or wrong reply (status `shorter`: the file
+    # is kept and the run ends non-zero). A deliberate repair passes allow_shorter (fetch_daily.py --allow-shorter)
+    if p.exists() and not allow_shorter:
+        old = read_meta(p)
+        if int(old.get("rows") or 0) > table.num_rows:
+            return Outcome(req.key, "shorter", int(old.get("rows") or 0), old.get("first", ""), old.get("last", ""),
+                           n_req, ref_path(root, req.key).exists(),
+                           f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
+                           f"{old.get('rows')} ({old.get('first')}..{old.get('last')})")
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
@@ -460,7 +499,7 @@ def write_holes(root: Path) -> int:
     cols = ["key", "symbol", "asof", "reason", "http", "first_returned", "last_returned", "checked_at"]
     path = holes_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = _tmp(path)
     with tmp.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(cols)
@@ -629,8 +668,27 @@ def store_spans(root: Path) -> list[Span]:
     return out
 
 
-def attribute_actions(rows: Iterable[dict], spans: Iterable[Span]) -> list[dict]:
+# #851 (audit 3, D-9): the informational rows (a name change is dated on its process day, a spin-off on its own) may
+# carry the old or the new ticker a few days either side of a rename; prices are adjusted by the exact ticker only
+INFO_SLACK_DAYS = 10
+
+
+def owns(periods: Sequence, symbol: str, day: date, kind: str) -> bool:
+    """#851: is an action of `symbol` dated `day` one of the company whose ticker periods are `periods`
+    (`sp500_pit.TickerPeriod`: symbol, first, last)? Adjusting rows need the exact ticker of that day."""
+    slack = 0 if kind in ADJUSTING_TYPES else INFO_SLACK_DAYS
+    return any(p.symbol == symbol and p.covers(day, slack) for p in periods)
+
+
+def attribute_actions(rows: Iterable[dict], spans: Iterable[Span],
+                      periods: Mapping[str, Sequence] | None = None) -> list[dict]:
     """Tie each action to the store keys whose bars it can affect, and flag repeats.
+
+    #851 (audit 3, D-9): `periods` (key -> the ticker periods of the company the key denotes,
+    `sp500_pit.Membership.ticker_periods`) joins by company instead of by ticker string: an action goes to such a
+    key when its symbol was the company's ticker on the action's date, so ELV gets ANTM's dividends of 2016-2022
+    and META no longer gets the actions of the ETF that used the ticker META before Meta Platforms. A key without
+    periods (SPY, the sector ETFs, a name of no index member) is joined by its ticker as below.
 
     A ticker can belong to different companies over time (DOW before 2017 and DOW since 2019), and Alpaca's rows
     carry only the ticker. So an action goes to a key when the ticker matches and its ex-date lies inside that
@@ -639,13 +697,17 @@ def attribute_actions(rows: Iterable[dict], spans: Iterable[Span]) -> list[dict]
 
     Alpaca sometimes lists one payment twice (two ids, often two CUSIPs). Rows with the same key, type, ex-date,
     amount and special flag as an earlier row get `dup=True`; nothing is deleted."""
+    periods = periods or {}
     by_symbol: dict[str, list[Span]] = {}
     for s in spans:
-        by_symbol.setdefault(s.symbol, []).append(s)
+        for sym in dict.fromkeys(p.symbol for p in periods[s.key]) if periods.get(s.key) else (s.symbol,):
+            by_symbol.setdefault(sym, []).append(s)
     out: list[dict] = []
     for r in rows:
         for s in by_symbol.get(r["symbol"], []):
             e = r["ex_date"]
+            if periods.get(s.key) and not owns(periods[s.key], r["symbol"], e, r["type"]):
+                continue
             lo_ok = e > s.first if r["type"] in ADJUSTING_TYPES else e >= s.first
             if lo_ok and (not s.ended or e <= s.last):
                 out.append({**r, "key": s.key})
@@ -728,13 +790,20 @@ def with_fixes(kept: Sequence[dict], spans: Iterable[Span], fixes: Sequence[dict
 
 
 def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CHUNK,
-                 log: Callable[[str], None] | None = None) -> dict:
-    """Fetch the corporate actions of every key in the store and replace the table (small: always all of it)."""
+                 log: Callable[[str], None] | None = None,
+                 periods: Callable[[Sequence[Span]], Mapping[str, Sequence]] | None = None) -> dict:
+    """Fetch the corporate actions of every key in the store and replace the table (small: always all of it).
+
+    #851: `periods` (spans -> key -> ticker periods, `sp500_pit.action_periods`) asks the actions of every ticker
+    a key's company was listed under and joins them by company (`attribute_actions`)."""
     root = Path(root)
     spans = store_spans(root)
     today = now.astimezone(ET).date()
-    rows, info = fetch_actions(api, [s.symbol for s in spans], start, today, chunk, log)
-    kept = attribute_actions(rows, spans)
+    per = dict(periods(spans)) if periods is not None else {}
+    symbols = [s.symbol for s in spans] + [p.symbol for ps in per.values() for p in ps]
+    rows, info = fetch_actions(api, symbols, start, today, chunk, log)
+    kept = attribute_actions(rows, spans, per)
+    info["by_company"] = len(per)
     n_alpaca = len(kept)
     kept = with_fixes(kept, spans, load_fixes())
     by_type: dict[str, int] = {}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import textwrap
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -292,14 +292,14 @@ def test_sandbox_has_no_network_and_no_credentials(tmp_path, monkeypatch):
 
 
 def test_triage_classifies_and_decide_records_the_human(tmp_path, monkeypatch):
-    # the ledger's rows are stamped with the wall clock; the monthly report below asks for TODAY's month (this test
-    # failed every day from 1 Dec 2026, when the wall clock left November)
-    class _Now(core.datetime):
+    # the ledger stamps each row with the wall clock and the report below asks for November 2026: the clock is
+    # TODAY's, or the test fails from the first of the next month on (it did on 1 Dec 2026)
+    class Frozen(datetime):
         @classmethod
         def now(cls, tz=None):
-            return core.datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=tz)
+            return datetime(TODAY.year, TODAY.month, TODAY.day, 12, 0, tzinfo=UTC).astimezone(tz)
 
-    monkeypatch.setattr(core, "datetime", _Now)
+    monkeypatch.setattr(core, "datetime", Frozen)
     mode = _sandbox()
     r = _root(tmp_path)
     gw = FakeGateway(_answer(("test_add_commutes", "property", None, GOOD),
@@ -331,7 +331,11 @@ def test_triage_classifies_and_decide_records_the_human(tmp_path, monkeypatch):
     row = core.decide(ids["test_add_two_and_three"], "reject", "reviewer", "duplicate", root=r)
     assert not list((r / "tests" / "candidates" / "proposed").glob("*.py"))
 
-    rep = core.monthly(core.read_ledger(r / "tests/candidates/ledger.jsonl"), "2026-11", 2.0)
+    # the ledger stamps each row with the wall clock (`core.append`); the month is TODAY's, so the rows are put on
+    # TODAY (from 1 Dec 2026 on, the wall clock's month was not November and this check failed on main)
+    rows = [{**x, "ts": f"{TODAY.isoformat()}T12:00:00+00:00"}
+            for x in core.read_ledger(r / "tests/candidates/ledger.jsonl")]
+    rep = core.monthly(rows, "2026-11", 2.0)
     assert (rep["calls"], rep["proposed"], rep["accepted"], rep["rejected"]) == (1, 3, 2, 1)
     assert rep["spend_usd"] == pytest.approx(0.012) and rep["under_cap"]
     assert not core.monthly([], "2026-11", 0.0)["calls"]

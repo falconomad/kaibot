@@ -69,7 +69,7 @@ def _engine(w: World) -> Engine:
     market = LiveMarket(w.data, list(w.stocks), {s: "XLK" for s in w.stocks}, "SPY", w.root / "hist",
                         lambda: pd.Series(18.0, index=pd.date_range("2025-01-01", "2026-12-31")))
     eng = Engine(w.broker, market, store, load_profiles(), set(), now=w.clock,
-                 daily=lambda e: ld.for_engine(e, w.load, rules=[w.rule]), recent_actions=w.recent_actions,
+                 daily=lambda e: ld.for_engine(e, w.load, rules=w.rules), recent_actions=w.recent_actions,
                  intraday=False, strategies={lv: [] for lv in load_profiles()}, official_closes=DailyCloses(w.data))
     eng.market.candidates_at = lambda m: pd.DataFrame()
     eng.sleep = lambda s: None

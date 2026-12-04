@@ -336,3 +336,17 @@ With the committed log (newest row 4 Nov 2026) the warning starts on 19 Dec 2026
 (D-6: before #906 a row dated in the future makes keys drift).
 
 To refresh after new index changes from fja's next update instead: run `--update` and commit `changes.csv`.
+
+## Keys of renamed and delisted names, the hole log in the nightly check (#851, audit 3 D-8)
+
+A plain key is asked as of today. For a company that was renamed or left the index it can hold only the newest
+ticker's bars (WBD from 2022-04, without Discovery's DISCA years) or another company's (plain CTRA begins with Contura
+Energy, 2018-11 to 2021-02, then Coterra). `Membership.choose_key` now also reads each key's first stored bar
+(`store_last_bar(store).first`): when the preferred key begins more than 10 days after the company's first
+membership day (from 2016) and another live key of the company begins earlier, the key whose bars begin first is
+read. So WBD reads `WBD@2026-09-28` and CTRA `CTRA@2026-04-29`. A first bar never moves, so keys never swap from one
+night to the next. HWM, BBWI, APTV and BKR have no early bars under any key: they stay `starts_late` in the log.
+
+`./scripts/fetch_daily.sh --check` (the nightly check) now writes the hole log `data/universe/holes.csv` itself and
+prints one line of counts plus every late-starting spell; it never changes the exit code.
+`scripts/momentum_core.py` still takes the first preferred key (see #845 above).
