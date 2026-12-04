@@ -16,7 +16,7 @@ import { useRunCtx } from "../components/Shell";
 import { type Experiment, findExperiment } from "../lib/experiment";
 
 // Price ladder: entry, stop, target and exit on one vertical price scale.
-function Ladder({ t }: { t: Trade }) {
+export function Ladder({ t }: { t: Trade }) {
   const pts = [
     { k: "target", v: t.target_px, c: "var(--gain)", l: "target" },
     { k: "entry", v: t.entry_px, c: "var(--ink)", l: "entry" },
@@ -134,7 +134,8 @@ export function TradeDetailPage() {
           <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
         </div>
-        <Ladder t={t} />
+        {/* draws in on mount: zones and price lines grow from the left, labels fade in after them (app.css .ladder-in) */}
+        <div className="ladder-in"><Ladder t={t} /></div>
       </section>
       <StockSummary symbol={t.symbol} />
       {TABS.map(([k, l]) => (

@@ -40,7 +40,7 @@
   --font-ai: "Outfit", "Outfit Fallback", "Inter", system-ui, sans-serif;
   --ease: cubic-bezier(.2, .7, .2, 1);
   --radius: 24px;
-  --stroke: 2px; --point: 8px; --d-draw: 300ms; --d-point: 180ms; --ease-pop: cubic-bezier(.3, 1.4, .5, 1);
+  --stroke: 2px; --point: 8px; --d-draw: 800ms; --d-point: 180ms; --ease-pop: cubic-bezier(.3, 1.4, .5, 1);
 }
 :root, :root[data-theme="dark"] {
   color-scheme: dark;

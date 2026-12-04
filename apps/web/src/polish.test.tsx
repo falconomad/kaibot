@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import css from "./app.css?raw";
 import tokens from "./tokens.css?raw";
 import indexHtml from "../index.html?raw";
-import { PotChart, resetChartDraw } from "./components/PotChart";
+import { PotChart } from "./components/PotChart";
 import { HomeStatus } from "./components/Home";
 import { Tape } from "./pages/Tape";
 import { caNotes, caSkips } from "./lib/corpactions";
@@ -54,8 +54,7 @@ describe("type and the font swap", () => {
 });
 
 describe("the chart", () => {
-  it("draws its line once per app load, with a clip that grows by transform", () => {
-    resetChartDraw();
+  it("draws its line with a clip that grows by transform (on every mount: chartdraw.dom.test.tsx)", () => {
     expect(renderToStaticMarkup(<PotChart data={data} start={10000} />)).toContain('<clipPath id="kb-potdraw"><rect class="chart-draw"');
     expect(css).toMatch(/@keyframes kb-draw-x \{ from \{ transform: scaleX\(0\); \} to \{ transform: none; \} \}/);
     expect(css).toMatch(/\.chart-draw \{[^}]*animation: kb-draw-x var\(--d-draw\)/);

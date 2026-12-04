@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
+import { useReducedMotion } from "../lib/motion";
 
 // Pot vs SPY scaled to the same start. One y-axis (both are dollars). Brand system v1 (#265): the pot's line is the
 // brand blue and ends in the live point; the benchmark is neutral grey, told apart by its dots and its label.
 const W = 760, H = 240, M = { t: 12, r: 92, b: 24, l: 64 };
 
-// Brand system v1 (section 4): the line draws itself once per app load, left to right in --d-draw (a clip that grows
-// with a transform; no repaint of the line), and the live point pops and pulses once when a new value arrives.
-let drawn = false;
-/** Tests only. */
-export const resetChartDraw = () => { drawn = false; };
+// Brand system v1 (section 4), owner 4 Dec 2026: the line draws itself left to right each time the chart appears (first
+// visit, reload, and coming back to the page: on mount), in --d-draw (800 ms, ease-out), with a clip that grows by a
+// transform (no repaint of the line). A poll or a live price never replays it: the clip stays mounted, so only the
+// paths' `d` morphs. With reduced motion there is no clip at all. The live point pops and pulses once on a new value.
 
 /** Optional chapter boundaries (M5 S48): a dashed rule at the first session on or after each `session`. */
 export interface ChartMarker { session: string; label: string }
@@ -54,8 +54,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   compact?: boolean; base?: { pot: number; spy: number }; caption?: string | null;
   /** Live prices move the last point every 10 s: it follows without the pop, which that often would be a loop. */ quiet?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  const [draw] = useState(() => !drawn && data.length > 1);
-  useEffect(() => { if (draw) drawn = true; }, [draw]);
+  const draw = !useReducedMotion();
   // A new last value (a poll, a live price): the point pops once. Not on the first render, not when nothing changed.
   const lastPot = data.at(-1)?.pot;
   const prevPot = useRef(lastPot);
