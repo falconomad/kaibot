@@ -167,6 +167,8 @@ def test_the_summary_folds_the_parts_and_strict_wants_every_target_finished():
     assert "| journal |" in text and "2 of 2 parts" in text and "Not finished" not in text
     # a part missing, a part out of time, a target with no result at all, an unreadable file
     assert mr.unfinished(reps[:1] + reps[2:], expected) == ["journal: 1 of 2 parts reported"]
+    one = mr.summary(reps[:1], expected={})  # one part's own report (the job's summary): not "budget spent"
+    assert "1 of 2 parts" in one and "budget spent" not in one
     late = [reps[0], _rep("journal", (2, 2), complete=False, counts={"killed": 3, "not checked": 7},
                           stopped="disk"), reps[2]]
     assert mr.unfinished(late, expected) == ["journal: 7 mutants not tried (disk)"]

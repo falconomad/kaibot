@@ -387,6 +387,7 @@ def fold(reports: list[dict]) -> list[dict]:
                 counts[k] = counts.get(k, 0) + v
         tried = sum(r["tried"] for r in rs)
         out.append({"target": name, "source": rs[0]["source"], "parts": n, "parts_seen": len(seen),
+                    "parts_complete": all(r["complete"] for r in rs),  # the parts that reported
                     "complete": all(r["complete"] for r in rs) and seen == set(range(1, n + 1)),
                     "stopped": next((r.get("stopped") for r in rs if r.get("stopped")), None),
                     "minutes": max(r["minutes"] for r in rs), "mutants": sum(r["mutants"] for r in rs),
@@ -432,7 +433,7 @@ def summary(reports: list[dict], shown: int = 25, expected: dict[str, int] | Non
         run_ = f"{r['minutes']} min"
         if r["parts"] > 1:
             run_ += f", {r['parts_seen']} of {r['parts']} parts"
-        if not r["complete"]:
+        if not r["parts_complete"]:
             run_ += ", disk nearly full" if r["stopped"] == "disk" else ", budget spent"
         lines.append(f"| {r['target']} | `{r['source']}` | {r['mutants']} | {r['tried']} | {c.get('killed', 0)} | "
                      f"{len(r['survivors'])} | {c.get('timeout', 0)} | {c.get('not checked', 0)} | "
