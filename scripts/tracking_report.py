@@ -45,8 +45,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, run_daily, sessions_window  # noqa: E402
+from kaibot.engine.live_daily import FULL_INDEX  # noqa: E402
 from kaibot.evaluation import holdout, tracking  # noqa: E402
-from kaibot.risk.profiles import load_profiles, rule_exposure_pct  # noqa: E402
+from kaibot.risk.profiles import live_universe, load_profiles, rule_exposure_pct  # noqa: E402
 from kaibot.strategies import momentum as mom  # noqa: E402
 
 RULE = "trend_momentum"
@@ -121,17 +122,25 @@ def plain_key(key: str) -> bool:
 
 
 def replay(data: DailyData, rule: str, level: str, equity: float, first: str, last: str,
-           breaks: list[pd.Timestamp]) -> tuple[pd.Series, dict[str, dict], dict[str, int]]:
+           breaks: list[pd.Timestamp], live_boundary: bool = False
+           ) -> tuple[pd.Series, dict[str, dict], dict[str, int]]:
     """(daily returns, decision session -> target list as JSON, session -> universe size) of one continuous
     SimBroker account over the live sessions, each session on the universe it had: before the first break only
-    plain keys are tradable."""
-    from kaibot.engine.live_daily import target_to_json
+    plain keys are tradable.
+
+    `live_boundary` (#874, first weekly run gate-c-tracking-2026-w49): the live loader's own boundary is applied to
+    the whole view, as `live_daily.StoreLoader` does when `multi_day.live_universe` is not `full_index`:
+    `tickers_only` (audit 3 E-1) takes every store key (SYMBOL@ASOF) out of the tradable set. Without it the replay
+    of 1 Dec listed store keys the live view never ranks (87 names against the journal's 47)."""
+    from kaibot.engine.live_daily import target_to_json, tickers_only
 
     i0, i1 = sessions_window(data, first, last)
     if breaks:
         cut = int(np.searchsorted(data.dates, np.datetime64(breaks[0].date(), "D"), side="left"))
         plain = np.array([plain_key(s) for s in data.symbols])
         data.ok[:cut, ~plain] = False  # D-19: not in the live view before the break
+    if live_boundary:
+        tickers_only(data)
     strategy = mom.VERSIONS[rule]
     r = run_daily(strategy, data, load_profiles()[level], i0, i1, exposure_pct=rule_exposure_pct(rule, level),
                   equity0=equity)
@@ -204,8 +213,11 @@ def main(argv: list[str] | None = None) -> dict:
         data = DailyData.from_market(market)
     universe_of = {s: (b.get("universe") or {}).get("tradable") for s, b in decisions.items()}
     breaks = tracking.universe_breaks(universe_of, () if a.fixture else KNOWN_BREAKS)
-    rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks) \
-        if not a.fixture else (rep0, tg0, {})
+    if not a.fixture and live_universe() == FULL_INDEX:  # #849 switched on: keys trade under their tickers
+        notes.append("The live universe is the full index (#849): the replay does not apply its ticker boundary yet, "
+                     "so its target lists name store keys where the journal names tickers.")
+    rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks,
+                                 live_boundary=live_universe() != FULL_INDEX) if not a.fixture else (rep0, tg0, {})
     as_of = live.index[-1].date().isoformat()
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes)
     out = Path(a.out)

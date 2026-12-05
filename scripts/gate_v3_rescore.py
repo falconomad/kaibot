@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import prereg, results, supersede, tbill, trials  # noqa: E402
+from kaibot.evaluation import mtm, prereg, results, supersede, tbill, trials  # noqa: E402
 
 EVIDENCE = {"engine_core": 0, "spy_engine": 0, "core": 1, "oneshots": 1, "spy_trend": 1, "spy": 2, "multiday": 3,
             "walkforward": 4}
@@ -365,6 +365,25 @@ def _iv(x, fmt="{:.2f}") -> str:
     return "n/a" if not x else f"{fmt.format(x[0])} to {fmt.format(x[1])}"
 
 
+def _power(res: dict) -> list[str]:
+    """#875 (audit 3 S-5): every verdict's power line, sleeves (S4) and books (B2's chance test)."""
+    out = ["", "## Power of each verdict (printed, never judged)", "",
+           f"How often the deflated-Sharpe test would pass a rule with real skill: a true information ratio (sleeves, "
+           f"S4) or Sharpe gain over SPY (books, B2's chance test) of {mtm.POWER_IR:g} a year, with the same N, "
+           "hurdle and sampling error as the verdict. A low number means a fail says little.", "",
+           "| Rule or book | Run | N | Power |", "|---|---|---|---|"]
+    for r in res["rows"]:
+        n = (r["gate_v3"]["marks"].get("s4") or {}).get("numbers") or {}
+        out.append(f"| {r['rule']} | {r['run']} | {_num(n.get('configurations'), '{:,}')} | "
+                   f"{_num(n.get('power'), '{:.0%}')} |")
+    for b in res.get("books", []):
+        ch = ((b["gate_v3"]["marks"].get("b2") or {}).get("numbers") or {}).get("chance") or {}
+        out.append(f"| {b['book']} | index cap {b['index_cap']} | "
+                   f"{_num((b['gate_v3'].get('book_configurations') or {}).get('configurations'), '{:,}')} | "
+                   f"{_num(ch.get('power'), '{:.0%}')} |")
+    return out
+
+
 def _sensitivity(res: dict) -> list[str]:
     """#876 (S-6, #709): the addendum's numbers at the judged block and at 60 and 120 sessions, side by side."""
     books = [b for b in res.get("books", []) if (b["gate_v3"].get("block_sensitivity") or {})]
@@ -510,6 +529,7 @@ def render(res: dict) -> str:
                 out.append(f"- **{b['book']}** (index cap {b['index_cap']}, `{b['report']}`): " + "; ".join(why)
                            + ".")
     out += _sensitivity(res)
+    out += _power(res)
     stale = [(r.get("rule") or r.get("book"), r) for r in [*res["rows"], *res.get("books", [])] if r.get("superseded")]
     if stale:
         out += ["", f"## {supersede.MARK}", "",
