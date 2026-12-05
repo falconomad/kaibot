@@ -23,7 +23,10 @@ def _jobs(prefix: str) -> list:
 
 def test_843_the_store_check_is_allowed_read_only():
     spec = rr.load_allowed().specs[CHECK]
-    assert {"--json", "--complete"} <= set(spec.flags) and all(v is None for v in spec.flags.values())
+    assert {"--json", "--complete"} <= set(spec.flags)
+    # every flag is a switch, except #849's --universe, which takes one of the two universe names only
+    assert all(v is None for k, v in spec.flags.items() if k != "--universe")
+    assert spec.flags["--universe"].pattern == "tickers|full_index"
     assert not spec.env and not spec.writes and not spec.sec and spec.heavy and spec.timeout_min <= 15
     assert not spec.holdout_opening and not spec.engine_journal
     for args in ([], ["--json"], ["--complete"], ["--json", "--complete"]):
