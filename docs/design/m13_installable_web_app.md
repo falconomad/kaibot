@@ -57,11 +57,17 @@ worker's text names no other host and no key.
 
 ## One setting outside the repository (needed before the iPhone path works)
 
-The sign-in email must contain the 6-digit code. In the Supabase dashboard, under Authentication, in the email templates: the
+The sign-in email must contain the code. In the Supabase dashboard, under Authentication, in the email templates: the
 **Magic Link** template, add a line with `{{ .Token }}` next to the link, for example
 "Or type this code in the app: {{ .Token }}". Until then the email has only the link: the installed app on an iPhone
 cannot sign in, and the browser tab keeps working. This is Product's or the stakeholder's to change; nothing in this
 repository can.
+
+The code's length is Supabase's "Email OTP Length" (Authentication > Email), 6 to 10 digits, and some projects send 8 rather than 6
+(owner report, 5 Dec: the field cut such a code). The code field takes any length from 6 to 10 and drops spaces and dashes
+(`src/lib/emailcode.ts`), so the setting can stay as it is. From the home screen the sign-in page asks for the code
+first ("Enter the code from your email") and says the link opens the browser; a browser tab keeps the link. A code
+sign-in gives an aal1 session, so an account with an authenticator app is asked for that code next (#997).
 
 ## How it is verified
 

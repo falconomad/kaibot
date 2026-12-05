@@ -29,9 +29,10 @@ export function startPwa(w: Win = window, swUrl = "/sw.js"): void {
 }
 
 type Display = { matchMedia?: (q: string) => { matches: boolean }; navigator: { standalone?: boolean } };
-/** Opened from the home screen, in its own window (iOS reports it on `navigator.standalone`). */
-export const isStandalone = (w: Display = window as unknown as Display): boolean =>
-  w.navigator.standalone === true || !!w.matchMedia?.("(display-mode: standalone)").matches;
+/** Opened from the home screen, in its own window (iOS reports it on `navigator.standalone`). No window (a server
+ *  render) is a browser tab. */
+export const isStandalone = (w: Display | undefined = typeof window === "undefined" ? undefined : window as unknown as Display): boolean =>
+  !!w && (w.navigator?.standalone === true || !!w.matchMedia?.("(display-mode: standalone)").matches);
 
 export type Platform = "ios" | "android" | "other";
 /** iPadOS says it is a Mac; a Mac with a touch screen is an iPad. */

@@ -6,12 +6,17 @@ import { NAME } from "../brand/brand";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
 import { cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
+import { isStandalone } from "../pwa/install";
 
 // #481: the installed app signs in with the code from the email; on demand, and nothing in a browser tab.
 const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
+/** Owner report, 5 Dec: from the home screen the emailed link opens the browser, never this app, so there the code is
+ *  the way in and is asked for first. A browser tab keeps the link. */
+const APP_NOTE = "The link in the email opens your browser, not this app. Use the code instead.";
 
 export function SignIn() {
   useGlow("signin");
+  const app = isStandalone();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
@@ -35,19 +40,30 @@ export function SignIn() {
           <span className="pill">PAPER</span></div>
         {state === "sent" ? (
           <>
-            <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
-            <p className="muted" style={{ margin: 0 }}>We sent a sign-in link to {email}. Open it on this device. It expires in an hour.</p>
+            {app ? (
+              <>
+                <h1 style={{ margin: 0, fontSize: 18 }}>Enter the code from your email</h1>
+                <p className="muted" style={{ margin: 0 }}>We sent a sign-in code to {email}. It works once and expires in an hour.</p>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{APP_NOTE}</p>
+              </>
+            ) : (
+              <>
+                <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
+                <p className="muted" style={{ margin: 0 }}>We sent a sign-in link to {email}. Open it on this device. It expires in an hour.</p>
+              </>
+            )}
             <Suspense><CodeEntry email={email} /></Suspense>
             <button type="button" onClick={() => setState("idle")}>Use a different email</button>
           </>
         ) : (
           <>
             <h1 style={{ margin: 0, fontSize: 18 }}>Sign in</h1>
-            <p className="muted" style={{ margin: 0 }}>Private dashboard. We'll email you a one-time link; no password.</p>
+            <p className="muted" style={{ margin: 0 }}>{app ? "Private dashboard. We'll email you a one-time code to type here; no password."
+              : "Private dashboard. We'll email you a one-time link; no password."}</p>
             <label className="cap" htmlFor="email">Email</label>
             <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
-            <button className="primary" disabled={state === "sending" || !email}>{state === "sending" ? "Sending…" : "Email me a link"}</button>
+            <button className="primary" disabled={state === "sending" || !email}>{state === "sending" ? "Sending…" : app ? "Email me a code" : "Email me a link"}</button>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>Got an invite? <a href="/register">Register with your code</a>.</p>
           </>
         )}

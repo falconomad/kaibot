@@ -106,7 +106,7 @@ describe("sign-in inside the installed app", () => {
     expect(q("input")).toBeNull();
   });
 
-  it("from the home screen: six digits from the email sign in; anything else cannot be sent", async () => {
+  it("from the home screen: the code from the email signs in (6 to 10 digits, pwa/emailcode.dom.test.tsx); fewer cannot be sent", async () => {
     standalone(true);
     auth.verifyOtp.mockResolvedValue({ error: null });
     await mount(<CodeEntry email="owner@example.com" />);

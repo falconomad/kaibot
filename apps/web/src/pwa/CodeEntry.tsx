@@ -1,34 +1,44 @@
-// Sign-in inside the installed app (M13 4.7, #481). An app opened from the home screen keeps its own storage, and on
-// an iPhone the emailed link opens in Safari, which the installed app never sees. So the installed app also takes the
-// six-digit code from the same email. In a browser tab this renders nothing: the link works there.
+// Sign-in inside the installed app (M13 4.7, #481; owner report 5 Dec). An app opened from the home screen keeps its own
+// storage, and on an iPhone the emailed link opens in the default browser, which the installed app never sees. So the
+// installed app signs in with the code from the same email, and that is its main way in. In a browser tab this renders
+// nothing: the link works there.
 // Needs the code in the email: the Supabase "Magic Link" template must contain {{ .Token }} (docs/design/m13_installable_web_app.md).
-import { useId, useState } from "react";
+//
+// 5 Dec: the button stayed disabled for an 8-digit code. The field had maxLength 7 and the button wanted exactly 6
+// digits, so an 8-digit code was cut to 7 and never enabled it. Now 6 to 10 digits (lib/emailcode.ts), no maxLength,
+// spaces and dashes dropped, and the value is also read from the field itself, so an autofill that React missed counts.
+import { useId, useRef, useState } from "react";
 import { supa } from "../lib/api";
+import { cleanEmailCode, isEmailCode } from "../lib/emailcode";
 import { isStandalone } from "./install";
 
 export default function CodeEntry({ email }: { email: string }) {
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
   if (!isStandalone()) return null;
-  const digits = code.replace(/\D/g, "");
-  async function check(e: React.FormEvent | React.MouseEvent) {
+  const take = (v: string) => { setCode(v); if (state === "error") setState("idle"); };
+  async function check(e: React.FormEvent | React.MouseEvent | React.KeyboardEvent) {
     e.preventDefault();
-    if (digits.length !== 6) return;
+    const raw = field.current?.value ?? code; // the field's own value: an autofill React didn't hear about still counts
+    if (!isEmailCode(raw) || state === "checking") return;
     setState("checking");
-    const { error } = await supa.auth.verifyOtp({ email, token: digits, type: "email" });
-    setState(error ? "error" : "idle"); // signed in: the app's session listener shows the dashboard
+    const { error } = await supa.auth.verifyOtp({ email, token: cleanEmailCode(raw), type: "email" });
+    // Signed in: the app's session listener takes over, and asks for the authenticator code next if the account has one (#997).
+    setState(error ? "error" : "idle");
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <p className="muted" style={{ margin: 0 }}>In this installed app the link opens in your browser instead. Type the 6-digit code from the same email here.</p>
       <label className="cap" htmlFor={id}>Code from the email</label>
-      <input id={id} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} value={code}
-        onChange={(e) => { setCode(e.target.value); if (state === "error") setState("idle"); }}
+      <input id={id} ref={field} type="text" inputMode="numeric" autoComplete="one-time-code" autoCapitalize="off"
+        autoCorrect="off" spellCheck={false} value={code}
+        onChange={(e) => take(e.target.value)}
+        onInput={(e) => take((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => { if (e.key === "Enter") void check(e); }} />
       {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">That code didn't work. Check the digits, or ask for a new email: a code works once and expires in an hour.</p>}
-      <button type="button" className="primary" disabled={digits.length !== 6 || state === "checking"} onClick={(e) => void check(e)}>
-        {state === "checking" ? "Checking…" : "Sign in with the code"}</button>
+      <button type="button" className="primary" disabled={!isEmailCode(code) || state === "checking"} onClick={(e) => void check(e)}>
+        {state === "checking" ? "Checking…" : "Sign in"}</button>
     </div>
   );
 }
