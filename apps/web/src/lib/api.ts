@@ -8,6 +8,7 @@ import { type Marks, parseMarks } from "./marks";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
+import { parseHistory } from "./history";
 import { fixInviteList } from "./invites";
 export { coerce };
 
@@ -363,6 +364,14 @@ export const api = {
   saveTickerList: (name: string, symbols: string[]) =>
     rpc<{ ok: boolean; name: string; symbols: string[] }>("kb_save_ticker_list", { p_name: name, p_symbols: symbols }),
   deleteTickerList: (name: string) => rpc<{ ok: boolean }>("kb_delete_ticker_list", { p_name: name }),
+  /** #1015 (migration 0062): each ticker's 10-year history download status; null while 0062 isn't applied. */
+  historyStatus: async (symbols: string[]) => {
+    const r = await optional(() => rpc<unknown>("kb_history_status", { p_symbols: symbols }));
+    return r === null ? null : parseHistory(r);
+  },
+  /** #1015: "Download 10 years of history for backtesting?" -> Yes. Queues the tickers for the Mac's night job. */
+  requestHistory: async (symbols: string[]) =>
+    parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
   // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
   book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
   /** #229 (migration 0020): null while 0020 isn't applied (the function does not exist yet). */
