@@ -7,8 +7,8 @@ import { api, type GateStrategy } from "../lib/api";
 import { gateOverallText, gateRows, gateStatusText } from "../lib/gateview";
 import { dateEt, day, money, timeBoth } from "../lib/fmt";
 import { RULES, V3_RULES, ruleName } from "../lib/explain";
-import { experimentsOf } from "../components/Experiment";
-import { findExperiment, type Experiment } from "../lib/experiment";
+import { engineDetail, experimentsOf } from "../components/Experiment";
+import { baseRule, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
 import { Empty, ErrorState, RuleName } from "../components/States";
 import { Skeleton } from "../components/Skeleton";
 import { Accordion } from "../components/Accordion";
@@ -18,23 +18,34 @@ import { NAME } from "../brand/brand";
 
 const STATE_TEXT = { pass: "pass", fail: "fail", unknown: "unknown", provisional: "on track (provisional)", pending: "not yet" };
 
-function StrategyCard({ name, st, exp }: { name: string; st: GateStrategy; exp: Experiment | null }) {
+/** Third audit, W-8 (#885), production's report of 4 Dec 2026: the rule that trades now (a daily-path rule, in the
+ *  heartbeat's multi_day.rules, or an Engine v3 rule) books no closed trades, so its card said "900 more needed before
+ *  it can pass" and "bar ≥ 900" under a verdict card that says it can neither pass nor fail here. Such a rule's card
+ *  leaves the closed-trade count out: no trades to go, no progress bar, no trade-count row. */
+const bookless = (name: string, daily: ReadonlySet<string>) => daily.has(baseRule(name)) || (V3_RULES as readonly string[]).includes(baseRule(name));
+
+function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy; exp: Experiment | null; daily: ReadonlySet<string> }) {
   const s = gateStatusText(st.status);
   const done = Math.min(st.n_trades / Math.max(st.n_trades + st.trades_to_go, 1), 1);
+  const noTrades = bookless(name, daily);
   return (
     <section className="card" aria-labelledby={`g-${name}`}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
         <h2 id={`g-${name}`} style={{ margin: 0 }}><RuleName code={name} exp={exp} /></h2>
         <span className={`tag gate-${s.tone}`}>{s.label}</span>
       </div>
-      <p className="muted" style={{ fontSize: 14 }}>
-        {st.n_trades.toLocaleString("en-US")} trades on the current code · {money(st.pnl_usd)} after costs
-        {st.trades_to_go > 0 && <> · {st.trades_to_go.toLocaleString("en-US")} more needed before it can pass</>}
-      </p>
-      <div className="bar-track" role="img" aria-label={`${Math.round(done * 100)}% of the required trades`}><i style={{ width: `${done * 100}%` }} /></div>
+      {noTrades
+        ? <p className="muted" style={{ fontSize: 14 }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
+        : <>
+          <p className="muted" style={{ fontSize: 14 }}>
+            {st.n_trades.toLocaleString("en-US")} trades on the current code · {money(st.pnl_usd)} after costs
+            {st.trades_to_go > 0 && <> · {st.trades_to_go.toLocaleString("en-US")} more needed before it can pass</>}
+          </p>
+          <div className="bar-track" role="img" aria-label={`${Math.round(done * 100)}% of the required trades`}><i style={{ width: `${done * 100}%` }} /></div>
+        </>}
       {st.kills.length > 0 && <ul className="loss" style={{ fontSize: 14 }}>{st.kills.map((k) => <li key={k}>Kill: {k}</li>)}</ul>}
       <ul className="check-list" aria-label="The bar, criterion by criterion">
-        {gateRows(st).map((r) => (
+        {gateRows(st).filter((r) => !(noTrades && r.key === "trades")).map((r) => (
           <li key={r.key}><span className={`st ${r.state}`}>{STATE_TEXT[r.state]}</span>
             <span><b style={{ fontWeight: 600 }}>{r.label}</b><br /><span className="muted num">now {r.value} · bar {r.limit}</span></span></li>
         ))}
@@ -68,6 +79,7 @@ function V3Verdicts({ exps }: { exps: Experiment[] }) {
 export function Gate() {
   const { run, overview } = useRunCtx();
   const exps = experimentsOf(overview?.heartbeat);
+  const daily = new Set((multiDayFrom(engineDetail(overview?.heartbeat))?.rules ?? []).map((r) => baseRule(r.rule)));
   // The engine writes one report after each close: cache it for minutes, poll gently.
   const q = useQuery({ queryKey: ["gate", run.id], queryFn: () => api.gate(run.id), staleTime: STALE.daily, ...poll(300_000) });
   if (q.isPending) return <Skeleton />;
@@ -95,7 +107,7 @@ export function Gate() {
       {latest && (strategies.length
         ? strategies.map(([k, st]) => (
           <Accordion key={k} title={<RuleName code={k} exp={findExperiment(k, exps)} plain />} hint={gateStatusText(st.status).label}>
-            <StrategyCard name={k} st={st} exp={findExperiment(k, exps)} />
+            <StrategyCard name={k} st={st} exp={findExperiment(k, exps)} daily={daily} />
           </Accordion>))
         : <section className="card"><Empty>The latest report judged no strategy: none traded on the current code yet.</Empty></section>)}
       {q.data.history.length > 1 && (
