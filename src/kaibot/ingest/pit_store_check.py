@@ -167,11 +167,41 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
     rep["store"] = str(store)
     listed = {r["key"] for r in read_manifest(store)} if store.is_dir() else set()
     rep["manifest"] = {"rows": len(listed), "unlisted": len(set(named_keys(store)) - listed) if store.is_dir() else 0}
+    rep["fetch_marker"] = fetch_marker(store)
     rep["live"] = live_view(root, universe_file, now, wide)
     rep["universe_guard"] = guard(store, Path(universe_file), now)
     rep["change_log"] = change_log(changes, now)
     rep["ok"], rep["verdict"] = verdict(rep)
     return rep
+
+
+def fetch_marker(store: Path) -> dict:
+    """#848 (audit 3, 10C.6) for #849: the store's "fetch complete" marker as the live loader reads it
+    (`daily_bars.read_complete`): {"path", "state": "present" | "missing" | "unreadable", "through", "keys",
+    "finished_at"}. Read-only. The full-index view (#849) refuses a store without it; the report says so by name."""
+    from kaibot.ingest.daily_bars import complete_path, read_complete
+
+    doc = read_complete(store)
+    out = {"path": str(complete_path(store))}
+    if doc is None:
+        return {**out, "state": "missing"}
+    if not doc.get("through"):
+        return {**out, "state": "unreadable"}
+    return {**out, "state": "present", "through": str(doc["through"]), "keys": doc.get("keys"),
+            "finished_at": doc.get("finished_at")}
+
+
+def marker_line(m: Mapping | None) -> str:
+    """The report's line for the fetch marker (#848)."""
+    if not m:
+        return ""
+    if m.get("state") == "present":
+        return (f"Fetch marker (#848): {m['path']} through {m['through']}, {m.get('keys')} keys, finished "
+                f"{m.get('finished_at')}")
+    if m.get("state") == "unreadable":
+        return f"Fetch marker (#848): {m['path']} cannot be read (the loader then says not ready)"
+    return (f"Fetch marker (#848): none at {m['path']} (no full ./scripts/fetch_daily.sh run has finished since #848; "
+            "the full-index view refuses this store)")
 
 
 def guard(store: Path, universe_file: Path, now: datetime | None = None) -> dict:
@@ -322,6 +352,9 @@ def render(rep: Mapping) -> str:
            f"Missing: {len(rep['missing_current'])} current members, {len(rep['missing_former'])} former members "
            "(former: the hole policy's no_bars, not an error), "
            f"{len(rep['missing_plain'])} ETF/SPY keys"]
+    ml = marker_line(rep.get("fetch_marker"))
+    if ml:  # #848/#849: the marker the full-index view needs, by name
+        out.append(ml)
     gl = guard_line(rep.get("universe_guard"))
     if gl:  # #843: the engine's buy guard, in the same numbers as the heartbeat's multi_day.data_checks.universe
         out.append(gl)
