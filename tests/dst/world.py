@@ -100,7 +100,7 @@ from kaibot.broker.faulty import (
 )
 from kaibot.broker.protocol import BrokerError
 from kaibot.broker.sim import NY, WORKING, SimBroker
-from kaibot.engine import failsafe
+from kaibot.engine import failsafe, official_close
 from kaibot.engine import live_daily as ld
 from kaibot.engine.clock import SimClock
 from kaibot.engine.core import Engine
@@ -2528,12 +2528,16 @@ class Checker:
             w.bad(f"at quiescence the official closes of {early} were never read from the complete bar")
         mine = lambda rows: [r for r in rows if r.get("run_id") == self.rid]  # noqa: E731
         daily, spy = w.daily_all, w.daily_all.col("SPY")
-        for r in mine(w.replica.tables.get("daily_result", [])):
+        drows = mine(w.replica.tables.get("daily_result", []))
+        # #879: measured from the run's previous booked close (a session the engine was down for is inside the next)
+        since = official_close.booked_before({str(r["session"]) for r in drows} | {c.session for c in book.closes})
+        for r in drows:
             s = str(r["session"])
             if s not in entries:
                 continue
             i = daily.index_of(date.fromisoformat(s))
-            want = float(daily.raw_c[i, spy]) / float(daily.raw_c[i - 1, spy]) - 1
+            j = daily.index_of(date.fromisoformat(since[s])) if since.get(s) is not None else i - 1
+            want = float(daily.raw_c[i, spy]) / float(daily.raw_c[j, spy]) - 1
             if r.get("spy_ret") is None or abs(float(r["spy_ret"]) - want) > 1e-9:
                 w.bad(f"at quiescence the replica's SPY return of {s} is {r.get('spy_ret')}, the daily closes "
                       f"give {want:.8f}")
