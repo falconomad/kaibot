@@ -150,6 +150,18 @@ describe("3. today in plain words", () => {
     expect(dailyNote(null, [])).toBeNull();
     expect(dailyNote(multiDayFrom({ multi_day: { daily_note: { session: SESSION, text: "  " } } }), [])).toBeNull();
   });
+  it("a corrected note of the same session wins over the one it replaces (the 4 Dec note and its official close)", () => {
+    const was = { session: "2026-12-04", text: "Book: equity $95,789.76 at the last close, cash $2,050.23.", source: "template", why: "no answer (error)", cost_usd: 0 };
+    const fixed = { ...was, text: "Book: equity $95,777.9 at the last close, cash $2,050.23.",
+      why: "corrected: the close was marked again at its official closes (equity was $95,789.76)", corrected: "2026-12-05T17:04:45+00:00" };
+    for (const events of [[ev("daily_note", was), ev("daily_note", fixed)], [ev("daily_note", fixed), ev("daily_note", was)]])
+      expect(dailyNote(multiDayFrom({ multi_day: { daily_note: was } }), events)?.text).toContain("$95,777.9 at the last close");
+    // the heartbeat's block alone, already the corrected one
+    expect(dailyNote(multiDayFrom({ multi_day: { daily_note: fixed } }), [ev("daily_note", was)])?.corrected).toBe("2026-12-05T17:04:45+00:00");
+    // two corrections: the later one
+    const again = { ...fixed, text: "Book: equity $95,778.01 at the last close, cash $2,050.23.", corrected: "2026-12-05T20:20:00+00:00" };
+    expect(dailyNote(null, [ev("daily_note", again), ev("daily_note", fixed)])?.text).toContain("$95,778.01");
+  });
   it("labels: AI-written, or plainly the template", () => {
     expect(noteLabel({ session: SESSION, text: "x", source: "model", why: null })).toBe("Written by AI from today's records");
     expect(noteLabel({ session: SESSION, text: "x", source: "template", why: "no key" })).toBe("Written from a fixed template, not by AI");

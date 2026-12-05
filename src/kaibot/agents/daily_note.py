@@ -313,15 +313,63 @@ def write(day: date, f: dict, gateway) -> dict:
     return {**base, "text": note.paragraph, "source": "model", "model": model, "why": None}
 
 
+def book_of(rec: Mapping) -> tuple[float, float | None] | None:
+    """The note's "equity at the last close" and cash, as its facts hold them (None: the note states no equity)."""
+    bk = (rec.get("facts") or {}).get("book") or {}
+    eq = bk.get("equity_at_last_close_usd")
+    if eq is None:
+        return None
+    cash = bk.get("cash_usd")
+    return float(eq), (float(cash) if cash is not None else None)
+
+
+def corrected(rec: Mapping, equity: float, cash: float, at: datetime) -> dict:
+    """The session's note again, its book figures taken from the ledger's close of that session (the one source
+    `ledger_day` is written from). A note is written once, from the close as it stood then; when that close is
+    marked again at its official closes (third audit, W-5: the note of 4 Dec 2026 said $95,789.76, the provisional
+    close; `ledger_day` says $95,777.90, the official one), this record replaces it. The paragraph keeps its words:
+    the old equity and cash, as written, are replaced by the new ones; a paragraph that does not show them as
+    written is the template again (`plain`). No model call. `corrected`: when (ISO), so the latest one wins."""
+    f = json.loads(json.dumps(rec.get("facts") or {}, default=str))
+    old = book_of(rec)
+    new_eq, new_cash = _num(equity, 2), _num(cash, 2)
+    f["book"] = {"equity_at_last_close_usd": new_eq, "cash_usd": new_cash}
+    text, source = str(rec.get("text") or ""), rec.get("source") or "template"
+    swaps = []
+    if old is not None:
+        swaps.append((f"${_num(old[0], 2):,}", f"${new_eq:,}"))
+        if old[1] is not None:
+            swaps.append((f"${_num(old[1], 2):,}", f"${new_cash:,}"))
+    if swaps and all(a in text for a, _ in swaps):
+        for a, b in swaps:
+            text = text.replace(a, b)
+        if unknown_numbers(text, f):
+            text, source = plain(f), "template"
+    else:
+        text, source = plain(f), "template"
+    was = f"${_num(old[0], 2):,}" if old is not None else "none"
+    return {"session": rec.get("session"), "facts": f, "text": text[:900], "source": source,
+            "model": rec.get("model") if source == "model" else None,
+            "why": f"corrected: the close was marked again at its official closes (equity was {was})",
+            "cost_usd": 0.0, "corrected": at.isoformat()}
+
+
 def event_body(rec: Mapping) -> dict:
-    return {k: rec.get(k) for k in ("session", "text", "source", "why", "cost_usd")}
+    out = {k: rec.get(k) for k in ("session", "text", "source", "why", "cost_usd")}
+    if rec.get("corrected"):
+        out["corrected"] = rec["corrected"]
+    return out
 
 
 def status_block(rec: Mapping | None) -> dict | None:
     if rec is None:
         return None
-    return {"session": rec.get("session"), "text": rec.get("text"), "source": rec.get("source")}
+    out = {"session": rec.get("session"), "text": rec.get("text"), "source": rec.get("source")}
+    if rec.get("corrected"):
+        out["corrected"] = rec["corrected"]
+    return out
 
 
 __all__ = ["NoteDesk", "enabled", "facts", "plain", "write", "unknown_numbers", "event_body", "status_block",
+           "book_of", "corrected",
            "KIND", "EVENT", "NOTE_TOOL", "FLAG_ENV"]
