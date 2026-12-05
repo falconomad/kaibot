@@ -276,8 +276,12 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
             print(f"No daily bars under {root}: run ./scripts/fetch_daily.sh first")
             return 1
         from kaibot.ingest.daily_integrity import run_integrity
+        from kaibot.ingest.history_requests import report_only_keys
         run_check(Path(a.data), [s.strip().upper() for s in a.sample.split(",") if s.strip()] or None)
-        res = run_integrity(Path(a.data))
+        # #1015: the custom lists' hand-picked keys are checked and listed, never counted (the live path reads none)
+        cfg = yaml.safe_load(Path(a.universe).read_text())
+        uni = {s for syms in cfg["sectors"].values() for s in syms}
+        res = run_integrity(Path(a.data), report_only=report_only_keys(root, uni))
         print_hole_log(Path(a.data), now.astimezone(ET).date())
         print(f"Details: {root / 'check'}")
         return 3 if res["errors"] else 0  # an error the live daily path would read (old findings do not count)

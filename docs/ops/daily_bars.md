@@ -288,6 +288,34 @@ stock that is not held, nothing else is needed: the gate leaves it out every eve
 store is sold by the daily path ("not in the daily view"). If a held stock's bars cannot be repaired, decide with
 Product whether to close the position by hand. Until then that rule does not decide.
 
+## Custom-list tickers (#1015)
+
+A ticker the owner adds to a custom list (Strategy -> Focus -> My lists) is not in the night's download. When a list
+with new tickers is saved, the dashboard asks "Download 10 years of history for backtesting?". Yes queues the tickers
+in Supabase (`kaibot.history_request`, migration 0062; `kb_request_history`). The night job drains the queue right
+after `./scripts/fetch_daily.sh`, under the same lock: `scripts/service_run.sh daily` -> `scripts/fetch_custom_history.py`
+(log `logs/custom_history.log`; `KAIBOT_CUSTOM_HISTORY=0` skips it). Nobody starts anything by hand.
+
+- Same fetch as the index names: `daily_bars.fetch_key` from 2016 (raw bars, each with its availability time 20:15 ET,
+  plus Alpaca's adjusted reference), then holes.csv, the manifest (keys.csv), the corporate actions of every key, and
+  `scripts/check_pit_store.py` (its verdict goes into the log).
+- A ticker the index download already holds (the universe file, or a current S&P 500 member's `SYMBOL@ASOF` key) is
+  `ready` under that key at once and never fetched twice. Every other ticker is stored under its plain ticker. Such a
+  key denotes no company of the point-in-time membership, so the live view never reads it. It is listed in
+  `data/daily/hand_picked.csv`, and `fetch_daily.py --check` lists its integrity findings on a line of their own
+  without failing the night.
+- Statuses on the dashboard: queued, downloading, ready (with a note for a short or delisted history), failed with the
+  reason (a ticker Alpaca does not know, or one delisted before 2016). When Alpaca cannot be reached, the requests wait
+  for the next night. A request fails after 3 such nights, and Yes queues a failed ticker again.
+- The nightly run keeps every ready hand-picked ticker current (a fresh key costs no request).
+- `python scripts/fetch_custom_history.py --status` lists the requests (reads Supabase only).
+
+Research on a list: `python -m kaibot.engine.research --strategy <rule> --universe list --tickers NBIS,CRWV,...
+--end 2024-12-31`. The report, its summary and its trial rows carry **hand-picked list: hindsight and survivorship
+bias** (`universe_mode: hand_picked`). Each list is a configuration of its own (`list-<sha8>` in the trial id), so it
+counts in the trial registry. `scripts/gate_v3_rescore.py` lists such runs apart and never scores one as its rule's
+verdict.
+
 ## Alpaca parameters
 
 Checked against docs.alpaca.markets on 12 Nov 2026 (bars reference, corporate-actions reference, market-data FAQ,

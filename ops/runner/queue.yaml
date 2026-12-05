@@ -336,6 +336,15 @@ jobs:
     script: scripts/check_pit_store.py
     args: ["--universe", "full_index"]
     posts_to_issue: 849
+  # #830 (10A.6, E-4/T-1, Mac half): "./scripts/check_pit_store.sh run, last line read" after the restart, without the
+  # owner. The same read-only check on the engine's store (no network, no keys, no writes), with no `needs`: it reads
+  # the store as it is now. The last line is the verdict ("OK: live path would trade N stocks; M members not tradable
+  # yet: store key not mapped" or a FAIL naming why). A FAIL for the one SKYD key is #844's (the jobs above wait for
+  # it), not this ticket's.
+  - id: pit-store-check-830-2026-12-05
+    script: scripts/check_pit_store.py
+    args: []
+    posts_to_issue: 830
   # #870 / #871 (M26 12.1, 12.2): the results pages again. results-export-after812-2026-11-30 (PR #949) ran after
   # every runner re-run of #812 but wrote `~/Projects/kaibot/data/trials.jsonl` into spy_noise_band.json: the runner's
   # data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6) and results.portable() knew only
@@ -360,6 +369,14 @@ jobs:
     args: ["--report"]
     posts_to_issue: 376
 
+  # #876 (audit 3 S-7): the SPY rule's cost re-run again, now that its daily file carries `exposure_intraday` (#931,
+  # through spy_engine.engine_run), so gate v3 scores its timing benchmark instead of skipping it. Same script and
+  # settings as spy-cost-rerun-exposure-2026-11-26; its trial row replaces that run's (decision 21, defect 876).
+  - id: spy-cost-rerun-intraday-2026-12-05
+    script: scripts/spy_cost_rerun.py
+    args: ["--end", "2024-12-31"]
+    posts_to_issue: 876
+
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
 # a Saturday entry would skip every week): the first tick of the week, after Friday's close and its ledger row, kept
@@ -374,9 +391,11 @@ weekly:
     weekday: monday
     posts_to_issue: 874
     note: "weekly Gate C tracking of the paper experiment (#874)"
+  # #376: Monday, as gate-c-tracking above (was Saturday: the Mac is off at weekends, so a Saturday entry, due only
+  # on that ISO week's Saturday and Sunday, would skip every week). Offline, no requests.
   - id: listings-watch-report
     script: scripts/fetch_listings.py
     args: ["--report"]
-    weekday: saturday
+    weekday: monday
     posts_to_issue: 376
     note: "weekly 30-night false-alarm check of the new-listing watch (#376); offline, no requests"

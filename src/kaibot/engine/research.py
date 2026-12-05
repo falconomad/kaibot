@@ -13,7 +13,8 @@ shadow mode next to no live rule (its signals and day-end counterfactuals are in
 strategies (`trend_momentum`, `mom_12_1_band`, `mom_12_1_band_nofilter`, issue #161) run on daily bars through
 `engine/daily.py` and produce a Gate B report from the engine's own fills (`engine/daily_report.py`):
 `--universe fixture` (the default: tests/fixtures/daily_momentum), `today` or `pit` (the daily store under
-`--data`).
+`--data`), or `list --tickers A,B,C` (#1015: a hand-picked custom list from the same store, labelled "hand-picked
+list: hindsight and survivorship bias" and logged as a trial of its own).
 
 Numbers from here are research until a pre-registration exists (docs/prereg/), and read `pnl_venue`: the engine's
 reported P&L counts SimBroker's costs twice (review of #136, D4). The engine runs on the local journal
@@ -126,7 +127,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="book dividends and splits from this daily store (e.g. data/daily)")
     ap.add_argument("--list", action="store_true", help="list the registered strategies")
     md = ap.add_argument_group("multi-day strategies (daily bars, engine/daily_report.py)")
-    md.add_argument("--universe", choices=("fixture", "today", "pit"), default="fixture")
+    md.add_argument("--universe", choices=("fixture", "today", "pit", "list"), default="fixture",
+                    help="list (#1015): exactly --tickers, a hand-picked custom list; labelled 'hand-picked list: "
+                         "hindsight and survivorship bias' and logged as a trial of its own")
+    md.add_argument("--tickers", default="", help="--universe list: the hand-picked tickers, comma-separated")
     md.add_argument("--data", type=Path, default=ROOT / "data", help="holds daily/ (the store), reports/, trials.jsonl")
     md.add_argument("--universe-file", type=Path, default=ROOT / "config" / "universe_history.yaml")
     md.add_argument("--start", default="2016-01-01", help="first bar read (signals need 273 sessions before the test)")
@@ -201,7 +205,17 @@ def multi_day(a: argparse.Namespace) -> int:
 
         holdout.enforce(script=__file__, end=a.end, rule=strat.rule, opening=a.open_holdout, data=a.data)
         end = a.end or str(np.datetime64("today", "D"))
-        market, info = dr.load_store(a.data, a.universe_file, a.universe, a.start, end)
+        tickers = None
+        if a.universe == "list":
+            from kaibot.ingest.alpaca_history import parse_symbols
+
+            try:
+                tickers = parse_symbols(a.tickers)
+            except ValueError as e:
+                raise SystemExit(f"--tickers: {e}") from None
+        elif a.tickers:
+            raise SystemExit("--tickers goes with --universe list only")
+        market, info = dr.load_store(a.data, a.universe_file, a.universe, a.start, end, tickers=tickers)
         info["window"] = [a.test_start, end]
         if a.control_runs is None:  # #547: never fewer than S3 needs (decision 16 section 15)
             from kaibot.evaluation import gate_v3
