@@ -70,6 +70,7 @@ re-run to add a column. And which results were re-run after #812 was a choice ma
 |---|---|---|---|---|
 | #708 | 26 Nov 2026 14:44:43 (#778 queued the re-runs) | 30 Nov 2026 | `balanced_wf_A_exp-` (the walk-forward experiments of `dip_reversal`), `oneshots_news_continuation_`, `oneshots_orb_stocks_in_play_`, `spy_cost_rerun_` (the `spy_noise_band` cost re-run) | the eleven re-runs of #708 |
 | #812 | 27 Nov 2026 18:22 (#817 merged) | 31 Dec 2026 | `core_balanced_`, `trend_momentum_gbm_`, `index_core_trend_momentum_`, `near_close_1550_`, `oneshots_`, `engine_`; point-in-time rows only; never `index_core` or a rule named `spy_*` (SPY only) | #820's nine jobs and #870's: the five daily one-shots, the 80% book again, and the owner's engine runs |
+| #876 (S-7) | 30 Nov 2026 09:20:04 (#931 merged: `spy_engine.py` writes `exposure_intraday`) | 31 Jan 2027 | `spy_engine_` (the engine + SimBroker runs of the SPY rule) | the owner's `scripts/spy_engine.py --end 2024-12-31 --level balanced` by hand (the runner refuses engine targets). Its rows log `n_trials` 0 (a report of a configuration the harness counted), so N does not move; the entry keeps the 21 Nov run's Sharpes out of S4's trial variance once the re-run is in |
 
 #266 stays as it was: the momentum script already logs the first runs on spin-off-corrected inputs with `n_trials`
 0 at write time, which gives the same count.
