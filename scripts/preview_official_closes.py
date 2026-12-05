@@ -86,6 +86,12 @@ def preview(journal_file: str | Path, closes: oc.Closes, *, spy: str = "SPY", no
         today = now.astimezone(oc.ET).date()
         out["waiting"] = [s for s in pending if date.fromisoformat(s) >= today]  # the engine asks its calendar
         pending = [s for s in pending if s not in out["waiting"]]
+        # #879: each return from the run's previous booked close; an entry measured across a session the run did
+        # not book (booked before the fix) is read again (Bookkeeping._official_off_base)
+        since = oc.booked_before({*rows, *((c.session for c in b.closes) if b is not None else ())})
+        out["rebase"] = sorted(s for s, e in entries.items() if since.get(s) is not None
+                               and (e.get("spy") or {}).get("prev_session") not in (None, since[s]))
+        pending = sorted({*pending, *out["rebase"]})
         before_rets = {s: (float(r["spy_ret"]) if r.get("spy_ret") is not None else None) for s, r in rows.items()}
         after_rets = dict(before_rets)
         pot_before = pot_after = float(b.closes[-1].close_equity) if b is not None and b.closes else amount
@@ -93,19 +99,24 @@ def preview(journal_file: str | Path, closes: oc.Closes, *, spy: str = "SPY", no
             by_session = {c.session: c for c in b.closes} if b is not None else {}
             symbols = sorted({spy} | {p["symbol"] for s in pending if s in by_session
                                       for p in by_session[s].positions})
-            first, last = date.fromisoformat(pending[0]), date.fromisoformat(pending[-1])
+            bases = [since[s] for s in pending if since.get(s) is not None]
+            first, last = date.fromisoformat(min([pending[0], *bases])), date.fromisoformat(pending[-1])
             got = closes(symbols, first, last, now)
             dividends = getattr(closes, "dividends", None)  # the fund's, by ex-date (none with --closes)
             paid = dividends(spy, first, last) if dividends is not None else {}
             for s in pending:
                 day = date.fromisoformat(s)
-                part = oc.spy_part(spy, got.get(spy) or {}, day, paid.get(day, 0.0))
+                base = date.fromisoformat(since[s]) if since.get(s) is not None else None
+                fund = got.get(spy) or {}
+                at = oc.base_of(fund, day, base)
+                part = oc.spy_part(spy, fund, day, oc.dividends_between(paid, at, day) if at else 0.0, base)
                 if part is None:
                     out["sessions"].append({"session": s, "note": f"no daily bar of {spy} for this session (or for "
                                                                   "the one before it): it would stay provisional"})
                     continue
                 c = by_session.get(s)
-                body, _ = oc.entry(rid, s, part, c.positions if c is not None else [], got, before_rets.get(s), now)
+                body, _ = oc.entry(rid, s, part, c.positions if c is not None else [], got, before_rets.get(s), now,
+                                   entries.get(s) if s in out["rebase"] else None)
                 out["sessions"].append(json.loads(json.dumps(body, default=str)))
                 if s in after_rets:
                     after_rets[s] = part["ret"]
@@ -137,6 +148,9 @@ def render(p: Mapping) -> str:
     if p["second_read"]:
         lines.append("Booked from the evening's read, to be read once more from the complete bar: "
                      + ", ".join(p["second_read"]) + ".")
+    if p.get("rebase"):
+        lines.append("Measured from a session the run did not book, read again from the previous booked close (#879): "
+                     + ", ".join(p["rebase"]) + ".")
     if p["waiting"]:
         lines.append("Closed today, not previewed (the engine reads the bar 30 minutes after the close): "
                      + ", ".join(p["waiting"]) + ".")
