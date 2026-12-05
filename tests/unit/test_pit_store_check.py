@@ -25,6 +25,17 @@ OUTSIDE = "P29"  # a current member outside the universe file: stored as SYMBOL@
 KEY = f"{OUTSIDE}@2026-11-05"  # STORE_DAY - 7 days
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _narrow_universe():
+    """These tests read the narrow live view (`multi_day.live_universe: tickers`, #824/#845); the committed profile
+    may name the full index (#849), whose view and check are tested in test_wide_universe_849.py."""
+    from kaibot.risk import profiles
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(profiles, "live_universe", lambda path=None: "tickers")
+        yield
+
+
 def _store(tmp_path: Path, key: str | None) -> tuple[Path, list[str]]:
     """The committed fixture store, NYSE sessions only and stamped available at 20:15 ET (as fetch_daily writes it);
     OUTSIDE's file renamed to `key` (None: removed)."""
