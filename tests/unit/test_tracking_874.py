@@ -87,6 +87,33 @@ def test_before_the_break_the_replay_trades_only_the_plain_keys():
         "BRK.B@2026-11-05")
 
 
+def test_the_replay_applies_the_live_views_ticker_boundary_after_the_break():
+    """#874 (gate-c-tracking-2026-w49): the live view (live_universe not full_index) never ranks a store key; the
+    replay of a session after the break must not either, or its target list is not the journal's."""
+    market, _ = dr.load_fixture()
+    data = DailyData.from_market(market)
+    j = int(data.stocks[0])
+    data.symbols[j] = data.symbols[j] + "@2026-11-05"
+    first, last = str(data.dates[-40]), str(data.dates[-1])
+    brk = pd.Timestamp(str(data.dates[-20]))
+    _, targets, _ = tracking_report.replay(data, "trend_momentum", "aggressive", 95_000.0, first, last, [brk],
+                                           live_boundary=True)
+    assert not data.ok[:, j].any()
+    assert all(data.symbols[j] not in tracking.target_names(t) for t in targets.values())
+
+
+def test_without_the_boundary_a_key_is_tradable_after_the_break():
+    market, _ = dr.load_fixture()
+    data = DailyData.from_market(market)
+    j = int(data.stocks[0])
+    data.symbols[j] = data.symbols[j] + "@2026-11-05"
+    first, last = str(data.dates[-40]), str(data.dates[-1])
+    brk = pd.Timestamp(str(data.dates[-20]))
+    before = data.ok[-1, j]
+    tracking_report.replay(data, "trend_momentum", "aggressive", 95_000.0, first, last, [brk])
+    assert data.ok[-1, j] == before
+
+
 def test_the_script_writes_the_weekly_page_on_the_fixture(tmp_path, capsys):
     res = tracking_report.main(["--fixture", "--out", str(tmp_path)])
     page = (tmp_path / "trend_momentum.md").read_text()
