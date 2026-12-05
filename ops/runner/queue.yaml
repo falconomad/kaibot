@@ -379,9 +379,11 @@ weekly:
     weekday: monday
     posts_to_issue: 874
     note: "weekly Gate C tracking of the paper experiment (#874)"
+  # #376: Monday, as gate-c-tracking above (was Saturday: the Mac is off at weekends, so a Saturday entry, due only
+  # on that ISO week's Saturday and Sunday, would skip every week). Offline, no requests.
   - id: listings-watch-report
     script: scripts/fetch_listings.py
     args: ["--report"]
-    weekday: saturday
+    weekday: monday
     posts_to_issue: 376
     note: "weekly 30-night false-alarm check of the new-listing watch (#376); offline, no requests"
