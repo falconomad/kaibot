@@ -41,3 +41,4 @@
 797402814 summer book_loop         # soak 4 Dec: the same chain, the run ended over a kill (quiescence only)
 797402395 march_gap book_loop      # soak 4 Dec (run 47377580681, main 4cc1d58; also f672068): D2's carry of B refused by the lease's fence (renewal failed), counted as the venue's refusal: B never carried again (test_soak_4dec_unproved_carry)
 797403181 march_gap book_loop      # soak 4 Dec: D's buy fenced, the next attempt killed before its submit (lost): the fenced one decided, D never carried
+797469145 march_gap book_loop          # soak 5 Dec (run 47512922743, main 18bfe9d; also f672068 and 691fbc5 src): C's buy fill late past C's spin-off of CW; the watchdog sold C and CW; the CW sale stayed a foreign fill, its cash a difference that blocked D (test_soak_5dec_sold_spin_off)

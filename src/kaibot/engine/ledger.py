@@ -281,6 +281,9 @@ class Ledger:
         holders = b.holders(e["symbol"])
         total = sum(s.qty for s in holders)
         qty, cost = float(e["qty"]), float(e["cost"])
+        if (not holders or total <= 0) and e.get("sleeves"):
+            self._spinoff_of_sold_parent(b, e, qty)
+            return
         if not holders or total <= 0 or not qty > 0 or self._seen(b, e):
             return
         for s in holders:
@@ -295,6 +298,24 @@ class Ledger:
                 s.mark *= 1.0 - f
             child.qty += qty * w
             child.cost += moved
+            child.origin = f"spin_off:{e['symbol']}"
+
+    def _spinoff_of_sold_parent(self, b: Book, e: dict, qty: float) -> None:
+        """Soak of 5 Dec 2026 (seed 797469145): a spin-off adopted from a fail-safe's sale of its new shares after
+        the parent's sleeves were sold too (`CorporateActions._adopt_sold_spin_off`). `sleeves` names the parent's
+        shares each rule held over the ex-date; the new shares go to them in that proportion. Their cost is the
+        entry's `cost` (0 when the parent's whole cost was realised by its own sale): the sale of the new shares
+        then books what the venue paid, so the cash follows the broker's."""
+        held = {str(k): float(v) for k, v in dict(e["sleeves"]).items() if float(v) > 0}
+        total = sum(held.values())
+        if total <= 0 or not qty > 0 or self._seen(b, e):
+            return
+        cost = float(e["cost"])
+        for strategy, q in sorted(held.items()):
+            w = q / total
+            child = self._sleeve(b, strategy, str(e["new_symbol"]), e.get("ex_date"))
+            child.qty += qty * w
+            child.cost += cost * w
             child.origin = f"spin_off:{e['symbol']}"
 
     def _symbol_change(self, b: Book, e: dict) -> None:
