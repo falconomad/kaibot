@@ -324,6 +324,16 @@ jobs:
     args: []
     needs: [daily-key-skyd-2026-11-30]
     posts_to_issue: 847
+  # #870 / #871 (M26 12.1, 12.2): the results pages again. results-export-after812-2026-11-30 (PR #949) ran after
+  # every runner re-run of #812 but wrote `~/Projects/kaibot/data/trials.jsonl` into spy_noise_band.json: the runner's
+  # data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6) and results.portable() knew only
+  # the runner's data folder (test_no_committed_result_names_a_home_folder failed). Fixed with this job; #949 is
+  # closed unmerged. Same script, no arguments, no rule run, no trial logged.
+  - id: results-export-870-2026-12-05
+    script: scripts/export_results.py
+    args: []
+    posts_to_issue: 870
+    note: "re-run after #812 (726-key universe)"
   # #376 (S102): what the nightly new-listing watch (collect_alt.py, source listings, 00:45 Berlin) has stored, read
   # offline on the engine's data/alt (linked into the runner's checkout): --status (the history's build.json: SPCX,
   # first sessions) and --report (the last 30 nights of Alpaca's new symbols by kind and which were reported as new

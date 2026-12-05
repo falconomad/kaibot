@@ -39,6 +39,9 @@ SPY_ONLY_SETS = frozenset({"spy", "spy_engine", "spy_trend", "spy_cost_rerun"})
 SPY_ONLY_RULES = frozenset({"index_core"})
 SPY_ONLY_PREFIX = "spy_"
 ONESHOT_RULES = ("ath_breakout", "pullback_uptrend", "post_earnings_week", "weekly_fall_rebound", "news_gap_week")
+# the runner's comment on #812 for each one-shot re-run (all posted 30 Nov 2026, status ok)
+ONESHOT_POSTS = {"pullback_uptrend": "7273681409", "ath_breakout": "7274165598", "post_earnings_week": "7274313097",
+                 "weekly_fall_rebound": "7274534083", "news_gap_week": "7274589496"}
 
 
 @dataclass(frozen=True)
@@ -63,9 +66,9 @@ REPLACEMENTS: tuple[tuple[str, Replacement], ...] = (
     ("core_balanced_mom_12_1_band_pit_", Replacement("mom-band-core-pit-after812-2026-11-27", _C + "7227169141")),
     ("trend_momentum_gbm_", Replacement("tm-gbm-pit-after812-2026-11-27", _C + "7228000678")),
     # the 80% book's first re-run (index-core-book-80-after812-2026-11-27) was cut off on 28 Nov and never posted
-    # (#872); a new id re-queues it
+    # (#872); a new id re-queued it, posted 30 Nov
     ("index_core_trend_momentum_aggressive_pit_cap80_", Replacement("index-core-book-80-after812-rerun-2026-11-30",
-                                                                    None)),
+                                                                    _C + "7275608770")),
     ("index_core_trend_momentum_aggressive_pit_cap97_",
      Replacement("index-core-book-97-after812-2026-11-27", _C + "7263343063")),
     ("index_core_trend_momentum_aggressive_pit_",
@@ -73,7 +76,7 @@ REPLACEMENTS: tuple[tuple[str, Replacement], ...] = (
     ("near_close_1550_", Replacement("near-close-1550-after812-2026-11-27", _C + "7263452341")),
     ("engine_", Replacement(None, None, "re-run pending: the engine + SimBroker run on the 726-key view is the "
                                         "owner's, by hand (the runner refuses engine targets), #870")),
-    *((f"oneshots_{r}_", Replacement(f"oneshots-{r.replace('_', '-')}-after812-2026-11-30", None))
+    *((f"oneshots_{r}_", Replacement(f"oneshots-{r.replace('_', '-')}-after812-2026-11-30", _C + ONESHOT_POSTS[r]))
       for r in ONESHOT_RULES),
 )
 
