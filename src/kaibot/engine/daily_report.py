@@ -89,9 +89,12 @@ def load_fixture(directory: Path = FIXTURE):
     return m, {"bars": f"committed fixture {where}", "window": meta["window"]}
 
 
-def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str, screen=None):
-    """The daily store (#124) under `data/daily`: `mode` "pit" (the S&P 500 as it was, #123) or "today" (the stocks
-    of `universe_file`). The same preparation as scripts/momentum_core.py (`--bars store`).
+def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str, screen=None,
+               tickers: list[str] | None = None):
+    """The daily store (#124) under `data/daily`: `mode` "pit" (the S&P 500 as it was, #123), "today" (the stocks
+    of `universe_file`) or "list" (#1015: exactly `tickers`, a hand-picked custom list, each read under its store key;
+    research only, labelled `history_requests.BIAS_LABEL`). The same preparation as scripts/momentum_core.py
+    (`--bars store`).
 
     `screen(symbols, stocks)` (the live daily path's integrity gate, #230; None in research): called with the keys
     the view will read and its stocks before anything is read; it may raise, and the stocks it returns may not be
@@ -121,6 +124,19 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
         company = {cand[j]: c for c, j in km.items()}
         outcomes = read_outcomes()
         tr = {k: terminal_return(c, outcomes) for k, c in company.items()}
+    elif mode == "list":
+        from kaibot.ingest import daily_bars as dbars
+        from kaibot.ingest.history_requests import resolve
+
+        if not tickers:
+            raise SystemExit("--universe list needs --tickers (the hand-picked list)")
+        got, missing = resolve(tickers, store.keys(),
+                               lambda k: dbars.read_meta(dbars.bars_path(root, k))
+                               if dbars.bars_path(root, k).exists() else {})
+        if missing:
+            raise SystemExit(f"no history in the daily store {root} for {', '.join(missing)}: ask for it on the "
+                             "dashboard (My lists: Download 10 years of history); the night job downloads it")
+        names = list(dict.fromkeys(got.values()))
     else:
         names = [s for s in stocks if s in have]
     symbols = [*names, *[e for e in etfs if e in have], spy]
@@ -153,13 +169,28 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
                         " has" if len(no_key) == 1 else "s have", "is" if len(no_key) == 1 else "are",
                         ", ".join(f"{c} ({' or '.join(ms.keys(c))})" for c in no_key[:20])
                         + (f", ... and {len(no_key) - 20} more" if len(no_key) > 20 else ""))
-    return m, {"bars": "daily store (data/daily): raw bars; signals split-adjusted without dividends, spin-offs "
-                       "as value kept; orders, costs and share counts raw; dividends and spin-off value credited",
-               "stocks": len(names), "excluded_split_basis": bad,
-               "sectors": m.notes["sectors"]}
+    info = {"bars": "daily store (data/daily): raw bars; signals split-adjusted without dividends, spin-offs "
+                    "as value kept; orders, costs and share counts raw; dividends and spin-off value credited",
+            "stocks": len(names), "excluded_split_basis": bad,
+            "sectors": m.notes["sectors"]}
+    if mode == "list":
+        from kaibot.ingest.history_requests import BIAS_LABEL
+
+        info["hand_picked"] = {"tickers": list(tickers or []), "keys": names, "bias": BIAS_LABEL}
+    return m, info
 
 
 # ---------------------------------------------------------------- one account and its statistics
+
+
+HAND_PICKED = "hand_picked"  # #1015: the universe mode of a run on a custom list (trial rows, report, gate B)
+
+
+def list_sha(tickers) -> str:
+    """Eight hex digits naming a hand-picked list (order and case ignored): its runs share a configuration key."""
+    import hashlib
+
+    return hashlib.sha256(",".join(sorted({str(t).upper() for t in tickers})).encode()).hexdigest()[:8]
 
 
 def run_stats(run: DailyRun) -> dict:
@@ -273,17 +304,21 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
         control = control_for(runs[base_label][0], market, version, pol, control_runs, control_seed, equity0, tick)
         base["control"] = {k: control.get(k) for k in ("kind", "runs", "sharpe_percentile", "cagr_percentile",
                                                        "median", "matched", "committed_exposure_gap_pts", "cost_model")}
+    hand = info.get("hand_picked") if universe == "list" else None
+    mode = "point_in_time" if universe == "pit" else HAND_PICKED if universe == "list" else "today"
     gate = mc.gate_b(base, by.get(label(version, "base", 2.0, 100.0)), by.get(label(version, "base", 3.0, 100.0)),
                      bench["spy"], control, nb, break_even.get(base_label), spy_tr=bench.get("spy_total_return"),
-                     universe="point_in_time" if universe == "pit" else "today")
+                     universe=mode)
     code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                               cwd=ROOT).stdout.strip()
     run_at = datetime.now(UTC)
-    tag = f"engine_{level}_{version}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
+    # #1015: a hand-picked list is its own configuration (own trial id and config key) per set of tickers
+    where = universe if hand is None else f"list-{list_sha(hand['tickers'])}"
+    tag = f"engine_{level}_{version}_{where}_{run_at.strftime('%Y%m%dT%H%M%S')}"
     rep = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "set": "engine_core",
            "status": STATUS_V2 if cost_model == "v2" else STATUS, "cost_model": cost_model, "version": version,
            "rule": strategy.rule, "prereg": prereg, "level": level,
-           "universe": universe, "data": info, "oos_window": [str(dates[0]), str(dates[-1])],
+           "universe": universe, "universe_mode": mode, "data": info, "oos_window": [str(dates[0]), str(dates[-1])],
            "oos_sessions": int(i1 - i0 + 1), "symbols": len(data.symbols), "equity": equity0, "grid": grid,
            "base_label": base_label, "rows": rows, "neighbours": nb, "benchmarks": bench, "control": control,
            "gate_b": gate, "all_marks_pass": all(m["verdict"] == "pass" for m in gate),
@@ -298,6 +333,12 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
                "cut to whole shares (the venue's cash book never goes below zero), split fractions are paid in "
                "cash; the same in the research harness"],
            "runtime_s": round(time.time() - t0, 1)}
+    if hand is not None:
+        rep["bias_label"] = hand["bias"]
+        rep["hand_picked"] = {"tickers": hand["tickers"], "keys": hand["keys"]}
+        rep["warnings"] = [f"{hand['bias']}: the list was picked today, knowing which companies did well and which "
+                           "still exist. A gate trial of its own; never the rule's verdict", *rep["warnings"]]  # type: ignore[misc]
+        rep["caveats"] = [hand["bias"], *rep["caveats"]]  # type: ignore[misc]
     if out_dir is not None:
         out_dir = Path(out_dir)
         (out_dir / tag).mkdir(parents=True, exist_ok=True)
@@ -315,7 +356,8 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
             trials_registry.append(trials, json.loads(json.dumps({
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{lab}", "strategy": strategy.rule,
                 "variant": "engine_simbroker", "label": f"engine {lab}", "level": level, "cost_model": cost_model,
-                "universe_mode": universe, "code_sha": code_sha, "status": "engine",
+                "universe_mode": universe if hand is None else HAND_PICKED, "code_sha": code_sha, "status": "engine",
+                **({"bias": hand["bias"], "hand_picked": hand["tickers"]} if hand is not None else {}),
                 "prereg_sha256": (prereg or {}).get("sha256"),
                 "n_trials": int(row["fill"] == "base" and row["cost"] == 1.0),
                 "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"],
@@ -334,7 +376,10 @@ def summary(rep: dict) -> str:
     """The report as a short markdown table."""
     b = rep["benchmarks"]
     lines = [f"## {rep['version']} through the engine ({rep['universe']}), {rep['oos_window'][0]} to "
-             f"{rep['oos_window'][1]}", "", rep["status"], "",
+             f"{rep['oos_window'][1]}", "",
+             *([f"**{rep['bias_label']}** ({', '.join(rep['hand_picked']['tickers'])})", ""]
+               if rep.get("bias_label") else []),
+             rep["status"], "",
              "| Run | Total % | CAGR % | Sharpe | Max DD % | Positive years | Trades | Max overdraft % |",
              "|---|---|---|---|---|---|---|---|"]
     for r in [*rep["rows"], *rep["neighbours"].values()]:

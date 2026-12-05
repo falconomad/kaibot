@@ -19,6 +19,7 @@ import {
   type Item, type SavedList,
 } from "../lib/tickers";
 import { LockIcon } from "./StrategyShared";
+import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
 
 const NEW = "\u0000new";
@@ -41,6 +42,8 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
   const [msg, setMsg] = useState<string | null>(null);
   const [save, setSave] = useState<{ kind: "idle" | "saving" | "saved" } | { kind: "error"; text: string }>({ kind: "idle" });
   const [del, setDel] = useState<{ kind: "idle" | "confirm" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
+  // #1015: the tickers of the last save, so the history question is put once for that save
+  const [asked, setAsked] = useState<{ at: number; symbols: string[] } | null>(null);
   const [, force] = useState(0);
   const touched = useRef(false);
   const alive = useRef(true);
@@ -113,12 +116,12 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     && savedSymbols(cur).sort().join() === [...okSyms].sort().join();
 
   return {
-    lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW,
+    lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW, asked,
     deleteMissing: () => deleteMissing,
     pick(l: SavedList | null) {
       change(() => {
         started.current.clear();
-        setSel(l ? l.name : NEW); setName(l ? l.name : ""); setDraft(""); setMsg(null);
+        setSel(l ? l.name : NEW); setName(l ? l.name : ""); setDraft(""); setMsg(null); setAsked(null);
         setItems(l ? l.symbols.map(itemFromSaved) : []);
         if (!l) wrote.current = false;
       });
@@ -146,6 +149,7 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
         setSel(nm); setName(nm);
         setItems((xs) => xs.filter((x) => x.state === "accepted"));
         setSave({ kind: "saved" });
+        setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
         await qc.invalidateQueries({ queryKey: ["tickerLists"] });
       } catch (e) { if (alive.current) setSave({ kind: "error", text: rpcErrorText(e) }); }
     },
@@ -174,6 +178,9 @@ const XIcon = () => (
 const WarnIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn-text)" strokeWidth="2" aria-hidden="true" style={{ flex: "none", marginTop: 2 }}><path d="M12 4 L21 20 H3 Z" strokeLinejoin="round" /><path d="M12 10 V14 M12 17 V17.5" strokeLinecap="round" /></svg>
 );
+/** #1015: a saved list's tickers that need their own history download (catalogue stocks come with the index). */
+export const historySymbols = (l: SavedList) =>
+  l.symbols.filter((s) => typeof s === "string" || !s.in_catalogue).map((s) => String(typeof s === "string" ? s : s.symbol).toUpperCase());
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** The 'My lists' card (board 10, inside Focus). */
@@ -269,6 +276,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
           </span>
         )}
       </div>
+      {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
       {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: 14 }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
       {ed.del.kind === "error" && <span className="loss" role="alert" style={{ fontSize: 14 }}>{ed.del.text}</span>}
 

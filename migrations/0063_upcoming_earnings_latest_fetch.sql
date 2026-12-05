@@ -1,4 +1,4 @@
--- 0062: the upcoming-earnings card reads only the rows of the newest calendar fetch (#877, M26 ticket 12.8; third
+-- 0063: the upcoming-earnings card reads only the rows of the newest calendar fetch (#877, M26 ticket 12.8; third
 -- engine audit D-17, "stale calendar rows"). DISPLAY ONLY.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -42,7 +42,7 @@ begin
                        order by c.report_date, c.symbol)
         from kaibot.earnings_calendar c
        where c.report_date >= today and c.report_date <= today + v_days
-         and c.fetched_at = v_latest  -- 0062 (#877, D-17): only the newest fetch's rows, never a stale one
+         and c.fetched_at = v_latest  -- 0063 (#877, D-17): only the newest fetch's rows, never a stale one
          and c.symbol in (select p.symbol from kaibot.ledger_position p
                            where p.run_id = v_run and p.session = v_session and p.qty <> 0)), '[]'::jsonb));
 end $$;
