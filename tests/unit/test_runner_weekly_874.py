@@ -131,7 +131,7 @@ def test_only_a_gate_c_tracking_opening_that_names_the_script_is_accepted(tmp_pa
 
 def test_the_committed_weekly_entry_is_valid_and_gets_one_id_per_iso_week():
     cfg = rr.load_allowed()
-    (entry,) = rr.load_weekly()
+    (entry,) = [w for w in rr.load_weekly() if w["id"] == "gate-c-tracking"]
     assert entry["script"] == SCRIPT and entry["weekday"] == "saturday" and entry["posts_to_issue"] == 874
     raw, wid = rr.weekly_run(entry, SAT)
     j = rr.check_job(raw, cfg, wid)
@@ -143,7 +143,7 @@ def test_the_committed_weekly_entry_is_valid_and_gets_one_id_per_iso_week():
 
 def test_the_command_carries_the_opening_once_the_engine_journal_and_the_env_path(monkeypatch, tmp_path):
     monkeypatch.setenv(rr.ENGINE_CHECKOUT_ENV, str(tmp_path / "engine"))
-    raw, wid = rr.weekly_run(rr.load_weekly()[0], SAT)
+    raw, wid = rr.weekly_run(next(w for w in rr.load_weekly() if w["id"] == "gate-c-tracking"), SAT)
     cmd = rr.argv(rr.check_job(raw, rr.load_allowed(), wid), "/venv/python")
     assert cmd[:4] == [*rr.NICE] + ["/venv/python"] and cmd[4].endswith(SCRIPT)
     assert cmd.count("--open-holdout") == 1 and cmd[cmd.index("--open-holdout") + 1] == OPENING
@@ -253,3 +253,15 @@ def test_a_change_outside_the_tracking_folder_is_held(tmp_path, monkeypatch):
     run = FakeRun(gh_ok=True, job_changes={"docs/research/results/README.md": " M"})
     res, run, _, _ = tick_at(tmp_path, monkeypatch, SAT, [weekly()], run=run)
     assert run.commits == [] and (tmp_path / "state" / rr.PAUSED).exists()
+
+
+def test_the_weekly_listings_report_is_valid_offline_and_carries_no_opening():
+    """#376: the weekly 30-night false-alarm check of the new-listing watch; no hold-out opening, no journal."""
+    (entry,) = [w for w in rr.load_weekly() if w["id"] == "listings-watch-report"]
+    assert entry["script"] == "scripts/fetch_listings.py" and entry["weekday"] == "saturday"
+    assert entry["posts_to_issue"] == 376
+    raw, wid = rr.weekly_run(entry, SAT)
+    j = rr.check_job(raw, rr.load_allowed(), wid)
+    assert j.id == "listings-watch-report-2026-w49" and j.args == ("--report",)
+    cmd = rr.argv(j, "/venv/python")
+    assert "--open-holdout" not in cmd and "--journal" not in cmd and cmd.count("--env") == 1

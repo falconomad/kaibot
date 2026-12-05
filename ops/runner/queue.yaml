@@ -333,6 +333,19 @@ jobs:
     script: scripts/check_pit_store.py
     args: []
     posts_to_issue: 830
+  # #376 (S102): what the nightly new-listing watch (collect_alt.py, source listings, 00:45 Berlin) has stored, read
+  # offline on the engine's data/alt (linked into the runner's checkout): --status (the history's build.json: SPCX,
+  # first sessions) and --report (the last 30 nights of Alpaca's new symbols by kind and which were reported as new
+  # listings, the issue's false-alarm criterion). No requests. "nights_collected": 0 means the watch is not running
+  # on the Mac (the job of docs/ops/alt_data.md is not installed). The weekly entry below repeats --report.
+  - id: listings-status-2026-12-05
+    script: scripts/fetch_listings.py
+    args: ["--status"]
+    posts_to_issue: 376
+  - id: listings-watch-report-2026-12-05
+    script: scripts/fetch_listings.py
+    args: ["--report"]
+    posts_to_issue: 376
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one
@@ -345,3 +358,9 @@ weekly:
     weekday: saturday
     posts_to_issue: 874
     note: "weekly Gate C tracking of the paper experiment (#874)"
+  - id: listings-watch-report
+    script: scripts/fetch_listings.py
+    args: ["--report"]
+    weekday: saturday
+    posts_to_issue: 376
+    note: "weekly 30-night false-alarm check of the new-listing watch (#376); offline, no requests"

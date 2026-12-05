@@ -806,7 +806,10 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None) ->
     met = bool(d.dsr >= lim)
     if floor is not None:
         limit["variance_floor"] = "1/(T-1)"
-    return _mark(met, {**asdict(d), "family": fam, "configurations": n, "trial_sharpes_used": len(sharpes) if var
+    power = mtm.dsr_power(mtm.POWER_IR, d.hurdle, math.sqrt(gate.stats_kw["periods"] / (t - 1)), lim) if t > 1 \
+        else None  # #875: a true information ratio of 0.5, the same N and hurdle (printed, never judged)
+    return _mark(met, {**asdict(d), "power": power, "power_ir": mtm.POWER_IR,
+                       "family": fam, "configurations": n, "trial_sharpes_used": len(sharpes) if var
                        else 0, "trial_sharpe_series": "active_return",
                        "trial_sharpes_absolute_only_flagged": flagged,
                        "whole_registry_configurations": registry.configurations, "sessions_judged": t,
@@ -1026,7 +1029,10 @@ def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int 
     dsr = float(d - sr0 > 1e-12) if tiny else norm_cdf((d - sr0) / math.sqrt(v))
     met = bool(dsr >= lim)
     nums.update(hurdle=sr0 * math.sqrt(per), dsr=float(dsr),
-                psr=float(d > 1e-12) if tiny else float(norm_cdf(d / math.sqrt(v))))
+                psr=float(d > 1e-12) if tiny else float(norm_cdf(d / math.sqrt(v))),
+                # #875: a true Sharpe gain over SPY of 0.5 a year, the same N and V (printed, never judged)
+                power=None if tiny else mtm.dsr_power(mtm.POWER_IR, sr0 * math.sqrt(per), math.sqrt(v * per), lim),
+                power_ir=mtm.POWER_IR)
     return _mark(met, nums, limit, "" if met else
                  f"deflated Sharpe over SPY's {dsr:.3f} is below {lim:g} (N = {configurations} configurations)")
 
@@ -1410,6 +1416,19 @@ def _head(rep: dict, title: str, labels: Mapping[str, str]) -> list[str]:
     return out
 
 
+def power_line(numbers: Mapping, what: str) -> str:
+    """#875 (audit 3 S-5): the line every verdict prints: how often this test passes a rule with real skill."""
+    p = numbers.get("power")
+    if p is None:
+        return f"Power: not computed ({what} has no hurdle on record)."
+    n = numbers.get("configurations") or numbers.get("n_trials")
+    return (f"Power: a true {what} of {numbers.get('power_ir', mtm.POWER_IR):g} a year would pass this test "
+            f"{p:.0%} of the time (N = {n:,} configurations, the same hurdle); printed, never judged."
+            if isinstance(n, int) else
+            f"Power: a true {what} of {numbers.get('power_ir', mtm.POWER_IR):g} a year would pass this test "
+            f"{p:.0%} of the time (the same hurdle); printed, never judged.")
+
+
 def render_sleeve(rep: dict) -> str:
     """The sleeve test as Markdown."""
     st, m = rep["statistics"], rep["marks"]
@@ -1447,6 +1466,7 @@ def render_sleeve(rep: dict) -> str:
     if n4.get("dsr") is not None:
         out.append(f"- Deflated Sharpe {n4['dsr']:.3f} against {n4['configurations']:,} configurations of the "
                    f"family (the whole registry holds {n4['whole_registry_configurations']:,}).")
+    out.append("- " + power_line(n4, "information ratio"))
     out += ["", f"gate_v3.yaml sha256 `{rep['gate_sha']}`. Generated {rep['generated_at']}."]
     return "\n".join(out) + "\n"
 
@@ -1497,6 +1517,7 @@ def render_book(rep: dict) -> str:
                    + (f", deflated {ch['dsr']:.3f} (hurdle {ch['hurdle']:.2f})" if ch.get("dsr") is not None else "")
                    + f"; N = {nb.get('configurations') if nb.get('configurations') is not None else 'unknown'} "
                      f"configurations of the idea `{nb.get('idea')}` ({', '.join(nb.get('books') or [])}).")
+    out.append("- " + power_line({**ch, "configurations": nb.get("configurations")}, "Sharpe gain over SPY"))
     out += render_control_book(m.get("b7") or {})
     out += ["", f"gate_v3.yaml sha256 `{rep['gate_sha']}`. Generated {rep['generated_at']}."]
     return "\n".join(out) + "\n"
