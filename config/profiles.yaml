@@ -74,7 +74,7 @@ multi_day:
   # (#824). full_index: every S&P 500 member, its store key mapped to its ticker at the view's boundary, a sector
   # for each (ingest/sp500/sectors.csv), and only on a store with the fetch-complete marker (#848). Read once at
   # the engine's start: it changes with a release, never mid-session (owner's decision of 4 Dec 2026 on #897).
-  live_universe: tickers
+  live_universe: full_index
   rules:
     trend_momentum:
       enabled: true
