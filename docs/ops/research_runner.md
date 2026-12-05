@@ -68,7 +68,7 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
      - id: gate-c-tracking                 # max 52 characters: the week is added to it
        script: scripts/tracking_report.py
        args: []
-       weekday: saturday
+       weekday: monday
        posts_to_issue: 874
    ```
 
