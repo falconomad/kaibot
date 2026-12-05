@@ -324,6 +324,18 @@ jobs:
     args: []
     needs: [daily-key-skyd-2026-11-30]
     posts_to_issue: 847
+  # #849 (10C.7, audit 3 E-1/D-1/D-10): the production check before the switch to the full index, read-only. On the
+  # engine's store, filled by the engine's full fetch of 5 Dec (kaibot.event 353: finished, exit 0, on
+  # rel-20261204-1 with #848's marker; the heartbeat's universe guard then read 500 of 500 members with a key, SKYD
+  # included), the expected report: "Fetch marker (#848): .../data/daily/fetch_complete.json through <the last
+  # session>, N keys, ...", "Live universe: the full index (#849): M store keys traded under their tickers" and
+  # "OK: live path would trade ~500 stocks", exit 0. A "Fetch marker (#848): none" line or a FAIL says what is
+  # missing. Only after this OK and a green soak with the wide seeds may a release set
+  # multi_day.live_universe: full_index (config/profiles.yaml).
+  - id: pit-store-check-849-full-index-2026-12-05
+    script: scripts/check_pit_store.py
+    args: ["--universe", "full_index"]
+    posts_to_issue: 849
   # #830 (10A.6, E-4/T-1, Mac half): "./scripts/check_pit_store.sh run, last line read" after the restart, without the
   # owner. The same read-only check on the engine's store (no network, no keys, no writes), with no `needs`: it reads
   # the store as it is now. The last line is the verdict ("OK: live path would trade N stocks; M members not tradable
