@@ -38,6 +38,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from fetch_daily import LOCK, action_periods, fetch_lock  # noqa: E402
 from fetch_history import DEFAULT_ENV, load_env  # noqa: E402
 
+from kaibot.common import switches  # noqa: E402
 from kaibot.common.http import HttpError  # noqa: E402
 from kaibot.ingest import daily_bars as db  # noqa: E402
 from kaibot.ingest import history_requests as hr  # noqa: E402
@@ -152,7 +153,7 @@ def status(store, data: Path, log=print) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--env", default=os.environ.get("KAIBOT_ENV_FILE") or DEFAULT_ENV)
+    ap.add_argument("--env", default=switches.text("KAIBOT_ENV_FILE") or DEFAULT_ENV)
     ap.add_argument("--data", default=str(ROOT / "data"))
     ap.add_argument("--universe", default=str(ROOT / "config" / "universe_history.yaml"))
     ap.add_argument("--per-min", type=int, default=40, help="Alpaca request budget (the engine may be running)")
