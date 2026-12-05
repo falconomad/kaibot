@@ -153,8 +153,13 @@ case "$1" in
     else
       mkdir -p data/live; echo "$c" > data/live/running_commit
       echo "$tag@$s 2026-12-05T17:00:00Z" > data/live/running_release
-      { echo "Release: $tag@$s"; echo "x INFO engine up (code $tag@$s). Ctrl-C to stop"
-        echo "x INFO engine lease confirmed and journal verified: fully active (entries allowed)"
+      # the lines a real start writes (the owner's engine.log of 4 Dec 2026, QA-Ops 5 Dec): a normal start before
+      # 6 Dec said "engine lease taken", never "engine lease confirmed" (only a degraded start's confirmation did)
+      { echo "2026-12-05 12:00:01 service starting the engine (mode python)"
+        echo "Switched to release $tag ($s)."; echo "Release: $tag@$s"
+        echo "2026-12-05 12:00:30,176 INFO engine lease taken (host Appus-Mac-mini.local, 90 s," \
+             "renewed with every heartbeat)"
+        echo "2026-12-05 12:00:55,434 INFO engine up (code $tag@$s). Ctrl-C to stop; broker-held stops stay in place."
       } >> "$KAIBOT_LOG_DIR/engine.log"
       echo running > "$F/state"
     fi ;;
@@ -199,6 +204,8 @@ def mac(tmp_path, pings):
     (work / "scripts").mkdir(parents=True)
     for n in ("release.sh", "service.sh", "auto_release.py", "healthcheck.py"):
         shutil.copy(SCRIPTS / n, work / "scripts" / n)
+    (work / "src/kaibot/ingest").mkdir(parents=True)  # the job's three installed files (self-update)
+    shutil.copy(ROOT / "src/kaibot/ingest/nyse_sessions.py", work / "src/kaibot/ingest/nyse_sessions.py")
     (work / ".gitignore").write_text("data/\n")
     git(work.parent, "init", "-q", "-b", "main", str(work))
     shas = {}
@@ -363,6 +370,37 @@ def test_a_failed_start_is_rolled_back_and_alarmed(mac):
     assert (eng / "data/RELEASE").read_text().strip() == "rel-20261201-1"
 
 
+def test_a_healthy_promotion_updates_the_installed_job(mac):
+    """QA-Ops (5 Dec 2026): the job replaces its own installed copy from the release it just saw start healthy, so
+    the owner never re-runs install_auto_release.sh for a new job."""
+    eng = mac["eng"]
+    home = mac["tmp"] / "installed"
+    home.mkdir()
+    for n in ("auto_release.py", "healthcheck.py", "nyse_sessions.py"):
+        (home / n).write_text("# an older copy\n")
+    (home / "SOURCE").write_text("rel-20261130-1 x 2026-12-04T22:00:00Z\n")
+    r = job(mac, env={"KAIBOT_AUTO_RELEASE_HOME": str(home)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    h = history(mac)
+    assert "auto-release: the job updated itself from rel-20261130-1 to rel-20261202-1" in h
+    for rel, n in ar.INSTALLED:
+        assert (home / n).read_text() == git(eng, "show", f"{mac['shas']['c3']}:{rel}") + "\n"
+    assert (home / "SOURCE").read_text().startswith(f"rel-20261202-1 {mac['shas']['c3']} ")
+
+
+def test_a_failed_promotion_leaves_the_installed_job_alone(mac):
+    home = mac["tmp"] / "installed"
+    home.mkdir()
+    for n in ("auto_release.py", "healthcheck.py", "nyse_sessions.py"):
+        (home / n).write_text("# an older copy\n")
+    (home / "SOURCE").write_text("rel-20261130-1 x 2026-12-04T22:00:00Z\n")
+    (mac["fake"] / "bad").write_text("rel-20261202-1\n")
+    r = job(mac, env={"KAIBOT_AUTO_RELEASE_HOME": str(home)})
+    assert r.returncode == 1
+    assert "updated itself" not in history(mac)  # the roll-back target is the copy's own release
+    assert (home / "auto_release.py").read_text() == "# an older copy\n"
+
+
 def test_no_health_within_the_limit_is_a_failure_too(mac):
     """The start says nothing (hangs): after KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes it is rolled back."""
     fake = mac["fake"] / "bin/launchctl"
@@ -370,7 +408,7 @@ def test_no_health_within_the_limit_is_a_failure_too(mac):
                                            'then echo running > "$F/state"; elif false'))
     r = job(mac)
     assert r.returncode == 1
-    assert "no healthy start within 0.05 min (missing: Release line, engine up, lease confirmed)" in history(mac)
+    assert "no healthy start within 0.05 min (missing: Release line, engine up, lease taken)" in history(mac)
     assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261130-1"
 
 

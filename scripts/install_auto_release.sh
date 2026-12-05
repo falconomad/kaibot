@@ -8,8 +8,9 @@
 # Run it in the engine's checkout (~/Projects/kaibot, com.kaibot.engine's WorkingDirectory), on a pinned release.
 # It copies scripts/auto_release.py, scripts/healthcheck.py and the NYSE calendar (src/kaibot/ingest/
 # nyse_sessions.py) of the checked-out release into KAIBOT_AUTO_RELEASE_HOME (default ~/Library/Application
-# Support/kaibot/auto-release): the job runs that copy, never the code of the checkout it moves. Updating the job
-# itself is this command again, after a newer release is running. Turn it off: touch data/AUTO_RELEASE_OFF (or
+# Support/kaibot/auto-release): the job runs that copy, never the code of the checkout it moves. The copy updates
+# itself from the release the engine runs steadily (auto_release.py refresh_install, also from the daily job: QA-Ops,
+# 5 Dec 2026); this command again is needed only when the plist below changes. Turn it off: touch data/AUTO_RELEASE_OFF (or
 # KAIBOT_AUTO_RELEASE=0 in the .env), or --uninstall. It never touches com.kaibot.engine's or com.kaibot.daily's
 # plist, the research runner's checkout or the .env.
 set -euo pipefail

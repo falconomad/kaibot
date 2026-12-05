@@ -162,6 +162,9 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        "(300 s)", scope="script", readers=("scripts/auto_release.py",)),
     _s("KAIBOT_AUTO_RELEASE_NOW", "text", "qa-ops", "the auto-release job's test clock (an ISO time)",
        scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_HOME", "path", "qa-ops", "where install_auto_release.sh copies the job and where its "
+       "self-update writes (default ~/Library/Application Support/kaibot/auto-release)", scope="script",
+       readers=("scripts/auto_release.py",)),
     _s("KAIBOT_ENGINE_PLIST", "path", "qa-ops", "com.kaibot.engine's plist, whose WorkingDirectory the auto-release "
        "job must run in (tests)", scope="script", readers=("scripts/auto_release.py",)),
     # ---- read only by scripts under scripts/ (declared with their owner; not parsed here)
@@ -183,8 +186,6 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_REEXEC", "qa-ops", "run_engine.sh's re-exec guard after a release switch"),
         ("KAIBOT_SERVICE_RUN", "qa-ops", "#613: the service run's pid, so run_engine.sh lets the service start it"),
         ("KAIBOT_FAKE_ET", "qa-ops", "release.sh's test clock"),
-        ("KAIBOT_AUTO_RELEASE_HOME", "qa-ops", "where install_auto_release.sh copies the job (default "
-         "~/Library/Application Support/kaibot/auto-release)"),
         ("KAIBOT_AUTO_RELEASE_EVERY_S", "qa-ops", "the auto-release job's interval (1800 s)"),
         ("KAIBOT_SERVICE_MODE", "qa-ops", "the always-on service's mode (install_service.sh)"),
         ("KAIBOT_START_HOUR", "qa-ops", "the service's daily start hour"),

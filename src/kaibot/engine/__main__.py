@@ -338,6 +338,9 @@ def filing_flags_from_env(env):
 
 
 EXIT_JOURNAL = 4
+# The words the Mac's auto-release job (scripts/auto_release.py) reads in engine.log as "the lease is ours and the
+# journal is verified": said at a normal start (start_with_lease) and when a degraded start is confirmed.
+LEASE_CONFIRMED = "engine lease confirmed and journal verified"
 EXIT_DAILY_PATH = 5  # M10 1.20 step 2 (#445): multi-day sleeves in the ledger and no daily path (KAIBOT_MULTIDAY)
 
 
@@ -532,6 +535,11 @@ def start_with_lease(eng: Engine, lease: EngineLease, adopt_journal: bool = Fals
             raise SystemExit(EXIT_JOURNAL) from None
         if out.get("imported"):
             log.info("journal started: %d rows of run %s copied from Supabase", out["imported"], out.get("run_id"))
+        # QA-Ops (5 Dec 2026): the Mac's auto-release job (scripts/auto_release.py, every installed copy since #918)
+        # waits for this line before it calls a start healthy. Until now only a degraded start's `confirm_lease` said
+        # it, so every normal start looked unhealthy and rel-20261205-1 was rolled back. Keep its words unchanged.
+        log.info("%s at start (host %s): the lease is ours and this journal is the newest Supabase has seen",
+                 LEASE_CONFIRMED, lease.host)
     eng.startup()
     return "active"
 
