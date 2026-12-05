@@ -286,17 +286,25 @@ jobs:
     script: scripts/fetch_daily.py
     args: ["--key", "SKYD@2026-11-05", "--retry-holes", "--per-min", "40"]
     posts_to_issue: 844
+  # daily-key-skyd-2026-11-30 failed the same way on 4 Dec 09:39 UTC: the engine's own fetch held the lock from 09:24 to
+  # 09:57 UTC (kaibot.event 246/248; #848: the second fetch exits). The same job under a new id. The engine's full
+  # fetch of 5 Dec (event 353, exit 0) already brought SKYD in (heartbeat universe guard: 500 of 500 with a key), so
+  # this run is quick; it also rewrites the store's manifest keys.csv (#906), which #846's check reads.
+  - id: daily-key-skyd-2026-12-05
+    script: scripts/fetch_daily.py
+    args: ["--key", "SKYD@2026-11-05", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 844
   # M23 (audit 3): the production checks of the point-in-time store, as read-only runner jobs (#843 allowed
   # scripts/check_pit_store.py: no network, no keys, no writes; counts, key names and dates only). Each needs the
-  # SKYD key job above (#844: without it one current member has no key and every check reads FAIL) and posts the
-  # whole report on its ticket. A ticket closes when its check is seen passing in production, not when its pull
+  # SKYD key job above (daily-key-skyd-2026-12-05: the 2026-11-30 one hit the fetch lock; #844: without the key one
+  # current member has none and every check reads FAIL) and posts the whole report on its ticket. A ticket closes when its check is seen passing in production, not when its pull
   # request merges.
   # #843 (10C.1, T-1/D-4): the universe guard's line ("Universe guard (#843): ... 500 current members, 500 with a
   # key, 0 missing; buys allowed") and the OK verdict, exit 0, on the engine's store.
   - id: pit-store-check-843-2026-12-04
     script: scripts/check_pit_store.py
     args: []
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 843
   # #845 (10C.3, D-3): the list "Current members with more than one key in the store" shows BNY, MRSH and VMRK read
   # from their dated keys (BNY@2026-11-05, MRSH@2026-11-05, VMRK@2026-11-05), not BK, MMC or EQR; no "Current
@@ -304,7 +312,7 @@ jobs:
   - id: pit-store-check-845-2026-12-04
     script: scripts/check_pit_store.py
     args: []
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 845
   # #846 (10C.4, D-5/D-6): the store names its keys. The SKYD key job writes the manifest (every download does,
   # #906), so --manifest passes only once keys.csv lists every key: the first line reads "keys named by the store's
@@ -313,7 +321,7 @@ jobs:
   - id: pit-store-check-846-2026-12-04
     script: scripts/check_pit_store.py
     args: ["--manifest"]
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 846
   # #847 (10C.5, D-4/E-8): the line "S&P 500 change log (#847): newest change 2026-11-04, N days old; the engine
   # warns from 2026-12-19, buys are blocked from 2027-02-07: ok", read on the engine's store with main's log. Not the
@@ -322,7 +330,7 @@ jobs:
   - id: pit-store-check-847-2026-12-04
     script: scripts/check_pit_store.py
     args: []
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 847
   # #849 (10C.7, audit 3 E-1/D-1/D-10): the production check before the switch to the full index, read-only. On the
   # engine's store, filled by the engine's full fetch of 5 Dec (kaibot.event 353: finished, exit 0, on

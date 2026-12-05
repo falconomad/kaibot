@@ -44,16 +44,16 @@ def test_843_the_check_job_runs_after_the_skyd_key_and_posts_on_843():
     ids = [j["id"] for j in rr.load_queue()]
     (j,) = _jobs("pit-store-check-843-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 843
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
-    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
+    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-12-05")
 
 
 def test_845_the_check_job_needs_the_skyd_key_and_posts_on_845():
     ids = [j["id"] for j in rr.load_queue()]
     (j,) = _jobs("pit-store-check-845-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 845
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
-    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
+    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-12-05")
 
 
 def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_writes_the_manifest():
@@ -63,13 +63,13 @@ def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_wr
         rr.check_args(spec, ["--manifest", "keys.csv"])
     (j,) = _jobs("pit-store-check-846-")
     assert j.spec.target == CHECK and j.args == ("--manifest",) and j.issue == 846
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
 
 
 def test_847_the_check_job_needs_the_skyd_key_and_posts_on_847():
     (j,) = _jobs("pit-store-check-847-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 847
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
 
 
 def test_830_the_check_job_after_the_restart_needs_nothing_and_posts_on_830():
