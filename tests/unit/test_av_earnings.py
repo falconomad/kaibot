@@ -278,3 +278,28 @@ def test_http_getter_sends_one_attempt_and_redacts(monkeypatch):
 def test_universe_is_the_500_current_members():
     syms = _script().universe()
     assert len(syms) == 500 and syms == sorted(syms) and "AAPL" in syms
+
+
+def test_877_an_empty_answer_is_asked_again_after_14_days_not_parked_for_100():
+    """#877 (audit 3 D-17): a symbol AV answered with no data comes back after 14 days, even while others are still
+    uncached (after them); a fresh no-data symbol is not asked again."""
+    c = Clock()
+    now = c.now()
+    syms = ["A", "B", "C", "D"]
+    st = av.State(fetched={"A": now.isoformat()},
+                  missing={"B": (now - timedelta(days=20)).isoformat(), "C": (now - timedelta(days=3)).isoformat()})
+    assert av.plan(syms, st, now) == ["D", "B"]  # uncached first, then the no-data answer older than 14 days
+    st.fetched["D"] = now.isoformat()
+    assert av.plan(syms, st, now) == ["B"]  # C (3 days) waits; A and D are fresh
+    assert av.NO_DATA_RETRY_DAYS == 14 < av.REFRESH_DAYS
+
+
+def test_877_the_universe_lists_skyd_not_psky():
+    """#877 (D-17): Paramount Skydance was renamed SKYD on 2026-10-06; the AV universe names the current ticker."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("fetch_av_earnings_u", ROOT / "scripts" / "fetch_av_earnings.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    u = mod.universe()
+    assert "SKYD" in u and "PSKY" not in u and len(u) == 500
