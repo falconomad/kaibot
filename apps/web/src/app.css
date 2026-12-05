@@ -468,6 +468,10 @@ main > * { min-width: 0; max-width: 100%; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
 @media (prefers-reduced-motion: reduce) { .live-dot::after { display: none; } }
 .meters-home .meter .row { flex-direction: column; align-items: flex-start; gap: 2px; }
+/* #887 (nightly check:mobile red since 5 Dec, stress-home@375 "num sticks out"): the list rows' `.row` padding (16 px a
+   side) also reached the phone meters' inner row, so a whole figure such as "\2212 12.40% / \2212 1.50%" had about 104 px
+   at 375 px and stuck out of its meter. The label and figure now start where the bar starts. */
+.meters-home .meter .row { padding-inline: 0; }
 
 /* ---------- v4 PR 3: Home ---------- */
 @media (max-width: 760px) { .desk-only { display: none !important; } }
