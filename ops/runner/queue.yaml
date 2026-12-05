@@ -357,6 +357,14 @@ jobs:
     args: ["--report"]
     posts_to_issue: 376
 
+  # #876 (audit 3 S-7): the SPY rule's cost re-run again, now that its daily file carries `exposure_intraday` (#931,
+  # through spy_engine.engine_run), so gate v3 scores its timing benchmark instead of skipping it. Same script and
+  # settings as spy-cost-rerun-exposure-2026-11-26; its trial row replaces that run's (decision 21, defect 876).
+  - id: spy-cost-rerun-intraday-2026-12-05
+    script: scripts/spy_cost_rerun.py
+    args: ["--end", "2024-12-31"]
+    posts_to_issue: 876
+
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
 # a Saturday entry would skip every week): the first tick of the week, after Friday's close and its ledger row, kept
