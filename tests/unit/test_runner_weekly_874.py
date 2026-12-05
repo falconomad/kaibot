@@ -261,8 +261,12 @@ def test_a_change_outside_the_tracking_folder_is_held(tmp_path, monkeypatch):
 def test_the_weekly_listings_report_is_valid_offline_and_carries_no_opening():
     """#376: the weekly 30-night false-alarm check of the new-listing watch; no hold-out opening, no journal."""
     (entry,) = [w for w in rr.load_weekly() if w["id"] == "listings-watch-report"]
-    assert entry["script"] == "scripts/fetch_listings.py" and entry["weekday"] == "saturday"
+    # Monday (the Mac is off at weekends, owner's decision of 4 Dec 2026): due on every day of its ISO week
+    assert entry["script"] == "scripts/fetch_listings.py" and entry["weekday"] == "monday"
     assert entry["posts_to_issue"] == 376
+    w50 = "listings-watch-report-2026-w50"
+    assert rr.weekly_run(entry, MON2)[0]["id"] == rr.weekly_run(entry, TUE2)[0]["id"] == w50
+    assert all(w["weekday"] not in ("saturday", "sunday") for w in rr.load_weekly()), "the Mac is off at weekends"
     raw, wid = rr.weekly_run(entry, SAT)
     j = rr.check_job(raw, rr.load_allowed(), wid)
     assert j.id == "listings-watch-report-2026-w49" and j.args == ("--report",)

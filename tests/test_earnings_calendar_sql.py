@@ -132,3 +132,26 @@ def test_the_owner_sees_the_held_stocks_reports_in_the_window_only(cal):
         refused("select public.kb_upcoming_earnings(30);", "not authorised", uid=uid)
     refused("select public.kb_upcoming_earnings(30);", "permission denied", role="anon")
     refused("select * from kaibot.earnings_calendar;", "permission denied", uid=OWNER)
+
+
+M63 = ROOT / "migrations" / "0063_upcoming_earnings_latest_fetch.sql"
+
+
+def test_0063_only_replaces_the_card_function_and_deletes_nothing():
+    s = "\n".join(ln for ln in M63.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
+    assert not re.search(r"\b(drop|truncate|delete|alter|insert|update)\b", s)
+    assert re.findall(r"create or replace function (\w+\.\w+)\(", s) == ["public.kb_upcoming_earnings"]
+    assert "c.fetched_at = v_latest" in s and "if not kaibot.is_owner()" in s
+    assert "grant execute on function public.kb_upcoming_earnings(int) to authenticated;" in s and " to anon" not in s
+
+
+@needs_pg
+def test_0063_a_row_the_newest_fetch_no_longer_carries_is_not_shown(cal):
+    """#877 (D-17): AV moved ZZC's report to another quarter; the old row stays in the table until its date passes,
+    but the card shows only the newest fetch's rows."""
+    psql(f"select kaibot.earnings_calendar_refresh({_rows()}, now() - interval '1 day');", role="service_role")
+    _refresh([("ZZA", 3, "2026-12-31", "pre-market", 1.25), ("ZZC", 9, "2027-03-31", None, None)])
+    _hold("ZZA", "ZZC")
+    out = json.loads(psql("select public.kb_upcoming_earnings(30);", uid=OWNER))
+    assert [(i["symbol"], i["days_until"]) for i in out["items"]] == [("ZZA", 3), ("ZZC", 9)]
+    assert psql("select count(*) from kaibot.earnings_calendar where symbol = 'ZZC';", role=None) == "2"

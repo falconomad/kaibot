@@ -10,6 +10,8 @@
   it is named; that ticket follows its own rules (tests first, two keys, a soak, a release).
 - **Still open.** The rows the owner has not answered are listed in section 4 with their exact question and
   options. Until she answers, each keeps the default named there.
+- **Where the research answers are carried out.** Decision 23 (`23_owner_research_decisions.md`, #875): the
+  experiment's label and end date in `config/profiles.yaml`, and the power line every verdict prints.
 
 ## 1. The answers (owner, 4 Dec 2026)
 

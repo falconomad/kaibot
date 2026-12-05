@@ -14,8 +14,9 @@ every log and error line; nothing here prints it.
 Cache (data/earnings/alphavantage/, not in git):
   raw/<SYMBOL>.json   the raw EARNINGS answer, as received
   state.json          day, requests that day, why the day stopped, per-symbol fetch times, symbols without data
-Order: the symbols given (the engine universe, alphabetical), every uncached symbol first; only once every symbol is
-cached (or known to have no data) are cached symbols older than REFRESH_DAYS re-read, oldest first.
+Order: the symbols given (the engine universe, alphabetical), every uncached symbol first, then symbols AV answered
+with no data more than NO_DATA_RETRY_DAYS ago (#877); only once every symbol is cached (or known to have no data) are
+cached symbols older than REFRESH_DAYS re-read, oldest first.
 
 The upcoming-earnings calendar (display only, migration 0054): once a UTC day, BEFORE the backfill, ONE request of
 `function=EARNINGS_CALENDAR&horizon=3month` (a CSV of every US symbol's next reports) inside the same daily budget,
@@ -49,6 +50,9 @@ DEFAULT_BUDGET = 20
 HARD_MAX_PER_DAY = 23  # 25 free minus a margin for the owner's own use of the key
 MIN_GAP_S = 13.0
 REFRESH_DAYS = 100
+# #877 (audit 3 D-17): an empty answer ("no data") is asked again after 14 days, not parked for REFRESH_DAYS: a new
+# member or a renamed ticker often has no EARNINGS history for its first weeks, and 100 days is more than a quarter
+NO_DATA_RETRY_DAYS = 14
 STOP_KEYS = ("Information", "Note")
 
 
@@ -156,16 +160,21 @@ def clamp_budget(budget: int) -> int:
     return budget
 
 
-def plan(symbols: Iterable[str], state: State, now: datetime, refresh_days: int = REFRESH_DAYS) -> list[str]:
-    """What to ask for, in order: uncached symbols (alphabetical); then, only when none is left, cached or
-    no-data symbols older than `refresh_days`, oldest first."""
+def plan(symbols: Iterable[str], state: State, now: datetime, refresh_days: int = REFRESH_DAYS,
+         no_data_days: int = NO_DATA_RETRY_DAYS) -> list[str]:
+    """What to ask for, in order: uncached symbols (alphabetical), then no-data symbols last asked more than
+    `no_data_days` ago (#877, D-17: an empty answer is not parked for a quarter), oldest first; only when no symbol
+    is uncached, also cached symbols older than `refresh_days`, all of them oldest first."""
     syms = sorted(set(symbols))
     todo = [s for s in syms if s not in state.fetched and s not in state.missing]
+    at = now.astimezone(UTC)
+    retry_cut, cutoff = at - timedelta(days=no_data_days), at - timedelta(days=refresh_days)
+    retry = [s for s in syms if s in state.missing and s not in state.fetched
+             and datetime.fromisoformat(state.missing[s]) < retry_cut]
     if todo:
-        return todo
-    cutoff = now.astimezone(UTC) - timedelta(days=refresh_days)
+        return todo + sorted(retry, key=lambda s: (state.missing[s], s))
     seen = {**state.missing, **state.fetched}
-    stale = [s for s in syms if datetime.fromisoformat(seen[s]) < cutoff]
+    stale = set(retry) | {s for s in syms if datetime.fromisoformat(seen[s]) < cutoff}
     return sorted(stale, key=lambda s: (seen[s], s))
 
 
