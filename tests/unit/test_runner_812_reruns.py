@@ -88,3 +88,14 @@ def test_870_finishes_the_programme_and_rescores_last():
     assert last == len(ids) - 1 or all("after812" not in i for i in ids[last + 1:])
     assert all(ids.index(j.id) < last for j in new if j.id != ids[last])
     assert ids.index("results-export-after812-2026-11-30") > ids.index(book.id)
+
+
+def test_870_exports_the_results_pages_again_after_the_portable_fix():
+    """#870 (#949): the 30 Nov export wrote a home path (the runner's registry links to the engine's); the pages are
+    exported again under a new id after the re-score, same script, no arguments, posted on #870."""
+    cfg = rr.load_allowed()
+    jobs = rr.load_queue()
+    ids = [j["id"] for j in jobs]
+    again = rr.check_job(next(j for j in jobs if j["id"] == "results-export-870-2026-12-05"), cfg)
+    assert again.spec.target == "scripts/export_results.py" and again.args == ()
+    assert ids.index("results-export-870-2026-12-05") > ids.index("gate-v3-1-rescore-after812-complete-2026-11-30")

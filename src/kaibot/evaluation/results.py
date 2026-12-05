@@ -75,7 +75,12 @@ def portable(text: str, root: Path | str | None = None, data: Path | str | None 
     inside the repository root becomes repo-relative (the root itself `.`); any other path under the home folder
     starts with `~`. Each folder is matched as given, resolved (macOS `/private/...`, symlinked clones) and spelled
     with `~` (a path an earlier run already made portable). A path matches only whole (`/Users/ab` never matches
-    inside `/Users/abc`)."""
+    inside `/Users/abc`).
+
+    #870 (#949): the runner's data folder links its entries to the engine checkout's (`install_runner.sh`; the
+    trial registry by decision 21 rule 6), so a report records `~/Projects/kaibot/data/trials.jsonl` while the
+    export reads `~/Projects/kaibot-runner/data`. The folder holding the target of each link in the data folder is
+    therefore also spelled `data`."""
     home = Path.home()
 
     def spellings(p: Path) -> list[str]:
@@ -86,13 +91,34 @@ def portable(text: str, root: Path | str | None = None, data: Path | str | None 
         return sorted(out - {"", "/", ".", "~"}, key=len, reverse=True)
 
     end = r"(?![\w.-])"
-    for base, short in ([(data, "data")] if data is not None else []) + ([(root, ".")] if root is not None else []):
+    bases = [(data, "data")] if data is not None else []
+    bases += [(d, "data") for d in _linked_data_folders(data)] if data is not None else []
+    for base, short in bases + ([(root, ".")] if root is not None else []):
         for s in spellings(Path(base)):
             text = re.sub(re.escape(s) + "/", "" if short == "." else f"{short}/", text)
             text = re.sub(re.escape(s) + end, short, text)
     for base in sorted({str(home), str(home.resolve())} - {"", "/"}, key=len, reverse=True):
         text = re.sub(re.escape(base) + end, "~", text)
     return text
+
+
+def _linked_data_folders(data: Path | str) -> list[Path]:
+    """The folders (other than `data` itself) that hold the target of a link directly inside `data` (#870)."""
+    try:
+        entries = list(Path(data).iterdir())
+    except OSError:
+        return []
+    own = Path(data).resolve()
+    out = set()
+    for e in entries:
+        if e.is_symlink():
+            try:
+                parent = e.resolve().parent
+            except (OSError, RuntimeError):
+                continue
+            if parent != own:
+                out.add(parent)
+    return sorted(out)
 
 
 def reports_as_of(found: list[tuple[Path, dict]]) -> str | None:
