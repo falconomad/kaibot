@@ -198,6 +198,25 @@ def test_portable_names_the_data_folder_and_knows_the_tilde_spelling(monkeypatch
                                                   "config/gate_v3.yaml ~/kaibot/data-old/z data")
 
 
+def test_portable_names_the_engine_data_folder_the_runner_links_to(monkeypatch, tmp_path: Path):
+    """#870 (#949): the runner's data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6), so a
+    report names `~/kaibot/data/trials.jsonl` while the export reads the runner's data folder; it becomes `data/`."""
+    monkeypatch.setenv("HOME", str(tmp_path / "ab"))
+    engine, runner = tmp_path / "ab" / "kaibot", tmp_path / "ab" / "kaibot-runner"
+    (engine / "data").mkdir(parents=True)
+    (engine / "data" / "trials.jsonl").write_text("")
+    (runner / "data").mkdir(parents=True)
+    (runner / "data" / "trials.jsonl").symlink_to(engine / "data" / "trials.jsonl")
+    text = f"file ~/kaibot/data/trials.jsonl: 423 rows; {engine}/data/x.json ~/kaibot/data-old/z ~/kaibot/notes"
+    assert results.portable(text, runner, runner / "data") == (
+        "file data/trials.jsonl: 423 rows; data/x.json ~/kaibot/data-old/z ~/kaibot/notes")
+
+
+def test_portable_with_a_data_folder_that_does_not_exist(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("HOME", str(tmp_path / "ab"))
+    assert results.portable("~/x/y", tmp_path / "ab" / "r", tmp_path / "ab" / "missing") == "~/x/y"
+
+
 def _tree(folder: Path) -> dict[str, bytes]:
     return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
 
