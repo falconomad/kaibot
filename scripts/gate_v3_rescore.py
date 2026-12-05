@@ -245,6 +245,10 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
     found = [(f, rep) for f, rep in everything if not is_book_report(gate, rep)]
     book_found = [(f, rep) for f, rep in everything if is_book_report(gate, rep)]
     every = [r for f, rep in found for r in results.rows(f, rep)]
+    # #1015: a run on a hand-picked custom list is a trial of its own (its own row and configuration key in the trial
+    # registry, where it counts) and never a rule's verdict: listed with its label, never scored or a neighbour here
+    hand_picked = sorted({(r.report, r.rule) for r in every if r.meta.get("universe_mode") == "hand_picked"})
+    every = [r for r in every if r.meta.get("universe_mode") != "hand_picked"]
     by_file = dict((f.name, (f, rep)) for f, rep in found)
     _REPORTS.clear()
     _REPORTS.update(by_file)
@@ -322,7 +326,9 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
             "holm": g3.holm(fam_p, gate.level), "rule_p": rule_p, "rule_p_greyed": greyed, "tbill": bills is not None,
             "registry": registry.summary(), "reports_read": len(everything),
             "other_files": results.other_files(folder), "rows": out, "books": books,
-            "skipped": skipped + books_skipped}
+            "skipped": skipped + books_skipped,
+            "hand_picked": [{"report": f, "rule": r, "label": "hand-picked list: hindsight and survivorship bias"}
+                            for f, r in hand_picked]}
 
 
 DAGGER = "†"  # a control p-value from a report whose window ran into the hold-out
@@ -540,6 +546,11 @@ def render(res: dict) -> str:
     if res["skipped"]:
         out += ["", "## Runs that could not be scored", "", "| Rule | Run | Report | Why |", "|---|---|---|---|"]
         out += [f"| {s['rule']} | {s['run']} | `{s['report']}` | {s['why']} |" for s in res["skipped"]]
+    if res.get("hand_picked"):
+        out += ["", "## Runs on hand-picked lists (#1015)", "",
+                "**Hand-picked list: hindsight and survivorship bias.** Each is a trial of its own: it counts in the "
+                "trial registry and is never scored as its rule's verdict.", ""]
+        out += [f"- {h['rule']}: `{h['report']}`" for h in res["hand_picked"]]
     out += ["", f"gate_v3.yaml sha256 `{res['gate_sha']}`."]
     return "\n".join(out) + "\n"
 

@@ -67,3 +67,11 @@ def test_847_the_check_job_needs_the_skyd_key_and_posts_on_847():
     (j,) = _jobs("pit-store-check-847-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 847
     assert j.needs == ("daily-key-skyd-2026-12-05",)
+
+
+def test_830_the_check_job_after_the_restart_needs_nothing_and_posts_on_830():
+    """#830 (10A.6): the store check's last line, read after the restart without the owner: no `needs`, so it runs on
+    the next tick whatever the SKYD key job did."""
+    (j,) = _jobs("pit-store-check-830-")
+    assert j.spec.target == CHECK and j.args == () and j.issue == 830
+    assert j.needs == ()

@@ -1455,6 +1455,15 @@ class LiveDaily:
                 by = "failsafe"  # the id names no sender: the dead-man, or the watchdog (answer lost)
             have = holders(sym) if holders is not None else []
             want = float(a.get("qty") or 0)
+            t = datetime.fromisoformat(str(a.get("transaction_time") or self.now().isoformat()).replace("Z", "+00:00"))
+            session = str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY).date())
+            adopt = getattr(self.account, "adopt_sold_spin_off", None)
+            if want > 1e-9 and not have and adopt is not None:
+                # soak of 5 Dec 2026 (seed 797469145): the new shares of a spin-off never adopted, sold by the
+                # fail-safe: adopted from the sale and Alpaca's record, so the sale is booked to them
+                px = a.get("price")
+                if adopt(sym, want, float(px) if px not in (None, "") else None, session):
+                    have = holders(sym)
             if want <= 1e-9 or sum(q for _, q in have) + 1e-9 < want:
                 continue  # the shares are not (yet) in the ledger: read again at the next check
             parts, left = [], want
@@ -1463,8 +1472,6 @@ class LiveDaily:
                 if take > 1e-9:
                     parts.append((strategy, take))
                     left -= take
-            t = datetime.fromisoformat(str(a.get("transaction_time") or self.now().isoformat()).replace("Z", "+00:00"))
-            session = str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY).date())
             bodies = om.book_failsafe_sale(aid, parts, session=session, by=by, client_order_id=coid,
                                            reason="watchdog close" if by == "watchdog" else "fail-safe sale")
             for b in bodies:
@@ -2449,8 +2456,35 @@ class LiveDaily:
                     continue
                 self.journal.append(KIND, rec)
                 self.event(EVENT, event_body(rec))
+            self._note_corrections()
         except Exception:
             log.exception("daily note not journalled (no effect on trading)")
+
+    def _note_corrections(self) -> None:
+        """The book figures of a written note follow the ledger's close of its session, the one source `ledger_day`
+        is written from. A note written from a close that was later marked again at its official closes (W-5: at
+        the engine's stop before the official close, or by a release without the wait) gets one corrected record,
+        journalled with its event, once that close is official. Idempotent: the corrected record states the close."""
+        figures = getattr(self.account, "close_figures", None)
+        if figures is None:
+            return
+        from kaibot.agents.daily_note import EVENT, KIND, book_of, corrected, event_body
+
+        latest: dict[str, dict] = {}
+        for b in self._entries(KIND):
+            latest[str(b.get("session"))] = b
+        for session, rec in sorted(latest.items()):
+            had = book_of(rec)
+            got = figures(session)  # (equity, cash) of the session's official close; None: none, or provisional
+            if had is None or got is None:
+                continue
+            eq, cash = round(float(got[0]), 2), round(float(got[1]), 2)
+            if abs(had[0] - eq) < 0.005 and (had[1] is None or abs(had[1] - cash) < 0.005):
+                continue
+            new = corrected(rec, eq, cash, self.now())
+            self.journal.append(KIND, new)
+            self.event(EVENT, event_body(new))
+            log.info("daily note of %s corrected to the official close: equity %s -> %s", session, had[0], eq)
 
     def preopen(self) -> list[str]:
         """#131: from 08:30 ET until 09:31 ET, start the review of each rule's plan for today's
@@ -3184,6 +3218,15 @@ class EngineAccount:
         b = self._book()
         return float(b.cash) if b is not None else 0.0
 
+    def close_figures(self, session: str) -> tuple[float, float] | None:
+        """The venue equity and cash of `session`'s ledger close (what `ledger_day` holds for it), or None when the
+        run has no close for it or that close still waits for its official closes."""
+        b = self._book()
+        c = next((x for x in (b.closes if b is not None else ()) if x.session == session), None)
+        if c is None or session in self.e.closes_provisional(b.run_id):
+            return None
+        return float(c.close_equity_venue), float(c.cash)
+
     def close_provisional(self) -> bool:
         """Third audit, W-5: does the last close (what `equity` and the sleeves' marks stand on) still wait for its
         official closes? Never on an engine without the official-close source."""
@@ -3212,6 +3255,11 @@ class EngineAccount:
         if b is None:
             return []
         return [(st, float(s.qty)) for (st, sym), s in b.sleeves.items() if sym == symbol and s.qty > 1e-9]
+
+    def adopt_sold_spin_off(self, symbol: str, qty: float, px: float | None, session: str) -> bool:
+        """Soak of 5 Dec 2026 (seed 797469145): see `CorporateActions._adopt_sold_spin_off`."""
+        f = getattr(self.e, "_adopt_sold_spin_off", None)
+        return bool(f(symbol, qty, px, session)) if f is not None else False
 
     def book_fill(self, body: dict) -> None:
         self.e._md_realized(body)  # today's realised P&L of a sale (before the fold changes the sleeve)

@@ -1,5 +1,6 @@
-# Decision 22: the owner's research decisions of 4 Dec 2026 (what the experiment is for, when it ends, "proven", the judged fill, the cash convention)
+# Decision 23: the owner's research decisions of 4 Dec 2026 (what the experiment is for, when it ends, "proven", the judged fill, the cash convention)
 
+- **Numbering:** written as a second "decision 22" in the same hour as `22_owner_decisions_4_dec.md` (#1019), renumbered 23. Decision 22 is the full record of the owner's answers of 4 Dec to #731 and #897; this record is the research part of them, written into the configuration and the gate's printing (#875).
 - **Status:** decided by the owner on 4 Dec 2026, in chat with Product. Product recorded the decisions on #897
   ([comment 7416603343](https://github.com/falconomad/kaibot/issues/897#issuecomment-7416603343)), and this record
   writes them into the repository (M26 ticket 12.6, #875; third engine audit S-3, S-5, S-13). It changes no mark,

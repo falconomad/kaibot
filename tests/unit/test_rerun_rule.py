@@ -107,7 +107,7 @@ def test_a_defect_covers_only_its_scope():
     b = row("index_core_aggressive_pit_20261128T100000", "core_1x", ts="2026-11-28T10:00:00+00:00",
             strategy="index_core")
     assert trials.count_configurations([a, b]) == 2
-    assert {d.id for d in trials.RERUN_DEFECTS} == {"708", "812"}
+    assert {d.id for d in trials.RERUN_DEFECTS} == {"708", "812", "876"}
     d812 = next(d for d in trials.RERUN_DEFECTS if d.id == "812")
     assert d812.fixed_at.isoformat() == "2026-11-27T18:22:00+00:00"
 
@@ -171,3 +171,41 @@ def test_decision_21_is_on_record():
     for phrase in ("All or none", "replaces", "superseded_by", "RERUN_DEFECTS", "#812", "#708", "#266",
                    "invalid, not re-run", "one registry"):
         assert phrase in text, phrase
+
+
+def test_876_the_owners_spy_engine_rerun_replaces_the_21_nov_run():
+    """#876 (S-7): the engine-path SPY run of 21 Nov had no intraday exposure; its re-run after #931 replaces it in
+    the count and in S4's trial Sharpes. Another script's SPY rows and a run after the window are untouched."""
+    lab = "spy_noise_band_0.5"
+    old = row("spy_engine_balanced_20261121T172654", lab, ts="2026-11-21T17:26:54+00:00", strategy="spy_noise_band",
+              n=0, mode="point_in_time")
+    new = row("spy_engine_balanced_20261210T090000", lab, ts="2026-12-10T09:00:00+00:00", strategy="spy_noise_band",
+              n=0, mode="point_in_time")
+    out = {r["trial_id"]: r for r in trials.apply_reruns([old, new])}
+    assert out[old["trial_id"]]["superseded_by"] == new["trial_id"]
+    assert out[new["trial_id"]].get("superseded_by") is None
+    late = row("spy_engine_balanced_20270205T090000", lab, ts="2027-02-05T09:00:00+00:00", strategy="spy_noise_band",
+               n=0)
+    assert all(r.get("superseded_by") is None for r in trials.apply_reruns([old, late])), "after the window"
+    harness = row("spy_balanced_spy_noise_band_20261113T084923", lab, ts="2026-11-13T08:49:23+00:00",
+                  strategy="spy_noise_band")
+    again = row("spy_balanced_spy_noise_band_20261210T090000", lab, ts="2026-12-10T09:00:00+00:00",
+                strategy="spy_noise_band")
+    assert trials.count_configurations([harness, again]) == 2, "the harness is not this defect's family"
+    d = next(d for d in trials.RERUN_DEFECTS if d.id == "876")
+    assert d.fixed_at.isoformat() == "2026-11-30T09:20:04+00:00" and d.families == ("spy_engine_", "spy_cost_rerun_")
+
+
+def test_876_the_cost_reruns_intraday_rerun_replaces_the_26_nov_row():
+    """#876: spy_cost_rerun's daily rows now carry exposure_intraday; the runner's re-run after #931 replaces the
+    26 Nov run (itself #708's re-run of the earlier one), so the cost re-run stays one configuration."""
+    lab = "spy_noise_band_v2idx"
+    first = row("spy_cost_rerun_balanced_20261121T100000", lab, ts="2026-11-21T10:00:00+00:00",
+                strategy="spy_noise_band", mode="point_in_time")
+    nov26 = row("spy_cost_rerun_balanced_20261126T153719", lab, ts="2026-11-26T15:37:19+00:00",
+                strategy="spy_noise_band", mode="point_in_time")
+    dec = row("spy_cost_rerun_balanced_20261207T100000", lab, ts="2026-12-07T10:00:00+00:00",
+              strategy="spy_noise_band", mode="point_in_time")
+    assert trials.count_configurations([first, nov26, dec]) == 1
+    out = {r["trial_id"]: r for r in trials.apply_reruns([first, nov26, dec])}
+    assert out[nov26["trial_id"]]["superseded_by"] == dec["trial_id"]

@@ -6,6 +6,8 @@
 # proves nothing; six of #822's nine passed unfixed in the summer week on the intraday build).
 # They run on every pull request, for ever: a seed is never removed, also not when the generator has changed and
 # the seed no longer draws the scenario that failed (then the hand-written scenario named here is what guards it).
+# An optional fourth word is the mode: `liveness` (#860), `book` (the big book, decided by the real rule since #862)
+# or `scripted_book` (the big book on its scripted plan, as the seeds found before #862 ran).
 # The seeds before #859 failed in the summer week on the intraday engine (every seed ran there before audit 2 5.16).
 4 summer intraday                  # first run of the suite: a submit without an answer, then a kill at md_sent with the watchdog acting
 54 summer intraday                 # the missed window's late send bought nothing: the test's own bars had left the name "not buyable: trend"
@@ -34,10 +36,12 @@
 797035261 summer intraday          # soak 30 Nov (run 46401219740, at 2310c33; also 06b4ad8): a buy called lost on lagging reads was sent again in the open send: two buys (test_lost_resend)
 797035261 summer book_loop         # the same seed on the live process's build: the same double buy before the fix (OrderManager.lost_today)
 797043064 summer book_loop liveness # soak 30 Nov (run 46421465873, main 3f08a09; also e9457fc^): Flatten and stop waits for the stock whose stop cancels the liveness mode keeps lost; the run-ended check now takes the end state's excuse (test_dst_liveness)
-797049690 new_year book_loop book # soak 4 Dec (run 46440728327, main 5b20286; also e9457fc^ src): a buy filled, its fill late, the decision planned it again; the watchdog closed it and the carry-over bought it back (failsafe_sales in ended_buys; test_watchdog_close_booking)
+797049690 new_year book_loop scripted_book # soak 4 Dec (run 46440728327, main 5b20286; also e9457fc^ src): a buy filled, its fill late, the decision planned it again; the watchdog closed it and the carry-over bought it back (failsafe_sales in ended_buys; test_watchdog_close_booking)
 797402129 summer book_loop         # soak 4 Dec (run 47377580681, main 4cc1d58; also f672068 src): a buy's activity 1500 min late, Flatten and stop, the watchdog sold it at the close; the run ended on the venue's shares, neither fill booked (test_soak_4dec_unbooked_failsafe)
 797402385 summer book_loop         # soak 4 Dec: the same chain (7b: 20260803195000::1 not booked)
 797402715 summer book_loop         # soak 4 Dec: the same chain
 797402814 summer book_loop         # soak 4 Dec: the same chain, the run ended over a kill (quiescence only)
 797402395 march_gap book_loop      # soak 4 Dec (run 47377580681, main 4cc1d58; also f672068): D2's carry of B refused by the lease's fence (renewal failed), counted as the venue's refusal: B never carried again (test_soak_4dec_unproved_carry)
 797403181 march_gap book_loop      # soak 4 Dec: D's buy fenced, the next attempt killed before its submit (lost): the fenced one decided, D never carried
+797469109 october_gap book_loop        # soak 5 Dec (run 47512922743, main 18bfe9d; also f672068 and 691fbc5 src): a split credited to a buy whose fill came after the session start; the late retry was held all session by yesterday's close minute (test_soak_5dec_late_retry)
+797469145 march_gap book_loop          # soak 5 Dec (run 47512922743, main 18bfe9d; also f672068 and 691fbc5 src): C's buy fill late past C's spin-off of CW; the watchdog sold C and CW; the CW sale stayed a foreign fill, its cash a difference that blocked D (test_soak_5dec_sold_spin_off)

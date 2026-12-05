@@ -12,7 +12,7 @@ Written 2026-11-23T12:27:50+00:00 by `scripts/export_results.py` from the report
 
 Report `oneshots_pullback_uptrend_20261113T085258.json`, run 2026-11-13T08:52:58.964994+00:00 at code `7c0123e`. Account `pullback_uptrend|base|1x|cap100`. Engine: research_harness. Universe: point_in_time. Cost model: 1.0. SPY series: spy_not_stated.
 
-> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): re-run queued on the 726-key view, job `oneshots-pullback-uptrend-after812-2026-11-30` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `oneshots-pullback-uptrend-after812-2026-11-30`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7273681409).
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113, cost model v1; a one-shot can fail here, it cannot pass (the go/no-go run is the engine with `SimBroker`)
 
