@@ -239,10 +239,13 @@ class CorporateActions:
         if not diff:
             self._late_seen = None
             return
+        # soak 5 Dec (run 47512922743, seed 797469109): the wait is keyed by the session too. `m` is the minute of
+        # the session, so a difference last seen at yesterday's close (m 385) held the retry for the whole of the
+        # next session (every m there is below 390): a split credited to a buy whose fill came late was never booked
         last = getattr(self, "_late_seen", None)
-        if last is not None and last[0] == diff and m - last[1] < self.LATE_RETRY_MIN:
+        if last is not None and last[0] == (self.day.day, diff) and 0 <= m - last[1] < self.LATE_RETRY_MIN:
             return
-        self._late_seen = (diff, m)
+        self._late_seen = ((self.day.day, diff), m)
         before = dict(mine)
         self._corporate_actions(self.day.day)
         if b.qty_by_symbol() == before:
