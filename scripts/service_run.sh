@@ -566,6 +566,17 @@ run_daily() {
     { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/publish_notices.py --write --env "$ENV_FILE" </dev/null; } \
       >>logs/notices.log 2>&1 || say "market notices not published (see logs/notices.log); the daily job goes on"
   fi
+  # QA-Ops (5 Dec 2026): the auto-release job's installed copy follows the release the engine runs steadily
+  # (scripts/auto_release.py --refresh-install: only when installed, the engine steady on its verified pin, and the
+  # copy differs). Copies older than 6 Dec cannot update themselves; this is how the first new copy arrives without
+  # the owner re-running install_auto_release.sh. Never fails the daily job: a WARNING at most.
+  local ar_home="${KAIBOT_AUTO_RELEASE_HOME:-$HOME/Library/Application Support/kaibot/auto-release}"
+  if [ -f "$ar_home/auto_release.py" ]; then
+    local arpy=.venv/bin/python; [ -x "$arpy" ] || arpy=python3
+    rc=0; KAIBOT_AUTO_RELEASE_HOME="$ar_home" "$arpy" scripts/auto_release.py --repo "$REPO" --refresh-install \
+      </dev/null 2>&1 | while IFS= read -r line; do say "daily job: $line"; done || rc=$?
+    [ "$rc" = 0 ] || warned+=("auto-release job not refreshed (exit $rc; see daily.log)")
+  fi
   if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
     rc=0; migration_record || rc=$?
     case "$rc" in
