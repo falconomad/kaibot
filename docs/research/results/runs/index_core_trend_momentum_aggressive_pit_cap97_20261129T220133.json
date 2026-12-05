@@ -1,0 +1,257 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.203398,
+    "percentile": 79.7,
+    "runs": 2000
+   },
+   "label": "book|1x",
+   "neighbours": [
+    {
+     "alpha": 0.023504,
+     "alpha_t": 1.272921,
+     "beta": 0.65683,
+     "cagr": 0.121161,
+     "label": "book_neighbour|budget5",
+     "max_drawdown": 0.185228,
+     "mean_exposure": 0.863746,
+     "neighbour": "budget5"
+    },
+    {
+     "alpha": 0.003034,
+     "alpha_t": 0.228365,
+     "beta": 0.71465,
+     "cagr": 0.106981,
+     "label": "book_neighbour|lookback63",
+     "max_drawdown": 0.240784,
+     "mean_exposure": 0.860019,
+     "neighbour": "lookback63"
+    },
+    {
+     "alpha": 0.001537,
+     "alpha_t": 0.343496,
+     "beta": 0.914981,
+     "cagr": 0.134,
+     "label": "book_neighbour|nocap",
+     "max_drawdown": 0.307484,
+     "mean_exposure": 0.950948,
+     "neighbour": "nocap"
+    },
+    {
+     "alpha": 0.026232,
+     "alpha_t": 1.398058,
+     "beta": 0.586688,
+     "cagr": 0.11393,
+     "label": "book_neighbour|vol12",
+     "max_drawdown": 0.161022,
+     "mean_exposure": 0.811406,
+     "neighbour": "vol12"
+    },
+    {
+     "alpha": 0.016313,
+     "alpha_t": 0.952484,
+     "beta": 0.734725,
+     "cagr": 0.124341,
+     "label": "book_neighbour|vol18",
+     "max_drawdown": 0.206942,
+     "mean_exposure": 0.90793,
+     "neighbour": "vol18"
+    },
+    {
+     "alpha": 0.018944,
+     "alpha_t": 1.186356,
+     "beta": 0.708793,
+     "cagr": 0.123895,
+     "label": "control|0",
+     "max_drawdown": 0.202133,
+     "mean_exposure": 0.874681,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.021733,
+     "alpha_t": 1.358036,
+     "beta": 0.707343,
+     "cagr": 0.126986,
+     "label": "control|10",
+     "max_drawdown": 0.201947,
+     "mean_exposure": 0.872731,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.019138,
+     "alpha_t": 1.196142,
+     "beta": 0.707885,
+     "cagr": 0.124775,
+     "label": "control|15",
+     "max_drawdown": 0.201672,
+     "mean_exposure": 0.873306,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.020056,
+     "alpha_t": 1.254967,
+     "beta": 0.708348,
+     "cagr": 0.124651,
+     "label": "control|20",
+     "max_drawdown": 0.201957,
+     "mean_exposure": 0.873909,
+     "neighbour": "control"
+    },
+    {
+     "alpha": 0.020078,
+     "alpha_t": 1.26245,
+     "beta": 0.70753,
+     "cagr": 0.1246,
+     "label": "control|5",
+     "max_drawdown": 0.20163,
+     "mean_exposure": 0.873803,
+     "neighbour": "control"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.021437,
+    "alpha_t": 1.184201,
+    "beta": 0.665116,
+    "cagr": 0.120057,
+    "costs_a_year": 0.000668,
+    "exposure_matched_spy_cagr": 0.12251,
+    "idle_cash_in_bills": {
+     "alpha": 0.01667,
+     "alpha_t": 0.948955,
+     "bills_a_year": 0.023208,
+     "cagr": 0.123328,
+     "sharpe_above_bills": 0.773873
+    },
+    "max_drawdown": 0.188041,
+    "mean_exposure": 0.862225,
+    "return_above_exposure_matched_spy": -0.002226,
+    "return_above_exposure_matched_spy_t": -0.656455,
+    "sessions": 1931,
+    "sharpe": 0.925752,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "index_core_trend_momentum",
+   "run": "engine_core, point_in_time, costs v2",
+   "trials_for_rule": 18,
+   "why": null
+  },
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.203398,
+    "percentile": 79.7,
+    "runs": 2000
+   },
+   "label": "sleeve|1x",
+   "neighbours": [
+    {
+     "alpha": 0.005203,
+     "alpha_t": 0.127448,
+     "beta": 0.554153,
+     "cagr": 0.079553,
+     "label": "sleeve_neighbour|exit30",
+     "max_drawdown": 0.175486,
+     "mean_exposure": 0.8181,
+     "neighbour": "exit30"
+    },
+    {
+     "alpha": -0.025644,
+     "alpha_t": -0.677191,
+     "beta": 0.755944,
+     "cagr": 0.075223,
+     "label": "sleeve_neighbour|nofilter",
+     "max_drawdown": 0.278235,
+     "mean_exposure": 0.943579,
+     "neighbour": "nofilter"
+    },
+    {
+     "alpha": -0.001432,
+     "alpha_t": -0.032213,
+     "beta": 0.530678,
+     "cagr": 0.068347,
+     "label": "sleeve_neighbour|reg125",
+     "max_drawdown": 0.219744,
+     "mean_exposure": 0.815255,
+     "neighbour": "reg125"
+    },
+    {
+     "alpha": -0.026117,
+     "alpha_t": -0.661466,
+     "beta": 0.542223,
+     "cagr": 0.045078,
+     "label": "sleeve_neighbour|reg60",
+     "max_drawdown": 0.210493,
+     "mean_exposure": 0.811038,
+     "neighbour": "reg60"
+    },
+    {
+     "alpha": -0.004119,
+     "alpha_t": -0.089012,
+     "beta": 0.58098,
+     "cagr": 0.071552,
+     "label": "sleeve_neighbour|risk15",
+     "max_drawdown": 0.259704,
+     "mean_exposure": 0.828999,
+     "neighbour": "risk15"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.004409,
+    "alpha_t": 0.107307,
+    "beta": 0.557095,
+    "cagr": 0.079251,
+    "costs_a_year": 0.003772,
+    "exposure_matched_spy_cagr": 0.104179,
+    "idle_cash_in_bills": {
+     "alpha": -0.00168,
+     "alpha_t": -0.04103,
+     "bills_a_year": 0.023208,
+     "cagr": 0.083656,
+     "sharpe_above_bills": 0.443013
+    },
+    "max_drawdown": 0.198107,
+    "mean_exposure": 0.817763,
+    "return_above_exposure_matched_spy": -0.018605,
+    "return_above_exposure_matched_spy_t": -0.547944,
+    "sessions": 1931,
+    "sharpe": 0.562679,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "trend_momentum",
+   "run": "engine_core, point_in_time, costs v2",
+   "trials_for_rule": 26,
+   "why": null
+  }
+ ],
+ "code_sha": "a3200c7",
+ "cost_model": "v2",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "index_core_trend_momentum_aggressive_pit_cap97_20261129T220133.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-29T22:01:33+00:00",
+ "set": "engine_core",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}
