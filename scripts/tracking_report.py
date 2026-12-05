@@ -131,7 +131,7 @@ def replay(data: DailyData, rule: str, level: str, equity: float, first: str, la
     `live_boundary` (#874, first weekly run gate-c-tracking-2026-w49): the live loader's own boundary is applied to
     the whole view, as `live_daily.StoreLoader` does when `multi_day.live_universe` is not `full_index`:
     `tickers_only` (audit 3 E-1) takes every store key (SYMBOL@ASOF) out of the tradable set. Without it the replay
-    of 1 Dec ranked 40 keys the live view never sees (87 names against the journal's 47)."""
+    of 1 Dec listed store keys the live view never ranks (87 names against the journal's 47)."""
     from kaibot.engine.live_daily import target_to_json, tickers_only
 
     i0, i1 = sessions_window(data, first, last)
