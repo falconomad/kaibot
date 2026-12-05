@@ -1455,6 +1455,15 @@ class LiveDaily:
                 by = "failsafe"  # the id names no sender: the dead-man, or the watchdog (answer lost)
             have = holders(sym) if holders is not None else []
             want = float(a.get("qty") or 0)
+            t = datetime.fromisoformat(str(a.get("transaction_time") or self.now().isoformat()).replace("Z", "+00:00"))
+            session = str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY).date())
+            adopt = getattr(self.account, "adopt_sold_spin_off", None)
+            if want > 1e-9 and not have and adopt is not None:
+                # soak of 5 Dec 2026 (seed 797469145): the new shares of a spin-off never adopted, sold by the
+                # fail-safe: adopted from the sale and Alpaca's record, so the sale is booked to them
+                px = a.get("price")
+                if adopt(sym, want, float(px) if px not in (None, "") else None, session):
+                    have = holders(sym)
             if want <= 1e-9 or sum(q for _, q in have) + 1e-9 < want:
                 continue  # the shares are not (yet) in the ledger: read again at the next check
             parts, left = [], want
@@ -1463,8 +1472,6 @@ class LiveDaily:
                 if take > 1e-9:
                     parts.append((strategy, take))
                     left -= take
-            t = datetime.fromisoformat(str(a.get("transaction_time") or self.now().isoformat()).replace("Z", "+00:00"))
-            session = str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY).date())
             bodies = om.book_failsafe_sale(aid, parts, session=session, by=by, client_order_id=coid,
                                            reason="watchdog close" if by == "watchdog" else "fail-safe sale")
             for b in bodies:
@@ -3212,6 +3219,11 @@ class EngineAccount:
         if b is None:
             return []
         return [(st, float(s.qty)) for (st, sym), s in b.sleeves.items() if sym == symbol and s.qty > 1e-9]
+
+    def adopt_sold_spin_off(self, symbol: str, qty: float, px: float | None, session: str) -> bool:
+        """Soak of 5 Dec 2026 (seed 797469145): see `CorporateActions._adopt_sold_spin_off`."""
+        f = getattr(self.e, "_adopt_sold_spin_off", None)
+        return bool(f(symbol, qty, px, session)) if f is not None else False
 
     def book_fill(self, body: dict) -> None:
         self.e._md_realized(body)  # today's realised P&L of a sale (before the fold changes the sleeve)
