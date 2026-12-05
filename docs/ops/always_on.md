@@ -287,8 +287,12 @@ waited for someone at the keyboard. Two settings decide whether the Mac comes ba
     not encrypted, so the `.env` keys are readable to anyone with the Mac in hand.
 
 `./scripts/run_engine.sh --check` prints which of the two is set (`mac_restart`), as a WARNING when the Mac would not
-come back by itself. It never fails on it: the choice is the owner's. **Record it here:** the owner's choice, with
-the date: _not recorded yet_.
+come back by itself. It never fails on it: the choice is the owner's. **The owner's choice (4 Dec 2026, decision 22,
+[22_owner_decisions_4_dec.md](../decisions/22_owner_decisions_4_dec.md) rows 1-2):** **automatic login, not
+FileVault**; macOS updates **download only**; the Mac is **off at weekends**, each weekend stop a planned stop
+(`./scripts/service.sh stop`, `kaibot.planned_stop`), so the weekend alarms expect it. The restart check of #853
+("after a restart with nobody at the keyboard the heartbeat is fresh within five minutes") is therefore made on a
+weekday, outside 09:30-16:00 ET.
 
 ## Kill switches, strongest last
 
