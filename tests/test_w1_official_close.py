@@ -199,6 +199,48 @@ class World:
         return [q for q in self.feed.asked if q["adjustment"] == "raw"]
 
 
+def test_a_note_written_before_the_official_close_follows_the_ledger_once_it_is_official(two_days):
+    """Production, 4 Dec 2026: the note said "Book: equity $95,789.76 at the last close" (written at 16:13 New York
+    from the provisional close), `ledger_day` says $95,777.90 (the official close, -$11.86). The engine's stop writes
+    the note as the close stands; once the close is official, one corrected note follows the ledger's figures, the
+    ones `ledger_day` holds, and nothing is written twice."""
+    from kaibot.agents.daily_note import KIND, NoteDesk
+
+    w = two_days()
+    w.eng.daily.note = NoteDesk(None, inline=True)  # no model: the template, written by code
+    w.hold_b()
+    w.eng.journal.append("md_send", {"session": DAY1, "strategy": MD, "targets": [["B", QTY, "buy", "rank 1"]]})
+    w.at(DAY1, "16:01")
+    assert w.eng.daily.account.close_provisional()
+    w.eng.daily.note_final()  # the engine stops at 16:01: the note is written on the provisional close
+    (first,) = [b for *_, b in w.eng.journal.entries(kinds=(KIND,))]
+    provisional = w.eng.ledger.book(w.rid).closes[-1].close_equity_venue
+    assert first["facts"]["book"]["equity_at_last_close_usd"] == round(provisional, 2)
+    assert f"${round(provisional, 2):,}" in first["text"]
+
+    w.restart()
+    w.eng.daily.note = NoteDesk(None, inline=True)
+    w.at(DAY1, "16:31")  # the next start books the official close
+    w.at(DAY1, "16:32")  # and the note follows it
+    notes = [b for *_, b in w.eng.journal.entries(kinds=(KIND,))]
+    assert len(notes) == 2
+    new, row = notes[-1], w.ledger_day(DAY1)
+    assert new["facts"]["book"] == {"equity_at_last_close_usd": row["close_equity_venue"], "cash_usd": row["cash"]}
+    assert row["close_equity_venue"] != round(provisional, 2)  # the official marks moved it
+    assert f"${row['close_equity_venue']:,}" in new["text"] and f"${round(provisional, 2):,}" not in new["text"]
+    assert new["corrected"] and new["why"].startswith("corrected:")
+    ev = [e for e in w.events("daily_note")]
+    assert ev[-1]["corrected"] == new["corrected"] and ev[-1]["text"] == new["text"]
+    assert w.eng.daily.status()["daily_note"]["text"] == new["text"]  # the heartbeat shows the corrected one
+
+    for hhmm in ("16:40", "17:00", "20:20"):  # the second read confirms the close: nothing more
+        w.at(DAY1, hhmm)
+    w.restart()
+    w.eng.daily.note = NoteDesk(None, inline=True)
+    w.at(DAY1, "20:30")
+    assert len([b for *_, b in w.eng.journal.entries(kinds=(KIND,))]) == 2 and len(w.events("daily_note")) == 2
+
+
 def official(frames_: dict, symbol: str, day: str) -> float:
     """An official close for the tests: seven basis points above the session's last minute bar, in whole cents: the
     closing auction's print, which is no minute bar's close."""

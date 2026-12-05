@@ -308,3 +308,27 @@ def test_invented_numbers_are_caught_in_every_form(text):
 def test_numbers_the_facts_hold_pass_in_any_form():
     ok = "It bought twelve AAA, sold eight BBB at $55.50, holds two stocks and AAA ranked third; $100,512 in all."
     assert dn.unknown_numbers(ok, F()) == []
+
+
+def test_a_corrected_note_keeps_its_words_and_takes_the_ledgers_figures():
+    """#879 follow-up (W-5): the note of 4 Dec 2026 and the official close of that session."""
+    from datetime import UTC, datetime
+
+    from kaibot.agents.daily_note import book_of, corrected, event_body, status_block
+
+    held = [{"symbol": "A", "shares": 17}]
+    f = {"session": "2026-12-04", "rules": {"trend_momentum": {"holding_after_the_close": held}},
+         "book": {"equity_at_last_close_usd": 95789.76, "cash_usd": 2050.23}}
+    at = datetime(2026, 12, 5, 17, 4, tzinfo=UTC)
+    model = {"session": "2026-12-04", "facts": f, "source": "model", "model": "m", "why": None, "cost_usd": 0.0004,
+             "text": "kaibo bought 17 A. The book ended at $95,789.76 with $2,050.23 in cash."}
+    new = corrected(model, 95777.9, 2050.23, at)
+    assert new["text"] == "kaibo bought 17 A. The book ended at $95,777.9 with $2,050.23 in cash."
+    assert new["source"] == "model" and new["cost_usd"] == 0.0 and book_of(new) == (95777.9, 2050.23)
+    assert new["corrected"] == at.isoformat() and "$95,789.76" in new["why"]
+    assert event_body(new)["corrected"] == at.isoformat() and status_block(new)["corrected"] == at.isoformat()
+    # a paragraph that does not show the old figures as written: the template, from the corrected facts
+    vague = {**model, "text": "kaibo bought 17 A; the book is near ninety-six thousand."}
+    other = corrected(vague, 95777.9, 2050.23, at)
+    assert other["source"] == "template" and "$95,777.9 at the last close" in other["text"]
+    assert "corrected" not in event_body(model)
