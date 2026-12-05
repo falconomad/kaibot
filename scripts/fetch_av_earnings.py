@@ -7,8 +7,9 @@
   python scripts/fetch_av_earnings.py --check-key        is a key configured? (says yes/no, never shows it)
 
 Symbols: the engine's universe (the 500 current S&P 500 members, kaibot.ingest.sp500_pit), alphabetical. Uncached
-symbols first; cached ones older than 100 days are re-read only once every symbol is cached. Stops at once on
-Alpha Vantage's rate-limit answer ("Information" / "Note"), which is never stored as data.
+symbols first, then no-data answers older than 14 days (#877); cached ones older than 100 days are re-read only
+once every symbol is cached. Stops at once on Alpha Vantage's rate-limit answer ("Information" / "Note"), which is
+never stored as data.
 
 First, once a UTC day: the upcoming-earnings calendar (EARNINGS_CALENDAR, horizon 3month: ONE request for every US
 symbol), filtered to the engine universe and written to kaibot.earnings_calendar. #838 (10B.5, third audit O-11):

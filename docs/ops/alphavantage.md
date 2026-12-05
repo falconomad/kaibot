@@ -50,7 +50,7 @@ symbols older than 100 days re-read, oldest first.
 | quarterly rows | stored as received in `data/earnings/alphavantage/raw/<SYMBOL>.json` |
 | `Information` or `Note` (rate limit) | not stored; no more requests until the next UTC day; exit 0 |
 | `Error Message` about the key | stops; exit 2: check the key |
-| `{}` or another `Error Message` | recorded as "no data" in `state.json`, asked again after 100 days |
+| `{}` or another `Error Message` | recorded as "no data" in `state.json`, asked again after 14 days (#877, D-17), before any 100-day refresh |
 | network/HTTP error | the request counts; the run stops; exit 1 |
 | no key anywhere | `WARNING`, no request, exit 0 |
 
