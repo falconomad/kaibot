@@ -370,6 +370,9 @@ class Bookkeeping:
         if getattr(self, "_official_synced", None) != rid:
             # once per process and run: a kill between an entry and its rows or its event left them behind
             self._official_rows(rid, events=True)
+            # #879: and the entries measured from a session the run did not book (an engine down all day); they are
+            # read once more, from the previous booked close. Only entries booked before this fix can be such.
+            self._official_rebase = self._official_off_base(rid)
             self._official_synced = rid
         if self.clock_skew is not None:
             return
@@ -385,7 +388,8 @@ class Bookkeeping:
         # booked from a bar read on the session's own evening: read once more when the bar is complete
         again = [s for s, e in sorted(entries.items())
                  if not e.get("final") and official_close.final(date.fromisoformat(s), now)]
-        asked = sorted({*again, *due})
+        rebase = [s for s in getattr(self, "_official_rebase", None) or () if s in entries]
+        asked = sorted({*again, *due, *rebase})
         if not asked:
             return
         self._official_next = now + official_close.RETRY  # whatever happens below: not asked again before then
@@ -394,28 +398,58 @@ class Bookkeeping:
         closes = {c.session: c for c in b.closes} if b is not None else {}
         held = {s: closes[s].positions for s in asked if s in closes}  # the positions at that session's close
         symbols = sorted({spy} | {p["symbol"] for ps in held.values() for p in ps})
-        first, last = date.fromisoformat(asked[0]), date.fromisoformat(asked[-1])
+        days = {str(r["session"]): r for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})}
+        # #879: each session's SPY return is measured from the run's previous BOOKED close, so a session the run
+        # did not book (the engine down all day) is inside the next one's return, as it is inside the pot's
+        since = official_close.booked_before({*days, *closes})
+        bases = [since[s] for s in asked if since.get(s) is not None]
+        first = date.fromisoformat(min([asked[0], *bases]))  # the read reaches back to every base
+        last = date.fromisoformat(asked[-1])
         got = self.official_closes(symbols, first, last, now)
         dividends = getattr(self.official_closes, "dividends", None)  # the fund's, by ex-date (none in a simulation)
         paid = dividends(spy, first, last) if dividends is not None else {}
         self._official_error = None  # the read works again: its next failure is an event again
-        days = {str(r["session"]): r for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})}
-        booked, missed = [], False
+        booked, missed, missed_sessions = [], False, []
         for s in asked:
             day = date.fromisoformat(s)
-            part = official_close.spy_part(spy, got.get(spy) or {}, day, paid.get(day, 0.0))
+            base = date.fromisoformat(since[s]) if since.get(s) is not None else None
+            fund = got.get(spy) or {}
+            at = official_close.base_of(fund, day, base)
+            div = official_close.dividends_between(paid, at, day) if at is not None else 0.0
+            part = official_close.spy_part(spy, fund, day, div, base)
             if part is None:  # the daily bars of this session are not in: asked again later
                 log.info("official closes: no daily bar of %s for %s yet (asked again in %s)", spy, s,
                          official_close.RETRY)
                 missed = True
+                missed_sessions.append(s)
             elif self._official_book(rid, s, part, held.get(s, []), got, days.get(s), now, entries.get(s)):
                 booked.append(s)
+        if getattr(self, "_official_rebase", None):
+            self._official_rebase = [s for s in self._official_rebase if s not in booked and s in missed_sessions]
         if booked:
             self._official_rows(rid)
             if b is not None and b.closes and b.closes[-1].session in booked:
                 self._book_line_marked()  # the book's line (and a higher peak) at the official marks
         if not missed:
             self._official_next = None
+
+    def _official_off_base(self, rid) -> list[str]:
+        """#879: the sessions whose latest `official_close` entry measured SPY from a close other than the run's
+        previous booked one (entries booked before the fix, across a session the engine was down for), oldest first.
+        The run's first session has no booked session before it and is never one."""
+        entries = self._official_entries(rid)
+        if not entries:
+            return []
+        b = self.ledger.book(rid)
+        sessions = {str(r["session"]) for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})}
+        sessions |= {c.session for c in b.closes} if b is not None else set()
+        since = official_close.booked_before(sessions)
+        out = []
+        for s, e in sorted(entries.items()):
+            want, had = since.get(s), (e.get("spy") or {}).get("prev_session")
+            if want is not None and had is not None and str(had) != want:
+                out.append(s)
+        return out
 
     def _official_book(self, rid, session: str, spy: dict, positions: list, got, row: dict | None,
                        now: datetime, before: dict | None = None) -> bool:

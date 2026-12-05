@@ -135,16 +135,45 @@ def previous(days: Mapping[date, float], session: date) -> date | None:
     return max((d for d in days if d < session), default=None)
 
 
-def spy_part(symbol: str, days: Mapping[date, float], session: date, dividend: float = 0.0) -> dict | None:
+def base_of(days: Mapping[date, float], session: date, since: date | None = None) -> date | None:
+    """The session whose close `session`'s return is measured from: `since`, the run's previous booked session,
+    when it is given; else the last session before it that has a bar (the run's first session). None when that
+    close is not among `days` (the read did not reach back to it: asked again later, never measured from another)."""
+    if since is not None:
+        return since if since < session and since in days else None
+    return previous(days, session)
+
+
+def booked_before(sessions) -> dict[str, str | None]:
+    """{session: the run's booked session before it, or None for its first}, over the run's booked sessions
+    (`daily_result` rows and ledger closes, as "YYYY-MM-DD")."""
+    order = sorted({str(s) for s in sessions})
+    return {s: (order[i - 1] if i else None) for i, s in enumerate(order)}
+
+
+def dividends_between(paid: Mapping[date, float], base: date, session: date) -> float:
+    """The fund's dividends with an ex-date after `base` and up to `session`: one session's own on a regular day,
+    and every ex-date of the sessions the run did not book (the engine was down) when the return spans them."""
+    return sum(float(v) for d, v in paid.items() if base < d <= session)
+
+
+def spy_part(symbol: str, days: Mapping[date, float], session: date, dividend: float = 0.0,
+             since: date | None = None) -> dict | None:
     """The market fund's official return of `session`: {symbol, close, prev_session, prev_close, ret}, and
-    `dividend` on its ex-date. None without the session's bar or the one before it (the daily bars are not in:
-    asked again later).
+    `dividend` on its ex-date. None without the session's bar or the one it is measured from (the daily bars are
+    not in: asked again later).
 
     The return is close over previous close on raw closes, and on an ex-date the dividend counts with the close:
     (close + dividend) / previous close - 1, the daily store's total return of a session (docs/ops/daily_bars.md).
     The pot it is compared with counts the dividends it receives; a price-only return would show the fund's
-    ex-date as a fall (0.25 points for SPY's quarterly dividend)."""
-    prev = previous(days, session)
+    ex-date as a fall (0.25 points for SPY's quarterly dividend).
+
+    `since` (#879): the run's previous booked session. A session the run did not book (the engine was down all
+    day, as on 2 Dec 2026) has no `daily_result` row, so the dashboard, which compounds the rows, would leave its
+    move out; the pot's own close-to-close does not. So the return of the next booked session is measured from
+    the previous BOOKED close, and the rows compound to last close over first. `dividend` is then every dividend
+    with an ex-date in between (`dividends_between`)."""
+    prev = base_of(days, session, since)
     if session not in days or prev is None:
         return None
     close, base, div = float(days[session]), float(days[prev]), float(dividend or 0.0)
