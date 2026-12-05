@@ -104,8 +104,8 @@ def test_a_bad_label_or_end_date_refuses_to_load(tmp_path, bad):
         load_multi_day_rules(f)
 
 
-def test_decision_22_is_on_record():
-    text = (ROOT / "docs" / "decisions" / "22_owner_research_decisions.md").read_text()
+def test_decision_23_is_on_record():
+    text = (ROOT / "docs" / "decisions" / "23_owner_research_decisions.md").read_text()
     for must in ("T-bill", "31 Jan 2027", "15:50", "one main pre-registered hypothesis per family",
                  "not on paper", "does not count as a pass", "new trial"):
         assert must.lower() in text.lower(), must

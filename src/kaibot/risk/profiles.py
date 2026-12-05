@@ -70,8 +70,8 @@ class MultiDayRule:
     enabled: bool
     max_exposure_pct: dict[str, float]  # level -> gross and overnight cap of the rule (% of equity)
     retire_drawdown_pct: dict[str, float]  # level -> the experiment's retirement trigger (run drawdown, %)
-    # #875 (owner, 4 Dec 2026, decision 22): what an experiment is called and the day it is reviewed. Records only:
-    # the engine does not stop the rule on that day; the owner reviews it (docs/decisions/22_owner_research_*.md)
+    # #875 (owner, 4 Dec 2026, decision 23): what an experiment is called and the day it is reviewed. Records only:
+    # the engine does not stop the rule on that day; the owner reviews it (docs/decisions/23_owner_research_*.md)
     experiment_label: str | None = None
     experiment_ends_on: date | None = None
 
