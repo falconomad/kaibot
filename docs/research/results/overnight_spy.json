@@ -2,10 +2,10 @@
  "rule": "overnight_spy",
  "preregistered": true,
  "family": "overnight_premium",
- "generated_at": "2026-11-23T12:27:50+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 346,
-  "registry": 10847,
+  "registry": 9876,
   "family": 346
  },
  "tbill": true,
@@ -34,6 +34,7 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "overnight_spy",
+    "universe_keys": null,
     "version": "default"
    },
    "account": {
@@ -605,7 +606,8 @@
      "max_drawdown_pct": 2.86,
      "avg_exposure_pct": 11.9
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [

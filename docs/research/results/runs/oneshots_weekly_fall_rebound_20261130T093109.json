@@ -1,0 +1,146 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.271364,
+    "percentile": 72.9,
+    "runs": 2000
+   },
+   "label": "weekly_fall_rebound_20|base|1x|cap100",
+   "neighbours": [],
+   "research_window": {
+    "alpha": -0.003686,
+    "alpha_t": -0.052946,
+    "beta": 1.01191,
+    "cagr": 0.119126,
+    "costs_a_year": 0.004935,
+    "exposure_matched_spy_cagr": 0.093866,
+    "idle_cash_in_bills": {
+     "alpha": 0.005956,
+     "alpha_t": 0.085713,
+     "bills_a_year": 0.023208,
+     "cagr": 0.129654,
+     "sharpe_above_bills": 0.499652
+    },
+    "max_drawdown": 0.546454,
+    "mean_exposure": 0.594167,
+    "return_above_exposure_matched_spy": 0.0493,
+    "return_above_exposure_matched_spy_t": 0.715786,
+    "sessions": 1931,
+    "sharpe": 0.549585,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "weekly_fall_rebound",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 10,
+   "why": null
+  },
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.255372,
+    "percentile": 74.5,
+    "runs": 2000
+   },
+   "label": "weekly_fall_rebound|base|1x|cap100",
+   "neighbours": [
+    {
+     "alpha": -0.037328,
+     "alpha_t": -0.46532,
+     "beta": 1.097513,
+     "cagr": 0.087683,
+     "label": "weekly_fall_rebound~fall10|base|1x|cap100",
+     "max_drawdown": 0.597511,
+     "mean_exposure": 0.593161,
+     "neighbour": "fall10"
+    },
+    {
+     "alpha": 0.021052,
+     "alpha_t": 0.274032,
+     "beta": 0.526431,
+     "cagr": 0.081736,
+     "label": "weekly_fall_rebound~fall20|base|1x|cap100",
+     "max_drawdown": 0.505611,
+     "mean_exposure": 0.10337,
+     "neighbour": "fall20"
+    },
+    {
+     "alpha": 0.001609,
+     "alpha_t": 0.046207,
+     "beta": 0.178618,
+     "cagr": 0.023192,
+     "label": "weekly_fall_rebound~market_filter|base|1x|cap100",
+     "max_drawdown": 0.310895,
+     "mean_exposure": 0.153282,
+     "neighbour": "market_filter"
+    },
+    {
+     "alpha": 0.027051,
+     "alpha_t": 0.36934,
+     "beta": 0.691249,
+     "cagr": 0.110281,
+     "label": "weekly_fall_rebound~slots5|base|1x|cap100",
+     "max_drawdown": 0.455465,
+     "mean_exposure": 0.276734,
+     "neighbour": "slots5"
+    }
+   ],
+   "research_window": {
+    "alpha": -0.01297,
+    "alpha_t": -0.165877,
+    "beta": 0.755366,
+    "cagr": 0.075818,
+    "costs_a_year": 0.008386,
+    "exposure_matched_spy_cagr": 0.056148,
+    "idle_cash_in_bills": {
+     "alpha": -0.00094,
+     "alpha_t": -0.012117,
+     "bills_a_year": 0.023208,
+     "cagr": 0.09499,
+     "sharpe_above_bills": 0.403048
+    },
+    "max_drawdown": 0.533448,
+    "mean_exposure": 0.2427,
+    "return_above_exposure_matched_spy": 0.03995,
+    "return_above_exposure_matched_spy_t": 0.586496,
+    "sessions": 1931,
+    "sharpe": 0.425223,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "weekly_fall_rebound",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 10,
+   "why": null
+  }
+ ],
+ "code_sha": "671bd5d",
+ "cost_model": null,
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "oneshots_weekly_fall_rebound_20261130T093109.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-30T09:31:09.118607+00:00",
+ "set": "oneshots",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}

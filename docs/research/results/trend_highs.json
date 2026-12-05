@@ -2,11 +2,11 @@
  "rule": "trend_highs",
  "preregistered": true,
  "family": "new_highs_breakout",
- "generated_at": "2026-11-23T12:27:51+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 1036,
-  "registry": 10847,
-  "family": 1045
+  "registry": 9876,
+  "family": 1054
  },
  "tbill": true,
  "reports_of_this_rule": [
@@ -34,6 +34,7 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "trend_highs",
+    "universe_keys": null,
     "version": "default"
    },
    "account": {
@@ -605,7 +606,8 @@
      "max_drawdown_pct": 13.76,
      "avg_exposure_pct": 27.6
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [

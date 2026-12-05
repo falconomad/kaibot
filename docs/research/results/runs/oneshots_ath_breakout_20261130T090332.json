@@ -1,0 +1,174 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": null,
+   "label": "ath_breakout_k20|base|1x|cap100|seed24",
+   "neighbours": [],
+   "research_window": {
+    "alpha": -0.01427,
+    "alpha_t": -0.403588,
+    "beta": 0.577193,
+    "cagr": 0.063858,
+    "costs_a_year": 0.000386,
+    "exposure_matched_spy_cagr": 0.12936,
+    "idle_cash_in_bills": {
+     "alpha": -0.022983,
+     "alpha_t": -0.650517,
+     "bills_a_year": 0.023208,
+     "cagr": 0.064902,
+     "sharpe_above_bills": 0.342392
+    },
+    "max_drawdown": 0.224935,
+    "mean_exposure": 0.950557,
+    "return_above_exposure_matched_spy": -0.060856,
+    "return_above_exposure_matched_spy_t": -1.607586,
+    "sessions": 1931,
+    "sharpe": 0.489387,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "ath_breakout",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 18,
+   "why": null
+  },
+  {
+   "control_as_stored": null,
+   "label": "ath_breakout_k5|base|1x|cap100|seed179",
+   "neighbours": [],
+   "research_window": {
+    "alpha": -0.008424,
+    "alpha_t": -0.204695,
+    "beta": 0.581483,
+    "cagr": 0.068591,
+    "costs_a_year": 0.000378,
+    "exposure_matched_spy_cagr": 0.110312,
+    "idle_cash_in_bills": {
+     "alpha": -0.014571,
+     "alpha_t": -0.354487,
+     "bills_a_year": 0.023208,
+     "cagr": 0.072271,
+     "sharpe_above_bills": 0.369755
+    },
+    "max_drawdown": 0.266238,
+    "mean_exposure": 0.827781,
+    "return_above_exposure_matched_spy": -0.035517,
+    "return_above_exposure_matched_spy_t": -0.841545,
+    "sessions": 1931,
+    "sharpe": 0.489689,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "ath_breakout",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 18,
+   "why": null
+  },
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.768116,
+    "percentile": 23.2,
+    "runs": 2000
+   },
+   "label": "ath_breakout|base|1x|cap100|seed0",
+   "neighbours": [
+    {
+     "alpha": -0.018296,
+     "alpha_t": -0.433658,
+     "beta": 0.652837,
+     "cagr": 0.068391,
+     "label": "ath_breakout~atr14|base|1x|cap100|seed139",
+     "max_drawdown": 0.333244,
+     "mean_exposure": 0.952397,
+     "neighbour": "atr14"
+    },
+    {
+     "alpha": -0.012091,
+     "alpha_t": -0.3216,
+     "beta": 0.552593,
+     "cagr": 0.061657,
+     "label": "ath_breakout~price5|base|1x|cap100|seed0",
+     "max_drawdown": 0.228339,
+     "mean_exposure": 0.951634,
+     "neighbour": "price5"
+    },
+    {
+     "alpha": -0.017546,
+     "alpha_t": -0.480732,
+     "beta": 0.636693,
+     "cagr": 0.06807,
+     "label": "ath_breakout~trail12|base|1x|cap100|seed109",
+     "max_drawdown": 0.248072,
+     "mean_exposure": 0.952239,
+     "neighbour": "trail12"
+    },
+    {
+     "alpha": -0.016629,
+     "alpha_t": -0.413966,
+     "beta": 0.568842,
+     "cagr": 0.058349,
+     "label": "ath_breakout~trail8|base|1x|cap100|seed113",
+     "max_drawdown": 0.279325,
+     "mean_exposure": 0.954474,
+     "neighbour": "trail8"
+    }
+   ],
+   "research_window": {
+    "alpha": -0.012091,
+    "alpha_t": -0.3216,
+    "beta": 0.552593,
+    "cagr": 0.061657,
+    "costs_a_year": 0.000419,
+    "exposure_matched_spy_cagr": 0.134735,
+    "idle_cash_in_bills": {
+     "alpha": -0.021324,
+     "alpha_t": -0.568438,
+     "bills_a_year": 0.023208,
+     "cagr": 0.062741,
+     "sharpe_above_bills": 0.324697
+    },
+    "max_drawdown": 0.228339,
+    "mean_exposure": 0.951634,
+    "return_above_exposure_matched_spy": -0.068057,
+    "return_above_exposure_matched_spy_t": -1.626226,
+    "sessions": 1931,
+    "sharpe": 0.468032,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "ath_breakout",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 18,
+   "why": null
+  }
+ ],
+ "code_sha": "671bd5d",
+ "cost_model": null,
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "oneshots_ath_breakout_20261130T090332.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-30T09:03:32.362957+00:00",
+ "set": "oneshots",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}

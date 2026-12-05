@@ -1,0 +1,106 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.605197,
+    "percentile": 39.5,
+    "runs": 2000
+   },
+   "label": "news_gap_week|base|1x|cap100",
+   "neighbours": [
+    {
+     "alpha": 0.005697,
+     "alpha_t": 0.237905,
+     "beta": 0.150279,
+     "cagr": 0.026374,
+     "label": "news_gap_week~hold10|base|1x|cap100",
+     "max_drawdown": 0.13076,
+     "mean_exposure": 0.20687,
+     "neighbour": "hold10"
+    },
+    {
+     "alpha": -0.021705,
+     "alpha_t": -1.931722,
+     "beta": 0.032077,
+     "cagr": -0.017148,
+     "label": "news_gap_week~info8k|base|1x|cap100",
+     "max_drawdown": 0.150438,
+     "mean_exposure": 0.042101,
+     "neighbour": "info8k"
+    },
+    {
+     "alpha": 0.005506,
+     "alpha_t": 0.390003,
+     "beta": 0.051305,
+     "cagr": 0.012458,
+     "label": "news_gap_week~move2|base|1x|cap100",
+     "max_drawdown": 0.099546,
+     "mean_exposure": 0.072037,
+     "neighbour": "move2"
+    },
+    {
+     "alpha": -0.065957,
+     "alpha_t": -1.182943,
+     "beta": 0.456714,
+     "cagr": -0.008096,
+     "label": "news_gap_week~relvol2|base|1x|cap100",
+     "max_drawdown": 0.514676,
+     "mean_exposure": 0.355005,
+     "neighbour": "relvol2"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.001099,
+    "alpha_t": 0.063109,
+    "beta": 0.07338,
+    "cagr": 0.011018,
+    "costs_a_year": 0.002272,
+    "exposure_matched_spy_cagr": 0.020601,
+    "idle_cash_in_bills": {
+     "alpha": 0.000123,
+     "alpha_t": 0.007092,
+     "bills_a_year": 0.023208,
+     "cagr": 0.031726,
+     "sharpe_above_bills": 0.190882
+    },
+    "max_drawdown": 0.139394,
+    "mean_exposure": 0.106361,
+    "return_above_exposure_matched_spy": -0.008564,
+    "return_above_exposure_matched_spy_t": -0.580852,
+    "sessions": 1931,
+    "sharpe": 0.244131,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "news_gap_week",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 6,
+   "why": null
+  }
+ ],
+ "code_sha": "671bd5d",
+ "cost_model": null,
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "oneshots_news_gap_week_20261130T094056.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-30T09:40:56.413617+00:00",
+ "set": "oneshots",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}
