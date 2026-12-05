@@ -403,7 +403,10 @@ def render_page(page: dict, research_window: list[str]) -> str:
         out += ["", f"## {title}", "",
                 f"Report `{run['report']}`, run {m.get('run_at') or 'date not stored'} at code "
                 f"`{m.get('code_sha') or '?'}`. Account `{a['label']}`. Engine: {m.get('engine')}. Universe: "
-                f"{m.get('universe_mode')}. Cost model: {m.get('cost_model_row') or m.get('cost_model') or a['cost']}. "
+                f"{m.get('universe_mode')}"
+                + (" (**hand-picked list: hindsight and survivorship bias**; a trial of its own, never the rule's "
+                   "verdict)" if m.get("universe_mode") == "hand_picked" else "")
+                + f". Cost model: {m.get('cost_model_row') or m.get('cost_model') or a['cost']}. "
                 f"SPY series: {a['spy_kind'] or 'none found'}."
                 + (f" Stocks in the view: {m['universe_keys']}." if m.get("universe_keys") is not None else ""), ""]
         if run.get("superseded"):
