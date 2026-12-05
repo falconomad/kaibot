@@ -261,6 +261,7 @@ MD = "trend_momentum"
 AMOUNT = 50_000.0
 VENUE_CASH = 100_000.0
 HISTORY_DAYS = 6  # sessions of minute bars before D0 (the market's history load; few, see daily_from)
+DAILY_SESSIONS = 300  # sessions of daily bars up to D4 (daily_from): the real rule's 200-day market filter and more
 SEND, CLOSE = 380, 390  # the minute bars at 15:50 and (one past the last) at 16:00
 MARKET_PURPOSES = ("buy", "sell", "resize", "carry", "target")  # the daily path's near-close orders
 # invariant 12: venue faults of a minute that leave it a chance to sell (what the invariant is about, and the marks)
@@ -370,7 +371,8 @@ class Scenario:
     # name), so a stock is held in two sleeves and a fail-safe sale of it is booked to both (#855)
     rules: int = 1
     # audit 3, T-7 (#862): the big book. 0: the three stocks B, C, D; else that many synthetic names (`book_names`),
-    # a plan of 20-30 of them in rank order, the run's cash binding, and the independent size check (invariant 15)
+    # decided by the real trend_momentum rule (`rule`, #862) or a scripted plan of 20-30 of them in rank order, the
+    # run's cash binding, and the independent size check (invariant 15)
     book: int = 0
     # audit 3, T-11 (#867): faults of the engine's own host, only when a hand-written scenario names them (never drawn:
     # no seed's run changes). Each a tuple:
@@ -390,6 +392,14 @@ class Scenario:
     # loader's own boundary (`live_daily.wide_boundary`). The venue knows only the tickers that trade that week
     # (`wide_universe`): invariant 16 (`Checker.ticker_side`)
     wide: bool = False
+    # #862 (audit 3, T-11, the real rule): who decides the big book. "scripted": the plan above (`Scripted`); "real":
+    # trend_momentum itself (`Real`: its signals, filters, weekly rhythm and resize weeks, on `history_shapes`' bars),
+    # and the plan is what it decides, worked out by the world from the same bars (`real_plan`)
+    rule: str = "scripted"
+    # #862: price moves a hand-written scenario names, (symbol, day, factor): from that session's open on, the stock's
+    # minute bars (so its daily bars too) are `factor` times what they were: a gap at the open that the evening's view,
+    # the rule's ATR and the venue all see
+    moves: tuple = ()
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -404,7 +414,7 @@ class Scenario:
     @classmethod
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
                   book_loop: bool | None = None, liveness: bool = False, book: int = 0,
-                  wide: bool = False) -> Scenario:
+                  wide: bool = False, rule: str | None = None) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
         engine (None: the live process's book loop, in every week since audit 3 T-9; False: the retired intraday
         build, for the regression lines that name it). `liveness` (audit 3, T-5): the same scenario with two
@@ -412,7 +422,8 @@ class Scenario:
         (audit 3, T-7): the same scenario on a book of that many names (`big_plan`, its own stream), on the live
         process's engine, without corporate actions (the size check reads one share basis). `wide` (#849): the
         big book on the full index (`wide_universe`), in a week after the index's last change (the seed's own draw
-        among them, `wide_week`), with the cash binding and invariants 15 and 16."""
+        among them, `wide_week`), with the cash binding and invariants 15 and 16. `rule` (#862): who decides the big
+        book (None: the real rule, except on the full index, whose plan stays scripted)."""
         if wide:
             week = wide_week(seed) if week is None else week
             book = book or BOOK_NAMES
@@ -497,8 +508,14 @@ class Scenario:
         elif random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
             book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
         profile = profile.scaled(scale)
+        rule = rule or ("real" if book and not wide else "scripted")
         if book:
-            plan = wide_plan(seed, week) if wide else big_plan(seed, week, book)
+            if wide:
+                plan = wide_plan(seed, week)
+            elif rule == "real":
+                plan = dict.fromkeys(week.sessions)  # the world works it out from the bars (`real_plan`)
+            else:
+                plan = big_plan(seed, week, book)
             profile = profile.without(*CA_FAULTS)
         watchdog = r.random() < 0.5
         forced: tuple = ()
@@ -513,7 +530,7 @@ class Scenario:
             outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide)
+                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -552,6 +569,41 @@ class Scripted(mom.TrendMomentum):
         return TargetList(self.name, ctx.fill_session, {s: 1.0 for s in want},
                           features={"keep": sorted(held & set(want)), "buy": sorted(set(want) - held),
                                     "sell": {s: "not wanted" for s in sorted(held - set(want))}}, resize=False)
+
+
+@dataclass(frozen=True)
+class Real(mom.TrendMomentum):
+    """#862 (audit 3, T-11, the real rule): trend_momentum as it is, deciding the big book: its regression ranking, the
+    universe filter (price, dollar volume), the trend and gap filters, the SPY market filter, its weekly decision day
+    and its resize weeks. One thing is the world's: the run's first session (`opening`) is a decision day too, so that
+    the week's own decision day finds a book bought by the rule (a new run of the live engine waits for its first
+    Wednesday; a three-session week would then have one decision and no held book to keep, sell or resize)."""
+
+    opening: str = ""
+
+    def decision_day(self, prev, fill) -> bool:
+        return str(fill) == self.opening or mom.TrendMomentum.decision_day(self, prev, fill)
+
+
+def real_plan(rule: Real, daily: DailyData, week: Week) -> dict:
+    """The real rule's decisions over the week (`Scenario.plan`'s shape: fill session -> names, best first, or None),
+    from the evenings' views of the world's own bars, each with the previous decision's names as the book. While SPY
+    is above its 200-day average, which names a decision wants does not depend on what is held (trend_momentum enters
+    and exits at the same top 20%, and a name that fails a filter is neither kept nor bought), so a book the cash or a
+    fault left short gets this list's names; only their order can differ (held names first). Below it the rule keeps
+    only what it holds, so this list can name more than the engine's (names the previous decision wanted and the cash
+    did not buy): the oracle reads a plan as what the book may hold, and invariant 15e judges the engine's own list."""
+    from kaibot.engine.daily import decide_after_close
+
+    plan: dict = {}
+    prev, held = week.days[0], {}
+    for fill in week.sessions:
+        tl = decide_after_close(rule, daily, daily.index_of(date.fromisoformat(prev)), date.fromisoformat(fill), held)
+        plan[fill] = None if tl is None else tuple(tl.weights)
+        if tl is not None:
+            held = dict.fromkeys(tl.weights, 1.0)
+        prev = fill
+    return plan
 
 
 @dataclass(frozen=True)
@@ -749,13 +801,39 @@ def minute_frames(seed: int, week: Week = SUMMER, stocks: tuple = ()) -> dict[st
     return out
 
 
-def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER, stocks: tuple = STOCKS) -> DailyData:
+def history_shapes(seed: int, names, n: int = DAILY_SESSIONS) -> dict[str, tuple[np.ndarray, float]]:
+    """#862 (audit 3, T-11, the real rule): the daily history of the real-rule big book, each name its own (its own
+    stream, so nothing else a seed draws moves): log returns for the sessions before the minute bars' days, and the
+    width of its daily bars (high and low that far from the open and close). Most names trend up at their own rate,
+    some down (below their 100-day average at the decisions: the rule's `trend`, never bought, sold if held), some
+    are flat, and one in ten has a day of 16-25% inside the last 90 returns (the rule's `gap`). With the widths the
+    20-day ATR is 1-3% of the price, so the rule's sizes (equity x k / ATR) are 3-10% of equity and the cash binds
+    once the best-ranked dozen or so are bought."""
+    rng = np.random.default_rng([seed, 862, 11])
+    m = n - (HISTORY_DAYS + 5)
+    out = {}
+    for s in names:
+        kind = rng.choice(("up", "down", "flat", "gap"), p=(0.6, 0.15, 0.15, 0.1))
+        annual = {"up": rng.uniform(0.05, 1.2), "down": rng.uniform(-0.6, -0.15), "flat": rng.uniform(-0.05, 0.05),
+                  "gap": rng.uniform(0.2, 0.8)}[kind]
+        sigma = float(rng.uniform(0.004, 0.012))
+        r = np.log1p(annual) / 250 + rng.normal(0.0, sigma, m)
+        if kind == "gap":
+            r[m - int(rng.integers(5, 70))] = math.log1p(float(rng.choice((-1, 1)) * rng.uniform(0.16, 0.25)))
+        out[s] = (r, float(rng.uniform(0.002, 0.007)))
+    return out
+
+
+def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER, stocks: tuple = STOCKS,
+               shapes: dict | None = None) -> DailyData:
     """300 sessions of daily bars up to D4: the last ones are the minute bars' own days, the earlier ones a steady
     rise to them: enough history for the rule's averages, and steep enough against the few gentle days of minute bars
     that every stock stays above its 100-day average and SPY above its 200-day average. The carry-over and the late
     send skip a buy the rule could not make at the last close ("not buyable: trend", the market filter): by design,
-    and not what this simulation is about, so the bars never give them a reason."""
-    n = 300
+    and not what this simulation is about, so the bars never give them a reason. `shapes` (#862, the real-rule big
+    book, `history_shapes`): those names' history is their own walk to the same first minute-bar day instead, and
+    their daily bars are their own width."""
+    n = DAILY_SESSIONS
     dates = np.busday_offset(np.datetime64(week.days[4]), -np.arange(n)[::-1], roll="backward",
                              holidays=list(week.holidays)).astype("datetime64[D]")
     symbols = [*stocks, "SPY"]
@@ -767,10 +845,15 @@ def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER, stocks: tup
         f = frames[s]
         day_c = f["c"].to_numpy()[ends - 1]
         day_o = f["o"].to_numpy()[np.r_[0, ends[:-1]]]
-        ramp = np.linspace(day_c[0] * 0.6, day_c[0], n - tail + 1)[:-1]
+        if shapes and s in shapes:
+            r = shapes[s][0]
+            ramp = day_c[0] * np.exp(-np.cumsum(r[::-1])[::-1])  # its own walk, ending a step before day_c[0]
+        else:
+            ramp = np.linspace(day_c[0] * 0.6, day_c[0], n - tail + 1)[:-1]
         c[:, j] = np.r_[ramp, day_c]
         o[:, j] = np.r_[ramp, day_o]
-    h, lo, v = np.maximum(o, c) * 1.01, np.minimum(o, c) * 0.99, np.full(c.shape, 2e6)
+    width = np.array([shapes[s][1] if shapes and s in shapes else 0.01 for s in symbols])
+    h, lo, v = np.maximum(o, c) * (1 + width), np.minimum(o, c) * (1 - width), np.full(c.shape, 2e6)
     return DailyData(dates=dates, symbols=symbols, sig_c=c.copy(), sig_h=h, sig_l=lo, raw_o=o, raw_c=c.copy(),
                      raw_h=h, raw_l=lo, v_first=v * 0.02, v_last=v * 0.02, raw_v=v,
                      stocks=np.arange(len(stocks)), spy=len(stocks), sig_unfilled_c=c.copy())
@@ -958,10 +1041,11 @@ class Result:
                  + (f"  kept for the last session {list(s.keep)}" if s.keep else ""),
                  f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed} --week "
                  f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else "")
-                 + (" --wide" if s.wide else f" --book {s.book}" if s.book else ""),
+                 + (" --wide" if s.wide else f" --book {s.book}" if s.book else "")
+                 + (" --scripted" if s.book and not s.wide and s.rule == "scripted" else ""),
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
                  f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "")
-                 + (" book" if s.book else "") + "  # why",
+                 + ((" book" if s.rule == "real" or s.wide else " scripted_book") if s.book else "") + "  # why",
                  f"the last {tail} lines of the trace:", *[f"  {t}" for t in self.trace[-tail:]]]
         return "\n".join(lines)
 
@@ -978,6 +1062,11 @@ class World:
         self.clock = SimClock(et(week.days[0], week.close(week.days[0])) + timedelta(minutes=1, seconds=7))
         self.stocks = scenario.stocks
         frames = minute_frames(scenario.seed, week, self.stocks)
+        for sym, day, factor in scenario.moves:  # #862: a gap at that session's open, kept from then on
+            df = frames[sym].copy()
+            later = pd.to_datetime(df["ts"], utc=True) >= pd.Timestamp(session_open(day))
+            df.loc[later, ["o", "h", "l", "c", "vw"]] *= float(factor)
+            frames[sym] = df
         whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
         self.halts = [(f[1], f[2], f[3]) for f in scenario.host if f[0] == "halt"]
         for f in scenario.host:  # audit 3 T-11 (#867): a halted stock has no print while it is halted
@@ -993,7 +1082,9 @@ class World:
             if f[0] == "clock_back"))
         self.journal_fails = [(f[1], f[2]) for f in scenario.host if f[0] == "journal_fail"]
         self.history = HistoricalData(frames, self.clock)
-        self.daily_all = daily_from(whole, week, self.stocks)
+        # #862: the real rule's big book trades on names with their own history (`history_shapes`)
+        self._shapes = history_shapes(scenario.seed, self.stocks) if scenario.rule == "real" else None
+        self.daily_all = daily_from(whole, week, self.stocks, self._shapes)
         self.wide = wide_universe(week) if scenario.wide else None  # #849: the store's keys, the venue's tickers
         if self.wide is not None:
             self.store_all = store_view(self.daily_all, self.wide)
@@ -1052,7 +1143,11 @@ class World:
             self.data._faulty = quotes_asked
         self.replica = Replica(self.clock)
         self.remote = FaultyStore(self.replica, scenario.seed, scenario.profile, now=self.clock, on_write=self.fuse)
-        self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
+        if scenario.rule == "real":  # #862: trend_momentum decides; the plan the oracle reads is what it decides
+            self.rule_s = Real(opening=week.sessions[0])
+            self.s = scenario = replace(scenario, plan=real_plan(self.rule_s, self.daily_all, week))
+        else:
+            self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
         pol = load_profiles()["balanced"]
         self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
             self.rule_s, pol, rule_book_limits(MD, "balanced", research=True))))
@@ -1213,7 +1308,7 @@ class World:
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
-            self.daily_all = daily_from(self.history.frames, self.week, self.stocks)
+            self.daily_all = daily_from(self.history.frames, self.week, self.stocks, self._shapes)
             if self.wide is not None:
                 self.store_all = store_view(self.daily_all, self.wide)
 
@@ -1713,6 +1808,8 @@ class Checker:
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.withheld: set[tuple[str, str]] = set()
         self.sized: list[tuple[str, int]] = []  # (session, buys) the size check judged (15, #862)
+        self.ruled: list[tuple[str, tuple, bool]] = []  # #862: (fill session, names wanted, market on) 15e judged
+        self.resized: list[tuple] = []  # #862: (session, symbol, held, target) resize trades 15f saw
         self.intent_at: list[tuple[str, str, datetime]] = []  # (symbol, side, when) of every journalled order intent
         self.kinds: dict[str, int] = {}  # journal entries by kind (the run's coverage, audit 2 5.20)
         self.band_checks = 0  # passes whose book check judged the book by its band (audit 2 5.20)
@@ -1733,6 +1830,8 @@ class Checker:
             self.kinds[kind] = self.kinds.get(kind, 0) + 1
             if kind in SAID and not (kind == "om_state" and self.state.get(b["coid"]) == str(b.get("state"))):
                 w.say(f"journal {seq} {kind} " + " ".join(f"{k}={b[k]}" for k in SAID[kind] if b.get(k) is not None))
+            if kind == "md_decision" and w.s.rule == "real" and b.get("run_id") == self.rid:
+                self.rule_side(b)  # #862: the real rule's rhythm, filters and ranking (invariants 15d, 15e)
             if kind == "run":
                 self.rid = b.get("run_id")
             elif kind == "md_decision" and b.get("target") is not None and b.get("run_id") == self.rid:
@@ -1871,6 +1970,8 @@ class Checker:
 
     # --- 15 (audit 3, T-7, #862): the big book's sizes, recomputed from the view and the limits
     SIZE_TOL = 0.2  # the check's own ATR and equity may differ from the builder's by this much (not its sizes)
+    BUFFER = 0.10  # #862: the pre-registration's resize buffer (choice 9: no resize within 10% of the size)
+    RESIZE_TOL = 0.05  # #862: the same for a resize, which moves only outside a 10% buffer (so a tighter bound)
 
     def size_side(self, b: dict) -> None:
         """Invariant 15, the big book only: every new name's buy in a journalled send, checked against sizes this
@@ -1927,6 +2028,108 @@ class Checker:
             w.bad(f"invariant 15c: the buys of {b['session']} cost {spent:.0f}, the cash, sales and reserve allow "
                   f"{room:.0f}")
         self.sized.append((str(b["session"]), len(buys)))
+        if w.s.rule != "real":
+            return
+        # #862, invariant 15f: the real rule's resize weeks (the pre-registration's choice 8: the even Monday-based
+        # weeks since 1970), and on them the 10% buffer around the size this check computes. Judged on the send of a
+        # decision (a target list for that session): a held name it does not sell is kept, at its shares (no
+        # target, or a `resize` target at them) or at its new size (a `resize` target)
+        fill = date.fromisoformat(str(b["session"]))
+        if str(fill) not in self.decided:
+            return
+        even = ((fill.toordinal() - date(1970, 1, 1).toordinal() + 3) // 7) % 2 == 0
+        to = {s: int(q) for s, q, purpose, *_ in b.get("targets") or [] if purpose == "resize"}
+        sold = {s for s, q, purpose, *_ in b.get("targets") or [] if purpose == "sell"}
+        for s in sorted({*to, *(s for s in held if s not in sold)}):
+            if s not in col:
+                continue
+            h = held.get(s, 0.0)
+            q = to.get(s, int(round(h)))
+            traded = abs(q - h) > 0.5
+            if not even:
+                if traded:
+                    w.bad(f"invariant 15f: {s} is resized from {h:g} to {q} shares on {fill}, which is not in a resize "
+                          "week")
+                    self.resized.append((str(fill), s, h, q))
+                continue
+            ideal = math.floor(min(eq * kk / atr(s), eq * lim.max_name_pct / 100 / close(s)))
+            if traded:
+                self.resized.append((str(fill), s, h, q))
+                if q > ideal * (1 + self.RESIZE_TOL) + 1 or (q < h and q < ideal * (1 - self.RESIZE_TOL) - 1):
+                    w.bad(f"invariant 15f: {s} is resized from {h:g} to {q} shares on {fill}; its size is {ideal}")
+            elif h > ideal * (1 + self.BUFFER + self.RESIZE_TOL) + 1:
+                w.bad(f"invariant 15f: {s} is held at {h:g} shares on {fill}, a resize week, and kept: its size is "
+                      f"{ideal}, outside the 10% buffer")
+
+    # --- 15d, 15e (#862): the real rule's own decisions
+    def rule_side(self, b: dict) -> None:
+        """The real rule's decisions (`Scenario.rule == "real"`), judged from the world's daily bars with this check's
+        own arithmetic, never the rule's code:
+
+            15d   a target list only on the rule's decision day (the first session of its week that is a Wednesday
+                  or later; the run's first session, `Real.opening`), and one on each of them
+            15e   every name it wants passes the filters at that evening (close >= $5, 20-day dollar volume >= $50M,
+                  close >= its 100-day average, no one-day move above 15% in its last 90 returns) and ranks in the
+                  top 20% by the annualised 90-day regression slope x R-squared; nothing new is wanted while SPY is
+                  not above its 200-day average; and, with SPY above it, every name that passes and ranks in the top
+                  20% is wanted (a place of slack at the cut-off, for this check's own floating point)"""
+        w = self.w
+        session, fill = date.fromisoformat(str(b["session"])), date.fromisoformat(str(b["fill_session"]))
+        tl = b.get("target")
+        late = fill.weekday() >= 2 and not (session.weekday() >= 2
+                                            and session.isocalendar()[:2] == fill.isocalendar()[:2])
+        due = str(fill) == w.week.sessions[0] or late
+        if tl is not None and not due:
+            w.bad(f"invariant 15d: the rule decided for {fill}, which is not its decision day")
+        elif tl is None and b.get("note") == "not a decision day" and due:
+            w.bad(f"invariant 15d: the rule did not decide for {fill}, its decision day")
+        if tl is None:
+            return
+        data = w.daily_all
+        k = data.index_of(session)
+        c, v = data.sig_c[:k + 1], data.raw_v[:k + 1]
+        stocks = [j for j, s in enumerate(data.symbols) if s != "SPY"]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            price_ok = (c[-1] >= 5.0) & ((c[-20:] * v[-20:]).mean(axis=0) >= 50e6)
+            above = c[-1] >= c[-100:].mean(axis=0)
+            calm = np.nanmax(np.abs(c[-90:] / c[-91:-1] - 1), axis=0) <= 0.15
+        x = np.arange(90)
+        score = {}
+        for j in stocks:
+            if not price_ok[j]:
+                continue
+            y = np.log(c[-90:, j])
+            slope, icpt = np.polyfit(x, y, 1)
+            r2 = 1 - ((y - (slope * x + icpt)) ** 2).sum() / ((y - y.mean()) ** 2).sum()
+            score[data.symbols[j]] = (math.exp(slope * 250) - 1) * max(min(r2, 1.0), 0.0)
+        order = sorted(score, key=lambda s: -score[s])
+        place = {s: n + 1 for n, s in enumerate(order)}
+        cut = math.ceil(0.2 * len(order))
+        spy = c[:, data.spy]
+        market = bool(spy[-1] > spy[-200:].mean())
+        held = {s for s, q in self.fills_qty.items() if q > 1e-9}
+        wanted = [str(s) for s, _ in tl.get("weights") or []]
+        col = {s: j for j, s in enumerate(data.symbols)}
+        for s in wanted:
+            j = col.get(s)
+            if j is None:
+                continue
+            why = [n for n, ok in (("price or dollar volume", price_ok[j]), ("trend", above[j]), ("gap", calm[j]))
+                   if not ok]
+            if why:
+                w.bad(f"invariant 15e: the decision for {fill} wants {s}, which fails its {' and '.join(why)} filter")
+            elif place.get(s, len(order) + 1) > cut + 1:
+                w.bad(f"invariant 15e: the decision for {fill} wants {s}, ranked {place.get(s)} of {len(order)} "
+                      f"(the top 20% is {cut})")
+            if not market and s not in held:
+                w.bad(f"invariant 15e: the decision for {fill} buys {s} while SPY is not above its 200-day average")
+        if market:
+            for s in order[:max(cut - 1, 0)]:
+                j = col[s]
+                if above[j] and calm[j] and s not in wanted:
+                    w.bad(f"invariant 15e: the decision for {fill} does not want {s}, ranked {place[s]} of "
+                          f"{len(order)} and buyable")
+        self.ruled.append((str(fill), tuple(wanted), market))
 
     def split(self, symbol: str, ratio: float) -> None:
         """Audit 2, 5.20: the venue split `symbol`: the targets journalled so far are in the old shares."""
@@ -2557,11 +2760,13 @@ BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and t
 
 
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
-             book_loop: bool | None = None, liveness: bool = False, book: int = 0, wide: bool = False) -> Result:
+             book_loop: bool | None = None, liveness: bool = False, book: int = 0, wide: bool = False,
+             rule: str | None = None) -> Result:
     """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
-    `liveness`: in the liveness mode (audit 3, T-5); `wide`: the big book on the full index (#849)."""
+    `liveness`: in the liveness mode (audit 3, T-5); `wide`: the big book on the full index (#849); `rule` (#862):
+    "scripted" for the big book on `big_plan` (default: the real rule)."""
     return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness,
-                                           book=book, wide=wide), root)
+                                           book=book, wide=wide, rule=rule), root)
 
 
 def run_scenario(scenario: Scenario, root: Path | None = None) -> Result:
