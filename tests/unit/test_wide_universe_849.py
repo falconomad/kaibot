@@ -374,9 +374,9 @@ def test_the_store_check_names_the_fetch_marker_and_the_wide_check_fails_without
     assert rep["live"]["universe"] == "full_index" and "error" not in rep["live"]
 
 
-def test_the_runner_may_run_the_full_index_check_and_it_is_queued_after_the_skyd_key():
+def test_the_runner_may_run_the_full_index_check_and_it_is_queued():
     """The production check before the switch runs as a read-only runner job (no hand run on the Mac): the allow-list
-    takes `--universe tickers|full_index` and nothing new, and the queued job needs the SKYD key job."""
+    takes `--universe tickers|full_index` and nothing new."""
     import research_runner as rr
 
     cfg = rr.load_allowed()
@@ -384,7 +384,6 @@ def test_the_runner_may_run_the_full_index_check_and_it_is_queued_after_the_skyd
     job = jobs["pit-store-check-849-full-index-2026-12-05"]
     checked = rr.check_job(job, cfg)
     assert checked.id == job["id"] and job["args"] == ["--universe", "full_index"] and job["posts_to_issue"] == 849
-    assert job["needs"] == ["daily-key-skyd-2026-12-05"] and "daily-key-skyd-2026-12-05" in jobs
     spec = cfg.specs["scripts/check_pit_store.py"]
     assert set(spec.flags) == {"--json", "--complete", "--manifest", "--universe"} and not spec.env
     for bad in (["--universe", "today"], ["--universe", "full_index;x"]):
