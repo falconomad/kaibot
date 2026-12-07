@@ -20,7 +20,7 @@ shards = 2
 source = "src/kaibot/engine/orders.py"
 tests = ["tests/unit/test_order_manager.py", "tests/unit/test_lost_resend.py", "tests/unit/test_replace_client_id.py",
          "tests/unit/test_unbooked_wait_bound.py", "tests/test_flatten_via_om.py", "tests/stateful",
-         "tests/unit/test_order_fold_survivors.py"]
+         "tests/unit/test_order_fold_survivors.py", "tests/unit/test_order_lost_evidence_survivors.py"]
 shards = 3
 
 [journal]
