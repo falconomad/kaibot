@@ -624,3 +624,61 @@ reason = "an index order with new == ihold is no order: `Plan.sequence` keeps on
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_178"
 reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
+
+# ---- engine/orders.py, target `orders` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1074): the
+# manager's smaller pieces (client_order_id, request, working, owner, lost_attempt, next_coid, replacement_coid,
+# cancel, replace, replace_leg, resolve, recover, sync, snapshot, _settle, __init__, _attempt, _num, _ts). A local
+# run of those functions with the target's whole test list: 69 survivors before, these 13 after, each read
+# against the code
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.x__attempt__mutmut_5"
+reason = "`coid.rsplit(\"-\", 1)[-1]` -> `coid.rsplit(\"-\")[-1]`: the last piece is the same however many splits are made"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.x__attempt__mutmut_8"
+reason = "`coid.rsplit(\"-\", 1)[-1]` -> `coid.rsplit(\"-\", 2)[-1]`: the last piece is the same however many splits are made"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.x__num__mutmut_1"
+reason = "`None if v is None else float(v)` -> always `float(v)`: float(None) raises TypeError, which `_num` catches and answers None"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.x__ts__mutmut_10"
+reason = "the `Z` -> `+00:00` replacement altered: on Python 3.11+ (the project's 3.13) `datetime.fromisoformat` reads a trailing `Z` itself"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.x__ts__mutmut_11"
+reason = "the `Z` -> `+00:00` replacement altered (lower-case `z`): on Python 3.11+ `fromisoformat` reads the venue's upper-case `Z` itself, and the venue's RFC 3339 times never carry a lower-case one"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁ_settle__mutmut_3"
+reason = "`r.cum > max(r.booked, r.waived) + 1e-9` -> `>=` at the float tolerance: differs only when the unbooked shares are exactly 1e-9 to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁlost_attempt__mutmut_8"
+reason = "`_attempt(coid) > _attempt(last.coid)` -> `>=`: they differ only for two client ids of one decision with the same attempt number, and a decision's own ids (`client_order_id`, its base plus `-<n>`) are unique per n"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁlost_attempt__mutmut_18"
+reason = "`str(last.reason or \"\")` -> `or \"XXXX\"`: neither default starts with \"lost\""
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁnext_coid__mutmut_14"
+reason = "`client_order_id(..., 1)` -> the default attempt, which is 1"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁnext_coid__mutmut_15"
+reason = "`client_order_id(..., 1)` -> `(..., 2)` inside `_base(...)`: `_base` drops the attempt number, so the base is the same"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_5"
+reason = "the alias default \"\" -> None: no order is keyed by either (client ids are never empty), so `orders.get` finds nothing both ways"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_7"
+reason = "the alias default \"\" -> None: no order is keyed by either (client ids are never empty), so `orders.get` finds nothing both ways"
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_8"
+reason = "the alias default \"\" -> \"XXXX\": no order is keyed by either, so `orders.get` finds nothing both ways"
