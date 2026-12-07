@@ -1,0 +1,101 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": null,
+   "label": "at_1550|1x",
+   "neighbours": [],
+   "research_window": {
+    "alpha": 0.006463,
+    "alpha_t": 0.156818,
+    "beta": 0.525889,
+    "cagr": 0.077421,
+    "costs_a_year": 0.003562,
+    "exposure_matched_spy_cagr": 0.099629,
+    "idle_cash_in_bills": {
+     "alpha": 0.000393,
+     "alpha_t": 0.009569,
+     "bills_a_year": 0.023208,
+     "cagr": 0.082623,
+     "sharpe_above_bills": 0.448539
+    },
+    "max_drawdown": 0.201955,
+    "mean_exposure": 0.789572,
+    "return_above_exposure_matched_spy": -0.016676,
+    "return_above_exposure_matched_spy_t": -0.487776,
+    "sessions": 1931,
+    "sharpe": 0.568271,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "trend_momentum",
+   "run": "near_close_1550, point_in_time, costs v2, fill at_1550",
+   "trials_for_rule": 26,
+   "why": null
+  },
+  {
+   "control_as_stored": null,
+   "label": "close|1x",
+   "neighbours": [],
+   "research_window": {
+    "alpha": 0.009133,
+    "alpha_t": 0.21644,
+    "beta": 0.539279,
+    "cagr": 0.081939,
+    "costs_a_year": 0.003555,
+    "exposure_matched_spy_cagr": 0.104919,
+    "idle_cash_in_bills": {
+     "alpha": 0.002663,
+     "alpha_t": 0.063381,
+     "bills_a_year": 0.023208,
+     "cagr": 0.086392,
+     "sharpe_above_bills": 0.464658
+    },
+    "max_drawdown": 0.176854,
+    "mean_exposure": 0.817024,
+    "return_above_exposure_matched_spy": -0.017228,
+    "return_above_exposure_matched_spy_t": -0.495976,
+    "sessions": 1931,
+    "sharpe": 0.586396,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "trend_momentum",
+   "run": "near_close_1550, point_in_time, costs v2, fill near_close",
+   "trials_for_rule": 26,
+   "why": null
+  }
+ ],
+ "code_sha": "a349e14",
+ "cost_model": "v2",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "near_close_1550_trend_momentum_balanced_pit_20261125T182333.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-25T18:23:33+00:00",
+ "set": "near_close_1550",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": {
+  "job": "near-close-1550-after812-2026-11-27",
+  "keys": 489,
+  "mark": "Superseded by #812",
+  "replacement": "replaced by the re-run on the 726-key view, job `near-close-1550-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341)",
+  "report": "near_close_1550_trend_momentum_balanced_pit_20261125T182333.json",
+  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the 726-key view, job `near-close-1550-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341).",
+  "url": "https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341"
+ },
+ "universe_keys": 489,
+ "universe_mode": "point_in_time"
+}

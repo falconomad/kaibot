@@ -1,0 +1,59 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": null,
+   "label": "control|default",
+   "neighbours": [],
+   "research_window": {
+    "alpha": -0.158985,
+    "alpha_t": -8.050011,
+    "beta": 0.102261,
+    "cagr": -0.135135,
+    "costs_a_year": null,
+    "exposure_matched_spy_cagr": 0.0,
+    "idle_cash_in_bills": {
+     "alpha": -0.156641,
+     "alpha_t": -7.985248,
+     "bills_a_year": 0.023208,
+     "cagr": -0.115051,
+     "sharpe_above_bills": -2.507844
+    },
+    "max_drawdown": 0.677281,
+    "mean_exposure": 0.0,
+    "return_above_exposure_matched_spy": -0.143503,
+    "return_above_exposure_matched_spy_t": -7.070806,
+    "sessions": 1931,
+    "sharpe": -2.507844,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "control",
+   "run": "walkforward, today, costs v1",
+   "trials_for_rule": 0,
+   "why": null
+  }
+ ],
+ "code_sha": "ecbfb40",
+ "cost_model": "v1",
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "walkforward_balanced_wf_A_exp-control_20261126T150329.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-26T15:03:29+00:00",
+ "set": "walkforward",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": null,
+ "universe_mode": "today"
+}

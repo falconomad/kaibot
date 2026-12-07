@@ -2,11 +2,11 @@
  "rule": "dip_reversal",
  "preregistered": true,
  "family": "intraday_dip_reversal",
- "generated_at": "2026-11-23T12:27:50+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
-  "rule": 8286,
-  "registry": 10847,
-  "family": 8632
+  "rule": 7251,
+  "registry": 9876,
+  "family": 7597
  },
  "tbill": true,
  "reports_of_this_rule": [],

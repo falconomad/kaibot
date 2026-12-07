@@ -2,11 +2,11 @@
  "rule": "winners_run",
  "preregistered": true,
  "family": "intraday_dip_reversal",
- "generated_at": "2026-11-23T12:27:51+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 346,
-  "registry": 10847,
-  "family": 8632
+  "registry": 9876,
+  "family": 7597
  },
  "tbill": true,
  "reports_of_this_rule": [
@@ -34,6 +34,7 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "winners_run",
+    "universe_keys": null,
     "version": "default"
    },
    "account": {
@@ -605,7 +606,8 @@
      "max_drawdown_pct": 71.09,
      "avg_exposure_pct": 12.1
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [

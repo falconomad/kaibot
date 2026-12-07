@@ -1,0 +1,90 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": null,
+   "label": "orb_stocks_in_play",
+   "neighbours": [
+    {
+     "alpha": -0.156477,
+     "alpha_t": -17.490212,
+     "beta": 0.053588,
+     "cagr": -0.138274,
+     "label": "orb_stocks_in_play~stop20",
+     "max_drawdown": 0.680431,
+     "mean_exposure": 0.0,
+     "neighbour": "stop20"
+    },
+    {
+     "alpha": -0.199002,
+     "alpha_t": -26.579834,
+     "beta": 0.014824,
+     "cagr": -0.178836,
+     "label": "orb_stocks_in_play~top10",
+     "max_drawdown": 0.779243,
+     "mean_exposure": 0.0,
+     "neighbour": "top10"
+    },
+    {
+     "alpha": -0.151422,
+     "alpha_t": -35.544371,
+     "beta": 0.020639,
+     "cagr": -0.137933,
+     "label": "orb_stocks_in_play~top40",
+     "max_drawdown": 0.679406,
+     "mean_exposure": 0.0,
+     "neighbour": "top40"
+    }
+   ],
+   "research_window": {
+    "alpha": -0.180183,
+    "alpha_t": -33.502694,
+    "beta": 0.017879,
+    "cagr": -0.162772,
+    "costs_a_year": null,
+    "exposure_matched_spy_cagr": 0.0,
+    "idle_cash_in_bills": {
+     "alpha": -0.17977,
+     "alpha_t": -33.358777,
+     "bills_a_year": 0.023208,
+     "cagr": -0.143328,
+     "sharpe_above_bills": -11.453916
+    },
+    "max_drawdown": 0.743799,
+    "mean_exposure": 0.0,
+    "return_above_exposure_matched_spy": -0.177476,
+    "return_above_exposure_matched_spy_t": -31.460594,
+    "sessions": 1931,
+    "sharpe": -11.453916,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "orb_stocks_in_play",
+   "run": "oneshots, today",
+   "trials_for_rule": 4,
+   "why": null
+  }
+ ],
+ "code_sha": "2744cf6",
+ "cost_model": null,
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "oneshots_orb_stocks_in_play_20261126T153534.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-26T15:35:34.153851+00:00",
+ "set": "oneshots",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": null,
+ "universe_mode": "today"
+}
