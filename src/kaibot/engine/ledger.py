@@ -199,8 +199,13 @@ class Ledger:
         qty, px, fees = float(e["qty"]), float(e["px"]), float(e.get("fees") or 0.0)
         # #545: the order manager journals only checked fills (broker/payloads.fill); an entry that is not one (an
         # older release, a hand-written body) is never guessed at: anything but "buy" was booked as a sale
+        # #1078: the research runner (engine/daily.py) closes a held company whose bars stop at its terminal return;
+        # a return of -100% or worse is a sale at 0 (a write-off, reason "delisted", no fees). Only that runner
+        # writes the reason, so every other fill still needs a price above 0
+        written_off = px == 0 and e.get("side") == "sell" and e.get("reason") == "delisted" and fees == 0
         if e.get("side") not in ("buy", "sell") or not (math.isfinite(qty) and qty > 0 and math.isfinite(px)
-                                                        and px > 0 and math.isfinite(fees) and fees >= 0):
+                                                        and (px > 0 or written_off) and math.isfinite(fees)
+                                                        and fees >= 0):
             log.error("ledger: fill entry not booked (side %r, qty %r, px %r, fees %r): %s", e.get("side"),
                       e.get("qty"), e.get("px"), e.get("fees"), e.get("activity") or e.get("coid"))
             return
