@@ -29,11 +29,14 @@ TODAY = D(2026, 11, 30)
 
 
 def membership(extra_changes=(), extra_aliases=(), today=TODAY, store_day=pit.STORE_DAY) -> pit.Membership:
-    """The committed membership with rows planted after its last one (never written to the committed files)."""
+    """The committed membership as the Mac's store was fetched from it (its rows up to the store day; the real
+    changes after it are `test_the_december_2026_changes_...` below) with rows planted after its last one (never
+    written to the committed files)."""
     aliases = pit.read_ticker_map()
     for a in extra_aliases:
         aliases.setdefault(a.ticker, []).append(a)
-    return pit.Membership([*pit.read_changes(), *extra_changes], aliases, pit.read_universe(), today, store_day)
+    log = [ch for ch in pit.read_changes() if ch.date <= pit.STORE_DAY]
+    return pit.Membership([*log, *extra_changes], aliases, pit.read_universe(), today, store_day)
 
 
 @pytest.fixture(scope="module")
@@ -153,6 +156,23 @@ def test_a_row_entered_before_its_date_changes_nothing_until_that_date(mac_keys)
                                                    r"NEWCO \(a first fetch asks NEWCO@2026-12-21\)"):
         late.key_map(cand(mac_keys), strict=True)
     assert ("NEWCO", CHANGE) in late.former_members()  # the one new line of the fetch list, from its date
+
+
+@pytest.mark.parametrize("today", [D(2026, 11, 30), D(2026, 12, 7), D(2026, 12, 21), D(2027, 1, 5)])
+def test_the_december_2026_changes_keep_every_stored_key_and_add_one_line_per_addition(mac_keys, today):
+    """The committed rows of 2 Dec (SN for AES), 4 Dec (RKT for TECH) and 21 Dec 2026 (LNG and ROIV for ARE and MOS),
+    entered on 7 Dec: the removed members keep the store's keys, every column of the store stays its company's, and
+    the fetch list gains only the additions in force (and MOS, a departed universe-file name, its dated second
+    chance), each from its date."""
+    base = membership(today=pit.STORE_DAY).attach(mac_keys)
+    m = pit.Membership.load(today=today).attach(mac_keys)
+    assert m.key_map(cand(mac_keys)) == base.key_map(cand(mac_keys), strict=True)
+    assert {c: m.keys(c) for c in ("AES", "TECH", "ARE")} == {c: [f"{c}@2026-11-05"] for c in ("AES", "TECH", "ARE")}
+    new = {("SN", D(2026, 12, 2)), ("RKT", D(2026, 12, 4)), ("LNG", D(2026, 12, 21)), ("ROIV", D(2026, 12, 21)),
+           ("MOS", D(2026, 12, 13))}
+    want = {k for k in new if k[0] in m.spells and (k[0] != "MOS" or today >= CHANGE)}
+    assert set(m.former_members()) - set(base.former_members()) == want
+    assert set(base.former_members()) <= set(m.former_members()) and len(m.current()) == 500
 
 
 def test_a_renamed_member_whose_ticker_changed_after_the_store_day_is_asked_as_of_its_new_ticker():
