@@ -2,16 +2,14 @@
 
 Alpaca paper keys cannot be scoped: a pair that reads positions can place orders. So the routes in apps/web/api/ read
 the held stocks from the database and use only the data pair of the second, empty paper account (the names of
-data.env), never the trading pair of the real paper run. The code half is Frontend's (apps/web/); until it is merged
-the test is a strict expected failure, and it must lose the marker in the PR that makes it pass. The owner's half
+data.env), never the trading pair of the real paper run. The code half is in apps/web/api (marks.ts reads the book
+with kb_runs and kb_book). The owner's half
 (Vercel's environment, one rotation of the trading pair): docs/ops/secrets.md, "Vercel's keys"."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
-
-import pytest
 
 API = Path(__file__).resolve().parents[1] / "apps" / "web" / "api"
 TRADING_NAMES = ("ALPACA_API_KEY", "ALPACA_SECRET", "ALPACA_API_SECRET")
@@ -42,8 +40,6 @@ def test_the_routes_are_found():
     assert {"marks.ts", "check-ticker.ts", "summary.ts"} <= set(routes())
 
 
-@pytest.mark.xfail(strict=True, reason="#835 code half (Frontend, apps/web/api): the routes still read the trading "
-                                       "pair and GET /v2/positions")
 def test_no_api_route_reads_the_trading_pair_or_the_positions():
     bad = {}
     for name, src in routes().items():
