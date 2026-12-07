@@ -43,12 +43,12 @@ shutdown or restart, which also ends the launchd agents) better than one process
   the dead-man pings every minute (#829), and the watcher runs on GitHub Actions. The watcher is not yet set up: its
   two repository secrets, owner step 9.
 
-## Still open
+## Closed open points (7 Dec 2026, Product)
 
-1. **The cause, in one line, from the owner:** was the Mac shut down, restarted or logged out at about 01:56 Berlin
-   on Saturday 28 Nov? If nobody knows, the Mac's power log answers it (`pmset -g log`, the lines of 2026-11-28 near
-   01:56: `Shutdown`, `Restart` or `Sleep`). Product writes the answer here, in place of "orderly stop" above.
-2. **A second silence, outside this ticket.** The engine stopped cleanly again at 21:36:55 UTC on Tue 1 Dec
-   (`engine_stop`) and started at 09:24:34 UTC on Fri 4 Dec (`engine_gap` 59.8 h). The sessions of 2 and 3 Dec were
-   missed, and there is no planned-stop row for it. If that was the owner's planned pause, Product notes it here. If
-   not, it is an incident of its own.
+1. **The cause:** an orderly stop of the engine on the Mac at about 01:56 Berlin on Saturday 28 Nov. Whether the Mac
+   was shut down, restarted or logged out is not recorded, and the owner chose not to hold this record for it. The
+   lesson stands either way: a clean stop outside a planned pause must raise an alarm (the dead-man alarm and the
+   always-on checks of M21 and M28 cover it from 4 Dec).
+2. **The second silence (1 Dec 21:36 UTC to 4 Dec 09:24 UTC)** is not on record as a planned pause, so it is counted
+   as an incident of its own with the same cause class (an orderly stop on the Mac, cause not recorded) and the same
+   follow-up. It needs no separate fix beyond this one.
