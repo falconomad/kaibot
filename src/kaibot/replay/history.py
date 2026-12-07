@@ -144,6 +144,44 @@ class BarHistory:
         return cached[1].get(day, float("nan"))
 
 
+def daily_bars(g: pd.DataFrame, closes: Mapping[str, str] | None = None) -> pd.DataFrame:
+    """Daily bars from minute bars (ts UTC, o, h, l, c, v, vw), as Alpaca's SIP daily bar is made: one bar per
+    session, its open, high, low and close from the regular session only (09:30 until the close, ET), so its close is
+    the session's last regular print, never an after-hours or overnight one. Extended-hours prints (Form T: pre-market,
+    after-hours and, since 6 Dec 2026, the overnight session of the SIP's 23/5 exchanges) never set a daily bar's
+    price; a day without a regular print (a Sunday evening's overnight prints) has no daily bar. Volume and `vw` are
+    the regular session's too (the price the engine reads is what this has to match; Alpaca's volume, which counts
+    extended hours, is the daily store's, never this feed's). Stamped with the session's first regular minute.
+    `closes` {"YYYY-MM-DD": "HH:MM" ET}: the early closes (after a 13:00 close the after-hours begin at 13:00)."""
+    if g is None or not len(g):
+        return pd.DataFrame(columns=COLUMNS)
+    ts = pd.to_datetime(g["ts"], utc=True)
+    wall = ts.dt.tz_convert(ET)
+    mins = wall.dt.hour * 60 + wall.dt.minute - OPEN_MIN
+    end = np.full(len(g), N_MIN)
+    if closes:
+        days = wall.dt.strftime("%Y-%m-%d").to_numpy()
+        for d, hhmm in closes.items():
+            hh, mm = (int(x) for x in str(hhmm).split(":"))
+            end[days == str(d)] = hh * 60 + mm - OPEN_MIN
+    reg = g[((mins >= 0) & (mins < end)).to_numpy()]
+    if not len(reg):
+        return pd.DataFrame(columns=COLUMNS)
+    return (
+        reg.assign(day=pd.to_datetime(reg["ts"], utc=True).dt.tz_convert(ET).dt.date)
+        .groupby("day", as_index=False)
+        .agg(
+            ts=("ts", "first"),
+            o=("o", "first"),
+            h=("h", "max"),
+            l=("l", "min"),
+            c=("c", "last"),
+            v=("v", "sum"),
+            vw=("vw", "mean"),
+        )[COLUMNS]
+    )
+
+
 class HistoricalData:
     """The data client `LiveMarket` reads (`bars`, `latest_quotes`, `news_count`), served from stored bars as of
     the simulated clock: no bar that starts at or after `clock()` is ever returned.
@@ -152,7 +190,10 @@ class HistoricalData:
     spread, stamped `quote_age` before now (zero by default, as the replay assumes)."""
 
     def __init__(self, bars: BarHistory | Mapping[str, pd.DataFrame], clock: Callable[[], datetime],
-                 news: Mapping[str, np.ndarray] | None = None, quote_age: timedelta = timedelta(0)):
+                 news: Mapping[str, np.ndarray] | None = None, quote_age: timedelta = timedelta(0),
+                 closes: Mapping[str, str] | None = None):
+        """`closes`: the early closes ({"YYYY-MM-DD": "HH:MM" ET}) the daily bars end at (`daily_bars`)."""
+        self.closes = dict(closes or {})
         self.history = bars if isinstance(bars, BarHistory) else BarHistory(bars)
         self.frames = self.history.frames
         self.clock = clock
@@ -167,19 +208,7 @@ class HistoricalData:
             if g is None:
                 continue
             if timeframe == "1Day":
-                g = (
-                    g.assign(day=g["ts"].dt.tz_convert(ET).dt.date)
-                    .groupby("day", as_index=False)
-                    .agg(
-                        ts=("ts", "first"),
-                        o=("o", "first"),
-                        h=("h", "max"),
-                        l=("l", "min"),
-                        c=("c", "last"),
-                        v=("v", "sum"),
-                        vw=("vw", "mean"),
-                    )[COLUMNS]
-                )
+                g = daily_bars(g, self.closes)
             out[s] = g.reset_index(drop=True)
         return out
 
