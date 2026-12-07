@@ -41,7 +41,7 @@ describe("parity with engine/tickercheck.py (shared JSON)", () => {
 const NOW = new Date("2026-11-18T20:00:00Z"); // 15:00 ET, market open: today's bar must not count
 const SECRET = "paper-secret-never-shown", KEYID = "PKTESTKEYID000";
 const ENV = { VITE_SUPABASE_URL: "https://db.example.co", VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  ALPACA_API_KEY: KEYID, ALPACA_SECRET: SECRET };
+  ALPACA_DATA_KEY: KEYID, ALPACA_DATA_SECRET: SECRET };
 const ASSET = { symbol: "NBIS", class: "us_equity", exchange: "NASDAQ", status: "active", tradable: true, name: "Nebius Group N.V." };
 const PENDING = { symbol: "NBIS", status: "pending", reason: null, etf: null, in_catalogue: false, checked_on: "2026-11-18", detail: {} };
 
@@ -137,7 +137,7 @@ describe("POST /api/check-ticker", () => {
   });
 
   it("without the Alpaca keys: 'checks unavailable here', and the row stays pending for the Mac worker", async () => {
-    const r = await run({}, { ...ENV, ALPACA_API_KEY: undefined, ALPACA_SECRET: undefined });
+    const r = await run({}, { ...ENV, ALPACA_DATA_KEY: undefined, ALPACA_DATA_SECRET: undefined });
     expect(r.resp.status).toBe(200);
     expect(r.body).toMatchObject({ status: "unavailable", reason: "checks unavailable here", check: { status: "pending" } });
     expect(rpcs(r.calls)).toEqual(["kb_check_ticker"]);

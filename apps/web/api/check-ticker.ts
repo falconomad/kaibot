@@ -5,7 +5,7 @@
 // 1. kb_check_ticker(symbol) with the caller's own session and the publishable key (no service-role key exists): it is
 //    owner-only, queues today's row if there is none, and answers from the day's cache. Anything but `pending` is
 //    returned as it is: no Alpaca call.
-// 2. No ALPACA_API_KEY / ALPACA_SECRET here (preview deployments, local dev): "checks unavailable here"; the row stays
+// 2. No ALPACA_DATA_KEY / ALPACA_DATA_SECRET here (preview deployments, local dev): "checks unavailable here"; the row stays
 //    pending for the Mac worker (scripts/run_ticker_checks.py).
 // 3. Otherwise read Alpaca PAPER, GET only: the asset record (paper-api /v2/assets/{symbol}) and completed daily SIP
 //    bars (data /v2/stocks/{symbol}/bars), the window ending 16 minutes ago (SIP only when >= 15 min old) and only
@@ -239,8 +239,9 @@ export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, now
   }
   if (!check || check.status !== "pending") return json({ status: "answered", check });
 
-  // 2. no paper keys here, or not the paper endpoint: leave the row pending for the Mac worker
-  const keyId = env.ALPACA_API_KEY, secret = env.ALPACA_SECRET;
+  // 2. no data pair here, or not the paper endpoint: leave the row pending for the Mac worker. #835: the data pair of the
+  //    second, empty paper account (data.env) reads asset records and bars as well; the trading pair is never read here.
+  const keyId = env.ALPACA_DATA_KEY, secret = env.ALPACA_DATA_SECRET;
   if (!keyId || !secret) return json({ status: "unavailable", reason: "checks unavailable here", check });
   if (!paperOnly(env.ALPACA_BASE_URL)) {
     console.error("check-ticker: ALPACA_BASE_URL is not the paper endpoint; refusing to read the broker");

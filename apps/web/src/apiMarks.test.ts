@@ -1,46 +1,49 @@
 // The /api/marks serverless function (api/marks.ts) with fetch stubbed: no network, no keys.
 // Stakeholder, 19 Nov 2026: "why the amounts on the dashboard are not updating in realtime". The function reads what the
-// paper account holds, with the price of each stock now, so the page can mark the book between two closes.
-// 1. Owner only: the caller's own session is checked with an owner-only RPC before anything touches Alpaca, on every
+// paper run holds, with the price of each stock now, so the page can mark the book between two closes.
+// 1. Owner only: the caller's own session is checked with an owner-only RPC before anything else is read, on every
 //    request, a cached answer included.
-// 2. Paper and read-only: every Alpaca call in every test is a GET to /v2/positions of the paper host or to SPY's IEX
-//    snapshot on the data host, and nothing else.
-// 3. The engine shares the account's request budget: at most one upstream call per 10 seconds per instance, never a
-//    retry, a hard timeout.
+// 2. #835 (audit 3 O-3 / O-12): the held stocks come from the database (kb_runs, kb_book), never from the broker; the
+//    one Alpaca call is a GET of the snapshots on the data host, with the DATA pair (ALPACA_DATA_KEY/SECRET), never
+//    the trading pair.
+// 3. At most one upstream window per 10 seconds per instance, never a retry, a hard timeout.
 // 4. The answer is {available, as_of, positions: [{symbol, qty, price, prev_close}], spy} and nothing else.
-// 5. SPY (stakeholder, 24 Nov 2026): its last trade and the close of the session before it, side by side with the
-//    positions; a SPY read that fails never fails or delays the positions.
+// 5. SPY (stakeholder, 24 Nov 2026): its last trade and the close of the session before it, in the same snapshots
+//    call; a SPY it cannot read never fails the positions.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KEEP_MS, MIN_GAP_MS, PAPER_URL, POSITIONS_URL, SPY_URL, TIMEOUT_MS, handle, newCache, spyOf } from "../api/marks";
+import { DATA_URL, KEEP_MS, MAX_HELD, MIN_GAP_MS, SNAPSHOTS_URL, TIMEOUT_MS, handle, newCache, snapshotsUrl, spyOf } from "../api/marks";
 
 import SOURCE from "../api/marks.ts?raw";
 import VERCEL from "../vercel.json";
 
 const T0 = Date.parse("2026-11-19T17:40:00.000Z"); // Thursday 12:40 ET: the market is open
-const SECRET = "paper-secret-never-shown", KEYID = "PKTESTKEYID000";
+const SECRET = "data-secret-never-shown", KEYID = "PKDATAKEYID000";
+const TRADING_SECRET = "trading-secret-never-read", TRADING_ID = "PKTRADINGID000";
 const ENV = { VITE_SUPABASE_URL: "https://db.example.co", VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  ALPACA_API_KEY: KEYID, ALPACA_SECRET: SECRET };
+  ALPACA_DATA_KEY: KEYID, ALPACA_DATA_SECRET: SECRET,
+  // the trading pair may still be in Vercel's environment until the owner removes it: it is never read
+  ALPACA_API_KEY: TRADING_ID, ALPACA_SECRET: TRADING_SECRET, ALPACA_BASE_URL: "https://paper-api.alpaca.markets" };
 const NONE = { available: false, as_of: null, positions: [] };
 
-// Two rows as Alpaca sends them (GET /v2/positions on the paper account, 19 Nov 2026): every number is a string, and
-// there is far more in a row than the page may see.
-const row = (symbol: string, qty: string, price: string, prev: string, over: Record<string, unknown> = {}) => ({
-  asset_id: "0dd35bf7-a49c-4068-bce0-8e40b700454d", symbol, exchange: "NYSE", asset_class: "us_equity", asset_marginable: true, qty, qty_available: qty,
-  avg_entry_price: "160.59", side: "long", market_value: "3173.6", cost_basis: "3211.8", unrealized_pl: "-38.2", unrealized_plpc: "-0.01189",
-  unrealized_intraday_pl: "-38", unrealized_intraday_plpc: "-0.01183", current_price: price, lastday_price: prev, change_today: "-0.01183", ...over });
-const ROWS = [row("XOM", "20", "158.68", "160.58"), row("ABBV", "5", "282.365", "286.01")];
-const MARKS = [{ symbol: "XOM", qty: 20, price: 158.68, prev_close: 160.58 }, { symbol: "ABBV", qty: 5, price: 282.365, prev_close: 286.01 }];
-// SPY's snapshot as the data host sends it (GET /v2/stocks/SPY/snapshot?feed=iex): the day's bar and the one before.
+// The run's book as kb_book sends it (0028): one row per rule and stock; XOM held by two rules.
+const pos = (rule: string, symbol: string, qty: number) => ({ rule, symbol, qty, avg_cost: 150, last: 160, mark: 160, opened_session: "2026-11-18" });
+const BOOK = { run_id: 7, session: "2026-11-18", positions: [pos("trend_momentum", "ABBV", 5), pos("trend_momentum", "XOM", 12), pos("index_core", "XOM", 8)] };
+const RUNS = [{ id: 9, kind: "backtest", status: "running" }, { id: 7, kind: "paper", status: "running" }, { id: 3, kind: "paper", status: "ended" }];
+// A snapshot as the data host sends it (GET /v2/stocks/snapshots?symbols=...&feed=iex): the day's bar and the one before.
 const bar = (t: string, c: number) => ({ t, o: c, h: c, l: c, c, v: 1000, n: 10, vw: c });
 const snap = (p = 662.1, t = "2026-11-19T17:39:59.5Z", daily = bar("2026-11-19T05:00:00Z", 661), prev = bar("2026-11-18T05:00:00Z", 659.3)) => ({
-  symbol: "SPY", latestTrade: { t, x: "V", p, s: 100, c: ["@"], i: 1, z: "B" }, latestQuote: { t, ax: "V", ap: p + 0.01, as: 1, bx: "V", bp: p - 0.01, bs: 1 },
+  latestTrade: { t, x: "V", p, s: 100, c: ["@"], i: 1, z: "B" }, latestQuote: { t, ax: "V", ap: p + 0.01, as: 1, bx: "V", bp: p - 0.01, bs: 1 },
   minuteBar: bar("2026-11-19T17:39:00Z", p), dailyBar: daily, prevDailyBar: prev });
+const SNAPS = { SPY: snap(), XOM: snap(158.68, "2026-11-19T17:39:58Z", bar("2026-11-19T05:00:00Z", 159), bar("2026-11-18T05:00:00Z", 160.58)),
+  ABBV: snap(282.365, "2026-11-19T17:39:57Z", bar("2026-11-19T05:00:00Z", 283), bar("2026-11-18T05:00:00Z", 286.01)) };
+const MARKS = [{ symbol: "ABBV", qty: 5, price: 282.365, prev_close: 286.01 }, { symbol: "XOM", qty: 20, price: 158.68, prev_close: 160.58 }];
 const SPY = { price: 662.1, as_of: "2026-11-19T17:39:59.500Z", prev_close: 659.3, prev_session: "2026-11-18" };
 
 type Call = { url: string; method: string; body: string | null; headers: Record<string, string>; signal: AbortSignal | null };
-type Stub = { rows?: unknown; status?: number; hang?: boolean; throws?: Error; owner?: { status: number; code: string };
-  /** kb_me's answer (default: the owner); `noMe`: kb_me is missing (a database before 0045, PostgREST 404) */ me?: unknown; noMe?: boolean; runs?: { status: number; code: string };
-  spy?: unknown; spyStatus?: number; spyThrows?: Error };
+type Rpc = { status: number; code: string };
+type Stub = { snaps?: unknown; status?: number; hang?: boolean; throws?: Error; owner?: Rpc;
+  /** kb_me's answer (default: the owner); `noMe`: kb_me is missing (a database before 0045, PostgREST 404) */ me?: unknown; noMe?: boolean;
+  runs?: unknown; runsErr?: Rpc; book?: unknown; bookErr?: Rpc; dbHang?: boolean };
 function stub(o: Stub = {}) {
   const calls: Call[] = [];
   const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,39 +54,35 @@ function stub(o: Stub = {}) {
       if (o.owner) return res({ code: o.owner.code, message: "not authorised" }, o.owner.status);
       if (url.endsWith("/kb_me")) return o.noMe ? res({ code: "PGRST202", message: "Could not find the function public.kb_me" }, 404)
         : res(o.me !== undefined ? o.me : { owner: true, member: false, helper: false, name: null, can_invite: true });
-      return o.runs ? res({ code: o.runs.code, message: "not authorised" }, o.runs.status) : res([{ id: 7, kind: "paper" }]);
+      if (o.dbHang) return new Promise<Response>(() => {});
+      if (url.endsWith("/kb_runs")) return o.runsErr ? res({ code: o.runsErr.code, message: "no" }, o.runsErr.status) : res(o.runs !== undefined ? o.runs : RUNS);
+      if (url.endsWith("/kb_book")) return o.bookErr ? res({ code: o.bookErr.code, message: "no" }, o.bookErr.status) : res(o.book !== undefined ? o.book : BOOK);
     }
     if (url.includes("alpaca.markets")) {
       if (o.hang) return new Promise<Response>(() => {});
       if (o.throws) throw o.throws;
-      if (url === SPY_URL) {
-        if (o.spyThrows) throw o.spyThrows;
-        return res(o.spy !== undefined ? o.spy : snap(), o.spyStatus ?? o.status ?? 200);
-      }
-      return res(o.rows !== undefined ? o.rows : ROWS, o.status ?? 200);
+      return res(o.snaps !== undefined ? o.snaps : SNAPS, o.status ?? 200);
     }
     return res({ message: "not found" }, 404);
   }) as typeof fetch;
-  return { f, calls, set: (next: Stub) => { Object.assign(o, { rows: undefined, status: undefined, hang: undefined, throws: undefined, owner: undefined, me: undefined, noMe: undefined, runs: undefined, spy: undefined, spyStatus: undefined, spyThrows: undefined }, next); } };
+  return { f, calls, set: (next: Stub) => { for (const k of Object.keys(o)) delete (o as Record<string, unknown>)[k]; Object.assign(o, next); } };
 }
 const req = (init: { method?: string; auth?: string | null } = {}) => new Request("https://kaibo.example/api/marks", { method: init.method ?? "GET",
   headers: init.auth === null ? {} : { Authorization: init.auth ?? "Bearer eyJhbGciOi.user.jwt" } });
 
-/** The positions reads (the paper account) and the SPY reads (the data host), counted apart. */
-const alpaca = (calls: Call[]) => calls.filter((c) => c.url === POSITIONS_URL);
-const spyReads = (calls: Call[]) => calls.filter((c) => c.url === SPY_URL);
 const anyAlpaca = (calls: Call[]) => calls.filter((c) => c.url.includes("alpaca.markets"));
 const rpcs = (calls: Call[]) => calls.filter((c) => c.url.includes("/rest/v1/rpc/")).map((c) => c.url.split("/rpc/")[1]);
-/** Read-only: nothing but GET, nothing but the paper account's positions and SPY's snapshot; never an order, never the
- *  account, never another symbol. */
+const symbolsOf = (c: Call) => new URL(c.url).searchParams.get("symbols")!.split(",");
+/** Read-only and data-only: nothing but GET of the data host's snapshots on IEX with the data pair; never an order,
+ *  never the trading account's host, never the trading pair. */
 function readOnly(calls: Call[]) {
   for (const c of anyAlpaca(calls)) {
     expect(c.method).toBe("GET");
-    expect(["https://paper-api.alpaca.markets/v2/positions", "https://data.alpaca.markets/v2/stocks/SPY/snapshot?feed=iex"]).toContain(c.url);
+    expect(c.url.startsWith(`${SNAPSHOTS_URL}?symbols=`)).toBe(true);
+    expect(new URL(c.url).searchParams.get("feed")).toBe("iex");
     expect(c.body).toBeNull();
+    expect(JSON.stringify(c.headers)).not.toMatch(new RegExp(`${TRADING_ID}|${TRADING_SECRET}`));
   }
-  // every positions read has its SPY read beside it, and no more: SPY adds one call per window, never a retry
-  expect(spyReads(calls).length).toBeLessThanOrEqual(alpaca(calls).length);
 }
 const all: Call[] = [];
 afterEach(() => { readOnly(all); all.length = 0; vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -118,21 +117,25 @@ describe("GET /api/marks: who may ask", () => {
     }
   });
 
-  it("asks the owner-only RPC first, with the caller's own JWT and the publishable key", async () => {
+  it("asks the owner-only RPC first, then the book, then one snapshots read; all RPCs with the caller's own JWT", async () => {
     const i = instance();
     const r = await i.get();
     expect(r.resp.status).toBe(200);
-    expect(i.calls.map((c) => c.url)).toEqual(["https://db.example.co/rest/v1/rpc/kb_me", SPY_URL, POSITIONS_URL]);
-    expect(i.calls[0].headers.Authorization).toBe("Bearer eyJhbGciOi.user.jwt");
-    expect(i.calls[0].headers.apikey).toBe("sb_publishable_test"); // no service-role key exists
-    expect(i.calls[0].method).toBe("POST");
-    expect(i.calls[0].body).toBe("{}"); // kb_me takes nothing and only reads (#723: not kb_runs, which returned every run)
-    expect(i.calls[0].signal).toBeInstanceOf(AbortSignal);
-    // the check (4 s at most) and the read (4 s at most) fit the function's limit
+    expect(i.calls.map((c) => c.url)).toEqual(["https://db.example.co/rest/v1/rpc/kb_me", "https://db.example.co/rest/v1/rpc/kb_runs",
+      "https://db.example.co/rest/v1/rpc/kb_book", snapshotsUrl(["SPY", "ABBV", "XOM"])]);
+    for (const c of i.calls.slice(0, 3)) {
+      expect(c.headers.Authorization).toBe("Bearer eyJhbGciOi.user.jwt");
+      expect(c.headers.apikey).toBe("sb_publishable_test"); // no service-role key exists
+      expect(c.method).toBe("POST");
+      expect(c.signal).toBeInstanceOf(AbortSignal);
+    }
+    expect(i.calls[0].body).toBe("{}"); // kb_me takes nothing and only reads (#723)
+    expect(JSON.parse(i.calls[2].body!)).toEqual({ p_run: 7, p_session: null }); // the newest running paper run
+    // the check (4 s at most) and the window's reads (4 s at most, together) fit the function's limit
     expect(2 * TIMEOUT_MS).toBeLessThan((VERCEL as { functions: Record<string, { maxDuration: number }> }).functions["api/marks.ts"].maxDuration * 1000);
   });
 
-  it("someone who is not the owner gets 403 and never reaches Alpaca", async () => {
+  it("someone who is not the owner gets 403 and nothing else is read", async () => {
     const i = instance({ owner: { status: 403, code: "42501" } });
     const r = await i.get();
     expect(r.resp.status).toBe(403);
@@ -141,7 +144,7 @@ describe("GET /api/marks: who may ask", () => {
     expect(anyAlpaca(i.calls)).toHaveLength(0);
   });
 
-  it("#723: kb_me answers but not as the owner (a member, a helper, a stranger, a body of another shape): 403, never Alpaca", async () => {
+  it("#723: kb_me answers but not as the owner (a member, a helper, a stranger, a body of another shape): 403, nothing read", async () => {
     for (const me of [{ owner: false, member: true, helper: false, name: "Mia", can_invite: false }, { owner: false, helper: true },
       { owner: "true" }, { owner: 1 }, {}, null, [], [{ owner: true }], "owner"]) {
       const i = instance({ me });
@@ -156,8 +159,8 @@ describe("GET /api/marks: who may ask", () => {
   it("#723: kb_me missing (a database before 0045): the old check, kb_runs, decides", async () => {
     const ok = instance({ noMe: true });
     expect((await ok.get()).resp.status).toBe(200);
-    expect(rpcs(ok.calls)).toEqual(["kb_me", "kb_runs"]);
-    const no = instance({ noMe: true, runs: { status: 403, code: "42501" } });
+    expect(rpcs(ok.calls)).toEqual(["kb_me", "kb_runs", "kb_runs", "kb_book"]);
+    const no = instance({ noMe: true, runsErr: { status: 403, code: "42501" } });
     expect((await no.get()).resp.status).toBe(403);
     expect(rpcs(no.calls)).toEqual(["kb_me", "kb_runs"]);
     expect(anyAlpaca(no.calls)).toHaveLength(0);
@@ -166,13 +169,13 @@ describe("GET /api/marks: who may ask", () => {
   it("an expired or made-up session gets 401; a database that cannot be read gets 502; neither reaches Alpaca", async () => {
     const expired = instance({ owner: { status: 401, code: "PGRST301" } });
     expect((await expired.get()).resp.status).toBe(401);
-    expect(alpaca(expired.calls)).toHaveLength(0);
+    expect(anyAlpaca(expired.calls)).toHaveLength(0);
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const down = instance({ owner: { status: 500, code: "XX000" } });
     const r = await down.get();
     expect(r.resp.status).toBe(502);
     expect(r.body).toEqual({ error: "the database could not be read" });
-    expect(alpaca(down.calls)).toHaveLength(0);
+    expect(anyAlpaca(down.calls)).toHaveLength(0);
     expect(err).toHaveBeenCalled();
   });
 
@@ -184,9 +187,9 @@ describe("GET /api/marks: who may ask", () => {
     const r = await i.get(req({ auth: "Bearer someone.else.jwt" }));
     expect(r.resp.status).toBe(403);
     expect(r.text).not.toContain("XOM");
-    expect(rpcs(i.calls)).toEqual(["kb_me", "kb_me"]);
-    expect(i.calls[3].headers.Authorization).toBe("Bearer someone.else.jwt");
-    expect(alpaca(i.calls)).toHaveLength(1);
+    expect(rpcs(i.calls)).toEqual(["kb_me", "kb_runs", "kb_book", "kb_me"]);
+    expect(i.calls[4].headers.Authorization).toBe("Bearer someone.else.jwt");
+    expect(anyAlpaca(i.calls)).toHaveLength(1);
   });
 });
 
@@ -199,17 +202,35 @@ describe("GET /api/marks: the answer", () => {
     expect(Object.keys(r.body.spy)).toEqual(["price", "as_of", "prev_close", "prev_session"]);
     expect(r.text).not.toMatch(/latestQuote|minuteBar|"ap"|"bp"/);
     for (const p of r.body.positions) expect(Object.keys(p)).toEqual(["symbol", "qty", "price", "prev_close"]);
-    // nothing else of the broker's row, the account or the keys
-    expect(r.text).not.toMatch(/asset_id|0dd35bf7|avg_entry|cost_basis|market_value|unrealized|account|side|exchange/);
+    // nothing else of the book: no cost, no rule, no run
+    expect(r.text).not.toMatch(/avg_cost|rule|trend_momentum|run_id|opened_session/);
     expect(r.resp.headers.get("cache-control")).toBe("no-store"); // never kept by a CDN: it is the owner's alone
     expect(r.resp.headers.get("content-type")).toBe("application/json");
   });
 
-  it("sends Alpaca one GET with the paper keys, a timeout signal and no body", async () => {
+  it("the held shares are the book's, summed per stock across rules: XOM 12 + 8 = 20", async () => {
+    const r = await instance().get();
+    expect(r.body.positions.find((p: { symbol: string }) => p.symbol === "XOM").qty).toBe(20);
+  });
+
+  it("the run is the newest paper run that is running or paused; none: nothing held, and SPY still read", async () => {
+    const paused = instance({ runs: [{ id: 7, kind: "paper", status: "running" }, { id: 11, kind: "paper", status: "paused" }, { id: 12, kind: "paper", status: "scheduled" }] });
+    await paused.get();
+    expect(JSON.parse(paused.calls[2].body!)).toEqual({ p_run: 11, p_session: null });
+    for (const runs of [[], [{ id: 3, kind: "paper", status: "ended" }], [{ id: 9, kind: "backtest", status: "running" }]]) {
+      const i = instance({ runs });
+      const r = await i.get();
+      expect(r.body, JSON.stringify(runs)).toEqual({ available: true, as_of: "2026-11-19T17:40:00.000Z", positions: [], spy: SPY });
+      expect(rpcs(i.calls)).toEqual(["kb_me", "kb_runs"]);
+      expect(symbolsOf(anyAlpaca(i.calls)[0])).toEqual(["SPY"]);
+    }
+  });
+
+  it("sends Alpaca one GET with the data pair, a timeout signal and no body; never the trading pair", async () => {
     const i = instance();
     await i.get();
-    const [c] = alpaca(i.calls);
-    expect(c.url).toBe(`${PAPER_URL}/v2/positions`);
+    const [c] = anyAlpaca(i.calls);
+    expect(c.url).toBe(`${DATA_URL}/v2/stocks/snapshots?symbols=SPY,ABBV,XOM&feed=iex`);
     expect(c.method).toBe("GET");
     expect(c.headers["APCA-API-KEY-ID"]).toBe(KEYID);
     expect(c.headers["APCA-API-SECRET-KEY"]).toBe(SECRET);
@@ -217,32 +238,42 @@ describe("GET /api/marks: the answer", () => {
     expect(c.body).toBeNull();
   });
 
-  it("an account that holds nothing is an answer: available, with no positions", async () => {
-    const r = await instance({ rows: [] }).get();
+  it("a book that holds nothing is an answer: available, with no positions", async () => {
+    const r = await instance({ book: { ...BOOK, positions: [] } }).get();
     expect(r.body).toEqual({ available: true, as_of: "2026-11-19T17:40:00.000Z", positions: [], spy: SPY });
   });
 
-  it("a previous close the broker does not give is null; a short position keeps its sign (the page refuses it)", async () => {
-    const r = await instance({ rows: [row("NBIS", "3", "101.5", "", { lastday_price: null }), row("TSLA", "-2", "400", "410", { side: "short" })] }).get();
+  it("a previous close the snapshot does not give is null; a short position keeps its sign (the page refuses it); a sum of 0 is not held", async () => {
+    const book = { positions: [pos("a", "NBIS", 3), pos("a", "TSLA", -2), pos("a", "KO", 4), pos("b", "KO", -4)] };
+    const snaps = { SPY: snap(), NBIS: { ...snap(101.5), dailyBar: null, prevDailyBar: null }, TSLA: snap(400, "2026-11-19T17:39:00Z", bar("2026-11-19T05:00:00Z", 401), bar("2026-11-18T05:00:00Z", 410)) };
+    const i = instance({ book, snaps });
+    const r = await i.get();
     expect(r.body.positions).toEqual([{ symbol: "NBIS", qty: 3, price: 101.5, prev_close: null }, { symbol: "TSLA", qty: -2, price: 400, prev_close: 410 }]);
+    expect(symbolsOf(anyAlpaca(i.calls)[0])).toEqual(["SPY", "NBIS", "TSLA"]);
   });
 
-  it("a row it cannot read makes the whole answer unavailable: never a list with a holding missing", async () => {
+  it("a held stock the snapshots do not answer, or a book row it cannot read, makes the whole answer unavailable: never a list with a holding missing", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const bad: unknown[] = [
-      { message: "forbidden" }, null, "[]",
-      [row("XOM", "20", "158.68", "160.58"), row("ABBV", "5", "n/a", "286.01")],
-      [row("XOM", "20", "0", "160.58")], [row("XOM", "twenty", "158.68", "160.58")],
-      [row("XOM", "20", "158.68", "160.58"), { qty: "5", current_price: "3" }],
-      [row("XOM", "20", "158.68", "160.58", { symbol: "x".repeat(40) })],
+    const badSnaps: unknown[] = [
+      { message: "forbidden" }, null, "[]", { SPY: snap(), XOM: SNAPS.XOM },
+      { ...SNAPS, ABBV: { ...SNAPS.ABBV, latestTrade: { t: "2026-11-19T17:39:57Z", p: 0 } } },
+      { ...SNAPS, XOM: null },
     ];
-    for (const rows of bad) expect((await instance({ rows }).get()).body, JSON.stringify(rows).slice(0, 60)).toEqual(NONE);
+    for (const snaps of badSnaps) expect((await instance({ snaps }).get()).body, JSON.stringify(snaps).slice(0, 60)).toEqual(NONE);
+    const badBooks: unknown[] = [
+      null, [], { positions: null }, { positions: [pos("a", "XOM", Number.NaN)] }, { positions: [{ rule: "a", qty: 5 }] },
+      { positions: [pos("a", "x".repeat(40), 5)] }, { positions: [pos("a", "AB@2026-11-05", 5)] },
+      { positions: Array.from({ length: MAX_HELD + 1 }, (_, k) => pos("a", `S${k}`, 1)) },
+    ];
+    for (const book of badBooks) expect((await instance({ book }).get()).body, JSON.stringify(book).slice(0, 60)).toEqual(NONE);
+    for (const runs of [null, { id: 7 }, "x"]) expect((await instance({ runs }).get()).body).toEqual(NONE);
+    expect((await instance({ bookErr: { status: 500, code: "XX000" } }).get()).body).toEqual(NONE);
     expect(warn).toHaveBeenCalled();
   });
 });
 
-describe("GET /api/marks: the engine's request budget", () => {
-  it("one upstream call per 10 seconds per instance: every request inside the window gets the cached answer", async () => {
+describe("GET /api/marks: the request budget", () => {
+  it("one upstream window per 10 seconds per instance: every request inside the window gets the cached answer", async () => {
     expect(MIN_GAP_MS).toBe(10_000);
     const i = instance();
     const first = await i.get();
@@ -250,22 +281,22 @@ describe("GET /api/marks: the engine's request budget", () => {
       i.at(ms);
       expect((await i.get()).body).toEqual(first.body); // the same prices and the same as_of: the page can tell their age
     }
-    expect(alpaca(i.calls)).toHaveLength(1);
+    expect(anyAlpaca(i.calls)).toHaveLength(1);
     i.at(10_000);
-    i.set({ rows: [row("XOM", "20", "159.10", "160.58")] });
+    i.set({ snaps: { ...SNAPS, XOM: snap(159.1, "2026-11-19T17:40:09Z", bar("2026-11-19T05:00:00Z", 159), bar("2026-11-18T05:00:00Z", 160.58)) } });
     const next = await i.get();
-    expect(next.body).toEqual({ available: true, as_of: "2026-11-19T17:40:10.000Z", positions: [{ symbol: "XOM", qty: 20, price: 159.1, prev_close: 160.58 }], spy: SPY });
-    expect(alpaca(i.calls)).toHaveLength(2);
-    expect(spyReads(i.calls)).toHaveLength(2); // SPY in the same window: one more call per 10 s, no more
-    expect(rpcs(i.calls)).toHaveLength(6); // the owner check is not cached
+    expect(next.body).toEqual({ available: true, as_of: "2026-11-19T17:40:10.000Z", positions: [MARKS[0], { symbol: "XOM", qty: 20, price: 159.1, prev_close: 160.58 }], spy: SPY });
+    expect(anyAlpaca(i.calls)).toHaveLength(2); // SPY in the same call: one Alpaca call per 10 s, no more
+    expect(rpcs(i.calls).filter((n) => n === "kb_me")).toHaveLength(6); // the owner check is not cached
+    expect(rpcs(i.calls).filter((n) => n === "kb_book")).toHaveLength(2); // the book is read once per window
   });
 
-  it("requests that arrive together share one call", async () => {
+  it("requests that arrive together share one window", async () => {
     const i = instance();
     const answers = await Promise.all(Array.from({ length: 20 }, () => i.raw().then((r) => r.json())));
     all.push(...i.calls);
-    expect(alpaca(i.calls)).toHaveLength(1);
-    expect(spyReads(i.calls)).toHaveLength(1);
+    expect(anyAlpaca(i.calls)).toHaveLength(1);
+    expect(rpcs(i.calls).filter((n) => n === "kb_book")).toHaveLength(1);
     for (const a of answers) expect(a).toEqual({ available: true, as_of: "2026-11-19T17:40:00.000Z", positions: MARKS, spy: SPY });
   });
 
@@ -274,14 +305,14 @@ describe("GET /api/marks: the engine's request budget", () => {
     for (const o of [{ status: 500 }, { status: 429 }, { status: 401 }, { throws: new TypeError("fetch failed") }] as Stub[]) {
       const i = instance(o);
       expect((await i.get()).body).toEqual(NONE);
-      expect(alpaca(i.calls)).toHaveLength(1);
+      expect(anyAlpaca(i.calls)).toHaveLength(1);
       i.at(3_000);
       expect((await i.get()).body).toEqual(NONE);
-      expect(alpaca(i.calls)).toHaveLength(1);
+      expect(anyAlpaca(i.calls)).toHaveLength(1);
       i.at(10_000);
       i.set({});
       expect((await i.get()).body.available).toBe(true);
-      expect(alpaca(i.calls)).toHaveLength(2);
+      expect(anyAlpaca(i.calls)).toHaveLength(2);
     }
     expect(warn).toHaveBeenCalled();
   });
@@ -300,7 +331,7 @@ describe("GET /api/marks: the engine's request budget", () => {
     expect((await i.get()).body).toEqual(NONE);
     i.at(40_000);
     expect((await i.get()).body).toEqual(NONE);
-    expect(alpaca(i.calls)).toHaveLength(5); // 0, 10, 20, 30 and 40 s: never two inside one window
+    expect(anyAlpaca(i.calls)).toHaveLength(5); // 0, 10, 20, 30 and 40 s: never two inside one window
   });
 
   it("two minutes of requests every second cost 12 calls, with Alpaca up or down", async () => {
@@ -308,9 +339,8 @@ describe("GET /api/marks: the engine's request budget", () => {
     for (const o of [{}, { status: 500 }, { throws: new Error("boom") }] as Stub[]) {
       const i = instance(o);
       for (let s = 0; s < 120; s++) { i.at(s * 1000); await i.get(); }
-      expect(alpaca(i.calls)).toHaveLength(12);
-      const starts = alpaca(i.calls).length;
-      expect(starts).toBeLessThanOrEqual(120_000 / MIN_GAP_MS);
+      expect(anyAlpaca(i.calls)).toHaveLength(12);
+      expect(anyAlpaca(i.calls).length).toBeLessThanOrEqual(120_000 / MIN_GAP_MS);
     }
   });
 
@@ -325,64 +355,66 @@ describe("GET /api/marks: the engine's request budget", () => {
     expect(done).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(done).toEqual(NONE);
-    expect(alpaca(s.calls)).toHaveLength(1);
-    expect(alpaca(s.calls)[0].signal!.aborted).toBe(true);
-    expect(spyReads(s.calls)[0].signal!.aborted).toBe(true);
+    expect(anyAlpaca(s.calls)).toHaveLength(1);
+    expect(anyAlpaca(s.calls)[0].signal!.aborted).toBe(true);
     // and no second try inside the window
     await vi.advanceTimersByTimeAsync(2_000);
     expect(await (await handle(req(), ENV, s.f, Date.now, cache)).json()).toEqual(NONE);
-    expect(alpaca(s.calls)).toHaveLength(1);
+    expect(anyAlpaca(s.calls)).toHaveLength(1);
+    all.push(...s.calls);
+  });
+
+  it("the book read and the snapshots read share that one deadline: a database that hangs costs 4 seconds, not more, and no Alpaca call", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.useFakeTimers({ now: T0 });
+    const s = stub({ dbHang: true }), cache = newCache();
+    let done: unknown = null;
+    void handle(req(), ENV, s.f, Date.now, cache).then((r) => r.json()).then((b) => { done = b; });
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    expect(done).toEqual(NONE);
+    expect(rpcs(s.calls)).toEqual(["kb_me", "kb_runs"]);
+    expect(s.calls[1].signal!.aborted).toBe(true);
+    expect(anyAlpaca(s.calls)).toHaveLength(0);
     all.push(...s.calls);
   });
 });
 
 describe("GET /api/marks: where it cannot answer", () => {
-  it("without the Alpaca keys (preview deployments): {available:false}, cleanly, and no Alpaca call", async () => {
-    for (const env of [{ ...ENV, ALPACA_API_KEY: undefined, ALPACA_SECRET: undefined }, { ...ENV, ALPACA_SECRET: "" }, { ...ENV, ALPACA_API_KEY: undefined }]) {
+  it("without the data pair (preview deployments, or before the owner sets it): {available:false}, cleanly, and no Alpaca call", async () => {
+    for (const env of [{ ...ENV, ALPACA_DATA_KEY: undefined, ALPACA_DATA_SECRET: undefined }, { ...ENV, ALPACA_DATA_SECRET: "" }, { ...ENV, ALPACA_DATA_KEY: undefined }]) {
       const i = instance({}, env);
       const r = await i.get();
       expect(r.resp.status).toBe(200);
-      expect(r.body).toEqual(NONE);
+      expect(r.body).toEqual(NONE); // the trading pair is there in these envs, and is not used in its place
       expect(rpcs(i.calls)).toEqual(["kb_me"]); // still owner only: a stranger learns nothing about the deployment
       expect(anyAlpaca(i.calls)).toHaveLength(0);
     }
-    const stranger = instance({ owner: { status: 403, code: "42501" } }, { ...ENV, ALPACA_API_KEY: undefined });
+    const stranger = instance({ owner: { status: 403, code: "42501" } }, { ...ENV, ALPACA_DATA_KEY: undefined });
     expect((await stranger.get()).resp.status).toBe(403);
   });
 
   it("without the database's address: {available:false} and nothing is called", async () => {
-    const i = instance({}, { ALPACA_API_KEY: KEYID, ALPACA_SECRET: SECRET });
+    const i = instance({}, { ALPACA_DATA_KEY: KEYID, ALPACA_DATA_SECRET: SECRET });
     expect((await i.get()).body).toEqual(NONE);
     expect(i.calls).toHaveLength(0);
   });
 
-  it("refuses a base URL that is not the paper one and reads nothing", async () => {
-    for (const live of ["https://api.alpaca.markets", "https://paper-api.alpaca.markets.evil.example", "http://paper-api.alpaca.markets",
-      "https://paper-api.alpaca.markets/v2", "https://data.alpaca.markets"]) {
-      const err = vi.spyOn(console, "error").mockImplementation(() => {});
-      const i = instance({}, { ...ENV, ALPACA_BASE_URL: live });
-      expect((await i.get()).body).toEqual(NONE);
-      expect(anyAlpaca(i.calls)).toHaveLength(0);
-      expect(JSON.stringify(err.mock.calls)).not.toContain(live); // nothing from the environment is logged
-      err.mockRestore();
-    }
-    for (const paper of ["https://paper-api.alpaca.markets", "https://paper-api.alpaca.markets/", ""]) {
-      const ok = instance({}, { ...ENV, ALPACA_BASE_URL: paper });
-      expect((await ok.get()).body.available).toBe(true);
-      expect(alpaca(ok.calls)[0].url).toBe("https://paper-api.alpaca.markets/v2/positions"); // the constant, never the variable
+  it("the address is the constant whatever ALPACA_BASE_URL says: the trading host is never asked", async () => {
+    for (const base of ["https://api.alpaca.markets", "https://paper-api.alpaca.markets", "https://evil.example", undefined]) {
+      const i = instance({}, { ...ENV, ALPACA_BASE_URL: base });
+      expect((await i.get()).body.available).toBe(true);
+      expect(anyAlpaca(i.calls).map((c) => new URL(c.url).origin)).toEqual([DATA_URL]);
     }
   });
 
   it("keys never appear in a response or a log line", async () => {
     const spies = (["log", "info", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => {}));
     const outs = [await instance().get(), await instance({ status: 500 }).get(), await instance({ status: 401 }).get(),
-      await instance({ throws: new Error(`request to ${POSITIONS_URL} with ${SECRET} failed`) }).get(),
-      await instance({ rows: { message: SECRET } }).get(), await instance({}, { ...ENV, ALPACA_BASE_URL: "https://api.alpaca.markets" }).get(),
-      await instance({ owner: { status: 500, code: "XX000" } }).get()];
-    for (const o of outs) { expect(o.text).not.toContain(SECRET); expect(o.text).not.toContain(KEYID); }
+      await instance({ throws: new Error(`request to ${SNAPSHOTS_URL} with ${SECRET} failed`) }).get(),
+      await instance({ snaps: { message: SECRET } }).get(), await instance({ owner: { status: 500, code: "XX000" } }).get()];
+    for (const o of outs) for (const k of [SECRET, KEYID, TRADING_SECRET, TRADING_ID]) expect(o.text).not.toContain(k);
     const logged = JSON.stringify(spies.map((s) => s.mock.calls));
-    expect(logged).not.toContain(SECRET);
-    expect(logged).not.toContain(KEYID);
+    for (const k of [SECRET, KEYID, TRADING_SECRET, TRADING_ID]) expect(logged).not.toContain(k);
   });
 });
 
@@ -411,11 +443,11 @@ describe("GET /api/marks: SPY now (stakeholder, 24 Nov 2026)", () => {
       expect(() => spyOf(body)).toThrow();
   });
 
-  it("a SPY read that fails or cannot be read never touches the positions: spy is null", async () => {
+  it("a SPY the snapshots do not answer never touches the positions: spy is null", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const o of [{ spyStatus: 403 }, { spyStatus: 429 }, { spy: { message: "subscription does not permit" } }, { spyThrows: new TypeError("fetch failed") }] as Stub[]) {
-      const r = await instance(o).get();
-      expect(r.body, JSON.stringify(o)).toEqual({ available: true, as_of: "2026-11-19T17:40:00.000Z", positions: MARKS, spy: null });
+    for (const snaps of [{ ...SNAPS, SPY: undefined }, { ...SNAPS, SPY: { message: "x" } }, { ...SNAPS, SPY: { ...snap(), latestTrade: null } }]) {
+      const r = await instance({ snaps }).get();
+      expect(r.body).toEqual({ available: true, as_of: "2026-11-19T17:40:00.000Z", positions: MARKS, spy: null });
     }
     expect(JSON.stringify(warn.mock.calls)).toContain("SPY read failed");
   });
@@ -425,58 +457,51 @@ describe("GET /api/marks: SPY now (stakeholder, 24 Nov 2026)", () => {
     const i = instance();
     expect((await i.get()).body.spy).toEqual(SPY);
     i.at(10_000);
-    i.set({ spyStatus: 500 });
+    i.set({ snaps: { ...SNAPS, SPY: null } });
     const r = await i.get();
     expect(r.body.as_of).toBe("2026-11-19T17:40:10.000Z");
     expect(r.body.spy).toEqual(SPY); // as_of 17:39:59.5: 10.5 s old now, and the page will drop it at 30 s
     i.at(15_000);
     await i.get();
-    expect(spyReads(i.calls)).toHaveLength(2);
+    expect(anyAlpaca(i.calls)).toHaveLength(2);
   });
 
-  it("a positions read that fails is unavailable, whatever SPY says: SPY alone is never an answer", async () => {
+  it("a book read that fails is unavailable, whatever SPY says: SPY alone is never an answer (it is kept for the next one)", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect((await instance({ rows: { message: "nope" } }).get()).body).toEqual(NONE);
-  });
-
-  it("the SPY read carries the paper keys, a timeout signal and no body", async () => {
-    const i = instance();
-    await i.get();
-    const [c] = spyReads(i.calls);
-    expect(c.method).toBe("GET");
-    expect(c.headers["APCA-API-KEY-ID"]).toBe(KEYID);
-    expect(c.signal).toBeInstanceOf(AbortSignal);
-    expect(c.body).toBeNull();
+    const i = instance({ bookErr: { status: 500, code: "XX000" } });
+    expect((await i.get()).body).toEqual(NONE);
+    expect(symbolsOf(anyAlpaca(i.calls)[0])).toEqual(["SPY"]);
   });
 });
 
-describe("api/marks.ts cannot place, change or cancel an order", () => {
+describe("api/marks.ts cannot place, change or cancel an order, and holds no trading pair (#835)", () => {
   const code = SOURCE.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
-  it("the source names two Alpaca addresses: the paper host's /v2/positions and SPY's IEX snapshot on the data host", () => {
-    expect(code).toContain(`const PAPER_URL = "https://paper-api.alpaca.markets"`);
-    expect(code).toContain("const POSITIONS_URL = `${PAPER_URL}/v2/positions`");
+  it("the source names one Alpaca address: the data host's snapshots", () => {
     expect(code).toContain(`const DATA_URL = "https://data.alpaca.markets"`);
-    expect(code).toContain("const SPY_URL = `${DATA_URL}/v2/stocks/SPY/snapshot?feed=iex`");
-    expect(code.match(/alpaca\.markets/g)).toHaveLength(2);
-    // Alpaca's two paths, and the database's RPC path
-    expect(code.match(/\/v\d[\w/]*/g)).toEqual(["/v2/positions", "/v2/stocks/SPY/snapshot", "/v1/rpc/"]);
-    // the read takes one of the two constants, never a built address
-    expect(code).toMatch(/url: typeof POSITIONS_URL \| typeof SPY_URL/);
-    expect(code.match(/alpacaGet\(f, [A-Z_]+/g)).toEqual(["alpacaGet(f, POSITIONS_URL", "alpacaGet(f, SPY_URL"]);
+    expect(code).toContain("const SNAPSHOTS_URL = `${DATA_URL}/v2/stocks/snapshots`");
+    expect(code.match(/alpaca\.markets/g)).toHaveLength(1);
+    // Alpaca's one path, and the database's RPC path
+    expect(code.match(/\/v\d[\w/]*/g)).toEqual(["/v2/stocks/snapshots", "/v1/rpc/"]);
+    expect(code).toContain("const url = snapshotsUrl(symbols);");
   });
-  it("no order endpoint string exists in the file, nor the account's, nor another host's", () => {
+  it("no order endpoint string exists in the file, nor the account's, nor the positions', nor another host's", () => {
     expect(code).not.toMatch(/orders?\b/i);
-    expect(code).not.toMatch(/\/v2\/(orders|account|watchlists|assets)/);
-    expect(code).not.toMatch(/(?<!paper-)api\.alpaca\.markets/);
+    expect(code).not.toMatch(/\/v2\/(orders|account|watchlists|assets|positions)/);
+    expect(code).not.toMatch(/(paper-)?api\.alpaca\.markets/);
   });
-  it("Alpaca is sent GET and nothing else; the one POST is the owner check to the database", () => {
-    expect(code).not.toMatch(/DELETE|PATCH|PUT/); // DELETE on /v2/positions would sell everything: it is not in the file
+  it("the trading pair's names are not read: only the data pair", () => {
+    expect(code).not.toMatch(/ALPACA_API_KEY|ALPACA_SECRET|ALPACA_API_SECRET|ALPACA_BASE_URL/);
+    expect(code).toContain("env.ALPACA_DATA_KEY");
+    expect(code).toContain("env.ALPACA_DATA_SECRET");
+  });
+  it("Alpaca is sent GET and nothing else; the one POST is the database's RPC", () => {
+    expect(code).not.toMatch(/DELETE|PATCH|PUT/);
     expect(code.match(/method: "[A-Z]+"/g)).toEqual(['method: "GET"', 'method: "POST"']);
     expect(code).toMatch(/f\(url, \{ method: "GET"/);
     expect(code).toMatch(/\/rest\/v1\/rpc\/\$\{fn\}`, \{ method: "POST"/);
     expect(code.match(/\bf\(/g)).toHaveLength(2); // two places call the network: those two
   });
-  it("never retries in a loop: there is no loop around the read", () => {
+  it("never retries in a loop: the only loops walk the answers", () => {
     expect(code).not.toMatch(/\bwhile\s*\(|\bfor\s*\(\s*;;|retry|attempt/i);
   });
 });

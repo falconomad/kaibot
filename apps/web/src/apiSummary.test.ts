@@ -191,7 +191,7 @@ describe("facts", () => {
       if (url.includes("corporate-actions")) return r({ corporate_actions: { forward_splits: [{ symbol: "AAPL", ex_date: "2026-12-01" }] } });
       return r({});
     }) as typeof fetch;
-    const facts = await gather("AAPL", DB_FACTS, { FINNHUB_API_KEY: "fh-secret", ALPACA_API_KEY: "ak", ALPACA_API_SECRET: "as-secret" }, f, NOW);
+    const facts = await gather("AAPL", DB_FACTS, { FINNHUB_API_KEY: "fh-secret", ALPACA_DATA_KEY: "ak", ALPACA_DATA_SECRET: "as-secret" }, f, NOW);
     expect(calls.join(" ")).not.toMatch(/fh-secret|as-secret/);
     expect(hdrs.some((h) => h["X-Finnhub-Token"] === "fh-secret")).toBe(true);
     expect(facts.earnings).toEqual({ date: "2027-01-29", hour: "amc", asOf: "2026-11-18" });
