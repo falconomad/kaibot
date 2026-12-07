@@ -7,7 +7,8 @@
 # They run on every pull request, for ever: a seed is never removed, also not when the generator has changed and
 # the seed no longer draws the scenario that failed (then the hand-written scenario named here is what guards it).
 # An optional fourth word is the mode: `liveness` (#860), `book` (the big book, decided by the real rule since #862)
-# or `scripted_book` (the big book on its scripted plan, as the seeds found before #862 ran).
+# or `scripted_book` (the big book on its scripted plan, as the seeds found before #862 ran), or `wide` (the big book
+# over the full index, #849; about 2 minutes a seed).
 # The seeds before #859 failed in the summer week on the intraday engine (every seed ran there before audit 2 5.16).
 4 summer intraday                  # first run of the suite: a submit without an answer, then a kill at md_sent with the watchdog acting
 54 summer intraday                 # the missed window's late send bought nothing: the test's own bars had left the name "not buyable: trend"
@@ -46,3 +47,4 @@
 797469109 october_gap book_loop        # soak 5 Dec (run 47512922743, main 18bfe9d; also f672068 and 691fbc5 src): a split credited to a buy whose fill came after the session start; the late retry was held all session by yesterday's close minute (test_soak_5dec_late_retry)
 797469145 march_gap book_loop          # soak 5 Dec (run 47512922743, main 18bfe9d; also f672068 and 691fbc5 src): C's buy fill late past C's spin-off of CW; the watchdog sold C and CW; the CW sale stayed a foreign fill, its cash a difference that blocked D (test_soak_5dec_sold_spin_off)
 797499980 summer book_loop liveness # soak 5 Dec (run 47560236263, main 1556804; also 4be5fea5): D2's partly filled DAY buy of D still open in the order manager (its lookup kept down); its unfilled shares counted as working, so D3's carry top-up was never sent (test_soak_5dec_stale_day_order)
+797652350 christmas_no_calendar book_loop wide # soak 7 Dec (run 47837702538, main e369c82; also rel-20261206-1 src): a carry buy's fill activity delivered twice (same id) while the order read was down; the #926 cancel check summed both, "56 of 28 filled", an unbooked difference for ever; Flatten and stop never ended (test_cancel_without_order_read)
