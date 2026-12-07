@@ -1,5 +1,7 @@
 // #1070: the /api/extended function (api/extended.ts) with fetch stubbed: no network, no keys.
 // - Owner only, before anything else.
+// - Keys: #835's data pair only. Without it the answer is unavailable and Alpaca is not asked; the trading pair is never
+//   read or sent, even when it is in the environment.
 // - Only outside the regular session: inside it, and on the weekend, Alpaca is never asked.
 // - The held stocks come from the database (kb_runs, kb_book), never from the broker's positions.
 // - One GET of the data host's snapshots with feed=sip; a 403 there (the subscription) falls back to delayed_sip once,
@@ -17,7 +19,9 @@ const PRE = Date.parse("2026-12-08T13:05:00Z"); // Tuesday 08:05 ET
 const REGULAR = Date.parse("2026-12-08T17:40:00Z"); // Tuesday 12:40 ET
 const SATURDAY = Date.parse("2026-12-12T17:00:00Z");
 const ENV = { VITE_SUPABASE_URL: "https://db.example.co", VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  ALPACA_API_KEY: "PKTESTKEYID000", ALPACA_SECRET: "paper-secret-never-shown" };
+  ALPACA_DATA_KEY: "DATAKEY", ALPACA_DATA_SECRET: "DATASECRET" };
+/** The real paper run's trading pair (#835): it may sit in the environment, and this route never reads or sends it. */
+const TRADING = { ALPACA_API_KEY: "PKTRADINGKEY00", ALPACA_SECRET: "trading-secret-never-sent", ALPACA_API_SECRET: "trading-secret-2" };
 const BOOK = { run_id: 7, session: "2026-12-07", positions: [
   { rule: "trend_momentum", symbol: "XOM", qty: 20, mark: 160.62 }, { rule: "other", symbol: "XOM", qty: 5, mark: 160.62 },
   { rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 286.01 }] };
@@ -96,22 +100,38 @@ describe("GET /api/extended", () => {
     expect(s.alpaca()).toHaveLength(2);
   });
 
-  it("owner only; GET only; no keys or a live base URL: nothing is read", async () => {
+  it("owner only; GET only: nothing is read otherwise", async () => {
     const s = stub({ owner: false });
     expect((await handle(req(), ENV, s.f, () => OVERNIGHT, newCache())).status).toBe(403);
     expect((await handle(req("POST"), ENV, s.f, () => OVERNIGHT, newCache())).status).toBe(405);
     expect(s.alpaca()).toEqual([]);
-    const k = stub();
-    expect((await body(await handle(req(), { ...ENV, ALPACA_SECRET: "" }, k.f, () => OVERNIGHT, newCache()))).available).toBe(false);
-    expect((await body(await handle(req(), { ...ENV, ALPACA_BASE_URL: "https://api.alpaca.markets" }, k.f, () => OVERNIGHT, newCache()))).available).toBe(false);
-    expect(k.alpaca()).toEqual([]);
   });
 
-  it("reads #835's data pair when it is set, and sends no key anywhere but Alpaca's data host", async () => {
+  it("keys: the data pair is what Alpaca's data host gets, and no key goes anywhere else", async () => {
     const s = stub();
-    await handle(req(), { ...ENV, ALPACA_DATA_KEY: "DATAKEY", ALPACA_DATA_SECRET: "DATASECRET" }, s.f, () => OVERNIGHT, newCache());
+    const a = await body(await handle(req(), { ...ENV, ...TRADING }, s.f, () => OVERNIGHT, newCache()));
+    expect(a.available).toBe(true);
+    expect(s.alpaca()).toHaveLength(1);
     expect(s.alpaca()[0].headers["APCA-API-KEY-ID"]).toBe("DATAKEY");
-    for (const c of s.calls.filter((x) => !x.url.includes("alpaca.markets"))) expect(JSON.stringify(c.headers)).not.toMatch(/KEY|SECRET|PKTEST/);
+    expect(s.alpaca()[0].headers["APCA-API-SECRET-KEY"]).toBe("DATASECRET");
+    for (const c of s.calls.filter((x) => !x.url.includes("alpaca.markets"))) expect(JSON.stringify(c.headers)).not.toMatch(/DATAKEY|DATASECRET/);
+  });
+
+  it("keys: no data pair (or half of it) is unavailable and Alpaca is not asked, even with the trading pair set", async () => {
+    const { ALPACA_DATA_KEY: _k, ALPACA_DATA_SECRET: _s, ...noData } = ENV;
+    for (const env of [{ ...noData, ...TRADING }, { ...ENV, ...TRADING, ALPACA_DATA_SECRET: "" }, { ...ENV, ...TRADING, ALPACA_DATA_KEY: undefined }]) {
+      const s = stub();
+      const a = await body(await handle(req(), env, s.f, () => OVERNIGHT, newCache()));
+      expect(a).toEqual({ available: false, as_of: null, window: null, feed: null, prints: [] });
+      expect(s.alpaca()).toEqual([]);
+    }
+  });
+
+  it("keys: the trading pair is never read or sent", async () => {
+    const s = stub();
+    await handle(req(), { ...ENV, ...TRADING }, s.f, () => OVERNIGHT, newCache());
+    expect(JSON.stringify(s.calls)).not.toMatch(/PKTRADINGKEY00|trading-secret/);
+    expect(SOURCE).not.toMatch(/ALPACA_API_KEY|ALPACA_SECRET|ALPACA_API_SECRET|ALPACA_BASE_URL/);
   });
 
   it("no running paper run: nothing held, Alpaca not asked", async () => {
