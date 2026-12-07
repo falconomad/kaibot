@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from kaibot.engine.dividends import CA_PATH, parse_cash_dividends
+from kaibot.ingest.nyse_sessions import not_a_session_bar
 
 ET = ZoneInfo("America/New_York")
 SOURCE = "alpaca 1Day bars, feed sip, adjustment raw"
@@ -69,7 +70,8 @@ def last_close_before(daily: pd.DataFrame | None, open_utc: datetime) -> float |
     if daily is None or not len(daily):
         return None
     day = open_utc.astimezone(ET).date()
-    closes = [float(c) for ts, c in zip(daily["ts"], daily["c"], strict=True) if session_of(ts) < day]
+    closes = [float(c) for ts, c in zip(daily["ts"], daily["c"], strict=True)
+              if session_of(ts) < day and not not_a_session_bar(session_of(ts))]  # 23/5: never a Sunday's bar
     return closes[-1] if closes else None
 
 
@@ -104,7 +106,7 @@ class DailyCloses:
             days: dict[date, float] = {}
             for ts, c in zip(df["ts"], df["c"], strict=True):
                 d, px = session_of(ts), float(c)
-                if d <= last and math.isfinite(px) and px > 0:
+                if d <= last and math.isfinite(px) and px > 0 and not not_a_session_bar(d):  # 23/5: sessions only
                     days[d] = px
             if days:
                 out[str(s)] = days
