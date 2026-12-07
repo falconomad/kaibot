@@ -416,3 +416,211 @@ reason = "SQL keywords and identifiers in SQLite are case-insensitive (the mutan
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁskip_to__mutmut_1"
 reason = "`>` -> `>=`: at seq == last_seq the update's `seq < ?` changes nothing and the insert-or-ignore adds only the row a first append would add"
+
+# ---- risk/portfolio.py, target `sizing` (#546; written 7 Dec 2026 against main @ 1b3a0a7 after #1063: 1,906
+# mutants, all tried locally, 133 survivors). Each entry below was read against the code: the mutant cannot change
+# a plan. The other 82 survivors are real and wait for tests (#546)
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_204"
+reason = "`cut` is called with keys of `want` only (`want` itself, or a list comprehension over it): the default of `want.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_206"
+reason = "`cut` is called with keys of `want` only (`want` itself, or a list comprehension over it): the default of `want.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_207"
+reason = "`cut` is called with keys of `want` only (`want` itself, or a list comprehension over it): the default of `want.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_225"
+reason = "the line is reached only when `total > room + 1e-12` with `room >= 0`, so `total > 0` there: the condition, its `>= 0` form and its else value never decide"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_227"
+reason = "the line is reached only when `total > room + 1e-12` with `room >= 0`, so `total > 0` there: the condition, its `>= 0` form and its else value never decide"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_229"
+reason = "the line is reached only when `total > room + 1e-12` with `room >= 0`, so `total > 0` there: the condition, its `>= 0` form and its else value never decide"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_259"
+reason = "`fixed` holds positive whole shares only (`cur` drops zeros; a no-data key copies `cur`), so `q >= 0` and `q > 0` select the same names"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_286"
+reason = "the first field of the sort key only orders held names before the others: 0 and 2 order them as 0 and 1 do"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_290"
+reason = "every key of `want` was given a `weight` first (an exit key by `setdefault`): the default of `weight.get` in `rank` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_292"
+reason = "every key of `want` was given a `weight` first (an exit key by `setdefault`): the default of `weight.get` in `rank` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_293"
+reason = "every key of `want` was given a `weight` first (an exit key by `setdefault`): the default of `weight.get` in `rank` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_496"
+reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_500"
+reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_501"
+reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_502"
+reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_503"
+reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_527"
+reason = "a banded key keeps `tgt = c` with `c != q`, so `tgt >= q` and `tgt > q` are the same test"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_531"
+reason = "a key reaches the band loop's bookkeeping only if it was banded, which needs `c > 0`, i.e. the key is in `cur`: the default of `cur.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_533"
+reason = "a key reaches the band loop's bookkeeping only if it was banded, which needs `c > 0`, i.e. the key is in `cur`: the default of `cur.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_534"
+reason = "a key reaches the band loop's bookkeeping only if it was banded, which needs `c > 0`, i.e. the key is in `cur`: the default of `cur.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_544"
+reason = "evaluated only after `w > 0`, and every key with a positive weight was given a `want`, so it is in `tgt`: the default of `tgt.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_546"
+reason = "evaluated only after `w > 0`, and every key with a positive weight was given a `want`, so it is in `tgt`: the default of `tgt.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_547"
+reason = "evaluated only after `w > 0`, and every key with a positive weight was given a `want`, so it is in `tgt`: the default of `tgt.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_562"
+reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_564"
+reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_565"
+reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_566"
+reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_608"
+reason = "`orders` holds only non-zero whole-share differences (target and current are both int): `q < 0`, `q <= 0` and `q < 1` pick the same sales, and `q > 0` and `q >= 0` the same purchases"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_609"
+reason = "`orders` holds only non-zero whole-share differences (target and current are both int): `q < 0`, `q <= 0` and `q < 1` pick the same sales, and `q > 0` and `q >= 0` the same purchases"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_610"
+reason = "`orders` holds only non-zero whole-share differences (target and current are both int): `q < 0`, `q <= 0` and `q < 1` pick the same sales, and `q > 0` and `q >= 0` the same purchases"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_34"
+reason = "`ihold` is read only when an index key is set, and then it is first reassigned (`cur.pop(ikey, 0)`): its initial value is never read"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_97"
+reason = "`fixed` against the symbol instead of the strategy: every active sleeve's key is also in `tgt`, which overrides it wherever `fixed` is read (`{**fixed, **tgt}`), and no symbol is named like a strategy"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_114"
+reason = "`weight(t, s)` is called only for `s` in `t.weights`: the default of `weights.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_116"
+reason = "`weight(t, s)` is called only for `s` in `t.weights`: the default of `weights.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_117"
+reason = "`weight(t, s)` is called only for `s` in `t.weights`: the default of `weights.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_212"
+reason = "adding an intraday exposure of 0 changes nothing: `other_exposure >= 0` and `> 0` give the same exposure"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_398"
+reason = "a held name is queued for a resize only when `|q - t| > band * t`, so `t != q` there: `t >= q` and `t > q` are the same test"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_454"
+reason = "a resized key is held, and every held sector is in `used` before the resizes: the default of `used.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_456"
+reason = "a resized key is held, and every held sector is in `used` before the resizes: the default of `used.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_457"
+reason = "a resized key is held, and every held sector is in `used` before the resizes: the default of `used.get` is never used"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_655"
+reason = "an index position of 0 shares added to `cur` changes nothing: `cur.get(k, 0)` reads 0 either way in the orders and in `_guards`"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_687"
+reason = "a key of `sequence` not in `cur` is a new purchase of at least one share (a buy, or the index when it grows): `tgt != None` and `tgt != 0` pick the same keys"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_689"
+reason = "a key of `sequence` not in `cur` is a new purchase of at least one share (a buy, or the index when it grows): `tgt != None` and `tgt != 0` pick the same keys"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_61"
+reason = "a position of 0 shares adds 0 to the gap loss, and the index key is not yet in `tgt` here: `q >= 0`, and `q > 0 or k != ikey`, sum the same"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_62"
+reason = "a position of 0 shares adds 0 to the gap loss, and the index key is not yet in `tgt` here: `q >= 0`, and `q > 0 or k != ikey`, sum the same"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_127"
+reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_128"
+reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_129"
+reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_130"
+reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_173"
+reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_178"
+reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
