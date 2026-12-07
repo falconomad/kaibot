@@ -26,6 +26,7 @@ from world import (
     SUMMER,
     THANKSGIVING,
     Scenario,
+    Venue,
     daily_from,
     minute_frames,
     regular_only,
@@ -36,7 +37,7 @@ from world import (
 
 from kaibot.engine.clock import SimClock
 from kaibot.engine.official_close import DailyCloses
-from kaibot.replay.history import HistoricalData
+from kaibot.replay.history import BarHistory, HistoricalData
 
 WEEKS = (SUMMER, THANKSGIVING, MARCH_GAP, OCTOBER_GAP)
 
@@ -92,3 +93,25 @@ def test_seed_with_overnight_prints(seed, week, tmp_path):
     res = run_scenario(s, tmp_path / "w")
     shutil.rmtree(tmp_path / "w", ignore_errors=True)
     assert res.ok, res.report()
+
+
+@pytest.mark.parametrize("week", WEEKS, ids=lambda w: w.name)
+def test_the_venue_marks_positions_at_the_regular_session_only(week):
+    """23/5: between two sessions the simulated account is marked at the last session's last regular print, as
+    with no extended prints at all, whatever the pre-market, after-hours and overnight print (6-8% away)."""
+    plain = minute_frames(5, week)
+    ext = with_extended_prints(plain, week)
+    days = trading_days(week)
+    calendar = {d: ("09:30", week.close(d)) for d in days}
+    seen = []
+    for d in days[-3:]:
+        for hhmm in ("03:00", "08:00", "12:00", "17:30", "23:00"):
+            now = pd.Timestamp(f"{d} {hhmm}", tz=NY).tz_convert("UTC").to_pydatetime()
+            got = []
+            for frames in (plain, ext):
+                v = Venue(BarHistory(frames), SimClock(now), calendar=calendar)
+                v.pos["B"] = {"symbol": "B", "qty": "10", "avg_entry_price": "1.0"}
+                got.append((v.account()["equity"], v.positions()["B"]["current_price"]))
+            assert got[0] == got[1], (d, hhmm, got)
+            seen.append(got[1])
+    assert len(set(seen)) > 1  # the marks move with the sessions
