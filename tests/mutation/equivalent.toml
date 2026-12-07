@@ -624,3 +624,192 @@ reason = "an index order with new == ihold is no order: `Plan.sequence` keeps on
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_178"
 reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
+
+# ---- engine/watchdog.py, target `watchdog` (#546, second pass; 7 Dec 2026 against main @ e369c82 after #1073):
+# `_flatten`, `_keyed`, `protect` and `step`. tests/unit/test_watchdog_survivors_rest.py kills the rest of their
+# survivors; these 46 cannot change what the watchdog does (36 are log lines). Each was read against the code; the
+# numbering checked against a local run with the target's whole test list
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_20"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_21"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_22"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_87"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_88"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_89"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_90"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_100"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_101"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_106"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_108"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_109"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_115"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_116"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_120"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_keyed__mutmut_68"
+reason = "the default of a current stop's missing client id (\"\" -> \"XXXX\") against the ids the read listed: the watchdog reads Alpaca, which gives every order a client_order_id (it generates one when none is sent), so a current order always has one and the default is never used"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_8"
+reason = "the stop check's plan with `flatten` True or None: failsafe.plan reads `flatten` only to fill `close` and `sell` (the flatten's lists); protect reads only stops, multi_day, unprotected and alarms"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_12"
+reason = "the stop check's plan with `flatten` True or None: failsafe.plan reads `flatten` only to fill `close` and `sell` (the flatten's lists); protect reads only stops, multi_day, unprotected and alarms"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_13"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_14"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_15"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_95"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_96"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_97"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_98"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_119"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_120"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_121"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_126"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_6"
+reason = "`tripped` None instead of False when the market is closed: `tripped` is only ever read for its truth value (step's `if self.tripped` / `if not self.tripped`)"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_31"
+reason = "float(\"INF\") is float(\"inf\"): Python parses the word in any case"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_65"
+reason = "`_alive_said` decides only whether the 'heartbeat unreadable, but ... alive' warning is logged again: a log line only, no other state reads it"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_67"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_68"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_69"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_70"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_80"
+reason = "`_alive_said` decides only whether the 'heartbeat unreadable, but ... alive' warning is logged again: a log line only, no other state reads it"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_81"
+reason = "`_alive_said` decides only whether the 'heartbeat unreadable, but ... alive' warning is logged again: a log line only, no other state reads it"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_97"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_98"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_99"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_121"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_131"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_135"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_177"
+reason = "`now < deadman` -> `<=` in the cutoff: the flatten is entered at all only if `now < deadman or not tries`, and the cutoff needs `tries > 0`, so it is computed only with now < deadman"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_181"
+reason = "float(\"INF\") is float(\"inf\"): Python parses the word in any case"
