@@ -400,6 +400,10 @@ class Scenario:
     # minute bars (so its daily bars too) are `factor` times what they were: a gap at the open that the evening's view,
     # the rule's ATR and the venue all see
     moves: tuple = ()
+    # 23/5 (Nasdaq, NYSE Arca, Cboe EDGX, MEMX and 24X from Sun 6 Dec 2026): the SIP's minute bars also hold
+    # pre-market, after-hours and overnight prints (`with_extended_prints`), at prices far from the session's, so a
+    # reader that takes one for a regular print books a wrong close (invariant 13) or trades on it (invariant 9)
+    overnight: bool = False
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -801,6 +805,59 @@ def minute_frames(seed: int, week: Week = SUMMER, stocks: tuple = ()) -> dict[st
     return out
 
 
+def regular_only(f: pd.DataFrame, week: Week | None = None) -> pd.DataFrame:
+    """The minutes of `f` inside a regular session: 09:30 until the close (16:00 ET, or `week`'s early close)."""
+    wall = pd.to_datetime(f["ts"], utc=True).dt.tz_convert(NY)
+    mins = (wall.dt.hour * 60 + wall.dt.minute).to_numpy()
+    end = np.full(len(f), 960)
+    if week is not None:
+        days = wall.dt.strftime("%Y-%m-%d").to_numpy()
+        for d, hhmm in week.closes:
+            hh, mm = (int(x) for x in hhmm.split(":"))
+            end[days == d] = hh * 60 + mm
+    return f[(mins >= 570) & (mins < end)].reset_index(drop=True)
+
+
+EXTENDED_EVERY = 7  # minutes between two extended-hours prints
+EXTENDED_AWAY = {"pre": 1.07, "post": 1.06, "overnight": 0.92}  # their price over the session's nearest print
+
+
+def with_extended_prints(frames: dict[str, pd.DataFrame], week: Week) -> dict[str, pd.DataFrame]:
+    """23/5 trading (from Sun 6 Dec 2026): the minute bars `frames` plus the prints the SIP now carries outside the
+    regular session, every EXTENDED_EVERY minutes: the overnight session from 21:00 ET the evening before each
+    session (a Monday's starts on Sunday evening, a date with no session) until 04:00, the pre-market until 09:30, and
+    the after-hours from the session's close (13:00 on an early close) for four hours. Each is EXTENDED_AWAY times the
+    nearest regular print (an overnight slump, a pre-market and after-hours jump) with heavy volume, so whatever takes
+    one for a session's price, close or volume is far off. The regular minutes are left exactly as they were."""
+    out = {}
+    for s, f in frames.items():
+        f = f.sort_values("ts").reset_index(drop=True)
+        ts = pd.to_datetime(f["ts"], utc=True)
+        rows = []
+        for d in trading_days(week):
+            day = pd.Timestamp(d)
+            o = pd.Timestamp(f"{d} 09:30", tz=NY)
+            c = pd.Timestamp(f"{d} {week.close(d)}", tz=NY)
+            first = f.loc[ts >= o.tz_convert(UTC), "o"]
+            last = f.loc[ts < c.tz_convert(UTC), "c"]
+            if not len(first) or not len(last):
+                continue
+            spans = (("overnight", pd.Timestamp(f"{(day - pd.Timedelta(days=1)).date()} 21:00", tz=NY),
+                      pd.Timestamp(f"{d} 04:00", tz=NY), float(first.iloc[0])),
+                     ("pre", pd.Timestamp(f"{d} 04:00", tz=NY), o, float(first.iloc[0])),
+                     ("post", c, c + pd.Timedelta(hours=4), float(last.iloc[-1])))
+            for kind, a, b, ref in spans:
+                for t in pd.date_range(a, b, freq=f"{EXTENDED_EVERY}min", inclusive="left"):
+                    px = ref * EXTENDED_AWAY[kind]
+                    rows.append({"ts": t.tz_convert(UTC), "o": px, "h": px * 1.001, "l": px * 0.999, "c": px,
+                                 "v": 5e6, "vw": px})
+        ext = pd.DataFrame(rows, columns=f.columns)
+        ext["ts"] = pd.to_datetime(ext["ts"], utc=True)
+        both = pd.concat([f.assign(ts=ts), ext], ignore_index=True)
+        out[s] = both.drop_duplicates("ts", keep="first").sort_values("ts").reset_index(drop=True)
+    return out
+
+
 def history_shapes(seed: int, names, n: int = DAILY_SESSIONS) -> dict[str, tuple[np.ndarray, float]]:
     """#862 (audit 3, T-11, the real rule): the daily history of the real-rule big book, each name its own (its own
     stream, so nothing else a seed draws moves): log returns for the sessions before the minute bars' days, and the
@@ -833,6 +890,7 @@ def daily_from(frames: dict[str, pd.DataFrame], week: Week = SUMMER, stocks: tup
     and not what this simulation is about, so the bars never give them a reason. `shapes` (#862, the real-rule big
     book, `history_shapes`): those names' history is their own walk to the same first minute-bar day instead, and
     their daily bars are their own width."""
+    frames = {s: regular_only(f, week) for s, f in frames.items()}  # 23/5: a daily bar is the regular session's
     n = DAILY_SESSIONS
     dates = np.busday_offset(np.datetime64(week.days[4]), -np.arange(n)[::-1], roll="backward",
                              holidays=list(week.holidays)).astype("datetime64[D]")
@@ -1067,6 +1125,8 @@ class World:
             later = pd.to_datetime(df["ts"], utc=True) >= pd.Timestamp(session_open(day))
             df.loc[later, ["o", "h", "l", "c", "vw"]] *= float(factor)
             frames[sym] = df
+        if scenario.overnight:  # 23/5: the feed's minutes outside the regular session (never a daily bar's price)
+            frames = with_extended_prints(frames, week)
         whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
         self.halts = [(f[1], f[2], f[3]) for f in scenario.host if f[0] == "halt"]
         for f in scenario.host:  # audit 3 T-11 (#867): a halted stock has no print while it is halted
@@ -1081,7 +1141,7 @@ class World:
             (f[1], f[2], f[3] if len(f) > 3 else f[1] - timedelta(hours=1)) for f in scenario.host
             if f[0] == "clock_back"))
         self.journal_fails = [(f[1], f[2]) for f in scenario.host if f[0] == "journal_fail"]
-        self.history = HistoricalData(frames, self.clock)
+        self.history = HistoricalData(frames, self.clock, closes=dict(week.closes))
         # #862: the real rule's big book trades on names with their own history (`history_shapes`)
         self._shapes = history_shapes(scenario.seed, self.stocks) if scenario.rule == "real" else None
         self.daily_all = daily_from(whole, week, self.stocks, self._shapes)
