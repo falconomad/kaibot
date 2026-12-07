@@ -78,7 +78,7 @@ source = "src/kaibot/engine/targets.py"
 tests = ["tests/unit/test_execution.py", "tests/unit/test_lost_resend.py", "tests/unit/test_unbooked_wait_bound.py",
          "tests/unit/test_intent_resend.py", "tests/unit/test_adopt_failsafe_stops.py",
          "tests/test_open_orders_sales_first.py", "tests/unit/test_presend_gate.py",
-         "tests/unit/test_targets_resend_survivors.py"]
+         "tests/unit/test_targets_resend_survivors.py", "tests/unit/test_targets_loop_survivors.py"]
 
 [flatten]
 # the full flatten and the multi-day sleeves' sales (engine/flatten.py). Its tests run whole engine sessions (4 s
