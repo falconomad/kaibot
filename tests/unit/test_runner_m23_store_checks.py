@@ -67,9 +67,20 @@ def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_wr
 
 
 def test_847_the_check_job_needs_the_skyd_key_and_posts_on_847():
-    (j,) = _jobs("pit-store-check-847-")
+    (j,) = _jobs("pit-store-check-847-2026-12-04")
     assert j.spec.target == CHECK and j.args == () and j.issue == 847
     assert j.needs == ("daily-key-skyd-2026-12-05",)
+
+
+def test_847_the_december_changes_queue_their_key_jobs_and_the_next_check():
+    """The pull request that enters the December 2026 changes queues the keys in force (SN, RKT) and #847's check."""
+    (sn,) = _jobs("daily-key-sn-")
+    (rkt,) = _jobs("daily-key-rkt-")
+    assert sn.args == ("--key", "SN@2026-12-02", "--retry-holes", "--per-min", "40") and sn.issue == 847
+    assert rkt.args == ("--key", "RKT@2026-12-04", "--retry-holes", "--per-min", "40") and rkt.issue == 847
+    (j,) = _jobs("pit-store-check-847-dec-")
+    assert j.spec.target == CHECK and j.args == () and j.issue == 847
+    assert j.needs == (sn.id, rkt.id)
 
 
 def test_830_the_check_job_after_the_restart_needs_nothing_and_posts_on_830():
