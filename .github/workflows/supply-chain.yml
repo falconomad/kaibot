@@ -2,7 +2,8 @@
 # can appear without any change here).
 #   lock      uv.lock and the hash-pinned requirements exports agree (that every requirement carries a hash, and the
 #             rules below for the workflows, are also pinned by tests/unit/test_ci_supply_chain.py in the `ci` run)
-#   pip-audit known vulnerabilities in what the engine image installs, in the research and ml sets and in the dev tools
+#   pip-audit known vulnerabilities in what the engine image installs, in the research and ml sets and in the dev tools,
+#             and in the audit tools themselves (.github/audit/uv.lock; #1058: Dependabot could not update filelock there)
 #   zizmor    the workflows themselves: actions pinned by commit, read-only token, no credentials left behind
 #   dependabot-alerts  (weekly and by hand only; audit 3 O-21, #839) the Dependabot alerts endpoint answers 200 (alerts
 #             are on: a repository setting only the owner can change) and no high or critical alert is open. Not on
@@ -34,10 +35,13 @@ jobs:
         run: |
           ./scripts/lock_deps.sh --check
           uv lock --check --project .github/audit
-      - name: pip-audit (engine image, research set, dev tools)
+      - name: pip-audit (engine image, research set, dev tools, audit tools)
         run: |
           uv export --frozen --all-groups --all-extras --no-emit-project --format requirements-txt --quiet > /tmp/requirements-dev.txt
-          for f in requirements-engine.txt requirements-research.txt requirements-ml.txt /tmp/requirements-dev.txt; do
+          uv export --project .github/audit --frozen --all-extras --no-emit-project --format requirements-txt --quiet \
+            > /tmp/requirements-audit-tools.txt
+          for f in requirements-engine.txt requirements-research.txt requirements-ml.txt /tmp/requirements-dev.txt \
+                   /tmp/requirements-audit-tools.txt; do
             echo "::group::pip-audit $f"
             uv run --project .github/audit --locked pip-audit -r "$f" --require-hashes --disable-pip \
               --progress-spinner off --desc on
