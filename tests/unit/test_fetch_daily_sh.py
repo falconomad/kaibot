@@ -18,6 +18,9 @@ case "$*" in
   *check_pit_store*) [ "${PIT_RC:-0}" = 0 ] && echo "OK: live path would trade 2 stocks" \
                      || echo "FAIL: live path would trade only 437 stocks — 63 current members have no key in the store"
                      exit "${PIT_RC:-0}" ;;
+  *check_session_envelope*) [ "${ENVELOPE_RC:-0}" = 0 ] && echo "OK: 2026-12-07: 2 daily bars inside the session" \
+                     || echo "FAIL: 2026-12-07: 2 of 2 daily bars have a high or low outside the regular session"
+                     exit "${ENVELOPE_RC:-0}" ;;
   *healthcheck*) echo "$*" >> pinged.txt; exit 0 ;;
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
@@ -43,8 +46,10 @@ def repo(tmp_path):
     return tmp_path
 
 
-def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0) -> subprocess.CompletedProcess:
+def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0,
+       envelope: int = 0) -> subprocess.CompletedProcess:
     env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
+           "ENVELOPE_RC": str(envelope),
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -101,3 +106,18 @@ def test_the_pit_store_check_runs_after_every_fetch_and_a_fail_is_pinged(repo):
     (call,) = (repo / "pinged.txt").read_text().splitlines()
     assert "scripts/healthcheck.py --env-file" in call
     assert " fail daily store: FAIL: live path would trade only 437" in call
+
+
+def test_the_session_envelope_check_runs_after_every_fetch_and_a_fail_is_pinged(repo):
+    """23/5 overnight (7 Dec 2026): the daily bars' high and low against the regular session's minutes, after each
+    fetch, its verdict in the log, a /fail ping on FAIL; the script's exit code stays the integrity check's."""
+    (repo / "scripts" / "healthcheck.py").write_text("# stand-in: the stub python records the call\n")
+    p = sh(repo)
+    assert p.returncode == 0 and "OK: 2026-12-07: 2 daily bars inside the session" in p.stdout
+    log = (repo / "logs" / "fetch_daily.log").read_text()
+    assert "== session envelope check" in log and "(exit 0): OK: 2026-12-07" in log
+    assert not (repo / "pinged.txt").exists()
+    p = sh(repo, envelope=1, rc=3)
+    assert p.returncode == 3, "the integrity check's code, not the envelope's"
+    pinged = (repo / "pinged.txt").read_text()
+    assert "fail daily bars: FAIL: 2026-12-07" in pinged
