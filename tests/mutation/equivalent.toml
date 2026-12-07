@@ -649,60 +649,58 @@ reason = "`total <= room + 1e-12` -> `<` in `cut`: differs only when the wanted 
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_237"
 reason = "`want > held + 1e-9` -> `>=` in the trend filter: differs only when a filtered rule's want is exactly its held dollars plus 1e-9 to the last bit"
 
-# ---- engine/orders.py, target `orders` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1074): the
-# manager's smaller pieces (client_order_id, request, working, owner, lost_attempt, next_coid, replacement_coid,
-# cancel, replace, replace_leg, resolve, recover, sync, snapshot, _settle, __init__, _attempt, _num, _ts). A local
-# run of those functions with the target's whole test list: 69 survivors before, these 13 after, each read
-# against the code
+# ---- engine/targets.py, target `targets` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1075: 461
+# mutants, all tried locally, 40 survived; 27 are killed by tests/unit/test_targets_loop_survivors.py, these 13
+# cannot change what the loop sends. Each was read against the code)
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.x__attempt__mutmut_5"
-reason = "`coid.rsplit(\"-\", 1)[-1]` -> `coid.rsplit(\"-\")[-1]`: the last piece is the same however many splits are made"
+mutant = "kaibot.engine.targets.x__resend__mutmut_6"
+reason = "`diff > 0` -> `diff >= 0` for the side: _resend is called only for a target in the loop's to-do list, which drops every |diff| < 1e-9, so diff is never 0"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.x__attempt__mutmut_8"
-reason = "`coid.rsplit(\"-\", 1)[-1]` -> `coid.rsplit(\"-\", 2)[-1]`: the last piece is the same however many splits are made"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_163"
+reason = "`diff > 0` -> `diff >= 0` for the side: the first pass drops every |diff| < 1e-9 from the to-do list, so diff is never 0 here"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.x__num__mutmut_1"
-reason = "`None if v is None else float(v)` -> always `float(v)`: float(None) raises TypeError, which `_num` catches and answers None"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_45"
+reason = "the sales-first sort key `diff > 0` -> `diff >= 0`: the to-do list holds no diff of 0 (dropped when |diff| < 1e-9), so every key is the same"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.x__ts__mutmut_10"
-reason = "the `Z` -> `+00:00` replacement altered: on Python 3.11+ (the project's 3.13) `datetime.fromisoformat` reads a trailing `Z` itself"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_62"
+reason = "`diff < 0` -> `diff <= 0` before asking for the unbooked sales: diff is never 0 in the to-do list (dropped when |diff| < 1e-9)"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.x__ts__mutmut_11"
-reason = "the `Z` -> `+00:00` replacement altered (lower-case `z`): on Python 3.11+ `fromisoformat` reads the venue's upper-case `Z` itself, and the venue's RFC 3339 times never carry a lower-case one"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_71"
+reason = "`min(diff + gone, 0.0)` -> `min(diff + gone, 1.0)`: they differ only when diff + gone > 0, and then both results are above -1e-9, so the next line skips the sale with the same reason either way"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁ_settle__mutmut_3"
-reason = "`r.cum > max(r.booked, r.waived) + 1e-9` -> `>=` at the float tolerance: differs only when the unbooked shares are exactly 1e-9 to the last bit"
+mutant = "kaibot.engine.targets.x__resend__mutmut_101"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale with the key not held needs diff = target - working < 0 with the orphan counted back in, i.e. negative target shares; the portfolio builder's and the carry's targets are never below 0"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁlost_attempt__mutmut_8"
-reason = "`_attempt(coid) > _attempt(last.coid)` -> `>=`: they differ only for two client ids of one decision with the same attempt number, and a decision's own ids (`client_order_id`, its base plus `-<n>`) are unique per n"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_229"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁlost_attempt__mutmut_18"
-reason = "`str(last.reason or \"\")` -> `or \"XXXX\"`: neither default starts with \"lost\""
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_231"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁnext_coid__mutmut_14"
-reason = "`client_order_id(..., 1)` -> the default attempt, which is 1"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_232"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁnext_coid__mutmut_15"
-reason = "`client_order_id(..., 1)` -> `(..., 2)` inside `_base(...)`: `_base` drops the attempt number, so the base is the same"
+mutant = "kaibot.engine.targets.x_targets_from_plan__mutmut_27"
+reason = "the default of `plan.orders.get(t.key, ...)` 0 -> 1 in the sort key `>= 0`: a key without an order is True under both, so the order of the targets is the same"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_5"
-reason = "the alias default \"\" -> None: no order is keyed by either (client ids are never empty), so `orders.get` finds nothing both ways"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_38"
+reason = "`abs(diff) < 1e-9` -> `<=` at the float tolerance: differs only when target - held - working is 1e-9 shares to the last bit; whole-share targets less the ledger's and the venue's share counts do not land there (the tolerance exists to sit beside such ties)"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_7"
-reason = "the alias default \"\" -> None: no order is keyed by either (client ids are never empty), so `orders.get` finds nothing both ways"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_74"
+reason = "`diff > -1e-9` -> `>=` at the float tolerance: differs only when the shares left to sell after the unbooked sales are -1e-9 to the last bit, which no share count lands on"
 
 [[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_8"
-reason = "the alias default \"\" -> \"XXXX\": no order is keyed by either, so `orders.get` finds nothing both ways"
+mutant = "kaibot.engine.targets.x__resend__mutmut_20"
+reason = "`> 1e-9` -> `>= 1e-9` when the orphan's shares are compared with the target's: differs only when they differ by 1e-9 shares to the last bit, which no share count lands on"
