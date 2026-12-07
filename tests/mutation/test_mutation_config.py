@@ -312,3 +312,24 @@ def test_a_large_function_is_split_by_the_last_digit_and_every_mutant_is_in_one_
             assert sum(any(fnmatchcase(key, q) for q in ps) for ps in pats) == 1, key
     assert all("*" in q for ps in pats for q in ps)
     assert mr.units(weights, 1) == weights
+
+
+def test_equivalent_entries_are_read_from_the_file_and_the_folder(tmp_path, monkeypatch):
+    main = tmp_path / "equivalent.toml"
+    main.write_text('[[equivalent]]\nmutant = "a"\nreason = "one"\n')
+    folder = tmp_path / "equivalent"
+    folder.mkdir()
+    (folder / "b.toml").write_text('[[equivalent]]\nmutant = "c"\nreason = "three"\n')
+    (folder / "a.toml").write_text('[[equivalent]]\nmutant = "b"\nreason = "two"\n')
+    (folder / "notes.txt").write_text("not read")
+    monkeypatch.setattr(mr, "EQUIVALENT", main)
+    monkeypatch.setattr(mr, "EQUIVALENT_DIR", folder)
+    assert [e["mutant"] for e in mr.load_equivalent()] == ["a", "b", "c"]  # the file, then the folder by name
+    (folder / "c.toml").write_text('[[equivalent]]\nmutant = "d"\nreason = " "\n')
+    with pytest.raises(ValueError, match="c.toml: every"):
+        mr.load_equivalent()
+    main.unlink()
+    (folder / "c.toml").unlink()
+    monkeypatch.setattr(mr, "EQUIVALENT_DIR", tmp_path / "none")
+    assert mr.load_equivalent() == []
+
