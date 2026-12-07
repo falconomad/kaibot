@@ -33,7 +33,8 @@ def regression_seeds(text: str) -> list[tuple]:
     the file cannot silently fall back to a week the seed never failed in. Audit 3, T-5 (#860): a fourth word
     `liveness` runs the seed in the liveness mode (test_dst_liveness.py), `book` on the big book (#862,
     test_dst_big_book.py: the real rule decides it), `scripted_book` on the big book's scripted plan (a seed found
-    before the real rule decided it), as the soak's report gives it."""
+    before the real rule decided it), `wide` on the big book over the full index (#849; soak 7 Dec: seed 797652350
+    passes on the plain big book, unfixed too), as the soak's report gives it."""
     weeks = {w.name for w in WEEKS}
     out = []
     for n, line in enumerate(text.splitlines(), 1):
@@ -41,10 +42,10 @@ def regression_seeds(text: str) -> list[tuple]:
         if not body:
             continue
         if len(body) not in (3, 4) or not body[0].isdigit() or body[1] not in weeks or body[2] not in ENGINES \
-                or body[3:] not in ([], ["liveness"], ["book"], ["scripted_book"]):
+                or body[3:] not in ([], ["liveness"], ["book"], ["scripted_book"], ["wide"]):
             raise ValueError(f"regression_seeds.txt line {n}: {line.strip()!r} is not `seed week engine` (week one "
                              f"of {sorted(weeks)}, engine one of {sorted(ENGINES)}; `liveness`, `book`, "
-                             "`scripted_book` or nothing)")
+                             "`scripted_book`, `wide` or nothing)")
         out.append((int(body[0]), body[1], body[2], *body[3:]))
     return out
 
@@ -64,8 +65,9 @@ def test_a_seed_that_once_failed_still_passes(line):
     # in the week and on the engine build it failed in, as the line says (#859), in its mode (#860)
     seed, week, engine, *mode = line
     res = run_seed(seed, week=next(w for w in WEEKS if w.name == week), book_loop=ENGINES[engine],
-                   liveness=mode == ["liveness"], book=BOOK_NAMES if mode in (["book"], ["scripted_book"]) else 0,
-                   rule="scripted" if mode == ["scripted_book"] else None)
+                   liveness=mode == ["liveness"],
+                   book=BOOK_NAMES if mode in (["book"], ["scripted_book"], ["wide"]) else 0,
+                   wide=mode == ["wide"], rule="scripted" if mode == ["scripted_book"] else None)
     assert res.ok, res.report()
 
 
@@ -74,6 +76,8 @@ def test_a_regression_line_needs_its_week_and_engine():
         (796779069, "thanksgiving", "book_loop")]
     assert regression_seeds("28 october_gap book_loop liveness  # why") == [(28, "october_gap", "book_loop",
                                                                              "liveness")]
+    assert regression_seeds("797652350 christmas_no_calendar book_loop wide  # why") == [
+        (797652350, "christmas_no_calendar", "book_loop", "wide")]
     for bad in ("796779069  # no week", "796779069 thanksgiving  # no engine", "796779069 summer live  # engine?",
                 "796779069 winter intraday", "x summer intraday", "28 october_gap book_loop safety"):
         with pytest.raises(ValueError, match="is not `seed week engine`"):
