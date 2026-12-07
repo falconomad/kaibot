@@ -4,6 +4,7 @@ script on the committed fixture. The live run reads the hold-out under its own o
 from __future__ import annotations
 
 import json
+import re
 import sys
 
 import numpy as np
@@ -126,6 +127,16 @@ def test_the_script_writes_the_weekly_page_on_the_fixture(tmp_path, capsys):
     capsys.readouterr()
 
 
-def test_the_committed_page_says_it_has_not_run_and_shows_no_number():
-    page = (ROOT / "docs" / "research" / "results" / "tracking" / "trend_momentum.md").read_text()
-    assert "**Not run yet.**" in page and " bp" not in page
+def test_the_committed_page_is_the_placeholder_or_a_written_run():
+    """No hand-written number: the committed page is either the placeholder (no number), or what
+    `tracking.render` writes, with its JSON beside it for the same day. It used to demand the placeholder only,
+    which failed every weekly results pull request of the runner (#1016, gate-c-tracking-2026-w49)."""
+    folder = ROOT / "docs" / "research" / "results" / "tracking"
+    page = (folder / "trend_momentum.md").read_text()
+    if "**Not run yet.**" in page:
+        assert " bp" not in page
+        return
+    m = re.search(r"^Written (\d{4}-\d{2}-\d{2}) by `scripts/tracking_report.py`", page, re.M)
+    assert m, "a page with numbers must be the script's own"
+    record = json.loads((folder / "trend_momentum.json").read_text())
+    assert record["rule"] == "trend_momentum" and record["as_of"] == m.group(1)
