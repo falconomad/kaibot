@@ -784,3 +784,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .reserve, .reserve-in { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
 .reserve:not([style]):has(> .reserve-in:empty) { display: none; }
 .nobr { white-space: nowrap; }
+
+/* #1070: the extended-hours price, apart from the booked figures: muted, smaller, wraps at 320 px */
+.ext-pot { margin: 6px 0 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
+.ext-pot p { margin: 0; }
+.ext-pot .ext-hint { font-size: var(--t-cap); }
+.row-mid .ext-row { font-size: var(--t-cap); }
