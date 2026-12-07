@@ -5,6 +5,7 @@ import { parseBook, parseSeries } from "./book";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
 import { type Marks, parseMarks } from "./marks";
+import { type ExtAnswer, parseExtended } from "./extended";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
@@ -391,6 +392,15 @@ export const api = {
     noteServerTime(r.headers.get("date"), sent, at); // #886: the server's clock for the heartbeat's age too
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
     return parseMarks(await r.json().catch(() => null), at, r.headers.get("date"));
+  },
+  /** #1070: the held stocks' latest extended-hours trade (api/extended.ts), shown apart from the booked figures
+   *  (lib/extended.ts). Null when the function cannot answer here; a request that fails throws. */
+  extended: async (): Promise<ExtAnswer | null> => {
+    const token = (await supa.auth.getSession()).data.session?.access_token;
+    if (!token) return null;
+    const r = await fetch("/api/extended", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
+    return parseExtended(await r.json().catch(() => null));
   },
   /** Streamed prices (lib/stream.ts, scripts/price_stream.py): joins the private Realtime channel that only the owner
    *  may read (migration 0032) and calls `on` with each message the relay broadcasts, at most one a second. Returns the
