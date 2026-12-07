@@ -94,9 +94,14 @@ jobs:
   report:
     # rewrites the tracking issue from the summary's artifact. Runs no repository code.
     # posts the scores even when `summarize` failed only its last step (a target did not finish, #866): the
-    # summary's artifact is uploaded before that step, and without it the download fails
+    # summary's artifact is uploaded before that step, and without it the download fails.
+    # `post` is an input of a manual run only. On the Sunday schedule `inputs` is empty, and GitHub's `null != false`
+    # is false (both read as 0), so the old `inputs.post != false` skipped every scheduled report (run 47654169044,
+    # 6 Dec 2026: every target finished, nothing was posted). The schedule always posts; a manual run as it says.
     needs: summarize
-    if: always() && needs.summarize.result != 'skipped' && needs.summarize.result != 'cancelled' && inputs.post != false
+    if: >-
+      always() && needs.summarize.result != 'skipped' && needs.summarize.result != 'cancelled'
+      && (github.event_name != 'workflow_dispatch' || inputs.post)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
