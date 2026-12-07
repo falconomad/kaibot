@@ -649,191 +649,58 @@ reason = "`total <= room + 1e-12` -> `<` in `cut`: differs only when the wanted 
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_237"
 reason = "`want > held + 1e-9` -> `>=` in the trend filter: differs only when a filtered rule's want is exactly its held dollars plus 1e-9 to the last bit"
 
-# ---- engine/watchdog.py, target `watchdog` (#546, second pass; 7 Dec 2026 against main @ e369c82 after #1073):
-# `_flatten`, `_keyed`, `protect` and `step`. tests/unit/test_watchdog_survivors_rest.py kills the rest of their
-# survivors; these 46 cannot change what the watchdog does (36 are log lines). Each was read against the code; the
-# numbering checked against a local run with the target's whole test list
+# ---- engine/targets.py, target `targets` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1075: 461
+# mutants, all tried locally, 40 survived; 27 are killed by tests/unit/test_targets_loop_survivors.py, these 13
+# cannot change what the loop sends. Each was read against the code)
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_20"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x__resend__mutmut_6"
+reason = "`diff > 0` -> `diff >= 0` for the side: _resend is called only for a target in the loop's to-do list, which drops every |diff| < 1e-9, so diff is never 0"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_21"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_163"
+reason = "`diff > 0` -> `diff >= 0` for the side: the first pass drops every |diff| < 1e-9 from the to-do list, so diff is never 0 here"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_22"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_45"
+reason = "the sales-first sort key `diff > 0` -> `diff >= 0`: the to-do list holds no diff of 0 (dropped when |diff| < 1e-9), so every key is the same"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_87"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_62"
+reason = "`diff < 0` -> `diff <= 0` before asking for the unbooked sales: diff is never 0 in the to-do list (dropped when |diff| < 1e-9)"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_88"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_71"
+reason = "`min(diff + gone, 0.0)` -> `min(diff + gone, 1.0)`: they differ only when diff + gone > 0, and then both results are above -1e-9, so the next line skips the sale with the same reason either way"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_89"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x__resend__mutmut_101"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale with the key not held needs diff = target - working < 0 with the orphan counted back in, i.e. negative target shares; the portfolio builder's and the carry's targets are never below 0"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_90"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_229"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_100"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_231"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_101"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_232"
+reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_106"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_targets_from_plan__mutmut_27"
+reason = "the default of `plan.orders.get(t.key, ...)` 0 -> 1 in the sort key `>= 0`: a key without an order is True under both, so the order of the targets is the same"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_108"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_38"
+reason = "`abs(diff) < 1e-9` -> `<=` at the float tolerance: differs only when target - held - working is 1e-9 shares to the last bit; whole-share targets less the ledger's and the venue's share counts do not land there (the tolerance exists to sit beside such ties)"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_109"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_74"
+reason = "`diff > -1e-9` -> `>=` at the float tolerance: differs only when the shares left to sell after the unbooked sales are -1e-9 to the last bit, which no share count lands on"
 
 [[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_115"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_116"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_flatten__mutmut_120"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_keyed__mutmut_68"
-reason = "the default of a current stop's missing client id (\"\" -> \"XXXX\") against the ids the read listed: the watchdog reads Alpaca, which gives every order a client_order_id (it generates one when none is sent), so a current order always has one and the default is never used"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_8"
-reason = "the stop check's plan with `flatten` True or None: failsafe.plan reads `flatten` only to fill `close` and `sell` (the flatten's lists); protect reads only stops, multi_day, unprotected and alarms"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_12"
-reason = "the stop check's plan with `flatten` True or None: failsafe.plan reads `flatten` only to fill `close` and `sell` (the flatten's lists); protect reads only stops, multi_day, unprotected and alarms"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_13"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_14"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_15"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_95"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_96"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_97"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_98"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_119"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_120"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_121"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁprotect__mutmut_126"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_6"
-reason = "`tripped` None instead of False when the market is closed: `tripped` is only ever read for its truth value (step's `if self.tripped` / `if not self.tripped`)"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_31"
-reason = "float(\"INF\") is float(\"inf\"): Python parses the word in any case"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_65"
-reason = "`_alive_said` decides only whether the 'heartbeat unreadable, but ... alive' warning is logged again: a log line only, no other state reads it"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_67"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_68"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_69"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_70"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_80"
-reason = "`_alive_said` decides only whether the 'heartbeat unreadable, but ... alive' warning is logged again: a log line only, no other state reads it"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_81"
-reason = "`_alive_said` decides only whether the 'heartbeat unreadable, but ... alive' warning is logged again: a log line only, no other state reads it"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_97"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_98"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_99"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_121"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_131"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_135"
-reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_177"
-reason = "`now < deadman` -> `<=` in the cutoff: the flatten is entered at all only if `now < deadman or not tries`, and the cutoff needs `tries > 0`, so it is computed only with now < deadman"
-
-[[equivalent]]
-mutant = "kaibot.engine.watchdog.xǁWatchdogǁstep__mutmut_181"
-reason = "float(\"INF\") is float(\"inf\"): Python parses the word in any case"
+mutant = "kaibot.engine.targets.x__resend__mutmut_20"
+reason = "`> 1e-9` -> `>= 1e-9` when the orphan's shares are compared with the target's: differs only when they differ by 1e-9 shares to the last bit, which no share count lands on"
