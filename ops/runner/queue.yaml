@@ -353,6 +353,26 @@ jobs:
     script: scripts/check_pit_store.py
     args: []
     posts_to_issue: 830
+  # S&P 500 changes of December 2026 (release step, docs/ops/pit_universe.md): SN for AES from 2 Dec, RKT for TECH from
+  # 4 Dec (both already in force), LNG and ROIV for ARE and MOS from 21 Dec. The night fetch after the release that
+  # holds the change log asks the new members by itself; these two key jobs bring the two in force now (the keys the
+  # membership names: SN@2026-12-02, RKT@2026-12-04; one point-in-time key each, idempotent, writes data/daily/ only).
+  # Then #847's check on main's log: "S&P 500 change log (#847): newest change 2026-12-21, ... buys are blocked from
+  # 2027-03-26: ok" and the OK verdict, exit 0 (SN and RKT with a key). LNG@2026-12-21 and ROIV@2026-12-21 have no bar
+  # before their first session: the night fetch of 21 Dec brings them, and a check queued after that day confirms.
+  - id: daily-key-sn-2026-12-07
+    script: scripts/fetch_daily.py
+    args: ["--key", "SN@2026-12-02", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 847
+  - id: daily-key-rkt-2026-12-07
+    script: scripts/fetch_daily.py
+    args: ["--key", "RKT@2026-12-04", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 847
+  - id: pit-store-check-847-dec-changes-2026-12-07
+    script: scripts/check_pit_store.py
+    args: []
+    needs: [daily-key-sn-2026-12-07, daily-key-rkt-2026-12-07]
+    posts_to_issue: 847
   # #870 / #871 (M26 12.1, 12.2): the results pages again. results-export-after812-2026-11-30 (PR #949) ran after
   # every runner re-run of #812 but wrote `~/Projects/kaibot/data/trials.jsonl` into spy_noise_band.json: the runner's
   # data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6) and results.portable() knew only

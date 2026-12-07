@@ -155,10 +155,14 @@ def check(root: Path, universe_file: Path = UNIVERSE, now: datetime | None = Non
     from kaibot.ingest.daily_store import DailyStore
 
     cfg = yaml.safe_load(Path(universe_file).read_text())
+    from kaibot.ingest.alpaca_history import ET
     from kaibot.ingest.daily_bars import hole_keys, named_keys, read_manifest
 
     store = Path(root) / "daily"
-    m = Membership.load(universe=Path(universe_file), store=store if store.is_dir() else None)
+    # the membership in force on the check's own day (`now`), not the machine's: a change-log row dated after `now`
+    # is not in force yet (#846), the same day the rest of the report reads
+    today = (now or datetime.now(UTC)).astimezone(ET).date()
+    m = Membership.load(universe=Path(universe_file), today=today, store=store if store.is_dir() else None)
     try:
         keys = DailyStore(store).keys()
     except (FileNotFoundError, OSError):

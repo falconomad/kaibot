@@ -138,6 +138,7 @@ LDOS,XLI,Industrials
 LH,XLV,Health Care
 LII,XLI,Industrials
 LITE,XLK,Information Technology
+LNG,XLE,Energy
 LNT,XLU,Utilities
 LULU,XLY,Consumer Discretionary
 LYB,XLB,Materials
@@ -176,13 +177,16 @@ RDDT,XLC,Communication Services
 REG,XLRE,Real Estate
 RF,XLF,Financials
 RJF,XLF,Financials
+RKT,XLF,Financials
 RL,XLY,Consumer Discretionary
+ROIV,XLV,Health Care
 ROK,XLI,Industrials
 ROL,XLI,Industrials
 RVTY,XLV,Health Care
 SJM,XLP,Consumer Staples
 SKYD,XLC,Communication Services
 SMCI,XLK,Information Technology
+SN,XLY,Consumer Discretionary
 SNA,XLI,Industrials
 SNDK,XLK,Information Technology
 SOLV,XLV,Health Care
