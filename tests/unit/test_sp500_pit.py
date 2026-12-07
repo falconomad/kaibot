@@ -217,11 +217,16 @@ def _store_keys() -> list[str]:
     return sorted({*plain, *(f"{s}@{d.isoformat()}" for s, d in m.former_members())})
 
 
-@pytest.mark.parametrize("run_day", [D(2026, 11, 25), D(2027, 3, 1)])
-def test_pit_universe_size_is_the_same_on_any_run_date(monkeypatch, run_day):
+# The index additions after STORE_DAY (2 Dec, 4 Dec and 21 Dec 2026): the night fetch adds their keys to the store.
+JOINED_AFTER_STORE_DAY = {"SN": "SN@2026-12-02", "RKT": "RKT@2026-12-04", "LNG": "LNG@2026-12-21",
+                          "ROIV": "ROIV@2026-12-21"}
+
+
+@pytest.mark.parametrize(("run_day", "joined"), [(D(2026, 11, 25), ()), (D(2027, 3, 1), tuple(JOINED_AFTER_STORE_DAY))])
+def test_pit_universe_size_is_the_same_on_any_run_date(monkeypatch, run_day, joined):
     import yaml
 
-    have = _store_keys()
+    have = [*_store_keys(), *(JOINED_AFTER_STORE_DAY[c] for c in joined)]
     cfg = yaml.safe_load(pit.UNIVERSE.read_text())
     stocks, etfs, spy = pit.read_universe(), list(cfg["sectors"]), cfg["market"]
     m = _frozen_load(monkeypatch, run_day)
@@ -230,9 +235,11 @@ def test_pit_universe_size_is_the_same_on_any_run_date(monkeypatch, run_day):
     cand = [*stocks, *sorted(set(have) - set(stocks) - set(etfs) - {spy})]
     km = m.key_map(cand, strict=True)
     names = {cand[j] for j in km.values()}
-    assert len(km) == len(m.spells) == 714  # every company since 2016 (was 489 after 12 Nov: #812)
-    assert len(names) + len(etfs) + 1 == 726
-    assert m.former_members() == pit.Membership.load(today=pit.STORE_DAY).former_members()
+    assert len(km) == len(m.spells) == 714 + len(joined)  # every company since 2016 (was 489 after 12 Nov: #812)
+    assert len(names) + len(etfs) + 1 == 726 + len(joined)
+    assert {m.keys(c)[-1] for c in joined} == {JOINED_AFTER_STORE_DAY[c] for c in joined}
+    if not joined:  # no change in force since the store day: the fetch list does not depend on the run date
+        assert m.former_members() == pit.Membership.load(today=pit.STORE_DAY).former_members()
     assert m.keys("BALL")[-1] == "BALL@2026-11-05"  # a current member outside the 288
 
 

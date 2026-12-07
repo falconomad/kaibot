@@ -36,16 +36,26 @@ def keys() -> list[str]:
     return keys_as_fetched()
 
 
-@pytest.mark.parametrize("today", [STORE_DAY, date(2026, 11, 26), date(2027, 1, 2), date(2027, 3, 2)],
+# The index additions after the store day (2 Dec, 4 Dec, 21 Dec 2026): the night fetch adds their keys to the store.
+JOINED = ("SN@2026-12-02", "RKT@2026-12-04", "LNG@2026-12-21", "ROIV@2026-12-21")
+
+
+@pytest.mark.parametrize(("today", "joined"), [(STORE_DAY, ()), (date(2026, 11, 26), ()), (date(2027, 1, 2), JOINED),
+                                               (date(2027, 3, 2), JOINED)],
                          ids=["store_day", "plus_14", "2_jan_2027", "plus_110"])
-def test_the_committed_universe_loads_to_714_companies_and_726_keys_at_four_dates(keys, today):
+def test_the_committed_universe_loads_to_714_companies_and_726_keys_at_four_dates(keys, today, joined):
     """T-1 proposal 1: the universe at two "today" dates was never tested, which is how #812 hid (green on the
-    store's build day only). Golden counts at four dates: store day, +14 days, 2 Jan 2027, +110 days."""
+    store's build day only). Golden counts at four dates: store day, +14 days, 2 Jan 2027, +110 days. From 21 Dec
+    2026 the four December additions are four more companies, each with its one key once the night fetch ran."""
     m = pit.Membership.load(today=today)
-    cov = ug.coverage(keys, m, CFG)
+    cov = ug.coverage([*keys, *joined], m, CFG)
     plain = len(CFG["sectors"]) + 1
-    assert (cov["companies"], cov["keys"], cov["keys"] + plain) == (714, 714, 726)
+    n = len(joined)
+    assert (cov["companies"], cov["keys"], cov["keys"] + plain) == (714 + n, 714 + n, 726 + n)
     assert cov["current"] == 500 and cov["missing"] == [] and ug.refusal(cov) is None
+    if not joined:  # without their keys the additions are held back and named, never refused (up to 5 of 500)
+        late = ug.coverage(keys, pit.Membership.load(today=date(2026, 12, 21)), CFG)
+        assert late["missing"] == ["LNG", "RKT", "ROIV", "SN"] and ug.refusal(late) is None
 
 
 def test_the_planted_bug_every_eighth_current_members_key_removed_refuses_by_name(keys):

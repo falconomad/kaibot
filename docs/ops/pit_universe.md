@@ -147,7 +147,7 @@ second free source.
 | Source | Used for | Limits |
 |---|---|---|
 | [fja05680/sp500](https://github.com/fja05680/sp500), file "S&P 500 Historical Components & Changes (Updated).csv" (fetched 12 Nov 2026, last row 18 Aug 2026) | the full list on every date it changed | 1996-2019 is Andreas Clenow's list (from *Trading Evolved*). From 2019 the maintainer updates it from Wikipedia's change table and checks it against news. Some old tickers are relabelled with later names (BKNG for Priceline in 2016, KDP for Dr Pepper Snapple, TT/IR); these stay inside one company, so the set is right, but an as-of request under a later ticker may return nothing (a hole). Two duplicates were found and fixed: CPRI listed beside KORS in 2016-2018, and CCEP beside CCE in 2016 |
-| S&P Dow Jones Indices press releases (press.spglobal.com) | changes 21 Sep to 4 Nov 2026 (`supplement.csv`) | entered by hand from four releases; checked against a second listing (tickericons.com/changes); a member's ticker change after the upstream file's last date is entered in the same file (PSKY to SKYD on 6 Oct 2026, #844: see "An index change is a release step") |
+| S&P Dow Jones Indices press releases (press.spglobal.com) | changes 21 Sep to 21 Dec 2026 (`supplement.csv`) | entered by hand from six releases; each checked against a second source (tickericons.com/changes to 4 Nov; for 2, 4 and 21 Dec 2026 the releases' PR Newswire copies and stockanalysis.com / stocktitan.net reports); a member's ticker change after the upstream file's last date is entered in the same file (PSKY to SKYD on 6 Oct 2026, #844: see "An index change is a release step") |
 | Wikipedia "List of S&P 500 companies" | not fetched directly (blocked from our network); it is fja's source from 2019 | its table is "selected changes"; renames are not changes |
 | IVV holdings (iShares Core S&P 500 ETF) from SEC EDGAR: N-Q for 31 Dec 2016, N-PORT-P for 30 Sep 2019, 31 Dec 2021, 31 Dec 2023, 30 Jun 2026 | cross-check | ishares.com is blocked from our network; the SEC filings carry names and CUSIPs, no tickers, so matching is by issuer name (`ivv_names.csv`). Quarter-end dates only |
 | Renames and reused tickers (`ticker_map.csv`, 40 rows) | linking FB to META, telling Dow Chemical (DOW to 2017) apart from Dow Inc. (DOW from 2019), and so on | hand-made from the change table; renames before 2019 inside Clenow's list are not visible there |
@@ -351,9 +351,9 @@ and nothing obliges anyone to. 95 days lies past every gap on record; the warnin
 well before. A check that finds no change may still be recorded as a supplement row with no ticker added or removed
 (`2027-01-15,,,checked: no S&P 500 change since 2026-12-21`): it changes no membership and resets the age.
 
-With the committed log (newest row 4 Nov 2026) the warning starts on 19 Dec 2026 and buys would be blocked from
-7 Feb 2027. The 21 Dec 2026 rebalance is entered as a normal data change once #900, #901 and #906 are merged, not before
-(D-6: before #906 a row dated in the future makes keys drift).
+With the committed log (newest row 21 Dec 2026: the December rebalance, entered on 7 Dec with the 2 Dec and 4 Dec
+changes, after #900, #901 and #906; a row dated in the future waits for its date) the warning starts on 4 Feb 2027
+and buys would be blocked from 26 Mar 2027. (With the newest row of 4 Nov 2026 they were 19 Dec 2026 and 7 Feb 2027.)
 
 `./scripts/check_pit_store.sh` prints the same days on every run (#847), from the same function as the engine
 (`entry_checks.change_log_expiry`): `S&P 500 change log (#847): newest change 2026-11-04, 30 days old; the engine
