@@ -333,3 +333,7 @@ def test_equivalent_entries_are_read_from_the_file_and_the_folder(tmp_path, monk
     monkeypatch.setattr(mr, "EQUIVALENT_DIR", tmp_path / "none")
     assert mr.load_equivalent() == []
 
+
+def test_no_mutant_is_documented_twice():
+    names = [e["mutant"] for e in mr.load_equivalent()]
+    assert len(names) == len(set(names)), sorted({n for n in names if names.count(n) > 1})

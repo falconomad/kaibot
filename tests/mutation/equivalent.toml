@@ -306,14 +306,6 @@ reason = "the second element of the sort key for a row without the column: rows 
 # change behaviour. bootstrap, verify_identity, observe, _settle, _poison, _send_0018 and event wait for the next run)
 
 [[equivalent]]
-mutant = "kaibot.engine.journal.x__json__mutmut_8"
-reason = "the argument of the TypeError json.dumps raises for an unknown type: canon() and the journal act on the TypeError, not on its message"
-
-[[equivalent]]
-mutant = "kaibot.engine.journal.x__json__mutmut_9"
-reason = "the argument of the TypeError json.dumps raises for an unknown type: canon() and the journal act on the TypeError, not on its message"
-
-[[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_21"
 reason = "`<=` -> `<` at the float tolerance: differs only when |x - y| equals 0.005 + 1e-9 x max(|x|, |y|) to the last bit, which no price or amount rounded to the cent lands on"
 

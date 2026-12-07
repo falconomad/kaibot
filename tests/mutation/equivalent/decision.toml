@@ -169,9 +169,9 @@ mutant = "kaibot.engine.daily.x_run_daily__mutmut_1095"
 reason = "`costs.price(\"sell\", ...)` with another word: AuctionImpactCosts.price reads its side only as `side == \"buy\"`, so every other word prices a sale"
 
 [[equivalent]]
-mutant = "kaibot.engine.daily.x_run_daily__mutmut_1184"
+mutant = "kaibot.engine.daily.x_run_daily__mutmut_1187"
 reason = "`- cost0` -> `+ cost0` in the last daily row: cost0 is read right after the last session's close, where `RunLedger._mark` has just reset the day's cost to 0"
 
 [[equivalent]]
-mutant = "kaibot.engine.daily.x_run_daily__mutmut_1190"
+mutant = "kaibot.engine.daily.x_run_daily__mutmut_1193"
 reason = "`- traded0` -> `+ traded0` in the last daily row: traded0 is read right after the last session's close, where `RunLedger._mark` has just reset the day's traded to 0"
