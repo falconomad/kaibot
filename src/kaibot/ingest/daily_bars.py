@@ -47,6 +47,7 @@ import pyarrow.parquet as pq
 
 from kaibot.common.http import HttpError
 from kaibot.ingest.alpaca_history import ET, SIP_DELAY, parse_symbols
+from kaibot.ingest.nyse_sessions import not_a_session_bar
 
 STORE = "daily"
 START = date(2016, 1, 1)  # Alpaca's history begins in 2016
@@ -346,11 +347,13 @@ def fetch_daily(api, symbol: str, start: date, end: datetime, adjustment: str = 
 
 
 def _clean(rows: Iterable[dict], through: date) -> list[tuple[date, dict]]:
-    """One bar per complete session, sorted. A session still running (or its evening) is left for the next run."""
+    """One bar per complete session, sorted. A session still running (or its evening) is left for the next run.
+    23/5: a bar dated on a day without a session (from 6 Dec 2026: a Sunday evening's overnight prints) is not a
+    session's bar and is left out (`nyse_sessions.not_a_session_bar`)."""
     by_day: dict[date, dict] = {}
     for b in rows:
         d = session_date(b["t"])
-        if d <= through:
+        if d <= through and not not_a_session_bar(d):
             by_day[d] = b
     return sorted(by_day.items())
 
