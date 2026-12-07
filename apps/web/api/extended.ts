@@ -16,10 +16,10 @@
 //    feed, so the page can say "15 min delayed".
 // 5. Gentle: each instance calls upstream at most once in 60 s (MIN_GAP_MS), whatever happens; calls that arrive
 //    together share one; a failure is not retried inside the window, and the last good answer is served for 3 minutes.
-// Keys: #835 moves every Vercel route to the data pair of the second paper account (ALPACA_DATA_KEY /
-// ALPACA_DATA_SECRET); this route reads that pair when it is set, else the pair api/marks.ts reads on main today, and
-// then only with the paper base URL. It sends Alpaca a GET to one fixed address of the data host and holds no other: it
-// cannot place, change or cancel anything. Keys come from the environment only and are never logged or returned.
+// Keys: #835 — every Vercel route reads only the data pair of the second, empty paper account (ALPACA_DATA_KEY /
+// ALPACA_DATA_SECRET), never the trading pair of the real paper run. Without the data pair the answer is
+// {available: false} and Alpaca is not asked (the page then hides the line). It sends Alpaca a GET to one fixed address
+// of the data host and holds no other: it cannot place, change or cancel anything. Keys come from the environment only and are never logged or returned.
 // The answer: {available, as_of, window, feed, prints: [{symbol, price, at}]}: no quantity, no cost, no account.
 import { type ExtSession, extWindow } from "./_extsession";
 
@@ -29,7 +29,6 @@ type Env = Record<string, string | undefined>;
 type Fetch = typeof fetch;
 type Obj = Record<string, unknown>;
 
-export const PAPER_URL = "https://paper-api.alpaca.markets";
 export const SNAPSHOTS_URL = "https://data.alpaca.markets/v2/stocks/snapshots";
 export type Feed = "sip" | "delayed_sip";
 /** At most one upstream read per instance in this many milliseconds (#1070: about a minute; be gentle). */
@@ -165,15 +164,10 @@ async function ownerCheck(db: Db, f: Fetch): Promise<void> {
   if (obj(me)?.owner !== true) throw new RpcError(403, "42501");
 }
 
-const paperOnly = (base: string | undefined) => base === undefined || base === "" || base.replace(/\/+$/, "") === PAPER_URL;
-
-/** The read-only pair: #835's data pair when set, else the pair api/marks.ts reads on main (paper base URL only). */
+/** #835's data pair only (the second, empty paper account). Not set: null, and the route answers "unavailable". */
 function keys(env: Env): { keyId: string; secret: string } | null {
-  if (env.ALPACA_DATA_KEY && env.ALPACA_DATA_SECRET) return { keyId: env.ALPACA_DATA_KEY, secret: env.ALPACA_DATA_SECRET };
-  const keyId = env.ALPACA_API_KEY, secret = env.ALPACA_SECRET;
-  if (!keyId || !secret) return null;
-  if (!paperOnly(env.ALPACA_BASE_URL)) { console.error("extended: ALPACA_BASE_URL is not the paper endpoint; refusing"); return null; }
-  return { keyId, secret };
+  const keyId = env.ALPACA_DATA_KEY, secret = env.ALPACA_DATA_SECRET;
+  return keyId && secret ? { keyId, secret } : null;
 }
 
 export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clock: () => number = Date.now, cache: Cache = CACHE): Promise<Response> {

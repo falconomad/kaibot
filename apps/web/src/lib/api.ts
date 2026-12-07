@@ -379,8 +379,8 @@ export const api = {
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
-  /** Live marks (api/marks.ts): what the paper account holds and each stock's price now, read from Alpaca paper (GET
-   *  only) for the owner, at most once in 10 s. Null when the function cannot answer here (no keys on a preview, local
+  /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from
+   *  the data host's IEX snapshots with the data pair (#835; GET only), for the owner, at most once in 10 s. Null when the function cannot answer here (no keys on a preview, local
    *  dev, not deployed, not the owner): the page then keeps the engine's minute ledger and the close marks
    *  (lib/marks.ts). A request that fails throws, so the last answer stays until it is 30 s old. */
   marks: async (): Promise<Marks | null> => {
