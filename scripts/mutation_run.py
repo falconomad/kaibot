@@ -32,7 +32,8 @@ empty results file, so no score was posted. Since then:
   report: the scores are posted either way, and the workflow is red until every target finishes.
 
 A survivor is a line the tests do not notice changing. Each one becomes a test (the issue names the mutant) or is
-documented as equivalent (it cannot change behaviour) in tests/mutation/equivalent.toml with the reason, after which
+documented as equivalent (it cannot change behaviour) in tests/mutation/equivalent.toml (or a file of
+tests/mutation/equivalent/) with the reason, after which
 it is not reported again.
 """
 
@@ -55,6 +56,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ROOT / "tests" / "mutation" / "targets.toml"
 EQUIVALENT = ROOT / "tests" / "mutation" / "equivalent.toml"
+# more entries, one file per piece of work (#546: parallel branches each appending to the one file conflicted on
+# every merge); every *.toml here is read after EQUIVALENT, in name order, with the same rules
+EQUIVALENT_DIR = ROOT / "tests" / "mutation" / "equivalent"
 SKIP = {".git", ".venv", ".tmp", "apps", "data", "logs", "mutants", "mutation-results", "results", ".mutmut-cache"}
 SURVIVORS_SHOWN = 300  # per target, in the JSON (the Markdown shows fewer)
 PRUNE_AGE_S = 20 * 60  # a test's temporary directory older than this is left over from a killed test
@@ -70,12 +74,16 @@ def load_targets() -> dict[str, dict]:
 
 
 def load_equivalent() -> list[dict]:
-    if not EQUIVALENT.exists():
-        return []
-    out = tomllib.loads(EQUIVALENT.read_text()).get("equivalent", [])
-    for e in out:
-        if not str(e.get("reason") or "").strip() or not e.get("mutant"):
-            raise ValueError(f"{EQUIVALENT}: every [[equivalent]] needs mutant and a reason: {e}")
+    """Every [[equivalent]] of tests/mutation/equivalent.toml and of tests/mutation/equivalent/*.toml."""
+    files = [EQUIVALENT] if EQUIVALENT.exists() else []
+    files += sorted(EQUIVALENT_DIR.glob("*.toml")) if EQUIVALENT_DIR.is_dir() else []
+    out = []
+    for f in files:
+        es = tomllib.loads(f.read_text()).get("equivalent", [])
+        for e in es:
+            if not str(e.get("reason") or "").strip() or not e.get("mutant"):
+                raise ValueError(f"{f}: every [[equivalent]] needs mutant and a reason: {e}")
+        out += es
     return out
 
 
