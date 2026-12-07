@@ -1,0 +1,106 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.544228,
+    "percentile": 45.6,
+    "runs": 2000
+   },
+   "label": "post_earnings_week|base|1x|cap100",
+   "neighbours": [
+    {
+     "alpha": -0.018642,
+     "alpha_t": -0.480965,
+     "beta": 0.446872,
+     "cagr": 0.04133,
+     "label": "post_earnings_week~day2|base|1x|cap100",
+     "max_drawdown": 0.245989,
+     "mean_exposure": 0.417072,
+     "neighbour": "day2"
+    },
+    {
+     "alpha": -0.029023,
+     "alpha_t": -0.76455,
+     "beta": 0.639046,
+     "cagr": 0.05705,
+     "label": "post_earnings_week~hold10|base|1x|cap100",
+     "max_drawdown": 0.322157,
+     "mean_exposure": 0.570264,
+     "neighbour": "hold10"
+    },
+    {
+     "alpha": 0.00463,
+     "alpha_t": 0.160739,
+     "beta": 0.309572,
+     "cagr": 0.048135,
+     "label": "post_earnings_week~slots20|base|1x|cap100",
+     "max_drawdown": 0.167233,
+     "mean_exposure": 0.295919,
+     "neighbour": "slots20"
+    },
+    {
+     "alpha": -0.005374,
+     "alpha_t": -0.156694,
+     "beta": 0.312079,
+     "cagr": 0.036996,
+     "label": "post_earnings_week~top10pct|base|1x|cap100",
+     "max_drawdown": 0.16707,
+     "mean_exposure": 0.26893,
+     "neighbour": "top10pct"
+    }
+   ],
+   "research_window": {
+    "alpha": -0.009619,
+    "alpha_t": -0.24733,
+    "beta": 0.453223,
+    "cagr": 0.051661,
+    "costs_a_year": 0.009507,
+    "exposure_matched_spy_cagr": 0.069917,
+    "idle_cash_in_bills": {
+     "alpha": -0.008857,
+     "alpha_t": -0.229811,
+     "bills_a_year": 0.023208,
+     "cagr": 0.065764,
+     "sharpe_above_bills": 0.376055
+    },
+    "max_drawdown": 0.235346,
+    "mean_exposure": 0.415256,
+    "return_above_exposure_matched_spy": -0.013686,
+    "return_above_exposure_matched_spy_t": -0.51018,
+    "sessions": 1931,
+    "sharpe": 0.449391,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "post_earnings_week",
+   "run": "oneshots, point_in_time",
+   "trials_for_rule": 7,
+   "why": null
+  }
+ ],
+ "code_sha": "671bd5d",
+ "cost_model": null,
+ "engine": "research_harness",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2016-01-01",
+  "2024-12-31"
+ ],
+ "report": "oneshots_post_earnings_week_20261130T092440.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-30T09:24:40.820669+00:00",
+ "set": "oneshots",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}

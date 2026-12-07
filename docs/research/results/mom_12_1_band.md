@@ -1,28 +1,25 @@
 # mom_12_1_band: results of every run on record
 
-Written 2026-11-23T12:27:50+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/mom_12_1_band.md`. Family in gate v3: cross_sectional_momentum.
+Written 2026-11-30T10:26:44+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/mom_12_1_band.md`. Family in gate v3: cross_sectional_momentum.
 
-- Trials logged: 38 configurations for this rule, 748 for its family, 10,847 in the whole registry.
+- Trials logged: 38 configurations for this rule, 761 for its family, 9,876 in the whole registry.
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_core_pit_summary.md`](as_reported/experiments_core_pit_summary.md), [`experiments_core_summary.md`](as_reported/experiments_core_summary.md).
-- **Superseded by #812:** 2 of the 4 runs below rest on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
 
 ## core, point_in_time, costs v1
 
-Report `core_balanced_mom_12_1_band_pit_20261113T084643.json`, run 2026-11-13T08:46:43+00:00 at code `7c0123e`. Account `mom_12_1_band|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return.
-
-> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `mom-band-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227169141).
+Report `core_balanced_mom_12_1_band_pit_20261127T194114.json`, run 2026-11-27T19:41:14+00:00 at code `b580907`. Account `mom_12_1_band|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return. Stocks in the view: 713.
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113 on the point-in-time S&P 500 (#123) and the daily store (#124: raw prices, dividends, SPY total return), cost model v1; it can fail Gate B, it cannot pass it (the go/no-go run is the engine with `SimBroker`, and cost model v2 is S71)
 
 | Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
 |---|---|---|---|---|---|---|---|---|---|---|
-| As run: 2017-05-01 to 2026-11-06 | 9.64% | 24.96% | 0.59 | 74% | 14.37% / 33.78% | 10.29% / 25.69% | 0.37% (0.11) | -0.79% (-0.21) | 0.78 | 0.05% |
-| Research window: 2017-05-01 to 2024-12-31 | 10.25% | 24.96% | 0.64 | 75% | 14.39% / 33.78% | 10.41% / 25.69% | 0.63% (0.17) | 0.16% (0.04) | 0.74 | 0.05% |
+| As run: 2017-05-01 to 2024-12-31 | 11.33% | 30.20% | 0.67 | 75% | 14.39% / 33.78% | 10.41% / 24.66% | 1.77% (0.48) | 0.52% (0.13) | 0.79 | 0.05% |
+| Research window: 2017-05-01 to 2024-12-31 | 11.33% | 30.20% | 0.67 | 75% | 14.39% / 33.78% | 10.41% / 24.66% | 1.77% (0.48) | 0.52% (0.13) | 0.79 | 0.05% |
 
-- Idle cash, both versions (research window): bills paid 2.32% a year and 25% of the account was idle. At 0%: CAGR 10.25%, Sharpe 0.64, alpha 0.16% (t 0.04). In bills: CAGR 10.80%, Sharpe above bills 0.54, alpha 0.06% (t 0.01). SPY's Sharpe above bills: 0.70.
-- Matched random control: percentile 74.6 of 500 runs, p 0.2555; kind exposure_matched; drew from: candidate_pool; drawdown percentile not in the report.
+- Idle cash, both versions (research window): bills paid 2.32% a year and 25% of the account was idle. At 0%: CAGR 11.33%, Sharpe 0.67, alpha 0.52% (t 0.13). In bills: CAGR 11.90%, Sharpe above bills 0.58, alpha 0.54% (t 0.14). SPY's Sharpe above bills: 0.70.
+- Matched random control: percentile 88.5 of 2000 runs, p 0.1154; kind exposure_matched; drew from: candidate_pool; drawdown percentile 18.3.
 - Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: fail; 4: fail; 5: fail; 6: pass.
 
 ### Neighbours (the plateau check)
@@ -31,39 +28,39 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 
 | Neighbour | What it changes | CAGR | Against the frozen rule | Max drawdown | Sharpe | Mean exposure | Return above SPY at its exposure (t) | Alpha (t) | Beta |
 |---|---|---|---|---|---|---|---|---|---|
-| only12 | score from the 12-1 return only (t-12..t-2) | 8.74% | -1.51 points | 42.53% | 0.52 | 76% | -0.25% (-0.06) | -2.66% (-0.62) | 0.86 |
-| only6 | score from the 6-1 return only (t-6..t-2) | 4.42% | -5.83 points | 37.60% | 0.34 | 73% | -4.05% (-1.14) | -4.49% (-1.15) | 0.68 |
-| exit30 | exit when out of the top 30% | 11.48% | +1.22 points | 30.32% | 0.67 | 77% | 1.37% (0.34) | 0.61% (0.14) | 0.80 |
-| names10 | at most 10 names | 8.56% | -1.69 points | 15.88% | 0.81 | 38% | 3.41% (1.36) | 2.45% (0.90) | 0.42 |
-| risk15 | ATR risk 0.0015 of equity per position | 13.39% | +3.13 points | 29.71% | 0.68 | 87% | 2.37% (0.49) | 1.40% (0.26) | 0.90 |
+| only12 | score from the 12-1 return only (t-12..t-2) | 9.13% | -2.20 points | 39.83% | 0.55 | 73% | 0.82% (0.21) | -2.14% (-0.51) | 0.84 |
+| only6 | score from the 6-1 return only (t-6..t-2) | 5.16% | -6.17 points | 35.91% | 0.39 | 73% | -3.39% (-0.99) | -3.72% (-0.98) | 0.67 |
+| exit30 | exit when out of the top 30% | 14.29% | +2.97 points | 33.87% | 0.77 | 76% | 3.94% (1.00) | 2.23% (0.52) | 0.87 |
+| names10 | at most 10 names | 9.31% | -2.01 points | 18.93% | 0.87 | 40% | 4.08% (1.69) | 2.85% (1.10) | 0.44 |
+| risk15 | ATR risk 0.0015 of equity per position | 13.89% | +2.57 points | 38.37% | 0.69 | 88% | 3.14% (0.65) | 1.24% (0.24) | 0.95 |
 
 ### Other accounts of the same report (the report's own numbers)
 
 | Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
 |---|---|---|---|---|---|
-| mom_12_1_band|base|0x|cap30|hold | cost | 5.63% | 14.48% | 0.62 | 28.5% |
-| mom_12_1_band|base|1x|cap30|hold | exposure | 6.37% | 14.49% | 0.67 | 28.7% |
-| mom_12_1_band|base|2x|cap30|hold | cost | 6.37% | 14.52% | 0.67 | 28.7% |
-| mom_12_1_band|base|3x|cap30|hold | cost | 6.31% | 14.56% | 0.67 | 28.6% |
-| mom_12_1_band|base|0x|cap60|hold | cost | 8.19% | 19.73% | 0.60 | 54.7% |
-| mom_12_1_band|base|1x|cap60|hold | exposure | 8.13% | 19.77% | 0.59 | 54.7% |
-| mom_12_1_band|base|2x|cap60|hold | cost | 8.10% | 19.88% | 0.59 | 54.7% |
-| mom_12_1_band|base|3x|cap60|hold | cost | 7.96% | 19.95% | 0.58 | 54.8% |
-| mom_12_1_band|base|0x|cap100|hold | cost | 9.78% | 24.89% | 0.59 | 74.3% |
-| mom_12_1_band|base|2x|cap100|hold | cost | 9.49% | 25.11% | 0.58 | 74.3% |
-| mom_12_1_band|base|3x|cap100|hold | cost | 9.58% | 25.17% | 0.59 | 74.2% |
-| mom_12_1_band|stress|0x|cap30|hold | cost | 5.75% | 14.75% | 0.63 | 28.4% |
-| mom_12_1_band|stress|1x|cap30|hold | fill | 5.66% | 14.82% | 0.63 | 28.5% |
-| mom_12_1_band|stress|2x|cap30|hold | cost | 5.68% | 14.88% | 0.63 | 28.5% |
-| mom_12_1_band|stress|3x|cap30|hold | cost | 5.68% | 14.93% | 0.63 | 28.5% |
-| mom_12_1_band|stress|0x|cap60|hold | cost | 8.17% | 21.42% | 0.60 | 54.6% |
-| mom_12_1_band|stress|1x|cap60|hold | fill | 8.13% | 21.63% | 0.60 | 54.6% |
-| mom_12_1_band|stress|2x|cap60|hold | cost | 8.07% | 21.17% | 0.59 | 54.7% |
-| mom_12_1_band|stress|3x|cap60|hold | cost | 7.99% | 21.21% | 0.59 | 54.6% |
-| mom_12_1_band|stress|0x|cap100|hold | cost | 9.97% | 26.64% | 0.60 | 74.4% |
-| mom_12_1_band|stress|1x|cap100|hold | fill | 9.58% | 26.78% | 0.59 | 74.2% |
-| mom_12_1_band|stress|2x|cap100|hold | cost | 9.62% | 26.90% | 0.59 | 74.2% |
-| mom_12_1_band|stress|3x|cap100|hold | cost | 9.46% | 27.16% | 0.58 | 74.2% |
+| mom_12_1_band|base|0x|cap30|hold | cost | 5.73% | 14.61% | 0.73 | 28.6% |
+| mom_12_1_band|base|1x|cap30|hold | exposure | 5.86% | 14.61% | 0.75 | 28.6% |
+| mom_12_1_band|base|2x|cap30|hold | cost | 5.72% | 14.64% | 0.73 | 28.6% |
+| mom_12_1_band|base|3x|cap30|hold | cost | 5.72% | 14.59% | 0.73 | 28.6% |
+| mom_12_1_band|base|0x|cap60|hold | cost | 9.25% | 23.32% | 0.69 | 55.5% |
+| mom_12_1_band|base|1x|cap60|hold | exposure | 9.21% | 23.51% | 0.68 | 55.5% |
+| mom_12_1_band|base|2x|cap60|hold | cost | 9.23% | 23.51% | 0.68 | 55.5% |
+| mom_12_1_band|base|3x|cap60|hold | cost | 9.21% | 23.52% | 0.68 | 55.5% |
+| mom_12_1_band|base|0x|cap100|hold | cost | 11.36% | 30.13% | 0.67 | 75.0% |
+| mom_12_1_band|base|2x|cap100|hold | cost | 11.26% | 30.29% | 0.67 | 75.0% |
+| mom_12_1_band|base|3x|cap100|hold | cost | 11.21% | 30.33% | 0.67 | 75.1% |
+| mom_12_1_band|stress|0x|cap30|hold | cost | 5.87% | 14.73% | 0.76 | 28.5% |
+| mom_12_1_band|stress|1x|cap30|hold | fill | 6.01% | 14.81% | 0.77 | 28.5% |
+| mom_12_1_band|stress|2x|cap30|hold | cost | 5.81% | 14.92% | 0.75 | 28.5% |
+| mom_12_1_band|stress|3x|cap30|hold | cost | 5.94% | 14.99% | 0.76 | 28.6% |
+| mom_12_1_band|stress|0x|cap60|hold | cost | 9.47% | 24.45% | 0.71 | 55.0% |
+| mom_12_1_band|stress|1x|cap60|hold | fill | 9.41% | 24.63% | 0.70 | 55.3% |
+| mom_12_1_band|stress|2x|cap60|hold | cost | 9.38% | 24.66% | 0.70 | 55.0% |
+| mom_12_1_band|stress|3x|cap60|hold | cost | 9.32% | 24.79% | 0.70 | 55.1% |
+| mom_12_1_band|stress|0x|cap100|hold | cost | 11.44% | 31.65% | 0.68 | 75.1% |
+| mom_12_1_band|stress|1x|cap100|hold | fill | 11.36% | 31.70% | 0.67 | 75.1% |
+| mom_12_1_band|stress|2x|cap100|hold | cost | 11.26% | 31.73% | 0.67 | 75.0% |
+| mom_12_1_band|stress|3x|cap100|hold | cost | 11.19% | 31.91% | 0.67 | 75.1% |
 
 ## core, today
 
@@ -146,20 +143,18 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 
 ## core, point_in_time, costs v1 (version mom_12_1_band_nofilter)
 
-Report `core_balanced_mom_12_1_band_nofilter_pit_20261113T084759.json`, run 2026-11-13T08:47:59+00:00 at code `7c0123e`. Account `mom_12_1_band_nofilter|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return.
-
-> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; about 500 of the 726 keys): replaced by the re-run on the 726-key view, job `mom-band-nofilter-core-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7227636912).
+Report `core_balanced_mom_12_1_band_nofilter_pit_20261127T200554.json`, run 2026-11-27T20:05:54+00:00 at code `b580907`. Account `mom_12_1_band_nofilter|base|1x|cap100|hold`. Engine: research_harness. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return. Stocks in the view: 713.
 
 Status as the report states it: PROVISIONAL (decision 15): research harness of #113 on the point-in-time S&P 500 (#123) and the daily store (#124: raw prices, dividends, SPY total return), cost model v1; it can fail Gate B, it cannot pass it (the go/no-go run is the engine with `SimBroker`, and cost model v2 is S71)
 
 | Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
 |---|---|---|---|---|---|---|---|---|---|---|
-| As run: 2017-05-01 to 2026-11-06 | 10.53% | 34.33% | 0.58 | 79% | 14.37% / 33.78% | 11.28% / 30.96% | 0.48% (0.13) | -1.65% (-0.43) | 0.92 | 0.06% |
-| Research window: 2017-05-01 to 2024-12-31 | 10.96% | 34.33% | 0.62 | 80% | 14.39% / 33.78% | 11.37% / 30.96% | 0.58% (0.15) | -1.02% (-0.25) | 0.89 | 0.06% |
+| As run: 2017-05-01 to 2024-12-31 | 12.56% | 33.06% | 0.69 | 80% | 14.39% / 33.78% | 11.59% / 31.10% | 1.83% (0.46) | 0.32% (0.08) | 0.90 | 0.06% |
+| Research window: 2017-05-01 to 2024-12-31 | 12.56% | 33.06% | 0.69 | 80% | 14.39% / 33.78% | 11.59% / 31.10% | 1.83% (0.46) | 0.32% (0.08) | 0.90 | 0.06% |
 
-- Idle cash, both versions (research window): bills paid 2.32% a year and 20% of the account was idle. At 0%: CAGR 10.96%, Sharpe 0.62, alpha -1.02% (t -0.25). In bills: CAGR 11.40%, Sharpe above bills 0.52, alpha -0.88% (t -0.22). SPY's Sharpe above bills: 0.70.
-- Matched random control: percentile 73.2 of 500 runs, p 0.2695; kind exposure_matched; drew from: candidate_pool; drawdown percentile not in the report.
-- Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: fail; 4: fail; 5: fail; 6: pass.
+- Idle cash, both versions (research window): bills paid 2.32% a year and 20% of the account was idle. At 0%: CAGR 12.56%, Sharpe 0.69, alpha 0.32% (t 0.08). In bills: CAGR 12.99%, Sharpe above bills 0.59, alpha 0.47% (t 0.11). SPY's Sharpe above bills: 0.70.
+- Matched random control: percentile 93.3 of 2000 runs, p 0.0675; kind exposure_matched; drew from: candidate_pool; drawdown percentile 73.6.
+- Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: pass; 4: fail; 5: fail; 6: pass.
 
 ### Neighbours (the plateau check)
 
@@ -167,39 +162,39 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 
 | Neighbour | What it changes | CAGR | Against the frozen rule | Max drawdown | Sharpe | Mean exposure | Return above SPY at its exposure (t) | Alpha (t) | Beta |
 |---|---|---|---|---|---|---|---|---|---|
-| only12 | score from the 12-1 return only (t-12..t-2) | 11.01% | +0.06 points | 38.57% | 0.62 | 79% | 0.84% (0.21) | -1.13% (-0.27) | 0.90 |
-| only6 | score from the 6-1 return only (t-6..t-2) | 6.64% | -4.31 points | 38.70% | 0.44 | 80% | -3.41% (-0.91) | -3.90% (-1.01) | 0.79 |
-| exit30 | exit when out of the top 30% | 12.51% | +1.55 points | 35.49% | 0.67 | 81% | 1.72% (0.41) | 0.24% (0.06) | 0.90 |
-| names10 | at most 10 names | 8.42% | -2.53 points | 17.95% | 0.76 | 40% | 3.01% (1.15) | 1.74% (0.64) | 0.46 |
-| risk15 | ATR risk 0.0015 of equity per position | 13.92% | +2.96 points | 39.64% | 0.66 | 94% | 1.69% (0.34) | 0.01% (0.00) | 1.05 |
+| only12 | score from the 12-1 return only (t-12..t-2) | 9.86% | -2.69 points | 38.60% | 0.57 | 75% | 0.93% (0.23) | -1.92% (-0.45) | 0.88 |
+| only6 | score from the 6-1 return only (t-6..t-2) | 7.24% | -5.32 points | 36.53% | 0.48 | 79% | -2.71% (-0.75) | -3.36% (-0.89) | 0.79 |
+| exit30 | exit when out of the top 30% | 14.86% | +2.30 points | 36.69% | 0.76 | 79% | 4.08% (0.97) | 1.84% (0.42) | 0.94 |
+| names10 | at most 10 names | 9.63% | -2.92 points | 19.96% | 0.86 | 41% | 3.86% (1.49) | 2.85% (1.06) | 0.46 |
+| risk15 | ATR risk 0.0015 of equity per position | 15.79% | +3.23 points | 42.93% | 0.72 | 95% | 3.36% (0.66) | 1.35% (0.26) | 1.08 |
 
 ### Other accounts of the same report (the report's own numbers)
 
 | Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
 |---|---|---|---|---|---|
-| mom_12_1_band_nofilter|base|0x|cap30|hold | cost | 6.44% | 13.84% | 0.69 | 30.4% |
-| mom_12_1_band_nofilter|base|1x|cap30|hold | exposure | 6.21% | 13.92% | 0.66 | 30.5% |
-| mom_12_1_band_nofilter|base|2x|cap30|hold | cost | 6.25% | 13.96% | 0.66 | 30.5% |
-| mom_12_1_band_nofilter|base|3x|cap30|hold | cost | 6.32% | 13.95% | 0.66 | 30.5% |
-| mom_12_1_band_nofilter|base|0x|cap60|hold | cost | 8.90% | 22.43% | 0.61 | 58.9% |
-| mom_12_1_band_nofilter|base|1x|cap60|hold | exposure | 8.85% | 22.47% | 0.61 | 58.8% |
-| mom_12_1_band_nofilter|base|2x|cap60|hold | cost | 8.83% | 22.58% | 0.61 | 58.8% |
-| mom_12_1_band_nofilter|base|3x|cap60|hold | cost | 9.00% | 22.79% | 0.61 | 58.7% |
-| mom_12_1_band_nofilter|base|0x|cap100|hold | cost | 10.54% | 34.33% | 0.58 | 78.8% |
-| mom_12_1_band_nofilter|base|2x|cap100|hold | cost | 10.50% | 34.38% | 0.58 | 78.7% |
-| mom_12_1_band_nofilter|base|3x|cap100|hold | cost | 10.47% | 34.43% | 0.58 | 78.7% |
-| mom_12_1_band_nofilter|stress|0x|cap30|hold | cost | 6.54% | 14.41% | 0.68 | 30.5% |
-| mom_12_1_band_nofilter|stress|1x|cap30|hold | fill | 6.45% | 14.43% | 0.69 | 30.4% |
-| mom_12_1_band_nofilter|stress|2x|cap30|hold | cost | 6.32% | 14.54% | 0.66 | 30.6% |
-| mom_12_1_band_nofilter|stress|3x|cap30|hold | cost | 6.24% | 14.60% | 0.66 | 30.5% |
-| mom_12_1_band_nofilter|stress|0x|cap60|hold | cost | 8.99% | 23.93% | 0.62 | 58.9% |
-| mom_12_1_band_nofilter|stress|1x|cap60|hold | fill | 9.28% | 25.47% | 0.62 | 59.0% |
-| mom_12_1_band_nofilter|stress|2x|cap60|hold | cost | 9.26% | 25.76% | 0.62 | 59.0% |
-| mom_12_1_band_nofilter|stress|3x|cap60|hold | cost | 9.17% | 25.72% | 0.62 | 58.9% |
-| mom_12_1_band_nofilter|stress|0x|cap100|hold | cost | 11.03% | 35.60% | 0.61 | 78.7% |
-| mom_12_1_band_nofilter|stress|1x|cap100|hold | fill | 10.91% | 35.65% | 0.60 | 78.8% |
-| mom_12_1_band_nofilter|stress|2x|cap100|hold | cost | 10.79% | 35.75% | 0.60 | 78.8% |
-| mom_12_1_band_nofilter|stress|3x|cap100|hold | cost | 10.58% | 35.94% | 0.59 | 78.7% |
+| mom_12_1_band_nofilter|base|0x|cap30|hold | cost | 6.65% | 14.76% | 0.79 | 30.5% |
+| mom_12_1_band_nofilter|base|1x|cap30|hold | exposure | 6.46% | 14.97% | 0.77 | 30.5% |
+| mom_12_1_band_nofilter|base|2x|cap30|hold | cost | 6.60% | 14.86% | 0.79 | 30.5% |
+| mom_12_1_band_nofilter|base|3x|cap30|hold | cost | 6.48% | 14.98% | 0.78 | 30.5% |
+| mom_12_1_band_nofilter|base|0x|cap60|hold | cost | 9.58% | 28.44% | 0.66 | 59.2% |
+| mom_12_1_band_nofilter|base|1x|cap60|hold | exposure | 9.53% | 28.52% | 0.66 | 59.1% |
+| mom_12_1_band_nofilter|base|2x|cap60|hold | cost | 9.51% | 28.49% | 0.66 | 59.1% |
+| mom_12_1_band_nofilter|base|3x|cap60|hold | cost | 9.52% | 28.53% | 0.66 | 59.2% |
+| mom_12_1_band_nofilter|base|0x|cap100|hold | cost | 12.59% | 33.07% | 0.69 | 80.4% |
+| mom_12_1_band_nofilter|base|2x|cap100|hold | cost | 12.47% | 33.17% | 0.68 | 80.4% |
+| mom_12_1_band_nofilter|base|3x|cap100|hold | cost | 12.49% | 32.98% | 0.68 | 80.4% |
+| mom_12_1_band_nofilter|stress|0x|cap30|hold | cost | 6.87% | 14.81% | 0.82 | 30.5% |
+| mom_12_1_band_nofilter|stress|1x|cap30|hold | fill | 6.89% | 14.87% | 0.82 | 30.5% |
+| mom_12_1_band_nofilter|stress|2x|cap30|hold | cost | 6.78% | 15.00% | 0.81 | 30.5% |
+| mom_12_1_band_nofilter|stress|3x|cap30|hold | cost | 6.71% | 15.13% | 0.80 | 30.5% |
+| mom_12_1_band_nofilter|stress|0x|cap60|hold | cost | 9.92% | 29.09% | 0.69 | 59.1% |
+| mom_12_1_band_nofilter|stress|1x|cap60|hold | fill | 9.97% | 29.20% | 0.69 | 59.2% |
+| mom_12_1_band_nofilter|stress|2x|cap60|hold | cost | 9.75% | 29.32% | 0.68 | 59.0% |
+| mom_12_1_band_nofilter|stress|3x|cap60|hold | cost | 9.77% | 29.41% | 0.68 | 59.2% |
+| mom_12_1_band_nofilter|stress|0x|cap100|hold | cost | 12.76% | 34.20% | 0.70 | 80.2% |
+| mom_12_1_band_nofilter|stress|1x|cap100|hold | fill | 12.65% | 34.29% | 0.69 | 80.2% |
+| mom_12_1_band_nofilter|stress|2x|cap100|hold | cost | 12.61% | 34.08% | 0.69 | 80.2% |
+| mom_12_1_band_nofilter|stress|3x|cap100|hold | cost | 12.55% | 34.34% | 0.69 | 80.3% |
 
 ## core, today (version mom_12_1_band_nofilter)
 

@@ -288,3 +288,25 @@ def test_the_fold_of_the_journal_gives_the_same_book_as_applying_the_entries_liv
     b = Ledger.fold(entries).book(RID)
     assert [(c.session, c.start_equity, c.close_equity, c.official) for c in b.closes] == [
         ("2026-11-24", 10_000.0, 10_050.0, True), ("2026-11-25", 10_050.0, 10_080.0, False)]
+
+
+def test_879_the_return_is_measured_from_the_runs_previous_booked_close():
+    """A session the run did not book (the engine down all day) is inside the next booked session's return."""
+    days = {date(2026, 12, 1): 739.05, date(2026, 12, 2): 738.86, date(2026, 12, 3): 739.18}
+    assert oc.booked_before(["2026-12-03", "2026-12-01", "2026-11-30"]) == {
+        "2026-11-30": None, "2026-12-01": "2026-11-30", "2026-12-03": "2026-12-01"}
+    part = oc.spy_part("SPY", days, date(2026, 12, 3), since=date(2026, 12, 1))
+    assert part["prev_session"] == "2026-12-01" and part["ret"] == 739.18 / 739.05 - 1
+    assert oc.spy_part("SPY", days, date(2026, 12, 3))["prev_session"] == "2026-12-02"  # no booked session given
+    # the base not in the read: nothing is measured from another close (asked again)
+    assert oc.spy_part("SPY", days, date(2026, 12, 3), since=date(2026, 11, 30)) is None
+
+
+def test_879_a_dividend_on_a_missed_session_counts_in_the_next_booked_return():
+    paid = {date(2026, 9, 18): 1.888834}
+    base, day = date(2026, 9, 17), date(2026, 9, 21)  # 18 Sep, the ex-date, not booked
+    div = oc.dividends_between(paid, base, day)
+    assert div == 1.888834 and oc.dividends_between(paid, date(2026, 9, 18), day) == 0.0
+    days = {date.fromisoformat(k): v for k, v in SPY_SEPT.items()}
+    part = oc.spy_part("SPY", days, day, div, base)
+    assert part["ret"] == (773.50 + 1.888834) / 762.60 - 1 and part["dividend"] == 1.888834

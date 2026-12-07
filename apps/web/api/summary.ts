@@ -106,7 +106,8 @@ export function actionsFrom(payload: unknown, symbol: string): { action: string;
 /** The database's facts (kb_summary_facts) plus the free APIs whose keys are set; a failed source is "unread". */
 export async function gather(symbol: string, db: Record<string, unknown>, env: Env, f: Fetch, now: Date): Promise<Facts> {
   const day = etDay(now);
-  const fh = env.FINNHUB_API_KEY, ak = env.ALPACA_API_KEY, asec = env.ALPACA_API_SECRET ?? env.ALPACA_SECRET;
+  // #835: the data pair of the second, empty paper account (data.env); never the trading pair of the real run
+  const fh = env.FINNHUB_API_KEY, ak = env.ALPACA_DATA_KEY, asec = env.ALPACA_DATA_SECRET;
   const alpaca = ak && asec ? { "APCA-API-KEY-ID": ak, "APCA-API-SECRET-KEY": asec } : null;
   const finnhub = fh ? { "X-Finnhub-Token": fh } : null;
   const enc = encodeURIComponent(symbol);

@@ -80,6 +80,10 @@ multi_day:
       enabled: true
       max_exposure_pct: {conservative: 30, balanced: 60, aggressive: 100}
       retire_drawdown_pct: {conservative: 13, balanced: 21, aggressive: 27}
+      # Owner, 4 Dec 2026 (#897, decisions 22 and 23, #875): the experiment keeps running, rule and caps unchanged, until
+      # 31 Jan 2027, then the owner reviews it. A record only: nothing in the engine acts on the date.
+      experiment_label: "Experiment: trend_momentum failed Gate B; paper only, to measure tracking, fills and stops"
+      experiment_ends_on: 2027-01-31
     mom_12_1_band:
       enabled: false
 # The intraday path (rules that are flat by the close: the levels' `strategies` above, the shadow rules below, the

@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import prereg, results, supersede, tbill, trials  # noqa: E402
+from kaibot.evaluation import mtm, prereg, results, supersede, tbill, trials  # noqa: E402
 
 EVIDENCE = {"engine_core": 0, "spy_engine": 0, "core": 1, "oneshots": 1, "spy_trend": 1, "spy": 2, "multiday": 3,
             "walkforward": 4}
@@ -245,6 +245,10 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
     found = [(f, rep) for f, rep in everything if not is_book_report(gate, rep)]
     book_found = [(f, rep) for f, rep in everything if is_book_report(gate, rep)]
     every = [r for f, rep in found for r in results.rows(f, rep)]
+    # #1015: a run on a hand-picked custom list is a trial of its own (its own row and configuration key in the trial
+    # registry, where it counts) and never a rule's verdict: listed with its label, never scored or a neighbour here
+    hand_picked = sorted({(r.report, r.rule) for r in every if r.meta.get("universe_mode") == "hand_picked"})
+    every = [r for r in every if r.meta.get("universe_mode") != "hand_picked"]
     by_file = dict((f.name, (f, rep)) for f, rep in found)
     _REPORTS.clear()
     _REPORTS.update(by_file)
@@ -322,7 +326,9 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
             "holm": g3.holm(fam_p, gate.level), "rule_p": rule_p, "rule_p_greyed": greyed, "tbill": bills is not None,
             "registry": registry.summary(), "reports_read": len(everything),
             "other_files": results.other_files(folder), "rows": out, "books": books,
-            "skipped": skipped + books_skipped}
+            "skipped": skipped + books_skipped,
+            "hand_picked": [{"report": f, "rule": r, "label": "hand-picked list: hindsight and survivorship bias"}
+                            for f, r in hand_picked]}
 
 
 DAGGER = "†"  # a control p-value from a report whose window ran into the hold-out
@@ -363,6 +369,25 @@ def _control_cell(mark: dict | None) -> str:
 
 def _iv(x, fmt="{:.2f}") -> str:
     return "n/a" if not x else f"{fmt.format(x[0])} to {fmt.format(x[1])}"
+
+
+def _power(res: dict) -> list[str]:
+    """#875 (audit 3 S-5): every verdict's power line, sleeves (S4) and books (B2's chance test)."""
+    out = ["", "## Power of each verdict (printed, never judged)", "",
+           f"How often the deflated-Sharpe test would pass a rule with real skill: a true information ratio (sleeves, "
+           f"S4) or Sharpe gain over SPY (books, B2's chance test) of {mtm.POWER_IR:g} a year, with the same N, "
+           "hurdle and sampling error as the verdict. A low number means a fail says little.", "",
+           "| Rule or book | Run | N | Power |", "|---|---|---|---|"]
+    for r in res["rows"]:
+        n = (r["gate_v3"]["marks"].get("s4") or {}).get("numbers") or {}
+        out.append(f"| {r['rule']} | {r['run']} | {_num(n.get('configurations'), '{:,}')} | "
+                   f"{_num(n.get('power'), '{:.0%}')} |")
+    for b in res.get("books", []):
+        ch = ((b["gate_v3"]["marks"].get("b2") or {}).get("numbers") or {}).get("chance") or {}
+        out.append(f"| {b['book']} | index cap {b['index_cap']} | "
+                   f"{_num((b['gate_v3'].get('book_configurations') or {}).get('configurations'), '{:,}')} | "
+                   f"{_num(ch.get('power'), '{:.0%}')} |")
+    return out
 
 
 def _sensitivity(res: dict) -> list[str]:
@@ -510,6 +535,7 @@ def render(res: dict) -> str:
                 out.append(f"- **{b['book']}** (index cap {b['index_cap']}, `{b['report']}`): " + "; ".join(why)
                            + ".")
     out += _sensitivity(res)
+    out += _power(res)
     stale = [(r.get("rule") or r.get("book"), r) for r in [*res["rows"], *res.get("books", [])] if r.get("superseded")]
     if stale:
         out += ["", f"## {supersede.MARK}", "",
@@ -520,6 +546,11 @@ def render(res: dict) -> str:
     if res["skipped"]:
         out += ["", "## Runs that could not be scored", "", "| Rule | Run | Report | Why |", "|---|---|---|---|"]
         out += [f"| {s['rule']} | {s['run']} | `{s['report']}` | {s['why']} |" for s in res["skipped"]]
+    if res.get("hand_picked"):
+        out += ["", "## Runs on hand-picked lists (#1015)", "",
+                "**Hand-picked list: hindsight and survivorship bias.** Each is a trial of its own: it counts in the "
+                "trial registry and is never scored as its rule's verdict.", ""]
+        out += [f"- {h['rule']}: `{h['report']}`" for h in res["hand_picked"]]
     out += ["", f"gate_v3.yaml sha256 `{res['gate_sha']}`."]
     return "\n".join(out) + "\n"
 

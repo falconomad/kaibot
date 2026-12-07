@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 
+import numpy as np
 from world import D0, D1, D2, D3, SUMMER, THANKSGIVING, THANKSGIVING_NO_CALENDAR, WEEKS, Outage, Scenario, Week, et
 
 from kaibot.broker.faulty import NO_FAULTS, Forced
@@ -20,6 +21,7 @@ from kaibot.engine import live_daily as ld
 from kaibot.engine import order_path
 from kaibot.engine.core import Engine
 from kaibot.engine.orders import OrderManager
+from kaibot.strategies import momentum as mom
 
 ON_TIME = {D0: et(D0, "16:10"), D1: et(D1, "16:10"), D2: et(D2, "16:10"), D3: et(D3, "16:10")}
 
@@ -267,6 +269,34 @@ def buys_tripled(mp) -> None:
 
 def one_share_buys(mp) -> None:
     _scale_buys(mp, 1e-9)
+
+
+# #862 (audit 3, T-11, the real rule): bugs planted in trend_momentum itself (strategies/momentum.py), which decides
+# the real-rule big book; invariants 15d-15f judge its decisions from the bars with their own arithmetic
+def decides_every_day(mp) -> None:
+    """The weekly rhythm lost: the rule decides after every close."""
+    mp.setattr(mom.TrendMomentum, "decision_day", lambda self, prev, fill: True)
+
+
+def resizes_every_week(mp) -> None:
+    """The resize rhythm lost: every decision resizes (the pre-registration resizes on even weeks only)."""
+    mp.setattr(mom.TrendMomentum, "resize_week", lambda self, fill: True)
+
+
+def never_resizes(mp) -> None:
+    """No resize week at all: a held name keeps its shares whatever its size has become."""
+    mp.setattr(mom.TrendMomentum, "resize_week", lambda self, fill: False)
+
+
+def stock_filters_ignored(mp) -> None:
+    """The trend and gap filters lost: a name below its 100-day average or after a >15% day is kept and bought."""
+    mp.setattr(mom, "below_average", lambda c: np.zeros(c.shape[1], dtype=bool))
+    mp.setattr(mom, "big_move", lambda c: np.zeros(c.shape[1], dtype=bool))
+
+
+def market_filter_ignored(mp) -> None:
+    """The market filter lost: new names are bought while SPY is below its 200-day average."""
+    mp.setattr(mom, "market_on", lambda spy: True)
 
 
 # ---------------------------------------------------------------- one scenario per finding

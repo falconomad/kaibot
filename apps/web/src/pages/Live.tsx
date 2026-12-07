@@ -23,6 +23,7 @@ import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
 import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { useMarks } from "../components/Marks";
+import { ExtendedPot, useExtended } from "../components/Extended";
 import { SAME_AMOUNT_NOTE, homeLine, investedShare, potLive, vsSameText, vsSpyText } from "../lib/marks";
 import { FreshNote } from "../components/Fresh";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -107,6 +108,8 @@ export function Live() {
   // Stakeholder, 19 Nov 2026: between two closes the book is marked at the paper account's prices (lib/marks.ts),
   // asked for every 10 s while the market is open. The book itself keeps its 5-minute cache.
   const mk = useMarks(run, overview);
+  // #1070: outside the regular session, the latest extended-hours prices, on their own line (never the pot itself)
+  const ext = useExtended(run, useBookData);
   const lv = run.level ? LEVELS[run.level] : null;
   const [rangePick, setRange] = useState<RangeKey>("ALL");
   // #311: the daily note's event comes with kb_health's events. Home does not fetch them for it (the first load stays
@@ -209,6 +212,7 @@ export function Live() {
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
           </div>
           <FreshNote f={potFresh} what="Pot" />
+          {run.kind === "paper" && !ended && <ExtendedPot v={ext} />}
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <p className="muted home-next">{next}</p>}

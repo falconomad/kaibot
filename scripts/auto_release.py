@@ -25,12 +25,17 @@ Then it fetches the tags (git fetch: refs only, the working tree is not touched)
   - not refused before (data/auto_release/refused: a release that did not start healthy here).
 It pins it (./scripts/release.sh <tag>), restarts the engine (./scripts/service.sh restart) and waits up to
 KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes (default 10) for a healthy pinned start, read from the local log and files
-only: engine.log says `Release: <tag>@<sha>`, `engine up (code <tag>@<sha>)` and the lease confirmed (the lease is
-the heartbeat's: every heartbeat renews it), data/live/running_commit is the tag's commit, and the service is still
-running a minute later with no `engine exited with code N` / refused-start line. If not, it re-pins the previous
-release, restarts, waits again, adds the tag to data/auto_release/refused and sends a Healthchecks.io fail ping
-(scripts/healthcheck.py, the engine's check). Every action is one line in data/release_history.log and in
-auto_release.log (~/Library/Logs/kaibot).
+only: engine.log says `Release: <tag>@<sha>` (or release.sh's `Switched to release <tag> (<sha>).`), `engine up
+(code <tag>@<sha>)` and the lease taken (`engine lease confirmed and journal verified`, or `engine lease taken
+(host` from releases before 6 Dec 2026: health_evidence), data/live/running_commit is the tag's commit, and the
+service is still running a minute later with no `engine exited with code N` / refused-start line. If not, it
+re-pins the previous release, restarts, waits again, adds the tag to data/auto_release/refused and sends a
+Healthchecks.io fail ping (scripts/healthcheck.py, the engine's check). Every action is one line in
+data/release_history.log and in auto_release.log (~/Library/Logs/kaibot).
+
+After a healthy promotion, and at any later run that finds the engine steady on its pin, the job replaces its own
+installed copy with the running release's (refresh_install; `--refresh-install` does only that, for the daily job):
+re-running the installer is needed only when the launchd plist itself changes.
 
 --dry-run prints the plan and changes nothing: no fetch (it lists origin's tags with git ls-remote), no lock file,
 no log line, no pin, no restart. Exit codes: 0 done or nothing to do; 1 a promotion failed (rolled back, alarm sent)
@@ -356,6 +361,91 @@ def candidates(repo: Path, pin: str) -> list[Verdict]:
     return found
 
 
+# ---------------------------------------------------------------------------------------------- health lines
+# QA-Ops (5 Dec 2026): what engine.log says at a start, as the engine and run_engine.sh really write it. Until then
+# the lease had to read `engine lease confirmed and journal verified`, which only a degraded start's confirmation
+# said: every normal start looked unhealthy and rel-20261205-1 was rolled back. Accepted now: that line (said at
+# every start from the release after rel-20261205-1 on) or `engine lease taken (host ...` (every release before it;
+# a journal that fails verification right after it exits with code 4, caught as a failed start). The release:
+# run_engine.sh's `Release: <tag>@<sha>`, or release.sh's `Switched to release <tag> (<sha>).` at a switch.
+LEASE_LINES = re.compile(r"engine lease confirmed and journal verified|engine lease taken \(host ")
+
+
+def health_evidence(text: str, tag: str, commit: str) -> dict[str, bool]:
+    """Which of the three start lines for `tag` at `commit` engine.log's `text` holds (all True: healthy lines)."""
+    t = re.escape(tag)
+
+    def names(pattern: str) -> bool:
+        return any(commit.startswith(m) for m in re.findall(pattern, text))
+
+    return {"Release line": names(rf"Release: {t}@([0-9a-f]{{7,40}})")
+            or names(rf"Switched to release {t} \(([0-9a-f]{{7,40}})\)"),
+            "engine up": names(rf"engine up \(code {t}@([0-9a-f]{{7,40}})\)"),
+            "lease taken": bool(LEASE_LINES.search(text))}
+
+
+# ---------------------------------------------------------------------------------------------- self-update
+# QA-Ops (5 Dec 2026): the installed job is a copy, and until now only the owner's ./scripts/install_auto_release.sh
+# replaced it. It now replaces itself from the release the engine runs steadily: after a healthy promotion, at any
+# later run that finds the engine steady on its pin, and (for a copy older than this, which cannot do it) from the
+# daily job (scripts/service_run.sh daily: `auto_release.py --refresh-install`). Only the three files the installer
+# copies, taken from the pinned tag's commit (git show, not the working tree), each written to a temporary file and
+# renamed; SOURCE says from which release. The launchd plist is never touched (it has not changed since #918).
+INSTALLED = (("scripts/auto_release.py", "auto_release.py"), ("scripts/healthcheck.py", "healthcheck.py"),
+             ("src/kaibot/ingest/nyse_sessions.py", "nyse_sessions.py"))  # the calendar first, this file last
+
+
+def install_home() -> Path:
+    """The installed job's folder: this file's own when it is the installed copy (SOURCE beside it), else
+    KAIBOT_AUTO_RELEASE_HOME or the installer's default."""
+    if (HERE / "SOURCE").exists():
+        return HERE
+    return Path(os.environ.get("KAIBOT_AUTO_RELEASE_HOME")
+                or Path.home() / "Library/Application Support/kaibot/auto-release").expanduser()
+
+
+def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> tuple[bool, str]:
+    """(updated, why): put the pinned release's copy of the job into `home` when the engine runs that release.
+    `min_age_s`: also ask that the engine service runs steadily on it (Engine.steady); None when the caller has
+    just seen a healthy start itself."""
+    if not (home / "auto_release.py").is_file():
+        return False, f"the job is not installed ({home})"
+    if inside(home, repo) or inside(repo, home):
+        return False, f"{home} and the checkout {repo} overlap: not updating"
+    pin = pinned(repo)
+    if not key(pin):
+        return False, f"nothing pinned ({pin or 'no data/RELEASE'})"
+    commit = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{pin}^{{commit}}"))
+    if not commit or out(git(repo, "rev-parse", "HEAD")) != commit:
+        return False, f"the checkout is not at the pinned {pin}"
+    if read(repo / "data/live/running_commit") != commit:
+        return False, f"the engine did not start on {pin} (data/live/running_commit)"
+    if min_age_s is not None:
+        unsteady = engine(repo).steady(pin, min_age_s)
+        if unsteady:
+            return False, unsteady
+    source = (read(home / "SOURCE").split() or [""])[0]
+    if key(source) and key(pin) < key(source):  # type: ignore[operator]
+        return False, f"installed from {source}, newer than the pinned {pin}"
+    files: dict[str, str] = {}
+    for path, name in INSTALLED:
+        p = git(repo, "show", f"{commit}:{path}")
+        if p.returncode != 0:
+            return False, f"{pin} has no {path}"
+        files[name] = p.stdout
+    if source == pin and all(read(home / n) == t.strip() for n, t in files.items()):
+        return False, f"up to date ({pin})"
+    v = run(["bash", "scripts/release.sh", "--verify", pin], repo, 60, env={"GIT_OPTIONAL_LOCKS": "0"})
+    if v.returncode != 0:
+        return False, f"release.sh --verify {pin}: {last_line(v.stdout + v.stderr)}"
+    for name, text in files.items():
+        tmp = home / f"{name}.tmp"
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, home / name)
+    (home / "SOURCE").write_text(f"{pin} {commit} {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} self-update\n")
+    return True, f"the job updated itself from {source or 'an unknown release'} to {pin} ({commit[:7]})"
+
+
 # ---------------------------------------------------------------------------------------------- the job
 @dataclass
 class Job:
@@ -370,6 +460,7 @@ class Job:
     min_age_s: float = field(default_factory=lambda: num(os.environ.get("KAIBOT_AUTO_RELEASE_MIN_AGE_S"), 300))
     lines: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)  # why nothing is done, without times (the note)
+    steady: bool = False  # the engine runs steadily on the pinned release (plan)
 
     # -- output
     def show(self, text: str) -> None:
@@ -457,6 +548,7 @@ class Job:
         unsteady = eng.steady(pin, self.min_age_s)
         if unsteady:
             busy.append(unsteady)
+        self.steady = unsteady is None
         self.reasons += busy
         if not self.dry and fit and not busy:  # refs only: the working tree is not touched
             f = git(self.repo, "fetch", "-q", "--tags", "origin", timeout=120)
@@ -489,6 +581,18 @@ class Job:
             return "wait", choice, pin
         return "pin", choice, pin
 
+    def self_update(self, min_age_s: float | None) -> None:
+        """refresh_install for this job's own folder; never fails the run."""
+        if self.dry:
+            return
+        try:
+            done, why = refresh_install(self.repo, install_home(), min_age_s)
+        except Exception as e:  # a copy that could not be updated stays as it is
+            done, why = False, f"self-update failed: {type(e).__name__}: {str(e)[:160]}"
+            self.log(why)
+        if done:
+            self.action(why)
+
     # -- the promotion
     def wait_healthy(self, tag: str, commit: str, offset: int) -> tuple[bool, str]:
         """A healthy pinned start of `tag` (local log and files only) within health_min minutes."""
@@ -511,21 +615,18 @@ class Job:
             if m:
                 line = next(ln for ln in text.splitlines() if m.group(0) in ln)
                 return False, f"the start failed: {line.strip()[:200]}"
-            rel = re.search(rf"Release: {re.escape(tag)}@([0-9a-f]+)", text)
-            up = re.search(rf"engine up \(code {re.escape(tag)}@([0-9a-f]+)\)", text)
-            good = (rel and commit.startswith(rel.group(1)) and up and commit.startswith(up.group(1))
-                    and "engine lease confirmed and journal verified" in text
-                    and read(self.repo / "data/live/running_commit") == commit and service_running())
+            ev = health_evidence(text, tag, commit)
+            good = (all(ev.values()) and read(self.repo / "data/live/running_commit") == commit
+                    and service_running())
             now = time.monotonic()
             if good:
                 healthy_since = healthy_since or now
                 if now - healthy_since >= self.settle_s:
-                    return True, "a healthy pinned start (release, engine up, lease confirmed, still running)"
+                    return True, "a healthy pinned start (release, engine up, lease taken, still running)"
             else:
                 healthy_since = None
             if now > deadline and healthy_since is None:
-                seen = [s for s, ok in (("Release line", rel), ("engine up", up),
-                                        ("lease confirmed", "engine lease confirmed" in text)) if not ok]
+                seen = [k for k, ok in ev.items() if not ok]
                 return False, (f"no healthy start within {self.health_min:g} min (missing: "
                                f"{', '.join(seen) or 'the running service or data/live/running_commit'})")
             time.sleep(self.poll_s)
@@ -552,6 +653,7 @@ class Job:
         if ok:
             self.action(f"{choice.tag} is healthy: {why}")
             self.ping("log", f"now on {choice.tag}")
+            self.self_update(None)  # the start was just seen healthy
             (self.repo / STATE / "note").unlink(missing_ok=True)
             return 0
         with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
@@ -572,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", type=Path, required=True, help="the engine's checkout (~/Projects/kaibot)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing")
+    ap.add_argument("--refresh-install", action="store_true",
+                    help="only update the installed job from the release the engine runs steadily (the daily job)")
     a = ap.parse_args(argv)
     repo = a.repo.expanduser().resolve()
     if not (repo / "scripts/release.sh").exists():
@@ -600,8 +704,23 @@ def main(argv: list[str] | None = None) -> int:
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        os.close(fd)
+        if a.refresh_install:  # the job runs: it updates itself after a healthy promotion
+            print("auto-release refresh: the job is running now; nothing done")
+            return 0
         job.note("another auto-release run is active: this one does nothing")
         return 0
+    if a.refresh_install:
+        try:
+            sep = separation(repo)
+            done, why = (False, f"refused: {sep}") if sep else refresh_install(repo, install_home(), job.min_age_s)
+            print(f"auto-release refresh: {why}")
+            if done:
+                job.action(why)
+            return 0
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
     try:
         kind, choice, pin = job.plan()
         if kind == "error":
@@ -609,6 +728,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if kind != "pin" or choice is None:
             job.note(" | ".join(job.reasons) or kind)
+            if job.steady:  # a copy behind the release the engine runs steadily catches up
+                job.self_update(job.min_age_s)
             return 0
         return job.promote(choice, pin)
     finally:

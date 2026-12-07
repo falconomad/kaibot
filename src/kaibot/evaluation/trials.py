@@ -171,6 +171,16 @@ RERUN_DEFECTS: tuple[Defect, ...] = (
            pit_only=True,
            # SPY only, so no stock list to be wrong about: the index core and every SPY rule (named spy_*)
            exclude=frozenset({"index_core"}), exclude_prefixes=("spy_",)),
+    # #876 (audit 3 S-7, #703): the engine-path SPY run's daily files had no intraday exposure, so gate v3 could not
+    # score its timing benchmark; #931 (merged 30 Nov 2026 09:20:04 UTC) makes scripts/spy_engine.py write
+    # `exposure_intraday`. Its re-run is the owner's, by hand (the runner refuses *_engine.* targets): same rule,
+    # level and settings, one more output column. The window runs to the experiment's review (31 Jan 2027).
+    Defect("876", _utc(2026, 11, 30, 9, 20, 4), _utc(2027, 1, 31, 23, 59, 59),
+           "the engine-path SPY run's daily files had no intraday exposure (`exposure_intraday`, #931); re-run "
+           "scripts/spy_engine.py with the same settings, one more output column (the owner's run, #876), and "
+           "scripts/spy_cost_rerun.py, which writes the same daily rows (the runner's job, #876)",
+           # spy_cost_rerun_ added on 5 Dec 2026, before any re-run of either family was logged (#876)
+           families=("spy_engine_", "spy_cost_rerun_")),
 )
 _RUN_STAMP = re.compile(r"_?20\d{6}T\d{6}")
 

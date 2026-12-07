@@ -23,7 +23,10 @@ def _jobs(prefix: str) -> list:
 
 def test_843_the_store_check_is_allowed_read_only():
     spec = rr.load_allowed().specs[CHECK]
-    assert {"--json", "--complete"} <= set(spec.flags) and all(v is None for v in spec.flags.values())
+    assert {"--json", "--complete"} <= set(spec.flags)
+    # every flag is a switch, except #849's --universe, which takes one of the two universe names only
+    assert all(v is None for k, v in spec.flags.items() if k != "--universe")
+    assert spec.flags["--universe"].pattern == "tickers|full_index"
     assert not spec.env and not spec.writes and not spec.sec and spec.heavy and spec.timeout_min <= 15
     assert not spec.holdout_opening and not spec.engine_journal
     for args in ([], ["--json"], ["--complete"], ["--json", "--complete"]):
@@ -41,16 +44,16 @@ def test_843_the_check_job_runs_after_the_skyd_key_and_posts_on_843():
     ids = [j["id"] for j in rr.load_queue()]
     (j,) = _jobs("pit-store-check-843-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 843
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
-    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
+    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-12-05")
 
 
 def test_845_the_check_job_needs_the_skyd_key_and_posts_on_845():
     ids = [j["id"] for j in rr.load_queue()]
     (j,) = _jobs("pit-store-check-845-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 845
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
-    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-11-30")
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
+    assert ids.index(j.id) > ids.index("daily-key-skyd-2026-12-05")
 
 
 def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_writes_the_manifest():
@@ -60,10 +63,18 @@ def test_846_the_manifest_flag_is_allowed_and_the_job_needs_the_download_that_wr
         rr.check_args(spec, ["--manifest", "keys.csv"])
     (j,) = _jobs("pit-store-check-846-")
     assert j.spec.target == CHECK and j.args == ("--manifest",) and j.issue == 846
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
 
 
 def test_847_the_check_job_needs_the_skyd_key_and_posts_on_847():
     (j,) = _jobs("pit-store-check-847-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 847
-    assert j.needs == ("daily-key-skyd-2026-11-30",)
+    assert j.needs == ("daily-key-skyd-2026-12-05",)
+
+
+def test_830_the_check_job_after_the_restart_needs_nothing_and_posts_on_830():
+    """#830 (10A.6): the store check's last line, read after the restart without the owner: no `needs`, so it runs on
+    the next tick whatever the SKYD key job did."""
+    (j,) = _jobs("pit-store-check-830-")
+    assert j.spec.target == CHECK and j.args == () and j.issue == 830
+    assert j.needs == ()

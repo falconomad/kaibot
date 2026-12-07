@@ -19,7 +19,8 @@ shards = 2
 [orders]
 source = "src/kaibot/engine/orders.py"
 tests = ["tests/unit/test_order_manager.py", "tests/unit/test_lost_resend.py", "tests/unit/test_replace_client_id.py",
-         "tests/unit/test_unbooked_wait_bound.py", "tests/test_flatten_via_om.py", "tests/stateful"]
+         "tests/unit/test_unbooked_wait_bound.py", "tests/test_flatten_via_om.py", "tests/stateful",
+         "tests/unit/test_order_fold_survivors.py", "tests/unit/test_order_lost_evidence_survivors.py"]
 shards = 3
 
 [journal]
@@ -50,7 +51,8 @@ tests = ["tests/test_engine_lease.py", "tests/test_engine_lease_machine.py", "te
 [watchdog]
 source = "src/kaibot/engine/watchdog.py"
 tests = ["tests/test_watchdog.py", "tests/test_watchdog_local_liveness.py", "tests/unit/test_failsafe.py",
-         "tests/test_failsafe_drills.py"]
+         "tests/test_failsafe_drills.py", "tests/test_watchdog_lock.py", "tests/unit/test_watchdog_close_booking.py",
+         "tests/unit/test_watchdog_survivors.py"]
 shards = 6
 
 # ---- #866: the daily decision, the sizing, the target loop and the flatten
@@ -61,13 +63,15 @@ shards = 6
 source = "src/kaibot/engine/daily.py"
 # (not test_momentum_band.py: its script test needs a git checkout, and the scratch copy has none)
 tests = ["tests/unit/test_execution.py", "tests/unit/test_costs_v2_daily.py", "tests/unit/test_daily_stop_scope.py", "tests/unit/test_m9_late_decision.py",
-         "tests/unit/test_held_outside_view.py", "tests/unit/test_index_core.py"]
+         "tests/unit/test_held_outside_view.py", "tests/unit/test_index_core.py",
+         "tests/unit/test_daily_decision_survivors.py"]
 shards = 3
 
 [sizing]
 # the portfolio builder: whole-share targets under every cap (risk/portfolio.py)
 source = "src/kaibot/risk/portfolio.py"
-tests = ["tests/unit/test_portfolio.py", "tests/unit/test_index_core.py", "tests/unit/test_execution.py"]
+tests = ["tests/unit/test_portfolio.py", "tests/unit/test_index_core.py", "tests/unit/test_execution.py",
+         "tests/unit/test_portfolio_survivors.py"]
 shards = 2
 
 [targets]
@@ -75,13 +79,15 @@ shards = 2
 source = "src/kaibot/engine/targets.py"
 tests = ["tests/unit/test_execution.py", "tests/unit/test_lost_resend.py", "tests/unit/test_unbooked_wait_bound.py",
          "tests/unit/test_intent_resend.py", "tests/unit/test_adopt_failsafe_stops.py",
-         "tests/test_open_orders_sales_first.py", "tests/unit/test_presend_gate.py"]
+         "tests/test_open_orders_sales_first.py", "tests/unit/test_presend_gate.py",
+         "tests/unit/test_targets_resend_survivors.py", "tests/unit/test_targets_loop_survivors.py"]
 
 [flatten]
 # the full flatten and the multi-day sleeves' sales (engine/flatten.py). Its tests run whole engine sessions (4 s
 # each); with test_m9_flatten_stop, test_m9_md_exit_idle and test_md_exit_restart as well, three parts tried 457 of
 # 883 mutants in 40 minutes (trial run 47303858374), so those three are left out
 source = "src/kaibot/engine/flatten.py"
-tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py"]
+tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py",
+         "tests/unit/test_flatten_survivors.py"]
 shards = 6
 

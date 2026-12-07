@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""The Mac's auto-release job (launchd agent `com.kaibot.auto-release`, docs/ops/auto_release.md).
+
+    auto_release.py --repo <engine checkout> [--dry-run]
+
+Installed once by the owner with ./scripts/install_auto_release.sh, which copies this file, healthcheck.py and the
+NYSE calendar (src/kaibot/ingest/nyse_sessions.py) into a folder of their own: the job never runs code from the
+checkout it moves (the checkout changes under it at every restart). Nothing else starts it.
+
+Every 30 minutes launchd wakes it. It acts only when ALL of these hold, and otherwise does nothing (it says why once
+in auto_release.log, again only when the reason changes):
+  - the switch is on: no data/AUTO_RELEASE_OFF in the engine's checkout, and KAIBOT_AUTO_RELEASE is not 0/off (the
+    job's environment, else that one line of the .env);
+  - New York time is a weekday 16:30-21:00 or a weekend, never 09:00-16:15 on a trading day, never around the
+    engine's send window (NYSE calendar: holidays, early closes; daylight saving by the time zone), and the whole
+    of a promotion and a possible roll-back fits before the window closes;
+  - no other auto-release run, no daily bar fetch (data/fetch_daily.lock), no hold (data/HOLD), and the engine
+    service is running steadily on the pinned release (its start finished: data/live/running_commit is the
+    checkout's HEAD and is at least 5 minutes old): no restart is in progress;
+  - the checkout is the engine's (com.kaibot.engine's WorkingDirectory) and not the research runner's, nor inside it.
+Then it fetches the tags (git fetch: refs only, the working tree is not touched) and picks the newest tag that is
+  - named rel-YYYYMMDD-N and newer than the pinned release, a descendant of its commit;
+  - annotated, with the release workflow's record in its message (commit, soak run, seeds, 0 failed);
+  - accepted by ./scripts/release.sh --verify (annotated, on main);
+  - not refused before (data/auto_release/refused: a release that did not start healthy here).
+It pins it (./scripts/release.sh <tag>), restarts the engine (./scripts/service.sh restart) and waits up to
+KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes (default 10) for a healthy pinned start, read from the local log and files
+only: engine.log says `Release: <tag>@<sha>`, `engine up (code <tag>@<sha>)` and the lease confirmed (the lease is
+the heartbeat's: every heartbeat renews it), data/live/running_commit is the tag's commit, and the service is still
+running a minute later with no `engine exited with code N` / refused-start line. If not, it re-pins the previous
+release, restarts, waits again, adds the tag to data/auto_release/refused and sends a Healthchecks.io fail ping
+(scripts/healthcheck.py, the engine's check). Every action is one line in data/release_history.log and in
+auto_release.log (~/Library/Logs/kaibot).
+
+--dry-run prints the plan and changes nothing: no fetch (it lists origin's tags with git ls-remote), no lock file,
+no log line, no pin, no restart. Exit codes: 0 done or nothing to do; 1 a promotion failed (rolled back, alarm sent)
+or a step failed; 2 a setup error (the checkout).
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import math
+import os
+import plistlib
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from datetime import time as dtime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+HERE = Path(__file__).resolve().parent
+try:  # the installed copy: the calendar was copied beside this file
+    import nyse_sessions as nyse  # type: ignore[import-not-found]
+except ImportError:  # in the repository
+    sys.path.insert(0, str(HERE.parent / "src"))
+    from kaibot.ingest import nyse_sessions as nyse
+
+ET = ZoneInfo("America/New_York")
+EVENING = (dtime(16, 30), dtime(21, 0))  # a weekday's window, New York time
+QUIET = (dtime(9, 0), dtime(16, 15))  # never on a trading day
+SEND_MARGIN = timedelta(minutes=15)  # around the engine's send window (close - 10 min to close - 3 min)
+STEP = timedelta(minutes=5)
+TAG = re.compile(r"^rel-(\d{8})-(\d+)$")
+JOB = "com.kaibot.engine"
+OFF_FILE = "data/AUTO_RELEASE_OFF"
+STATE = "data/auto_release"  # lock, refused, note (never linked into the runner: install_runner.sh PRIVATE)
+HISTORY = "data/release_history.log"
+FETCH_LOCK = "data/fetch_daily.lock"
+
+
+def num(value: str | None, default: float) -> float:
+    """A number from the environment (src/kaibot/common/switches.py declares each; this file reads them itself:
+    the installed copy imports nothing of the package)."""
+    try:
+        return float(value or default)
+    except ValueError:
+        return default
+
+
+# ---------------------------------------------------------------------------------------------- the time window
+def send_window(et: datetime) -> bool:
+    """Within SEND_MARGIN of the engine's send window (15:50-15:57 ET, 12:50-12:57 on an early close)."""
+    d = et.date()
+    if not nyse.is_session(d):
+        return False
+    close = datetime.combine(d, nyse.EARLY_CLOSE if nyse.early_close(d) else nyse.CLOSE, ET)
+    return close - timedelta(minutes=10) - SEND_MARGIN <= et <= close + SEND_MARGIN
+
+
+def window(now: datetime) -> tuple[bool, str]:
+    """(may the job act at `now`, why), by New York time and the NYSE calendar."""
+    et = now.astimezone(ET)
+    d, t = et.date(), et.time()
+    session = nyse.is_session(d)
+    kind = ("an early-close trading day" if nyse.early_close(d) else "a trading day") if session else \
+        ("a weekend" if d.weekday() >= 5 else "a weekday holiday")
+    if send_window(et):
+        return False, f"the engine's send window ({kind})"
+    if session and QUIET[0] <= t < QUIET[1]:
+        return False, f"09:00-16:15 New York on {kind}"
+    if d.weekday() >= 5:
+        return True, "a weekend"
+    if EVENING[0] <= t < EVENING[1]:
+        return True, f"16:30-21:00 New York on {kind}"
+    return False, f"outside 16:30-21:00 New York on {kind}"
+
+
+def fits(now: datetime, minutes: float) -> bool:
+    """The window holds from `now` for `minutes` (checked every 5 minutes and at the end)."""
+    n = max(1, math.ceil(minutes / 5))
+    return all(window(now + i * STEP)[0] for i in range(n)) and window(now + timedelta(minutes=minutes))[0]
+
+
+def next_opening(now: datetime, minutes: float) -> datetime | None:
+    t = now.replace(second=0, microsecond=0) + STEP - timedelta(minutes=now.minute % 5)
+    for _ in range(12 * 24 * 9):
+        if fits(t, minutes):
+            return t
+        t += STEP
+    return None
+
+
+def et_text(ts: datetime) -> str:
+    return ts.astimezone(ET).strftime("%a %Y-%m-%d %H:%M %Z")
+
+
+# ---------------------------------------------------------------------------------------------- helpers
+def run(args: list[str], cwd: Path, timeout: float = 120, env: dict | None = None) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                              env={**os.environ, **(env or {})})
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(args, 124, e.stdout or "", f"timed out after {timeout:.0f} s")
+    except OSError as e:
+        return subprocess.CompletedProcess(args, 127, "", str(e))
+
+
+def git(repo: Path, *args: str, timeout: float = 60) -> subprocess.CompletedProcess:
+    return run(["git", *args], repo, timeout, env={"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"})
+
+
+def out(p: subprocess.CompletedProcess) -> str:
+    return (p.stdout or "").strip()
+
+
+def last_line(text: str) -> str:
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    return lines[-1][:200] if lines else ""
+
+
+def setting(name: str, env_file: str | None) -> str | None:
+    """That one line of the .env (no other line is read, nothing is printed)."""
+    if env_file and os.path.isfile(env_file):
+        with open(env_file, encoding="utf-8") as f:
+            for line in f:
+                m = re.match(rf"^\s*(?:export\s+)?{name}=(.*)$", line)
+                if m:
+                    v = m.group(1).split(" #", 1)[0].strip().strip("'\"")
+                    return v
+    return None
+
+
+def switch(repo: Path, env_file: str | None) -> tuple[bool, str]:
+    if (repo / OFF_FILE).exists():
+        return False, f"off: {OFF_FILE} exists (remove it to turn the job on)"
+    v = os.environ.get("KAIBOT_AUTO_RELEASE")  # the job's environment, else the .env
+    v = v.strip() if v is not None else setting("KAIBOT_AUTO_RELEASE", env_file)
+    if v is None or v == "" or v.lower() in ("1", "on"):
+        return True, "on (no data/AUTO_RELEASE_OFF; KAIBOT_AUTO_RELEASE " + ("unset)" if not v else f"={v})")
+    if v.lower() in ("0", "off"):
+        return False, f"off: KAIBOT_AUTO_RELEASE={v}"
+    return False, f"off: KAIBOT_AUTO_RELEASE='{v}' is not 0/1/on/off (a kill switch fails safe)"
+
+
+def inside(a: Path, b: Path) -> bool:
+    """a is b or inside it (by inode where they exist: macOS folders are case-insensitive)."""
+    d = a
+    while True:
+        try:
+            if d.exists() and b.exists() and os.path.samefile(d, b):
+                return True
+        except OSError:
+            pass
+        if str(d) == str(b):
+            return True
+        if d.parent == d:
+            return False
+        d = d.parent
+
+
+def separation(repo: Path) -> str | None:
+    """None when `repo` is the engine's checkout and apart from the research runner's; else why not."""
+    runner = Path(os.environ.get("KAIBOT_RUNNER_CHECKOUT") or Path.home() / "Projects/kaibot-runner").expanduser()
+    if inside(repo, runner) or inside(runner, repo):
+        return f"{repo} and the research runner's checkout {runner} overlap: they must stay separate folders"
+    if (repo / "data").is_symlink():
+        return f"{repo}/data is a link (a runner checkout's layout), not the engine's own data folder"
+    plist = Path(os.environ.get("KAIBOT_ENGINE_PLIST") or Path.home() / "Library/LaunchAgents/com.kaibot.engine.plist")
+    if plist.exists():
+        try:
+            wd = plistlib.loads(plist.read_bytes()).get("WorkingDirectory", "")
+        except Exception:
+            wd = ""
+        if wd and not (inside(repo, Path(wd)) and inside(Path(wd), repo)):  # the same folder
+            return f"{repo} is not the engine's checkout ({JOB} runs in {wd})"
+    elif sys.platform == "darwin":
+        return f"the engine service is not installed ({plist}): ./scripts/install_service.sh first"
+    return None
+
+
+def lock_busy(path: Path) -> bool:
+    """Someone holds an flock on `path` (a non-blocking try, released at once). A missing file is free."""
+    if not path.exists():
+        return False
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+
+
+# ---------------------------------------------------------------------------------------------- the engine
+def service_running() -> bool:
+    p = run(["launchctl", "print", f"gui/{os.getuid()}/{JOB}"], Path.cwd(), 20)
+    return p.returncode == 0 and "state = running" in p.stdout
+
+
+def read(path: Path) -> str:
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def pinned(repo: Path) -> str:
+    lines = read(repo / "data/RELEASE").splitlines()
+    return lines[0].strip() if lines else ""
+
+
+@dataclass
+class Engine:
+    running: bool
+    head: str
+    commit: str  # data/live/running_commit
+    label: str  # data/live/running_release's first word
+    age_s: float | None
+    hold: bool
+
+    def steady(self, pin: str, min_age_s: float) -> str | None:
+        if self.hold:
+            return "the engine is on hold (data/HOLD): the owner stopped it"
+        if not self.running:
+            return f"the engine service ({JOB}) is not running: a restart, a crash or a stop is in progress"
+        if not self.commit:
+            return "the engine's start has not finished (no data/live/running_commit yet)"
+        if self.commit != self.head:
+            return f"the checkout ({self.head[:7]}) is not the commit the engine started on ({self.commit[:7]})"
+        if not self.label.startswith(f"{pin}@"):
+            return f"the engine runs {self.label or 'nothing recorded'}, not the pinned {pin}"
+        if self.age_s is not None and self.age_s < min_age_s:
+            return f"the engine started {self.age_s:.0f} s ago: waiting until its start has settled"
+        return None
+
+
+def engine(repo: Path) -> Engine:
+    rr = repo / "data/live/running_release"
+    try:
+        age = time.time() - rr.stat().st_mtime
+    except OSError:
+        age = None
+    return Engine(service_running(), out(git(repo, "rev-parse", "HEAD")), read(repo / "data/live/running_commit"),
+                  (read(rr).split() or [""])[0], age, (repo / "data/HOLD").exists())
+
+
+# ---------------------------------------------------------------------------------------------- the tags
+def key(tag: str) -> tuple[int, int] | None:
+    m = TAG.match(tag)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def ci_record(message: str, target: str) -> str | None:
+    """None when the tag's message is the release workflow's record for `target`; else what is missing."""
+    c = re.search(r"^commit: ([0-9a-f]{40})\s*$", message, re.M)
+    if not c:
+        return "its message has no release-workflow record (a tag made by hand?)"
+    if c.group(1) != target:
+        return f"its record names commit {c.group(1)[:7]}, the tag points at {target[:7]}"
+    if not re.search(r"^soak-run: \d+", message, re.M):
+        return "its record names no soak run"
+    s = re.search(r"^soak-seeds: (\d+) \(0 failed\)\s*$", message, re.M)
+    if not s or int(s.group(1)) <= 0:
+        return "its record has no green seed count"
+    return None
+
+
+def soak_text(message: str) -> str:
+    r = re.search(r"^soak-run: (\d+)", message, re.M)
+    s = re.search(r"^soak-seeds: (\d+)", message, re.M)
+    return f"soak run {r.group(1) if r else '?'}, {s.group(1) if s else '?'} seeds, 0 failed"
+
+
+@dataclass
+class Verdict:
+    tag: str
+    ok: bool
+    why: str
+    commit: str = ""
+
+
+def refused_tags(repo: Path) -> set[str]:
+    return {ln.split()[0] for ln in read(repo / STATE / "refused").splitlines() if ln.strip()}
+
+
+def candidates(repo: Path, pin: str) -> list[Verdict]:
+    """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen)."""
+    pk = key(pin)
+    pin_commit = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{pin}^{{commit}}"))
+    refused = refused_tags(repo)
+    tags = [t for t in out(git(repo, "tag", "--list", "rel-*")).splitlines() if key(t)]
+    tags = sorted((t for t in tags if pk is None or key(t) > pk), key=key, reverse=True)  # type: ignore[arg-type]
+    found: list[Verdict] = []
+    for t in tags:
+        target = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{t}^{{commit}}"))
+        if out(git(repo, "cat-file", "-t", f"refs/tags/{t}")) != "tag":
+            found.append(Verdict(t, False, "a lightweight tag (a release is annotated)", target))
+            continue
+        if t in refused:
+            found.append(Verdict(t, False, f"it did not start healthy here before ({STATE}/refused)", target))
+            continue
+        message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
+        why = ci_record(message, target)
+        if why:
+            found.append(Verdict(t, False, why, target))
+            continue
+        v = run(["bash", "scripts/release.sh", "--verify", t], repo, 60, env={"GIT_OPTIONAL_LOCKS": "0"})
+        if v.returncode != 0:
+            found.append(Verdict(t, False, f"release.sh --verify: {last_line(v.stdout + v.stderr)}", target))
+            continue
+        if pin_commit and git(repo, "merge-base", "--is-ancestor", pin_commit, target).returncode != 0:
+            found.append(Verdict(t, False, f"not a descendant of the pinned {pin} ({pin_commit[:7]})", target))
+            continue
+        if target == pin_commit:
+            found.append(Verdict(t, False, f"the same commit as the pinned {pin}", target))
+            continue
+        found.append(Verdict(t, True, f"verified ({soak_text(message)})", target))
+    return found
+
+
+# ---------------------------------------------------------------------------------------------- the job
+@dataclass
+class Job:
+    repo: Path
+    dry: bool
+    env_file: str | None
+    log_dir: Path
+    now: datetime
+    health_min: float = field(default_factory=lambda: num(os.environ.get("KAIBOT_AUTO_RELEASE_HEALTH_MIN"), 10))
+    settle_s: float = field(default_factory=lambda: num(os.environ.get("KAIBOT_AUTO_RELEASE_SETTLE_S"), 60))
+    poll_s: float = field(default_factory=lambda: num(os.environ.get("KAIBOT_AUTO_RELEASE_POLL_S"), 10))
+    min_age_s: float = field(default_factory=lambda: num(os.environ.get("KAIBOT_AUTO_RELEASE_MIN_AGE_S"), 300))
+    lines: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)  # why nothing is done, without times (the note)
+
+    # -- output
+    def show(self, text: str) -> None:
+        self.lines.append(text)
+        if self.dry:
+            print(text, flush=True)
+
+    def log(self, text: str) -> None:
+        """One line in auto_release.log (not in a dry run)."""
+        if self.dry:
+            return
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        with open(self.log_dir / "auto_release.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} auto-release {text}\n")
+
+    def action(self, text: str) -> None:
+        """An action: one line in data/release_history.log and in auto_release.log."""
+        print(text, flush=True)
+        self.log(text)
+        with open(self.repo / HISTORY, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} auto-release: {text}\n")
+
+    def note(self, text: str) -> None:
+        """A reason for doing nothing: logged once, again only when it changes."""
+        if self.dry:
+            return
+        state = self.repo / STATE
+        state.mkdir(parents=True, exist_ok=True)
+        if read(state / "note") != text:
+            self.log(text)
+            (state / "note").write_text(text + "\n")
+
+    def ping(self, kind: str, text: str) -> None:
+        """Through the engine's Healthchecks.io check (scripts/healthcheck.py, copied beside this file)."""
+        hc = HERE / "healthcheck.py"
+        if not hc.exists():
+            self.log(f"no {hc}: the {kind} ping was not sent")
+            return
+        run([sys.executable, str(hc), *(["--env-file", self.env_file] if self.env_file else []), kind,
+             f"kaibot auto_release: {text}"], self.repo, 30)
+
+    def alarm(self, text: str) -> None:
+        self.ping("fail", text)
+
+    def budget_min(self) -> float:
+        """A promotion and a roll-back, each a restart (up to 3 minutes) and a health wait."""
+        return 2 * (self.health_min + self.settle_s / 60 + 3)
+
+    # -- the plan
+    def plan(self) -> tuple[str, Verdict | None, str]:
+        """(kind, the chosen tag, the pinned release); kind: off, wait, nothing, error, pin."""
+        sep = separation(self.repo)
+        if sep:
+            self.show(f"  checkout: REFUSED: {sep}")
+            return "error", None, ""
+        self.show(f"  checkout: {self.repo} (the engine's; the research runner's is apart)")
+        on, why = switch(self.repo, self.env_file)
+        self.show(f"  switch:   {why}")
+        if not on:
+            self.reasons.append(why)
+            return "off", None, ""
+        ok, why = window(self.now)
+        fit = ok and fits(self.now, self.budget_min())
+        self.show(f"  now:      {et_text(self.now)}: " + ("inside the window" if fit else "outside the window")
+                  + f" ({why}" + ("" if fit or not ok else f"; less than {self.budget_min():.0f} minutes left") + ")")
+        if not fit:
+            nxt = next_opening(self.now, self.budget_min())
+            self.show(f"            next window: {et_text(nxt) if nxt else 'none in 9 days'}")
+            self.reasons.append(f"waiting for the window ({why})")
+        pin = pinned(self.repo)
+        if not key(pin):
+            self.show(f"  pinned:   {pin or 'nothing'}: the job moves only from one release to the next; pin one "
+                      "first (./scripts/release.sh --latest)")
+            self.reasons.append(f"nothing pinned ({pin or 'no data/RELEASE'}): pin a release first")
+            return "wait", None, pin
+        eng = engine(self.repo)
+        self.show(f"  engine:   {'running' if eng.running else 'NOT running'}; started on {eng.label or '?'}"
+                  + (f" {eng.age_s / 60:.0f} min ago" if eng.age_s is not None else ""))
+        self.show(f"  pinned:   {pin}")
+        busy = []
+        if self.dry and lock_busy(self.repo / STATE / "lock"):  # a real run holds it itself
+            busy.append("another auto-release run is active")
+        if lock_busy(self.repo / FETCH_LOCK):
+            busy.append(f"a daily bar fetch is running ({FETCH_LOCK})")
+        unsteady = eng.steady(pin, self.min_age_s)
+        if unsteady:
+            busy.append(unsteady)
+        self.reasons += busy
+        if not self.dry and fit and not busy:  # refs only: the working tree is not touched
+            f = git(self.repo, "fetch", "-q", "--tags", "origin", timeout=120)
+            if f.returncode != 0:
+                self.show(f"  fetch:    failed ({last_line(f.stderr)}): using the tags on disk")
+        elif self.dry:
+            self.show("  fetch:    none in a dry run (the tags on disk; a real run fetches first)")
+            remote = git(self.repo, "ls-remote", "--tags", "--refs", "origin", "rel-*", timeout=30)
+            if remote.returncode == 0:
+                local = set(out(git(self.repo, "tag", "--list", "rel-*")).splitlines())
+                newer = sorted((r.split("refs/tags/")[-1] for r in out(remote).splitlines()
+                                if key(r.split("refs/tags/")[-1]) and r.split("refs/tags/")[-1] not in local
+                                and key(r.split("refs/tags/")[-1]) > key(pin)), key=key, reverse=True)
+                if newer:
+                    self.show(f"            on GitHub, not fetched yet: {', '.join(newer)}")
+        found = candidates(self.repo, pin)
+        if not found:
+            self.show(f"  newer:    none: {pin} is the newest release")
+        for v in found:
+            self.show(f"  newer:    {v.tag}: {'OK, ' if v.ok else 'skipped: '}{v.why}")
+        choice = next((v for v in found if v.ok), None)
+        if choice is None:
+            self.reasons.append(f"nothing to do: no newer verified release than {pin} ("
+                                + ("; ".join(f"{v.tag}: {v.why}" for v in found) or "none newer") + ")")
+            return "nothing", None, pin
+        if not fit or busy:
+            for b in busy:
+                self.show(f"  busy:     {b}")
+            self.reasons.append(f"{choice.tag} is waiting")
+            return "wait", choice, pin
+        return "pin", choice, pin
+
+    # -- the promotion
+    def wait_healthy(self, tag: str, commit: str, offset: int) -> tuple[bool, str]:
+        """A healthy pinned start of `tag` (local log and files only) within health_min minutes."""
+        log = self.log_dir / "engine.log"
+        deadline = time.monotonic() + self.health_min * 60
+        healthy_since: float | None = None
+        bad = re.compile(r"engine exited with code \d+|engine refused to start|Release refused|REFUSED:|"
+                         r"Release '[^']*' does not exist|Local changes in |Still running after")
+        while True:
+            try:
+                size = log.stat().st_size
+                if size < offset:  # rotated (copy-truncate) at the start
+                    offset = 0
+                with open(log, encoding="utf-8", errors="replace") as f:
+                    f.seek(offset)
+                    text = f.read()
+            except OSError:
+                text = ""
+            m = bad.search(text)
+            if m:
+                line = next(ln for ln in text.splitlines() if m.group(0) in ln)
+                return False, f"the start failed: {line.strip()[:200]}"
+            rel = re.search(rf"Release: {re.escape(tag)}@([0-9a-f]+)", text)
+            up = re.search(rf"engine up \(code {re.escape(tag)}@([0-9a-f]+)\)", text)
+            good = (rel and commit.startswith(rel.group(1)) and up and commit.startswith(up.group(1))
+                    and "engine lease confirmed and journal verified" in text
+                    and read(self.repo / "data/live/running_commit") == commit and service_running())
+            now = time.monotonic()
+            if good:
+                healthy_since = healthy_since or now
+                if now - healthy_since >= self.settle_s:
+                    return True, "a healthy pinned start (release, engine up, lease confirmed, still running)"
+            else:
+                healthy_since = None
+            if now > deadline and healthy_since is None:
+                seen = [s for s, ok in (("Release line", rel), ("engine up", up),
+                                        ("lease confirmed", "engine lease confirmed" in text)) if not ok]
+                return False, (f"no healthy start within {self.health_min:g} min (missing: "
+                               f"{', '.join(seen) or 'the running service or data/live/running_commit'})")
+            time.sleep(self.poll_s)
+
+    def switch_to(self, tag: str, commit: str) -> tuple[bool, str, bool]:
+        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start."""
+        p = run(["bash", "scripts/release.sh", tag], self.repo, 180)
+        if p.returncode != 0:
+            return False, f"release.sh {tag} refused: {last_line(p.stdout + p.stderr)}", False
+        self.action(f"pinned {tag} ({commit[:7]})")
+        log = self.log_dir / "engine.log"
+        offset = log.stat().st_size if log.exists() else 0
+        r = run(["bash", "scripts/service.sh", "restart"], self.repo, 300)
+        self.action(f"restart for {tag}: " + ("done" if r.returncode == 0 else
+                                               f"FAILED ({last_line(r.stdout + r.stderr)})"))
+        if r.returncode != 0:
+            return False, f"service.sh restart failed: {last_line(r.stdout + r.stderr)}", True
+        return (*self.wait_healthy(tag, commit, offset), True)
+
+    def promote(self, choice: Verdict, previous: str) -> int:
+        prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
+        self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})")
+        ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        if ok:
+            self.action(f"{choice.tag} is healthy: {why}")
+            self.ping("log", f"now on {choice.tag}")
+            (self.repo / STATE / "note").unlink(missing_ok=True)
+            return 0
+        with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
+            f.write(f"{choice.tag} {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} {why[:160]}\n")
+        if not restarted:  # the pin was refused: nothing changed, the engine runs on
+            self.action(f"{choice.tag} FAILED: {why}; nothing was changed, the engine stays on {previous}")
+            self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")
+            return 1
+        self.action(f"{choice.tag} FAILED: {why}; rolling back to {previous}")
+        back, bwhy, _ = self.switch_to(previous, prev_commit)
+        self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}"))
+        self.alarm(f"{choice.tag} did not start healthy ({why}); rolled back to {previous}: "
+                   + ("healthy" if back else f"ALSO FAILED ({bwhy}): look now, ./scripts/service.sh status"))
+        return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--repo", type=Path, required=True, help="the engine's checkout (~/Projects/kaibot)")
+    ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing")
+    a = ap.parse_args(argv)
+    repo = a.repo.expanduser().resolve()
+    if not (repo / "scripts/release.sh").exists():
+        print(f"auto-release: {repo} is not a kaibot checkout (no scripts/release.sh)", file=sys.stderr)
+        return 2
+    fake = os.environ.get("KAIBOT_AUTO_RELEASE_NOW")  # tests: an ISO time with its offset
+    now = datetime.fromisoformat(fake) if fake else datetime.now(UTC)
+    env_file = os.environ.get("KAIBOT_ENV_FILE") or str(Path.home() / "Projects/kaibot-secrets/.env")
+    log_dir = Path(os.environ.get("KAIBOT_LOG_DIR") or Path.home() / "Library/Logs/kaibot").expanduser()
+    job = Job(repo, a.dry_run, env_file, log_dir, now)
+    if a.dry_run:
+        print("auto-release plan (dry run: nothing is fetched, pinned, restarted or written)")
+        kind, choice, pin = job.plan()
+        print("  decision: " + {
+            "error": "CANNOT RUN: fix the checkout line above",
+            "off": "OFF: does nothing until switched on",
+            "nothing": "nothing to do: no newer verified release",
+            "wait": (f"WAIT, then pin {choice.tag}" if choice else "WAIT") + " (see the lines above)",
+            "pin": (f"WOULD PIN {choice.tag} and restart the engine; wait up to {job.health_min:g} min for a healthy "
+                    f"start; if not, re-pin {pin}, restart and send a fail ping") if choice else "",
+        }[kind])
+        return 2 if kind == "error" else 0
+    state = repo / STATE
+    state.mkdir(parents=True, exist_ok=True)
+    fd = os.open(state / "lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        job.note("another auto-release run is active: this one does nothing")
+        return 0
+    try:
+        kind, choice, pin = job.plan()
+        if kind == "error":
+            job.note(next(ln for ln in job.lines if "REFUSED" in ln).strip())
+            return 2
+        if kind != "pin" or choice is None:
+            job.note(" | ".join(job.reasons) or kind)
+            return 0
+        return job.promote(choice, pin)
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -13,6 +13,10 @@
   at 0.75 times SPY's drawdown, or SPY + 1 point at 1.1 times) are unchanged, number for number. This record only
   adds a test of chance that a branch must also pass, so B2 can only become harder to meet. If the owner later
   changes the goal metric, that is a separate record, and it applies only to books pre-registered after it.
+- **Owner, 4 Dec 2026 (decision 22).** Cash convention: idle cash at the **T-bill rate** for book runs from now on,
+  judged on the hold-out; the existing core run does not count as a pass. "Proven": **one main pre-registered
+  hypothesis per family**. Judged fill: **15:50** (section 12 stands). B2's goal metric itself is **still open**;
+  the record that writes these into `config/gate_v3.yaml` is #875's, not this one.
 - **Evidence:** the second engine audit (claude.ai project doc `claude/kaibot-second-engine-audit.md`), Stage 6,
   ticket 6.1. Its research notes, Q2, say: "Books sit outside the correction … B2 is a point estimate", and "The
   book loophole is open. index_core has had 12 configurations in two days." Milestone M17, issue #701.

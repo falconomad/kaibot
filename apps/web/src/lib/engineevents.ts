@@ -73,21 +73,27 @@ export const unfilledDetail = (u: Unfilled) =>
 
 // ---------------------------------------------------------------- 3. the daily note
 
-export interface DailyNote { session: string; text: string; source: "model" | "template"; why: string | null }
+export interface DailyNote { session: string; text: string; source: "model" | "template"; why: string | null;
+  /** When the engine re-issued the note with its session's official close figures (ISO), else null. */
+  corrected?: string | null }
 
 const noteOf = (v: unknown): DailyNote | null => {
   const o = obj(v), session = str(o?.session, 10), t = str(o?.text, 2000);
   if (!o || !session || !DATE.test(session) || !t) return null;
   // anything but an explicit "model" is labelled as the template: the AI label is never shown by default
-  return { session, text: t, source: o.source === "model" ? "model" : "template", why: str(o.why, 200) };
+  return { session, text: t, source: o.source === "model" ? "model" : "template", why: str(o.why, 200), corrected: str(o.corrected, 40) };
 };
 
 /** The latest note: the heartbeat's multi_day.daily_note or a `daily_note` event, whichever has the later session. */
 export function dailyNote(md: MultiDay | null | undefined, events: Ev[] | undefined): DailyNote | null {
   const all = [noteOf(md?.raw?.daily_note), ...(events ?? []).filter((e) => e.type === "daily_note").map((e) => noteOf(e.payload))]
     .filter((n): n is DailyNote => n !== null);
-  // the event carries `why`; for the same session prefer it (stable sort keeps the heartbeat first otherwise)
-  return all.reduce<DailyNote | null>((best, n) => (!best || n.session > best.session || (n.session === best.session && n.why && !best.why) ? n : best), null);
+  // for the same session: the latest correction first (the engine re-issues a note whose close was marked again at its
+  // official closes, so its book figures are ledger_day's); then the event, which carries `why` (stable sort keeps the
+  // heartbeat first otherwise)
+  const later = (n: DailyNote, best: DailyNote) => (n.corrected ?? "") !== (best.corrected ?? "")
+    ? (n.corrected ?? "") > (best.corrected ?? "") : !!n.why && !best.why;
+  return all.reduce<DailyNote | null>((best, n) => (!best || n.session > best.session || (n.session === best.session && later(n, best)) ? n : best), null);
 }
 
 const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);

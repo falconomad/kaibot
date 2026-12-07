@@ -1,0 +1,15 @@
+{
+ "rule": "preopen_negative_news_veto",
+ "preregistered": true,
+ "family": "news_drift",
+ "generated_at": "2026-11-30T10:26:44+00:00",
+ "trials": {
+  "rule": 0,
+  "registry": 9876,
+  "family": 12
+ },
+ "tbill": true,
+ "reports_of_this_rule": [],
+ "runs": [],
+ "as_reported": []
+}
