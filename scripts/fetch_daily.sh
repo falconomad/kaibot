@@ -98,4 +98,20 @@ if [ "$prc" != 0 ] && [ -f scripts/healthcheck.py ]; then
   .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily store: $VERDICT" >/dev/null 2>&1 \
     || echo "The pit store check failed and its ping could not be sent."
 fi
+# 23/5 overnight trading (7 Dec 2026): are tonight's daily bars still the regular session's (their high and low
+# inside the session's SIP minute range)? A FAIL means Alpaca's daily bar may now include extended-hours or overnight
+# prints: it goes to the log and to the engine's Healthchecks check as a /fail ping, and never changes this script's
+# exit code (scripts/check_session_envelope.py, src/kaibot/ingest/session_envelope.py).
+echo "Checking the session envelope of the last session's bars…"
+erc=0
+.venv/bin/python scripts/check_session_envelope.py --data data --env "$ENV_FILE" --per-min "$PER_MIN" 2>&1 \
+  | tee logs/check_session_envelope.log || erc=$?
+EVERDICT="$(tail -n 1 logs/check_session_envelope.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== session envelope check $(date '+%Y-%m-%d %H:%M:%S %Z') (exit $erc): $EVERDICT" >>"$LOG"
+fi
+if [ "$erc" = 1 ] && [ -f scripts/healthcheck.py ]; then
+  .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily bars: $EVERDICT" >/dev/null 2>&1 \
+    || echo "The session envelope check failed and its ping could not be sent."
+fi
 exit "$rc"
