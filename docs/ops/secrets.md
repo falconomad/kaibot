@@ -12,7 +12,7 @@ it reads. Keep it in step when a process or a key changes.
 | `helper.env` | the helper sign-in: `SUPABASE_PUBLISHABLE_KEY` (not secret), `SUPABASE_HELPER_EMAIL`, `SUPABASE_HELPER_PASSWORD`; optional `SUPABASE_URL`. Until `data.env` works it may still hold the trading pair (the setup before #712: only the price relay reads it, and only while there is no `data.env`); the owner deletes those lines once `data.env` works (setup step 7). A service key is refused | the price relay, the notice job, `shadow_results.py`, `run_ablation.py --supabase`, `helper_check.py` ([helper_role.md](helper_role.md)) |
 | `data.env` (#712) | the **data pair** `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` of a **second, empty Alpaca paper account**; `ALPHAVANTAGE_API_KEY` (#797, free tier, research only). A trading pair or a service key in it is refused | the price relay, the ticker-check worker, `data_key_check.py`; `fetch_av_earnings.py` (its one name only, [alphavantage.md](alphavantage.md)) |
 | `runner_gh_token` (#711) | the research runner's fine-grained GitHub token | the research runner only ([research_runner.md](research_runner.md)) |
-| Vercel's environment (#835) | for the dashboard's API routes (`apps/web/api/`): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (not secret), `FINNHUB_API_KEY` and, **today, the trading pair** `ALPACA_API_KEY` / `ALPACA_SECRET` (with `ALPACA_BASE_URL`, the paper endpoint). **Target (#835):** the **data pair** of the second paper account instead, and no trading pair (section "Vercel's keys" below) | `api/marks.ts` (the paper account's positions and SPY's snapshot), `api/check-ticker.ts` (asset record, daily bars), `api/summary.ts` (Alpaca news, corporate actions) |
+| Vercel's environment (#835) | for the dashboard's API routes (`apps/web/api/`): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (not secret), `FINNHUB_API_KEY` and the **data pair** `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` of the second paper account (the code reads only these since #835; the old trading pair `ALPACA_API_KEY` / `ALPACA_SECRET` stays in Vercel until the owner deletes it, unread: section "Vercel's keys" below) | `api/marks.ts` (the held stocks from the database, kb_runs and kb_book; their and SPY's snapshots on the data host), `api/check-ticker.ts` (asset record, daily bars), `api/summary.ts` (Alpaca news, corporate actions) |
 | Supabase Vault | `kaibot_alpaca_paper_key_id`, `kaibot_alpaca_paper_secret`: the trading pair again | the database dead-man (pg_cron), which must cancel and sell on the real paper account when the Mac is gone ([failsafe.md](failsafe.md)) |
 | `staging.env` (optional) | a staging account's own keys, same names as `.env` | a staging engine only ([always_on.md](always_on.md)) |
 
@@ -95,15 +95,18 @@ positions can also place orders (above: there is no read-only Alpaca key), so Ve
 **Done when:** the pair in Vercel belongs to the second paper account, a request with the old trading pair answers
 401, and this page lists Vercel (the row above).
 
-In this order. Steps 1 and 2 are code (Frontend's folder, `apps/web/`); 3 to 6 are the owner's.
+In this order. Steps 1 and 2 are code (`apps/web/api/`), done by the pull request of #835; 3 to 6 are the owner's.
+**Merge order:** that pull request makes the three routes read the data pair only, so until step 3 is done Home's
+live prices, Vercel's ticker checks and the summary's Alpaca news say "unavailable" (the Mac worker still answers
+ticker checks, and the close marks stay). Best: step 3 first, then the merge, then step 4.
 
-1. **Positions from the database (Frontend).** `api/marks.ts` takes the held stocks and their size from the
-   database (as the price relay does, `kb_helper_held_symbols`, or a read of its own) instead of `GET /v2/positions`,
-   and reads SPY's snapshot and the marks with the data pair.
-2. **The data pair's names (Frontend).** All three routes read `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` (the names
+1. **Positions from the database (done).** `api/marks.ts` takes the held stocks and their size from the database
+   with the owner's own session (`kb_runs`: the newest running or paused paper run; `kb_book`: its latest booked
+   session, shares summed per stock) instead of `GET /v2/positions`, and reads the held stocks' and SPY's
+   snapshots in one GET on the data host with the data pair.
+2. **The data pair's names (done).** All three routes read `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` (the names
    of `data.env`) and never `ALPACA_API_KEY`, `ALPACA_SECRET` or `ALPACA_API_SECRET`. Asset records, bars, news and
-   corporate actions answer any paper account's key. `tests/test_vercel_keys_835.py` checks both steps; it is
-   marked `xfail(strict=True)` until they are merged and then must lose the marker.
+   corporate actions answer any paper account's key. `tests/test_vercel_keys_835.py` checks both steps.
 3. **The data pair in Vercel (owner).** Vercel > the kaibot project > Settings > Environment Variables, Production
    (and Preview if it is set there): add `ALPACA_DATA_KEY` and `ALPACA_DATA_SECRET` with the values of `data.env`
    (the second, empty paper account: its setup is below, #836). Redeploy, and check Home's prices and a ticker check.
