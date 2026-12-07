@@ -83,6 +83,7 @@ tests = ["tests/unit/test_execution.py", "tests/unit/test_lost_resend.py", "test
 # each); with test_m9_flatten_stop, test_m9_md_exit_idle and test_md_exit_restart as well, three parts tried 457 of
 # 883 mutants in 40 minutes (trial run 47303858374), so those three are left out
 source = "src/kaibot/engine/flatten.py"
-tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py"]
+tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "tests/test_engine_run_end.py",
+         "tests/unit/test_flatten_survivors.py"]
 shards = 6
 
