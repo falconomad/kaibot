@@ -36,6 +36,12 @@ updates:
     schedule: {interval: weekly, day: monday, time: "06:17", timezone: Europe/Berlin}
     cooldown: {default-days: 7}
     open-pull-requests-limit: 3
+    # #1050: TypeScript 7 is the native (Go) compiler; its npm package no longer exports the compiler's JS API
+    # (`import ts from "typescript"` gives only `version`), which src/brand.test.tsx parses the source with. Stay on
+    # 5.x until a ticket moves that test off the JS API; minor and patch releases of 5.x still come.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       web-runtime:
         dependency-type: production
