@@ -149,15 +149,15 @@ def test_a_checked_row_with_no_change_resets_the_age_and_changes_no_member(tmp_p
     from kaibot.ingest import sp500_pit as pit
 
     base = pit.read_changes()
-    checked = pit.Change(date(2026, 12, 21), (), (), "checked: no S&P 500 change since 2026-11-04")
+    checked = pit.Change(date(2027, 1, 15), (), (), "checked: no S&P 500 change since 2026-12-21")
     merged, skipped = pit.merge_supplement(base, [checked])
     assert skipped == [] and merged[-1] == checked
     f = tmp_path / "changes.csv"
     pit.write_changes(merged, f)
-    assert ec.universe_age(f, date(2027, 1, 30)) == (40, date(2026, 12, 21))
-    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2027, 1, 30))) == []
-    a = pit.Membership(base, pit.read_ticker_map(), pit.read_universe(), date(2027, 1, 30))
-    b = pit.Membership(pit.read_changes(f), pit.read_ticker_map(), pit.read_universe(), date(2027, 1, 30))
+    assert ec.universe_age(f, date(2027, 2, 24)) == (40, date(2027, 1, 15))
+    assert _market(_bars(_walk()), age=ec.universe_age(f, date(2027, 2, 24))) == []
+    a = pit.Membership(base, pit.read_ticker_map(), pit.read_universe(), date(2027, 2, 24))
+    b = pit.Membership(pit.read_changes(f), pit.read_ticker_map(), pit.read_universe(), date(2027, 2, 24))
     assert a.current() == b.current() and a.spells == b.spells
     from kaibot.ingest.sp500_pit import CHANGES
 

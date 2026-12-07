@@ -190,7 +190,7 @@ def test_done_when_no_current_member_is_its_own_sector():
     etfs = set(cfg["sectors"])
     missing = [c for c in sorted(ms.current()) if not (uni.get(ms.universe_ticker(c) or "") or sec.get(c))]
     assert missing == [] and len(ms.current()) == 500
-    assert set(sec.values()) <= etfs and len(sec) == 225
+    assert set(sec.values()) <= etfs and len(sec) == 229  # 225 on 4 Dec 2026, + SN, RKT, LNG, ROIV (Dec 2026 changes)
     assert not set(sec) & {c for c in ms.current() if ms.universe_ticker(c)}  # one source per company
 
 

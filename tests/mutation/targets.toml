@@ -72,7 +72,7 @@ shards = 3
 # the portfolio builder: whole-share targets under every cap (risk/portfolio.py)
 source = "src/kaibot/risk/portfolio.py"
 tests = ["tests/unit/test_portfolio.py", "tests/unit/test_index_core.py", "tests/unit/test_execution.py",
-         "tests/unit/test_portfolio_survivors.py"]
+         "tests/unit/test_portfolio_survivors.py", "tests/unit/test_portfolio_survivors_rest.py"]
 shards = 2
 
 [targets]

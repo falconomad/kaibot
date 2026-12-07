@@ -1103,7 +1103,8 @@ class Result:
                  + (" --scripted" if s.book and not s.wide and s.rule == "scripted" else ""),
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
                  f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "")
-                 + ((" book" if s.rule == "real" or s.wide else " scripted_book") if s.book else "") + "  # why",
+                 + ((" wide" if s.wide else " book" if s.rule == "real" else " scripted_book") if s.book else "")
+                 + "  # why",
                  f"the last {tail} lines of the trace:", *[f"  {t}" for t in self.trace[-tail:]]]
         return "\n".join(lines)
 

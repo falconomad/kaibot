@@ -625,6 +625,30 @@ reason = "an index order with new == ihold is no order: `Plan.sequence` keeps on
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_178"
 reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
 
+# ---- risk/portfolio.py, target `sizing` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1077: 85
+# survivors of 1,906 in a local run of both parts). tests/unit/test_portfolio_survivors_rest.py kills 80; these 5 are
+# exact ties with a float tolerance. Each was read against the code
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_fits__mutmut_56"
+reason = "`ex.gap_loss <= cap + tol` -> `<` in the band's re-check: differs only when the book's gap loss is exactly the cap plus 1e-9 x equity to the last bit (the tolerance exists to sit beside such ties; the same argument as the book caps' entries above)"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_136"
+reason = "`ihold * p <= fits + 1e-9 * eq` -> `<` in the index band: differs only when the held index's value is exactly the room plus 1e-9 x equity to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_141"
+reason = "`ihold * p <= max_index + 1e-9 * eq` -> `<` in the index band: differs only when the held index's value is exactly the index cap plus 1e-9 x equity to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_220"
+reason = "`total <= room + 1e-12` -> `<` in `cut`: differs only when the wanted dollars are exactly the room plus 1e-12 to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_237"
+reason = "`want > held + 1e-9` -> `>=` in the trend filter: differs only when a filtered rule's want is exactly its held dollars plus 1e-9 to the last bit"
+
 # ---- engine/orders.py, target `orders` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1074): the
 # manager's smaller pieces (client_order_id, request, working, owner, lost_attempt, next_coid, replacement_coid,
 # cancel, replace, replace_leg, resolve, recover, sync, snapshot, _settle, __init__, _attempt, _num, _ts). A local
