@@ -53,6 +53,7 @@ class BarHistory:
         self.frames = frames
         self._idx: dict[str, _Index] = {}
         self._sigma: dict[str, tuple[int, dict[date, float]]] = {}
+        self._regular: dict[str, tuple[int, tuple, np.ndarray]] = {}
 
     def _index(self, symbol: str) -> _Index | None:
         f = self.frames.get(symbol)
@@ -89,6 +90,30 @@ class BarHistory:
         if i < 0 or (since is not None and ix.ts[i] < ns(since)):
             return None
         return float(ix.cols["c"][i])
+
+    def last_regular_close(self, symbol: str, before, closes: Mapping[str, str] | None = None) -> float | None:
+        """Close of the last bar that started before `before` inside a regular session (09:30 until 16:00 ET, or
+        the day's early close in `closes`, {"YYYY-MM-DD": "HH:MM"}): what a position is marked at. 23/5 (from
+        6 Dec 2026): a pre-market, after-hours or overnight print is never a mark."""
+        ix = self._index(symbol)
+        if ix is None or not len(ix.ts):
+            return None
+        key = tuple(sorted((closes or {}).items()))
+        hit = self._regular.get(symbol)
+        if hit is None or hit[0] != ix.rows or hit[1] != key:
+            wall = pd.DatetimeIndex(ix.ts, tz=UTC).tz_convert(ET)
+            mins = np.asarray(wall.hour * 60 + wall.minute) - OPEN_MIN
+            end = np.full(len(mins), N_MIN)
+            if closes:
+                days = np.asarray(wall.strftime("%Y-%m-%d"))
+                for d, hhmm in closes.items():
+                    hh, mm = (int(x) for x in str(hhmm).split(":"))
+                    end[days == str(d)] = hh * 60 + mm - OPEN_MIN
+            hit = (ix.rows, key, np.flatnonzero((mins >= 0) & (mins < end)))
+            self._regular[symbol] = hit
+        reg = hit[2]
+        k = int(np.searchsorted(ix.ts[reg], ns(before))) - 1
+        return None if k < 0 else float(ix.cols["c"][reg[k]])
 
     def bar_or_carried(self, symbol: str, t, session_open) -> Bar | None:
         """The bar at `t`; if the minute has no trades, the session's last close carried forward with zero

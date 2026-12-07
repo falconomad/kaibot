@@ -939,7 +939,7 @@ class Venue(SimBroker):
         now = self.clk()
         out = {}
         for s, p in self.pos.items():
-            px = self.bars.last_close(s, now)
+            px = self.mark(s, now)  # 23/5: the last regular print, never an after-hours or overnight one
             out[s] = {**p, "current_price": None if px is None else str(px)}
         return out
 
