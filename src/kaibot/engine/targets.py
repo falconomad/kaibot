@@ -63,10 +63,33 @@ def targets_from_plan(plan, purposes: Mapping[Key, str] | None = None) -> list[T
     return sorted(out, key=lambda t: (plan.orders.get(t.key, 0) >= 0, t.key))
 
 
-def working_shares(om: OrderManager, key: Key) -> float:
-    """Shares the working (non-protective) orders of a sleeve still add (+) or take away (-)."""
-    return sum((r.left if r.side == "buy" else -r.left)
-               for r in om.working(symbol=key[1], strategy=key[0]) if r.purpose != "stop")
+SESSION_TIFS = frozenset({"day", "cls", "opg"})  # the times in force that end with their session's close
+
+
+def ended_with_session(r: OrderRecord, session: str | None) -> bool:
+    """Soak of 5 Dec 2026 (run 47560236263, seed 797499980): an order of an EARLIER session whose time in force ends
+    with that session (a DAY, close or open order) can trade nothing today, whatever the manager's record still says:
+    the venue expired its unfilled part at that session's close. The record stays open until the order's lookup by
+    id answers (with that read down all day, after the window), so the target loop counted its unfilled shares as
+    working, found nothing to send for a due top-up and closed the send: the carry of a partly filled buy never went
+    out. Such an order is no working order of today's target loop. An order nobody has confirmed yet is not judged
+    here: it still blocks its symbol (`OrderManager.blocked`). Shares it filled that the books do not know yet are
+    guarded as before: a fill the order reported (`unbooked`, #333/#507) and shares the venue holds beyond the
+    ledger (the reconciliation's difference refuses the buy)."""
+    return bool(session) and bool(r.session) and r.session < str(session) and r.tif in SESSION_TIFS \
+        and r.state not in UNCONFIRMED
+
+
+def _working(om: OrderManager, key: Key, session: str | None = None) -> list[OrderRecord]:
+    """The working (non-protective) orders of a sleeve that can still trade in `session` (None: every one)."""
+    return [r for r in om.working(symbol=key[1], strategy=key[0])
+            if r.purpose != "stop" and not ended_with_session(r, session)]
+
+
+def working_shares(om: OrderManager, key: Key, session: str | None = None) -> float:
+    """Shares the working (non-protective) orders of a sleeve still add (+) or take away (-) in `session` (an order
+    of an earlier session that ended with it adds nothing: `ended_with_session`; None: every working order)."""
+    return sum((r.left if r.side == "buy" else -r.left) for r in _working(om, key, session))
 
 
 def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequence[Target],
@@ -89,7 +112,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
     res = LoopResult()
     todo = []
     for t in targets:
-        diff = int(t.shares) - float(held.get(t.key, 0.0)) - working_shares(om, t.key)
+        diff = int(t.shares) - float(held.get(t.key, 0.0)) - working_shares(om, t.key, session)
         if resend:  # #775: as if an orphan's order had not gone out (it may not have)
             diff += sum((r.left if r.side == "buy" else -r.left) for r in _orphans(om, t, session))
         if abs(diff) < 1e-9:
@@ -113,7 +136,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                 continue
             res.aged.append((t.key, f"a fill of an earlier day is still not booked: the sale of {abs(diff):g} "
                                     f"shares goes out without it ({gone:g} shares of unbooked sales left out)"))
-        working = [r for r in om.working(symbol=t.symbol, strategy=t.strategy) if r.purpose != "stop"]
+        working = _working(om, t.key, session)  # not an earlier session's order that ended with it (5 Dec soak)
         orphans = _orphans(om, t, session) if resend else []
         if orphans and working == orphans and len(orphans) == 1:  # #775: the dead process's order, alone
             why = _resend(om, policy, t, diff, orphans[0], held, now=now, reconciler=reconciler, stops=stops,
