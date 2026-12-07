@@ -62,7 +62,8 @@ shards = 6
 source = "src/kaibot/engine/daily.py"
 # (not test_momentum_band.py: its script test needs a git checkout, and the scratch copy has none)
 tests = ["tests/unit/test_execution.py", "tests/unit/test_costs_v2_daily.py", "tests/unit/test_daily_stop_scope.py", "tests/unit/test_m9_late_decision.py",
-         "tests/unit/test_held_outside_view.py", "tests/unit/test_index_core.py"]
+         "tests/unit/test_held_outside_view.py", "tests/unit/test_index_core.py",
+         "tests/unit/test_daily_decision_survivors.py"]
 shards = 3
 
 [sizing]
