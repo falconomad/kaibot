@@ -147,6 +147,17 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
     _s("KAIBOT_RUNNER_CHECKOUT", "path", "qa-ops", "the research runner's own checkout (install_runner.sh; default "
        "~/Projects/kaibot-runner); the auto-release job refuses a checkout that overlaps it", scope="script",
        readers=("scripts/auto_release.py",)),
+    # ---- #837: install_runner.sh --daemon (the research runner as its own macOS user)
+    _s("KAIBOT_RUNNER_HOME", "path", "qa-ops", "#837: the runner's user's home (default: its Directory Services "
+       "entry); install_runner.sh --daemon, for tests", scope="script"),
+    _s("KAIBOT_OWNER_HOME", "path", "qa-ops", "#837: the owner's home under sudo (default: SUDO_USER's entry); "
+       "install_runner.sh --daemon, for tests", scope="script"),
+    _s("KAIBOT_RUNNER_OWN_VENV", "text", "qa-ops", "#837: 1 = install_runner.sh --prepare makes a .venv of the "
+       "runner's own (requirements-ml.txt) instead of linking the engine's", scope="script"),
+    _s("KAIBOT_RUNNER_PYTHON", "path", "qa-ops", "#837: the base Python for the runner's own .venv (default python3)",
+       scope="script"),
+    _s("KAIBOT_RUNNER_DAEMON_PLIST", "path", "qa-ops", "#837: the runner's daemon plist that backup_local.sh reads "
+       "its checkout from (default /Library/LaunchDaemons/com.kaibot.research-runner.plist)", scope="script"),
     _s("KAIBOT_LOG_DIR", "path", "qa-ops", "the service's log folder (default ~/Library/Logs/kaibot)", scope="script",
        readers=("scripts/auto_release.py",)),
     # ---- the Mac's auto-release job (docs/ops/auto_release.md): its installed copy imports nothing of the package
