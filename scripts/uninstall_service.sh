@@ -15,7 +15,7 @@ if launchctl print "$DOMAIN/com.kaibot.engine" >/dev/null 2>&1; then
     launchctl print "$DOMAIN/com.kaibot.engine" 2>/dev/null | grep -q 'state = running' || break; sleep 1
   done
 fi
-for label in com.kaibot.engine com.kaibot.daily com.kaibot.av-earnings; do  # the last: before #891
+for label in com.kaibot.engine com.kaibot.daily com.kaibot.collect-alt com.kaibot.av-earnings; do  # the last: before #891
   launchctl bootout "$DOMAIN/$label" 2>/dev/null && echo "removed $label" || echo "$label was not loaded"
   rm -f "$AGENTS/$label.plist"
 done

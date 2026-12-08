@@ -64,26 +64,16 @@ It is a separate short process, not part of the engine, so it can run while the 
 per process, so avoid running it at the same time as `scripts/fetch_fundamentals.py` (both use the SEC budget).
 
 ### Nightly on the Mac (launchd)
-Save as `~/Library/LaunchAgents/com.kaibot.collect-alt.plist` (adjust the paths), then
-`launchctl load ~/Library/LaunchAgents/com.kaibot.collect-alt.plist`. launchd uses the Mac's local time: 00:45 in
-Central European time is 18:45 or 19:45 ET all year. If the Mac was asleep, launchd runs the job once at wake.
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.kaibot.collect-alt</string>
-  <key>ProgramArguments</key><array>
-    <string>/opt/homebrew/bin/python3</string>
-    <string>/Users/YOU/Projects/kaibot/scripts/collect_alt.py</string>
-    <string>--env</string><string>/Users/YOU/Projects/kaibot-secrets/.env</string>
-    <string>--data</string><string>/Users/YOU/Projects/kaibot/data</string>
-  </array>
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>0</integer><key>Minute</key><integer>45</integer></dict>
-  <key>StandardOutPath</key><string>/Users/YOU/Projects/kaibot/logs/collect_alt.log</string>
-  <key>StandardErrorPath</key><string>/Users/YOU/Projects/kaibot/logs/collect_alt.log</string>
-</dict></plist>
-```
-Check it: `tail -50 ~/Projects/kaibot/logs/collect_alt.log`; data: `ls data/alt/*/`.
+The new-listing watch (#376, `--source listings`) runs as the launch agent `com.kaibot.collect-alt`, written and
+loaded by `scripts/install_service.sh` with the engine's agents. Nobody pastes a plist: the service's daily job
+(`com.kaibot.daily`) runs `install_service.sh --only collect-alt` every night, which installs the agent when it is
+missing or differs and does nothing otherwise, so it arrives with the first release that has it. It starts at 00:45
+and 08:15 Mac time and at login (the Mac may be off at 00:45) and collects once per day
+(`scripts/service_run.sh collect-alt`; mark `data/live/collect_alt.<date>`, written only after a run that exits 0).
+Each run pings Healthchecks `/log` (collected, or a WARNING with the exit code), never `/fail`.
+`KAIBOT_COLLECT_ALT=0` in the `.env` turns it off. Log: `logs/collect_alt.log`; data: `data/alt/listings/`. The
+research runner reads it with `scripts/fetch_listings.py --status` / `--report` (`nights_collected`).
+The other sources (`form4`, `gdelt`) are not in the agent; run them by hand as above when needed.
 On a VM later: the same command from cron (`45 23 * * *` in UTC is 18:45 ET in winter, 19:45 in summer) or a
 `docker compose run` of the engine image with `python scripts/collect_alt.py` (mount `scripts/` and the data volume).
 
