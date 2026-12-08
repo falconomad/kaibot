@@ -366,6 +366,46 @@ def test_a_row_written_at_the_open_for_a_sleeve_sold_during_the_day_is_zero_at_t
     assert rows[(MD, "BN")]["qty"] == 0 and rows[(MD, "B")]["qty"] == QTY
 
 
+KEY = "run_id,session,strategy,symbol"
+
+
+def _spun_and_sold(tmp_path, monkeypatch):
+    """BN's row of DAY2 written at the open with a fail-safe stop resting under it, then BN sold (as TSLA's
+    fail-safe stop filled on 7 Dec 2026, #1117)."""
+    a = Held(tmp_path, monkeypatch, Feed(SPIN))
+    a.hold()
+    a.broker.spin_off("B", "BN", ratio=0.5, basis_share=0.25, day=DAY2)
+    a.ticks(a.open2, 0, 2)
+    a.store.upsert("ledger_position", {**_rows(a, DAY2)[(MD, "BN")], "stop_px": 40.0, "stop_state": "resting"}, KEY)
+    a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": "BN", "side": "sell", "qty": 20.0, "px": 39.5,
+                         "fees": 0.0, "session": DAY2})
+    a.broker.pos.pop("BN")
+    return a
+
+
+def _no_stop(row):
+    return row["qty"] == 0 and row["stop_px"] is None and row["stop_state"] in ("missing", "none_by_design")
+
+
+def test_a_row_zeroed_at_the_close_has_no_stop_1117(tmp_path, monkeypatch):
+    a = _spun_and_sold(tmp_path, monkeypatch)
+    a.ticks(a.open2, 2, 390)
+    a.after_close(a.open2)
+    rows = _rows(a, DAY2)
+    assert _no_stop(rows[(MD, "BN")]), rows[(MD, "BN")]
+    assert rows[(MD, "B")]["qty"] == QTY
+
+
+def test_a_row_zeroed_mid_session_has_no_stop_1117(tmp_path, monkeypatch):
+    from datetime import date
+
+    a = _spun_and_sold(tmp_path, monkeypatch)
+    a.eng._md_rows(date.fromisoformat(DAY2), "daily-path fills booked")
+    rows = _rows(a, DAY2)
+    assert _no_stop(rows[(MD, "BN")]), rows[(MD, "BN")]
+    assert rows[(MD, "B")]["qty"] == QTY
+
+
 def test_a_flatten_of_two_multi_day_symbols_sells_both(tmp_path, monkeypatch):
     """QA-Ops (#275 on #282): the flatten reads the venue's positions once for every symbol (#275) and #282's sale
     path read them again into the same name; the second symbol then failed (`float` has no `.get`) and the flatten

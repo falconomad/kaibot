@@ -1597,8 +1597,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self._write_positions(b, today, why=why, qty=want)
         for r in self.store.select("ledger_position", {"run_id": f"eq.{b.run_id}", "session": f"eq.{today}"}):
             if (r["strategy"], r["symbol"]) not in want and float(r.get("qty") or 0) != 0:  # sold since
-                self.store.upsert("ledger_position", {**r, "qty": 0.0, "priced": False},
-                                  "run_id,session,strategy,symbol")
+                self._position_row({**r, "qty": 0.0, "priced": False})  # #1117: and its stop cleared
 
     def _check_recent_stops(self, today: date) -> None:
         rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "eq.daily_stop"})

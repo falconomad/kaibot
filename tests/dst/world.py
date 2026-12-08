@@ -2808,6 +2808,11 @@ class Checker:
         days = {str(r["session"]): r for r in mine(w.replica.tables.get("ledger_day", []))}
         rows = {(str(r["session"]), r["strategy"], r["symbol"]): r
                 for r in mine(w.replica.tables.get("ledger_position", []))}
+        for (s, _, sym), r in sorted(rows.items()):  # #1117: a row with no shares has no stop
+            if abs(float(r.get("qty") or 0)) <= 1e-9 and (r.get("stop_px") is not None
+                                                           or r.get("stop_state") == "resting"):
+                w.bad(f"at quiescence the replica's ledger_position {sym} of {s} holds no shares but a stop "
+                      f"({r.get('stop_state')} at {r.get('stop_px')})")
         for c in book.closes:
             r = days.get(c.session)
             for k, v in (("start_equity", c.start_equity), ("close_equity", c.close_equity),
