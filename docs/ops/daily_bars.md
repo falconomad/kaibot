@@ -19,6 +19,7 @@ or in the SPY benchmark). **Live data too** (audit 3, D-18): since the multi-day
 | Size | about 180 MB of transfer, 50 MB on disk |
 | Basis of both numbers | an estimate, not a measurement: about 620 requests, and file sizes measured on synthetic data of the same shape |
 | The point-in-time S&P 500 (story S83, #847) | every other company of the index since 2016 is added, as of a date inside its life, the list built from the membership itself (`--pit-universe`); expect roughly double |
+| The store's own keys (#1124) | a full run also asks every SYMBOL@ASOF key the store holds whose series is still alive, under that key, so a member added by a newer checkout (the runner's `--key` jobs) stays current even when the fetch runs on an older release; ended keys, holes and plain keys are not added |
 | Resumable | stop with Ctrl-C and run it again: finished symbols are skipped |
 | Requests | two per symbol plus a few dozen for the corporate actions, at 120 a minute (40 while the engine runs); Alpaca allows 200 |
 | Other forms | `./scripts/fetch_daily.sh --status` (what is stored), `./scripts/fetch_daily.sh --check` (checks only, no keys) |

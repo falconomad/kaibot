@@ -104,9 +104,14 @@ def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
                 reqs.setdefault(r.key, r)
         except ValueError as e:
             raise SystemExit(f"--symbols-file: {e}") from None
+    data = getattr(a, "data", None)  # the store to attach (#846); a caller without --data proposes, as before
     if getattr(a, "pit_universe", False):
-        data = getattr(a, "data", None)  # the store to attach (#846); a caller without --data proposes, as before
         for r in pit_requests(start, today, Path(data) / db.STORE if data else None):
+            reqs.setdefault(r.key, r)
+    if data and not a.no_universe and (getattr(a, "pit_universe", False) or a.symbols_file):
+        # #1124: a full run also keeps every live SYMBOL@ASOF key of the store current, whatever this checkout's
+        # membership knows (a Mac that booted on an older release fetched under the change log before SN and RKT)
+        for r in store_live_requests(Path(data) / db.STORE, start, today):
             reqs.setdefault(r.key, r)
     if not reqs:
         raise SystemExit("nothing to download (--no-universe without --symbols-file or --pit-universe)")
@@ -148,6 +153,38 @@ def pit_requests(start: date, today: date, root: Path | None = None) -> list[db.
     if bad:
         raise SystemExit(f"--pit-universe: {len(bad)} lines of the membership cannot be asked: {', '.join(bad[:10])}")
     return list(out.values())
+
+
+def store_live_requests(root: Path, start: date, today: date) -> list[db.Request]:
+    """#1124: every SYMBOL@ASOF key the store holds bars under whose series is still alive (its last bar within
+    DEAD_AFTER_DAYS of the session its file was fetched through), as a request under that very key.
+
+    On 8 Dec 2026 the Mac booted on the release before #1079 and its engine started the night fetch at once: that
+    checkout's change log had no SN or RKT, so it asked 742 keys, not 744, and wrote the "fetch complete" marker. The
+    keys SN@2026-12-02 and RKT@2026-12-04, fetched on 7 Dec by the runner's --key jobs, kept their bars of 4 Dec and
+    the full-index view had no bar of 7 Dec for two current members. A key's as-of date fixes its company, so asking
+    it again only adds that company's newer sessions (point-in-time as before: each bar keeps its availability
+    time). A key whose series has ended (delisted, or a key of a retired ticker no longer refreshed) is left alone,
+    so no dead key is revived and no company's key changes (#845). Hole markers and plain keys are never added: a
+    plain ticker asked today may be another company (hand-picked lists are fetched by their own job, #1015)."""
+    out: list[db.Request] = []
+    for k in db.store_keys(root):
+        if "@" not in k:
+            continue
+        try:
+            r = db.parse_key(k)
+        except ValueError:
+            continue
+        if r.key != k or r.asof is None or not (start <= r.asof <= today):
+            continue
+        meta = db.read_meta(db.bars_path(root, k))
+        try:
+            got, last = date.fromisoformat(meta["through"]), date.fromisoformat(meta["last"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not db.is_dead(last, got):
+            out.append(r)
+    return out
 
 
 def print_hole_log(data: Path, today: date) -> None:

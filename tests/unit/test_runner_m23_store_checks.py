@@ -99,3 +99,16 @@ def test_849_the_full_index_check_is_queued_again_after_the_december_changes():
     assert j.spec.target == CHECK and j.args == ("--universe", "full_index") and j.issue == 847
     assert j.needs == ()
     assert ids.index(j.id) > ids.index("pit-store-check-847-dec-changes-2026-12-07")
+
+
+def test_1124_the_frozen_sn_and_rkt_keys_are_fetched_again_before_a_new_full_index_check():
+    """#1124: the 8 Dec night fetch ran on the release before #1079 and left SN and RKT at their bars of 4 Dec. Both
+    keys are asked again (exactly those keys), then the full-index check runs once more and posts on #847."""
+    ids = [j["id"] for j in rr.load_queue()]
+    (sn,) = _jobs("key-refetch-sn-1124-")
+    (rkt,) = _jobs("key-refetch-rkt-1124-")
+    assert sn.args == ("--key", "SN@2026-12-02", "--per-min", "40") and sn.issue == 847
+    assert rkt.args == ("--key", "RKT@2026-12-04", "--per-min", "40") and rkt.issue == 847
+    (j,) = _jobs("pit-store-check-849-full-index-1124-")
+    assert j.spec.target == CHECK and j.args == ("--universe", "full_index") and j.issue == 847
+    assert j.needs == (sn.id, rkt.id) and ids.index(j.id) > max(ids.index(sn.id), ids.index(rkt.id))
