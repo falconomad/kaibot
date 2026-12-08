@@ -42,12 +42,12 @@ fi
 # KAIBOT_SERVICE_RUN=<its pid>, the pid in data/live/service.pid. --check never starts an engine: always allowed.
 service_pid() {  # the pid of a live service run (from its pid lock), else nothing
   local p; p="$(cat data/live/service.pid 2>/dev/null)"
-  [ -n "$p" ] && kill -0 "$p" 2>/dev/null && ps -p "$p" -o command= 2>/dev/null | grep -q service_run && echo "$p"
+  [ -n "$p" ] && kill -0 "$p" 2>/dev/null && grep -q service_run <<<"$(ps -p "$p" -o command= 2>/dev/null)" && echo "$p"
   return 0
 }
 service_job_running() {  # launchd (macOS) says the installed com.kaibot.engine job is running
   command -v launchctl >/dev/null 2>&1 &&
-    launchctl print "gui/$(id -u)/com.kaibot.engine" 2>/dev/null | grep -q 'state = running'
+    grep -q 'state = running' <<<"$(launchctl print "gui/$(id -u)/com.kaibot.engine" 2>/dev/null)"
 }
 if [ "$CHECK" = 0 ]; then
   SVC_PID="$(service_pid)"
@@ -91,7 +91,7 @@ secrets_modes() {  # one "FAILED: ..." or "WARNING: ..." line per problem; nothi
   fi
 }
 SECRETS_MODES="$(secrets_modes)"
-if [ "$CHECK" = 0 ] && printf '%s\n' "$SECRETS_MODES" | grep -q '^FAILED'; then
+if [ "$CHECK" = 0 ] && grep -q '^FAILED' <<<"$SECRETS_MODES"; then
   printf '%s\n' "$SECRETS_MODES" >&2
   echo "Refused: a secrets file others can read (docs/ops/secrets.md, 'File modes'). Fix the line(s) above." >&2
   exit 1
@@ -171,7 +171,7 @@ mac_sleep() {
       if [ "$ac" = 1 ]; then echo "  restart after a power failure (autorestart): on: ok"
       else echo "  FAILED: restart after a power failure (autorestart) is ${ac:-unknown} on AC power, not 1"; bad=1; fi
     fi
-  done <<< "$profiles"
+  done <<<"$profiles"
   [ -z "$bad" ] && return 0
   echo "  (heartbeat, nightly bar refresh). Fix, every profile at once: sudo pmset -a sleep 0 disksleep 0 autorestart 1"
   echo "  (docs/ops/always_on.md)."
@@ -202,7 +202,7 @@ mac_schedule() {
       B) echo "  FAILED: a scheduled shutdown, sleep or restart: ${line}"; one=1 ;;
       *) echo "  scheduled (one-off, not a shutdown, sleep or restart): ${line}" ;;
     esac
-  done <<< "$found"
+  done <<<"$found"
   [ -z "$rep$one" ] && return 0
   echo "  A scheduled shutdown or sleep stops the engine with a clean engine_stop and no planned stop, and nothing"
   echo "  starts it again until a login or the next weekday 15:00 (the 1-4 Dec and 7-8 Dec 2026 silences)."
@@ -248,7 +248,7 @@ finish() {  # the engine through caffeinate; with --check, then the Mac's sleep 
     echo "  every secrets file is yours with mode 600 or stricter: ok"
   else
     printf '%s\n' "$SECRETS_MODES" | sed 's/^/  /'
-    if printf '%s\n' "$SECRETS_MODES" | grep -q '^FAILED'; then
+    if grep -q '^FAILED' <<<"$SECRETS_MODES"; then
       echo "Fix the FAILED line above (a secrets file others can read): an engine start is refused until then."
       [ "$rc" != 0 ] || rc=1
     fi
@@ -263,7 +263,7 @@ finish() {  # the engine through caffeinate; with --check, then the Mac's sleep 
     [ "$rc" != 0 ] || rc=1
   fi
   # #832: a WARNING about the code on disk is said again last, where "ALL GOOD" is read (the exit code is the check's)
-  if printf '%s\n' "$CODE_NOTES" | grep -q '^  WARNING:'; then
+  if grep -q '^  WARNING:' <<<"$CODE_NOTES"; then
     echo "Read the WARNING under 'code on disk' above: this check ran the code on disk, not what a running engine loaded."
   fi
   exit "$rc"
@@ -293,7 +293,7 @@ if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 
       --build-arg BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)" . >/dev/null
   fi
   [ "$PREPARE" = 0 ] || prepared "Docker: the kaibot-engine image is built"
-  if [ "$CHECK" = 0 ] && ! docker ps -q -f name=^kaibot-watchdog$ | grep -q .; then
+  if [ "$CHECK" = 0 ] && ! grep -q . <<<"$(docker ps -q -f name=^kaibot-watchdog$)"; then
     docker run -d --rm --name kaibot-watchdog -e KAIBOT_ENV_FILE=/secrets/.env -v "$ENV_FILE:/secrets/.env:ro" \
       -v "$PWD/data/live:/data" kaibot-engine python -m kaibot.engine.watchdog >/dev/null && echo "Watchdog started (container kaibot-watchdog)."
   fi
@@ -334,7 +334,7 @@ else
   export SSL_CERT_FILE="${SSL_CERT_FILE:-$(.venv/bin/python -m certifi)}"
   WD_PID=data/live/watchdog.pid
   # Restart a watchdog left over from an earlier start, so it runs today's code and settings.
-  if [ "$CHECK" = 0 ] && [ -f "$WD_PID" ] && ps -p "$(cat "$WD_PID")" -o command= 2>/dev/null | grep -q kaibot.engine.watchdog; then
+  if [ "$CHECK" = 0 ] && [ -f "$WD_PID" ] && grep -q kaibot.engine.watchdog <<<"$(ps -p "$(cat "$WD_PID")" -o command= 2>/dev/null)"; then
     OLD_WD="$(cat "$WD_PID")"; kill "$OLD_WD" 2>/dev/null || true
     for _ in $(seq 30); do kill -0 "$OLD_WD" 2>/dev/null || break; sleep 1; done  # #613: let it release its lock
   fi

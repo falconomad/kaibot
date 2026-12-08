@@ -198,7 +198,7 @@ chmod +x scripts/*.sh
 for p in "$OUT/com.kaibot.engine.plist" "$OUT/com.kaibot.daily.plist" "$OUT/com.kaibot.collect-alt.plist"; do
   plutil -lint -s "$p"
 done
-if ./scripts/engine_guard.sh --list | grep -q .; then
+if grep -q . <<<"$(./scripts/engine_guard.sh --list)"; then
   echo "Note: an engine started by hand is running. The service stands by and takes over within a minute of it"
   echo "stopping (no second engine). To switch now: stop it (Ctrl-C), the service starts right after."
 fi

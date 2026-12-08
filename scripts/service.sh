@@ -13,7 +13,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 DOMAIN="gui/$(id -u)"; JOB="$DOMAIN/com.kaibot.engine"
 LOG_DIR="${KAIBOT_LOG_DIR:-$HOME/Library/Logs/kaibot}"
-running() { launchctl print "$JOB" 2>/dev/null | grep -q 'state = running'; }
+running() { grep -q 'state = running' <<<"$(launchctl print "$JOB" 2>/dev/null)"; }
 loaded() { launchctl print "$JOB" >/dev/null 2>&1 || { echo "Not installed: run ./scripts/install_service.sh"; exit 1; }; }
 planned() {  # planned stop|clear [--hold]: never fatal
   local py=.venv/bin/python; [ -x "$py" ] || py=python3
@@ -35,13 +35,13 @@ case "${1:-status}" in
     else echo "engine service: not running$( [ -f data/HOLD ] && echo ' (on hold: ./scripts/service.sh unhold)')"; fi
     # the ticker-check worker beside the engine (scripts/service_run.sh; answers the dashboard's ticker checks)
     CPID="$(cat data/live/ticker_checks.pid 2>/dev/null)"
-    if [ -n "$CPID" ] && ps -p "$CPID" -o command= 2>/dev/null | grep -q run_ticker_checks; then
+    if [ -n "$CPID" ] && grep -q run_ticker_checks <<<"$(ps -p "$CPID" -o command= 2>/dev/null)"; then
       echo "ticker checks: running (pid $CPID, log $LOG_DIR/ticker_checks.log)"
     else echo "ticker checks: not running$(running && echo " (starting or waiting: see $LOG_DIR/ticker_checks.log)")"; fi
     [ -s "$LOG_DIR/ticker_checks.log" ] && echo "  last: $(tail -n 1 "$LOG_DIR/ticker_checks.log" | cut -c1-160)"
     # the price relay beside the engine (scripts/price_stream.py; only with KAIBOT_PRICE_STREAM=on in the .env)
     SPID="$(cat data/live/price_stream.pid 2>/dev/null)"
-    if [ -n "$SPID" ] && ps -p "$SPID" -o command= 2>/dev/null | grep -q price_stream; then
+    if [ -n "$SPID" ] && grep -q price_stream <<<"$(ps -p "$SPID" -o command= 2>/dev/null)"; then
       echo "price relay: running (pid $SPID, log $LOG_DIR/price_stream.log)"
     else echo "price relay: not running (on only with KAIBOT_PRICE_STREAM=on; log $LOG_DIR/price_stream.log)"; fi
     [ -s "$LOG_DIR/price_stream.log" ] && echo "  last: $(tail -n 1 "$LOG_DIR/price_stream.log" | cut -c1-160)"

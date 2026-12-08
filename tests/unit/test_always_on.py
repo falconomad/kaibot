@@ -7,6 +7,7 @@ import http.server
 import importlib.util
 import os
 import plistlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -1825,6 +1826,38 @@ def test_a_tag_without_a_green_simulation_record_is_not_a_release(repo, message,
     assert x.returncode == 1 and why in x.stdout
     x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "KAIBOT_RELEASE": "rel-20261203-1"})
     assert x.returncode == 1 and why in x.stderr and rev(r) == rev(r, "main")
+
+
+def test_a_long_release_record_is_still_a_release(repo, tmp_path):
+    """#1128: ci_record piped the tag message into `grep -q` under `set -o pipefail`. bash writes printf's output one
+    line per write(), so grep could match "soak-run:" and exit before printf wrote the next line: printf died of
+    SIGPIPE and pipefail turned a valid release into "records no soak run" (intermittent with CI's short message).
+    Here the soak-run line is followed by ~200 KB, more than a pipe holds, so the old pipe failed every time."""
+    r, env, _ = repo
+    good = ci_msg(r, "main")
+    head, seeds = good.split("soak-seeds:")
+    msg = head + "".join(f"note {i}: {'x' * 1000}\n" for i in range(200)) + "soak-seeds:" + seeds
+    (tmp_path / "long-msg.txt").write_text(msg)
+    _git(r, env, "tag", "-a", "rel-20261208-1", "-F", str(tmp_path / "long-msg.txt"), "main")
+    for _ in range(3):
+        x = sh(["bash", "scripts/release.sh", "--verify", "rel-20261208-1"], r, env)
+        assert x.returncode == 0, x.stdout + x.stderr
+    sh(["bash", "scripts/release.sh", "rel-20261208-1"], r, {**env, "KAIBOT_FAKE_ET": "6 1200"}, check=True)
+    x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env, check=True)
+    assert f"Release: rel-20261208-1@{rev(r, 'main')}" in x.stdout
+
+
+PIPE_INTO_QUIET_GREP = re.compile(r"\|\s*grep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*q")
+
+
+def test_no_pipefail_script_pipes_into_a_quiet_grep():
+    """#1128: under `set -o pipefail`, `cmd | grep -q` fails when grep exits on its first match while cmd is still
+    writing (cmd gets SIGPIPE). Release, install and run scripts read the output first: `grep -q pat <<<"$(cmd)"`."""
+    bad = [f"{p.name}:{n}: {ln.strip()}"
+           for p in sorted(SCRIPTS.glob("*.sh")) if "pipefail" in (text := p.read_text())
+           for n, ln in enumerate(text.splitlines(), 1)
+           if not ln.lstrip().startswith("#") and PIPE_INTO_QUIET_GREP.search(ln)]
+    assert bad == []
 
 
 def test_the_hand_release_that_last_traded_stays_valid_by_name_and_commit_only():

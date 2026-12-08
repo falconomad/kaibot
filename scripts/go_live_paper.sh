@@ -38,7 +38,7 @@ PIN="$(head -n1 data/RELEASE 2>/dev/null | tr -d '[:space:]')"
 if [ -n "$PIN" ] && [ "$PIN" != main ]; then
   say "1/7 the engine is pinned to release $PIN (data/RELEASE): no pull"
   git fetch -q --tags 2>/dev/null || true
-  git show "refs/tags/$PIN:config/profiles.yaml" 2>/dev/null | grep -Eq '^[[:space:]]*allow_overnight:[[:space:]]*true' ||
+  grep -Eq '^[[:space:]]*allow_overnight:[[:space:]]*true' <<<"$(git show "refs/tags/$PIN:config/profiles.yaml" 2>/dev/null)" ||
     stop_here "the engine is pinned to release $PIN, which does not contain the go-live. Follow main with
 './scripts/release.sh main' (or pin a newer release), then run this again. Nothing was changed."
 else
@@ -60,7 +60,7 @@ say "3/7 KAIBOT_MULTIDAY=on in $ENV_FILE"
 
 say "4/7 no other engine on this Mac"
 service_running() { command -v launchctl >/dev/null 2>&1 &&
-  launchctl print "gui/$(id -u)/com.kaibot.engine" 2>/dev/null | grep -q 'state = running'; }
+  grep -q 'state = running' <<<"$(launchctl print "gui/$(id -u)/com.kaibot.engine" 2>/dev/null)"; }
 service_loaded() { command -v launchctl >/dev/null 2>&1 && launchctl print "gui/$(id -u)/com.kaibot.engine" >/dev/null 2>&1; }
 if service_running; then
   ./scripts/service.sh stop || stop_here "the service engine did not stop: ./scripts/service.sh status"

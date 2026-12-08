@@ -161,9 +161,9 @@ say "engine stopped"
 # ---------- 6. wait for the fail-safes to notice ----------
 watchdog_saw_it() {
   case "$KIND" in
-    python) [ -f logs/watchdog.log ] && tail -c "+$((WD_OFF + 1))" logs/watchdog.log | grep -q "engine heartbeat .* s old";;
-    docker) docker logs --since "$T0" kaibot-watchdog 2>&1 | grep -q "engine heartbeat .* s old";;
-    compose) docker compose logs --no-log-prefix --since "$T0" watchdog 2>&1 | grep -q "engine heartbeat .* s old";;
+    python) [ -f logs/watchdog.log ] && grep -q "engine heartbeat .* s old" <<<"$(tail -c "+$((WD_OFF + 1))" logs/watchdog.log)";;
+    docker) grep -q "engine heartbeat .* s old" <<<"$(docker logs --since "$T0" kaibot-watchdog 2>&1)";;
+    compose) grep -q "engine heartbeat .* s old" <<<"$(docker compose logs --no-log-prefix --since "$T0" watchdog 2>&1)";;
   esac
 }
 if [ "$WAIT" = 1 ]; then
