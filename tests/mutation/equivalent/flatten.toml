@@ -177,3 +177,7 @@ reason = "the fee 0.0 -> 1.0 for a sale without a run: the fee is used only in t
 [[equivalent]]
 mutant = "kaibot.engine.flatten.xǁFlattenǁ_sync_md_exits__mutmut_150"
 reason = "`or 2.0` instead of 1.0 when the sleeves add up to 0: every sleeve's share `fees * q / total` is then 0 * fees / total = 0 either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_119"
+reason = "`left += q` in the first cap of a symbol no `Pos` holds: it only loosens that cap (every sleeve keeps min(q, a larger rest), never less than the first-come share), and the sale caps the sleeves again at the same venue quantity, first sleeve first (`venue_qty`, below): the shares sent are the same"
