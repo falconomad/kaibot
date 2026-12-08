@@ -447,18 +447,18 @@ jobs:
   # (they extend to the last complete session; nothing else is asked), then the same read-only full-index check,
   # posting on #847. Expected: no "Current members without a bar" line for SN or RKT and "OK: live path would trade
   # ~491 stocks", exit 0.
-  - id: daily-key-sn-1124-2026-12-08
+  - id: key-refetch-sn-1124-2026-12-08
     script: scripts/fetch_daily.py
     args: ["--key", "SN@2026-12-02", "--per-min", "40"]
     posts_to_issue: 847
-  - id: daily-key-rkt-1124-2026-12-08
+  - id: key-refetch-rkt-1124-2026-12-08
     script: scripts/fetch_daily.py
     args: ["--key", "RKT@2026-12-04", "--per-min", "40"]
     posts_to_issue: 847
   - id: pit-store-check-849-full-index-1124-2026-12-08
     script: scripts/check_pit_store.py
     args: ["--universe", "full_index"]
-    needs: [daily-key-sn-1124-2026-12-08, daily-key-rkt-1124-2026-12-08]
+    needs: [key-refetch-sn-1124-2026-12-08, key-refetch-rkt-1124-2026-12-08]
     posts_to_issue: 847
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
