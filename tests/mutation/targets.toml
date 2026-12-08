@@ -41,7 +41,8 @@ tests = ["tests/unit/test_gate.py", "tests/unit/test_gate_book.py", "tests/unit/
 
 [reconcile]
 source = "src/kaibot/engine/reconcile.py"
-tests = ["tests/test_reconcile_engine.py", "tests/test_recon_fill_checks.py", "tests/test_accept_reconcile_command.py"]
+tests = ["tests/test_reconcile_engine.py", "tests/test_recon_fill_checks.py", "tests/test_accept_reconcile_command.py",
+         "tests/unit/test_reconcile_survivors.py"]
 shards = 6
 
 [lease]
