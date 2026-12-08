@@ -275,3 +275,17 @@ def test_floats_match_up_to_the_tolerance_itself():
 def test_json_of_a_datetime_is_utc_whatever_the_local_zone(new_york):
     assert json.dumps(datetime(2026, 1, 2, 15, 0, tzinfo=UTC), default=J._json) == '"2026-01-02T15:00:00+00:00"'
     assert os.environ["TZ"] == "America/New_York"
+
+
+def test_find_keeps_the_kind_from_its_first_look_and_reads_only_that_kind():
+    j = Journal(":memory:")
+    j.append("md_decision", {"strategy": "t", "session": "d1"})
+    j.append("row", {"strategy": "t", "session": "d1"})  # another kind with the same fields
+    j.append("md_decision", {"strategy": "u", "session": "d1"})
+    assert j.find("md_decision", strategy="t", session="d1") == [{"strategy": "t", "session": "d1"}]
+    assert isinstance(j._cache.get("md_decision"), J._Kind)  # an indexed kind is worth keeping at once
+    assert j.find("row", strategy="t") == [{"strategy": "t", "session": "d1"}]  # a bulk kind: the plain read
+
+
+def test_a_snapshots_digest_is_the_sha256_of_its_compact_sorted_json():
+    assert J.state_digest({"b": [1, 2], "a": {"c": 1}}) == hashlib.sha256(b'{"a":{"c":1},"b":[1,2]}').hexdigest()

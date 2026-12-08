@@ -135,21 +135,25 @@ def test_an_error_stays_until_a_row_goes_out():
 
 def stop_state_refusal():
     return StoreError('PATCH ledger_position -> 400: {"code":"23514","message":"new row for relation '
-                      '\\"ledger_position\\" violates check constraint \\"ledger_position_stop_state_check\\""}')
+                      '\\"ledger_position\\" violates check constraint \\"ledger_position_stop_state_check\\""}'
+                      + " " + "s" * 200)
 
 
 def test_a_refused_none_by_design_update_goes_again_as_missing():
     op = {"op": "update", "table": "ledger_position", "match": {"run_id": 1, "symbol": "AAA"},
           "values": {"stop_state": "none_by_design", "qty": 3}}
     r = Sb(fail=lambda c: stop_state_refusal() if c[3].get("stop_state") == "none_by_design" else None)
-    _, rep = rep_with([op], r)
+    j, rep = rep_with([op], r)
     assert rep.pump() == 1 and rep.last_error is None
     assert r.calls == [("update", "ledger_position", {"run_id": 1, "symbol": "AAA"},
                         {"stop_state": "none_by_design", "qty": 3}),
                        ("update", "ledger_position", {"run_id": 1, "symbol": "AAA"},
                         {"stop_state": "missing", "qty": 3})]
     assert rep.stop_state_fallback
-    assert [f["table"] for f in rep.take_fallbacks()] == ["ledger_position"]
+    want = {"seq": 1, "table": "ledger_position", "error": str(stop_state_refusal())[:200],
+            "action": "apply migrations/0028_stop_none_by_design.sql; until then Supabase's rows say 'missing'"}
+    assert rep.take_fallbacks() == [want]
+    assert [b for _, _, _, b in j.entries(kinds=("replica_fallback",))] == [want]
 
 
 def test_any_other_refusal_of_an_update_pauses_replication():
@@ -182,7 +186,7 @@ class NoMultiDay(Sb):
 
     def _refuse(self, call):
         if call[0] == "insert" and "multi_day" in call[2] and self.missing:
-            return StoreError(MD_MISSING)
+            return StoreError(MD_MISSING + " " + "p" * 200)
         return None
 
     def sent(self):
@@ -196,9 +200,14 @@ def test_without_the_column_minute_rows_go_without_it_for_an_hour_then_with_it_a
     rep.clock = lambda: t[0]
     assert rep.pump() == 1
     assert r.sent() == [("ledger", "t1", True), ("ledger", "t1", False)]  # refused, then without the column
+    assert r.calls[1][3] is False  # the row without the column: no answer asked for either
     assert rep.multi_day_fallback and rep.status()["multi_day_fallback"]
-    f = rep.take_fallbacks()
-    assert [(x["table"], x["event"]) for x in f] == [("ledger", "multi_day_column_missing")]
+    want = {"seq": 1, "table": "ledger", "error": (MD_MISSING + " " + "p" * 200)[:200],
+            "event": "multi_day_column_missing",
+            "action": "apply migrations/0034_ledger_multi_day.sql; until then the minute rows go without "
+                      "multi_day (retried hourly, no restart needed)"}
+    assert rep.take_fallbacks() == [want]
+    assert [b for _, _, _, b in j.entries(kinds=("replica_fallback",))] == [want]
 
     j.append("row", minute("t2"))
     t[0] = 1000.0 + J.MULTI_DAY_RETRY_S - 1  # within the hour: no second refusal, the column is left out
@@ -210,7 +219,7 @@ def test_without_the_column_minute_rows_go_without_it_for_an_hour_then_with_it_a
     t[0] = 1000.0 + J.MULTI_DAY_RETRY_S  # the hour is up: tried with the column, which Supabase takes
     assert rep.pump() == 1
     assert r.sent()[3:] == [("ledger", "t3", True)]
-    assert not rep.multi_day_fallback  # the fallback is over
+    assert rep.multi_day_fallback is False and rep.status()["multi_day_fallback"] is False  # the fallback is over
 
 
 def test_a_minute_row_goes_with_multi_day_before_any_fallback():
@@ -427,16 +436,30 @@ def test_stop_without_start_sends_what_is_pending():
     assert rep.pending() == 0 and len(r.calls) == 2
 
 
-def test_the_thread_sends_and_stop_ends_it():
-    r = Sb()
-    _, rep = rep_with(halts(2), r)
-    rep.start(every_s=0.01)
+def wait_sent(rep):
     t0 = time.monotonic()
     while rep.pending() and time.monotonic() - t0 < 5:
         time.sleep(0.01)
-    assert rep.pending() == 0 and rep.last_error is None
+    return rep.pending() == 0
+
+
+def test_the_thread_sends_and_stop_ends_it():
+    r = Sb()
+    j, rep = rep_with(halts(2), r)
+    rep.start(every_s=0.01)
+    assert rep._thread.name == "journal-replicator" and rep._thread.daemon  # never holds the process open
+    assert wait_sent(rep) and rep.last_error is None
+    j.append("row", halts(1, first=3)[0])  # a row written later goes on a later pass
+    assert wait_sent(rep)
     rep.stop(flush_s=2.0)
     assert not rep._thread.is_alive()
+
+
+def test_stop_with_nothing_to_send_returns_at_once():
+    _, rep = rep_with([], Sb())
+    t0 = time.monotonic()
+    rep.stop(flush_s=3.0)
+    assert time.monotonic() - t0 < 1.0
 
 
 def test_send_puts_an_insert_with_its_jseq_and_no_answer_asked():

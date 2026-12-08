@@ -13,12 +13,16 @@ Written for the survivors of the branch trial of 8 Dec 2026 (journal: 482 of 2,9
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import time
+from datetime import UTC, datetime
 
 import pytest
 
 from kaibot.engine import event_names
+from kaibot.engine import journal as J
 from kaibot.engine.journal import (
     ID_SPAN,
     ID_TABLES,
@@ -28,6 +32,9 @@ from kaibot.engine.journal import (
     IdentityUnreadable,
     Journal,
     JournalStore,
+    SnapshotMismatch,
+    live_store,
+    state_digest,
 )
 from kaibot.engine.store import StoreError
 
@@ -51,6 +58,9 @@ class ReadOnly:
 
     def entries(self, after=0, kinds=None, limit=None):
         return self.j.entries(after=after, kinds=kinds, limit=limit)
+
+    def last_seq(self):
+        return self.last
 
 
 # ---------------------------------------------------------------- the fold (_apply)
@@ -358,3 +368,131 @@ def test_a_bootstrap_without_imported_events_chains_on_from_supabases_newest_eve
     assert j.last("bootstrap")[3]["prev_hash"] == "h9"
     assert s.state()["prev_hash"] == "h9"
     assert JournalStore(j, None, live=True).state()["prev_hash"] == "h9"  # a restart folds the same
+
+
+# ---------------------------------------------------------------- snapshots (the second trial of this pass: the
+# lines the first tests reached for the first time)
+
+
+def snap_body(j):
+    return copy.deepcopy(j.last("snapshot")[3])
+
+
+def with_snapshot(j, body):
+    j.append("snapshot", body)
+    return JournalStore(j)
+
+
+def test_a_snapshot_that_cannot_be_used_says_why():
+    j, _ = snapshot_journal()
+    good = snap_body(j)
+    st = good["state"]
+    cases = [({**good, "v": 2}, "version 2"),
+             ({**good, "digest": "0" * 64}, "its digest does not match its state"),
+             ({**good, "id_base": 5}, "taken by a store with other settings"),
+             ({**good, "upto": "3"}, "it covers entries up to '3'"),
+             (None, "it covers entries up to {seq}")]  # up to the snapshot's own entry
+    for body, why in cases:
+        if body is None:
+            body, why = {**good, "upto": j.last_seq() + 1}, why.format(seq=j.last_seq() + 1)
+        s = with_snapshot(j, body)
+        seq = j.last_seq()
+        assert s.snapshot_from is None
+        assert s.snapshot_problem == f"snapshot entry {seq} not used ({why}): every entry is folded"
+    assert state_digest(st) == good["digest"]
+
+
+def test_a_snapshot_up_to_the_entry_before_it_or_of_an_empty_journal_is_used():
+    j = Journal(":memory:")
+    s = JournalStore(j)
+    s.snapshot()  # of nothing: up to entry 0
+    assert JournalStore(j).snapshot_from == 1 and JournalStore(j).snapshot_problem is None
+    s.insert("halt", {"kind": "a"})
+    got = s.snapshot("month")
+    assert got == {"seq": 3, "upto": 2, "digest": j.last("snapshot")[3]["digest"], "rows": 1}
+    assert JournalStore(j).snapshot_from == 3
+
+
+def test_a_start_from_a_snapshot_keeps_the_other_journals_it_knew():
+    j = Journal(":memory:")
+    j.append("adopt", {"known": {"abc": 4}, "epochs": {"9": 2}})
+    s = JournalStore(j)
+    assert s.state()["known_epochs"] == {"9": 2}
+    s.snapshot()
+    t = JournalStore(j)
+    assert t.snapshot_from == 2 and t.known_journals == {"abc": 4} and t.known_epochs == {9: 2}
+
+
+def lying_snapshot(**change):
+    """A journal whose newest snapshot is whole (its digest matches) but says something the entries do not."""
+    j, _ = snapshot_journal()
+    body = snap_body(j)
+    st = body["state"]
+    for k, v in change.items():
+        st[k] = v
+    body["digest"] = state_digest(st)
+    j.append("snapshot", body)
+    return j
+
+
+def test_a_snapshot_is_checked_against_a_fold_that_ignores_snapshots():
+    j = lying_snapshot(tables={}, prev_hash="h-lie")  # it lost the rows before it, and names another chain head
+    s = JournalStore(j)
+    assert s.snapshot_from == j.last_seq() and [r["kind"] for r in s.tables["halt"]] == ["b"]
+    with pytest.raises(SnapshotMismatch) as e:
+        s.snapshot()
+    assert str(e.value).endswith(f"up to entry {j.last_seq()} in prev_hash, tables (tables: halt, run)")
+
+
+def test_a_mismatch_outside_the_tables_names_no_table():
+    j = lying_snapshot(prev_hash="h-lie")
+    with pytest.raises(SnapshotMismatch) as e:
+        JournalStore(j).snapshot()
+    assert str(e.value).endswith(f"up to entry {j.last_seq()} in prev_hash")
+
+
+def test_a_live_store_is_checked_against_a_live_fold():
+    j = Journal(":memory:")
+    j.append("import", ins("run", {"id": j.id_base + ID_SPAN + 1, "status": "running"}))  # the next journal's id
+    s = JournalStore(j, live=True)
+    assert s.snapshot()["rows"] == 1  # a research fold would count that id as its own: no mismatch here
+
+
+def test_a_research_store_with_its_own_id_base_is_checked_against_the_same():
+    s = JournalStore(Journal(":memory:"), id_base=100)
+    assert s.snapshot()["upto"] == 0
+
+
+def test_a_read_only_journal_asks_for_its_first_snapshot():
+    j, _ = snapshot_journal()
+    assert JournalStore(ReadOnly(j)).snapshot_due(datetime(2026, 8, 3, tzinfo=UTC)) == "first"
+
+
+def test_a_snapshot_is_due_by_the_utc_month(monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        j = Journal(":memory:", now=lambda: datetime(2026, 9, 1, 1, 0, tzinfo=UTC))
+        s = JournalStore(j)
+        s.insert("halt", {"kind": "a"})
+        s.snapshot()
+        assert s.snapshot_due(datetime(2026, 9, 1, 2, 0, tzinfo=UTC)) is None  # 22:00 on 31 Aug in New York
+        assert s.snapshot_due(datetime(2026, 10, 1, 0, 0, tzinfo=UTC)) == "month"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_a_remote_insert_passes_on_returning_and_the_live_store_its_settings():
+    calls = []
+
+    class Remote:
+        def insert(self, table, row, returning=True):
+            calls.append(returning)
+
+    r = Remote()
+    s = live_store(Journal(":memory:"), r, breaker_s=5.0)
+    assert s.remote is r and s.breaker_s == 5.0 and s.id_base == s.journal.id_base
+    s.insert("command", {"kind": "pause"}, returning=False)
+    assert calls == [False]
+    assert {"ledger"} == J.MINUTE_TABLES and s.select("ledger", {}) == []
