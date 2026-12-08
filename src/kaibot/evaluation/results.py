@@ -205,8 +205,10 @@ def _set_of(name: str, rep: dict) -> str:
 def _meta(f: Path, rep: dict) -> dict:
     s = _set_of(f.name, rep)
     mode = rep.get("universe_mode") or ("point_in_time" if "_pit_" in f.name else None)
-    if s in ("spy", "spy_engine", "spy_trend"):
-        mode = "point_in_time"  # one instrument: there is no stock list to be wrong about
+    if s in ("spy", "spy_engine", "spy_trend", "spy_cost_rerun"):
+        # one instrument: there is no stock list to be wrong about. #876 (S-17): the cost re-run is the same SPY
+        # engine run (spy_engine.engine_run), so it is labelled as spy_engine is, not as a today's-list run
+        mode = "point_in_time"
     pre = rep.get("prereg")
     cost_model = rep.get("costs") if isinstance(rep.get("costs"), str) else (
         _source(rep).get("cost_model") or rep.get("cost_model"))  # #704: the gate v3 scripts' `source`
