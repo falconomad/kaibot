@@ -2,11 +2,11 @@
  "rule": "spy_late_momentum",
  "preregistered": true,
  "family": "spy_intraday_momentum",
- "generated_at": "2026-11-23T12:27:50+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 0,
-  "registry": 10847,
-  "family": 14
+  "registry": 9876,
+  "family": 15
  },
  "tbill": true,
  "reports_of_this_rule": [],

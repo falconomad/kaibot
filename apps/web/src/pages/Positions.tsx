@@ -34,6 +34,8 @@ import { type Unfilled, exitKinds, unfilledFrom, unfilledLine } from "../lib/eng
 import { exitOf } from "../lib/exits";
 import { multiDayFrom } from "../lib/experiment";
 import { DayChange, useMarks } from "../components/Marks";
+import { ExtendedPot, useExtended } from "../components/Extended";
+import { extRow, rowLineText } from "../lib/extended";
 import { FreshNote } from "../components/Fresh";
 import { holdingsFreshness } from "../lib/freshness";
 import { type BuyState, buyState, buyStateText, carriesFrom } from "../lib/carry";
@@ -58,6 +60,8 @@ export function Positions() {
   const [sheet, setSheet] = useState<Open | Trade | null>(null);
   const { book } = useBook(run);
   const mk = useMarks(run, overview);
+  // #1070: outside the regular session, each holding's latest extended-hours price on its own line
+  const ext = useExtended(run, book.data);
   const closed = useQuery({ queryKey: ["trades", run.id, page], queryFn: () => api.trades(run.id, PAGE, page * PAGE), placeholderData: keepPreviousData,
     enabled: tab === "closed" || run.kind === "replay" });
   const exps = experimentsOf(overview?.heartbeat);
@@ -126,6 +130,7 @@ export function Positions() {
         <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{open.length} open{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
           {open.length && pot ? ` · ${Math.round((invested / pot) * 100)}% of the pot` : ""}</> : "\u00a0"}</p>
         {open.some((o) => o.kind === "book") && <FreshNote f={paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null} what="Holdings" />}
+        {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
         {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>Multi-day book: {lineText(line)}</p>}
         {run.kind === "paper" && (
           <div className="seg" role="tablist" aria-label="Show" onKeyDown={onTabKeys}>
@@ -153,7 +158,8 @@ export function Positions() {
                 const sub = o.kind === "day"
                   ? `${o.p.qty} shares · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
                   : `${ruleName(o.p.rule)} · ${o.p.qty} shares${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
-                return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={x} tag={t} value={o.value} gain={o.gain}
+                const xr = o.kind === "book" ? extRow(ext, o.symbol, o.p.mark) : null;
+                return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={x} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
                   day={o.kind === "book" ? o.day : undefined} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}
             </ul>
@@ -223,7 +229,8 @@ const openKey = (o: Open) => `${o.kind}-${o.symbol}-${o.kind === "book" ? o.p.ru
 
 /** One open row. Memoised on its figures and words (all primitives, and a stable `onOpen`): a streamed price
  *  re-renders only the rows whose figures moved, never the whole list. */
-const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen }: { rowKey: string; symbol: string;
+const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen, ext = null }: { rowKey: string; symbol: string;
+  /** #1070: the extended-hours line ("After hours · 18:42 ET: $161.20 (+0.36%)"), apart from the booked figures */ ext?: string | null;
   sub: string; exp: string | null; tag: string | null; value: number; gain: number | null; day?: number | null; book: boolean; waiting: boolean; from: string;
   onOpen: (key: string) => void }) {
   return (
@@ -233,6 +240,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
         <span className="row-mid">
           <b>{symbol}</b>
           <span className="muted">{sub}</span>
+          {ext && <span className="muted ext-row num">{ext}</span>}
           {book && (exp || tag) ? <span className="row-tags">{exp && <ExpTag text={exp} />}{tag && <span className="row-plan">{tag}</span>}</span> : null}
         </span>
         <span className="row-end num"><b><Tick value={value} from={from}>{money(value)}</Tick></b>

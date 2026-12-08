@@ -766,8 +766,12 @@ class OrderManager:
                     if x.get("id") in ids or x.get("client_order_id") in cids:
                         return False  # still working (or its cancel is still under way)
             after = _ts(r.created) - FILL_LOOKBACK if r.created else None
-            filled = sum(float(a.get("qty") or 0) for a in self.broker.activities(after, types=("FILL",))
-                         if isinstance(a, dict) and str(a.get("order_id") or "") in ids)
+            # soak 7 Dec (seed 797652350): an activity delivered twice (same id) is one fill, as `read_fills` books
+            # it; summed twice, a 28-share buy read "56 of 28 filled" and stayed "unbooked" for ever
+            fills = {str(a.get("id")) if a.get("id") is not None else f"row{n}": a
+                     for n, a in enumerate(self.broker.activities(after, types=("FILL",)))
+                     if isinstance(a, dict) and str(a.get("order_id") or "") in ids}
+            filled = sum(float(a.get("qty") or 0) for a in fills.values())
             want = self.position(r.symbol) if self.position is not None and r.side == "sell" else None
             if want is not None:
                 have = float((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0)

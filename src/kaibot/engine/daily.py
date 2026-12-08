@@ -1044,7 +1044,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
                                "px": px, "mid": last, "fees": fees, "reason": "end_of_data", "at": "close"})
         led.equity = led.cash
         row.update(end=led.equity, pnl=led.equity - row["start"], positions=0, exposure=0.0,
-                   trades=led._day["exits"], cost=row["cost"] + led._day["cost"] - cost0,
+                   trades=row["trades"] + led._day["exits"], cost=row["cost"] + led._day["cost"] - cost0,
                    traded=row["traded"] + led._day["traded"] - traded0)
     led.book.equity = led.equity
     return run

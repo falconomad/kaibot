@@ -175,3 +175,14 @@ def test_the_audit_tools_are_locked_with_hashes():
     unhashed = [re.search(r'name = "([^"]+)"', b)[1] for b in body
                 if 'source = { virtual = "." }' not in b and "hash = \"sha256:" not in b]
     assert not unhashed, f"audit tools without a hash: {unhashed}"
+
+
+def test_pip_audit_also_reads_the_audit_tools_own_lock():
+    # #1058: filelock in .github/audit/uv.lock had 30 open advisories that no job saw, and Dependabot could not
+    # update it (an indirect dependency). The audit job exports that lock and runs pip-audit on it too.
+    steps = _load(ROOT / ".github" / "workflows" / "supply-chain.yml")["jobs"]["audit"]["steps"]
+    run = next(s["run"] for s in steps if s.get("name", "").startswith("pip-audit"))
+    assert "uv export --project .github/audit --frozen" in run
+    assert "> /tmp/requirements-audit-tools.txt" in run
+    loop = re.search(r"for f in (.*?); do", run, flags=re.S)[1]
+    assert "/tmp/requirements-audit-tools.txt" in loop

@@ -391,8 +391,12 @@ class StoreGate:
 
 
 def run_integrity(data_dir: str | Path, keys: Sequence[str] | None = None,
-                  log: Callable[[str], None] = print) -> dict:
-    """Check the store under <data>/daily, write the files under <data>/daily/check and a summary in plain words."""
+                  log: Callable[[str], None] = print, report_only: Iterable[str] = ()) -> dict:
+    """Check the store under <data>/daily, write the files under <data>/daily/check and a summary in plain words.
+
+    `report_only` (#1015): keys the live daily path never reads (the hand-picked keys of custom lists,
+    `history_requests.report_only_keys`): their errors are listed on a line of their own and never counted in
+    `errors`, so a custom ticker's bad bar cannot fail the night's refresh."""
     store = DailyStore(Path(data_dir) / "daily")
     out = store.root / "check"
     findings, summary = check_store(store, keys)
@@ -409,6 +413,15 @@ def run_integrity(data_dir: str | Path, keys: Sequence[str] | None = None,
             lines.append(f"  {kind} ({sev}): {by_kind[kind]} in {len(keys_hit)} keys ("
                          + ", ".join(keys_hit[:10]) + (", ..." if len(keys_hit) > 10 else "") + ")")
     errs = findings[findings["severity"] == "error"] if len(findings) else findings
+    hand = set(report_only)
+    if hand and len(errs):
+        mine = errs["key"].astype(str).isin(hand)
+        if mine.any():
+            k = sorted(errs.loc[mine, "key"].astype(str).unique())
+            lines.append(f"  Hand-picked keys (custom lists, #1015; never read by the live path, not a failure): "
+                         f"{int(mine.sum())} errors in {len(k)} keys ({', '.join(k[:10])}"
+                         + (", ..." if len(k) > 10 else "") + ")")
+        errs = errs[~mine]
     last = pd.to_datetime(summary["last"], errors="coerce").max() if len(summary) else pd.NaT
     cutoff = (last.date() - timedelta(days=LIVE_WINDOW_DAYS)) if pd.notna(last) else None
     is_old = (pd.to_datetime(errs["date"]).dt.date < cutoff) if cutoff is not None and len(errs) else None

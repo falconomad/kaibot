@@ -45,14 +45,15 @@ chat or an issue.
    ```
    The check turns green within two minutes.
 9. **The outside watcher's check.** On healthchecks.io, add a check named `kaibot heartbeat (external)`: period
-   **5 minutes**, grace **30 minutes**, with your phone integration. Then, in any Terminal where `gh` is signed in
+   **1 day**, grace **1 day** (GitHub runs it about twice a day, not every 5 minutes: measured 5 Dec, #852), with your
+   phone integration. Then, in any Terminal where `gh` is signed in
    as you:
    ```bash
    gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot          # paste the ping URL when asked
    openssl rand -hex 32 | tr -d '\n' | gh secret set HEARTBEAT_MONITOR_KEY -R falconomad/kaibot
    ```
-   Within 5 minutes its first run says "the monitor key is not registered (sha256 …)". Send that sha256, which is
-   not a secret, to Product, who registers it.
+   Product then starts a run by hand (Actions > heartbeat-watch > Run workflow). It says "the monitor key is not
+   registered (sha256 …)", and Product registers that sha256, which is not a secret.
 10. **The engine's own check:** make sure the check behind `HEALTHCHECKS_PING_URL` in
     `~/Projects/kaibot-secrets/.env` also has your phone integration (healthchecks.io > that check > Integrations).
 

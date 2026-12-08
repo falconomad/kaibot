@@ -15,13 +15,15 @@ The line before the verdict counts the keys: "Keys: K of E (complete)" or "(inco
 the membership names is in the store (former members and the sector ETFs included); its last line then says why not.
 #843 (audit 3, T-1): every run prints the universe guard's line, the numbers the engine's `universe_incomplete`
 check takes before every buy; a refusal is a FAIL. The research runner may run this script (`ops/runner/allowed.yaml`:
-`--json`, `--complete` and `--manifest` only) on the engine's store and post the report on an issue.
+`--json`, `--complete`, `--manifest` and `--universe` only) on the engine's store and post the report on an issue.
 #847: every run prints the S&P 500 change log's age and the days the engine warns (45) and blocks buys (95); from
 the block day the verdict is a FAIL.
 `--manifest` (#846, audit 3 D-5/D-6): exit 0 only when the verdict is OK AND the store's manifest keys.csv lists
 every key the store holds (the keys are named by the store, never recomputed); its last line says which.
 #849: the live view is the universe config/profiles.yaml names (`multi_day.live_universe`); `--universe full_index`
 checks the full index before a release switches to it (the keys traded under their tickers, members without a sector).
+Every run prints the store's "fetch complete" marker (#848: data/daily/fetch_complete.json, its session and
+key count, or that there is none); the full-index view refuses a store without it.
 Exit 0: OK; 1: FAIL. Logic: src/kaibot/ingest/pit_store_check.py.
 """
 

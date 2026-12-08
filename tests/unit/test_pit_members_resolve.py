@@ -50,6 +50,18 @@ def test_every_current_members_last_ticker_resolves_in_the_recorded_vendor_answe
     assert unresolved(m, recorded()) == []
 
 
+def test_the_members_added_on_2_and_4_dec_2026_resolve_in_the_recorded_vendor_answers():
+    """SharkNinja (SN, for AES on 2 Dec 2026) and Rocket Companies (RKT, for TECH on 4 Dec 2026): the view of 7 Dec
+    holds both, and each one's key (as of its first session) has its recorded bar. The 21 Dec additions (LNG, ROIV)
+    are not in force on that day; their rows are recorded once their first session has a bar."""
+    m = pit.Membership.load(today=date(2026, 12, 7))
+    assert len(m.current()) == 500 and {"SN", "RKT"} <= m.current() and not {"AES", "TECH"} & m.current()
+    assert m.request("SN") == ("SN", date(2026, 12, 2)) and m.request("RKT") == ("RKT", date(2026, 12, 4))
+    assert unresolved(m, recorded()) == []
+    later = pit.Membership.load(today=date(2026, 12, 21))
+    assert {"LNG", "ROIV"} <= later.current() and not {"ARE", "MOS"} & later.current() and len(later.current()) == 500
+
+
 def test_the_member_that_did_not_resolve_is_the_rename_this_ticket_records():
     """The recorded answer for PSKY ends on 5 Oct 2026; the membership now names the company SKYD from PSKY's own
     listing on, one spell, one key."""
@@ -92,7 +104,7 @@ def test_the_change_log_is_the_upstream_log_plus_the_supplement():
     date are the supplement's rows, so a supplement edit that was not followed by --update fails here."""
     log, sup = pit.read_changes(), pit.read_supplement()
     tail = [ch for ch in log if ch.source != pit.SOURCE_NAME]
-    assert tail == sorted(sup, key=lambda c: c.date) and len(sup) == 4
+    assert tail == sorted(sup, key=lambda c: c.date) and len(sup) == 7
     merged, skipped = pit.merge_supplement([ch for ch in log if ch.source == pit.SOURCE_NAME], sup)
     assert merged == log and skipped == []
 

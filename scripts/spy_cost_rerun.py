@@ -23,7 +23,8 @@ What it is and is not:
 The window ends on --end. With the hold-out frozen (config/holdout.yaml) the last research session is 2024-12-31;
 the run of issue #202 went to 2026-11-06, so the comparison rows are cut to the same sessions.
 
-Writes data/reports/spy_cost_rerun_<ts>.json, a folder of the same name (daily and fills CSV) and
+Writes data/reports/spy_cost_rerun_<ts>.json, a folder of the same name (daily CSV, with `exposure_intraday` since
+#876, and fills CSV) and
 data/reports/experiments_spy_cost_rerun.md. About 40 minutes of CPU (one engine run of ten years of minutes).
 """
 
@@ -154,6 +155,8 @@ def run(a: argparse.Namespace) -> dict:
     (out / tag).mkdir(parents=True, exist_ok=True)
     (data / "trials").mkdir(parents=True, exist_ok=True)
     daily = pd.DataFrame(r["daily"])
+    if "exposure_intraday" not in daily.columns:  # #876 (S-7): without it gate v3 cannot score the timing benchmark
+        raise SystemExit("no report: the engine run's daily rows have no exposure_intraday (spy_engine.engine_run)")
     daily.to_csv(out / tag / f"daily_{se.RULE}_{SCENARIO}.csv", index=False)
     pd.DataFrame(r["fills"]).to_csv(out / tag / f"fills_{se.RULE}_{SCENARIO}.csv", index=False)
     if r["errors"]:

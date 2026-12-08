@@ -257,6 +257,18 @@ def test_the_workflow_runs_the_plan_and_fails_an_unfinished_run():
     assert "needs.summarize.result != 'skipped'" in jobs["report"]["if"]
 
 
+def test_the_scheduled_run_posts_its_scores():
+    """#866: run 47654169044 (6 Dec 2026) finished every target and posted nothing. `inputs` is empty on a schedule,
+    and in GitHub's expressions `null != false` is false (null and false both coerce to 0), so a condition on
+    `inputs.post != false` skips the report of every scheduled run. The report is gated on the event instead."""
+    import yaml
+
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "mutation.yml").read_text())
+    cond = " ".join(wf["jobs"]["report"]["if"].split())
+    assert "inputs.post != false" not in cond and "inputs.post == false" not in cond
+    assert "(github.event_name != 'workflow_dispatch' || inputs.post)" in cond
+
+
 def test_a_file_the_tests_write_cannot_grow_without_end(tmp_path, monkeypatch):
     """#866's trial: a journal mutant's crash-world WAL grew 7 GB in two minutes. mutmut's process (and every test it
     forks) runs under RLIMIT_FSIZE: the write past it fails with EFBIG (Python ignores SIGXFSZ)."""
@@ -300,3 +312,28 @@ def test_a_large_function_is_split_by_the_last_digit_and_every_mutant_is_in_one_
             assert sum(any(fnmatchcase(key, q) for q in ps) for ps in pats) == 1, key
     assert all("*" in q for ps in pats for q in ps)
     assert mr.units(weights, 1) == weights
+
+
+def test_equivalent_entries_are_read_from_the_file_and_the_folder(tmp_path, monkeypatch):
+    main = tmp_path / "equivalent.toml"
+    main.write_text('[[equivalent]]\nmutant = "a"\nreason = "one"\n')
+    folder = tmp_path / "equivalent"
+    folder.mkdir()
+    (folder / "b.toml").write_text('[[equivalent]]\nmutant = "c"\nreason = "three"\n')
+    (folder / "a.toml").write_text('[[equivalent]]\nmutant = "b"\nreason = "two"\n')
+    (folder / "notes.txt").write_text("not read")
+    monkeypatch.setattr(mr, "EQUIVALENT", main)
+    monkeypatch.setattr(mr, "EQUIVALENT_DIR", folder)
+    assert [e["mutant"] for e in mr.load_equivalent()] == ["a", "b", "c"]  # the file, then the folder by name
+    (folder / "c.toml").write_text('[[equivalent]]\nmutant = "d"\nreason = " "\n')
+    with pytest.raises(ValueError, match="c.toml: every"):
+        mr.load_equivalent()
+    main.unlink()
+    (folder / "c.toml").unlink()
+    monkeypatch.setattr(mr, "EQUIVALENT_DIR", tmp_path / "none")
+    assert mr.load_equivalent() == []
+
+
+def test_no_mutant_is_documented_twice():
+    names = [e["mutant"] for e in mr.load_equivalent()]
+    assert len(names) == len(set(names)), sorted({n for n in names if names.count(n) > 1})

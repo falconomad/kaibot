@@ -2,11 +2,11 @@
  "rule": "rel_strength",
  "preregistered": true,
  "family": "cross_sectional_momentum",
- "generated_at": "2026-11-23T12:27:50+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 691,
-  "registry": 10847,
-  "family": 748
+  "registry": 9876,
+  "family": 761
  },
  "tbill": true,
  "reports_of_this_rule": [
@@ -34,6 +34,7 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "rel_strength",
+    "universe_keys": null,
     "version": "default"
    },
    "account": {
@@ -605,7 +606,8 @@
      "max_drawdown_pct": 17.27,
      "avg_exposure_pct": 18.7
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": [

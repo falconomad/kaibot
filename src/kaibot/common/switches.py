@@ -162,6 +162,9 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        "(300 s)", scope="script", readers=("scripts/auto_release.py",)),
     _s("KAIBOT_AUTO_RELEASE_NOW", "text", "qa-ops", "the auto-release job's test clock (an ISO time)",
        scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_AUTO_RELEASE_HOME", "path", "qa-ops", "where install_auto_release.sh copies the job and where its "
+       "self-update writes (default ~/Library/Application Support/kaibot/auto-release)", scope="script",
+       readers=("scripts/auto_release.py",)),
     _s("KAIBOT_ENGINE_PLIST", "path", "qa-ops", "com.kaibot.engine's plist, whose WorkingDirectory the auto-release "
        "job must run in (tests)", scope="script", readers=("scripts/auto_release.py",)),
     # ---- read only by scripts under scripts/ (declared with their owner; not parsed here)
@@ -183,8 +186,6 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_REEXEC", "qa-ops", "run_engine.sh's re-exec guard after a release switch"),
         ("KAIBOT_SERVICE_RUN", "qa-ops", "#613: the service run's pid, so run_engine.sh lets the service start it"),
         ("KAIBOT_FAKE_ET", "qa-ops", "release.sh's test clock"),
-        ("KAIBOT_AUTO_RELEASE_HOME", "qa-ops", "where install_auto_release.sh copies the job (default "
-         "~/Library/Application Support/kaibot/auto-release)"),
         ("KAIBOT_AUTO_RELEASE_EVERY_S", "qa-ops", "the auto-release job's interval (1800 s)"),
         ("KAIBOT_SERVICE_MODE", "qa-ops", "the always-on service's mode (install_service.sh)"),
         ("KAIBOT_START_HOUR", "qa-ops", "the service's daily start hour"),
@@ -212,6 +213,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_TICKER_CHECKS", "data", "the custom-ticker checks job in the service"),
         ("KAIBOT_CHECKS_START_DELAY", "data", "that job's start delay"),
         ("KAIBOT_DAILY_FETCH", "data", "the evening daily-bars fetch in the service"),
+        ("KAIBOT_CUSTOM_HISTORY", "data", "#1015: 0 leaves the custom lists' history requests out of the service's "
+         "daily job (default 1)"),
         ("KAIBOT_HISTORY_START", "data", "fetch_history.sh's first day"),
         ("KAIBOT_FORMER_MEMBERS", "data", "fetch_daily.sh: ask the lines of this CSV instead of the point-in-time "
          "members from the membership itself (#847)"),

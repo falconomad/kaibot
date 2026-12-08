@@ -56,21 +56,28 @@ If `service.sh` cannot record the stop (no key, no network) it says so and stops
   checks out only `scripts/heartbeat_watch.py`, installs nothing and never runs on a pull request. GitHub may start a
   scheduled run late (often minutes, sometimes more) or skip one: the check's grace time allows for it. The fast path
   is the dead-man's alert-only tick (every minute from Supabase); this one is the second, independent path.
-- **The weekly synthetic alert** runs by itself: Sundays 10:07 UTC the workflow runs with `HEARTBEAT_STALE_S=1`, so a
-  `/fail` must reach the phone; the next run turns the check green. By hand: Actions > heartbeat-watch > Run workflow,
-  tick "synthetic".
+- **How often it really runs (measured, #852, 5 Dec 2026).** The `*/5` schedule gave 9 runs between 30 Nov 23:58 and
+  5 Dec 17:05 UTC, about one every 12 hours, not one every 5 minutes: GitHub drops most scheduled runs of this
+  repository. So the watcher is a twice-a-day check, and its Healthchecks check must not expect a ping every 5
+  minutes (it would page "late" all day). A `/fail` still pages at once, whatever the period. The minute-by-minute
+  alarm is the dead-man's (`kaibot_deadman_watch`, pg_cron `* * * * *`), which does not depend on GitHub.
+- **The weekly synthetic alert** is scheduled for Sundays 10:07 UTC with `HEARTBEAT_STALE_S=1`, so a `/fail` must
+  reach the phone; the next run turns the check green. GitHub may drop that scheduled run too (see above), so the
+  check that the path works is a run by hand: Actions > heartbeat-watch > Run workflow, tick "synthetic".
 
 ## Setup (the owner, once, about 5 minutes)
 
-1. In Healthchecks.io (free plan), add a check "kaibot heartbeat (external)": period **5 minutes**, grace
-   **30 minutes** (GitHub's late starts). Connect the phone integration. Copy its ping URL.
+1. In Healthchecks.io (free plan), add a check "kaibot heartbeat (external)": period **1 day**, grace **1 day**
+   (GitHub runs the schedule about twice a day, see above; a `/fail` pages at once). Connect the phone integration.
+   Copy its ping URL.
 2. On the Mac, in the repository (the gh CLI asks for the values; nothing is printed):
    ```bash
    gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot          # paste the ping URL
    openssl rand -hex 32 | tr -d '\n' | gh secret set HEARTBEAT_MONITOR_KEY -R falconomad/kaibot
    ```
-3. The next run (within 5 minutes) pings `/fail` "the monitor key is not registered (sha256 ...)". Product registers
-   that sha256 (`select kaibot.monitor_key_add('<sha256>');`, migration 0057's step); the run after is green.
+3. Start a run by hand (Actions > heartbeat-watch > Run workflow; the schedule may take half a day). It pings `/fail`
+   "the monitor key is not registered (sha256 ...)". Product registers that sha256
+   (`select kaibot.monitor_key_add('<sha256>');`, migration 0057's step); the next run by hand is green.
 
 To rotate: set a new `HEARTBEAT_MONITOR_KEY`, register its sha256, then `delete from kaibot.monitor_key where sha256 =
 '<old>';`.

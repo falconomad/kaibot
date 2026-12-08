@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -69,6 +70,10 @@ class MultiDayRule:
     enabled: bool
     max_exposure_pct: dict[str, float]  # level -> gross and overnight cap of the rule (% of equity)
     retire_drawdown_pct: dict[str, float]  # level -> the experiment's retirement trigger (run drawdown, %)
+    # #875 (owner, 4 Dec 2026, decision 23): what an experiment is called and the day it is reviewed. Records only:
+    # the engine does not stop the rule on that day; the owner reviews it (docs/decisions/23_owner_research_*.md)
+    experiment_label: str | None = None
+    experiment_ends_on: date | None = None
 
 
 def load_multi_day_rules(path: Path = DEFAULT_PATH) -> dict[str, MultiDayRule]:
@@ -108,7 +113,12 @@ def load_multi_day_rules(path: Path = DEFAULT_PATH) -> dict[str, MultiDayRule]:
         if on and not registry.may_run_on_paper(name):
             raise ValueError(f"multi_day.rules.{name} is on, but it has not passed Gate B and is not a stakeholder "
                              "experiment (strategies/registry.EVIDENCE)")
-        out[name] = MultiDayRule(name, on, maps["max_exposure_pct"], maps["retire_drawdown_pct"])
+        label, ends = body.get("experiment_label"), body.get("experiment_ends_on")
+        if label is not None and (not isinstance(label, str) or not label.strip()):
+            raise ValueError(f"multi_day.rules.{name}.experiment_label must be a non-empty text")
+        if ends is not None and (not isinstance(ends, date) or isinstance(ends, bool)):
+            raise ValueError(f"multi_day.rules.{name}.experiment_ends_on must be a date (YYYY-MM-DD), not {ends!r}")
+        out[name] = MultiDayRule(name, on, maps["max_exposure_pct"], maps["retire_drawdown_pct"], label, ends)
     return out
 
 

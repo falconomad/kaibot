@@ -239,10 +239,13 @@ class CorporateActions:
         if not diff:
             self._late_seen = None
             return
+        # soak 5 Dec (run 47512922743, seed 797469109): the wait is keyed by the session too. `m` is the minute of
+        # the session, so a difference last seen at yesterday's close (m 385) held the retry for the whole of the
+        # next session (every m there is below 390): a split credited to a buy whose fill came late was never booked
         last = getattr(self, "_late_seen", None)
-        if last is not None and last[0] == diff and m - last[1] < self.LATE_RETRY_MIN:
+        if last is not None and last[0] == (self.day.day, diff) and 0 <= m - last[1] < self.LATE_RETRY_MIN:
             return
-        self._late_seen = (diff, m)
+        self._late_seen = ((self.day.day, diff), m)
         before = dict(mine)
         self._corporate_actions(self.day.day)
         if b.qty_by_symbol() == before:
@@ -339,6 +342,90 @@ class CorporateActions:
                                                                   "new_symbol": x.new_symbol, "why": why,
                                                                   "action": "entries stay blocked: check the "
                                                                             "paper account"}, self._rid())
+
+    SOLD_SPIN_RETRY_MIN = 5  # a fail-safe sale of shares the ledger lacks: the record is read again at most so often
+
+    def _adopt_sold_spin_off(self, symbol: str, qty: float, px: float | None, session: str) -> bool:
+        """Soak of 5 Dec 2026 (run 47512922743, seed 797469145): a fail-safe (the watchdog, the dead-man) sold the
+        new shares of a spin-off that `_adopt_actions` never adopted, because the ledger did not hold the parent at
+        any check while they were at the venue (the parent's buy filled before the ex-date, its activity came after
+        the close; or the engine was down over the ex-date and the fail-safe sold the parent and the new shares).
+        The sale then waited as a fill on an unknown order, its proceeds a cash difference that blocked every buy.
+        Here the spin-off is adopted from the sale itself and the sourced record, never guessed: Alpaca's record
+        names `symbol` as the new symbol of a parent the run held over the ex-date (its fills before that session),
+        and the shares sold match the record's ratio (whole shares, +-1). They are booked to the parent's sleeves
+        (`spinoff`): at the cost basis moved by the sale's value when the parent is still held, else at no cost
+        (the parent's sale realised its whole cost). True when the run now holds the shares to book the sale to."""
+        b = self.ledger.book(self._rid())
+        if b is None or self.recent_actions is None or not qty > 0:
+            return False
+        if sum(s.qty for s in b.holders(symbol)) + 1e-9 >= qty:
+            return True
+        tried = getattr(self, "_sold_spin_tried", {})
+        now = self.now()
+        last = tried.get(symbol)
+        if last is not None and now - last < timedelta(minutes=self.SOLD_SPIN_RETRY_MIN):
+            return False
+        self._sold_spin_tried = {**tried, symbol: now}
+        rid = int(b.run_id)
+        fills = [body for _, _, _, body in self.journal.entries(kinds=("fill",))
+                 if int(body.get("run_id", -1)) == rid and body.get("symbol") != symbol]
+        parents = sorted({str(f["symbol"]) for f in fills if f.get("symbol")})
+        if not parents:
+            return False
+        today = now.astimezone(_et()).date()
+        try:
+            links = self.recent_actions(today, parents)
+        except Exception as e:
+            log.exception("corporate actions: Alpaca's record unreadable")
+            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                         "action": f"the fail-safe's sale of {symbol} waits; "
+                                                                   "read again at the next check"}, self._rid())
+            return False
+        for x in links:
+            if x.kind != "spin_off" or x.new_symbol != symbol or x.symbol not in parents or not x.on \
+                    or session < x.on:
+                continue
+            held: dict[str, float] = {}  # the parent's shares each rule held over the ex-date
+            for f in fills:
+                if f.get("symbol") == x.symbol and str(f.get("session") or "") < x.on:
+                    sign = 1.0 if f.get("side") == "buy" else -1.0
+                    held[str(f["strategy"])] = held.get(str(f["strategy"]), 0.0) + sign * float(f["qty"])
+            held = {k: v for k, v in held.items() if v > 1e-9}
+            had = sum(held.values())
+            why = None
+            if not had:
+                why = f"the run held no {x.symbol} over the ex-date {x.on}"
+            elif x.ratio is None:
+                why = f"the record gives no share ratio for {symbol}: the {qty:g} shares sold cannot be checked"
+            elif abs(qty - math.floor(had * x.ratio + 1e-9)) > 1:
+                why = f"a fail-safe sold {qty:g} shares of {symbol}, the record's ratio gives {had * x.ratio:g}"
+            if why is not None:
+                said = getattr(self, "_not_adopted_said", set())
+                if (str(today), x.ref, why) not in said:
+                    self._not_adopted_said = said | {(str(today), x.ref, why)}
+                    self.store.event("corporate_action_not_adopted", {"kind": x.kind, "symbol": x.symbol,
+                                                                      "new_symbol": symbol, "why": why,
+                                                                      "action": "entries stay blocked: check the "
+                                                                                "paper account"}, self._rid())
+                continue
+            holders = b.holders(x.symbol)
+            cost = 0.0
+            if holders:  # the parent is still held: the cost basis moves by the values (the sale's, the parent's)
+                ppx = self._md_price(x.symbol)
+                pq = sum(s.qty for s in holders)
+                pcost = sum(s.cost for s in holders)
+                if px and ppx and pq > 0:
+                    cost = pcost * qty * px / (qty * px + pq * ppx)
+            self._book("spinoff", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": symbol, "ex_date": x.on,
+                                   "qty": float(qty), "cost": round(cost, 6), "ref": x.ref,
+                                   **({} if holders else {"sleeves": held})})
+            self.store.event("spin_off_adopted", {"parent": x.symbol, "symbol": symbol, "qty": float(qty),
+                                                  "cost_basis": round(cost, 2), "ex_date": x.on, "ref": x.ref,
+                                                  "action": "already sold by a fail-safe: the sale is booked to "
+                                                            "these shares"}, self._rid())
+            return sum(s.qty for s in b.holders(symbol)) + 1e-9 >= qty
+        return False
 
     def _book_stock_merger(self, b, x, today: date, bpos: Mapping, mine: Mapping) -> bool:
         """#856 (audit 3 E-9): adopt a stock-for-stock merger the venue applied (see `_adopt_actions`). True when it

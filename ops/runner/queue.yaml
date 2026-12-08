@@ -286,17 +286,25 @@ jobs:
     script: scripts/fetch_daily.py
     args: ["--key", "SKYD@2026-11-05", "--retry-holes", "--per-min", "40"]
     posts_to_issue: 844
+  # daily-key-skyd-2026-11-30 failed the same way on 4 Dec 09:39 UTC: the engine's own fetch held the lock from 09:24 to
+  # 09:57 UTC (kaibot.event 246/248; #848: the second fetch exits). The same job under a new id. The engine's full
+  # fetch of 5 Dec (event 353, exit 0) already brought SKYD in (heartbeat universe guard: 500 of 500 with a key), so
+  # this run is quick; it also rewrites the store's manifest keys.csv (#906), which #846's check reads.
+  - id: daily-key-skyd-2026-12-05
+    script: scripts/fetch_daily.py
+    args: ["--key", "SKYD@2026-11-05", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 844
   # M23 (audit 3): the production checks of the point-in-time store, as read-only runner jobs (#843 allowed
   # scripts/check_pit_store.py: no network, no keys, no writes; counts, key names and dates only). Each needs the
-  # SKYD key job above (#844: without it one current member has no key and every check reads FAIL) and posts the
-  # whole report on its ticket. A ticket closes when its check is seen passing in production, not when its pull
+  # SKYD key job above (daily-key-skyd-2026-12-05: the 2026-11-30 one hit the fetch lock; #844: without the key one
+  # current member has none and every check reads FAIL) and posts the whole report on its ticket. A ticket closes when its check is seen passing in production, not when its pull
   # request merges.
   # #843 (10C.1, T-1/D-4): the universe guard's line ("Universe guard (#843): ... 500 current members, 500 with a
   # key, 0 missing; buys allowed") and the OK verdict, exit 0, on the engine's store.
   - id: pit-store-check-843-2026-12-04
     script: scripts/check_pit_store.py
     args: []
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 843
   # #845 (10C.3, D-3): the list "Current members with more than one key in the store" shows BNY, MRSH and VMRK read
   # from their dated keys (BNY@2026-11-05, MRSH@2026-11-05, VMRK@2026-11-05), not BK, MMC or EQR; no "Current
@@ -304,7 +312,7 @@ jobs:
   - id: pit-store-check-845-2026-12-04
     script: scripts/check_pit_store.py
     args: []
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 845
   # #846 (10C.4, D-5/D-6): the store names its keys. The SKYD key job writes the manifest (every download does,
   # #906), so --manifest passes only once keys.csv lists every key: the first line reads "keys named by the store's
@@ -313,7 +321,7 @@ jobs:
   - id: pit-store-check-846-2026-12-04
     script: scripts/check_pit_store.py
     args: ["--manifest"]
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 846
   # #847 (10C.5, D-4/E-8): the line "S&P 500 change log (#847): newest change 2026-11-04, N days old; the engine
   # warns from 2026-12-19, buys are blocked from 2027-02-07: ok", read on the engine's store with main's log. Not the
@@ -322,17 +330,100 @@ jobs:
   - id: pit-store-check-847-2026-12-04
     script: scripts/check_pit_store.py
     args: []
-    needs: [daily-key-skyd-2026-11-30]
+    needs: [daily-key-skyd-2026-12-05]
     posts_to_issue: 847
+  # #849 (10C.7, audit 3 E-1/D-1/D-10): the production check before the switch to the full index, read-only. On the
+  # engine's store, filled by the engine's full fetch of 5 Dec (kaibot.event 353: finished, exit 0, on
+  # rel-20261204-1 with #848's marker; the heartbeat's universe guard then read 500 of 500 members with a key, SKYD
+  # included), the expected report: "Fetch marker (#848): .../data/daily/fetch_complete.json through <the last
+  # session>, N keys, ...", "Live universe: the full index (#849): M store keys traded under their tickers" and
+  # "OK: live path would trade ~500 stocks", exit 0. A "Fetch marker (#848): none" line or a FAIL says what is
+  # missing. Only after this OK and a green soak with the wide seeds may a release set
+  # multi_day.live_universe: full_index (config/profiles.yaml).
+  - id: pit-store-check-849-full-index-2026-12-05
+    script: scripts/check_pit_store.py
+    args: ["--universe", "full_index"]
+    posts_to_issue: 849
+  # #830 (10A.6, E-4/T-1, Mac half): "./scripts/check_pit_store.sh run, last line read" after the restart, without the
+  # owner. The same read-only check on the engine's store (no network, no keys, no writes), with no `needs`: it reads
+  # the store as it is now. The last line is the verdict ("OK: live path would trade N stocks; M members not tradable
+  # yet: store key not mapped" or a FAIL naming why). A FAIL for the one SKYD key is #844's (the jobs above wait for
+  # it), not this ticket's.
+  - id: pit-store-check-830-2026-12-05
+    script: scripts/check_pit_store.py
+    args: []
+    posts_to_issue: 830
+  # S&P 500 changes of December 2026 (release step, docs/ops/pit_universe.md): SN for AES from 2 Dec, RKT for TECH from
+  # 4 Dec (both already in force), LNG and ROIV for ARE and MOS from 21 Dec. The night fetch after the release that
+  # holds the change log asks the new members by itself; these two key jobs bring the two in force now (the keys the
+  # membership names: SN@2026-12-02, RKT@2026-12-04; one point-in-time key each, idempotent, writes data/daily/ only).
+  # Then #847's check on main's log: "S&P 500 change log (#847): newest change 2026-12-21, ... buys are blocked from
+  # 2027-03-26: ok" and the OK verdict, exit 0 (SN and RKT with a key). LNG@2026-12-21 and ROIV@2026-12-21 have no bar
+  # before their first session: the night fetch of 21 Dec brings them, and a check queued after that day confirms.
+  - id: daily-key-sn-2026-12-07
+    script: scripts/fetch_daily.py
+    args: ["--key", "SN@2026-12-02", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 847
+  - id: daily-key-rkt-2026-12-07
+    script: scripts/fetch_daily.py
+    args: ["--key", "RKT@2026-12-04", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 847
+  - id: pit-store-check-847-dec-changes-2026-12-07
+    script: scripts/check_pit_store.py
+    args: []
+    needs: [daily-key-sn-2026-12-07, daily-key-rkt-2026-12-07]
+    posts_to_issue: 847
+  # #870 / #871 (M26 12.1, 12.2): the results pages again. results-export-after812-2026-11-30 (PR #949) ran after
+  # every runner re-run of #812 but wrote `~/Projects/kaibot/data/trials.jsonl` into spy_noise_band.json: the runner's
+  # data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6) and results.portable() knew only
+  # the runner's data folder (test_no_committed_result_names_a_home_folder failed). Fixed with this job; #949 is
+  # closed unmerged. Same script, no arguments, no rule run, no trial logged.
+  - id: results-export-870-2026-12-05
+    script: scripts/export_results.py
+    args: []
+    posts_to_issue: 870
+    note: "re-run after #812 (726-key universe)"
+  # #376 (S102): what the nightly new-listing watch (collect_alt.py, source listings, 00:45 Berlin) has stored, read
+  # offline on the engine's data/alt (linked into the runner's checkout): --status (the history's build.json: SPCX,
+  # first sessions) and --report (the last 30 nights of Alpaca's new symbols by kind and which were reported as new
+  # listings, the issue's false-alarm criterion). No requests. "nights_collected": 0 means the watch is not running
+  # on the Mac (the job of docs/ops/alt_data.md is not installed). The weekly entry below repeats --report.
+  - id: listings-status-2026-12-05
+    script: scripts/fetch_listings.py
+    args: ["--status"]
+    posts_to_issue: 376
+  - id: listings-watch-report-2026-12-05
+    script: scripts/fetch_listings.py
+    args: ["--report"]
+    posts_to_issue: 376
+
+  # #876 (audit 3 S-7): the SPY rule's cost re-run again, now that its daily file carries `exposure_intraday` (#931,
+  # through spy_engine.engine_run), so gate v3 scores its timing benchmark instead of skipping it. Same script and
+  # settings as spy-cost-rerun-exposure-2026-11-26; its trial row replaces that run's (decision 21, defect 876).
+  - id: spy-cost-rerun-intraday-2026-12-05
+    script: scripts/spy_cost_rerun.py
+    args: ["--end", "2024-12-31"]
+    posts_to_issue: 876
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
-# the Mac. Saturday, New York time: after Friday's close and its ledger row, never near a session. Each run uses one
+# the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
+# a Saturday entry would skip every week): the first tick of the week, after Friday's close and its ledger row, kept
+# out of the quiet window around the close (#718); a Monday holiday or a Mac that is off runs it on the next day it is
+# up that week. Each run uses one
 # read of the hold-out opening 2026-11-30.trend_momentum.gate_c_tracking (max_runs 13, the runner adds it and stops
 # once the 13 are used); the page comes back as the runner's results pull request and a comment on #874.
 weekly:
   - id: gate-c-tracking
     script: scripts/tracking_report.py
     args: []
-    weekday: saturday
+    weekday: monday
     posts_to_issue: 874
     note: "weekly Gate C tracking of the paper experiment (#874)"
+  # #376: Monday, as gate-c-tracking above (was Saturday: the Mac is off at weekends, so a Saturday entry, due only
+  # on that ISO week's Saturday and Sunday, would skip every week). Offline, no requests.
+  - id: listings-watch-report
+    script: scripts/fetch_listings.py
+    args: ["--report"]
+    weekday: monday
+    posts_to_issue: 376
+    note: "weekly 30-night false-alarm check of the new-listing watch (#376); offline, no requests"

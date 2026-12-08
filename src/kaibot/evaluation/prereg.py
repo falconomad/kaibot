@@ -292,6 +292,42 @@ def load(rule: str, root: Path | str | None = None, *, committed: bool = True) -
                   tuple(m.group(0).strip() for m in _AMENDMENT.finditer(text)), amendment_log(text, history), saw)
 
 
+# #877 (audit 3 S-10): what a pre-registration that config/gate_v3.yaml marks `v3_declared: true` must declare
+# (gate_a.must_declare, decision 16 s.8), and the control its S3 or B7 needs. The last line of a field wins, so an
+# amendment appended before the first run can declare it.
+DECLARED_FIELDS = ("role", "kind", "family", "candidate pool")
+SCORABLE_CONTROLS = ("candidate_pool", "random_timing")  # S3 can be scored (config/gate_v3.yaml `existing_control`)
+_CONTROL = re.compile(r"^\s*[-*]\s*\*\*Control[^*]*\*\*|^\s*\|[^|\n]*\|\s*Control\s*\||\bcontrol book\b", re.M | re.I)
+
+
+def declaration_problems(text: str, entry: dict, *, book_sleeves: dict | None = None) -> list[str]:
+    """Why a pre-registration marked `v3_declared: true` in config/gate_v3.yaml is not fully declared; [] when it
+    is. `entry` is the rule's (or book's) entry there; `book_sleeves` the book's return sleeves (books only).
+
+    - every field of gate_a.must_declare: Role, Kind, Family, Candidate pool, as `- **Field:** value` lines;
+    - a sleeve declares its control (a `**Control**` line or a `| Control |` row) and that control is scorable:
+      `existing_control` is the candidate pool or random timing, never `universe` or `none` (S3 unknown);
+    - a book with return sleeves declares its control book (B7)."""
+    if not entry.get("v3_declared"):
+        return []
+    fields: dict[str, str] = {}
+    for m in _FIELD.finditer(text):
+        fields[m.group("key").strip().lower()] = m.group("value").strip().strip("`")
+    out = [f"no '{k.capitalize()}' line" for k in DECLARED_FIELDS if not fields.get(k)]
+    role = (fields.get("role") or "").split()[0].lower() if fields.get("role") else None
+    is_book = book_sleeves is not None or role == "book"
+    if is_book:
+        if book_sleeves and not _CONTROL.search(text):
+            out.append("a book with return sleeves declares no control book (B7)")
+    else:
+        if not _CONTROL.search(text):
+            out.append("no control declared (S3)")
+        ctl = entry.get("existing_control")
+        if ctl not in SCORABLE_CONTROLS:
+            out.append(f"its control draws from {ctl!r}, not its candidate pool: S3 cannot be scored")
+    return out
+
+
 DESIGN_SAW_HOLDOUT = ("design_saw_holdout", "design saw hold-out", "design saw holdout")
 
 

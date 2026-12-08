@@ -11,6 +11,11 @@
 # tests/unit/test_pit_members_resolve.py: every current member's (last ticker, as-of date) must have a row here with
 # a bar within daily_bars.ASOF_WINDOW_DAYS of its as-of date. A new index member needs a new recorded row (ask the
 # vendor, never copy the membership): docs/ops/pit_universe.md, "After an index change".
+# 7 Dec 2026 (S&P 500 changes of 2 Dec, 4 Dec and 21 Dec 2026), the same request, each on its own as of the date
+# Membership.request names: SN as of 2026-12-02 and RKT as of 2026-12-04, each with its bar of that session. LNG and
+# ROIV join on 2026-12-21 (their key is SYMBOL@2026-12-21): no bar of that session exists yet, so their rows are
+# recorded after that session; until then the test's view (today = STORE_DAY) does not hold them. Both are active and
+# tradable at Alpaca (asset record, 7 Dec 2026) with bars of 2026-12-04 as of 2026-12-04.
 symbol,asof,bar_date,note
 A,2026-11-05,2026-11-05,
 AAPL,2026-11-05,2026-11-05,
@@ -400,6 +405,7 @@ REG,2026-11-05,2026-11-05,
 REGN,2026-11-05,2026-11-05,
 RF,2026-11-05,2026-11-05,
 RJF,2026-11-05,2026-11-05,
+RKT,2026-12-04,2026-12-04,
 RL,2026-11-05,2026-11-05,
 RMD,2026-11-05,2026-11-05,
 ROK,2026-11-05,2026-11-05,
@@ -417,6 +423,7 @@ SJM,2026-11-05,2026-11-05,
 SKYD,2026-11-05,2026-11-05,
 SLB,2026-11-05,2026-11-05,
 SMCI,2026-11-05,2026-11-05,
+SN,2026-12-02,2026-12-02,
 SNA,2026-11-05,2026-11-05,
 SNDK,2026-11-05,2026-11-05,
 SNPS,2026-11-05,2026-11-05,

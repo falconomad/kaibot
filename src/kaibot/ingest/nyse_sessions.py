@@ -73,6 +73,18 @@ def is_session(d: date) -> bool:
     return d.weekday() < 5 and d not in holidays(d.year)
 
 
+# 23/5 (Sun 6 Dec 2026 21:00 ET): Nasdaq, NYSE Arca, Cboe EDGX, MEMX and 24X trade overnight, Sunday to Thursday
+# 21:00-04:00 ET, and the SIP publishes it. A daily bar may then be dated on a day with no session (a Sunday
+# evening's prints, a holiday's evening before the next session); it is never a session's bar.
+OVERNIGHT_START = date(2026, 12, 6)
+
+
+def not_a_session_bar(d: date) -> bool:
+    """Is a daily bar dated `d` one to leave out: a date from OVERNIGHT_START on that is not a regular session (only
+    overnight prints can have made it)? Bars before OVERNIGHT_START are kept as they are (the stored history)."""
+    return d >= OVERNIGHT_START and not is_session(d)
+
+
 def early_close(d: date) -> bool:
     """13:00 ET close: the day after Thanksgiving, and 24 Dec / 3 Jul when they are sessions."""
     if not is_session(d):

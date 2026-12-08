@@ -2,7 +2,8 @@
 # GitHub's machines (free for a public repository), not on the Mac. Every 5 minutes it asks Supabase's narrow read
 # `public.kb_monitor_engine` (migration 0057) whether the engine is alive and pings its own Healthchecks.io check:
 # success while alive or stopped as planned, /fail while stale, failing every pass or missing. GitHub may start a
-# scheduled run late or skip one under load: the check's grace time allows for that (docs/ops/monitoring.md).
+# scheduled run late or skip one under load: the check's grace time allows for that (docs/ops/monitoring.md). Measured
+# 30 Nov-5 Dec 2026 (#852): 9 runs, about one every 12 hours; the minute-by-minute alarm is the dead-man's pg_cron tick.
 # Sundays 10:07 UTC, outside market hours, is the weekly synthetic alert: the same run with HEARTBEAT_STALE_S=1, so
 # a /fail must reach the phone; the next run turns the check green again.
 #

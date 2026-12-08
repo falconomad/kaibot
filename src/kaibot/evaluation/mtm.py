@@ -38,7 +38,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import pandas as pd
 
-from kaibot.evaluation.metrics import expected_max_sharpe, norm_cdf, skew_kurtosis
+from kaibot.evaluation.metrics import expected_max_sharpe, norm_cdf, norm_ppf, skew_kurtosis
 
 PERIODS = 252  # sessions a year
 FULL_YEAR_SESSIONS = 240  # fewer sessions than this in a calendar year: the year is shown as partial
@@ -508,6 +508,23 @@ def deflated_sharpe(returns, n_trials: int, trial_sharpe_var: float | None = Non
     z = math.sqrt(n - 1) / denom
     ann = math.sqrt(periods)
     return DeflatedSharpe(norm_cdf((sr - sr0) * z), norm_cdf(sr * z), sr * ann, sr0 * ann, n_trials, v, src)
+
+
+# #875 (audit 3 S-5): the power line every verdict prints. Printed, never judged; not a gate_v3.yaml setting.
+POWER_IR = 0.5  # the true annualised information ratio the line asks about (the audit's reference case)
+
+
+def dsr_power(true_sharpe_ann: float, hurdle_ann: float, se_ann: float, dsr_min: float) -> float | None:
+    """The chance that a test of the deflated-Sharpe kind passes when the true Sharpe is `true_sharpe_ann`.
+
+    The test passes when Z((SR - SR0) / se) >= dsr_min, that is when the measured Sharpe exceeds
+    SR0 + Z^-1(dsr_min) * se. With the measured Sharpe normal around the true one with that same se (normal
+    returns: se = sqrt(1 / (T - 1)) a period; S4 and B2 both use it so), the chance is
+    Z((true - SR0) / se - Z^-1(dsr_min)). All three Sharpe inputs in the same (annualised) unit. None when se
+    is not positive or an input is missing."""
+    if None in (true_sharpe_ann, hurdle_ann, se_ann) or not se_ann > 0:
+        return None
+    return float(norm_cdf((true_sharpe_ann - hurdle_ann) / se_ann - norm_ppf(dsr_min)))
 
 
 # ---------------------------------------------------------------- bootstrap drawdown bands

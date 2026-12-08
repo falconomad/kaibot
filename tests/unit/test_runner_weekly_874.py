@@ -39,6 +39,8 @@ FRI = datetime(2026, 12, 4, 23, 0, tzinfo=UTC)    # Friday 18:00 ET, week 49
 SAT = datetime(2026, 12, 5, 15, 0, tzinfo=UTC)    # Saturday 10:00 ET, week 49
 SUN = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)    # Sunday, week 49
 SAT2 = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)  # Saturday, week 50
+MON2 = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)   # Monday 07:00 ET, week 50
+TUE2 = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)   # Tuesday 07:00 ET, week 50
 
 
 def weekly(wid="gate-c-tracking", script=SCRIPT, day="saturday", **extra):
@@ -131,19 +133,20 @@ def test_only_a_gate_c_tracking_opening_that_names_the_script_is_accepted(tmp_pa
 
 def test_the_committed_weekly_entry_is_valid_and_gets_one_id_per_iso_week():
     cfg = rr.load_allowed()
-    (entry,) = rr.load_weekly()
-    assert entry["script"] == SCRIPT and entry["weekday"] == "saturday" and entry["posts_to_issue"] == 874
-    raw, wid = rr.weekly_run(entry, SAT)
+    (entry,) = [w for w in rr.load_weekly() if w["id"] == "gate-c-tracking"]
+    # Monday (the Mac is off at weekends, owner's decision of 4 Dec 2026): due on every weekday of its ISO week
+    assert entry["script"] == SCRIPT and entry["weekday"] == "monday" and entry["posts_to_issue"] == 874
+    raw, wid = rr.weekly_run(entry, FRI)
     j = rr.check_job(raw, cfg, wid)
     assert j.id == "gate-c-tracking-2026-w49" and j.weekly == "gate-c-tracking" and j.args == ()
-    assert rr.weekly_run(entry, SUN)[0]["id"] == j.id
-    assert rr.weekly_run(entry, SAT2)[0]["id"] == "gate-c-tracking-2026-w50"
-    assert rr.weekly_run(entry, FRI) is None  # before its weekday
+    assert rr.weekly_run(entry, SAT)[0]["id"] == j.id
+    assert rr.weekly_run(entry, MON2)[0]["id"] == "gate-c-tracking-2026-w50"
+    assert rr.weekly_run(entry, TUE2)[0]["id"] == "gate-c-tracking-2026-w50"  # a Monday the Mac missed
 
 
 def test_the_command_carries_the_opening_once_the_engine_journal_and_the_env_path(monkeypatch, tmp_path):
     monkeypatch.setenv(rr.ENGINE_CHECKOUT_ENV, str(tmp_path / "engine"))
-    raw, wid = rr.weekly_run(rr.load_weekly()[0], SAT)
+    raw, wid = rr.weekly_run(next(w for w in rr.load_weekly() if w["id"] == "gate-c-tracking"), SAT)
     cmd = rr.argv(rr.check_job(raw, rr.load_allowed(), wid), "/venv/python")
     assert cmd[:4] == [*rr.NICE] + ["/venv/python"] and cmd[4].endswith(SCRIPT)
     assert cmd.count("--open-holdout") == 1 and cmd[cmd.index("--open-holdout") + 1] == OPENING
@@ -253,3 +256,19 @@ def test_a_change_outside_the_tracking_folder_is_held(tmp_path, monkeypatch):
     run = FakeRun(gh_ok=True, job_changes={"docs/research/results/README.md": " M"})
     res, run, _, _ = tick_at(tmp_path, monkeypatch, SAT, [weekly()], run=run)
     assert run.commits == [] and (tmp_path / "state" / rr.PAUSED).exists()
+
+
+def test_the_weekly_listings_report_is_valid_offline_and_carries_no_opening():
+    """#376: the weekly 30-night false-alarm check of the new-listing watch; no hold-out opening, no journal."""
+    (entry,) = [w for w in rr.load_weekly() if w["id"] == "listings-watch-report"]
+    # Monday (the Mac is off at weekends, owner's decision of 4 Dec 2026): due on every day of its ISO week
+    assert entry["script"] == "scripts/fetch_listings.py" and entry["weekday"] == "monday"
+    assert entry["posts_to_issue"] == 376
+    w50 = "listings-watch-report-2026-w50"
+    assert rr.weekly_run(entry, MON2)[0]["id"] == rr.weekly_run(entry, TUE2)[0]["id"] == w50
+    assert all(w["weekday"] not in ("saturday", "sunday") for w in rr.load_weekly()), "the Mac is off at weekends"
+    raw, wid = rr.weekly_run(entry, SAT)
+    j = rr.check_job(raw, rr.load_allowed(), wid)
+    assert j.id == "listings-watch-report-2026-w49" and j.args == ("--report",)
+    cmd = rr.argv(j, "/venv/python")
+    assert "--open-holdout" not in cmd and "--journal" not in cmd and cmd.count("--env") == 1

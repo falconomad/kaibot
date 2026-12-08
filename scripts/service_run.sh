@@ -5,7 +5,8 @@
 #                           relay (scripts/price_stream.py) when KAIBOT_PRICE_STREAM=on
 #   service_run.sh daily    nightly job: rotate logs, back up local files, refresh the daily bar store (a second run
 #                           the same day only refreshes the store), the Alpha Vantage batch once a day (#891,
-#                           KAIBOT_AV_EARNINGS); on Saturdays also the migration record check (#888)
+#                           KAIBOT_AV_EARNINGS); on Saturdays also the migration record check (#888); after the
+#                           refresh, the custom lists' history requests (#1015, KAIBOT_CUSTOM_HISTORY=0 skips them)
 # Settings (written into the plist by install_service.sh): KAIBOT_SERVICE_MODE (docker|python), KAIBOT_ENV_FILE,
 # KAIBOT_LOG_DIR. KAIBOT_PRICE_STREAM=on adds the price relay (scripts/price_stream.py, log price_stream.log; off by
 # default; read like the others, on/off or 1/0). KAIBOT_TICKER_CHECKS=0 turns the worker off and KAIBOT_DAILY_FETCH=0 skips the nightly bar refresh,
@@ -534,6 +535,20 @@ run_daily() {
     say "daily job: refresh the daily bar store (scripts/fetch_daily.sh; log logs/fetch_daily.log)"
     { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; ./scripts/fetch_daily.sh </dev/null; } >>logs/fetch_daily.log 2>&1 ||
       failed+=(fetch_daily)
+    # #1015: the custom lists' history requests (kaibot.history_request, migration 0062), queued from the dashboard:
+    # the same fetch as the index names, right after it and under the same lock. Exit 3: 0062 not applied yet
+    if switch KAIBOT_CUSTOM_HISTORY 1; then
+      local py=.venv/bin/python; [ -x "$py" ] || py=python3
+      say "daily job: custom-list history (scripts/fetch_custom_history.py; log logs/custom_history.log)"
+      rc=0
+      { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/fetch_custom_history.py --env "$ENV_FILE" </dev/null; } \
+        >>logs/custom_history.log 2>&1 || rc=$?
+      case "$rc" in
+        0) ;;
+        3) warned+=("custom-list history waits for migration 0062 (docs/ops/migrations_pending.md)") ;;
+        *) failed+=(custom_history) ;;
+      esac
+    fi
   fi
   # #891 (audit 3 O-9): the Alpha Vantage night batch, once a day, under the service (its PATH, this job's ping)
   # instead of a third launchd agent; after the bar refresh, which leaves the .venv it runs on. It installs nothing.
@@ -550,6 +565,17 @@ run_daily() {
     say "daily job: market notices (scripts/publish_notices.py; log logs/notices.log)"
     { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/publish_notices.py --write --env "$ENV_FILE" </dev/null; } \
       >>logs/notices.log 2>&1 || say "market notices not published (see logs/notices.log); the daily job goes on"
+  fi
+  # QA-Ops (5 Dec 2026): the auto-release job's installed copy follows the release the engine runs steadily
+  # (scripts/auto_release.py --refresh-install: only when installed, the engine steady on its verified pin, and the
+  # copy differs). Copies older than 6 Dec cannot update themselves; this is how the first new copy arrives without
+  # the owner re-running install_auto_release.sh. Never fails the daily job: a WARNING at most.
+  local ar_home="${KAIBOT_AUTO_RELEASE_HOME:-$HOME/Library/Application Support/kaibot/auto-release}"
+  if [ -f "$ar_home/auto_release.py" ]; then
+    local arpy=.venv/bin/python; [ -x "$arpy" ] || arpy=python3
+    rc=0; KAIBOT_AUTO_RELEASE_HOME="$ar_home" "$arpy" scripts/auto_release.py --repo "$REPO" --refresh-install \
+      </dev/null 2>&1 | while IFS= read -r line; do say "daily job: $line"; done || rc=$?
+    [ "$rc" = 0 ] || warned+=("auto-release job not refreshed (exit $rc; see daily.log)")
   fi
   if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
     rc=0; migration_record || rc=$?
@@ -570,5 +596,5 @@ run_daily() {
 case "${1:-}" in
   engine) run_engine ;;
   daily) run_daily ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

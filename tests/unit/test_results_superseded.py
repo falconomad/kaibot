@@ -123,3 +123,10 @@ def test_decisions_18_and_19_mark_their_501_key_figures(name):
     text = (ROOT / "docs" / "decisions" / name).read_text()
     assert f"**{sp.MARK}**" in text and "#817" in text
     assert "issuecomment-" in text, "the note links the replacement"
+
+
+def test_every_runner_rerun_of_812_that_posted_links_its_result():
+    """#870: the runner posted every queued re-run of #812 by 30 Nov; only the owner's engine run is still pending."""
+    pending = [(prefix, r.job) for prefix, r in sp.REPLACEMENTS if r.job and not r.url]
+    assert pending == []
+    assert [prefix for prefix, r in sp.REPLACEMENTS if not r.job] == ["engine_"]

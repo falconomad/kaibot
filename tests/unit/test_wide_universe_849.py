@@ -190,7 +190,7 @@ def test_done_when_no_current_member_is_its_own_sector():
     etfs = set(cfg["sectors"])
     missing = [c for c in sorted(ms.current()) if not (uni.get(ms.universe_ticker(c) or "") or sec.get(c))]
     assert missing == [] and len(ms.current()) == 500
-    assert set(sec.values()) <= etfs and len(sec) == 225
+    assert set(sec.values()) <= etfs and len(sec) == 229  # 225 on 4 Dec 2026, + SN, RKT, LNG, ROIV (Dec 2026 changes)
     assert not set(sec) & {c for c in ms.current() if ms.universe_ticker(c)}  # one source per company
 
 
@@ -342,6 +342,53 @@ def test_the_nightly_pit_store_check_and_the_universe_guard_pass_with_the_full_i
     narrow = psc.check(mac_wide, h.UNIVERSE, now=h.NOW, wide=False)
     assert narrow["ok"] and narrow["verdict"].startswith("OK: live path would trade 272 stocks; 228 members")
     assert narrow["live"]["universe"] == "tickers" and rep["live"]["universe"] == "full_index"
+    # the runner job before the switch (queue.yaml, pit-store-check-849-full-index-*) shows the marker by name
+    assert rep["fetch_marker"]["state"] == "present" and rep["fetch_marker"]["through"] == str(h.LAST)
+    assert f"Fetch marker (#848): {mac_wide / 'daily' / 'fetch_complete.json'} through {h.LAST}" in text
+
+
+def test_the_store_check_names_the_fetch_marker_and_the_wide_check_fails_without_it(tmp_path, monkeypatch,
+                                                                                     fixture_world):
+    """#849's runner job proves `data/daily/fetch_complete.json` (#848) exists: the report prints the marker, or that
+    there is none, and the full-index check FAILs by name without it; an unreadable marker is said too."""
+    venue, stocks = fixture_world
+    root = tmp_path / "marker"
+    shutil.copytree(tmp_path / "venue" / "daily", root / "daily")
+    uni, ms = _pit_store(root, stocks, ("P29",))
+    monkeypatch.setattr(pit.Membership, "load", classmethod(lambda cls, *a, **k: ms))
+    last = venue.day(len(venue.dates) - 1)
+    now = _at(last, time(21))
+    marker = root / "daily" / "fetch_complete.json"
+    rep = psc.check(root, uni, wide=True, now=now)
+    assert rep["fetch_marker"] == {"path": str(marker), "state": "missing"}
+    assert f"Fetch marker (#848): none at {marker}" in psc.render(rep)
+    assert not rep["ok"] and "completion marker" in rep["verdict"] and "#848" in rep["verdict"]
+    marker.write_text("not json")
+    rep = psc.check(root, uni, wide=True, now=now)
+    assert rep["fetch_marker"]["state"] == "unreadable" and "cannot be read" in psc.render(rep) and not rep["ok"]
+    db.write_complete(root / "daily", last, now, 31)
+    rep = psc.check(root, uni, wide=True, now=now)
+    m = rep["fetch_marker"]
+    assert m["state"] == "present" and m["through"] == str(last) and m["keys"] == 31 and m["finished_at"]
+    assert f"Fetch marker (#848): {marker} through {last}, 31 keys, finished " in psc.render(rep)
+    assert rep["live"]["universe"] == "full_index" and "error" not in rep["live"]
+
+
+def test_the_runner_may_run_the_full_index_check_and_it_is_queued():
+    """The production check before the switch runs as a read-only runner job (no hand run on the Mac): the allow-list
+    takes `--universe tickers|full_index` and nothing new."""
+    import research_runner as rr
+
+    cfg = rr.load_allowed()
+    jobs = {j["id"]: j for j in rr.load_queue()}
+    job = jobs["pit-store-check-849-full-index-2026-12-05"]
+    checked = rr.check_job(job, cfg)
+    assert checked.id == job["id"] and job["args"] == ["--universe", "full_index"] and job["posts_to_issue"] == 849
+    spec = cfg.specs["scripts/check_pit_store.py"]
+    assert set(spec.flags) == {"--json", "--complete", "--manifest", "--universe"} and not spec.env
+    for bad in (["--universe", "today"], ["--universe", "full_index;x"]):
+        with pytest.raises(rr.JobError):
+            rr.check_job({**job, "id": "x-bad", "args": bad}, cfg)
 
 
 def test_the_daily_data_checks_read_a_widened_name_from_its_store_key(mac_wide, committed):

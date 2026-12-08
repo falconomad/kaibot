@@ -97,9 +97,24 @@ before. Lightweight, hand-made, older and off-main tags are skipped (the dry run
 **The promotion**: `./scripts/release.sh <tag>`, `./scripts/service.sh restart`, then up to 10 minutes
 (`KAIBOT_AUTO_RELEASE_HEALTH_MIN`) for a healthy pinned start, read from local files only: `engine.log` since the
 restart says `Release: <tag>@<sha>`, `engine up (code <tag>@<sha>)` (the `code_sha` of every heartbeat) and
-`engine lease confirmed and journal verified` (the lease is renewed by every heartbeat), `data/live/running_commit` is
+the lease taken: `engine lease confirmed and journal verified` (said at every start from the release after
+rel-20261205-1 on) or `engine lease taken (host ...` (older releases); the lease is renewed by every heartbeat, `data/live/running_commit` is
 the tag's commit, and a minute later the service is still running with no `engine exited with code N`, refused
 start or `REFUSED:` line (run_engine.sh's exit codes as `service_run.sh` logs them).
+
+**5 Dec 2026 (QA-Ops)**: until then the job asked for `engine lease confirmed and journal verified`, which only a
+*degraded* start's confirmation said; a normal start says `engine lease taken (host ...)` and verifies the journal
+silently. So no normal start could ever look healthy: rel-20261205-1 was promoted at 18:04 UTC and rolled back at
+18:14 UTC, and it is in `data/auto_release/refused` (it stays there; the next, newer tag is not affected). Since then
+the engine says the line at every normal start too (the copy installed on 4 Dec reads it and passes), and the job
+accepts both lines. Tests: `tests/unit/test_auto_release_start_lines.py` runs the 4 Dec copy against today's start.
+
+**The job updates itself**: after a healthy promotion, and at any later run that finds the engine steady on its pin,
+it replaces its installed copy (`auto_release.py`, `healthcheck.py`, the calendar; from the pinned tag's commit) and
+writes `SOURCE` (`<tag> <commit> <time> self-update`); `data/release_history.log` says `the job updated itself from
+... to ...`. A copy too old to do this is replaced by the daily job (`service_run.sh daily`, `auto_release.py
+--refresh-install`: only when the job is installed and the engine runs steadily on its verified pin). Re-running
+`install_auto_release.sh` is needed only if its launchd plist changes.
 
 **When it does not start healthy**: the job re-pins the previous release, restarts, waits for it the same way, adds
 the tag to `data/auto_release/refused` (never tried again; delete the line to allow it) and sends a **fail ping**

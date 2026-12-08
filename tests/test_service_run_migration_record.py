@@ -23,7 +23,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
-ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in range(1, 60)]
+# 0001-0059 and 0061-0063 (applied 5 Dec 2026); 0060 is pending, so production has no row for it
+ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in [*range(1, 60), 61, 62, 63]]
 
 
 def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, str]]:
@@ -74,7 +75,7 @@ def test_a_history_that_stops_early_fails_the_daily_job(tmp_path):
     r = _daily(repo, env)
     assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout
     log = (repo / "logs" / "migration_record.log").read_text()
-    assert "history: 0048 has no row" in log and "migration record: 24 differences" in log
+    assert "history: 0048 has no row" in log and "migration record: 30 differences" in log
 
 
 @pytest.fixture

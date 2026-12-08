@@ -662,7 +662,8 @@ def supabase_down_at_a_restart(tmp: Path) -> list[Check]:
     check(out, "no heartbeat attempted while reducing only (every write the engine tried, failed or not)",
           not beats and later, beats[:3] or f"none; {len(later)} after the confirmation")
     check(out, "the lease is confirmed once Supabase is back", at is not None and at >= back, at and _ny(at))
-    lines = [m for lv, m in w.log.lines if m.startswith("engine lease confirmed and journal verified")]
+    lines = [m for lv, m in w.log.lines if m.startswith("engine lease confirmed and journal verified")
+             and " at start (host " not in m]  # D0's normal start says it too (QA-Ops, 5 Dec 2026)
     check(out, "the log says fully active (entries allowed)",
           lines and lines[0] == "engine lease confirmed and journal verified: fully active (entries allowed)",
           lines[:1] or "no confirmation line")

@@ -5,9 +5,11 @@ import { parseBook, parseSeries } from "./book";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
 import { type Marks, parseMarks } from "./marks";
+import { type ExtAnswer, parseExtended } from "./extended";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
+import { parseHistory } from "./history";
 import { fixInviteList } from "./invites";
 export { coerce };
 
@@ -363,14 +365,22 @@ export const api = {
   saveTickerList: (name: string, symbols: string[]) =>
     rpc<{ ok: boolean; name: string; symbols: string[] }>("kb_save_ticker_list", { p_name: name, p_symbols: symbols }),
   deleteTickerList: (name: string) => rpc<{ ok: boolean }>("kb_delete_ticker_list", { p_name: name }),
+  /** #1015 (migration 0062): each ticker's 10-year history download status; null while 0062 isn't applied. */
+  historyStatus: async (symbols: string[]) => {
+    const r = await optional(() => rpc<unknown>("kb_history_status", { p_symbols: symbols }));
+    return r === null ? null : parseHistory(r);
+  },
+  /** #1015: "Download 10 years of history for backtesting?" -> Yes. Queues the tickers for the Mac's night job. */
+  requestHistory: async (symbols: string[]) =>
+    parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
   // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
   book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
   /** #229 (migration 0020): null while 0020 isn't applied (the function does not exist yet). */
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
-  /** Live marks (api/marks.ts): what the paper account holds and each stock's price now, read from Alpaca paper (GET
-   *  only) for the owner, at most once in 10 s. Null when the function cannot answer here (no keys on a preview, local
+  /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from
+   *  the data host's IEX snapshots with the data pair (#835; GET only), for the owner, at most once in 10 s. Null when the function cannot answer here (no keys on a preview, local
    *  dev, not deployed, not the owner): the page then keeps the engine's minute ledger and the close marks
    *  (lib/marks.ts). A request that fails throws, so the last answer stays until it is 30 s old. */
   marks: async (): Promise<Marks | null> => {
@@ -382,6 +392,15 @@ export const api = {
     noteServerTime(r.headers.get("date"), sent, at); // #886: the server's clock for the heartbeat's age too
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
     return parseMarks(await r.json().catch(() => null), at, r.headers.get("date"));
+  },
+  /** #1070: the held stocks' latest extended-hours trade (api/extended.ts), shown apart from the booked figures
+   *  (lib/extended.ts). Null when the function cannot answer here; a request that fails throws. */
+  extended: async (): Promise<ExtAnswer | null> => {
+    const token = (await supa.auth.getSession()).data.session?.access_token;
+    if (!token) return null;
+    const r = await fetch("/api/extended", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
+    return parseExtended(await r.json().catch(() => null));
   },
   /** Streamed prices (lib/stream.ts, scripts/price_stream.py): joins the private Realtime channel that only the owner
    *  may read (migration 0032) and calls `on` with each message the relay broadcasts, at most one a second. Returns the

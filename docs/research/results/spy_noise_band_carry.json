@@ -2,11 +2,11 @@
  "rule": "spy_noise_band_carry",
  "preregistered": false,
  "family": "spy_intraday_momentum",
- "generated_at": "2026-11-23T12:27:51+00:00",
+ "generated_at": "2026-11-30T10:26:44+00:00",
  "trials": {
   "rule": 2,
-  "registry": 10847,
-  "family": 14
+  "registry": 9876,
+  "family": 15
  },
  "tbill": true,
  "reports_of_this_rule": [
@@ -35,10 +35,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band_carry",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_carry_20261113T084929/trades_spy_noise_band_carry_0.5bp.csv",
     "scenario": "0.5 bp"
    },
    "account": {
@@ -598,6 +601,10 @@
     "percentile": 99.4,
     "runs": 500,
     "matched": true,
+    "slots": null,
+    "unfilled": 0,
+    "exposure_gap_max_pts": null,
+    "exposure_tolerance_pts": null,
     "p_value": 0.007984031936127744,
     "kind": "random_timing",
     "pool": null,
@@ -620,7 +627,8 @@
      "positive_years": 10,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band_carry",
@@ -643,10 +651,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band_carry",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_carry_20261113T084929/trades_spy_noise_band_carry_1bp.csv",
     "scenario": "1 bp"
    },
    "account": {
@@ -1220,7 +1231,8 @@
      "positive_years": 10,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band_carry",
@@ -1243,10 +1255,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band_carry",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_carry_20261113T084929/trades_spy_noise_band_carry_2bp.csv",
     "scenario": "2 bp"
    },
    "account": {
@@ -1820,7 +1835,8 @@
      "positive_years": 10,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   },
   {
    "account_of": "spy_noise_band_carry",
@@ -1843,10 +1859,13 @@
     "end": "2026-11-06",
     "bars": null,
     "report_rule": "spy_noise_band_carry",
+    "universe_keys": null,
     "version": null,
     "fill": null,
+    "execution": null,
     "exposure_cap_pct": null,
     "cost_model_row": null,
+    "trades_file": "data/reports/spy_balanced_spy_noise_band_carry_20261113T084929/trades_spy_noise_band_carry_modelv1.csv",
     "scenario": "model v1"
    },
    "account": {
@@ -2420,7 +2439,8 @@
      "positive_years": 10,
      "n_years": 10
     }
-   ]
+   ],
+   "superseded": null
   }
  ],
  "as_reported": []

@@ -361,10 +361,17 @@ class SimBroker(BrokerBase):
         if self.cash is None:
             return {"status": "ACTIVE", **self._shorting()}
         now = _utc(self.clk())
-        value = sum(float(p["qty"]) * (self.bars.last_close(s, now) or float(p["avg_entry_price"]))
+        value = sum(float(p["qty"]) * (self.mark(s, now) or float(p["avg_entry_price"]))
                     for s, p in self.pos.items())
         return {"status": "ACTIVE", "cash": str(self.cash), "equity": str(self.cash + value),
                 "buying_power": str(max(self.cash, 0.0)), **self._shorting()}
+
+    def mark(self, symbol: str, now: datetime) -> float | None:
+        """The price a position is marked at: the last regular-session print before `now` (the session's own
+        hours, an early close included). 23/5 (from 6 Dec 2026): the SIP's pre-market, after-hours and overnight
+        prints never mark the account, so its value between two sessions is the last session's close."""
+        closes = None if self._calendar is None else {d: h[1] for d, h in self._calendar.items() if h}
+        return self.bars.last_regular_close(symbol, now, closes)
 
     def _shorting(self) -> dict:
         return {} if self.shorting_enabled is None else {"shorting_enabled": self.shorting_enabled}

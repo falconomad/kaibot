@@ -26,6 +26,7 @@ from test_failsafe_drills import DAY1, DAY2, MD, frames
 from test_live_daily_engine import POL, WantsB
 from w1_fixture import (
     AFTER_HOURS_20_NOV,
+    DEC_ROWS,
     EARLY_CLOSES,
     ENGINE_ROWS,
     LAST_MINUTE_23_NOV,
@@ -34,6 +35,7 @@ from w1_fixture import (
     POT_27_NOV,
     SESSIONS,
     SPY_CLOSES,
+    SPY_DEC,
     SPY_DIVIDENDS,
     SPY_SEPT,
     START_CASH,
@@ -195,6 +197,48 @@ class World:
     def daily_requests(self) -> list[dict]:
         """The requests for official closes (raw daily bars); the market's own read of the previous close is not one."""
         return [q for q in self.feed.asked if q["adjustment"] == "raw"]
+
+
+def test_a_note_written_before_the_official_close_follows_the_ledger_once_it_is_official(two_days):
+    """Production, 4 Dec 2026: the note said "Book: equity $95,789.76 at the last close" (written at 16:13 New York
+    from the provisional close), `ledger_day` says $95,777.90 (the official close, -$11.86). The engine's stop writes
+    the note as the close stands; once the close is official, one corrected note follows the ledger's figures, the
+    ones `ledger_day` holds, and nothing is written twice."""
+    from kaibot.agents.daily_note import KIND, NoteDesk
+
+    w = two_days()
+    w.eng.daily.note = NoteDesk(None, inline=True)  # no model: the template, written by code
+    w.hold_b()
+    w.eng.journal.append("md_send", {"session": DAY1, "strategy": MD, "targets": [["B", QTY, "buy", "rank 1"]]})
+    w.at(DAY1, "16:01")
+    assert w.eng.daily.account.close_provisional()
+    w.eng.daily.note_final()  # the engine stops at 16:01: the note is written on the provisional close
+    (first,) = [b for *_, b in w.eng.journal.entries(kinds=(KIND,))]
+    provisional = w.eng.ledger.book(w.rid).closes[-1].close_equity_venue
+    assert first["facts"]["book"]["equity_at_last_close_usd"] == round(provisional, 2)
+    assert f"${round(provisional, 2):,}" in first["text"]
+
+    w.restart()
+    w.eng.daily.note = NoteDesk(None, inline=True)
+    w.at(DAY1, "16:31")  # the next start books the official close
+    w.at(DAY1, "16:32")  # and the note follows it
+    notes = [b for *_, b in w.eng.journal.entries(kinds=(KIND,))]
+    assert len(notes) == 2
+    new, row = notes[-1], w.ledger_day(DAY1)
+    assert new["facts"]["book"] == {"equity_at_last_close_usd": row["close_equity_venue"], "cash_usd": row["cash"]}
+    assert row["close_equity_venue"] != round(provisional, 2)  # the official marks moved it
+    assert f"${row['close_equity_venue']:,}" in new["text"] and f"${round(provisional, 2):,}" not in new["text"]
+    assert new["corrected"] and new["why"].startswith("corrected:")
+    ev = [e for e in w.events("daily_note")]
+    assert ev[-1]["corrected"] == new["corrected"] and ev[-1]["text"] == new["text"]
+    assert w.eng.daily.status()["daily_note"]["text"] == new["text"]  # the heartbeat shows the corrected one
+
+    for hhmm in ("16:40", "17:00", "20:20"):  # the second read confirms the close: nothing more
+        w.at(DAY1, hhmm)
+    w.restart()
+    w.eng.daily.note = NoteDesk(None, inline=True)
+    w.at(DAY1, "20:30")
+    assert len([b for *_, b in w.eng.journal.entries(kinds=(KIND,))]) == 2 and len(w.events("daily_note")) == 2
 
 
 def official(frames_: dict, symbol: str, day: str) -> float:
@@ -430,6 +474,77 @@ def test_an_engine_without_the_source_leaves_the_rows_as_they_are(november):
     st = w.eng.tick()
     assert abs(same_start(w) - 89_563.22) < 0.5 and w.entries() == [] and w.feed.asked == []
     assert "closes_provisional" not in st and w.eng.closes_provisional() == []
+
+
+# ---------------------------------------------------------------- #879: a session the engine was down for
+@pytest.fixture
+def december(tmp_path, monkeypatch):
+    """The run as production holds it on Sat 5 Dec 2026: the nine November rows at their official returns and the
+    four rows of 30 Nov - 4 Dec, with none for Wed 2 Dec (the engine was down all day)."""
+    def make(journalled=False, rows=None) -> World:
+        closes = {**SPY_CLOSES, **SPY_DEC}
+        hours = {d: ("09:30", EARLY_CLOSES.get(d, "16:00")) for d in closes}
+        w = World(tmp_path, monkeypatch, {}, {"SPY": closes}, hours, start=et("2026-12-05", "12:00"),
+                  amount=START_CASH, universe=(), journalled=journalled)
+        w.feed.actions = SPY_DIVIDENDS
+        w.store.update("run", {"id": w.rid}, {"status": "running", "started_on": SESSIONS[0]})
+        w.eng.run = w.store.active_run()
+        booked = rows if rows is not None else {**{s: OFFICIAL_PCT[s] / 100 for s in SESSIONS}, **DEC_ROWS}
+        for s, r in booked.items():
+            w.store.upsert("daily_result", {"run_id": w.rid, "session": s, "pnl_venue": 0.0, "pnl_shadow": 0.0,
+                                            "spy_ret": r, "trades": 0, "config_version": 0}, "run_id,session")
+        return w
+
+    return make
+
+
+def test_a_session_the_engine_missed_is_inside_the_next_rows_return(december):
+    """#879's check on production's rows: Home compounds the rows to last close over the run's first close. With 3 Dec
+    measured from 2 Dec (a session without a row) it read -3.4603% against the index's -3.4850%."""
+    w = december()
+    assert abs(same_start(w) / START_CASH - 1 - (-0.034603)) < 1e-6  # what production's rows gave on 5 Dec
+
+    w.eng.tick()
+
+    rows = {r["session"]: r["spy_ret"] for r in w.store.tables["daily_result"]}
+    assert rows["2026-12-03"] == SPY_DEC["2026-12-03"] / SPY_DEC["2026-12-01"] - 1  # from the run's 1 Dec close
+    assert rows["2026-12-04"] == SPY_DEC["2026-12-04"] / SPY_DEC["2026-12-03"] - 1
+    assert "2026-12-02" not in rows
+    assert abs(same_start(w) - START_CASH * 728.08 / 754.37) < 0.01  # the done-when, to the cent
+    (e,) = [e for e in w.entries() if e["session"] == "2026-12-03"]
+    assert e["spy"]["prev_session"] == "2026-12-01" and e["spy"]["prev_close"] == 739.05
+
+
+def test_entries_measured_across_a_missed_session_are_read_again_once(december, monkeypatch):
+    """The rows production holds were booked before the fix: 3 Dec's entry says prev_session 2 Dec. The first start
+    of the fixed engine reads that session again from 1 Dec, with one entry and one event; nothing else moves, and
+    later ticks and restarts book nothing more."""
+    w = december(journalled=True)
+    with monkeypatch.context() as m:  # the engine as it was: every return from the market's previous close
+        m.setattr(oc, "booked_before", lambda sessions: dict.fromkeys(sessions))
+        w.eng.tick()
+    old = {e["session"]: e for e in w.entries()}
+    assert old["2026-12-03"]["spy"]["prev_session"] == "2026-12-02"
+    assert abs(same_start(w) / START_CASH - 1 - (-0.034603)) < 1e-6
+    n = len(w.entries())
+
+    w.restart()
+    w.clock.t += timedelta(minutes=10)
+    w.eng.tick()
+
+    new = w.entries()[n:]
+    assert [e["session"] for e in new] == ["2026-12-03"]
+    assert new[0]["spy"]["was"] == old["2026-12-03"]["spy"]["ret"] and new[0]["spy"]["prev_session"] == "2026-12-01"
+    assert [e["session"] for e in w.events()][-1] == "2026-12-03"
+    assert abs(same_start(w) - START_CASH * 728.08 / 754.37) < 0.01
+    after = json.dumps([w.entries(), w.store.tables["daily_result"]], default=str, sort_keys=True)
+    for _ in range(3):
+        w.clock.t += timedelta(minutes=10)
+        w.eng.tick()
+    w.restart()
+    w.clock.t += timedelta(minutes=10)
+    w.eng.tick()
+    assert json.dumps([w.entries(), w.store.tables["daily_result"]], default=str, sort_keys=True) == after
 
 
 # ---------------------------------------------------------------- the read-only preview of the repair

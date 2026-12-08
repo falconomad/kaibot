@@ -74,3 +74,31 @@ def test_a_stop_whose_activities_cover_its_shares_is_filled(monkeypatch):
     b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
     om.cancel(r.coid)
     assert r.state is St.FILLED and r.cum == 30
+
+
+def test_an_activity_delivered_twice_is_one_fill(monkeypatch):
+    """Soak 7 Dec (seed 797652350, christmas_no_calendar, the wide book): the venue's activities listed one fill twice
+    (same id) while the order read was down. Summed twice, a 30-share order read "60 of 30 filled": `cum` 60 against
+    30 booked, an "unbooked" difference no booking could clear, and Flatten and stop waited for it for ever. One id
+    is one fill, as `read_fills` books it."""
+    b, om, r = adopted_stop(monkeypatch, ledger=0.0)
+    oid = r.order_id
+    fill = {"id": "a1", "order_id": oid, "symbol": "A", "side": "sell", "qty": "30", "price": "90",
+            "transaction_time": "2026-09-15T15:00:00Z", "activity_type": "FILL"}
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): [fill, dict(fill)])
+    b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
+    om.cancel(r.coid)
+    assert r.state is St.FILLED and r.cum == 30 and "30 of 30 filled" in r.reason
+
+
+def test_two_fills_of_one_order_under_different_ids_still_add_up(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch, ledger=0.0)
+    oid = r.order_id
+    rows = [{"id": f"a{i}", "order_id": oid, "symbol": "A", "side": "sell", "qty": "15", "price": "90",
+             "transaction_time": "2026-09-15T15:00:00Z", "activity_type": "FILL"} for i in (1, 2)]
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): rows)
+    b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
+    om.cancel(r.coid)
+    assert r.state is St.FILLED and r.cum == 30

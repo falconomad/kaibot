@@ -1,0 +1,116 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.391304,
+    "percentile": 60.9,
+    "runs": 2000
+   },
+   "label": "rule|1x",
+   "neighbours": [
+    {
+     "alpha": 0.030238,
+     "alpha_t": 0.791166,
+     "beta": 0.494907,
+     "cagr": 0.099617,
+     "label": "neighbour|depth2",
+     "max_drawdown": 0.151601,
+     "mean_exposure": 0.822796,
+     "neighbour": "depth2"
+    },
+    {
+     "alpha": 0.027248,
+     "alpha_t": 0.695619,
+     "beta": 0.496399,
+     "cagr": 0.096734,
+     "label": "neighbour|lr10",
+     "max_drawdown": 0.159758,
+     "mean_exposure": 0.821978,
+     "neighbour": "lr10"
+    },
+    {
+     "alpha": 0.022977,
+     "alpha_t": 0.582779,
+     "beta": 0.487125,
+     "cagr": 0.090551,
+     "label": "neighbour|noscore",
+     "max_drawdown": 0.169014,
+     "mean_exposure": 0.816402,
+     "neighbour": "noscore"
+    },
+    {
+     "alpha": 0.022707,
+     "alpha_t": 0.582086,
+     "beta": 0.497909,
+     "cagr": 0.091852,
+     "label": "neighbour|refit6m",
+     "max_drawdown": 0.175618,
+     "mean_exposure": 0.816799,
+     "neighbour": "refit6m"
+    },
+    {
+     "alpha": 0.025359,
+     "alpha_t": 0.652645,
+     "beta": 0.460727,
+     "cagr": 0.089515,
+     "label": "neighbour|ridge",
+     "max_drawdown": 0.166098,
+     "mean_exposure": 0.817578,
+     "neighbour": "ridge"
+    }
+   ],
+   "research_window": {
+    "alpha": 0.019299,
+    "alpha_t": 0.500377,
+    "beta": 0.515966,
+    "cagr": 0.090818,
+    "costs_a_year": 0.002323,
+    "exposure_matched_spy_cagr": 0.109974,
+    "idle_cash_in_bills": {
+     "alpha": 0.012295,
+     "alpha_t": 0.320735,
+     "bills_a_year": 0.023208,
+     "cagr": 0.095302,
+     "sharpe_above_bills": 0.543582
+    },
+    "max_drawdown": 0.163568,
+    "mean_exposure": 0.822396,
+    "return_above_exposure_matched_spy": -0.015124,
+    "return_above_exposure_matched_spy_t": -0.511441,
+    "sessions": 1931,
+    "sharpe": 0.67398,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "trend_momentum_gbm",
+   "run": "engine_core, point_in_time, costs v1",
+   "trials_for_rule": 6,
+   "why": null
+  }
+ ],
+ "code_sha": "b580907",
+ "cost_model": "v1",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks: none stored in this report."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "trend_momentum_gbm_balanced_pit_20261127T205734.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-11-27T20:57:34+00:00",
+ "set": "engine_core",
+ "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "superseded": null,
+ "universe_keys": 713,
+ "universe_mode": "point_in_time"
+}
