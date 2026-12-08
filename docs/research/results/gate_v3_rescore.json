@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-30T10:26:44+00:00",
+ "generated_at": "2026-12-05T22:35:38+00:00",
  "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
  "window": [
   "2017-05-01",
@@ -471,10 +471,10 @@
  "tbill": true,
  "registry": {
   "configurations": 9876,
-  "rows": 883,
-  "runs": 883,
-  "superseded_rows": 283,
-  "configurations_replaced_by_reruns": 5277,
+  "rows": 884,
+  "runs": 884,
+  "superseded_rows": 284,
+  "configurations_replaced_by_reruns": 5278,
   "unreadable_lines": 0,
   "by_strategy": {
    "ath_breakout": 18,
@@ -502,10 +502,10 @@
    "winners_run": 346
   },
   "sources": [
-   "file data/trials.jsonl: 883 rows"
+   "file data/trials.jsonl: 884 rows"
   ]
  },
- "reports_read": 60,
+ "reports_read": 61,
  "other_files": [
   "filing_flags_study.json",
   "index_cost_calibration.json",
@@ -531,7 +531,7 @@
     "gate_version": "3.1",
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "ath_breakout",
@@ -669,6 +669,8 @@
        "n_trials": 1054,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.0007677774302876247,
+       "power_ir": 0.5,
        "family": "new_highs_breakout",
        "configurations": 1054,
        "trial_sharpes_used": 0,
@@ -992,7 +994,7 @@
     "gate_version": "3.1",
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "ath_breakout",
@@ -1109,6 +1111,8 @@
        "n_trials": 1054,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.0007677774302876247,
+       "power_ir": 0.5,
        "family": "new_highs_breakout",
        "configurations": 1054,
        "trial_sharpes_used": 0,
@@ -1424,7 +1428,7 @@
     "gate_version": "3.1",
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "ath_breakout",
@@ -1541,6 +1545,8 @@
        "n_trials": 1054,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.0007677774302876247,
+       "power_ir": 0.5,
        "family": "new_highs_breakout",
        "configurations": 1054,
        "trial_sharpes_used": 0,
@@ -1856,7 +1862,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "dip_reversal",
@@ -1960,6 +1966,8 @@
        "n_trials": 7597,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.00011179127288680804,
+       "power_ir": 0.5,
        "family": "intraday_dip_reversal",
        "configurations": 7597,
        "trial_sharpes_used": 0,
@@ -2259,7 +2267,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "dip_reversal",
@@ -2363,6 +2371,8 @@
        "n_trials": 7597,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.00011179127288680804,
+       "power_ir": 0.5,
        "family": "intraday_dip_reversal",
        "configurations": 7597,
        "trial_sharpes_used": 0,
@@ -2699,7 +2709,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "mom_12_1_band",
@@ -3090,6 +3100,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -3582,7 +3594,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "mom_12_1_band",
@@ -3956,6 +3968,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -4448,7 +4462,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": null,
     "gate_a": {
@@ -4563,6 +4577,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -4925,7 +4941,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": null,
     "gate_a": {
@@ -5023,6 +5039,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -5348,7 +5366,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "dip_reversal",
@@ -5452,6 +5470,8 @@
        "n_trials": 7597,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.00011179127288680804,
+       "power_ir": 0.5,
        "family": "intraday_dip_reversal",
        "configurations": 7597,
        "trial_sharpes_used": 0,
@@ -5751,7 +5771,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "dip_reversal",
@@ -5855,6 +5875,8 @@
        "n_trials": 7597,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.00011179127288680804,
+       "power_ir": 0.5,
        "family": "intraday_dip_reversal",
        "configurations": 7597,
        "trial_sharpes_used": 0,
@@ -6154,7 +6176,7 @@
     "gate_version": "3.1",
     "rule": "news_continuation",
     "family": "news_drift",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "news_continuation",
@@ -6264,6 +6286,8 @@
        "n_trials": 12,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.05906836344385953,
+       "power_ir": 0.5,
        "family": "news_drift",
        "configurations": 12,
        "trial_sharpes_used": 0,
@@ -6582,7 +6606,7 @@
     "gate_version": "3.1",
     "rule": "news_gap_week",
     "family": "news_drift",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "news_gap_week",
@@ -6712,6 +6736,8 @@
        "n_trials": 12,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.05906836344385953,
+       "power_ir": 0.5,
        "family": "news_drift",
        "configurations": 12,
        "trial_sharpes_used": 0,
@@ -7036,7 +7062,7 @@
     "gate_version": "3.1",
     "rule": "orb_stocks_in_play",
     "family": "opening_range_breakout",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "orb_stocks_in_play",
@@ -7144,6 +7170,8 @@
        "n_trials": 4,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.17106785208904496,
+       "power_ir": 0.5,
        "family": "opening_range_breakout",
        "configurations": 4,
        "trial_sharpes_used": 0,
@@ -7456,7 +7484,7 @@
     "gate_version": "3.1",
     "rule": "overnight_spy",
     "family": "overnight_premium",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "overnight_spy",
@@ -7563,6 +7591,8 @@
        "n_trials": 346,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.002270547482575619,
+       "power_ir": 0.5,
        "family": "overnight_premium",
        "configurations": 346,
        "trial_sharpes_used": 0,
@@ -7870,7 +7900,7 @@
     "gate_version": "3.1",
     "rule": "post_earnings_week",
     "family": "earnings_drift",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "post_earnings_week",
@@ -8000,6 +8030,8 @@
        "n_trials": 7,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.09946509059907227,
+       "power_ir": 0.5,
        "family": "earnings_drift",
        "configurations": 7,
        "trial_sharpes_used": 0,
@@ -8324,7 +8356,7 @@
     "gate_version": "3.1",
     "rule": "pullback_uptrend",
     "family": "short_term_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "pullback_uptrend",
@@ -8463,6 +8495,8 @@
        "n_trials": 18,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.039912339921987075,
+       "power_ir": 0.5,
        "family": "short_term_reversal",
        "configurations": 18,
        "trial_sharpes_used": 0,
@@ -8789,7 +8823,7 @@
     "gate_version": "3.1",
     "rule": "rel_strength",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "rel_strength",
@@ -8899,6 +8933,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -9213,7 +9249,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_noise_band",
@@ -9352,6 +9388,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -9682,7 +9720,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_noise_band",
@@ -9809,6 +9847,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -10136,7 +10176,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_noise_band",
@@ -10263,6 +10303,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -10590,7 +10632,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_noise_band",
@@ -10717,6 +10759,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -11030,12 +11074,12 @@
   {
    "rule": "spy_noise_band",
    "scored_as": "spy_noise_band",
-   "run": "spy_cost_rerun, today, costs v2_index, v2idx",
-   "report": "spy_cost_rerun_balanced_20261126T153719.json",
+   "run": "spy_cost_rerun, point_in_time, costs v2_index, v2idx",
+   "report": "spy_cost_rerun_balanced_20261205T223538.json",
    "label": "spy_noise_band|v2idx",
    "evidence_rank": [
     5,
-    1,
+    0,
     1
    ],
    "gate_v2": null,
@@ -11044,7 +11088,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_noise_band",
@@ -11103,56 +11147,56 @@
      "engine": "simbroker",
      "cost_model": "v2_index",
      "fill": "not stated",
-     "data_repairs": false,
+     "data_repairs": true,
      "benchmark": "spy_total_return",
-     "report": "spy_cost_rerun_balanced_20261126T153719.json",
-     "run_at": "2026-11-26T15:37:19+00:00",
-     "code_sha": "2744cf6"
+     "report": "spy_cost_rerun_balanced_20261205T223538.json",
+     "run_at": "2026-12-05T22:35:38+00:00",
+     "code_sha": "4be5fea5"
     },
     "sessions": 1931,
     "sessions_before_window_dropped": 0,
     "sessions_in_holdout_dropped": 0,
     "marks": {
      "s1": {
-      "met": null,
+      "met": true,
       "numbers": {
        "sessions": 1931,
-       "annualised": 0.005355495170544063,
-       "se": 0.0014597019355952873,
-       "t": 3.668896395865924,
+       "annualised": 0.00257976718624138,
+       "se": 0.001642900179247751,
+       "t": 1.570251935466098,
        "lags": 7,
-       "p_one_sided": 0.00012179988300231592,
-       "tracking_error": 0.004502609109746274,
-       "information_ratio": 1.1894204093692358,
+       "p_one_sided": 0.058178255663599354,
+       "tracking_error": 0.004880837374321418,
+       "information_ratio": 0.5285501212996355,
        "interval": [
-        0.0031812341920421615,
-        0.007699558185108464
+        -0.0001509839905581976,
+        0.005275371873737555
        ],
        "interval_level": 0.9,
-       "bootstrap_share_above_zero": 1.0
+       "bootstrap_share_above_zero": 0.9425
       },
       "limit": {
        "annualised_above": 0.0
       },
-      "why": "the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the timing benchmark would be measured against cash (#703); re-run it with the column",
+      "why": "",
       "judged": true
      },
      "s2": {
-      "met": null,
+      "met": true,
       "numbers": {
        "active_return_at": {
-        "1x": 0.005355495170544063,
-        "2x": 0.004408578094208317,
-        "3x": 0.003461661017872571
+        "1x": 0.00257976718624138,
+        "2x": 0.0016328501099056344,
+        "3x": 0.0006859330335698891
        },
        "costs_a_year": 0.0009469170763357461,
-       "breakeven_multiple": 6.655717173533343
+       "breakeven_multiple": 3.724385535662976
       },
       "limit": {
        "costs_multiple": 2.0,
        "annualised_above": 0.0
       },
-      "why": "the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the timing benchmark would be measured against cash (#703); re-run it with the column",
+      "why": "",
       "judged": true
      },
      "s3": {
@@ -11170,15 +11214,17 @@
       "judged": true
      },
      "s4": {
-      "met": null,
+      "met": false,
       "numbers": {
-       "dsr": 0.945215166018871,
-       "psr": 0.9997328801490065,
-       "sharpe": 1.1894204093692358,
+       "dsr": 0.3798606787261474,
+       "psr": 0.9268506693689348,
+       "sharpe": 0.5285501212996355,
        "hurdle": 0.6398270204256487,
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -11195,18 +11241,23 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the timing benchmark would be measured against cash (#703); re-run it with the column",
+      "why": "deflated Sharpe 0.380 is below 0.9",
       "judged": true
      },
      "s5": {
-      "met": null,
+      "met": false,
       "numbers": {
-       "universe": "today"
+       "universe": "point_in_time",
+       "source": "this run is on the point-in-time universe",
+       "s1": true,
+       "s2": true,
+       "s3": null,
+       "s4": false
       },
       "limit": {
        "universe": "point_in_time"
       },
-      "why": "no run on the point-in-time universe was supplied",
+      "why": "S1 to S4 do not all hold on the point-in-time universe",
       "judged": true
      },
      "s6": {
@@ -11240,11 +11291,10 @@
     "provisional": true,
     "provisional_reasons": [
      "cost_model is 'v2_index', a pass needs 'v2'",
-     "data_repairs is False, a pass needs True",
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
-    "verdict": "incomplete",
-    "verdict_text": "incomplete, hindsight (Amendment 1 written after the first run)",
+    "verdict": "fail",
+    "verdict_text": "fail, hindsight (Amendment 1 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)",
@@ -11263,27 +11313,27 @@
      ],
      "kind": "timing",
      "benchmark": "average_matched_time_weighted",
-     "mean_exposure": 0.0,
+     "mean_exposure": 0.018399822371828068,
      "mean_close_exposure": 0.0,
-     "mean_intraday_exposure": null,
+     "mean_intraday_exposure": 0.018399822371828068,
      "rule": {
       "sessions": 1931,
-      "total_return": 0.2420433349242077,
-      "cagr": 0.028691295746786638,
-      "max_drawdown": 0.0029136030724881135,
+      "total_return": 0.23812789227415498,
+      "cagr": 0.028267512856302357,
+      "max_drawdown": 0.002913859111070227,
       "sharpe": {
        "n": 1931,
-       "sharpe": 1.1894204093692358,
-       "se": 0.31310245083915816,
-       "t": 3.7988217792017385,
+       "sharpe": 1.103360899855808,
+       "se": 0.314149083414776,
+       "t": 3.5122206560731013,
        "lags": 7,
-       "t_naive": 3.2925035570497583,
+       "t_naive": 3.054277241981579,
        "se_naive": 0.36125106283408653,
-       "haircut": 0.5947102046846179,
+       "haircut": 0.551680449927904,
        "haircut_share": 0.5,
        "warning": true,
-       "mean_ann": 0.005355495170544063,
-       "vol_ann": 0.004502609109746274
+       "mean_ann": 0.0049432576216511745,
+       "vol_ann": 0.004480181980616843
       }
      },
      "rule_cash_at_zero": {
@@ -11308,22 +11358,22 @@
      },
      "benchmark_curve": {
       "sessions": 1931,
-      "total_return": 0.19220120969453447,
-      "cagr": 0.023207689544754384,
-      "max_drawdown": 2.499710604841887e-06,
+      "total_return": 0.21393531372420904,
+      "cagr": 0.025622913493007493,
+      "max_drawdown": 0.006409329764135441,
       "sharpe": {
        "n": 1931,
-       "sharpe": 0.0,
-       "se": "inf",
-       "t": 0.0,
+       "sharpe": 0.6998684270142709,
+       "se": 0.3553016650770929,
+       "t": 1.969786510464043,
        "lags": 7,
-       "t_naive": 0.0,
+       "t_naive": 1.9373463472291643,
        "se_naive": 0.36125106283408653,
-       "haircut": 0.0,
+       "haircut": 0.34993421350713544,
        "haircut_share": 0.5,
        "warning": false,
-       "mean_ann": 0.0,
-       "vol_ann": 0.0
+       "mean_ann": 0.0023634904354097935,
+       "vol_ann": 0.0033770496627383937
       }
      },
      "spy": {
@@ -11348,15 +11398,15 @@
      },
      "alpha_beta": {
       "n": 1931,
-      "alpha": 0.004549672660248333,
-      "alpha_se": 0.0013641809859880557,
-      "alpha_t": 3.3350946149957323,
-      "beta": 0.006273345062253757,
-      "beta_se": 0.001413856180101926,
-      "r2": 0.06539092717399297,
-      "tracking_error": 0.0043540336656051155,
+      "alpha": 0.004150148464799313,
+      "alpha_se": 0.0013587515050838585,
+      "alpha_t": 3.0543837112755776,
+      "beta": 0.006174371340332651,
+      "beta_se": 0.0014013246942287958,
+      "r2": 0.06397964333238804,
+      "tracking_error": 0.0043356163223948726,
       "lags": 7,
-      "alpha_se_ols": 0.001574427971331462
+      "alpha_se_ols": 0.0015677682202742118
      },
      "cash": "Treasury bills on both sides",
      "calendar_years": [
@@ -11364,81 +11414,81 @@
        "year": 2017,
        "sessions": 170,
        "months": 8,
-       "return": 0.008147132642889687,
-       "max_drawdown": 0.0006035915224091859,
+       "return": 0.007995969230358613,
+       "max_drawdown": 0.0006140674344163877,
        "partial": true,
-       "benchmark": 0.007259170816981131,
-       "excess": 0.0008879618259085564
+       "benchmark": 0.00954719322160602,
+       "excess": -0.001551223991247408
       },
       {
        "year": 2018,
        "sessions": 251,
        "months": 12,
-       "return": 0.027603012682577033,
-       "max_drawdown": 0.0016537860708820684,
+       "return": 0.027254087121744597,
+       "max_drawdown": 0.001659602132810245,
        "partial": false,
-       "benchmark": 0.019966804720688014,
-       "excess": 0.007636207961889019
+       "benchmark": 0.019003819015126266,
+       "excess": 0.00825026810661833
       },
       {
        "year": 2019,
        "sessions": 252,
        "months": 12,
-       "return": 0.022043554997260184,
-       "max_drawdown": 0.0010556783798215674,
+       "return": 0.02169775852729594,
+       "max_drawdown": 0.0010640515105453385,
        "partial": false,
-       "benchmark": 0.02121987718882523,
-       "excess": 0.0008236778084349528
+       "benchmark": 0.026072840772540573,
+       "excess": -0.0043750822452446325
       },
       {
        "year": 2020,
        "sessions": 253,
        "months": 12,
-       "return": 0.003988524974322116,
-       "max_drawdown": 0.0029136030724878914,
+       "return": 0.003926070242306734,
+       "max_drawdown": 0.002913859111070227,
        "partial": false,
-       "benchmark": 0.003719874879560381,
-       "excess": 0.0002686500947617354
+       "benchmark": 0.007738239994182106,
+       "excess": -0.0038121697518753717
       },
       {
        "year": 2021,
        "sessions": 252,
        "months": 12,
-       "return": 0.012157107779911414,
-       "max_drawdown": 0.0017832831767632396,
+       "return": 0.012146557526076851,
+       "max_drawdown": 0.0017840004574161128,
        "partial": false,
-       "benchmark": 0.0004607238968823424,
-       "excess": 0.011696383883029071
+       "benchmark": 0.005249998138127099,
+       "excess": 0.006896559387949752
       },
       {
        "year": 2022,
        "sessions": 251,
        "months": 12,
-       "return": 0.029472844672084664,
-       "max_drawdown": 0.001780467758244364,
+       "return": 0.029231949776380883,
+       "max_drawdown": 0.001780948531828641,
        "partial": false,
-       "benchmark": 0.020557599259929837,
-       "excess": 0.008915245412154826
+       "benchmark": 0.016955176192910093,
+       "excess": 0.01227677358347079
       },
       {
        "year": 2023,
        "sessions": 250,
        "months": 12,
-       "return": 0.06149892637406462,
-       "max_drawdown": 0.0011674275279721646,
+       "return": 0.060372560783770624,
+       "max_drawdown": 0.0011745387905961469,
        "partial": false,
-       "benchmark": 0.05318136525203143,
-       "excess": 0.00831756112203319
+       "benchmark": 0.05685297503397568,
+       "excess": 0.00351958574979494
       },
       {
        "year": 2024,
        "sessions": 252,
        "months": 12,
-       "return": 0.05634777948075986,
-       "max_drawdown": 0.0018340591903636128,
+       "return": 0.05533299998340735,
+       "max_drawdown": 0.0018372654484130058,
        "partial": false,
-       "benchmark": 0.05280945415836302,
-       "excess": 0.0035383253223968403
+       "benchmark": 0.05627429335210943,
+       "excess": -0.0009412933687020786
       }
      ]
     },
@@ -11446,24 +11496,24 @@
      "s1": {
       "20": {
        "interval": [
-        0.0031812341920421615,
-        0.007699558185108464
+        -0.0001509839905581976,
+        0.005275371873737555
        ],
-       "bootstrap_share_above_zero": 1.0
+       "bootstrap_share_above_zero": 0.9425
       },
       "60": {
        "interval": [
-        0.003014964360196667,
-        0.007789022621497801
+        -0.0002588747670873731,
+        0.005574558432845401
        ],
-       "bootstrap_share_above_zero": 1.0
+       "bootstrap_share_above_zero": 0.9305
       },
       "120": {
        "interval": [
-        0.0027967842449314923,
-        0.008131065477713383
+        -0.00046422551193913537,
+        0.005879756224300782
        ],
-       "bootstrap_share_above_zero": 1.0
+       "bootstrap_share_above_zero": 0.917
       }
      }
     }
@@ -11495,7 +11545,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": null,
     "gate_a": {
@@ -11593,6 +11643,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -11897,7 +11949,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": null,
     "gate_a": {
@@ -11983,6 +12035,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -12284,7 +12338,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": null,
     "gate_a": {
@@ -12370,6 +12424,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -12671,7 +12727,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": null,
     "gate_a": {
@@ -12757,6 +12813,8 @@
        "n_trials": 15,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.04760680738936933,
+       "power_ir": 0.5,
        "family": "spy_intraday_momentum",
        "configurations": 15,
        "trial_sharpes_used": 0,
@@ -13326,7 +13384,7 @@
     "gate_version": "3.1",
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_trend_filter",
@@ -13477,6 +13535,8 @@
        "n_trials": 6,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.11546399565518342,
+       "power_ir": 0.5,
        "family": "index_trend_timing",
        "configurations": 6,
        "trial_sharpes_used": 0,
@@ -14068,7 +14128,7 @@
     "gate_version": "3.1",
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "spy_trend_filter",
@@ -14219,6 +14279,8 @@
        "n_trials": 6,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.11546399565518342,
+       "power_ir": 0.5,
        "family": "index_trend_timing",
        "configurations": 6,
        "trial_sharpes_used": 0,
@@ -14544,7 +14606,7 @@
     "gate_version": "3.1",
     "rule": "trend_highs",
     "family": "new_highs_breakout",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_highs",
@@ -14657,6 +14719,8 @@
        "n_trials": 1054,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.0007677774302876247,
+       "power_ir": 0.5,
        "family": "new_highs_breakout",
        "configurations": 1054,
        "trial_sharpes_used": 0,
@@ -15015,7 +15079,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_momentum",
@@ -15446,6 +15510,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -15958,7 +16024,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_momentum",
@@ -16389,6 +16455,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -16901,7 +16969,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_momentum",
@@ -17315,6 +17383,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -17790,7 +17860,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_momentum",
@@ -18200,6 +18270,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -18664,7 +18736,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_momentum",
@@ -19074,6 +19146,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -19539,7 +19613,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum_gbm",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "trend_momentum_gbm",
@@ -19685,6 +19759,8 @@
        "n_trials": 761,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
        "family": "cross_sectional_momentum",
        "configurations": 761,
        "trial_sharpes_used": 32,
@@ -20006,7 +20082,7 @@
     "gate_version": "3.1",
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "weekly_fall_rebound",
@@ -20144,6 +20220,8 @@
        "n_trials": 18,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.039912339921987075,
+       "power_ir": 0.5,
        "family": "short_term_reversal",
        "configurations": 18,
        "trial_sharpes_used": 0,
@@ -20467,7 +20545,7 @@
     "gate_version": "3.1",
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "weekly_fall_rebound",
@@ -20605,6 +20683,8 @@
        "n_trials": 18,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.039912339921987075,
+       "power_ir": 0.5,
        "family": "short_term_reversal",
        "configurations": 18,
        "trial_sharpes_used": 0,
@@ -20923,7 +21003,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "dip_reversal",
@@ -21027,6 +21107,8 @@
        "n_trials": 7597,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.00011179127288680804,
+       "power_ir": 0.5,
        "family": "intraday_dip_reversal",
        "configurations": 7597,
        "trial_sharpes_used": 0,
@@ -21326,7 +21408,7 @@
     "gate_version": "3.1",
     "rule": "winners_run",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "winners_run",
@@ -21433,6 +21515,8 @@
        "n_trials": 7597,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
+       "power": 0.00011179127288680804,
+       "power_ir": 0.5,
        "family": "intraday_dip_reversal",
        "configurations": 7597,
        "trial_sharpes_used": 0,
@@ -21736,7 +21820,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "index_core",
@@ -21897,6 +21981,8 @@
         "hurdle": 0.2155681102110311,
         "dsr": 0.26647398350079393,
         "psr": 0.890719019230554,
+        "power": 0.8778986207153794,
+        "power_ir": 0.5,
         "why": "deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations)"
        }
       },
@@ -22444,7 +22530,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "index_core",
@@ -22605,6 +22691,8 @@
         "hurdle": 0.21696839801708756,
         "dsr": 0.25833392502336405,
         "psr": 0.8859722309905437,
+        "power": 0.8721879281433451,
+        "power_ir": 0.5,
         "why": "deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations)"
        }
       },
@@ -23152,7 +23240,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "index_core",
@@ -23313,6 +23401,8 @@
         "hurdle": 0.2172173268977669,
         "dsr": 0.25608094188206276,
         "psr": 0.884618955870012,
+        "power": 0.871161491849954,
+        "power_ir": 0.5,
         "why": "deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations)"
        }
       },
@@ -23861,7 +23951,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "index_core_trend_momentum",
@@ -24030,6 +24120,8 @@
         "hurdle": 0.2510649547594059,
         "dsr": 0.07905617784987205,
         "psr": 0.6709089791622821,
+        "power": 0.7110976769255517,
+        "power_ir": 0.5,
         "why": "deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations)"
        }
       },
@@ -24687,7 +24779,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "index_core_trend_momentum",
@@ -24856,6 +24948,8 @@
         "hurdle": 0.22567606001502521,
         "dsr": 0.19615155324806302,
         "psr": 0.8409633589702722,
+        "power": 0.8344627806268463,
+        "power_ir": 0.5,
         "why": "deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations)"
        }
       },
@@ -25513,7 +25607,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
-    "generated_at": "2026-11-30T10:26:44Z",
+    "generated_at": "2026-12-05T22:35:38Z",
     "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
     "prereg": {
      "rule": "index_core_trend_momentum",
@@ -25682,6 +25776,8 @@
         "hurdle": 0.20112092423748312,
         "dsr": 0.17749202533657757,
         "psr": 0.8235316379059909,
+        "power": 0.9296820824859925,
+        "power_ir": 0.5,
         "why": "deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations)"
        }
       },
@@ -26436,5 +26532,6 @@
     "max_drawdown_pct": 37.54
    }
   }
- ]
+ ],
+ "hand_picked": []
 }
