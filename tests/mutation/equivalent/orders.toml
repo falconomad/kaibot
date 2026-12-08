@@ -59,7 +59,8 @@ reason = "the alias default \"\" -> \"XXXX\": no order is keyed by either, so `o
 # ---- engine/orders.py, target `orders` (#546, fourth pass; 8 Dec 2026 against main @ 61a6970): read_fills, adopt_order,
 # _adopt, _poll, _send_lost_again, submit, resend, _claim, _gone_from_open (#1088), _miss, _lost_evidence, _fold.
 # tests/unit/test_order_paths_survivors.py kills the rest. A local run of those functions with the target's whole
-# test list: these 76 are left, each read against the code
+# test list: these 76 were left, each read against the code. 75 since #1119: `_send_lost_again`'s `last_miss=None`
+# now reaches the journal, so its mutant 17, which drops it, is killed.
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_18"
@@ -148,10 +149,6 @@ reason = "`again=True` dropped (False): after `_ask_cancel` the request time is 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_poll__mutmut_94"
 reason = "`again=True` -> False: after `_ask_cancel` the request time is `now`, so the second read always finds the next request not due (the wait is at least CANCEL_RESEND_S) and returns; `again` never decides"
-
-[[equivalent]]
-mutant = "kaibot.engine.orders.xǁOrderManagerǁ_send_lost_again__mutmut_17"
-reason = "`last_miss=None` dropped: `_append` leaves out every None value, so it never reached the journal either way (the record keeps its last miss)"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_send_lost_again__mutmut_5"

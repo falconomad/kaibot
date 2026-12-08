@@ -179,7 +179,7 @@ def test_a_lost_order_is_sent_again_under_its_own_id_journalled_first():
     m = mgr(v)
     r = lost(m)
     assert send(m) is r and len(v.sent) == 1 and v.sent[0].client_order_id == C1
-    assert states(m)[0] == {"coid": C1, "state": "intent", "reason": RESENT, "misses": 0}
+    assert states(m)[0] == {"coid": C1, "state": "intent", "reason": RESENT, "misses": 0, "last_miss": None}
     assert [k for _, _, k, _ in m.journal.rows] == ["om_state", "om_state"]  # the same terms: no om_terms
     assert r.state is St.ACCEPTED
 
@@ -189,6 +189,30 @@ def test_a_lost_order_sent_again_without_an_answer_counts_its_lookups_from_zero(
     r = lost(m)
     send(m)
     assert (r.state, r.reason, r.misses) == (St.UNKNOWN, "503: down", 0)
+
+
+def test_a_lost_order_sent_again_clears_its_last_miss_in_the_record_and_the_journal_1119():
+    """#1119: `last_miss=None` reaches the journal, so a restart's fold agrees with the running process, and a
+    kill right after the intent leaves an orphan that waits for a new lookup by client id before `resend`."""
+    m = mgr(Venue(answer=err(503, "down")))
+    r = lost(m)
+    send(m)
+    assert r.last_miss is None and r.misses == 0
+    for upto in (len(m.journal.rows), 1):  # a restart's fold; and a kill right after the intent was journalled
+        folded = mgr()
+        lost(folded)
+        for _, _, k, b in m.journal.rows[:upto]:
+            folded._fold(k, b)
+        assert folded.orders[C1].last_miss is None
+    assert folded.orders[C1].state is St.INTENT and not OrderManager.resendable(folded.orders[C1])
+
+
+def test_other_none_values_are_still_left_out_of_the_journal_1119():
+    m = mgr()
+    r = lost(m)
+    m._state(r, St.UNKNOWN, reason=None, venue=None, last_miss=None)
+    assert states(m)[-1] == {"coid": C1, "state": "unknown", "last_miss": None}
+    assert r.reason == LOST
 
 
 @pytest.mark.parametrize("req, terms", [
