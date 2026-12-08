@@ -360,7 +360,9 @@ class OrderManager:
         return sum(r.cum - max(r.booked, r.waived) for r in rs if r.side == "sell")
 
     def _append(self, kind: str, body: dict) -> None:
-        body = {k: v for k, v in body.items() if v is not None}
+        # None values are left out, except `last_miss=None`, which clears the record's last miss (#1119: a lost order
+        # sent again counts its lookups from zero; dropped, the old miss stayed and made the orphan `resendable`)
+        body = {k: v for k, v in body.items() if v is not None or k == "last_miss"}
         self.journal.append(kind, body)
         self._fold(kind, body)
 
