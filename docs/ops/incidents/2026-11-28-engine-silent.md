@@ -1,6 +1,7 @@
 # Incident: the engine silent for 44 hours, 28-29 Nov 2026 (third audit E-4 / O-19, #827)
 
-**Status:** the engine is back. Recorded on 5 Dec 2026, from a read-only reading of the production database by QA-Ops.
+**Status:** the engine is back. Recorded on 5 Dec 2026, from a read-only reading of the production database by QA-Ops;
+amended on 8 Dec 2026 with the scheduled nightly shutdown (see "Amendment, 8 Dec 2026").
 **Cause:** an **orderly stop** of the Mac's processes at 00:56 UTC on Saturday 28 Nov. The engine wrote its
 `engine_stop` five seconds after its last beat. Something ended it cleanly, as a logout, a macOS shutdown or
 restart, or `service.sh stop` does. A power cut, a crash or a kernel panic writes no `engine_stop`. Which of these
@@ -50,5 +51,36 @@ shutdown or restart, which also ends the launchd agents) better than one process
    lesson stands either way: a clean stop outside a planned pause must raise an alarm (the dead-man alarm and the
    always-on checks of M21 and M28 cover it from 4 Dec).
 2. **The second silence (1 Dec 21:36 UTC to 4 Dec 09:24 UTC)** is not on record as a planned pause, so it is counted
-   as an incident of its own with the same cause class (an orderly stop on the Mac, cause not recorded) and the same
-   follow-up. It needs no separate fix beyond this one.
+   as an incident of its own. Its likely cause is now known: see "Amendment, 8 Dec 2026" below. It needs no separate
+   fix beyond the one there.
+
+## Amendment, 8 Dec 2026 (QA-Ops, #827): a scheduled nightly shutdown
+
+**Found:** the Mac had a repeating `pmset` schedule that shut it down at **22:30 Berlin (21:30 UTC) on weekdays**.
+The owner removed it on the morning of 8 Dec with `sudo pmset repeat cancel`; `pmset -g sched` is now empty. Nothing
+in the repository set it, and when it was added is not recorded (Mon 30 Nov had no stop at 21:30 UTC, so probably
+between 30 Nov and 1 Dec; the owner's to confirm, not needed for this record).
+
+**Likely cause of the 1-4 Dec and 7-8 Dec silences.** A scheduled shutdown ends the user session in order, so the
+engine writes a clean `engine_stop` and no `planned_stop` row, which is what the database shows each time:
+
+| When (UTC) | Berlin | What the database shows (`kaibot.event`) |
+|---|---|---|
+| Tue 1 Dec 21:36:55 | 22:36 | Clean `engine_stop` (event 240), no `planned_stop` row, minutes after 22:30 Berlin. No scheduled wake followed. |
+| Fri 4 Dec 09:24 | 10:24 | The engine is back: `engine_gap` (event 242), 59.8 h. The sessions of 2 and 3 Dec were missed. |
+| Fri 4 Dec 21:30:03 | 22:30 | Clean `engine_stop` (event 329), no `planned_stop` row. Starts at 22:18 and 22:22 UTC when the Mac was switched on for the release install; the weekend stop (decision 22) followed. |
+| Mon 7 Dec 21:30:11 | 22:30 | `daily_note`, then a clean `engine_stop` (event 387), no `planned_stop` row. |
+| Tue 8 Dec 06:42:12 | 07:42 | `engine_start` (event 389) and `engine_gap` (event 390): 9.2 h since the last beat at 21:29:59 on 7 Dec. No session was missed. |
+
+**The 28 Nov stop does not fit.** It was at 00:56 UTC (01:56 Berlin) on a Saturday, not 22:30 Berlin on a weekday.
+Its cause stays "not recorded" (item 1 above).
+
+**What the schedule cost.** On every night it fired, the Mac was off at 03:15 Berlin, so the `com.kaibot.daily` night
+jobs (log rotation, backup, the daily bar fetch, the Alpha Vantage batch; [always_on.md](../always_on.md)) did not
+run then, and neither could the 00:45 Berlin new-listing watch (`collect_alt.py`, [listings.md](../listings.md)).
+launchd catches up a calendar job missed during sleep, not one missed while the Mac was off, so each of those nights
+was skipped and only a later run fills it in. No session was missed apart from 2 and 3 Dec.
+
+**Follow-up.** #853 makes `scripts/run_engine.sh --check` fail when `pmset -g sched` lists any scheduled shutdown,
+sleep, restart or repeating power event, and prints the fix (`sudo pmset repeat cancel`). Before, it read only
+`pmset -g` and `pmset -g custom` and passed with the schedule in place.
