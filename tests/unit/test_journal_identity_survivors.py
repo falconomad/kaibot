@@ -277,9 +277,22 @@ def test_the_bootstrap_copies_the_active_run_and_records_what_it_saw():
                    ("signal", 10), ("signal", 12), ("gate_run", 1), ("order", 3)]
     boot = st.journal.last("bootstrap")[3]
     assert boot == {"run_id": 7, "rows": 14, "prev_hash": "h2", "known": {}, "epochs": {}}
-    # (the in-memory chain after a bootstrap that imported events: #1112, not asserted here)
+    assert st._prev_hash == "h2"  # #1112: Supabase's newest event, not the imported engine_start (h1)
     assert st.bootstrap() == {"imported": 0}  # once per journal
     assert st.journal.count(("bootstrap",)) == 1
+
+
+def test_after_a_bootstrap_that_imported_events_the_chain_is_the_folds_and_a_snapshot_is_taken_1112():
+    """#1112: the bootstrap imported engine_start (h1) and journalled Supabase's newest hash (h2); the store in
+    memory goes on from h2, as a restart's fold of the same journal does, so snapshot() is not refused."""
+    remote = supabase_with_a_run()
+    st = store(remote)
+    st.bootstrap()
+    again = JournalStore(st.journal, supabase_with_a_run(), live=True)
+    assert st._prev_hash == again._prev_hash == "h2"
+    assert st.state() == again.state()
+    st.snapshot("check")  # raised SnapshotMismatch (prev_hash) before the fix
+    assert st.journal.count(("snapshot",)) == 1
 
 
 def test_the_bootstrap_copies_the_gate_runs_of_the_live_signals_only():

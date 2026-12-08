@@ -1,0 +1,183 @@
+# ---- engine/flatten.py, target `flatten` (#546, sixth pass; 8 Dec 2026 against main @ f5833ed). From the branch
+# trial 48038541887 of main: 110 survivors; the new tests at the end of tests/unit/test_flatten_survivors.py kill the
+# rest. Each entry below was read against the code
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_22"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_23"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_24"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_29"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_32"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_44"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_45"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_49"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_51"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_63"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_64"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_68"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_160"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_161"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_165"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_309"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_314"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_35"
+reason = "`have = \"\"` before the read: with no sleeves the sale loop does not run, and with sleeves `have` is set again (the positions' map, or None when unreadable) before it is read"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_103"
+reason = "the first cap of a symbol no `Pos` holds (`held > have[sym] + 1e-9`) moved by a hair (>=, - 1e-9) or by a share (+ 1.000000001): that symbol's sale then caps its sleeves again at the same `have[sym]`, first sleeve first (`venue_qty`, below), so the shares sent are the same (at most a 1e-9 share apart for the hair)"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_104"
+reason = "the first cap of a symbol no `Pos` holds (`held > have[sym] + 1e-9`) moved by a hair (>=, - 1e-9) or by a share (+ 1.000000001): that symbol's sale then caps its sleeves again at the same `have[sym]`, first sleeve first (`venue_qty`, below), so the shares sent are the same (at most a 1e-9 share apart for the hair)"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_105"
+reason = "the first cap of a symbol no `Pos` holds (`held > have[sym] + 1e-9`) moved by a hair (>=, - 1e-9) or by a share (+ 1.000000001): that symbol's sale then caps its sleeves again at the same `have[sym]`, first sleeve first (`venue_qty`, below), so the shares sent are the same (at most a 1e-9 share apart for the hair)"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_144"
+reason = "`have.get(sym, ...)`'s default: a symbol missing from `have` was skipped above (`have.get(sym, 0.0) <= 0`: continue), so `sym` is in `have` here and the default is never used"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_146"
+reason = "`have.get(sym, ...)`'s default: a symbol missing from `have` was skipped above (`have.get(sym, 0.0) <= 0`: continue), so `sym` is in `have` here and the default is never used"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_147"
+reason = "`have.get(sym, ...)`'s default: a symbol missing from `have` was skipped above (`have.get(sym, 0.0) <= 0`: continue), so `sym` is in `have` here and the default is never used"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_169"
+reason = "`sum >= venue_qty` instead of `>`: when the sleeves add up to exactly the venue's shares the cap gives every sleeve min(q, what is left) = q, the same quantities"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_md_stops__mutmut_1"
+reason = "`names = None`: `is_multi_day(strategy, None)` reads `multi_day_names()` itself, the same names, once per order instead of once"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_md_stops__mutmut_9"
+reason = "`names = None`: `is_multi_day(strategy, None)` reads `multi_day_names()` itself, the same names, once per order instead of once"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_md_stops__mutmut_5"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_md_exits_closed__mutmut_3"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_beat__mutmut_13"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁflatten_all__mutmut_51"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁflatten_all__mutmut_56"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁflatten_all__mutmut_58"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_1"
+reason = "the first `done` set: it is not read before `done` is computed again from the same entries (after the intents' loop), so a wrong first set changes nothing"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_2"
+reason = "the first `done` set: it is not read before `done` is computed again from the same entries (after the intents' loop), so a wrong first set changes nothing"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_3"
+reason = "the first `done` set: it is not read before `done` is computed again from the same entries (after the intents' loop), so a wrong first set changes nothing"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_4"
+reason = "the first `done` set: it is not read before `done` is computed again from the same entries (after the intents' loop), so a wrong first set changes nothing"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_6"
+reason = "the first `done` set: it is not read before `done` is computed again from the same entries (after the intents' loop), so a wrong first set changes nothing"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_7"
+reason = "the first `done` set: it is not read before `done` is computed again from the same entries (after the intents' loop), so a wrong first set changes nothing"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_160"
+reason = "`str(b.get(\"coid\") or \"XXXX\")`: an om_intent without a client id gives \"XXXX\" instead of \"\", and COID (^kb...) matches neither"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_221"
+reason = "`coid = \"XXXX\"` for an intent without a client id instead of \"\": neither starts with `kbfl-`, so the intent is skipped either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_rebuild_md_exits__mutmut_242"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, no broker call"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_sync_md_exits__mutmut_144"
+reason = "the fee 0.0 -> 1.0 for a sale without a run: the fee is used only in the booking, which runs only with a run (`if x[\"run_id\"] is not None`)"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_sync_md_exits__mutmut_150"
+reason = "`or 2.0` instead of 1.0 when the sleeves add up to 0: every sleeve's share `fees * q / total` is then 0 * fees / total = 0 either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.flatten.xǁFlattenǁ_flatten_md__mutmut_119"
+reason = "`left += q` in the first cap of a symbol no `Pos` holds: it only loosens that cap (every sleeve keeps min(q, a larger rest), never less than the first-come share), and the sale caps the sleeves again at the same venue quantity, first sleeve first (`venue_qty`, below): the shares sent are the same"

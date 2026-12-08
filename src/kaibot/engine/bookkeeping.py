@@ -585,8 +585,7 @@ class Bookkeeping:
         if self.daily is not None:
             for r in self.store.select("ledger_position", {"run_id": f"eq.{d.run_id}", "session": f"eq.{d.day}"}):
                 if (r["strategy"], r["symbol"]) not in held_now and float(r.get("qty") or 0) != 0:
-                    self.store.upsert("ledger_position", {**r, "qty": 0.0, "priced": False},
-                                      "run_id,session,strategy,symbol")
+                    self._position_row({**r, "qty": 0.0, "priced": False})
 
     def _stop_state(self, strategy: str, resting: bool) -> str:
         """`ledger_position.stop_state` (Product, 19 Nov 2026): "resting" with a stop at the broker; without one,
@@ -608,6 +607,10 @@ class Bookkeeping:
         `ledger_position` is a local table of the JournalStore: the refusal reaches the replicator, which sends the
         row as "missing" and reports it the same way (QA-Ops on #339, `journal.Replicator`)."""
         key = "run_id,session,strategy,symbol"
+        if abs(float(row.get("qty") or 0)) <= 1e-9:
+            # #1117: a sleeve with no shares has no stop (its fail-safe stop filled, or it was sold); a zeroed row
+            # copied from the open's row kept stop_state "resting" and its stop_px (TSLA, 7 Dec 2026)
+            row = {**row, "stop_px": None, "stop_state": self._stop_state(row["strategy"], False)}
         if row.get("stop_state") == "none_by_design":
             if not getattr(self, "_nbd_refused", False):
                 try:

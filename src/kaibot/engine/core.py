@@ -608,6 +608,15 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         for (_, s), sl in self._md_sleeves().items():  # S80: multi-day sleeves are the engine's too
             if s not in unsettled:
                 mine[s] = mine.get(s, 0) + sl.qty
+        # soak of 8 Dec 2026 (seed 797728575): the daily path's own finished order whose fill the venue reported and
+        # whose account activity has not come yet (a lagging or dropped activity) is the engine's too: its shares
+        # count on the engine's side. Before, the venue's shares looked like someone else's trade, the second minute
+        # halted entries for drift for the rest of the session, and a buy the fence had refused for a failed renewal
+        # was never sent again in its window (invariant 12c). A difference beyond those shares is still drift
+        if self.daily is not None:
+            for s, q in self.daily.unbooked_shares().items():
+                if s not in unsettled:
+                    mine[s] = mine.get(s, 0) + q
         for s, qty in mine.items():
             q = broker_pos.get(s)
             bq = float(q["qty"]) if q else 0
@@ -1597,8 +1606,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self._write_positions(b, today, why=why, qty=want)
         for r in self.store.select("ledger_position", {"run_id": f"eq.{b.run_id}", "session": f"eq.{today}"}):
             if (r["strategy"], r["symbol"]) not in want and float(r.get("qty") or 0) != 0:  # sold since
-                self.store.upsert("ledger_position", {**r, "qty": 0.0, "priced": False},
-                                  "run_id,session,strategy,symbol")
+                self._position_row({**r, "qty": 0.0, "priced": False})  # #1117: and its stop cleared
 
     def _check_recent_stops(self, today: date) -> None:
         rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "eq.daily_stop"})

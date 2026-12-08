@@ -410,11 +410,15 @@ class Reconciler:
         if self.journal is not None:
             self.journal.append("reconcile", {"when": "resolve", **fresh.summary()})
             self._was_dirty = bool(fresh.diffs)
+            # #1106: a fill on an unknown order is picked by its activity id, not by its (kind, symbol) key, so a
+            # second fill in the same stock that arrived after the owner's screen is not recorded as accepted
+            took, ids = {d.key for d in take}, _foreign_ids(fills)
             self.journal.append("reconcile_resolved", {
-                "reason": str(reason).strip(), "by": by, "diffs": [x for x in fresh.summary()["diffs"]
-                                                                   if _diff(x).key in {d.key for d in take + fills}],
+                "reason": str(reason).strip(), "by": by,
+                "diffs": [x for x in fresh.summary()["diffs"]
+                          if (str(x.get("activity")) in ids if x["kind"] == "foreign_fill" else _diff(x).key in took)],
                 "offsets": [{"kind": d.kind, "symbol": d.symbol, "offset": d.offset} for d in take],
-                "foreign": sorted(_foreign_ids(fills))})
+                "foreign": sorted(ids)})
         else:
             self._mem.update({d.key: d.offset for d in take})
             self._mem_fills.update(_foreign_ids(fills))
