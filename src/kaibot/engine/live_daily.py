@@ -1063,6 +1063,19 @@ class LiveDaily:
         om = self.om
         return {r.symbol for r in om.working() if r.purpose != "stop"} if om is not None else set()
 
+    def unbooked_shares(self) -> dict[str, float]:
+        """Soak of 8 Dec 2026 (seed 797728575): per symbol, the shares finished orders of this path filled at the
+        venue that the ledger has not booked yet (`OrderManager.settling`: the order's status showed the fill, its
+        account activity has not come), signed: a buy's shares are the venue's already (+), a sale's are gone (-).
+        The drift check counts them on the engine's side, so its own fill whose activity lags is not drift."""
+        om = self.om
+        out: dict[str, float] = {}
+        for r in list(om.settling.values()) if om is not None else ():
+            q = r.cum - max(r.booked, r.waived)
+            if q > 1e-9:
+                out[r.symbol] = out.get(r.symbol, 0.0) + (q if r.side == "buy" else -q)
+        return out
+
     def own_order_ids(self) -> set[str]:
         """The venue ids of every order this path's order manager placed or adopted (a fail-safe stop it took
         over included): never an unknown order to the account guard (`Engine.check_account`)."""
