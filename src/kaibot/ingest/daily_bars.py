@@ -385,6 +385,12 @@ def _dead(last: date, through: date) -> bool:
     return last < through - timedelta(days=DEAD_AFTER_DAYS)
 
 
+def is_dead(last: date, through: date) -> bool:
+    """Has a series whose file was fetched through `through` ended (its last bar `last` more than DEAD_AFTER_DAYS
+    before)? An ended as-of series is fresh for good (`is_fresh`)."""
+    return _dead(last, through)
+
+
 def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
     """Does a stored file already hold everything a request made now would return? Raw bars never change after
     the fact, so a file is fresh until a new session may exist; an ended series (delisted) stays fresh for good."""
