@@ -1051,7 +1051,9 @@ class JournalStore:
         body = {"run_id": run and run["id"], "rows": n, "prev_hash": prev, **seen}
         self.journal.append("bootstrap", body)
         self._know(body)
-        self._prev_hash = self._prev_hash or prev
+        # #1112: as the fold does (`bootstrap` entries after the imports), the chain goes on from Supabase's newest
+        # event, not from the last imported `engine_start`; else snapshot() refuses until the first new event
+        self._prev_hash = prev or self._prev_hash
         return {"imported": n, "run_id": run and run["id"]}
 
 
