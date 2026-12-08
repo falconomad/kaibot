@@ -380,6 +380,17 @@ jobs:
     script: scripts/report_851_rows.py
     args: []
     posts_to_issue: 851
+  # #849 (10C.7) again, after the December changes: the full-index job of 5 Dec failed only on AES and TECH (no bar of
+  # 4 Dec), and both left the index (#1079: SN for AES from 2 Dec, RKT for TECH from 4 Dec; their keys came with the
+  # jobs above, and #847's check of 7 Dec 18:45 UTC is OK). The same read-only check, full-index view, on the engine's
+  # store as it is now (no `needs`: the key jobs above have run). Expected: the "Fetch marker (#848): ..." line,
+  # "Live universe: the full index (#849): ..." and "OK: live path would trade ~490-500 stocks", exit 0. Posts on
+  # #847 with the other December checks. This OK is the first of PR #1029's two conditions (the second, a green
+  # nightly soak with the wide seeds, was met on 6 and 7 Dec).
+  - id: pit-store-check-849-full-index-2026-12-08
+    script: scripts/check_pit_store.py
+    args: ["--universe", "full_index"]
+    posts_to_issue: 847
   # #870 / #871 (M26 12.1, 12.2): the results pages again. results-export-after812-2026-11-30 (PR #949) ran after
   # every runner re-run of #812 but wrote `~/Projects/kaibot/data/trials.jsonl` into spy_noise_band.json: the runner's
   # data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6) and results.portable() knew only
@@ -410,6 +421,17 @@ jobs:
   - id: spy-cost-rerun-intraday-2026-12-05
     script: scripts/spy_cost_rerun.py
     args: ["--end", "2024-12-31"]
+    posts_to_issue: 876
+  # #876 (S-6, S-7, S-17) and #875 (S-5): the gate v3.1 table re-scored after the cost re-run above, which wrote
+  # `exposure_intraday` (its comment on #876: exit 0, "Mean position 13.16% of equity"). It reads that run's daily
+  # file from data/reports, so the engine-path intraday row (spy_noise_band, spy_cost_rerun) is scored against SPY
+  # held for the same time-weighted exposure, not against T-bills; it prints each book's and sleeve's figures at
+  # blocks of 20, 60 and 120 sessions and, since #1031, the power line of every verdict (#875). Runs no rule, loads
+  # no bar, logs no trial; the table comes back as the runner's results pull request.
+  - id: gate-v3-1-rescore-876-2026-12-08
+    script: scripts/gate_v3_rescore.py
+    args: []
+    needs: [spy-cost-rerun-intraday-2026-12-05]
     posts_to_issue: 876
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on

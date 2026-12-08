@@ -44,6 +44,11 @@ cd "$(dirname "$0")/.."
 REPO="$(pwd -P)"
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
 RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+# #837: once the runner is a daemon of its own user (install_runner.sh --daemon), its checkout is the daemon's
+RUNNER_DAEMON="${KAIBOT_RUNNER_DAEMON_PLIST:-/Library/LaunchDaemons/com.kaibot.research-runner.plist}"
+if [ -z "${KAIBOT_RUNNER_CHECKOUT:-}" ] && [ -f "$RUNNER_DAEMON" ] && command -v plutil >/dev/null 2>&1; then
+  RUNNER="$(plutil -extract WorkingDirectory raw -o - "$RUNNER_DAEMON" 2>/dev/null || echo "$RUNNER")"
+fi
 
 # A setting: the environment when set there, else the .env, else the default (service_run.sh's `setting`); a
 # leading ~/ is the home folder.

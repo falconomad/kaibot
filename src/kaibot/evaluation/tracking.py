@@ -105,14 +105,55 @@ def target_names(target: Mapping | None) -> set[str]:
     return {s for s, _ in w} if isinstance(w, list) else set(w)
 
 
+def target_ranked(target: Mapping | None) -> int | None:
+    """How many stocks the decision ranked (`features.ranked`, written by the momentum rules), or None."""
+    n = ((target or {}).get("features") or {}).get("ranked")
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
+def target_held(target: Mapping | None) -> set[str]:
+    """The names the deciding book held: the ones it keeps (`features.keep`) and the ones it sells (`sell`)."""
+    if not target:
+        return set()
+    keep = (target.get("features") or {}).get("keep") or []
+    sell = target.get("sell") or []
+    return set(keep) | {p[0] for p in sell if isinstance(p, list | tuple) and p} | (
+        set(sell) if isinstance(sell, Mapping) else set())
+
+
+def band_edge(live: Mapping | None, replay: Mapping | None, only_replay: set[str], only_live: set[str]) -> str | None:
+    """Where the names only one side buys sit in that side's buy list (best first): `band edge` when they are its
+    last ones (the other side's top-20% band ended just before them: it ranked fewer stocks, or the edge names'
+    scores differ by a hair), `inside the band` otherwise (a name the other side did not rank or could not buy).
+    None when no buy differs."""
+    def buys(t):
+        return list(((t or {}).get("features") or {}).get("buy") or [])
+
+    out = []
+    for names, t in ((only_replay, replay), (only_live, live)):
+        bought = buys(t)
+        diff = [n for n in bought if n in names]
+        if diff:
+            out.append("band edge" if set(bought[-len(diff):]) == set(diff) else "inside the band")
+    if not out:
+        return None
+    return "band edge" if all(x == "band edge" for x in out) else "inside the band"
+
+
 def compare_targets(live: Mapping[str, Mapping | None], replay: Mapping[str, Mapping | None]) -> list[dict]:
     """Per decision session both have: the same names (the acceptance check: the replay reproduces the journalled
-    target lists), and the names only one side holds."""
+    target lists), the names only one side holds, how many stocks each side ranked (#874: the rule buys from the top
+    20% of what it ranked, so a view that ranked fewer stocks has a narrower band), and the names only one side's
+    book held when it decided (a fill that differed earlier, not the decision)."""
     out = []
     for s in sorted(set(live) & set(replay)):
         a, b = target_names(live[s]), target_names(replay[s])
+        ha, hb = target_held(live[s]), target_held(replay[s])
         out.append({"session": s, "same": a == b, "names_live": len(a), "names_replay": len(b),
-                    "only_live": sorted(a - b), "only_replay": sorted(b - a)})
+                    "only_live": sorted(a - b), "only_replay": sorted(b - a),
+                    "edge": band_edge(live[s], replay[s], b - a, a - b),
+                    "ranked_live": target_ranked(live[s]), "ranked_replay": target_ranked(replay[s]),
+                    "held_only_live": sorted(ha - hb), "held_only_replay": sorted(hb - ha)})
     return out
 
 
@@ -121,7 +162,7 @@ def _bp(x) -> str:
 
 
 def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dict], as_of: date | str,
-           notes: Sequence[str] = ()) -> str:
+           notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None) -> str:
     """The weekly page: one section per universe segment, the stop rule's state, the target-list check."""
     out = [f"# {rule}: the paper record against the SimBroker replay of the same sessions (Gate C tracking)", "",
            f"Written {as_of} by `scripts/tracking_report.py` (M26 12.5, #874). Run {run.get('id')}: "
@@ -148,13 +189,40 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
                 for d, x, r in zip(t["dates"], t["daily_bp"], t["rolling_bp"], strict=True)]
         if t["missing_in_replay"]:
             out += ["", "Sessions of the live record without a replay session: " + ", ".join(t["missing_in_replay"])]
-    out += ["", "## The journalled target lists against the replay's", ""]
-    if not targets:
-        out.append("No decision session in common.")
-    else:
-        out += ["| Decision session | Same names | Live | Replay | Only live | Only replay |",
-                "|---|---|---|---|---|---|"]
-        out += [f"| {t['session']} | {'yes' if t['same'] else '**no**'} | {t['names_live']} | {t['names_replay']} | "
-                f"{', '.join(t['only_live'][:12]) or '-'} | {', '.join(t['only_replay'][:12]) or '-'} |"
-                for t in targets]
+    decided = decided or {}
+    out += ["", "## The journalled target lists against the replay's decisions", "",
+            "The acceptance check (#874): on each journalled decision session the decision core "
+            "(`engine.daily.decide_after_close`) is run on the replay's view of that evening with the book the journal "
+            "says the live engine held (`md_decision.held`). Same view and same holdings must give the same names. "
+            "`Ranked` is how many stocks each side ranked: the rule buys from the top 20% of them, so a view that "
+            "ranked fewer stocks (a decision taken while the store refresh was still running) has a narrower band.", ""]
+    out += _target_table(targets, decided, held=False)
+    if free_run:
+        out += ["", "### The free-running replay's target lists (information, not the check)", "",
+                "The SimBroker replay keeps its own book: it fills every order at the close, where the paper venue "
+                "may leave a market-on-close order unfilled. A name its book held and the live book did not "
+                "(`held only in the replay`) comes from an earlier fill, not from the decision.", ""]
+        out += _target_table(free_run, decided, held=True)
     return "\n".join(out) + "\n"
+
+
+def _ranked(t: Mapping) -> str:
+    a, b = t.get("ranked_live"), t.get("ranked_replay")
+    return "-" if a is None and b is None else f"{'?' if a is None else a} / {'?' if b is None else b}"
+
+
+def _target_table(targets: Sequence[dict], decided: Mapping[str, str], held: bool) -> list[str]:
+    if not targets:
+        return ["No decision session in common."]
+    out = ["| Decision session | Decided (live) | Same names | Live | Replay | Ranked (live / replay) | Only live | "
+           "Only replay | Buys that differ |" + (" Held only in the replay | Held only live |" if held else ""),
+           "|---|---|---|---|---|---|---|---|---|" + ("---|---|" if held else "")]
+    for t in targets:
+        row = (f"| {t['session']} | {decided.get(t['session'], '-')} | {'yes' if t['same'] else '**no**'} | "
+               f"{t['names_live']} | {t['names_replay']} | {_ranked(t)} | {', '.join(t['only_live']) or '-'} | "
+               f"{', '.join(t['only_replay']) or '-'} | {t.get('edge') or '-'} |")
+        if held:
+            row += (f" {', '.join(t.get('held_only_replay') or []) or '-'} |"
+                    f" {', '.join(t.get('held_only_live') or []) or '-'} |")
+        out.append(row)
+    return out

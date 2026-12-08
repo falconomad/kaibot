@@ -7,6 +7,15 @@
 #   ./scripts/install_runner.sh --status             loaded? which checkout? the runner's token? the last log lines
 #   ./scripts/install_runner.sh --prepare            set up the runner's checkout only (no launchd; works on Linux)
 #   ./scripts/install_runner.sh --dry-run --out DIR  write the plist to DIR only (no launchctl; works on Linux)
+#   sudo ./scripts/install_runner.sh --daemon --user NAME [--python PATH]
+#                                                    #837: move the runner to its own macOS user NAME (a Standard
+#                                                    user, not an admin): its own checkout, .venv, secrets folder and
+#                                                    token under NAME's home, a launchd DAEMON running as NAME, the
+#                                                    owner's agent removed (docs/ops/research_runner.md, "Its own
+#                                                    macOS user"). --dry-run --daemon --user NAME --out DIR writes the
+#                                                    daemon's plist to DIR only.
+#   ./scripts/install_runner.sh --runner-env SRC OUT write the runner's own .env to OUT from the secrets folder SRC
+#                                                    (what --daemon does; only the names its jobs need; works on Linux)
 # QA-Ops audit (25 Nov 2026): the runner never works in the engine's checkout. Its checkout is
 # KAIBOT_RUNNER_CHECKOUT (default ~/Projects/kaibot-runner), a second clone of the same repository; the engine's is
 # KAIBOT_ENGINE_CHECKOUT (default: the WorkingDirectory of com.kaibot.engine's plist, else ~/Projects/kaibot).
@@ -17,16 +26,35 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd -P)"
 LABEL=com.kaibot.research-runner
-ACTION=install; DRY=0; OUT="$HOME/Library/LaunchAgents"
+ACTION=install; DRY=0; OUT=""; DAEMON=0; RUSER=""; RPYTHON=""; ENV_SRC=""; ENV_OUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --uninstall) ACTION=uninstall;; --status) ACTION=status;; --prepare) ACTION=prepare;;
     --dry-run) DRY=1;; --out) OUT="$2"; shift;;
-    *) sed -n '2,10p' "$0"; exit 2;;
+    --daemon) DAEMON=1;; --user) RUSER="$2"; shift;; --python) RPYTHON="$2"; shift;;
+    --runner-env) ACTION=runner-env; ENV_SRC="$2"; ENV_OUT="$3"; shift 2;;
+    *) sed -n '2,19p' "$0"; exit 2;;
   esac; shift
 done
+home_of() {  # home_of USER: that user's home folder (Directory Services on macOS, else the passwd entry)
+  if command -v dscl >/dev/null 2>&1; then dscl . -read "/Users/$1" NFSHomeDirectory 2>/dev/null | awk '{print $2}'
+  else getent passwd "$1" 2>/dev/null | cut -d: -f6; fi
+}
+# #837: with --daemon this runs as root (sudo) for the owner (SUDO_USER); the engine and the old agent are the owner's
+OWNER="$(id -un)"; OHOME="$HOME"
+if [ "$DAEMON" = 1 ]; then
+  [ -n "$RUSER" ] || { echo "install_runner: --daemon needs --user NAME (the runner's own macOS user)" >&2; exit 2; }
+  [ "$ACTION" = install ] || { echo "install_runner: --daemon installs; use --status or --uninstall alone" >&2; exit 2; }
+  OWNER="${SUDO_USER:-$OWNER}"; [ "$OWNER" = root ] || OHOME="${KAIBOT_OWNER_HOME:-$(home_of "$OWNER")}"
+  RHOME="${KAIBOT_RUNNER_HOME:-$(home_of "$RUSER")}"
+  [ -n "$RHOME" ] || { echo "install_runner: no macOS user $RUSER (owner step: System Settings > Users & Groups > Add User > Standard)" >&2; exit 1; }
+  export KAIBOT_RUNNER_CHECKOUT="${KAIBOT_RUNNER_CHECKOUT:-$RHOME/Projects/kaibot-runner}"
+  OUT="${OUT:-/Library/LaunchDaemons}"
+fi
+OUT="${OUT:-$HOME/Library/LaunchAgents}"
 PLIST="$OUT/$LABEL.plist"
-ENGINE_PLIST="$HOME/Library/LaunchAgents/com.kaibot.engine.plist"
+DAEMON_PLIST="/Library/LaunchDaemons/$LABEL.plist"
+ENGINE_PLIST="$OHOME/Library/LaunchAgents/com.kaibot.engine.plist"
 # data/ of the engine never linked into the runner's data/: the engine's state, the old runner's state, the pins, the auto-release job's state and switch
 PRIVATE="live runner RELEASE HOLD release_history.log auto_release AUTO_RELEASE_OFF"
 # what the allowed jobs write under data/ (reports, alarm files, the SEC store): the runner's own copies, cloned
@@ -47,7 +75,7 @@ canon() {  # an absolute path without links (the folder need not exist yet; its 
   if [ -d "$p" ]; then (cd "$p" && pwd -P); else mkdir -p "$(dirname "$p")"; echo "$(cd "$(dirname "$p")" && pwd -P)/$(basename "$p")"; fi
 }
 ENGINE="${KAIBOT_ENGINE_CHECKOUT:-$(plist_value "$ENGINE_PLIST" WorkingDirectory)}"
-ENGINE="$(canon "${ENGINE:-$HOME/Projects/kaibot}")"
+ENGINE="$(canon "${ENGINE:-$OHOME/Projects/kaibot}")"
 RUNNER="$(canon "${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}")"
 LOG="$RUNNER/data/runner/runner.log"
 say() {
@@ -66,7 +94,7 @@ within() {  # within A B: A is B or inside it (by device and inode: macOS folder
 }
 within "$RUNNER" "$ENGINE" && die "the runner's checkout ($RUNNER) is or is inside the engine's ($ENGINE): set KAIBOT_RUNNER_CHECKOUT"
 within "$ENGINE" "$RUNNER" && die "the engine's checkout ($ENGINE) is inside the runner's ($RUNNER)"
-if [ "$DRY" = 0 ] && [ "$ACTION" != prepare ] && [ "$(uname -s)" != Darwin ]; then
+if [ "$DRY" = 0 ] && [ "$ACTION" != prepare ] && [ "$ACTION" != runner-env ] && [ "$(uname -s)" != Darwin ]; then
   echo "launchd is macOS only (use --prepare, or --dry-run --out DIR)"; exit 1
 fi
 
@@ -81,6 +109,20 @@ try:
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
     sys.exit(1)' "$1"
+}
+
+own_venv() {  # #837: $RUNNER/.venv of its own from the hash-locked requirements-ml.txt (research + ml extras)
+  local py="${KAIBOT_RUNNER_PYTHON:-python3}"
+  if [ -L "$RUNNER/.venv" ]; then
+    rm "$RUNNER/.venv"; echo "install_runner: removed the .venv link to the engine's (#837: a .venv of its own)"
+  fi
+  if [ ! -x "$RUNNER/.venv/bin/python" ]; then
+    "$py" -m venv "$RUNNER/.venv" || die "could not make $RUNNER/.venv with $py"
+    echo "install_runner: made $RUNNER/.venv with $py"
+  fi
+  "$RUNNER/.venv/bin/pip" install -q --disable-pip-version-check --require-hashes -r "$RUNNER/requirements-ml.txt" \
+    || die "pip could not install $RUNNER/requirements-ml.txt into $RUNNER/.venv"
+  echo "install_runner: $RUNNER/.venv holds requirements-ml.txt (its own; the engine's .venv is not used)"
 }
 
 prepare() {  # the runner's own checkout: clone (or update when clean on main), .venv, data/ links, state copied
@@ -99,7 +141,9 @@ prepare() {  # the runner's own checkout: clone (or update when clean on main), 
   fi
   mkdir -p "$RUNNER/data"
   [ -L "$RUNNER/data" ] && die "$RUNNER/data is a link: the runner keeps a data/ of its own (remove the link)"
-  if [ ! -e "$RUNNER/.venv" ] && [ ! -L "$RUNNER/.venv" ]; then
+  if [ "${KAIBOT_RUNNER_OWN_VENV:-0}" = 1 ]; then  # #837: the runner's user has a .venv of its own, never a link
+    own_venv
+  elif [ ! -e "$RUNNER/.venv" ] && [ ! -L "$RUNNER/.venv" ]; then
     if [ -x "$ENGINE/.venv/bin/python" ]; then
       ln -s "$ENGINE/.venv" "$RUNNER/.venv"
       echo "install_runner: .venv -> $ENGINE/.venv (shared; the runner never installs into it)"
@@ -148,11 +192,24 @@ print(len(json.load(open(sys.argv[1]))))' "$RUNNER/data/runner/done.json") done 
 
 case "$ACTION" in
   uninstall)
+    if [ -f "$DAEMON_PLIST" ]; then  # #837: the daemon needs root
+      [ "$(id -u)" = 0 ] || die "the runner is a daemon ($DAEMON_PLIST): sudo $0 --uninstall"
+      launchctl bootout "system/$LABEL" 2>/dev/null || true
+      rm -f "$DAEMON_PLIST"; say "uninstalled the daemon $LABEL (the runner's user, its home and data/runner kept)"; exit 0
+    fi
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
     rm -f "$PLIST"
     say "uninstalled $LABEL (data/runner kept)"; exit 0;;
   status)
-    launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E 'state|last exit|run interval' || echo "$LABEL is not loaded"
+    if [ -f "$DAEMON_PLIST" ]; then  # #837: the daemon of the runner's own user
+      PLIST="$DAEMON_PLIST"
+      echo "runner user: $(plist_value "$PLIST" UserName) (daemon $DAEMON_PLIST)"
+      launchctl print "system/$LABEL" 2>/dev/null | grep -E 'state|last exit|run interval' || echo "$LABEL is not loaded"
+      [ ! -f "$HOME/Library/LaunchAgents/$LABEL.plist" ] ||
+        echo "WARNING: $HOME/Library/LaunchAgents/$LABEL.plist is there too: two runners (sudo $0 --daemon --user ... removes it)"
+    else
+      launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E 'state|last exit|run interval' || echo "$LABEL is not loaded"
+    fi
     used="$(plist_value "$PLIST" WorkingDirectory)"
     echo "runner checkout: ${used:-none (no plist at $PLIST)}"
     echo "engine checkout: $ENGINE"
@@ -163,6 +220,11 @@ case "$ACTION" in
            "on $(git -C "$used" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?');" \
            ".venv -> $(readlink "$used/.venv" 2>/dev/null || echo 'its own')"
       LOG="$used/data/runner/runner.log"
+    fi
+    if [ -f "$DAEMON_PLIST" ]; then  # #837: the token is in the runner's own folder, which only that user can read
+      u="$(plist_value "$DAEMON_PLIST" UserName)"
+      echo "runner token: in ~$u/Projects/kaibot-secrets (only $u can read it): sudo -u $u -H $used/scripts/runner_token.sh --check"
+      tail -n 20 "$LOG" 2>/dev/null || true; exit 0
     fi
     # #711: the runner's own token. Product (26 Nov 2026): with no token file at all (and none ever used), the runner
     # still uses this user's gh login, with a WARNING each tick; once a token was used, never again
@@ -180,18 +242,182 @@ case "$ACTION" in
     tail -n 20 "$LOG" 2>/dev/null || true; exit 0;;
 esac
 
+# #837 decision 1 (Product, 8 Dec 2026; docs/ops/research_runner.md): the runner's user has a secrets folder of its
+# own, ~<runner>/Projects/kaibot-secrets (700), with a .env holding ONLY what the allow-listed `env` jobs need:
+# SEC_USER_AGENT and FRED_API_KEY (the owner's .env), ALPHAVANTAGE_API_KEY and the DATA pair of the second, empty paper
+# account (data.env, #712) under the names the fetchers read (ALPACA_API_KEY / ALPACA_API_SECRET). Never the engine's
+# trading pair, never a Supabase key (service or helper), never anything else. No value is printed.
+pick() {  # pick FILE NAME [AS]: the last NAME=value line of FILE, as AS=value (nothing on a miss)
+  [ -f "$1" ] || return 0
+  local line
+  line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$2=" "$1" 2>/dev/null | tail -n 1)" || return 0
+  [ -n "$line" ] || return 0
+  line="${line#"${line%%[![:space:]]*}"}"; line="${line#export}"; line="${line#"${line%%[![:space:]]*}"}"
+  printf '%s=%s\n' "${3:-$2}" "${line#"$2="}"
+}
+write_runner_env() {  # write_runner_env SRC_DIR OUT
+  local src="$1" out="$2" tmp av data_key trade_key names
+  tmp="$(mktemp "$out.XXXXXX")"; chmod 600 "$tmp"
+  av="$(pick "$src/data.env" ALPHAVANTAGE_API_KEY)"; [ -n "$av" ] || av="$(pick "$src/.env" ALPHAVANTAGE_API_KEY)"
+  data_key="$(pick "$src/data.env" ALPACA_DATA_KEY ALPACA_API_KEY)"
+  trade_key="$(pick "$src/.env" ALPACA_API_KEY)"
+  {
+    echo "# The research runner's own .env (#837), written by install_runner.sh; rewritten at each install."
+    echo "# Only the names the allow-listed jobs need. Never the engine's trading pair or a Supabase key."
+    pick "$src/.env" SEC_USER_AGENT
+    pick "$src/.env" FRED_API_KEY
+    [ -z "$av" ] || printf '%s\n' "$av"
+    if [ -n "$data_key" ] && [ "$data_key" != "$trade_key" ]; then
+      printf '%s\n' "$data_key"; pick "$src/data.env" ALPACA_DATA_SECRET ALPACA_API_SECRET
+    fi
+  } > "$tmp"
+  mv "$tmp" "$out"
+  names="$(grep -v '^#' "$out" | cut -d= -f1 | tr '\n' ' ')"
+  echo "install_runner: wrote $out (mode 600) with: ${names:-nothing}"
+  if [ -n "$data_key" ] && [ "$data_key" = "$trade_key" ]; then
+    echo "install_runner: WARNING data.env's ALPACA_DATA_KEY is the engine's trading key: left out (#712: a second, empty paper account)"
+  elif [ -z "$data_key" ]; then
+    echo "install_runner: no data pair (no $src/data.env, owner step B3): the Alpaca fetch jobs say so and fetch nothing;" \
+         "run this again once data.env exists"
+  fi
+}
+
+if [ "$ACTION" = runner-env ]; then
+  [ -n "$ENV_SRC" ] && [ -n "$ENV_OUT" ] || { echo "install_runner: --runner-env SRC_DIR OUT" >&2; exit 2; }
+  write_runner_env "$ENV_SRC" "$ENV_OUT"; exit 0
+fi
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/[|\\]/\\&/g'; }
 write_plist() {
   local template="$RUNNER/ops/runner/$LABEL.plist"
   [ -f "$template" ] || template="$HERE/ops/runner/$LABEL.plist"
   local run_path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   mkdir -p "$OUT"
-  sed -e "s|__REPO__|$(xml "$RUNNER")|g" -e "s|__ENGINE__|$(xml "$ENGINE")|g" -e "s|__HOME__|$(xml "$HOME")|g" \
+  local home="$HOME"; [ "$DAEMON" = 0 ] || home="$RHOME"
+  sed -e "s|__REPO__|$(xml "$RUNNER")|g" -e "s|__ENGINE__|$(xml "$ENGINE")|g" -e "s|__HOME__|$(xml "$home")|g" \
       -e "s|__PATH__|$(xml "$run_path")|g" "$template" > "$PLIST.tmp"
+  if [ "$DAEMON" = 1 ]; then  # #837: a daemon (it runs while nobody is logged in) as the runner's own user only
+    awk -v u="$(xml "$RUSER")" '{print} /<key>Label<\/key>/ {print "\t<key>UserName</key><string>" u "</string>"}' \
+      "$PLIST.tmp" > "$PLIST.tmp2" && mv "$PLIST.tmp2" "$PLIST.tmp"
+    grep -q "<key>UserName</key>" "$PLIST.tmp" || die "could not write UserName into the daemon's plist"
+  fi
   mv "$PLIST.tmp" "$PLIST"
 }
 
+# #837 (audit 3 O-5, O-8): the runner as its own macOS user. Root (sudo) on macOS, for the owner. Steps, in order:
+# 1 the owner's folders (secrets 700; the engine's checkout not writable by group or others, except the trial
+# registry, shared through the group kaibot-trials: decision 3); 2 the runner's own secrets folder and .env
+# (decision 1) and its token; 3 the old agent stopped and its plist moved out of LaunchAgents (put back if a later
+# step fails); 4 the runner's checkout under its home, with the old install's state; 5 --prepare AS the runner's user
+# with a .venv of its own; 6 the checks as the runner's user (runner_isolation_check.py must pass; the journal read
+# of decision 2 and the token are reported); 7 the daemon, loaded. Never touches com.kaibot.engine or the engine.
+GROUP=kaibot-trials
+as_runner() { sudo -u "$RUSER" -H "$@"; }
+AGENT_MOVED=""
+put_agent_back() {
+  [ -n "$AGENT_MOVED" ] || return 0
+  mv "$AGENT_MOVED" "$OHOME/Library/LaunchAgents/$LABEL.plist" &&
+    launchctl bootstrap "gui/$(id -u "$OWNER")" "$OHOME/Library/LaunchAgents/$LABEL.plist" 2>/dev/null || true
+  echo "install_runner: the owner's agent is back as it was (nothing else of the old install was changed)" >&2
+}
+fail() { echo "install_runner: $*" >&2; put_agent_back; exit 1; }
+daemon_install() {
+  [ "$(id -u)" = 0 ] || die "--daemon makes a launchd daemon and sets folder modes: run it with sudo"
+  [ "$(uname -s)" = Darwin ] || die "--daemon is macOS only (--dry-run --daemon --user NAME --out DIR writes the plist)"
+  local ruid ouid osec rsec agent old py
+  ruid="$(id -u "$RUSER" 2>/dev/null)" || die "no macOS user $RUSER"
+  { [ "$RUSER" != root ] && [ "$ruid" != 0 ]; } || die "the runner's user may not be root"
+  [ "$RUSER" != "$OWNER" ] || die "the runner's user must be a user of its own, not $OWNER"
+  if dseditgroup -o checkmember -m "$RUSER" admin >/dev/null 2>&1; then
+    die "$RUSER is an administrator: make it a Standard user (System Settings > Users & Groups)"
+  fi
+  ouid="$(id -u "$OWNER")"
+  [ -d "$ENGINE/.git" ] || die "no engine checkout at $ENGINE (KAIBOT_ENGINE_CHECKOUT)"
+  [ ! -L "$ENGINE/data/trials.jsonl" ] || die "$ENGINE/data/trials.jsonl is a link: the engine's registry must be a file"
+  cd /
+  # 1 (and decision 3: the one shared file, set again at once after the chmod, so a running tick keeps appending)
+  osec="$OHOME/Projects/kaibot-secrets"
+  [ ! -d "$osec" ] || chmod 700 "$osec"
+  dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Kaibot trial registry (#837)" "$GROUP"
+  dseditgroup -o edit -a "$OWNER" -t user "$GROUP"; dseditgroup -o edit -a "$RUSER" -t user "$GROUP"
+  chmod -R go-w "$ENGINE"
+  local f
+  for f in trials.jsonl trials.jsonl.lock; do
+    [ -e "$ENGINE/data/$f" ] || { touch "$ENGINE/data/$f"; chown "$OWNER" "$ENGINE/data/$f"; }
+    chgrp "$GROUP" "$ENGINE/data/$f"; chmod 660 "$ENGINE/data/$f"
+  done
+  echo "install_runner: $osec is 700; $ENGINE is not writable by group or others, except data/trials.jsonl and its" \
+       ".lock: group $GROUP ($OWNER, $RUSER), mode 660 (the one shared trial registry, #873)"
+  # 2
+  mkdir -p "$RHOME/Projects"; chown "$RUSER" "$RHOME/Projects"; chmod 755 "$RHOME/Projects"
+  rsec="$RHOME/Projects/kaibot-secrets"
+  install -d -m 700 -o "$RUSER" "$rsec"
+  write_runner_env "$osec" "$rsec/.env"
+  chown "$RUSER" "$rsec/.env"
+  if [ ! -e "$rsec/runner_gh_token" ] && [ -f "$osec/runner_gh_token" ] && [ ! -L "$osec/runner_gh_token" ]; then
+    install -m 600 -o "$RUSER" "$osec/runner_gh_token" "$rsec/runner_gh_token"
+    echo "install_runner: the runner's GitHub token copied to $rsec/runner_gh_token (the owner's copy may be deleted)"
+  fi
+  # 3
+  agent="$OHOME/Library/LaunchAgents/$LABEL.plist"
+  old="$(plist_value "$agent" WorkingDirectory)"; old="${old:-$OHOME/Projects/kaibot-runner}"
+  lock_free "$old/data/runner/runner.lock" || die "a runner tick is running in $old right now: try again once it ends"
+  launchctl bootout "gui/$ouid/$LABEL" 2>/dev/null || true
+  if [ -f "$agent" ]; then
+    AGENT_MOVED="$OHOME/Library/$LABEL.plist.before-837"; mv "$agent" "$AGENT_MOVED"
+    echo "install_runner: the owner's agent stopped; its plist moved to $AGENT_MOVED"
+  fi
+  # 4
+  if [ ! -e "$RUNNER" ]; then
+    local url; url="$(git -c safe.directory="$ENGINE" -C "$ENGINE" remote get-url origin 2>/dev/null || echo https://github.com/falconomad/kaibot.git)"
+    as_runner git clone --quiet --branch main "$url" "$RUNNER" || fail "could not clone $url into $RUNNER"
+  fi
+  if [ ! -f "$RUNNER/data/runner/done.json" ] && [ -f "$old/data/runner/done.json" ] && ! [ "$old" -ef "$RUNNER" ]; then
+    local n; mkdir -p "$RUNNER/data"
+    for n in runner $OWN; do
+      if [ -d "$old/data/$n" ] && [ ! -L "$old/data/$n" ] && [ ! -e "$RUNNER/data/$n" ]; then cp -Rp "$old/data/$n" "$RUNNER/data/$n"; fi
+    done
+    rm -rf "$RUNNER/data/runner/gh"; rm -f "$RUNNER/data/runner/runner.lock" "$RUNNER/data/runner/sec.lock"
+    chown -R "$RUSER" "$RUNNER/data"
+    echo "install_runner: the old install's state and outputs copied from $old (it is left as it was)"
+  fi
+  # 5
+  py="${RPYTHON:-$("$ENGINE/.venv/bin/python" -c 'import sys; print(sys._base_executable)' 2>/dev/null || true)}"
+  { [ -n "$py" ] && as_runner "$py" -c 'import sys; sys.exit(sys.version_info < (3, 12))'; } ||
+    fail "no Python 3.12+ that $RUSER can run (${py:-none found}): --python PATH"
+  as_runner env KAIBOT_ENGINE_CHECKOUT="$ENGINE" KAIBOT_RUNNER_CHECKOUT="$RUNNER" KAIBOT_RUNNER_OWN_VENV=1 \
+    KAIBOT_RUNNER_PYTHON="$py" bash "$HERE/scripts/install_runner.sh" --prepare || fail "--prepare as $RUSER failed"
+  # 6
+  as_runner "$py" "$RUNNER/scripts/runner_isolation_check.py" --engine "$ENGINE" --secrets "$osec" ||
+    fail "the isolation check above has a FAIL line: the daemon is not loaded"
+  if as_runner "$py" -c 'import sqlite3, sys, tempfile, os
+src = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+with tempfile.TemporaryDirectory() as t:
+    dst = sqlite3.connect(os.path.join(t, "j.sqlite"))
+    src.backup(dst)
+    dst.close()' "$ENGINE/data/live/journal.sqlite" 2>/dev/null; then
+    echo "install_runner: journal read as $RUSER: OK (decision 2: the Gate C job copies it read-only)"
+  else
+    echo "install_runner: WARNING journal read as $RUSER: FAILED (decision 2: the engine side must write a copy; #1104)"
+  fi
+  as_runner env KAIBOT_RUNNER_GH_TOKEN_FILE="$rsec/runner_gh_token" bash "$RUNNER/scripts/runner_token.sh" --check 2>&1 |
+    sed 's/^/runner token: /' || echo "runner token: not usable yet: results stay in data/runner/out until it is (runner_token.sh --install as $RUSER)"
+  # 7
+  mkdir -p "$RUNNER/data/runner"; chown -R "$RUSER" "$RUNNER/data/runner"
+  [ -x "$RUNNER/.venv/bin/python" ] || fail "no $RUNNER/.venv/bin/python"
+  launchctl bootout "system/$LABEL" 2>/dev/null || true
+  write_plist; chown root:wheel "$PLIST"; chmod 644 "$PLIST"
+  plutil -lint "$PLIST" >/dev/null || fail "the daemon's plist does not parse"
+  launchctl bootstrap system "$PLIST" || fail "launchctl could not load $PLIST"
+  AGENT_MOVED=""
+  say "installed the daemon $LABEL as $RUSER: every 15 minutes from $RUNNER (engine checkout $ENGINE, read only)"
+  chown "$RUSER" "$LOG" 2>/dev/null || true
+  as_runner "$RUNNER/.venv/bin/python" "$RUNNER/scripts/research_runner.py" --check --no-pull ||
+    echo "install_runner: queue.yaml has jobs that will be rejected (see above)"
+  exit 0
+}
+
 if [ "$DRY" = 1 ]; then write_plist; echo "wrote $PLIST for $RUNNER (dry run, nothing loaded)"; exit 0; fi
+[ "$DAEMON" = 0 ] || daemon_install
 if [ "$ACTION" = prepare ]; then prepare; say "prepared $RUNNER (engine checkout $ENGINE; nothing loaded)"; exit 0; fi
 
 # install: stop the old job first (no tick starts while its state is copied), then set up, then load the new one

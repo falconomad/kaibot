@@ -328,49 +328,74 @@ To retire it: `./scripts/runner_token.sh --remove` and delete the token on GitHu
 Not done in #711: running the runner as a separate macOS user that cannot read the secrets folder (the issue's
 second half); until then a job could still read files of the owner's user (see "Safety rules"). That is #837, next.
 
-## Its own macOS user (#837, audit 3 O-5 and O-8): not set up yet
+## Its own macOS user (#837, audit 3 O-5 and O-8)
 
-**Today** the runner runs as the owner's own macOS user. A job can therefore read everything that user can: the
-secrets folder, the engine's `.venv`, its price store (`data/daily`, `data/bars_1m`) and `data/live`, and can
-write them. #837 moves the runner to a user of its own, with its own Python environment and its own token, for which
-the engine's files are read-only and the secrets folder is closed.
+**Until the owner's step** the runner runs as the owner's own macOS user. A job can then read everything that user
+can: the secrets folder, the engine's `.venv`, its price store (`data/daily`, `data/bars_1m`) and `data/live`, and
+can write them. `install_runner.sh --daemon` moves the runner to a user of its own, with its own checkout, `.venv`,
+secrets folder and token, for which the engine's files are read-only and the owner's secrets folder is closed.
+
+**Product's three decisions (8 Dec 2026, answered on PR #972):**
+1. **Secrets: a folder of the runner's own.** `~<runner>/Projects/kaibot-secrets` (700, the runner's user), so the
+   runner's `~/Projects/kaibot-secrets/.env` and `runner_gh_token` are its own files and no code path changes. Its
+   `.env` (600) is written by `install_runner.sh` from the owner's files and holds only what the allow-listed `env`
+   jobs need: `SEC_USER_AGENT` and `FRED_API_KEY` (the owner's `.env`), `ALPHAVANTAGE_API_KEY` and the **data pair**
+   of the second, empty paper account (`data.env`, #712) as `ALPACA_API_KEY` / `ALPACA_API_SECRET`. Never the
+   engine's trading pair (a data key equal to it is left out), never a Supabase key, service or helper. Without
+   `data.env` (owner step B3) the Alpaca fetch jobs say so and fetch nothing. Consequences, accepted:
+   `fetch_av_earnings.py` fetches but skips the display-only calendar push (the owner's nightly job still makes
+   it, #891), and `tracking_report.py` (Gate C) stops at "no SUPABASE_SERVICE_KEY" **before** its hold-out read, so no
+   read is spent; it needs a narrow read path of its own (#1104, the follow-up of #837) before it runs as the runner again.
+2. **The journal: read-only, as today.** The Gate C job copies `data/live/journal.sqlite` with SQLite's read-only
+   open and backup API; the runner's user cannot write the `-shm`. `install_runner.sh --daemon` tries exactly that
+   read as the runner's user and prints `journal read as <user>: OK` or a WARNING. On a WARNING the engine's side
+   writes a copy for it (the same follow-up, #1104). The runner never gets write access to `data/live`.
+3. **The trial registry: one file, shared through a group.** `data/trials.jsonl` stays the one registry (#873,
+   decision 21). `install_runner.sh --daemon` makes the group `kaibot-trials` (the owner and the runner's user) and
+   gives that file and its `trials.jsonl.lock` group `kaibot-trials`, mode 660: the only things in the engine's
+   checkout the runner can write. Everything else there is made not writable by group or others. The registry is
+   appended to only through `kaibot.evaluation.trials` (allow-listed scripts), and the nightly backup keeps a copy of
+   it (`trial_registry.py compare` shows any change to old rows).
 
 **The ticket's check** is `scripts/runner_isolation_check.py`, run as that user (it prints no secret, writes nothing
-that stays, and exits 0 only when every line is OK):
+that stays, and exits 0 only when every line is OK). `install_runner.sh --daemon` runs it before it loads the
+daemon and stops if a line is FAIL:
 
 ```bash
-sudo -u <the runner's user> /usr/bin/python3 ~<runner>/kaibot-runner/scripts/runner_isolation_check.py \
+sudo -u <the runner's user> /usr/bin/python3 ~<runner>/Projects/kaibot-runner/scripts/runner_isolation_check.py \
     --engine /Users/<owner>/Projects/kaibot --secrets /Users/<owner>/Projects/kaibot-secrets
 ```
 
 Every line must be `OK`: not root and not the engine's user; the secrets folder cannot be listed and none of its
 files read; nothing can be created in the engine's `.venv`, `src/`, `data/` or any folder of `data/`, and no file
-there opened for writing. A line `INFO data/trials.jsonl: ...` says whether the user can append to the shared trial
-registry (#873); it is not judged (decision 3 below).
+there opened for writing. `INFO data/trials.jsonl` and `INFO data/trials.jsonl.lock` say whether the user can append
+to the shared registry (decision 3: it can); they are not judged.
 
-**What the move needs, and who.** The owner, on the Mac, with an administrator password:
-1. A standard, hidden macOS user for the runner (no login window, no admin rights).
-2. The runner's checkout under that user's home, its own `.venv` from the hash-locked
-   `requirements-research.txt` (no link to the engine's), and its own token file there (mode 600), not in the
-   owner's secrets folder.
-3. A launchd **daemon** (`/Library/LaunchDaemons`, `UserName` = that user) instead of the owner's agent: an agent
-   runs only while its user is logged in.
-4. The owner's folders as they must be: the secrets folder `700` (it is, #842); the engine's checkout and its
-   `data/` not writable by group or others. Then the check above.
-
-**Decisions before the install script can do it (Product, with the owner):**
-1. **Jobs marked `env`** (the SEC and fundamentals fetchers: `SEC_USER_AGENT` and the data keys) and
-   `fetch_av_earnings.py` (`data.env`, `helper.env`) open files in the owner's secrets folder, which the new user
-   cannot read. Proposal: a small secrets file of the runner's own, with only those names (no trading pair, no
-   service key), and `--env` pointing at it.
-2. **The weekly Gate C job** (`engine_journal: true`) copies the engine's `data/live/journal.sqlite` read-only.
-   SQLite in WAL mode may need to write `journal.sqlite-shm` to read, which the new user cannot. To be tried on the
-   Mac; else the engine writes a read-only copy for it.
-3. **The trial registry** `data/trials.jsonl` is one file for hand runs and runner jobs (#873). With two users,
-   either a group both belong to may append to it, or the runner keeps its own and the owner merges with
-   `trial_registry.py union`.
-Once these are decided, `install_runner.sh` gains the daemon, the own `.venv` and the own token (QA-Ops), and this
-section becomes the setup.
+**The move (owner step C7, then one line).**
+1. The owner makes a Standard user: System Settings > Users & Groups > Add User > Standard, name `kaibot-runner`,
+   a password from the password manager (nobody logs in as it).
+2. Product gives the owner one line to paste, after the engine's day (outside 09:30-16:00 ET):
+   ```bash
+   sudo ~/Projects/kaibot/scripts/install_runner.sh --daemon --user kaibot-runner
+   ```
+   It does, in order, and says each step:
+   - the owner's secrets folder `700`; the engine's checkout not writable by group or others, except the registry
+     and its lock (decision 3);
+   - `~kaibot-runner/Projects/kaibot-secrets` (700) with the runner's `.env` (decision 1) and a copy of
+     `runner_gh_token` (the runner's own fine-grained token, #711; the owner's copy may then be deleted);
+   - the owner's agent `com.kaibot.research-runner` stopped (never during a tick) and its plist moved to
+     `~/Library/com.kaibot.research-runner.plist.before-837`, so it cannot start again at login;
+   - `~kaibot-runner/Projects/kaibot-runner`, a clone made as that user, with the old install's `data/runner`
+     (done jobs, logs, pause, the alarm's ping URL) and `reports/`, `alarm/`, `fundamentals/` copied;
+   - `install_runner.sh --prepare` **as that user**, with a `.venv` of its own from the hash-locked
+     `requirements-ml.txt` (research and ml extras), made with the engine's base Python (`--python PATH` for another);
+   - the checks as that user: `runner_isolation_check.py` (a FAIL line stops the move and puts the owner's agent
+     back), the journal read (decision 2) and `runner_token.sh --check`;
+   - the daemon `/Library/LaunchDaemons/com.kaibot.research-runner.plist` (`UserName` kaibot-runner, `HOME` its
+     home, every 15 minutes, the same Background and LowPriorityIO), loaded.
+3. Check: `./scripts/install_runner.sh --status` (as the owner) prints `runner user: kaibot-runner (daemon ...)`.
+   `scripts/backup_local.sh` reads the daemon's checkout from then on. To undo: `sudo ./scripts/install_runner.sh
+   --uninstall` and move the old agent's plist back.
 
 ## One-time setup (owner, on the Mac)
 

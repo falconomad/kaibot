@@ -24,6 +24,12 @@ engine by itself, restart it after a crash, raise an alarm when something is wro
      Terminal: `sudo pmset -a sleep 0 disksleep 0 autorestart 1` (`-a`: every power profile, #853; `-c` set the mains
      profile only). `./scripts/run_engine.sh --check` shows the settings and prints a FAILED line (and exits 1) while
      system sleep is not 0 under any profile, or the Mac would not start again after a power failure.
+   - No scheduled power events (8 Dec 2026: a weekday 22:30 Berlin `pmset repeat` shutdown kept the Mac off every
+     night and stopped the engine with no planned stop; [incidents/2026-11-28-engine-silent.md](incidents/2026-11-28-engine-silent.md),
+     "Amendment, 8 Dec 2026"). `pmset -g sched` must list nothing. `./scripts/run_engine.sh --check` prints a FAILED
+     line (and exits 1) for any repeating power event and for any scheduled shutdown, sleep or restart. Fix:
+     `sudo pmset repeat cancel` (repeating events), `sudo pmset schedule cancelall` (one-off ones). A one-off wake set
+     by macOS or an app is listed and not failed.
    - macOS updates: download only. System Settings > General > Software Update > Automatic updates: "Install macOS
      updates" off (download stays on); install them by hand outside market hours. `--check` warns while they may
      install by themselves.
@@ -312,7 +318,7 @@ dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
 | `kaibot engine exited cleanly without a stop request inside a session` | The engine ended by itself (no `service.sh stop`, no logout) while the market was open, as on 24 Nov. Since #852 the service exits 1 for it, so launchd starts it again in about a minute; outside a session (weekdays 09:30-16:00 New York) a clean exit still stays stopped until the next calendar start. `./scripts/service.sh logs` for why it ended. |
 | `kaibot halt: …` | Read the reason on the dashboard. Entries stay off for the session; positions are still managed. |
 | `kaibot stalled` | Process alive but no tick for 10 minutes. `./scripts/service.sh restart`. |
-| `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -a sleep 0 disksleep 0 autorestart 1`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
+| `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -a sleep 0 disksleep 0 autorestart 1`; any FAILED mac_schedule line: `sudo pmset repeat cancel`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
 | "waiting for Docker Desktop" in the log | Open Docker Desktop; the service starts within a minute after it is up. |
 | A bad release | `touch data/AUTO_RELEASE_OFF` (so the auto-release job does not promote it again), then `./scripts/release.sh <previous rel-* tag> --force` and `./scripts/service.sh restart`. The previous tags are in `./scripts/release.sh --show` and `git tag --list 'rel-*'`. |
 | Restore local files | Backups are in `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` (30 days), and encrypted off the Mac once set up. `./scripts/restore_drill.sh --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |

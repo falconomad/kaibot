@@ -1603,6 +1603,7 @@ case "$*" in
     printf ' sleep                %s (sleep prevented by caffeinate, powerd)\\n' "${{FAKE_SLEEP:-0}}"
     printf ' autorestart          %s\\n' "${{FAKE_AUTORESTART:-1}}"
     printf ' disksleep            0\\n displaysleep         10\\n' ;;
+  "-g sched") printf '%b' "${{FAKE_SCHED:-}}" ;;
 esac
 """
 
@@ -1656,6 +1657,68 @@ def test_check_fails_on_any_profile_that_sleeps_and_without_restart_after_power_
     x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, **extra})
     assert failed in x.stdout and "FAILED" in x.stdout, x.stdout
     assert x.returncode == 1 and "sudo pmset -a sleep 0 disksleep 0 autorestart 1" in x.stdout
+
+
+# #853 (8 Dec 2026): a weekday 22:30 Berlin `pmset repeat` shutdown kept the Mac off at night and --check passed.
+# Layouts as macOS prints them (pmset -g sched); an empty schedule prints nothing.
+REPEAT_SHUTDOWN = "Repeating power events:\\n  shutdown at 10:30PM weekdays only\\n"
+REPEAT_WAKE = "Repeating power events:\\n  wakepoweron at 7:00AM weekdays only\\n"
+ONE_SHUTDOWN = "Scheduled power events:\\n [0]  shutdown at 12/09/2026 22:30:00 by 'pmset'\\n"
+ONE_SLEEP = "Scheduled power events:\\n [0]  sleep at 12/09/2026 23:00:00 by 'pmset'\\n"
+ONE_RESTART = "Scheduled power events:\\n [0]  restart at 12/09/2026 04:00:00 by 'pmset'\\n"
+APP_WAKE = ("Scheduled power events:\\n [0]  wake at 12/09/2026 03:39:44 by "
+            "'com.apple.alarm.user-invisible-com.apple.sleepservices.sessionTerminated'\\n")
+
+
+def test_check_passes_with_no_scheduled_power_events(pmset):
+    r, env, tmp = pmset
+    x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, env)
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert "mac_schedule (pmset -g sched):" in x.stdout and "  no scheduled power events: ok" in x.stdout
+    assert "-g sched" in (tmp / "pmset.calls").read_text().splitlines()
+
+
+@pytest.mark.parametrize("sched, failed, fix", [
+    (REPEAT_SHUTDOWN, "FAILED: a repeating power event: shutdown at 10:30PM weekdays only", "sudo pmset repeat cancel"),
+    (REPEAT_WAKE, "FAILED: a repeating power event: wakepoweron at 7:00AM weekdays only", "sudo pmset repeat cancel"),
+    (ONE_SHUTDOWN, "FAILED: a scheduled shutdown, sleep or restart: [0]  shutdown at 12/09/2026 22:30:00",
+     "sudo pmset schedule cancelall"),
+    (ONE_SLEEP, "FAILED: a scheduled shutdown, sleep or restart: [0]  sleep at", "sudo pmset schedule cancelall"),
+    (ONE_RESTART, "FAILED: a scheduled shutdown, sleep or restart: [0]  restart at", "sudo pmset schedule cancelall"),
+    (REPEAT_SHUTDOWN + ONE_SHUTDOWN, "FAILED: a repeating power event: shutdown at", "sudo pmset repeat cancel"),
+])
+def test_check_fails_on_a_scheduled_shutdown_sleep_restart_or_any_repeating_power_event(pmset, sched, failed, fix):
+    """#853: --check read pmset -g and -g custom only and passed while a nightly shutdown was scheduled."""
+    r, env, tmp = pmset
+    x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, "FAKE_SCHED": sched})
+    assert x.returncode == 1, x.stdout + x.stderr
+    assert failed in x.stdout and fix in x.stdout, x.stdout
+    assert "Fix the FAILED line above (a scheduled power event on the Mac), then run --check again." in x.stdout
+    assert "system sleep on AC Power: 0 (never): ok" in x.stdout  # the sleep settings are still read and reported
+
+
+def test_both_fixes_are_printed_when_both_kinds_are_scheduled(pmset):
+    r, env, tmp = pmset
+    x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r,
+           {**env, "FAKE_SCHED": REPEAT_SHUTDOWN + ONE_RESTART})
+    assert x.returncode == 1
+    assert "sudo pmset repeat cancel" in x.stdout and "sudo pmset schedule cancelall" in x.stdout
+
+
+def test_a_one_off_wake_by_an_app_is_listed_and_does_not_fail(pmset):
+    """macOS schedules its own one-off wakes (alarms, maintenance); a wake never stops the engine. The owner string
+    here contains "sleep": only the event's type decides."""
+    r, env, tmp = pmset
+    x = sh(["bash", "scripts/run_engine.sh", "--docker", "--check"], r, {**env, "FAKE_SCHED": APP_WAKE})
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert "  scheduled (one-off, not a shutdown, sleep or restart): [0]  wake at 12/09/2026 03:39:44" in x.stdout
+    assert "FAILED" not in x.stdout
+
+
+def test_a_normal_start_never_asks_for_the_schedule(pmset):
+    r, env, tmp = pmset
+    sh(["bash", "scripts/run_engine.sh", "--docker"], r, {**env, "FAKE_SCHED": REPEAT_SHUTDOWN}, check=True)
+    assert not (tmp / "pmset.calls").exists()
 
 
 MAC_TOOLS = {"defaults": """#!/bin/bash
