@@ -140,3 +140,87 @@ def test_the_committed_page_is_the_placeholder_or_a_written_run():
     assert m, "a page with numbers must be the script's own"
     record = json.loads((folder / "trend_momentum.json").read_text())
     assert record["rule"] == "trend_momentum" and record["as_of"] == m.group(1)
+
+
+# ---------------------------------------------------------------- #874: the check on the journal's holdings
+
+
+def _fixture_run():
+    market, _ = dr.load_fixture()
+    data = DailyData.from_market(market)
+    first, last = str(data.dates[-60]), str(data.dates[-1])
+    _, free, _ = tracking_report.replay(data, "trend_momentum", "aggressive", 95_000.0, first, last, [])
+    return data, free
+
+
+def _journal_body(data, free: dict, session: str, held: dict) -> dict:
+    """An `md_decision` body as the live path writes it: the decision core on the same view, with the live book."""
+    from datetime import date
+
+    from kaibot.engine.daily import decide_after_close
+    from kaibot.engine.live_daily import target_to_json
+    from kaibot.strategies import momentum as mom
+
+    fill = date.fromisoformat(free[session]["session"])
+    tl = decide_after_close(mom.VERSIONS["trend_momentum"], data, data.index_of(date.fromisoformat(session)), fill,
+                            held)
+    return {"session": session, "fill_session": str(fill), "decided_at": "2024-01-24T11:55:09+00:00", "late": True,
+            "held": held, "target": target_to_json(tl)}
+
+
+def test_a_book_the_venue_left_short_is_checked_on_the_journals_book():
+    """24 Nov 2026: the paper venue left 23 of the 18 Nov market-on-close buys unfilled, SimBroker filled all, so the
+    free-running replay's list carried names the live book never held (with the market filter off, live could not
+    buy them back). The check decides on the journal's book; the free run's held-only names are reported."""
+    data, free = _fixture_run()
+    session = next(s for s, t in free.items() if len(t["features"]["keep"]) >= 2)
+    keep = free[session]["features"]["keep"]
+    body = _journal_body(data, free, session, {keep[0]: 10.0})  # the live book got only the first name
+    live = {session: body["target"]}
+    checked = tracking_report.decide_on_live_holdings(data, "trend_momentum", {session: body})
+    assert tracking.compare_targets(live, checked)[0]["same"]
+    f = tracking.compare_targets(live, {session: free[session]})[0]
+    assert f["held_only_replay"] == sorted(keep[1:]) and not f["held_only_live"]
+
+
+def test_the_check_reports_how_many_stocks_each_side_ranked():
+    data, free = _fixture_run()
+    session = next(iter(free))
+    body = _journal_body(data, free, session, {})
+    t = body["target"]
+    t["features"]["ranked"] -= 3  # a decision taken while the store refresh was still running ranks fewer stocks
+    row = tracking.compare_targets({session: t}, {session: free[session]})[0]
+    assert row["ranked_live"] == row["ranked_replay"] - 3
+    page = tracking.render("trend_momentum", {"id": 1}, [], [row], "2024-02-21", decided={session: "x UTC (late)"})
+    assert f"| {row['ranked_live']} / {row['ranked_replay']} |" in page and "x UTC (late)" in page
+
+
+def test_a_journalled_session_the_view_lacks_is_not_compared():
+    data, free = _fixture_run()
+    body = {"session": "1999-01-04", "fill_session": "1999-01-05", "held": {}}
+    assert tracking_report.decide_on_live_holdings(data, "trend_momentum", {"1999-01-04": body}) == {}
+
+
+def test_every_name_of_a_difference_is_printed():
+    """The w50 page cut 24 Nov's 19 replay-only names to 12."""
+    names = [f"N{i:02d}" for i in range(19)]
+    row = {"session": "2026-11-24", "same": False, "names_live": 6, "names_replay": 25, "only_live": [],
+           "only_replay": names, "ranked_live": 268, "ranked_replay": 268, "held_only_live": [],
+           "held_only_replay": names}
+    page = tracking.render("trend_momentum", {"id": 1}, [], [row], "2026-12-07", free_run=[row])
+    assert all(n in page for n in names)
+    assert "The free-running replay's target lists" in page
+    assert tracking_report.decided_note({"decided_at": "2026-11-25T16:05:10.9+00:00",
+                                                            "late": True}) == "2026-11-25 16:05 UTC (late)"
+
+
+def test_a_buy_only_one_side_makes_is_placed_at_the_band_edge_or_inside_it():
+    """17 Nov (MAR, TSLA) and 1 Dec (DG): the replay-only buys are its last ones when live's band ended earlier."""
+    live = {"features": {"buy": ["A", "B", "C"], "ranked": 265}, "weights": [["A", 1], ["B", 1], ["C", 1]]}
+    edge = {"features": {"buy": ["A", "B", "C", "MAR", "TSLA"], "ranked": 271},
+            "weights": [[n, 1] for n in ("A", "B", "C", "MAR", "TSLA")]}
+    inside = {"features": {"buy": ["A", "DG", "B", "C"], "ranked": 268},
+              "weights": [[n, 1] for n in ("A", "DG", "B", "C")]}
+    rows = tracking.compare_targets({"e": live, "i": live, "s": live}, {"e": edge, "i": inside, "s": live})
+    got = {r["session"]: r["edge"] for r in rows}
+    assert got == {"e": "band edge", "i": "inside the band", "s": None}

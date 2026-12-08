@@ -44,7 +44,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.engine import daily_report as dr  # noqa: E402
-from kaibot.engine.daily import DailyData, run_daily, sessions_window  # noqa: E402
+from kaibot.engine.daily import DailyData, decide_after_close, run_daily, sessions_window  # noqa: E402
 from kaibot.engine.live_daily import FULL_INDEX  # noqa: E402
 from kaibot.evaluation import holdout, tracking  # noqa: E402
 from kaibot.risk.profiles import live_universe, load_profiles, rule_exposure_pct  # noqa: E402
@@ -155,11 +155,45 @@ def replay(data: DailyData, rule: str, level: str, equity: float, first: str, la
     return ret, targets, sizes
 
 
+def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dict]) -> dict[str, dict | None]:
+    """#874: the acceptance check's replay side. For each journalled decision (session -> `md_decision` body), the
+    decision core (`decide_after_close`, the one the live path calls) on the replay's view of that evening, with the
+    book the journal says the live engine held then (`held`) and its fill session. The free-running replay keeps its
+    own book: SimBroker fills every order at the close, so once the paper venue left an order unfilled (18 Nov 2026:
+    23 of 30 market-on-close buys expired) its target lists differ by the names only one book holds, which is a fill
+    difference and not the decision. Call it after `replay` on the same `data`, so the same universe masks apply."""
+    from datetime import date as _date
+
+    from kaibot.engine.live_daily import target_to_json
+
+    strategy = mom.VERSIONS[rule]
+    out: dict[str, dict | None] = {}
+    for session, body in sorted(decisions.items()):
+        try:
+            k = data.index_of(_date.fromisoformat(session))
+            fill = _date.fromisoformat(str(body.get("fill_session") or ""))
+        except (KeyError, ValueError):
+            continue  # a session the view does not hold, or a record without its fill session: not compared
+        held = {str(s): float(q) for s, q in (body.get("held") or {}).items()}
+        out[session] = target_to_json(decide_after_close(strategy, data, k, fill, held))
+    return out
+
+
+def decided_note(body: dict) -> str:
+    """When the live engine decided (UTC, minute), and `late` when it was the catch-up of the next session."""
+    at = str(body.get("decided_at") or "")[:16].replace("T", " ")
+    return (f"{at} UTC" if at else "-") + (" (late)" if body.get("late") else "")
+
+
 # ---------------------------------------------------------------- the page
 
 
 def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_targets: dict,
-           breaks: list[pd.Timestamp], universe_of: dict[str, int | None], as_of: str, notes: list[str]) -> dict:
+           breaks: list[pd.Timestamp], universe_of: dict[str, int | None], as_of: str, notes: list[str],
+           checked_targets: dict | None = None, decided: dict[str, str] | None = None) -> dict:
+    """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
+    acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
+    the free-running lists are the check."""
     parts = []
     for a, b in tracking.segments(live.index, breaks):
         seg = live[(live.index >= a) & (live.index <= b)]
@@ -168,10 +202,13 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                "every point-in-time member") + (f"; recorded sizes {sizes[0]} to {sizes[-1]}" if sizes else "")
         parts.append({"first": a.date().isoformat(), "last": b.date().isoformat(), "universe": uni,
                       "tracking": tracking.tracking(seg, rep)})
-    targets = tracking.compare_targets(live_targets, rep_targets)
+    free = tracking.compare_targets(live_targets, rep_targets)
+    targets = tracking.compare_targets(live_targets, checked_targets) if checked_targets is not None else free
     return {"rule": RULE, "run": run, "as_of": as_of, "breaks": [b.date().isoformat() for b in breaks],
-            "segments": parts, "targets": targets, "notes": notes,
-            "page": tracking.render(RULE, run, parts, targets, as_of, notes)}
+            "segments": parts, "targets": targets,
+            "targets_free_run": free if checked_targets is not None else [], "notes": notes,
+            "page": tracking.render(RULE, run, parts, targets, as_of, notes,
+                                    free_run=free if checked_targets is not None else (), decided=decided)}
 
 
 def main(argv: list[str] | None = None) -> dict:
@@ -218,8 +255,11 @@ def main(argv: list[str] | None = None) -> dict:
                      "so its target lists name store keys where the journal names tickers.")
     rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks,
                                  live_boundary=live_universe() != FULL_INDEX) if not a.fixture else (rep0, tg0, {})
+    # #874: the check proper: the same view with the journal's holdings (after `replay`: the same universe masks)
+    checked = decide_on_live_holdings(data, RULE, decisions) if decisions else None
     as_of = live.index[-1].date().isoformat()
-    res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes)
+    res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
+                 decided={s: decided_note(b) for s, b in decisions.items()})
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])
