@@ -1,10 +1,10 @@
 # Gate v3 re-score of the existing rule reports
 
-Generated 2026-11-30T10:26:44+00:00 by `scripts/gate_v3_rescore.py` from 60 reports. No rule was re-run. Marks are those of decision 16 (`docs/decisions/16_gate_v3.md`), judged on 2017-05-01 to 2024-12-31; later sessions were dropped before any number was computed from the daily files. The exception is the control's p-value (S3, the Holm column and the families table): it is the earlier report's own figure over that report's whole window. Where that window ran into the hold-out the p-value is marked with a dagger (†): it has seen hold-out sessions and is not a research-window number.
+Generated 2026-12-05T22:35:38+00:00 by `scripts/gate_v3_rescore.py` from 61 reports. No rule was re-run. Marks are those of decision 16 (`docs/decisions/16_gate_v3.md`), judged on 2017-05-01 to 2024-12-31; later sessions were dropped before any number was computed from the daily files. The exception is the control's p-value (S3, the Holm column and the families table): it is the earlier report's own figure over that report's whole window. Where that window ran into the hold-out the p-value is marked with a dagger (†): it has seen hold-out sessions and is not a research-window number.
 
 **This is a re-score, not a verdict.** Every rule below was pre-registered before decision 16, so none can pass gate v3; `provisional` means every mark that could be scored holds. Gate v2's verdicts stand as they were given.
 
-Idle cash: Treasury bills on both sides. Trial registry: 9,876 configurations in all, from 883 runs; 283 runs replaced by their re-run after a recorded defect count 0 (5,277 configurations; decision 21).
+Idle cash: Treasury bills on both sides. Trial registry: 9,876 configurations in all, from 884 runs; 284 runs replaced by their re-run after a recorded defect count 0 (5,278 configurations; decision 21).
 
 | Rule | Run | Exposure | Active return a year | 90% interval | t | At 2x costs | Control p | Holm-adjusted | Deflated Sharpe (N) | S1 | S2 | S3 | S4 | S5 | S6 | Gate v3 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ Idle cash: Treasury bills on both sides. Trial registry: 9,876 configurations in
 | spy_noise_band | spy, point_in_time, 1 bp | 14% | 0.64% | -1.75% to 2.97% | 0.46 | n/a | n/a | n/a | 0.088 (15) | pass | ? | ? | FAIL | FAIL | pass | fail, hindsight (Amendment 1 written after the first run) |
 | spy_noise_band | spy, point_in_time, 2 bp | 14% | -1.70% | -4.04% to 0.68% | -1.20 | n/a | n/a | n/a | 0.002 (15) | FAIL | ? | ? | FAIL | FAIL | pass | fail, hindsight (Amendment 1 written after the first run) |
 | spy_noise_band | spy, point_in_time, model v1 | 14% | -1.03% | -3.39% to 1.33% | -0.73 | n/a | n/a | n/a | 0.007 (15) | FAIL | ? | ? | FAIL | FAIL | pass | fail, hindsight (Amendment 1 written after the first run) |
-| spy_noise_band | spy_cost_rerun, today, costs v2_index, v2idx | 0% | 0.54% | 0.32% to 0.77% | 3.67 | 0.44% | n/a | n/a | 0.945 (15) | ? | ? | ? | ? | ? | ? | incomplete, hindsight (Amendment 1 written after the first run) |
+| spy_noise_band | spy_cost_rerun, point_in_time, costs v2_index, v2idx | 2% | 0.26% | -0.02% to 0.53% | 1.57 | 0.16% | n/a | n/a | 0.380 (15) | pass | pass | ? | FAIL | FAIL | ? | fail, hindsight (Amendment 1 written after the first run) |
 | spy_noise_band_carry | spy, point_in_time, 0.5 bp | 21% | 2.25% | -0.75% to 5.40% | 1.27 | n/a | _0.0080† (greyed)_ | n/a | 0.251 (15) | pass | ? | ? | FAIL | FAIL | ? | fail |
 | spy_noise_band_carry | spy, point_in_time, 1 bp | 21% | 1.08% | -1.95% to 4.17% | 0.61 | n/a | n/a | n/a | 0.107 (15) | pass | ? | ? | FAIL | FAIL | ? | fail |
 | spy_noise_band_carry | spy, point_in_time, 2 bp | 21% | -1.25% | -4.29% to 1.84% | -0.70 | n/a | n/a | n/a | 0.009 (15) | FAIL | ? | ? | FAIL | FAIL | ? | fail |
@@ -73,7 +73,7 @@ Idle cash: Treasury bills on both sides. Trial registry: 9,876 configurations in
 - **spy_noise_band** (spy, point_in_time, 1 bp): S2: no daily cost series was supplied; S3: no matched random control was supplied; S4: deflated Sharpe 0.088 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe.
 - **spy_noise_band** (spy, point_in_time, 2 bp): S1: the active return is not above zero; S2: no daily cost series was supplied; S3: no matched random control was supplied; S4: deflated Sharpe 0.002 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe.
 - **spy_noise_band** (spy, point_in_time, model v1): S1: the active return is not above zero; S2: no daily cost series was supplied; S3: no matched random control was supplied; S4: deflated Sharpe 0.007 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe.
-- **spy_noise_band** (spy_cost_rerun, today, costs v2_index, v2idx): S1: the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the timing benchmark would be measured against cash (#703); re-run it with the column; S2: the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the timing benchmark would be measured against cash (#703); re-run it with the column; S3: no matched random control was supplied; S4: the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the timing benchmark would be measured against cash (#703); re-run it with the column; S5: no run on the point-in-time universe was supplied; S6: lb10: no result supplied; lb20: no result supplied; lb30: no result supplied; check15: no result supplied; exit1555: no result supplied.
+- **spy_noise_band** (spy_cost_rerun, point_in_time, costs v2_index, v2idx): S3: no matched random control was supplied; S4: deflated Sharpe 0.380 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe; S6: lb10: no result supplied; lb20: no result supplied; lb30: no result supplied; check15: no result supplied; exit1555: no result supplied.
 - **spy_noise_band_carry** (spy, point_in_time, 0.5 bp): S2: no daily cost series was supplied; S3: 500 runs, 2000 needed; S4: deflated Sharpe 0.251 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe; S6: no pre-registration and no neighbour was supplied; control p greyed out, not in Holm: engine is 'research_harness', Holm needs 'simbroker', cost_model is 'not stated', Holm needs 'v2', 500 control runs, 2000 needed, its window ran 464 sessions into the hold-out.
 - **spy_noise_band_carry** (spy, point_in_time, 1 bp): S2: no daily cost series was supplied; S3: no matched random control was supplied; S4: deflated Sharpe 0.107 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe; S6: no pre-registration and no neighbour was supplied.
 - **spy_noise_band_carry** (spy, point_in_time, 2 bp): S1: the active return is not above zero; S2: no daily cost series was supplied; S3: no matched random control was supplied; S4: deflated Sharpe 0.009 is below 0.9; S5: S1 to S4 do not all hold on the point-in-time universe; S6: no pre-registration and no neighbour was supplied.
@@ -186,7 +186,7 @@ Printed, never judged (`docs/prereg/addenda/gate_v3_bootstrap_blocks.md`): the v
 | spy_noise_band | spy, point_in_time, 1 bp | -1.75% to 2.97% | -1.78% to 3.25% | -1.90% to 3.57% |
 | spy_noise_band | spy, point_in_time, 2 bp | -4.04% to 0.68% | -4.14% to 0.90% | -4.23% to 1.21% |
 | spy_noise_band | spy, point_in_time, model v1 | -3.39% to 1.33% | -3.45% to 1.57% | -3.56% to 1.88% |
-| spy_noise_band | spy_cost_rerun, today, costs v2_index, v2idx | 0.32% to 0.77% | 0.30% to 0.78% | 0.28% to 0.81% |
+| spy_noise_band | spy_cost_rerun, point_in_time, costs v2_index, v2idx | -0.02% to 0.53% | -0.03% to 0.56% | -0.05% to 0.59% |
 | spy_noise_band_carry | spy, point_in_time, 0.5 bp | -0.75% to 5.40% | -0.61% to 4.94% | -0.39% to 4.83% |
 | spy_noise_band_carry | spy, point_in_time, 1 bp | -1.95% to 4.17% | -1.75% to 3.78% | -1.52% to 3.65% |
 | spy_noise_band_carry | spy, point_in_time, 2 bp | -4.29% to 1.84% | -4.06% to 1.41% | -3.85% to 1.31% |
@@ -204,6 +204,59 @@ Printed, never judged (`docs/prereg/addenda/gate_v3_bootstrap_blocks.md`): the v
 | weekly_fall_rebound_20 | oneshots, point_in_time | -6.46% to 15.03% | -4.37% to 13.43% | -2.45% to 12.06% |
 | wide_stop | walkforward, today, costs v1 | -6.86% to -2.20% | -6.92% to -2.14% | -7.13% to -1.83% |
 | winners_run | multiday, today | -18.23% to -11.06% | -18.36% to -10.83% | -18.61% to -10.46% |
+
+## Power of each verdict (printed, never judged)
+
+How often the deflated-Sharpe test would pass a rule with real skill: a true information ratio (sleeves, S4) or Sharpe gain over SPY (books, B2's chance test) of 0.5 a year, with the same N, hurdle and sampling error as the verdict. A low number means a fail says little.
+
+| Rule or book | Run | N | Power |
+|---|---|---|---|
+| ath_breakout | oneshots, point_in_time | 1,054 | 0% |
+| ath_breakout_k20 | oneshots, point_in_time | 1,054 | 0% |
+| ath_breakout_k5 | oneshots, point_in_time | 1,054 | 0% |
+| control | walkforward, today, costs v1 | 7,597 | 0% |
+| high_vix | walkforward, today, costs v1 | 7,597 | 0% |
+| mom_12_1_band | core, point_in_time, costs v1 | 761 | 0% |
+| mom_12_1_band | core, today | 761 | 0% |
+| mom_12_1_band_nofilter | core, point_in_time, costs v1 | 761 | 0% |
+| mom_12_1_band_nofilter | core, today | 761 | 0% |
+| mornings | walkforward, today, costs v1 | 7,597 | 0% |
+| mornings_wide_stop | walkforward, today, costs v1 | 7,597 | 0% |
+| news_continuation | oneshots, today | 12 | 6% |
+| news_gap_week | oneshots, point_in_time | 12 | 6% |
+| orb_stocks_in_play | oneshots, today | 4 | 17% |
+| overnight_spy | multiday, today | 346 | 0% |
+| post_earnings_week | oneshots, point_in_time | 7 | 10% |
+| pullback_uptrend | oneshots, point_in_time | 18 | 4% |
+| rel_strength | multiday, today | 761 | 0% |
+| spy_noise_band | spy, point_in_time, 0.5 bp | 15 | 5% |
+| spy_noise_band | spy, point_in_time, 1 bp | 15 | 5% |
+| spy_noise_band | spy, point_in_time, 2 bp | 15 | 5% |
+| spy_noise_band | spy, point_in_time, model v1 | 15 | 5% |
+| spy_noise_band | spy_cost_rerun, point_in_time, costs v2_index, v2idx | 15 | 5% |
+| spy_noise_band_carry | spy, point_in_time, 0.5 bp | 15 | 5% |
+| spy_noise_band_carry | spy, point_in_time, 1 bp | 15 | 5% |
+| spy_noise_band_carry | spy, point_in_time, 2 bp | 15 | 5% |
+| spy_noise_band_carry | spy, point_in_time, model v1 | 15 | 5% |
+| spy_trend_filter | spy_trend, point_in_time, costs v2 | 6 | 12% |
+| spy_trend_filter | spy_trend, point_in_time, costs v1 | 6 | 12% |
+| trend_highs | multiday, today | 1,054 | 0% |
+| trend_momentum | engine_core, point_in_time | 761 | 0% |
+| trend_momentum | core, point_in_time, costs v1 | 761 | 0% |
+| trend_momentum | core, today | 761 | 0% |
+| trend_momentum | near_close_1550, point_in_time, costs v2, fill at_1550 | 761 | 0% |
+| trend_momentum | near_close_1550, point_in_time, costs v2, fill near_close | 761 | 0% |
+| trend_momentum_gbm | engine_core, point_in_time, costs v1 | 761 | 0% |
+| weekly_fall_rebound | oneshots, point_in_time | 18 | 4% |
+| weekly_fall_rebound_20 | oneshots, point_in_time | 18 | 4% |
+| wide_stop | walkforward, today, costs v1 | 7,597 | 0% |
+| winners_run | multiday, today | 7,597 | 0% |
+| index_core | index cap 27% | 18 | 88% |
+| index_core | index cap 80% | 18 | 87% |
+| index_core | index cap 97% | 18 | 87% |
+| index_core_trend_momentum | index cap 27% | 18 | 71% |
+| index_core_trend_momentum | index cap 80% | 18 | 83% |
+| index_core_trend_momentum | index cap 97% | 18 | 93% |
 
 ## Superseded by #812
 
