@@ -6,13 +6,15 @@ attributes only). Written for the survivors of run 47654169044 (6 Dec 2026): `_r
 from __future__ import annotations
 
 import logging
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
+from kaibot.broker.alpaca import CANCEL_POLL_S
 from kaibot.broker.protocol import BrokerError
-from kaibot.engine.core_common import FLATTEN_BUDGET_S, FlattenIncomplete
+from kaibot.engine.core_common import CLOSE_MAX_S, FLATTEN_BUDGET_S, FlattenIncomplete
 from kaibot.engine.flatten import Flatten
 
 NOW = datetime(2026, 8, 3, 19, 53, tzinfo=UTC)  # 15:53 ET, 3 Aug 2026
@@ -726,3 +728,228 @@ def test_flatten_beat_failing_does_not_stop_the_flatten(caplog):
     with caplog.at_level(logging.ERROR):
         e._flatten_beat("drawdown", "B", 3)
     assert "flatten heartbeat failed" in caplog.text
+
+
+# ------------------------------------------------------------------ #546 sixth pass (8 Dec 2026): the survivors of
+# the branch trial 48038541887 (flatten: 110 of 1,097). Each `continue` of the sale loop goes on to the next symbol;
+# the venue caps at their edges; the calls a sale makes, field by field.
+class NoQty(Venue):
+    def positions(self):
+        self.pos_reads += 1
+        return {s: {} for s in self._pos}  # a position without a quantity
+
+
+def test_flatten_md_a_position_without_a_quantity_holds_nothing():
+    e = FEngine(sleeves={("t", "B"): 3}, venue=NoQty({"B": 3}))
+    assert md(e) == {} and e.submits == []
+
+
+def test_flatten_md_a_symbol_the_venue_does_not_list_is_skipped_and_one_share_is_sold():
+    e = FEngine(sleeves={("t", "B"): 3, ("t", "C"): 1}, venue=Venue({"C": 1, "D": 4}))
+    assert md(e) == {} and e.submits == [("C", [(("t", "C"), 1)], "drawdown", RID)]
+
+
+def test_flatten_md_every_skip_goes_on_to_the_next_symbol():
+    # B: beside an intraday position with no sleeve shares left; C: sold
+    e = FEngine(sleeves={("t", "B"): 10, ("t", "C"): 5}, venue=Venue({"B": 6, "C": 5}), pos={"B": [6]})
+    assert md(e) == {"B": "B: the broker holds no multi-day shares to sell"}
+    assert [s for s, *_ in e.submits] == ["C"]
+    # B: its cancel not confirmed; C: sold
+    v = Venue({"B": 10, "C": 5}, [{"id": "s1", "symbol": "B", "status": "new"}], lag=99)
+    e = FEngine(sleeves={("t", "B"): 10, ("t", "C"): 5}, venue=v)
+    assert md(e) == {"B": "B: waiting for 1 cancel(s) before the sale"} and [s for s, *_ in e.submits] == ["C"]
+    # both sold, one after the other
+    e = FEngine(sleeves={("t", "B"): 10, ("t", "C"): 5}, venue=Venue({"B": 10, "C": 5}))
+    assert md(e) == {} and [s for s, *_ in e.submits] == ["B", "C"]
+    # out of time: every symbol is named, not only the first
+    e = FEngine(sleeves={("t", "B"): 10, ("t", "C"): 5}, venue=Venue({"B": 10, "C": 5}), clock=[FLATTEN_BUDGET_S])
+    assert set(md(e)) == {"B", "C"}
+
+
+def test_flatten_md_positions_unreadable_a_symbol_without_shares_is_skipped_and_one_share_sold():
+    v = Venue({"C": 1}, positions_fail=True)
+    e = FEngine(sleeves={("t", "B"): 3, ("t", "C"): 1}, venue=v)
+    assert md(e) == {} and e.submits == [("C", [(("t", "C"), 1)], "drawdown", RID)]
+
+
+def test_flatten_md_positions_unreadable_caps_each_sale_at_the_symbols_own_read():
+    for venue, want in ((12, [(("t", "B"), 10), (("u", "B"), 2.0)]), (10, [(("t", "B"), 10)]),
+                        (11, [(("t", "B"), 10), (("u", "B"), 1.0)])):
+        e = FEngine(sleeves={("t", "B"): 10, ("u", "B"): 5}, venue=Venue({"B": venue}, positions_fail=True))
+        assert md(e) == {} and e.submits == [("B", want, "drawdown", RID)], venue
+
+
+def test_flatten_md_positions_unreadable_beside_an_intraday_position_sells_the_sleeves_as_booked():
+    e = FEngine(sleeves={("t", "B"): 4}, venue=Venue({"B": 10}, positions_fail=True), pos={"B": [6]})
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 4)], "drawdown", RID)]
+
+
+def test_flatten_md_the_venue_is_read_once_for_every_symbol():
+    v = Venue({"B": 10, "C": 5})
+    e = FEngine(sleeves={("t", "B"): 10, ("t", "C"): 5}, venue=v)
+    assert md(e) == {} and v.pos_reads == 1
+
+
+def test_flatten_md_a_capped_sale_drops_sleeves_left_without_shares_and_keeps_one_share():
+    e = FEngine(sleeves={("t", "B"): 10, ("u", "B"): 5}, venue=Venue({"B": 10}))
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 10.0)], "drawdown", RID)]
+    e = FEngine(sleeves={("t", "B"): 10, ("u", "B"): 5}, venue=Venue({"B": 11}))
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 10.0), (("u", "B"), 1.0)], "drawdown", RID)]
+    e = FEngine(sleeves={("t", "B"): 2, ("u", "B"): 10}, venue=Venue({"B": 11}))
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 2.0), (("u", "B"), 9.0)], "drawdown", RID)]
+    e = FEngine(sleeves={("t", "B"): 0.5, ("u", "B"): 20}, venue=Venue({"B": 10}))  # a fractional sleeve
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 0.5), (("u", "B"), 9.5)], "drawdown", RID)]
+
+
+def test_flatten_md_beside_an_intraday_position_one_share_left_is_sold():
+    e = FEngine(sleeves={("t", "B"): 10}, venue=Venue({"B": 7}), pos={"B": [6]})
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 1.0)], "drawdown", RID)]
+    e = FEngine(sleeves={("t", "B"): 10, ("u", "B"): 5}, venue=Venue({"B": 16}), pos={"B": [6]})
+    assert md(e) == {} and e.submits == [("B", [(("t", "B"), 10.0)], "drawdown", RID)]  # nothing left for u
+
+
+def test_flatten_md_beside_an_intraday_position_cancels_each_sleeves_stops_at_the_venue():
+    orders = [{"id": "m1", "symbol": "B", "side": "sell", "client_order_id": "kb7-t-B-20260803-stop-1",
+               "status": "new"},
+              {"id": "m2", "symbol": "B", "side": "sell", "client_order_id": "kb7-u-B-20260803-stop-1",
+               "status": "new"}]
+    v = Venue({"B": 18}, orders)
+    e = FEngine(sleeves={("t", "B"): 10, ("u", "B"): 2}, venue=v, pos={"B": [6]})
+    failed = {"B": "earlier"}
+    e._flatten_md("drawdown", failed, 0.0)
+    assert failed == {}  # a success clears an earlier failure here too
+    assert e.orders_sent == [("cancel", {"order_id": "m1", "symbol": "B", "strategy": "t"}),
+                             ("cancel", {"order_id": "m2", "symbol": "B", "strategy": "u"})]
+    assert v.cancelled == ["m1", "m2"]
+
+
+def test_flatten_md_a_symbols_cancel_names_every_sleeve():
+    v = Venue({"B": 15}, [{"id": "s1", "symbol": "B", "status": "new"}])
+    e = FEngine(sleeves={("t", "B"): 10, ("u", "B"): 5}, venue=v)
+    assert md(e) == {}
+    assert e.orders_sent == [("cancel", {"order_id": "s1", "symbol": "B", "strategy": "t,u"})]
+
+
+def test_flatten_md_the_time_left_is_counted_from_the_flatten_start():
+    budget = FLATTEN_BUDGET_S - CLOSE_MAX_S
+    # started at 100 s: a cancel is waited for
+    v = Venue({"B": 10}, [{"id": "s1", "symbol": "B", "status": "new"}], lag=1)
+    e = FEngine(sleeves={("t", "B"): 10}, venue=v, clock=[100.0])
+    failed = {}
+    e._flatten_md("drawdown", failed, 100.0)
+    assert failed == {} and e.slept == [CANCEL_POLL_S]
+    # exactly at the edge: the sale is still tried, but there is no time left to wait for a cancel
+    v = Venue({"B": 10}, [{"id": "s1", "symbol": "B", "status": "new"}], lag=1)
+    e = FEngine(sleeves={("t", "B"): 10}, venue=v, clock=[budget])
+    assert md(e) == {"B": "B: waiting for 1 cancel(s) before the sale"} and e.slept == []
+
+
+def test_flatten_md_the_cancel_wait_ends_at_the_budget_less_the_close():
+    v = Venue({"B": 10}, [{"id": "s1", "symbol": "B", "status": "new"}], lag=99)
+    clock = [0.0]
+    e = FEngine(sleeves={("t", "B"): 10}, venue=v, clock=clock)
+    e.sleep = lambda s: (e.slept.append(s), clock.__setitem__(0, clock[0] + 4.0))
+    assert md(e) == {"B": "B: waiting for 1 cancel(s) before the sale"}
+    assert len(e.slept) == 6  # 0, 4, ..., 20 s are under the 22 s left; at 24 s it stops
+
+
+# ------------------------------------------------------------------ #546 sixth pass: _rebuild_md_exits, _sync_md_exits
+def test_rebuild_an_intent_the_venue_never_got_does_not_stop_the_next():
+    j = Journal([("md_exit_intent", {"coid": "kbfl-1", "run_id": RID, "keys": []}),
+                 ("md_exit_intent", {"coid": "kbfl-2", "run_id": RID, "keys": [[["t", "B"], 3]], "reason": "r"})])
+    e = Engine(journal=j, broker=SimpleNamespace(
+        order_by_client_id=lambda c: None if c == "kbfl-1" else {"id": "o2", "client_order_id": c}))
+    e._rebuild_md_exits()
+    assert set(e._md_exits) == {"o2"}
+
+
+def test_rebuild_does_not_look_up_a_direct_sale_already_journalled_or_found():
+    asked = []
+
+    def by_coid(c):
+        asked.append(c)
+        return {"id": "o2", "client_order_id": c}
+
+    intent = {"action": "sell", "run_id": RID, "strategy": "t", "symbol": "B", "qty": 3}
+    j = Journal([("md_exit", {"order_id": "o1", "coid": "kbfl-1", "run_id": RID, "keys": [], "reason": "r"}),
+                 ("intent", {**intent, "coid": "kbfl-1"}), ("intent", {**intent, "coid": "kbfl-2"}),
+                 ("intent", {**intent, "coid": "kbfl-2"})])
+    e = Engine(journal=j, broker=SimpleNamespace(order_by_client_id=by_coid))
+    e._rebuild_md_exits()
+    assert asked == ["kbfl-2"] and set(e._md_exits) == {"o1", "o2"}
+
+
+def test_sync_a_manager_sale_without_its_manager_does_not_stop_the_others():
+    e = Engine(om=OM({"c2": om_rec()}))
+    held(e, "c1", rid=None)  # no run: no manager for it
+    held(e, "c2")
+    e._sync_md_exits()
+    assert set(e._md_exits) == {"c1"} and [b["coid"] for b in e.journal.of("md_exit_done")] == ["c2"]
+
+
+def test_sync_a_manager_sale_waits_while_a_reported_fill_is_not_booked_and_goes_on():
+    e = Engine(om=OM({"c1": om_rec(cum=5.0, booked=4.0), "c2": om_rec(order_id="o2")}))
+    held(e, "c1")
+    held(e, "c2")
+    e._sync_md_exits()
+    assert set(e._md_exits) == {"c1"} and [b["coid"] for b in e.journal.of("md_exit_done")] == ["c2"]
+
+
+def test_sync_a_manager_sale_within_a_hair_of_its_booking_is_closed():
+    e = Engine(om=OM({"c1": om_rec(state="canceled", cum=1e-9, booked=0.0)}))
+    held(e, "c1")
+    e._sync_md_exits()
+    assert e._md_exits == {} and e.store.events == []  # nothing booked: no sale to announce
+
+
+def test_sync_a_manager_sale_of_one_share_is_announced_and_a_hair_is_not():
+    e = Engine(om=OM({"c1": om_rec(cum=1.0, booked=1.0), "c2": om_rec(state="canceled", cum=1e-9, booked=1e-9)}))
+    held(e, "c1")
+    held(e, "c2")
+    e._sync_md_exits()
+    assert [(k, b["coid"], b["qty"]) for k, b, _ in e.store.events] == [("multi_day_sold", "c1", 1.0)]
+
+
+def test_sync_a_direct_sale_is_read_by_its_order_id_and_its_fee_asked_with_its_times():
+    asked, fees = [], []
+    orders = {"o1": {"status": "filled", "filled_avg_price": "nan", "filled_at": "x"},
+              "o2": {"status": "filled", "filled_avg_price": "10", "filled_at": "t2", "created_at": "c2",
+                     "client_order_id": "kbfl-2"},
+              "o3": {"status": "filled", "filled_avg_price": "10", "filled_at": "t3", "submitted_at": "s3",
+                     "created_at": "c3", "client_order_id": "kbfl-3"}}
+
+    def order(oid):
+        asked.append(oid)
+        return orders[oid]
+
+    e = Engine(broker=SimpleNamespace(order=order))
+    e._venue_fees = lambda oid, ts, submitted: fees.append((oid, ts, submitted)) or 0.0
+    for oid in ("o1", "o2", "o3"):
+        direct(e, oid=oid)
+    e._sync_md_exits()
+    assert asked == ["o1", "o2", "o3"]
+    assert "o1" in e._md_exits and "o2" not in e._md_exits  # a bad price does not stop the others
+    assert fees == [("o2", "t2", "c2"), ("o3", "t3", "s3")]
+
+
+def test_sync_a_direct_sale_without_a_run_asks_no_fee():
+    fees = []
+    order = {"status": "filled", "filled_avg_price": "100.5", "filled_at": "x", "client_order_id": "kbfl-1"}
+    e = Engine(broker=SimpleNamespace(order=lambda oid: order))
+    e._venue_fees = lambda *a: fees.append(a) or 0.0
+    direct(e, rid=None)
+    e._sync_md_exits()
+    assert fees == [] and e.booked == []
+
+
+def test_md_exit_submit_names_the_session_by_new_york_time(monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        e = Engine()
+        e.now = lambda: datetime(2026, 8, 4, 1, 30, tzinfo=UTC)  # 21:30 New York, 3 Aug; 10:30 Tokyo, 4 Aug
+        e._md_exit_submit("B", [(("t", "B"), 2.0)], "drawdown", RID)
+        assert e.om.submitted[0][1]["session"] == "2026-08-03"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
