@@ -28,7 +28,8 @@ from pathlib import Path
 
 SECRET_FILES = (".env", "helper.env", "data.env", "staging.env", "runner_gh_token", "backup.pass")
 PROBE = ".kaibot-isolation-probe"
-SHARED = ("trials.jsonl",)  # under the engine's data/: shared on purpose (#873), reported only
+# under the engine's data/: shared on purpose (#873; #837 decision 3: group kaibot-trials, mode 660), reported only
+SHARED = ("trials.jsonl", "trials.jsonl.lock")
 
 
 @dataclass
