@@ -184,6 +184,11 @@ PENDING: tuple[Event, ...] = (
           "Some index members are not traded yet: their price files are not linked to a ticker"),
     # Audit 3, E-1: the guard before the send refused a buy whose name is not a ticker (the rest of the plan went out)
     Event("multi_day_not_a_ticker", "warn", "A planned buy was refused: its name is not a ticker the broker knows"),
+    # #1069 (23/5 overnight trading): after the engine's own fetch, the regular-session range check of #1068 found
+    # daily bars priced outside the regular session (Alpaca's daily bar may now hold extended-hours or overnight
+    # prints); critical so it pings like the Mac night job's /fail
+    Event("daily_bars_off_session", "critical",
+          "Daily prices may now include trades from outside the regular session: check the daily bars"),
 )
 
 ROUTINE: tuple[Event, ...] = (

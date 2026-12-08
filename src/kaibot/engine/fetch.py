@@ -31,11 +31,22 @@ The Docker image ships the fetch (decision 11: the same image anywhere): without
 Mac .venv) the engine runs scripts/fetch_daily.py with its own interpreter under scripts/fetch_lock.py, then its
 offline check, into the store the engine reads (KAIBOT_DAILY_DATA, else <repo>/data). The engine's fetch itself not
 being made at start-up is said in the log (it was swallowed without a line).
+
+#1069 (23/5 overnight trading, follow-up to #1068): the Mac's fetch_daily.sh checks every night that the daily bars
+are still the regular session's (scripts/check_session_envelope.py, src/kaibot/ingest/session_envelope.py: each
+bar's open, high, low and close inside the session's SIP minute range). The image's command now runs that same
+script after a download and its offline check that both passed; its verdict never changes the command's exit code
+(as in fetch_daily.sh). When a fetch the engine started ends well, the engine reads the report the check saved
+(<data>/daily/check/envelope.json), if this run wrote it, and a FAIL becomes the critical event
+`daily_bars_off_session` (an ERROR line, so the Healthchecks.io /fail ping of the Mac's night job has its twin):
+Alpaca's daily bar may now take prints from outside the regular session. Nothing is blocked: the bars are what
+Alpaca serves, and whether to keep them is the owner's call.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 import shlex
@@ -58,6 +69,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "fetch_daily.sh"
 PY_SCRIPT = ROOT / "scripts" / "fetch_daily.py"  # #854: what the image ships (no .sh, no .venv there)
 LOCK_SCRIPT = ROOT / "scripts" / "fetch_lock.py"
+ENVELOPE_SCRIPT = ROOT / "scripts" / "check_session_envelope.py"  # #1069: the regular-session range check (#1068)
+ENVELOPE_REPORT = Path("daily") / "check" / "envelope.json"  # where it saves its report, under the data folder
 LOG = ROOT / "logs" / "fetch_daily.log"
 RECHECK_EVERY = timedelta(minutes=30)  # #854: a check again this long after the last one (D-15's 30 minutes)
 MAX_STARTS = 6  # #854: fetches the engine starts for one session's bars at most (each resumes the last)
@@ -67,7 +80,8 @@ ENGINE_PER_MIN = 40  # requests a minute while the engine runs (fetch_daily.sh's
 def default_cmd(data: Path | None = None) -> list[str]:
     """The command that fetches: the Mac's scripts/fetch_daily.sh where it is; else (the Docker image, #854) the
     downloader itself with this interpreter, under the night job's lock, then the offline check, into `data` (the
-    folder holding daily/, as the engine reads it)."""
+    folder holding daily/, as the engine reads it), then (#1069), when both passed, the regular-session range check
+    of #1068, whose verdict never changes the exit code."""
     if SCRIPT.exists():
         return ["/bin/bash", str(SCRIPT)]
     d = Path(data) if data is not None else ROOT / "data"
@@ -78,6 +92,9 @@ def default_cmd(data: Path | None = None) -> list[str]:
     # membership itself (#847; #848: only such a full run marks the store complete for the live loader)
     extra = f" --symbols-file {shlex.quote(str(former))}" if former.exists() else " --pit-universe"
     both = f"{py} {dl} --data {q} --per-min {ENGINE_PER_MIN} --lock-held{extra} && {py} {dl} --data {q} --check"
+    env = shlex.quote(str(ENVELOPE_SCRIPT))
+    both = (f"{both}; rc=$?; if [ $rc = 0 ]; then echo 'Checking the session envelope of the last session bars'; "
+            f"{py} {env} --data {q} --per-min {ENGINE_PER_MIN} || true; fi; exit $rc")
     return [sys.executable, str(LOCK_SCRIPT), str(d / "fetch_daily.lock"), "--", "/bin/sh", "-c", both]
 
 
@@ -92,7 +109,8 @@ class EngineFetch:
                  now: Callable[[], datetime] = lambda: datetime.now(UTC), *,
                  cmd: Sequence[str] | None = None, cwd: Path = ROOT, log_path: Path | None = LOG,
                  timeout_s: float = FETCH_TIMEOUT_S, clock: Callable[[], float] = _time.monotonic,
-                 popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> None:
+                 popen: Callable[..., subprocess.Popen] = subprocess.Popen,
+                 envelope: Path | None = None) -> None:
         self.missing, self.prev_session, self.next_session, self.send_from = (missing, prev_session, next_session,
                                                                               send_from)
         self.event, self.now, self.clock = event, now, clock
@@ -107,6 +125,8 @@ class EngineFetch:
         self._checked_at: datetime | None = None  # #854: the last check (None: none yet, nothing is asked alone)
         self._checked_for: date | None = None  # the session whose bars were due at that check
         self.starts: dict[str, int] = {}  # #854: session -> fetches started for its bars
+        self.envelope = Path(envelope) if envelope is not None else None  # #1069: the range check's saved report
+        self._envelope_before: int | None = None  # its mtime_ns when the fetch started (None: not there)
 
     def wake(self, why: str) -> None:
         self._asked = why
@@ -181,6 +201,7 @@ class EngineFetch:
             self._log.write(f"== {now.astimezone(ET):%Y-%m-%d %H:%M:%S %Z} started by the engine ({asked})\n")
             self._log.flush()
         out = self._log if self._log is not None else subprocess.DEVNULL
+        self._envelope_before = _mtime(self.envelope)
         self.proc = self.popen(self.cmd, cwd=str(self.cwd), stdin=subprocess.DEVNULL, stdout=out,
                                stderr=subprocess.STDOUT, start_new_session=True, env=dict(os.environ))
         self._started, self._for = self.clock(), str(k)
@@ -217,12 +238,46 @@ class EngineFetch:
             self._log = None
         if rc == 0:
             log.info("the engine's daily fetch finished (%s s)", body["took_s"])
+            rep = self._envelope_report()
+            if rep is not None:
+                body["envelope"] = rep.get("verdict")
             self.event("daily_fetch", {"state": "finished", **body})
+            if rep is not None and rep.get("verdict") == "FAIL":
+                log.error("daily bars of %s outside the regular session: %s (see %s)", rep.get("session"),
+                          str(rep.get("why"))[:200], self.envelope)
+                self.event("daily_bars_off_session", {
+                    "session": rep.get("session"), "why": str(rep.get("why"))[:300],
+                    "compared": rep.get("compared"), "keys_outside": list(rep.get("keys_outside") or [])[:20],
+                    "findings": list(rep.get("findings") or [])[:10],
+                    "action": "check whether Alpaca's daily bars now include extended-hours or overnight prints "
+                              "(docs/ops/daily_bars.md, #1068)"})
         else:
             log.error("the engine's daily fetch failed (exit %s after %s s): see logs/fetch_daily.log; "
                       "multi_day_data_late raises the alarm at the deadline; the engine tries again in %d minutes",
                       rc, body["took_s"], RECHECK_EVERY.seconds // 60)
             self.event("daily_fetch_failed", body)
+
+
+    def _envelope_report(self) -> dict | None:
+        """#1069: the range check's report, when this fetch wrote it (its file changed since the start); else None."""
+        if self.envelope is None:
+            return None
+        now = _mtime(self.envelope)
+        if now is None or now == self._envelope_before:
+            return None  # not run (the fetch or its check failed first, or no keys), or an older night's report
+        try:
+            rep = json.loads(self.envelope.read_text())
+        except Exception:  # a report half-written or unreadable: said, never fatal
+            log.warning("the session envelope report %s could not be read", self.envelope)
+            return None
+        return rep if isinstance(rep, dict) else None
+
+
+def _mtime(p: Path | None) -> int | None:
+    try:
+        return p.stat().st_mtime_ns if p is not None else None
+    except OSError:
+        return None
 
 
 def for_engine(eng) -> EngineFetch | None:
@@ -253,4 +308,4 @@ def for_engine(eng) -> EngineFetch | None:
     data = switches.get("KAIBOT_DAILY_DATA") or ROOT / "data"  # the store the engine reads (engine/__main__.py)
     return EngineFetch(missing, daily.prev_session, daily.next_session, daily.send_from,
                        event=lambda kind, body: eng.store.event(kind, body, eng._rid()), now=eng.now,
-                       cmd=default_cmd(Path(data)))
+                       cmd=default_cmd(Path(data)), envelope=Path(data) / ENVELOPE_REPORT)
