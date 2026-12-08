@@ -344,12 +344,20 @@ secrets folder and token, for which the engine's files are read-only and the own
    engine's trading pair (a data key equal to it is left out), never a Supabase key, service or helper. Without
    `data.env` (owner step B3) the Alpaca fetch jobs say so and fetch nothing. Consequences, accepted:
    `fetch_av_earnings.py` fetches but skips the display-only calendar push (the owner's nightly job still makes
-   it, #891), and `tracking_report.py` (Gate C) stops at "no SUPABASE_SERVICE_KEY" **before** its hold-out read, so no
-   read is spent; it needs a narrow read path of its own (#1104, the follow-up of #837) before it runs as the runner again.
+   it, #891). `tracking_report.py` (Gate C) needs no Supabase key since #1104: it reads the paper record (the `run`
+   and `ledger_day` rows; Supabase's tables are replicas of them) from the same read-only journal copy as its
+   `md_decision` entries (decision 2), and the allow-list passes it no `.env`. With no readable journal, no run, no
+   `ledger_day` row, or a journal that does not hold the run from its first session, it stops **before** its hold-out
+   read: no read is spent and no page is written.
 2. **The journal: read-only, as today.** The Gate C job copies `data/live/journal.sqlite` with SQLite's read-only
    open and backup API; the runner's user cannot write the `-shm`. `install_runner.sh --daemon` tries exactly that
-   read as the runner's user and prints `journal read as <user>: OK` or a WARNING. On a WARNING the engine's side
-   writes a copy for it (the same follow-up, #1104). The runner never gets write access to `data/live`.
+   read as the runner's user and prints `journal read as <user>: OK` or a WARNING. When the journal itself cannot be
+   read the engine's side writes a copy for it (#1104): `scripts/share_journal.py`, run by the owner's daily job
+   after the backup (and once by the install), writes `data/journal_share/journal.sqlite` with SQLite's backup API
+   (folder 750, file 640, group `kaibot-trials`: the owner writes, the runner's user only reads; nothing is written
+   while that group does not exist). The Gate C job reads it when `data/live/journal.sqlite` cannot be read, and its
+   page says how old the copy was. The folder is never linked into the runner's `data/`. The runner never gets write
+   access to `data/live` or to the copy.
 3. **The trial registry: one file, shared through a group.** `data/trials.jsonl` stays the one registry (#873,
    decision 21). `install_runner.sh --daemon` makes the group `kaibot-trials` (the owner and the runner's user) and
    gives that file and its `trials.jsonl.lock` group `kaibot-trials`, mode 660: the only things in the engine's

@@ -55,8 +55,9 @@ OUT="${OUT:-$HOME/Library/LaunchAgents}"
 PLIST="$OUT/$LABEL.plist"
 DAEMON_PLIST="/Library/LaunchDaemons/$LABEL.plist"
 ENGINE_PLIST="$OHOME/Library/LaunchAgents/com.kaibot.engine.plist"
-# data/ of the engine never linked into the runner's data/: the engine's state, the old runner's state, the pins, the auto-release job's state and switch
-PRIVATE="live runner RELEASE HOLD release_history.log auto_release AUTO_RELEASE_OFF"
+# data/ of the engine never linked into the runner's data/: the engine's state, the old runner's state, the pins, the auto-release job's state and switch,
+# the journal copy for the runner (#1104: read at the engine's path, scripts/share_journal.py)
+PRIVATE="live runner RELEASE HOLD release_history.log auto_release AUTO_RELEASE_OFF journal_share"
 # what the allowed jobs write under data/ (reports, alarm files, the SEC store): the runner's own copies, cloned
 # once from the engine's (APFS clones: no extra space), never links. #873 (audit 3 O-8): NOT the trial registry:
 # data/trials.jsonl is linked to the engine's, so hand runs and runner jobs append to one file (under its lock,
@@ -389,15 +390,26 @@ daemon_install() {
   # 6
   as_runner "$py" "$RUNNER/scripts/runner_isolation_check.py" --engine "$ENGINE" --secrets "$osec" ||
     fail "the isolation check above has a FAIL line: the daemon is not loaded"
-  if as_runner "$py" -c 'import sqlite3, sys, tempfile, os
+  journal_read() {  # journal_read FILE: the Gate C job's own read (read-only open, backup API) as the runner's user
+    as_runner "$py" -c 'import sqlite3, sys, tempfile, os
 src = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
 with tempfile.TemporaryDirectory() as t:
     dst = sqlite3.connect(os.path.join(t, "j.sqlite"))
     src.backup(dst)
-    dst.close()' "$ENGINE/data/live/journal.sqlite" 2>/dev/null; then
+    dst.close()' "$1" 2>/dev/null
+  }
+  if journal_read "$ENGINE/data/live/journal.sqlite"; then
     echo "install_runner: journal read as $RUSER: OK (decision 2: the Gate C job copies it read-only)"
   else
-    echo "install_runner: WARNING journal read as $RUSER: FAILED (decision 2: the engine side must write a copy; #1104)"
+    # #1104: the owner's daily job shares a copy (data/journal_share, group kaibot-trials, 640); the first one now
+    sudo -u "$OWNER" -H "$py" "$ENGINE/scripts/share_journal.py" --data "$ENGINE/data" | sed 's/^/install_runner: /' || true
+    if journal_read "$ENGINE/data/journal_share/journal.sqlite"; then
+      echo "install_runner: journal read as $RUSER: the journal itself FAILED, its daily copy data/journal_share OK" \
+           "(decision 2: the Gate C job reads the copy, rewritten by the owner's daily job; #1104)"
+    else
+      echo "install_runner: WARNING journal read as $RUSER: FAILED, and no readable copy in data/journal_share" \
+           "(the Gate C job stops before its hold-out read until one is there; #1104)"
+    fi
   fi
   as_runner env KAIBOT_RUNNER_GH_TOKEN_FILE="$rsec/runner_gh_token" bash "$RUNNER/scripts/runner_token.sh" --check 2>&1 |
     sed 's/^/runner token: /' || echo "runner token: not usable yet: results stay in data/runner/out until it is (runner_token.sh --install as $RUSER)"

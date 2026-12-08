@@ -213,7 +213,6 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                                                                 "scripts/fetch_listings.py",
                                                                 "scripts/fetch_minute_pit.py",  # #794: paper keys
                                                                 "scripts/fetch_sec_fundamentals.py",
-                                                                "scripts/tracking_report.py",  # #874: paper record
                                                                 "scripts/walk_forward.py"]  # #708: FRED (VIX)
     assert not cfg.specs["kaibot.agents.evalset.golden"].flags  # no --live (money), no --record
     for s in cfg.specs.values():

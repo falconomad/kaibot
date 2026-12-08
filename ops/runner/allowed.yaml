@@ -269,8 +269,9 @@ scripts:
       --report: null
 
   # #874 (M26 12.5, audit 3 S-2): the weekly Gate C tracking page of the paper experiment, a weekly job only
-  # (queue.yaml `weekly:`). It reads the paper record (kaibot.run and kaibot.ledger_day, read only, through the .env:
-  # `env`) and a read-only copy of the engine journal's md_decision entries (`engine_journal`), and replays the same
+  # (queue.yaml `weekly:`). It reads the paper record (the journal's run and ledger_day rows, #1104: no Supabase key,
+  # so no `env`) and the md_decision entries from a read-only copy of the engine journal (`engine_journal`; the owner's
+  # daily copy data/journal_share/journal.sqlite when the runner's user cannot read the journal), and replays the same
   # sessions through the engine's daily path with SimBroker; the replay reads daily bars inside the hold-out, so the
   # runner appends the one opening Product committed for it (#938, max_runs 13): one read per weekly run, and none
   # once the 13 are used. It places no order, changes no setting and logs no trial. Writes the page and its JSON
@@ -278,7 +279,6 @@ scripts:
   # --run-id, --universe-file, --fixture or --open-holdout from a queued job; the defaults are the newest run, the
   # runner's data/ (the daily store) and the committed universe file. heavy: never in the quiet window.
   scripts/tracking_report.py:
-    env: true
     heavy: true
     timeout_min: 60
     holdout_opening: 2026-11-30.trend_momentum.gate_c_tracking
