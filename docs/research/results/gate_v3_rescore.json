@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-12-05T22:35:38+00:00",
- "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+ "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
  "window": [
   "2017-05-01",
   "2024-12-31"
@@ -532,7 +532,7 @@
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "ath_breakout",
      "sha256": "12fe0766f5dde9609198cc47ccdd4486ce039719ff81a9474fc33d49eadd0994",
@@ -995,7 +995,7 @@
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "ath_breakout",
      "sha256": "12fe0766f5dde9609198cc47ccdd4486ce039719ff81a9474fc33d49eadd0994",
@@ -1429,7 +1429,7 @@
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "ath_breakout",
      "sha256": "12fe0766f5dde9609198cc47ccdd4486ce039719ff81a9474fc33d49eadd0994",
@@ -1863,7 +1863,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -2268,7 +2268,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -2710,7 +2710,7 @@
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "mom_12_1_band",
      "sha256": "3bd535bb5cb6e6ccf3fc799fe2bdd321af66323088e103142ae2e21ce85a238f",
@@ -3595,7 +3595,7 @@
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "mom_12_1_band",
      "sha256": "3bd535bb5cb6e6ccf3fc799fe2bdd321af66323088e103142ae2e21ce85a238f",
@@ -4463,7 +4463,7 @@
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -4942,7 +4942,7 @@
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -5367,7 +5367,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -5772,7 +5772,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -6177,7 +6177,7 @@
     "rule": "news_continuation",
     "family": "news_drift",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "news_continuation",
      "sha256": "533831f810a61682b3e09a56eb8edc70b034b3a3627031b80aef9322d9ebcc58",
@@ -6607,7 +6607,7 @@
     "rule": "news_gap_week",
     "family": "news_drift",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "news_gap_week",
      "sha256": "be0e75a6ac81d0609c79c3b31f45f823f9978d55ee6d4f773496fce95d47a53d",
@@ -7063,7 +7063,7 @@
     "rule": "orb_stocks_in_play",
     "family": "opening_range_breakout",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "orb_stocks_in_play",
      "sha256": "6c47db75ad3cefc0287d91c025c98f3c34d8e8169c5f7650f8148c2fd0060e13",
@@ -7485,7 +7485,7 @@
     "rule": "overnight_spy",
     "family": "overnight_premium",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "overnight_spy",
      "sha256": "b35fbfe77c6e83f32c25a579099106d32e8c833b5a3fac0952ee8ba2d3f41e0f",
@@ -7901,7 +7901,7 @@
     "rule": "post_earnings_week",
     "family": "earnings_drift",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "post_earnings_week",
      "sha256": "30eebcfdf16267dc786fb9a6155b4d3ce1887e4ed0531eeb566eda0d904e327c",
@@ -8357,7 +8357,7 @@
     "rule": "pullback_uptrend",
     "family": "short_term_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "pullback_uptrend",
      "sha256": "57693a0de82dfcda135b01dfa9cead6c621f037eb86276563ee45d84e8aa0552",
@@ -8824,7 +8824,7 @@
     "rule": "rel_strength",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "rel_strength",
      "sha256": "2470995969d3a851b3bb56fd4c23b008efec8fbc933be541726422f662c5edcf",
@@ -9250,7 +9250,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -9721,7 +9721,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -10177,7 +10177,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -10633,7 +10633,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -11089,7 +11089,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -11546,7 +11546,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -11950,7 +11950,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -12339,7 +12339,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -12728,7 +12728,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -13385,7 +13385,7 @@
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_trend_filter",
      "sha256": "64fdba6359073b27e4e4f3023a2287c2962c06e71b7899aabf3b0e07c9d9889e",
@@ -14129,7 +14129,7 @@
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_trend_filter",
      "sha256": "64fdba6359073b27e4e4f3023a2287c2962c06e71b7899aabf3b0e07c9d9889e",
@@ -14607,7 +14607,7 @@
     "rule": "trend_highs",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_highs",
      "sha256": "8e3c0e55788f94ef8c4dfa2d2443c518e9d317440c1cab3d4f0f53cef6641f67",
@@ -15080,7 +15080,7 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
      "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
@@ -16025,7 +16025,7 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
      "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
@@ -16970,7 +16970,7 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
      "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
@@ -17861,7 +17861,7 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
      "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
@@ -18737,7 +18737,7 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
      "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
@@ -19614,7 +19614,7 @@
     "rule": "trend_momentum_gbm",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum_gbm",
      "sha256": "f8c737f6c1b9447d1d511952293fffffd467910b3a238b4e6e6be88beebefa07",
@@ -20083,7 +20083,7 @@
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "weekly_fall_rebound",
      "sha256": "77f35d6ed77a3eb34dd190bf421cf287ead6ce8df10081e349ebf6c4020b9c56",
@@ -20546,7 +20546,7 @@
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "weekly_fall_rebound",
      "sha256": "77f35d6ed77a3eb34dd190bf421cf287ead6ce8df10081e349ebf6c4020b9c56",
@@ -21004,7 +21004,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -21409,7 +21409,7 @@
     "rule": "winners_run",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "winners_run",
      "sha256": "d0c908698baf765c08acb17cfa8335373484ed43a5a1fbe97a0413c9790d5159",
@@ -21821,10 +21821,10 @@
     "gate_version": "3.1",
     "rule": "index_core",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core",
-     "sha256": "f34bdfbc56dfd5e607f902c6a2800ef13217963680eeba9470b99d2e073a94e2",
+     "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
      "status": "pre-registered",
      "date": "2026-11-22",
      "neighbours": [
@@ -21834,7 +21834,7 @@
       "daily",
       "nocap"
      ],
-     "committed_at": "2026-11-26T17:44:58+01:00",
+     "committed_at": "2026-12-08T11:07:34+01:00",
      "first_committed_at": "2026-11-23T17:32:28+01:00",
      "amendments": [
       "## Amendment 1 (22 Nov 2026, QA-Ops, before any run on real data)",
@@ -21842,7 +21842,8 @@
       "## Amendment 3 (23 Nov 2026, quant research, before any run on real data)",
       "## Amendment 4 (25 Nov 2026, quant research, before any run at this cap)",
       "## Amendment 5 (26 Nov 2026, backend-quant, issue #705, after the runs of 24 and 25 Nov 2026): the design saw the hold-out",
-      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check"
+      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
+      "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
      "amendment_log": [
@@ -21869,6 +21870,10 @@
       {
        "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
        "committed_at": "2026-11-26T17:44:58+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\"",
+       "committed_at": "2026-12-08T11:07:34+01:00"
       }
      ],
      "versions": [
@@ -21895,6 +21900,11 @@
       {
        "sha256": "f34bdfbc56dfd5e607f902c6a2800ef13217963680eeba9470b99d2e073a94e2",
        "committed_at": "2026-11-26T17:44:58+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
+       "committed_at": "2026-12-08T11:07:34+01:00",
        "amended_only": true
       }
      ]
@@ -21946,30 +21956,30 @@
      "b2": {
       "met": false,
       "numbers": {
+       "total_return": 0.29052776390523594,
+       "spy_total_return": 1.8016420354959544,
+       "total_return_vs_spy_points": -151.11142715907184,
+       "beats_spy": false,
        "cagr": 0.033844918800234325,
        "spy_cagr": 0.14390087660986994,
        "cagr_vs_spy_points": -11.005595780963562,
        "max_drawdown": 0.05131899028751985,
        "spy_max_drawdown": 0.3377737502311541,
        "max_drawdown_vs_spy": 0.15193303284343412,
-       "branch": {
-        "defensive": false,
-        "growth": false
-       },
        "cagr_vs_spy_points_interval": [
         -20.242264059670173,
         -2.2230622824082005
+       ],
+       "total_return_vs_spy_points_interval": [
+        -417.41199715364087,
+        -20.558370297567944
        ],
        "max_drawdown_vs_spy_interval": [
         0.1446110412292259,
         0.25639245713985265
        ],
        "interval_level": 0.9,
-       "bootstrap_share_meeting": {
-        "defensive": 0.0435,
-        "growth": 0.0105,
-        "either": 0.0435
-       },
+       "bootstrap_share_beating_spy": 0.0185,
        "bootstrap_share_shallower_drawdown": 1.0,
        "chance": {
         "met": false,
@@ -21987,21 +21997,15 @@
        }
       },
       "limit": {
-       "defensive": {
-        "cagr_vs_spy_points_min": -2.0,
-        "max_drawdown_vs_spy_max": 0.75
-       },
-       "growth": {
-        "cagr_vs_spy_points_min": 1.0,
-        "max_drawdown_vs_spy_max": 1.1
-       },
+       "statistic": "total_return_over_spy",
+       "above_points": 0.0,
        "chance": {
         "dsr_min": 0.9,
         "statistic": "sharpe_over_spy",
         "trials": "book_idea"
        }
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 29.05% is not above SPY's 180.16% over the same sessions (-151.11 points); deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations)"
      },
      "b3": {
       "met": false,
@@ -22015,7 +22019,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.259 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 28.96% is not above SPY's 180.16% over the same sessions (-151.20 points); deflated Sharpe over SPY's 0.259 is below 0.9 (N = 18 configurations)"
      },
      "b4": {
       "met": false,
@@ -22116,10 +22120,15 @@
       "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
       "committed_at": "2026-11-26T16:44:58Z",
       "why": "committed 2026-11-26T16:44:58Z, after the first logged run (2026-11-24T20:54:32Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\"",
+      "committed_at": "2026-12-08T10:07:34Z",
+      "why": "committed 2026-12-08T10:07:34Z, after the first logged run (2026-11-24T20:54:32Z)"
      }
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 4, 5, 6 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 4, 5, 6, 7 written after the first run)",
     "can_pass": false,
     "statistics": {
      "window": [
@@ -22448,11 +22457,11 @@
        0.1446110412292259,
        0.25639245713985265
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.0435,
-       "growth": 0.0105,
-       "either": 0.0435
-      },
+      "total_return_vs_spy_points_interval": [
+       -417.41199715364087,
+       -20.558370297567944
+      ],
+      "bootstrap_share_beating_spy": 0.0185,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.1162798566067036,
       "hurdle": 0.2155681102110311,
@@ -22468,11 +22477,11 @@
        0.14869115294769708,
        0.2422586936807727
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.031,
-       "growth": 0.007,
-       "either": 0.031
-      },
+      "total_return_vs_spy_points_interval": [
+       -376.8701242541602,
+       -30.00294181800717
+      ],
+      "bootstrap_share_beating_spy": 0.011,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.09476470930997397,
       "hurdle": 0.1756817551791777,
@@ -22488,11 +22497,11 @@
        0.15009289925255617,
        0.23459749075436057
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.017,
-       "growth": 0.0025,
-       "either": 0.017
-      },
+      "total_return_vs_spy_points_interval": [
+       -345.0876186715617,
+       -35.52595163032957
+      ],
+      "bootstrap_share_beating_spy": 0.005,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.08299373131596362,
       "hurdle": 0.15385985450306217,
@@ -22531,10 +22540,10 @@
     "gate_version": "3.1",
     "rule": "index_core",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core",
-     "sha256": "f34bdfbc56dfd5e607f902c6a2800ef13217963680eeba9470b99d2e073a94e2",
+     "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
      "status": "pre-registered",
      "date": "2026-11-22",
      "neighbours": [
@@ -22544,7 +22553,7 @@
       "daily",
       "nocap"
      ],
-     "committed_at": "2026-11-26T17:44:58+01:00",
+     "committed_at": "2026-12-08T11:07:34+01:00",
      "first_committed_at": "2026-11-23T17:32:28+01:00",
      "amendments": [
       "## Amendment 1 (22 Nov 2026, QA-Ops, before any run on real data)",
@@ -22552,7 +22561,8 @@
       "## Amendment 3 (23 Nov 2026, quant research, before any run on real data)",
       "## Amendment 4 (25 Nov 2026, quant research, before any run at this cap)",
       "## Amendment 5 (26 Nov 2026, backend-quant, issue #705, after the runs of 24 and 25 Nov 2026): the design saw the hold-out",
-      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check"
+      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
+      "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
      "amendment_log": [
@@ -22579,6 +22589,10 @@
       {
        "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
        "committed_at": "2026-11-26T17:44:58+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\"",
+       "committed_at": "2026-12-08T11:07:34+01:00"
       }
      ],
      "versions": [
@@ -22605,6 +22619,11 @@
       {
        "sha256": "f34bdfbc56dfd5e607f902c6a2800ef13217963680eeba9470b99d2e073a94e2",
        "committed_at": "2026-11-26T17:44:58+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
+       "committed_at": "2026-12-08T11:07:34+01:00",
        "amended_only": true
       }
      ]
@@ -22656,30 +22675,30 @@
      "b2": {
       "met": false,
       "numbers": {
+       "total_return": 1.0888278890534808,
+       "spy_total_return": 1.8016420354959544,
+       "total_return_vs_spy_points": -71.28141464424735,
+       "beats_spy": false,
        "cagr": 0.10090043235972712,
        "spy_cagr": 0.14390087660986994,
        "cagr_vs_spy_points": -4.300044425014282,
        "max_drawdown": 0.15326839202158982,
        "spy_max_drawdown": 0.3377737502311541,
        "max_drawdown_vs_spy": 0.4537605184437844,
-       "branch": {
-        "defensive": false,
-        "growth": false
-       },
        "cagr_vs_spy_points_interval": [
         -9.886254065688222,
         0.7325923227239017
+       ],
+       "total_return_vs_spy_points_interval": [
+        -260.1987727797328,
+        7.731881528898167
        ],
        "max_drawdown_vs_spy_interval": [
         0.42192733967602536,
         0.7419075469343256
        ],
        "interval_level": 0.9,
-       "bootstrap_share_meeting": {
-        "defensive": 0.214,
-        "growth": 0.044,
-        "either": 0.214
-       },
+       "bootstrap_share_beating_spy": 0.083,
        "bootstrap_share_shallower_drawdown": 1.0,
        "chance": {
         "met": false,
@@ -22697,21 +22716,15 @@
        }
       },
       "limit": {
-       "defensive": {
-        "cagr_vs_spy_points_min": -2.0,
-        "max_drawdown_vs_spy_max": 0.75
-       },
-       "growth": {
-        "cagr_vs_spy_points_min": 1.0,
-        "max_drawdown_vs_spy_max": 1.1
-       },
+       "statistic": "total_return_over_spy",
+       "above_points": 0.0,
        "chance": {
         "dsr_min": 0.9,
         "statistic": "sharpe_over_spy",
         "trials": "book_idea"
        }
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 108.88% is not above SPY's 180.16% over the same sessions (-71.28 points); deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations)"
      },
      "b3": {
       "met": false,
@@ -22725,7 +22738,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.252 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 108.48% is not above SPY's 180.16% over the same sessions (-71.68 points); deflated Sharpe over SPY's 0.252 is below 0.9 (N = 18 configurations)"
      },
      "b4": {
       "met": false,
@@ -22826,10 +22839,15 @@
       "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
       "committed_at": "2026-11-26T16:44:58Z",
       "why": "committed 2026-11-26T16:44:58Z, after the first logged run (2026-11-24T20:54:32Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\"",
+      "committed_at": "2026-12-08T10:07:34Z",
+      "why": "committed 2026-12-08T10:07:34Z, after the first logged run (2026-11-24T20:54:32Z)"
      }
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 4, 5, 6 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 4, 5, 6, 7 written after the first run)",
     "can_pass": false,
     "statistics": {
      "window": [
@@ -23158,11 +23176,11 @@
        0.42192733967602536,
        0.7419075469343256
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.214,
-       "growth": 0.044,
-       "either": 0.214
-      },
+      "total_return_vs_spy_points_interval": [
+       -260.1987727797328,
+       7.731881528898167
+      ],
+      "bootstrap_share_beating_spy": 0.083,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.11703518755587304,
       "hurdle": 0.21696839801708756,
@@ -23178,11 +23196,11 @@
        0.4321412559654592,
        0.710861420528951
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.1805,
-       "growth": 0.0255,
-       "either": 0.1805
-      },
+      "total_return_vs_spy_points_interval": [
+       -225.58356341744434,
+       1.3770458727531831
+      ],
+      "bootstrap_share_beating_spy": 0.052,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.09649942263944104,
       "hurdle": 0.17889769373555142,
@@ -23198,11 +23216,11 @@
        0.43542418672837396,
        0.6874800961786375
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.147,
-       "growth": 0.0085,
-       "either": 0.147
-      },
+      "total_return_vs_spy_points_interval": [
+       -195.6109419438704,
+       -6.401953734716571
+      ],
+      "bootstrap_share_beating_spy": 0.0285,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.08523556541748058,
       "hurdle": 0.15801593066942024,
@@ -23241,10 +23259,10 @@
     "gate_version": "3.1",
     "rule": "index_core",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core",
-     "sha256": "f34bdfbc56dfd5e607f902c6a2800ef13217963680eeba9470b99d2e073a94e2",
+     "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
      "status": "pre-registered",
      "date": "2026-11-22",
      "neighbours": [
@@ -23254,7 +23272,7 @@
       "daily",
       "nocap"
      ],
-     "committed_at": "2026-11-26T17:44:58+01:00",
+     "committed_at": "2026-12-08T11:07:34+01:00",
      "first_committed_at": "2026-11-23T17:32:28+01:00",
      "amendments": [
       "## Amendment 1 (22 Nov 2026, QA-Ops, before any run on real data)",
@@ -23262,7 +23280,8 @@
       "## Amendment 3 (23 Nov 2026, quant research, before any run on real data)",
       "## Amendment 4 (25 Nov 2026, quant research, before any run at this cap)",
       "## Amendment 5 (26 Nov 2026, backend-quant, issue #705, after the runs of 24 and 25 Nov 2026): the design saw the hold-out",
-      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check"
+      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
+      "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
      "amendment_log": [
@@ -23289,6 +23308,10 @@
       {
        "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
        "committed_at": "2026-11-26T17:44:58+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\"",
+       "committed_at": "2026-12-08T11:07:34+01:00"
       }
      ],
      "versions": [
@@ -23315,6 +23338,11 @@
       {
        "sha256": "f34bdfbc56dfd5e607f902c6a2800ef13217963680eeba9470b99d2e073a94e2",
        "committed_at": "2026-11-26T17:44:58+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
+       "committed_at": "2026-12-08T11:07:34+01:00",
        "amended_only": true
       }
      ]
@@ -23366,30 +23394,30 @@
      "b2": {
       "met": false,
       "numbers": {
+       "total_return": 1.415258935397179,
+       "spy_total_return": 1.8016420354959544,
+       "total_return_vs_spy_points": -38.63831000987754,
+       "beats_spy": false,
        "cagr": 0.12196072646703104,
        "spy_cagr": 0.14390087660986994,
        "cagr_vs_spy_points": -2.19401501428389,
        "max_drawdown": 0.18318381811299056,
        "spy_max_drawdown": 0.3377737502311541,
        "max_drawdown_vs_spy": 0.5423269806716167,
-       "branch": {
-        "defensive": false,
-        "growth": false
-       },
        "cagr_vs_spy_points_interval": [
         -6.7411620560208,
         2.000984808813568
+       ],
+       "total_return_vs_spy_points_interval": [
+        -183.45422403128165,
+        23.365251012998158
        ],
        "max_drawdown_vs_spy_interval": [
         0.5060770313010403,
         0.8856284644712368
        ],
        "interval_level": 0.9,
-       "bootstrap_share_meeting": {
-        "defensive": 0.3645,
-        "growth": 0.0935,
-        "either": 0.373
-       },
+       "bootstrap_share_beating_spy": 0.1815,
        "bootstrap_share_shallower_drawdown": 0.995,
        "chance": {
         "met": false,
@@ -23407,21 +23435,15 @@
        }
       },
       "limit": {
-       "defensive": {
-        "cagr_vs_spy_points_min": -2.0,
-        "max_drawdown_vs_spy_max": 0.75
-       },
-       "growth": {
-        "cagr_vs_spy_points_min": 1.0,
-        "max_drawdown_vs_spy_max": 1.1
-       },
+       "statistic": "total_return_over_spy",
+       "above_points": 0.0,
        "chance": {
         "dsr_min": 0.9,
         "statistic": "sharpe_over_spy",
         "trials": "book_idea"
        }
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 141.53% is not above SPY's 180.16% over the same sessions (-38.64 points); deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations)"
      },
      "b3": {
       "met": false,
@@ -23435,7 +23457,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.249 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 140.96% is not above SPY's 180.16% over the same sessions (-39.20 points); deflated Sharpe over SPY's 0.249 is below 0.9 (N = 18 configurations)"
      },
      "b4": {
       "met": false,
@@ -23536,10 +23558,15 @@
       "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24 and 25 Nov 2026): the original 97% core, once, as a consistency check",
       "committed_at": "2026-11-26T16:44:58Z",
       "why": "committed 2026-11-26T16:44:58Z, after the first logged run (2026-11-24T20:54:32Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\"",
+      "committed_at": "2026-12-08T10:07:34Z",
+      "why": "committed 2026-12-08T10:07:34Z, after the first logged run (2026-11-24T20:54:32Z)"
      }
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 4, 5, 6 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 4, 5, 6, 7 written after the first run)",
     "can_pass": false,
     "statistics": {
      "window": [
@@ -23868,11 +23895,11 @@
        0.5060770313010403,
        0.8856284644712368
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.3645,
-       "growth": 0.0935,
-       "either": 0.373
-      },
+      "total_return_vs_spy_points_interval": [
+       -183.45422403128165,
+       23.365251012998158
+      ],
+      "bootstrap_share_beating_spy": 0.1815,
       "bootstrap_share_shallower_drawdown": 0.995,
       "se": 0.1171694625862675,
       "hurdle": 0.2172173268977669,
@@ -23888,11 +23915,11 @@
        0.5177954438305675,
        0.8470299909922586
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.368,
-       "growth": 0.059,
-       "either": 0.3725
-      },
+      "total_return_vs_spy_points_interval": [
+       -151.43449410774608,
+       15.01874901811932
+      ],
+      "bootstrap_share_beating_spy": 0.134,
       "bootstrap_share_shallower_drawdown": 0.9975,
       "se": 0.09643521102476076,
       "hurdle": 0.1787786535437747,
@@ -23908,11 +23935,11 @@
        0.5205487065151774,
        0.819663428441653
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.358,
-       "growth": 0.034,
-       "either": 0.3615
-      },
+      "total_return_vs_spy_points_interval": [
+       -128.7625236154274,
+       7.837073271252271
+      ],
+      "bootstrap_share_beating_spy": 0.095,
       "bootstrap_share_shallower_drawdown": 0.999,
       "se": 0.08451833020778478,
       "hurdle": 0.15668626753392217,
@@ -23952,10 +23979,10 @@
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core_trend_momentum",
-     "sha256": "5decb6e506a40d8095c96056f1bd2cfc794713419add54ba205a45bdce1bef1d",
+     "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
      "status": "pre-registered",
      "date": "2026-11-22",
      "neighbours": [
@@ -23965,7 +23992,7 @@
       "vol18",
       "lookback63"
      ],
-     "committed_at": "2026-11-26T17:44:58+01:00",
+     "committed_at": "2026-12-08T11:07:34+01:00",
      "first_committed_at": "2026-11-23T17:47:35+01:00",
      "amendments": [
       "## Amendment 1 (23 Nov 2026, quant research, before any run on real data)",
@@ -23973,7 +24000,8 @@
       "## Amendment 3 (25 Nov 2026, quant research, before any run at this cap)",
       "## Amendment 4 (26 Nov 2026, backend-quant, issue #705, after the runs of 24 and 25 Nov 2026): the design saw the hold-out",
       "## Amendment 5 (26 Nov 2026, backend-quant, issue #706, after the runs of 24 and 25 Nov 2026): the control book",
-      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check"
+      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
+      "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
      "amendment_log": [
@@ -24000,6 +24028,10 @@
       {
        "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
        "committed_at": "2026-11-26T17:44:58+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\"",
+       "committed_at": "2026-12-08T11:07:34+01:00"
       }
      ],
      "versions": [
@@ -24031,6 +24063,11 @@
       {
        "sha256": "5decb6e506a40d8095c96056f1bd2cfc794713419add54ba205a45bdce1bef1d",
        "committed_at": "2026-11-26T17:44:58+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
+       "committed_at": "2026-12-08T11:07:34+01:00",
        "amended_only": true
       }
      ]
@@ -24085,30 +24122,30 @@
      "b2": {
       "met": false,
       "numbers": {
+       "total_return": 0.3680307225935595,
+       "spy_total_return": 1.8016420354959544,
+       "total_return_vs_spy_points": -143.36113129023948,
+       "beats_spy": false,
        "cagr": 0.0417435631595664,
        "spy_cagr": 0.14390087660986994,
        "cagr_vs_spy_points": -10.215731345030354,
        "max_drawdown": 0.06932105212830686,
        "spy_max_drawdown": 0.3377737502311541,
        "max_drawdown_vs_spy": 0.20522924614736132,
-       "branch": {
-        "defensive": false,
-        "growth": false
-       },
        "cagr_vs_spy_points_interval": [
         -18.928777827250872,
         -1.9796151762082532
+       ],
+       "total_return_vs_spy_points_interval": [
+        -402.2559455539217,
+        -17.8590070517953
        ],
        "max_drawdown_vs_spy_interval": [
         0.19311643884773727,
         0.3586452658567359
        ],
        "interval_level": 0.9,
-       "bootstrap_share_meeting": {
-        "defensive": 0.0505,
-        "growth": 0.0105,
-        "either": 0.0505
-       },
+       "bootstrap_share_beating_spy": 0.02,
        "bootstrap_share_shallower_drawdown": 1.0,
        "chance": {
         "met": false,
@@ -24126,21 +24163,15 @@
        }
       },
       "limit": {
-       "defensive": {
-        "cagr_vs_spy_points_min": -2.0,
-        "max_drawdown_vs_spy_max": 0.75
-       },
-       "growth": {
-        "cagr_vs_spy_points_min": 1.0,
-        "max_drawdown_vs_spy_max": 1.1
-       },
+       "statistic": "total_return_over_spy",
+       "above_points": 0.0,
        "chance": {
         "dsr_min": 0.9,
         "statistic": "sharpe_over_spy",
         "trials": "book_idea"
        }
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 36.80% is not above SPY's 180.16% over the same sessions (-143.36 points); deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations)"
      },
      "b3": {
       "met": false,
@@ -24154,7 +24185,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.068 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 36.25% is not above SPY's 180.16% over the same sessions (-143.91 points); deflated Sharpe over SPY's 0.068 is below 0.9 (N = 18 configurations)"
      },
      "b4": {
       "met": false,
@@ -24361,10 +24392,15 @@
       "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
       "committed_at": "2026-11-26T16:44:58Z",
       "why": "committed 2026-11-26T16:44:58Z, after the first logged run (2026-11-24T20:58:16Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\"",
+      "committed_at": "2026-12-08T10:07:34Z",
+      "why": "committed 2026-12-08T10:07:34Z, after the first logged run (2026-11-24T20:58:16Z)"
      }
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 3, 4, 5, 6 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 3, 4, 5, 6, 7 written after the first run)",
     "can_pass": false,
     "statistics": {
      "window": [
@@ -24693,11 +24729,11 @@
        0.19311643884773727,
        0.3586452658567359
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.0505,
-       "growth": 0.0105,
-       "either": 0.0505
-      },
+      "total_return_vs_spy_points_interval": [
+       -402.2559455539217,
+       -17.8590070517953
+      ],
+      "bootstrap_share_beating_spy": 0.02,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.13542725271290304,
       "hurdle": 0.2510649547594059,
@@ -24713,11 +24749,11 @@
        0.1963012223973946,
        0.3307630158825772
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.0325,
-       "growth": 0.0075,
-       "either": 0.0325
-      },
+      "total_return_vs_spy_points_interval": [
+       -364.0089872482419,
+       -28.394959502644788
+      ],
+      "bootstrap_share_beating_spy": 0.0115,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.11028826033224363,
       "hurdle": 0.20446045043465733,
@@ -24733,11 +24769,11 @@
        0.2005109748368394,
        0.31144078129236963
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.02,
-       "growth": 0.0025,
-       "either": 0.02
-      },
+      "total_return_vs_spy_points_interval": [
+       -331.78273552417295,
+       -34.28736504669218
+      ],
+      "bootstrap_share_beating_spy": 0.005,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.09880146570711243,
       "hurdle": 0.1831653896908431,
@@ -24780,10 +24816,10 @@
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core_trend_momentum",
-     "sha256": "5decb6e506a40d8095c96056f1bd2cfc794713419add54ba205a45bdce1bef1d",
+     "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
      "status": "pre-registered",
      "date": "2026-11-22",
      "neighbours": [
@@ -24793,7 +24829,7 @@
       "vol18",
       "lookback63"
      ],
-     "committed_at": "2026-11-26T17:44:58+01:00",
+     "committed_at": "2026-12-08T11:07:34+01:00",
      "first_committed_at": "2026-11-23T17:47:35+01:00",
      "amendments": [
       "## Amendment 1 (23 Nov 2026, quant research, before any run on real data)",
@@ -24801,7 +24837,8 @@
       "## Amendment 3 (25 Nov 2026, quant research, before any run at this cap)",
       "## Amendment 4 (26 Nov 2026, backend-quant, issue #705, after the runs of 24 and 25 Nov 2026): the design saw the hold-out",
       "## Amendment 5 (26 Nov 2026, backend-quant, issue #706, after the runs of 24 and 25 Nov 2026): the control book",
-      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check"
+      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
+      "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
      "amendment_log": [
@@ -24828,6 +24865,10 @@
       {
        "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
        "committed_at": "2026-11-26T17:44:58+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\"",
+       "committed_at": "2026-12-08T11:07:34+01:00"
       }
      ],
      "versions": [
@@ -24859,6 +24900,11 @@
       {
        "sha256": "5decb6e506a40d8095c96056f1bd2cfc794713419add54ba205a45bdce1bef1d",
        "committed_at": "2026-11-26T17:44:58+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
+       "committed_at": "2026-12-08T11:07:34+01:00",
        "amended_only": true
       }
      ]
@@ -24913,30 +24959,30 @@
      "b2": {
       "met": false,
       "numbers": {
+       "total_return": 1.217860339698404,
+       "spy_total_return": 1.8016420354959544,
+       "total_return_vs_spy_points": -58.37816957975504,
+       "beats_spy": false,
        "cagr": 0.10954576111142766,
        "spy_cagr": 0.14390087660986994,
        "cagr_vs_spy_points": -3.435511549844228,
        "max_drawdown": 0.16194897125182572,
        "spy_max_drawdown": 0.3377737502311541,
        "max_drawdown_vs_spy": 0.4794599081219207,
-       "branch": {
-        "defensive": false,
-        "growth": false
-       },
        "cagr_vs_spy_points_interval": [
         -8.714031734773174,
         1.331742849316343
+       ],
+       "total_return_vs_spy_points_interval": [
+        -231.76541807593472,
+        15.519015246556904
        ],
        "max_drawdown_vs_spy_interval": [
         0.4610671355144285,
         0.8276905130734716
        ],
        "interval_level": 0.9,
-       "bootstrap_share_meeting": {
-        "defensive": 0.2725,
-        "growth": 0.066,
-        "either": 0.274
-       },
+       "bootstrap_share_beating_spy": 0.1085,
        "bootstrap_share_shallower_drawdown": 0.998,
        "chance": {
         "met": false,
@@ -24954,21 +25000,15 @@
        }
       },
       "limit": {
-       "defensive": {
-        "cagr_vs_spy_points_min": -2.0,
-        "max_drawdown_vs_spy_max": 0.75
-       },
-       "growth": {
-        "cagr_vs_spy_points_min": 1.0,
-        "max_drawdown_vs_spy_max": 1.1
-       },
+       "statistic": "total_return_over_spy",
+       "above_points": 0.0,
        "chance": {
         "dsr_min": 0.9,
         "statistic": "sharpe_over_spy",
         "trials": "book_idea"
        }
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 121.79% is not above SPY's 180.16% over the same sessions (-58.38 points); deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations)"
      },
      "b3": {
       "met": false,
@@ -24982,7 +25022,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.183 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 120.65% is not above SPY's 180.16% over the same sessions (-59.51 points); deflated Sharpe over SPY's 0.183 is below 0.9 (N = 18 configurations)"
      },
      "b4": {
       "met": false,
@@ -25189,10 +25229,15 @@
       "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
       "committed_at": "2026-11-26T16:44:58Z",
       "why": "committed 2026-11-26T16:44:58Z, after the first logged run (2026-11-24T20:58:16Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\"",
+      "committed_at": "2026-12-08T10:07:34Z",
+      "why": "committed 2026-12-08T10:07:34Z, after the first logged run (2026-11-24T20:58:16Z)"
      }
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 3, 4, 5, 6 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 3, 4, 5, 6, 7 written after the first run)",
     "can_pass": false,
     "statistics": {
      "window": [
@@ -25521,11 +25566,11 @@
        0.4610671355144285,
        0.8276905130734716
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.2725,
-       "growth": 0.066,
-       "either": 0.274
-      },
+      "total_return_vs_spy_points_interval": [
+       -231.76541807593472,
+       15.519015246556904
+      ],
+      "bootstrap_share_beating_spy": 0.1085,
       "bootstrap_share_shallower_drawdown": 0.998,
       "se": 0.12173219810863346,
       "hurdle": 0.22567606001502521,
@@ -25541,11 +25586,11 @@
        0.47184169028354256,
        0.779582498628773
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.258,
-       "growth": 0.033,
-       "either": 0.258
-      },
+      "total_return_vs_spy_points_interval": [
+       -196.05556607104157,
+       5.101534879392736
+      ],
+      "bootstrap_share_beating_spy": 0.0725,
       "bootstrap_share_shallower_drawdown": 0.9995,
       "se": 0.09819303669851606,
       "hurdle": 0.18203743945588272,
@@ -25561,11 +25606,11 @@
        0.47945990812191874,
        0.7465737165334196
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.2295,
-       "growth": 0.0155,
-       "either": 0.2295
-      },
+      "total_return_vs_spy_points_interval": [
+       -166.8316642403311,
+       -1.1024206033080217
+      ],
+      "bootstrap_share_beating_spy": 0.046,
       "bootstrap_share_shallower_drawdown": 0.9995,
       "se": 0.085673398154685,
       "hurdle": 0.15882761704831658,
@@ -25608,10 +25653,10 @@
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
     "generated_at": "2026-12-05T22:35:38Z",
-    "gate_sha": "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core_trend_momentum",
-     "sha256": "5decb6e506a40d8095c96056f1bd2cfc794713419add54ba205a45bdce1bef1d",
+     "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
      "status": "pre-registered",
      "date": "2026-11-22",
      "neighbours": [
@@ -25621,7 +25666,7 @@
       "vol18",
       "lookback63"
      ],
-     "committed_at": "2026-11-26T17:44:58+01:00",
+     "committed_at": "2026-12-08T11:07:34+01:00",
      "first_committed_at": "2026-11-23T17:47:35+01:00",
      "amendments": [
       "## Amendment 1 (23 Nov 2026, quant research, before any run on real data)",
@@ -25629,7 +25674,8 @@
       "## Amendment 3 (25 Nov 2026, quant research, before any run at this cap)",
       "## Amendment 4 (26 Nov 2026, backend-quant, issue #705, after the runs of 24 and 25 Nov 2026): the design saw the hold-out",
       "## Amendment 5 (26 Nov 2026, backend-quant, issue #706, after the runs of 24 and 25 Nov 2026): the control book",
-      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check"
+      "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
+      "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
      "amendment_log": [
@@ -25656,6 +25702,10 @@
       {
        "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
        "committed_at": "2026-11-26T17:44:58+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\"",
+       "committed_at": "2026-12-08T11:07:34+01:00"
       }
      ],
      "versions": [
@@ -25687,6 +25737,11 @@
       {
        "sha256": "5decb6e506a40d8095c96056f1bd2cfc794713419add54ba205a45bdce1bef1d",
        "committed_at": "2026-11-26T17:44:58+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
+       "committed_at": "2026-12-08T11:07:34+01:00",
        "amended_only": true
       }
      ]
@@ -25741,30 +25796,30 @@
      "b2": {
       "met": false,
       "numbers": {
+       "total_return": 1.3840385317492507,
+       "spy_total_return": 1.8016420354959544,
+       "total_return_vs_spy_points": -41.76035037467037,
+       "beats_spy": false,
        "cagr": 0.12005735197919076,
        "spy_cagr": 0.14390087660986994,
        "cagr_vs_spy_points": -2.384352463067918,
        "max_drawdown": 0.1880405284641391,
        "spy_max_drawdown": 0.3377737502311541,
        "max_drawdown_vs_spy": 0.5567055709197483,
-       "branch": {
-        "defensive": false,
-        "growth": false
-       },
        "cagr_vs_spy_points_interval": [
         -6.755166903886965,
         1.71459037042617
+       ],
+       "total_return_vs_spy_points_interval": [
+        -187.58562838242193,
+        20.350170790354934
        ],
        "max_drawdown_vs_spy_interval": [
         0.5269081700980912,
         0.9050197067383808
        ],
        "interval_level": 0.9,
-       "bootstrap_share_meeting": {
-        "defensive": 0.323,
-        "growth": 0.08,
-        "either": 0.329
-       },
+       "bootstrap_share_beating_spy": 0.147,
        "bootstrap_share_shallower_drawdown": 0.995,
        "chance": {
         "met": false,
@@ -25782,21 +25837,15 @@
        }
       },
       "limit": {
-       "defensive": {
-        "cagr_vs_spy_points_min": -2.0,
-        "max_drawdown_vs_spy_max": 0.75
-       },
-       "growth": {
-        "cagr_vs_spy_points_min": 1.0,
-        "max_drawdown_vs_spy_max": 1.1
-       },
+       "statistic": "total_return_over_spy",
+       "above_points": 0.0,
        "chance": {
         "dsr_min": 0.9,
         "statistic": "sharpe_over_spy",
         "trials": "book_idea"
        }
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 138.40% is not above SPY's 180.16% over the same sessions (-41.76 points); deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations)"
      },
      "b3": {
       "met": false,
@@ -25810,7 +25859,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "neither branch holds; deflated Sharpe over SPY's 0.166 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 137.19% is not above SPY's 180.16% over the same sessions (-42.98 points); deflated Sharpe over SPY's 0.166 is below 0.9 (N = 18 configurations)"
      },
      "b4": {
       "met": false,
@@ -26017,10 +26066,15 @@
       "amendment": "## Amendment 6 (26 Nov 2026, backend-quant, issue #710, after the runs of 24, 25 and 26 Nov 2026): the core at the original 97%, once, as a consistency check",
       "committed_at": "2026-11-26T16:44:58Z",
       "why": "committed 2026-11-26T16:44:58Z, after the first logged run (2026-11-24T20:58:16Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\"",
+      "committed_at": "2026-12-08T10:07:34Z",
+      "why": "committed 2026-12-08T10:07:34Z, after the first logged run (2026-11-24T20:58:16Z)"
      }
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 3, 4, 5, 6 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 3, 4, 5, 6, 7 written after the first run)",
     "can_pass": false,
     "statistics": {
      "window": [
@@ -26349,11 +26403,11 @@
        0.5269081700980912,
        0.9050197067383808
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.323,
-       "growth": 0.08,
-       "either": 0.329
-      },
+      "total_return_vs_spy_points_interval": [
+       -187.58562838242193,
+       20.350170790354934
+      ],
+      "bootstrap_share_beating_spy": 0.147,
       "bootstrap_share_shallower_drawdown": 0.995,
       "se": 0.10848688244308553,
       "hurdle": 0.20112092423748312,
@@ -26369,11 +26423,11 @@
        0.5393380723393784,
        0.8627733424229103
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.303,
-       "growth": 0.044,
-       "either": 0.3055
-      },
+      "total_return_vs_spy_points_interval": [
+       -153.2637831693113,
+       10.622147767165485
+      ],
+      "bootstrap_share_beating_spy": 0.102,
       "bootstrap_share_shallower_drawdown": 0.996,
       "se": 0.08835266019329288,
       "hurdle": 0.16379462914548804,
@@ -26389,11 +26443,11 @@
        0.5426224961714412,
        0.841518942959645
       ],
-      "bootstrap_share_meeting": {
-       "defensive": 0.265,
-       "growth": 0.016,
-       "either": 0.2665
-      },
+      "total_return_vs_spy_points_interval": [
+       -124.99784578161295,
+       2.64307482610335
+      ],
+      "bootstrap_share_beating_spy": 0.063,
       "bootstrap_share_shallower_drawdown": 0.998,
       "se": 0.07856934390866697,
       "hurdle": 0.14565760124901544,

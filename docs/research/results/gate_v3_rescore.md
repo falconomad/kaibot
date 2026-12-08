@@ -115,52 +115,52 @@ Gate v3.1 (decision 18 section 8): only a p-value from a run that meets `final_r
 
 ## Books (the book test, decision 16 section 5)
 
-Gate v3.1 (decision 18): B2 holds only when a branch holds and the chance test holds: the book's Sharpe over SPY's, deflated by N, the configurations logged for the book's idea. `hindsight` in the verdict: an amendment of the pre-registration was committed after the first logged run.
+B2 is the owner's goal metric (decision 24, 8 Dec 2026): the book beats SPY outright, its total return over the judged sessions above SPY's; drawdown is printed, not judged. Gate v3.1 (decision 18): B2 also needs the chance test: the book's Sharpe over SPY's, deflated by N, the configurations logged for the book's idea. `hindsight` in the verdict: an amendment of the pre-registration was committed after the first logged run.
 
 Each book is re-scored from its own daily files (nothing re-run), judged at Hunter on the research window, with idle cash at 0% (the T-bill view is in the JSON). A report that records no index cap ran at the config's 27% (#600). `At run` is the verdict the run itself gave. A book's sleeve test is the one its script ran (`gate_v3_sleeve`); its rows are not in the sleeve table or in the family correction above.
 
 | Book | Index cap at Hunter | Universe | CAGR | SPY CAGR | Max drawdown | SPY max drawdown | N (book idea) | B2 chance (deflated) | B1 | B2 | B3 | B4 | B5 | B6 | B7 | Book over control (median, range) | Sleeve test | Gate v3 | At run |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| index_core | 27% | pit | 3.38% | 14.39% | 5.13% | 33.78% | 18 (index_core) | 0.266 | pass | FAIL | FAIL | FAIL | pass | pass | pass | n/a | none | fail, hindsight (Amendments 4, 5, 6 written after the first run) | fail |
-| index_core | 80% | pit | 10.09% | 14.39% | 15.33% | 33.78% | 18 (index_core) | 0.258 | pass | FAIL | FAIL | FAIL | pass | pass | pass | n/a | none | fail, hindsight (Amendments 4, 5, 6 written after the first run) | fail |
-| index_core | 97% | pit | 12.20% | 14.39% | 18.32% | 33.78% | 18 (index_core) | 0.256 | pass | FAIL | FAIL | FAIL | pass | pass | pass | n/a | none | fail, hindsight (Amendments 4, 5, 6 written after the first run) | fail |
-| index_core_trend_momentum | 27% | pit | 4.17% | 14.39% | 6.93% | 33.78% | 18 (index_core_trend_momentum) | 0.079 | pass | FAIL | FAIL | FAIL | pass | FAIL | FAIL | -0.59 pts (-0.65 to -0.54, 5 offsets); 90% interval -1.32 to 0.11 | trend_momentum_sleeve: fail | fail, hindsight (Amendments 3, 4, 5, 6 written after the first run) | fail |
-| index_core_trend_momentum | 80% | pit | 10.95% | 14.39% | 16.19% | 33.78% | 18 (index_core_trend_momentum) | 0.196 | pass | FAIL | FAIL | FAIL | pass | FAIL | FAIL | -0.67 pts (-0.72 to -0.48, 5 offsets); 90% interval -1.46 to 0.06 | trend_momentum_sleeve: fail | fail, hindsight (Amendments 3, 4, 5, 6 written after the first run) | fail |
-| index_core_trend_momentum | 97% | pit | 12.01% | 14.39% | 18.80% | 33.78% | 18 (index_core_trend_momentum) | 0.177 | pass | FAIL | FAIL | FAIL | pass | FAIL | FAIL | -0.50 pts (-0.52 to -0.38, 5 offsets); 90% interval -1.15 to 0.42 | trend_momentum_sleeve: fail | fail, hindsight (Amendments 3, 4, 5, 6 written after the first run) | fail |
+| index_core | 27% | pit | 3.38% | 14.39% | 5.13% | 33.78% | 18 (index_core) | 0.266 | pass | FAIL | FAIL | FAIL | pass | pass | pass | n/a | none | fail, hindsight (Amendments 4, 5, 6, 7 written after the first run) | fail |
+| index_core | 80% | pit | 10.09% | 14.39% | 15.33% | 33.78% | 18 (index_core) | 0.258 | pass | FAIL | FAIL | FAIL | pass | pass | pass | n/a | none | fail, hindsight (Amendments 4, 5, 6, 7 written after the first run) | fail |
+| index_core | 97% | pit | 12.20% | 14.39% | 18.32% | 33.78% | 18 (index_core) | 0.256 | pass | FAIL | FAIL | FAIL | pass | pass | pass | n/a | none | fail, hindsight (Amendments 4, 5, 6, 7 written after the first run) | fail |
+| index_core_trend_momentum | 27% | pit | 4.17% | 14.39% | 6.93% | 33.78% | 18 (index_core_trend_momentum) | 0.079 | pass | FAIL | FAIL | FAIL | pass | FAIL | FAIL | -0.59 pts (-0.65 to -0.54, 5 offsets); 90% interval -1.32 to 0.11 | trend_momentum_sleeve: fail | fail, hindsight (Amendments 3, 4, 5, 6, 7 written after the first run) | fail |
+| index_core_trend_momentum | 80% | pit | 10.95% | 14.39% | 16.19% | 33.78% | 18 (index_core_trend_momentum) | 0.196 | pass | FAIL | FAIL | FAIL | pass | FAIL | FAIL | -0.67 pts (-0.72 to -0.48, 5 offsets); 90% interval -1.46 to 0.06 | trend_momentum_sleeve: fail | fail, hindsight (Amendments 3, 4, 5, 6, 7 written after the first run) | fail |
+| index_core_trend_momentum | 97% | pit | 12.01% | 14.39% | 18.80% | 33.78% | 18 (index_core_trend_momentum) | 0.177 | pass | FAIL | FAIL | FAIL | pass | FAIL | FAIL | -0.50 pts (-0.52 to -0.38, 5 offsets); 90% interval -1.15 to 0.42 | trend_momentum_sleeve: fail | fail, hindsight (Amendments 3, 4, 5, 6, 7 written after the first run) | fail |
 
 Why a book mark is unknown or failed:
 
-- **index_core** (index cap 27%, `index_core_aggressive_pit_20261124T205432.json`): B2: neither branch holds; deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations); B3: neither branch holds; deflated Sharpe over SPY's 0.259 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; provisional: fill is 'not stated', a pass needs 'at_1550'.
-- **index_core** (index cap 80%, `index_core_aggressive_pit_cap80_20261125T180328.json`): B2: neither branch holds; deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations); B3: neither branch holds; deflated Sharpe over SPY's 0.252 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; provisional: fill is 'not stated', a pass needs 'at_1550'.
-- **index_core** (index cap 97%, `index_core_aggressive_pit_cap97_20261127T101525.json`): B2: neither branch holds; deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations); B3: neither branch holds; deflated Sharpe over SPY's 0.249 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; provisional: fill is 'not stated', a pass needs 'at_1550'.
-- **index_core_trend_momentum** (index cap 27%, `index_core_trend_momentum_aggressive_pit_20261127T212753.json`): B2: neither branch holds; deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations); B3: neither branch holds; deflated Sharpe over SPY's 0.068 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; B6: trend_momentum_sleeve: fail; B7: the book's CAGR over its control book's is -0.59 points at the median of 5 start offsets (the same budget held in SPY did as well); provisional: fill is 'not stated', a pass needs 'at_1550'.
-- **index_core_trend_momentum** (index cap 80%, `index_core_trend_momentum_aggressive_pit_cap80_20261130T102644.json`): B2: neither branch holds; deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations); B3: neither branch holds; deflated Sharpe over SPY's 0.183 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; B6: trend_momentum_sleeve: fail; B7: the book's CAGR over its control book's is -0.67 points at the median of 5 start offsets (the same budget held in SPY did as well); provisional: fill is 'close', a pass needs 'at_1550'.
-- **index_core_trend_momentum** (index cap 97%, `index_core_trend_momentum_aggressive_pit_cap97_20261129T220133.json`): B2: neither branch holds; deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations); B3: neither branch holds; deflated Sharpe over SPY's 0.166 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; B6: trend_momentum_sleeve: fail; B7: the book's CAGR over its control book's is -0.50 points at the median of 5 start offsets (the same budget held in SPY did as well); provisional: fill is 'not stated', a pass needs 'at_1550'.
+- **index_core** (index cap 27%, `index_core_aggressive_pit_20261124T205432.json`): B2: the book's total return 29.05% is not above SPY's 180.16% over the same sessions (-151.11 points); deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations); B3: the book's total return 28.96% is not above SPY's 180.16% over the same sessions (-151.20 points); deflated Sharpe over SPY's 0.259 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; provisional: fill is 'not stated', a pass needs 'at_1550'.
+- **index_core** (index cap 80%, `index_core_aggressive_pit_cap80_20261125T180328.json`): B2: the book's total return 108.88% is not above SPY's 180.16% over the same sessions (-71.28 points); deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations); B3: the book's total return 108.48% is not above SPY's 180.16% over the same sessions (-71.68 points); deflated Sharpe over SPY's 0.252 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; provisional: fill is 'not stated', a pass needs 'at_1550'.
+- **index_core** (index cap 97%, `index_core_aggressive_pit_cap97_20261127T101525.json`): B2: the book's total return 141.53% is not above SPY's 180.16% over the same sessions (-38.64 points); deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations); B3: the book's total return 140.96% is not above SPY's 180.16% over the same sessions (-39.20 points); deflated Sharpe over SPY's 0.249 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; provisional: fill is 'not stated', a pass needs 'at_1550'.
+- **index_core_trend_momentum** (index cap 27%, `index_core_trend_momentum_aggressive_pit_20261127T212753.json`): B2: the book's total return 36.80% is not above SPY's 180.16% over the same sessions (-143.36 points); deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations); B3: the book's total return 36.25% is not above SPY's 180.16% over the same sessions (-143.91 points); deflated Sharpe over SPY's 0.068 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; B6: trend_momentum_sleeve: fail; B7: the book's CAGR over its control book's is -0.59 points at the median of 5 start offsets (the same budget held in SPY did as well); provisional: fill is 'not stated', a pass needs 'at_1550'.
+- **index_core_trend_momentum** (index cap 80%, `index_core_trend_momentum_aggressive_pit_cap80_20261130T102644.json`): B2: the book's total return 121.79% is not above SPY's 180.16% over the same sessions (-58.38 points); deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations); B3: the book's total return 120.65% is not above SPY's 180.16% over the same sessions (-59.51 points); deflated Sharpe over SPY's 0.183 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; B6: trend_momentum_sleeve: fail; B7: the book's CAGR over its control book's is -0.67 points at the median of 5 start offsets (the same budget held in SPY did as well); provisional: fill is 'close', a pass needs 'at_1550'.
+- **index_core_trend_momentum** (index cap 97%, `index_core_trend_momentum_aggressive_pit_cap97_20261129T220133.json`): B2: the book's total return 138.40% is not above SPY's 180.16% over the same sessions (-41.76 points); deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations); B3: the book's total return 137.19% is not above SPY's 180.16% over the same sessions (-42.98 points); deflated Sharpe over SPY's 0.166 is below 0.9 (N = 18 configurations); B4: B1 to B3 do not all hold on the point-in-time universe; B6: trend_momentum_sleeve: fail; B7: the book's CAGR over its control book's is -0.50 points at the median of 5 start offsets (the same budget held in SPY did as well); provisional: fill is 'not stated', a pass needs 'at_1550'.
 
 ## Bootstrap block sensitivity (pre-registered addendum, #709)
 
 Printed, never judged (`docs/prereg/addenda/gate_v3_bootstrap_blocks.md`): the verdict is the one at the judged mean block of 20 sessions. Same 2,000 runs, seed 16 and 90% interval at each block; point estimates do not change. A pass whose chance test fails at a longer block reads `block-sensitive`.
 
-| Book | Index cap | Block | CAGR over SPY, points | Drawdown over SPY's | Share meeting a branch | Share with a shallower drawdown | se of the Sharpe gain | Hurdle | DSR |
-|---|---|---|---|---|---|---|---|---|---|
-| index_core | 27% | 20 | -20.24 to -2.22 | 0.14 to 0.26 | 4.3% | 100.0% | 0.116 | 0.216 | 0.266 |
-| index_core | 27% | 60 | -19.09 to -3.12 | 0.15 to 0.24 | 3.1% | 100.0% | 0.095 | 0.176 | 0.365 |
-| index_core | 27% | 120 | -18.12 to -3.70 | 0.15 to 0.23 | 1.7% | 100.0% | 0.083 | 0.154 | 0.448 |
-| index_core | 80% | 20 | -9.89 to 0.73 | 0.42 to 0.74 | 21.4% | 100.0% | 0.117 | 0.217 | 0.258 |
-| index_core | 80% | 60 | -8.99 to 0.10 | 0.43 to 0.71 | 18.1% | 100.0% | 0.096 | 0.179 | 0.348 |
-| index_core | 80% | 120 | -8.18 to -0.55 | 0.44 to 0.69 | 14.7% | 100.0% | 0.085 | 0.158 | 0.421 |
-| index_core | 97% | 20 | -6.74 to 2.00 | 0.51 to 0.89 | 37.3% | 99.5% | 0.117 | 0.217 | 0.256 |
-| index_core | 97% | 60 | -5.93 to 1.25 | 0.52 to 0.85 | 37.2% | 99.8% | 0.096 | 0.179 | 0.345 |
-| index_core | 97% | 120 | -5.16 to 0.64 | 0.52 to 0.82 | 36.1% | 99.9% | 0.085 | 0.157 | 0.424 |
-| index_core_trend_momentum | 27% | 20 | -18.93 to -1.98 | 0.19 to 0.36 | 5.1% | 100.0% | 0.135 | 0.251 | 0.079 |
-| index_core_trend_momentum | 27% | 60 | -17.78 to -2.93 | 0.20 to 0.33 | 3.2% | 100.0% | 0.110 | 0.204 | 0.095 |
-| index_core_trend_momentum | 27% | 120 | -16.81 to -3.55 | 0.20 to 0.31 | 2.0% | 100.0% | 0.099 | 0.183 | 0.106 |
-| index_core_trend_momentum | 80% | 20 | -8.71 to 1.33 | 0.46 to 0.83 | 27.4% | 99.8% | 0.122 | 0.226 | 0.196 |
-| index_core_trend_momentum | 80% | 60 | -7.75 to 0.48 | 0.47 to 0.78 | 25.8% | 100.0% | 0.098 | 0.182 | 0.269 |
-| index_core_trend_momentum | 80% | 120 | -6.79 to -0.11 | 0.48 to 0.75 | 22.9% | 100.0% | 0.086 | 0.159 | 0.332 |
-| index_core_trend_momentum | 97% | 20 | -6.76 to 1.71 | 0.53 to 0.91 | 32.9% | 99.5% | 0.108 | 0.201 | 0.177 |
-| index_core_trend_momentum | 97% | 60 | -5.89 to 0.82 | 0.54 to 0.86 | 30.6% | 99.6% | 0.088 | 0.164 | 0.238 |
-| index_core_trend_momentum | 97% | 120 | -5.16 to 0.22 | 0.54 to 0.84 | 26.7% | 99.8% | 0.079 | 0.146 | 0.284 |
+| Book | Index cap | Block | CAGR over SPY, points | Total return over SPY, points | Drawdown over SPY's | Share beating SPY | Share with a shallower drawdown | se of the Sharpe gain | Hurdle | DSR |
+|---|---|---|---|---|---|---|---|---|---|---|
+| index_core | 27% | 20 | -20.24 to -2.22 | -417.41 to -20.56 | 0.14 to 0.26 | 1.8% | 100.0% | 0.116 | 0.216 | 0.266 |
+| index_core | 27% | 60 | -19.09 to -3.12 | -376.87 to -30.00 | 0.15 to 0.24 | 1.1% | 100.0% | 0.095 | 0.176 | 0.365 |
+| index_core | 27% | 120 | -18.12 to -3.70 | -345.09 to -35.53 | 0.15 to 0.23 | 0.5% | 100.0% | 0.083 | 0.154 | 0.448 |
+| index_core | 80% | 20 | -9.89 to 0.73 | -260.20 to 7.73 | 0.42 to 0.74 | 8.3% | 100.0% | 0.117 | 0.217 | 0.258 |
+| index_core | 80% | 60 | -8.99 to 0.10 | -225.58 to 1.38 | 0.43 to 0.71 | 5.2% | 100.0% | 0.096 | 0.179 | 0.348 |
+| index_core | 80% | 120 | -8.18 to -0.55 | -195.61 to -6.40 | 0.44 to 0.69 | 2.9% | 100.0% | 0.085 | 0.158 | 0.421 |
+| index_core | 97% | 20 | -6.74 to 2.00 | -183.45 to 23.37 | 0.51 to 0.89 | 18.1% | 99.5% | 0.117 | 0.217 | 0.256 |
+| index_core | 97% | 60 | -5.93 to 1.25 | -151.43 to 15.02 | 0.52 to 0.85 | 13.4% | 99.8% | 0.096 | 0.179 | 0.345 |
+| index_core | 97% | 120 | -5.16 to 0.64 | -128.76 to 7.84 | 0.52 to 0.82 | 9.5% | 99.9% | 0.085 | 0.157 | 0.424 |
+| index_core_trend_momentum | 27% | 20 | -18.93 to -1.98 | -402.26 to -17.86 | 0.19 to 0.36 | 2.0% | 100.0% | 0.135 | 0.251 | 0.079 |
+| index_core_trend_momentum | 27% | 60 | -17.78 to -2.93 | -364.01 to -28.39 | 0.20 to 0.33 | 1.1% | 100.0% | 0.110 | 0.204 | 0.095 |
+| index_core_trend_momentum | 27% | 120 | -16.81 to -3.55 | -331.78 to -34.29 | 0.20 to 0.31 | 0.5% | 100.0% | 0.099 | 0.183 | 0.106 |
+| index_core_trend_momentum | 80% | 20 | -8.71 to 1.33 | -231.77 to 15.52 | 0.46 to 0.83 | 10.8% | 99.8% | 0.122 | 0.226 | 0.196 |
+| index_core_trend_momentum | 80% | 60 | -7.75 to 0.48 | -196.06 to 5.10 | 0.47 to 0.78 | 7.2% | 100.0% | 0.098 | 0.182 | 0.269 |
+| index_core_trend_momentum | 80% | 120 | -6.79 to -0.11 | -166.83 to -1.10 | 0.48 to 0.75 | 4.6% | 100.0% | 0.086 | 0.159 | 0.332 |
+| index_core_trend_momentum | 97% | 20 | -6.76 to 1.71 | -187.59 to 20.35 | 0.53 to 0.91 | 14.7% | 99.5% | 0.108 | 0.201 | 0.177 |
+| index_core_trend_momentum | 97% | 60 | -5.89 to 0.82 | -153.26 to 10.62 | 0.54 to 0.86 | 10.2% | 99.6% | 0.088 | 0.164 | 0.238 |
+| index_core_trend_momentum | 97% | 120 | -5.16 to 0.22 | -125.00 to 2.64 | 0.54 to 0.84 | 6.3% | 99.8% | 0.079 | 0.146 | 0.284 |
 
 | Rule | Run | S1 interval at 20 | at 60 | at 120 |
 |---|---|---|---|---|
@@ -277,4 +277,4 @@ How often the deflated-Sharpe test would pass a rule with real skill: a true inf
 | spy_noise_band | spy_engine, point_in_time, v2 | `spy_engine_balanced_20261121T172654.json` | the daily file has no exposure column |
 | wide_stop | walkforward, today | `walkforward_balanced_wf_A_exp-wide_stop_20261112T114103.json` | the daily file has no exposure column |
 
-gate_v3.yaml sha256 `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`.
+gate_v3.yaml sha256 `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`.
