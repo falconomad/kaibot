@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the Kaibot engine on this machine and keep it (and the Mac) awake while it runs.
 #   ./scripts/run_engine.sh            run (Docker if it's running, otherwise Python 3.12+)
-#   ./scripts/run_engine.sh --check    test keys and connections and the Mac's sleep setting, then exit. READ-ONLY
+#   ./scripts/run_engine.sh --check    test keys and connections and the Mac's power settings, then exit. READ-ONLY
 #                                      (#832): nothing is fetched, pulled, checked out, installed or built, and no
 #                                      file of this checkout or of its .venv is written. Safe beside a running engine
 #   ./scripts/run_engine.sh --prepare  make this checkout ready for a start, then exit: the pinned release (or main),
@@ -177,6 +177,40 @@ mac_sleep() {
   echo "  (docs/ops/always_on.md)."
   return 1
 }
+# #853 (8 Dec 2026: a weekday 22:30 Berlin `pmset repeat` shutdown kept the Mac off at night, unseen by --check;
+# docs/ops/incidents/2026-11-28-engine-silent.md, "Amendment, 8 Dec 2026"): pmset -g sched must list no repeating
+# power event of any kind and no scheduled shutdown, sleep or restart, else a FAILED line and --check exits 1. A
+# one-off wake or power-on (an app's alarm) is listed, never failed. Not a Mac: skipped.
+mac_schedule() {
+  echo "mac_schedule (pmset -g sched):"
+  if ! command -v pmset >/dev/null 2>&1; then echo "  no pmset (not a Mac): skipped"; return 0; fi
+  local sched found rep="" one="" kind line
+  sched="$(pmset -g sched 2>/dev/null || true)"
+  # one line per event: "R|<line>" (repeating), "B|<line>" (one-off shutdown, sleep or restart), "O|<line>" (other)
+  found="$(printf '%s\n' "$sched" | awk '
+    /^[^[:space:]]/ { sec = (tolower($0) ~ /^repeating/) ? "R" : "S"; next }
+    NF == 0 || sec == "" { next }
+    { l = $0; sub(/^[[:space:]]+/, "", l); t = l; sub(/^\[[0-9]+\][[:space:]]+/, "", t); split(t, w, /[[:space:]]+/)
+      ty = tolower(w[1])
+      if (sec == "R") print "R|" l
+      else if (ty == "shutdown" || ty == "sleep" || ty == "restart") print "B|" l
+      else print "O|" l }')"
+  if [ -z "$found" ]; then echo "  no scheduled power events: ok"; return 0; fi
+  while IFS='|' read -r kind line; do
+    case "$kind" in
+      R) echo "  FAILED: a repeating power event: ${line}"; rep=1 ;;
+      B) echo "  FAILED: a scheduled shutdown, sleep or restart: ${line}"; one=1 ;;
+      *) echo "  scheduled (one-off, not a shutdown, sleep or restart): ${line}" ;;
+    esac
+  done <<< "$found"
+  [ -z "$rep$one" ] && return 0
+  echo "  A scheduled shutdown or sleep stops the engine with a clean engine_stop and no planned stop, and nothing"
+  echo "  starts it again until a login or the next weekday 15:00 (the 1-4 Dec and 7-8 Dec 2026 silences)."
+  [ -n "$rep" ] && echo "  Fix: sudo pmset repeat cancel"
+  [ -n "$one" ] && echo "  Fix: sudo pmset schedule cancelall"
+  echo "  Then pmset -g sched lists nothing (docs/ops/always_on.md)."
+  return 1
+}
 # #853 (audit 3 O-19): what decides whether the Mac comes back by itself after a restart. Reported, never failed:
 # both are the owner's choice (docs/ops/always_on.md, "Restarts: updates and FileVault"). Not a Mac: skipped.
 mac_restart() {
@@ -220,6 +254,10 @@ finish() {  # the engine through caffeinate; with --check, then the Mac's sleep 
     fi
   fi
   mac_restart
+  if ! mac_schedule; then
+    echo "Fix the FAILED line above (a scheduled power event on the Mac), then run --check again."
+    [ "$rc" != 0 ] || rc=1
+  fi
   if ! mac_sleep; then
     echo "Fix the FAILED line above (the Mac's sleep setting), then run --check again."
     [ "$rc" != 0 ] || rc=1
