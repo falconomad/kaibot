@@ -122,7 +122,7 @@ ci_record() {  # ci_record TAG COMMIT: 0 when TAG's message is the release workf
   if [ "$c" != "$target" ]; then
     echo "'$rel' records commit ${c:0:7}, but the tag points at ${target:0:7}"; return 1
   fi
-  if ! printf '%s\n' "$msg" | grep -Eq '^soak-run: [0-9]+'; then
+  if ! grep -Eq '^soak-run: [0-9]+' <<<"$msg"; then
     echo "'$rel' records no soak run: a release needs a green nightly soak"; return 1
   fi
   seeds="$(printf '%s\n' "$msg" | sed -n 's/^soak-seeds: \([0-9][0-9]*\) (0 failed)[[:space:]]*$/\1/p' | head -n 1)"

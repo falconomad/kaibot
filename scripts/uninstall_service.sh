@@ -12,7 +12,7 @@ if launchctl print "$DOMAIN/com.kaibot.engine" >/dev/null 2>&1; then
   echo "Stopping the engine cleanly…"
   launchctl kill SIGINT "$DOMAIN/com.kaibot.engine" 2>/dev/null || true
   for _ in $(seq 75); do
-    launchctl print "$DOMAIN/com.kaibot.engine" 2>/dev/null | grep -q 'state = running' || break; sleep 1
+    grep -q 'state = running' <<<"$(launchctl print "$DOMAIN/com.kaibot.engine" 2>/dev/null)" || break; sleep 1
   done
 fi
 for label in com.kaibot.engine com.kaibot.daily com.kaibot.collect-alt com.kaibot.av-earnings; do  # the last: before #891
@@ -20,5 +20,5 @@ for label in com.kaibot.engine com.kaibot.daily com.kaibot.collect-alt com.kaibo
   rm -f "$AGENTS/$label.plist"
 done
 rm -f data/live/service.pid data/live/service.note
-if ./scripts/engine_guard.sh --list | grep -q .; then echo "Still running:"; ./scripts/engine_guard.sh --list; fi
+if grep -q . <<<"$(./scripts/engine_guard.sh --list)"; then echo "Still running:"; ./scripts/engine_guard.sh --list; fi
 echo "Done. Start by hand with ./scripts/run_engine.sh, or reinstall with ./scripts/install_service.sh."

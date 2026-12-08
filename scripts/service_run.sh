@@ -202,7 +202,7 @@ checks_loop() {  # checks_loop ENGINE_PID WRAPPER_PID: in the background, output
 
 checks_reap() {  # a worker left by a killed service run: stop it, so two workers never answer the same rows
   local p; p="$(cat "$CHECKS_PID" 2>/dev/null)"
-  if [ -n "$p" ] && ps -p "$p" -o command= 2>/dev/null | grep -q run_ticker_checks; then
+  if [ -n "$p" ] && grep -q run_ticker_checks <<<"$(ps -p "$p" -o command= 2>/dev/null)"; then
     kill "$p" 2>/dev/null; say "stopped a ticker-check worker left from an earlier run (pid $p)"
   fi
   rm -f "$CHECKS_PID"
@@ -318,7 +318,7 @@ stream_loop() {  # stream_loop ENGINE_PID WRAPPER_PID: in the background, output
 
 stream_reap() {  # a relay left by a killed service run: stop it, so two never hold the one IEX connection
   local p; p="$(cat "$STREAM_PID" 2>/dev/null)"
-  if [ -n "$p" ] && ps -p "$p" -o command= 2>/dev/null | grep -q price_stream; then
+  if [ -n "$p" ] && grep -q price_stream <<<"$(ps -p "$p" -o command= 2>/dev/null)"; then
     kill "$p" 2>/dev/null; say "stopped a price relay left from an earlier run (pid $p)"
   fi
   rm -f "$STREAM_PID"
@@ -402,7 +402,7 @@ run_engine() {
   # Local pid lock: one service engine per machine, even while run_engine.sh is still installing or building.
   local lock=data/live/service.pid
   if [ -f "$lock" ] && kill -0 "$(cat "$lock")" 2>/dev/null &&
-     ps -p "$(cat "$lock")" -o command= 2>/dev/null | grep -q service_run; then
+     grep -q service_run <<<"$(ps -p "$(cat "$lock")" -o command= 2>/dev/null)"; then
     note_once "another service run is active (pid $(cat "$lock")): not starting"; exit 1
   fi
   if ! ./scripts/engine_guard.sh 2>/dev/null; then
