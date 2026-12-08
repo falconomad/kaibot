@@ -30,7 +30,7 @@ tests = ["tests/test_journal.py", "tests/test_journal_followups.py", "tests/test
          "tests/test_journal_pre0018.py", "tests/unit/test_journal_checksum.py", "tests/unit/test_journal_durability.py",
          "tests/unit/test_journal_kind_index.py", "tests/unit/test_journal_survivors.py",
          "tests/unit/test_journal_survivors_store.py", "tests/test_replica_poison.py",
-         "tests/crash/test_crash_points.py", "tests/fuzz"]
+         "tests/crash/test_crash_points.py", "tests/fuzz", "tests/unit/test_journal_identity_survivors.py"]
 shards = 4
 
 [risk_caps]
