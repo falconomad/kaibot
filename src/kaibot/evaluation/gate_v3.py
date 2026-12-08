@@ -28,7 +28,7 @@ book is listed under `books:` (not in a family) with its components and sleeve b
 
 Gate v3.1 (decision 18, M17 ticket 6.1, #701): book configurations are counted per book IDEA (`books.<book>.idea`;
 every book of one idea shares the count), and B2 also needs its chance test (`book.b2_chance`): a deflated test of
-the book's daily Sharpe over SPY's, with N = the idea's configurations. B2 holds only when a branch holds AND the
+the book's daily Sharpe over SPY's, with N = the idea's configurations. B2 holds only when its mark holds AND the
 chance test holds, so no verdict can turn from fail to pass. Any amendment of the pre-registration committed after
 the first logged run is "hindsight", and the verdict says so (`hindsight`, `verdict_text`).
 
@@ -37,6 +37,12 @@ BUDGET-MATCHED CONTROL BOOK, the same core with the sleeves' budget held in SPY 
 (`strategies.index_core.ControlBook`), on at least five pre-registered start offsets. B7 holds when the book's CAGR
 over the control book's is above 0 at the median offset; the spread over the offsets is printed. A book with no
 return sleeve has nothing to compare and holds B7. B7 only adds a condition, so no verdict turns from fail to pass.
+
+B2, the owner's goal metric (decision 24, 8 Dec 2026, #731/#875/#710/#897): the book must beat SPY OUTRIGHT. B2's
+mark holds only when the book's total return over the judged sessions is above SPY's total return over the same
+sessions (`book.b2_spy`: `total_return_over_spy`, `above_points: 0`). Gate v2 mark 2's two branches ("SPY - 2 points
+at <= 0.75x SPY's drawdown, or SPY + 1 point at <= 1.1x") are replaced; drawdown is printed, not judged. The chance
+test of gate v3.1 still has to hold as well.
 
 Every series is cut to the research window first. Sessions in the hold-out are dropped before any number is
 computed and are counted in the report (`sessions_in_holdout_dropped`).
@@ -77,6 +83,7 @@ REQUIRED = {
     "statistics": ("periods_per_year", "sharpe_haircut", "sharpe_warning_above"),
 }
 KINDS = ("selection", "timing")
+B2_STATISTIC = "total_return_over_spy"  # decision 24 (the owner, 8 Dec 2026): the book beats SPY outright
 TIERS = ("full", "evidence_based")
 EVIDENCE_LABEL = "evidence-based, not proven here"
 # #876 (M26 12.7, audit 3 S-12): what the label is worth, printed with it. By simulation (the rule, five neighbours
@@ -142,6 +149,13 @@ class GateV3:
                 if isinstance(pct, bool) or not isinstance(pct, int | float) or not 0 < float(pct) <= 100:
                     raise ValueError(f"config/gate_v3.yaml: books.{name}.sleeves.{rule}: the budget must be a "
                                      "number in (0, 100] (% of the book)")
+        b2m = cfg["book"]["b2_spy"]
+        if not isinstance(b2m, dict) or b2m.get("statistic") != B2_STATISTIC \
+                or isinstance(b2m.get("above_points"), bool) or not isinstance(b2m.get("above_points"), int | float) \
+                or float(b2m["above_points"]) < 0.0:
+            raise ValueError(f"config/gate_v3.yaml: book.b2_spy must say `statistic: {B2_STATISTIC}` and "
+                             "`above_points` (a number, at least 0): the owner's goal metric of 8 Dec 2026 "
+                             "(decision 24) is that the book beats SPY outright, and it may only be tightened")
         cap = (cfg.get("evidence_based") or {}).get("book_budget_max_pct", EVIDENCE_BUDGET_MAX_PCT)
         if isinstance(cap, bool) or not isinstance(cap, int | float) or not 0 <= float(cap) <= EVIDENCE_BUDGET_MAX_PCT:
             raise ValueError(f"config/gate_v3.yaml: evidence_based.book_budget_max_pct={cap!r} must be a number in "
@@ -697,7 +711,8 @@ def b2_blocks(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int 
         n = b2(with_block(gate, b), net, spy, configurations=configurations)["numbers"]
         ch = n["chance"]
         out[str(b)] = {k: n.get(k) for k in ("cagr_vs_spy_points_interval", "max_drawdown_vs_spy_interval",
-                                             "bootstrap_share_meeting", "bootstrap_share_shallower_drawdown")} | {
+                                             "total_return_vs_spy_points_interval", "bootstrap_share_beating_spy",
+                                             "bootstrap_share_shallower_drawdown")} | {
             "se": ch.get("se"), "hurdle": ch.get("hurdle"), "dsr": ch.get("dsr"), "chance_met": ch.get("met")}
     judged = out[str(_blocks(gate)[0])]["chance_met"]
     worse = [b for b in SENSITIVITY_BLOCKS if out[str(b)]["chance_met"] is False]
@@ -1039,40 +1054,46 @@ def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int 
 
 def b2(gate: GateV3, net: pd.Series, spy: pd.Series, intervals: bool = True,
        configurations: int | None = None) -> dict:
-    """EITHER CAGR >= SPY - 2 points with drawdown <= 0.75 x SPY's, OR CAGR >= SPY + 1 point with <= 1.1 x
-    (gate v2 mark 2, unchanged), AND (gate v3.1, #701) the chance test `b2_chance` with N = `configurations`.
-    A branch alone never passes B2 any more. The paired bootstrap intervals are printed, not judged."""
+    """The owner's goal metric (decision 24, 8 Dec 2026): the book beats SPY OUTRIGHT. The mark holds only when the
+    book's total return over the judged sessions is above SPY's total return over the same sessions by more than
+    `above_points` (0): a tie is not a win. `net` and `spy` are the same sessions (`_cut_book` aligns them), so this
+    is the same as the book's CAGR being above SPY's. Drawdown is printed, not judged. AND (gate v3.1, #701) the
+    chance test `b2_chance` with N = `configurations` must hold. The paired bootstrap intervals are printed, not
+    judged."""
     m = gate.cfg["book"]["b2_spy"]
+    above = float(m["above_points"])
     per = gate.stats_kw["periods"]
     c, cs = mtm.cagr(net, per), mtm.cagr(spy, per)
+    tr, trs = mtm.total_return(net), mtm.total_return(spy)
     dd, dds = mtm.max_drawdown(net), mtm.max_drawdown(spy)
     points = (c - cs) * 100.0
-    branch = {k: bool(points >= b["cagr_vs_spy_points_min"] and dd <= b["max_drawdown_vs_spy_max"] * dds)
-              for k, b in m.items()}
-    numbers = {"cagr": c, "spy_cagr": cs, "cagr_vs_spy_points": points, "max_drawdown": dd,
-               "spy_max_drawdown": dds, "max_drawdown_vs_spy": dd / dds if dds > 0 else math.inf, "branch": branch}
+    tr_points = (tr - trs) * 100.0
+    beats = bool(tr_points > above)
+    numbers = {"total_return": tr, "spy_total_return": trs, "total_return_vs_spy_points": tr_points,
+               "beats_spy": beats, "cagr": c, "spy_cagr": cs, "cagr_vs_spy_points": points, "max_drawdown": dd,
+               "spy_max_drawdown": dds, "max_drawdown_vs_spy": dd / dds if dds > 0 else math.inf}
     if intervals:
         rows = bootstrap_paths(gate, net.size)
         a, s = net.to_numpy()[rows], spy.to_numpy()[rows]
         diff = (_path_cagr(a, per) - _path_cagr(s, per)) * 100.0
+        tdiff = (np.prod(1.0 + a, axis=1) - np.prod(1.0 + s, axis=1)) * 100.0
         dda, dds_ = mtm.path_max_drawdown(a), mtm.path_max_drawdown(s)
         ratio = np.where(dds_ > 0, dda / np.where(dds_ > 0, dds_, 1.0), np.nan)
-        ok = {k: (diff >= b["cagr_vs_spy_points_min"]) & (dda <= b["max_drawdown_vs_spy_max"] * dds_)
-              for k, b in m.items()}
         numbers.update(cagr_vs_spy_points_interval=_interval(gate, diff[np.isfinite(diff)]),
+                       total_return_vs_spy_points_interval=_interval(gate, tdiff[np.isfinite(tdiff)]),
                        max_drawdown_vs_spy_interval=_interval(gate, ratio[np.isfinite(ratio)]),
                        interval_level=float(gate.cfg["bootstrap"]["interval"]),
-                       bootstrap_share_meeting={**{k: float(v.mean()) for k, v in ok.items()},
-                                                "either": float(np.logical_or.reduce(list(ok.values())).mean())},
+                       bootstrap_share_beating_spy=float((tdiff > above).mean()),
                        bootstrap_share_shallower_drawdown=float((dda < dds_).mean()))
     chance = b2_chance(gate, net, spy, configurations)
     numbers["chance"] = {"met": chance["met"], **chance["numbers"], "why": chance["why"]}
-    held = any(branch.values())
-    met = _all([held, chance["met"]])
-    why = [] if held else ["neither branch holds"]
+    met = _all([beats, chance["met"]])
+    why = [] if beats else [f"the book's total return {tr:.2%} is not above SPY's {trs:.2%} over the same sessions "
+                            f"({tr_points:+.2f} points)"]
     if chance["met"] is not True:
         why.append(chance["why"])
-    return _mark(met, numbers, {**{k: dict(b) for k, b in m.items()}, "chance": chance["limit"]}, "; ".join(why))
+    return _mark(met, numbers, {"statistic": m["statistic"], "above_points": above, "chance": chance["limit"]},
+                 "; ".join(why))
 
 
 def _book_1_to_3(gate: GateV3, acc: Account, configurations: int | None = None) -> dict:
@@ -1390,7 +1411,8 @@ SLEEVE_LABELS = {"s1": "S1. Return above the same amount of SPY", "s2": "S2. The
                  "s4": "S4. Deflated Sharpe against the family's own configurations",
                  "s5": "S5. Holds on the point-in-time universe", "s6": "S6. Every neighbour is above zero too"}
 BOOK_LABELS = {"b1": "B1. Net return positive overall and in enough calendar years",
-               "b2": "B2. CAGR and drawdown against SPY", "b3": "B3. B1 and B2 at doubled costs",
+               "b2": "B2. Total return above SPY's (the owner's goal, decision 24)",
+               "b3": "B3. B1 and B2 at doubled costs",
                "b4": "B4. Holds on the point-in-time universe", "b5": "B5. Every neighbour passes B1",
                "b6": "B6. Every return sleeve in the book has passed the sleeve test",
                "b7": "B7. The book beats its control book (the sleeves' budget in SPY) at the median start offset"}
@@ -1500,16 +1522,20 @@ def render_book(rep: dict) -> str:
     out = _head(rep, "Gate v3, book test", BOOK_LABELS)
     n = m["b2"]["numbers"]
     out += ["", "| Daily mark-to-market, net | Book | SPY total return |", "|---|---|---|",
+            f"| Total return | {_pct(n.get('total_return'))} | {_pct(n.get('spy_total_return'))} |",
             f"| CAGR | {_pct(n['cagr'])} | {_pct(n['spy_cagr'])} |",
             f"| Max drawdown | {_pct(n['max_drawdown'])} | {_pct(n['spy_max_drawdown'])} |", ""]
     if "cagr_vs_spy_points_interval" in n:
         lo, hi = n["cagr_vs_spy_points_interval"]
         dlo, dhi = n["max_drawdown_vs_spy_interval"]
+        tlo, thi = n["total_return_vs_spy_points_interval"]
         out += [f"- CAGR minus SPY's: {n['cagr_vs_spy_points']:.2f} points ({n['interval_level']:.0%} bootstrap "
                 f"interval {lo:.2f} to {hi:.2f}). Drawdown over SPY's: {n['max_drawdown_vs_spy']:.2f} ({dlo:.2f} to "
                 f"{dhi:.2f}).",
-                f"- Share of resampled decades that meet B2's branches: "
-                f"{_pct(n['bootstrap_share_meeting']['either'], 0)}; "
+                f"- Total return minus SPY's: {n['total_return_vs_spy_points']:.2f} points ("
+                f"{tlo:.2f} to {thi:.2f})"
+                f". Share of resampled decades in which the book beats SPY: "
+                f"{_pct(n['bootstrap_share_beating_spy'], 0)}; "
                 f"with a shallower drawdown than SPY: {_pct(n['bootstrap_share_shallower_drawdown'], 0)}."]
     ch, nb = n.get("chance") or {}, rep.get("book_configurations") or {}
     if ch:

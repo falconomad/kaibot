@@ -264,4 +264,8 @@ Every gate report records the sha256 of `config/gate_v3.yaml` as `gate_sha`. A t
 (`tests/unit/test_gate_v3_1_books.py`) checks the line below against the file. Any later edit of the file must
 update this line in the same pull request, together with the section that explains the edit.
 
-config/gate_v3.yaml sha256: `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`
+8 Dec 2026: decision 24 (the owner's goal metric, A1 of #731) replaced B2's two branches with "the book's total
+return above SPY's over the same sessions" (`book.b2_spy`); the chance test of section 2 is unchanged. The hash
+before that edit was `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`.
+
+config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`

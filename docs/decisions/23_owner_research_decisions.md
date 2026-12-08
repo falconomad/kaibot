@@ -38,13 +38,13 @@ is printed, never judged.
 
 ## Still open (not decided on 4 Dec)
 
-- **B2's goal metric** (#875 item 4, #710): no new target was named, so the pre-registered one stands ("SPY − 2
-  points at ≤ 0.75× drawdown, or SPY + 1 point"). Further book runs use it until the owner names another.
-- **Decision 20's amendment** (#877): the candidate pool, the SEC variant and whether to drop or defer the Alpha
-  Vantage variant are still the owner's choice. Until she decides, nothing of decision 20 runs.
+- **B2's goal metric** (#875 item 4, #710): **answered on 8 Dec 2026**: the book must beat SPY outright (its
+  total return over the judged period above SPY's). Decision 24 (`24_b2_beat_spy.md`) writes it into the gate.
+- **Decision 20's amendment** (#877): **answered on 8 Dec 2026**: postponed until after v1 (pool "reported in the
+  last five sessions", SEC variant deferred, Alpha Vantage variant dropped; decision 24 section 7).
 - **The data-correction question of #990** (#897, [comment 7408286158](https://github.com/falconomad/kaibot/issues/897#issuecomment-7408286158)):
-  should the renamed and delisted names' full histories go into `momentum_core.DATA_CORRECTIONS`? Until the owner
-  decides, the conservative default holds: a re-run of an already-counted configuration on the corrected loader
+  should the renamed and delisted names' full histories go into `momentum_core.DATA_CORRECTIONS`? **Answered on
+  8 Dec 2026: (b), no amendment**: a re-run of an already-counted configuration on the corrected loader
   counts as a **new trial** in the registry (decision 21, rule 5).
 
 ## What this record does not do

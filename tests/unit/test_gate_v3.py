@@ -99,8 +99,8 @@ def test_marks_are_those_of_decision_16():
                                        "variance_floor": "one_over_t_minus_1",  # amendment 1
                                        "trial_sharpes": "active_return"}  # decision 18 s.6 (#702)
     assert b["b1_return"]["positive_years_share_min"] == 0.6 and b["b1_return"]["years_min"] == 8
-    # the absolute test is gate v2's mark 2, number for number
-    assert b["b2_spy"] == g2.GateV2.load(ROOT).cfg["gate_b"]["mark_2"]
+    # B2 is the owner's goal metric of 8 Dec 2026 (decision 24): the book beats SPY outright on total return
+    assert b["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0}
     assert b["b3_costs"]["costs_multiple"] == 2.0 and b["cash"] == "zero"
     # gate v2's requirements, and since #876 (decision 18 s.12) the 15:50 fill of decision 19 option B
     v2_need = g2.GateV2.load(ROOT).cfg["gate_b"]["final_requires"]
@@ -443,13 +443,13 @@ def test_the_book_test_is_gate_v2s_absolute_test_on_the_research_window():
     n = rep["marks"]["b1"]["numbers"]
     assert n["years"] == 8 and n["positive_years"] == 6 and rep["marks"]["b1"]["limit"]["positive_years_min"] == 5
     b2 = rep["marks"]["b2"]["numbers"]
-    assert b2["branch"] == {"defensive": True, "growth": False} and b2["max_drawdown_vs_spy"] == pytest.approx(0.5,
-                                                                                                             abs=0.02)
+    assert b2["beats_spy"] is True and b2["total_return_vs_spy_points"] > 0.0
+    assert b2["max_drawdown_vs_spy"] == pytest.approx(0.5, abs=0.02)  # printed, not judged (decision 24)
     assert rep["sessions_in_holdout_dropped"] > 400 and rep["statistics"]["window"][1] == "2024-12-31"
-    # the same series under gate v2's own mark 2 on the same window gives the same branch result
+    # the same series under gate v2's own CAGR on the same window gives the same numbers
     cut = GATE.cut(by_year(STEADY))[0]
     v2 = g2.mark_2(g2.GateV2.load(ROOT), cut, BOOK_SPY.reindex(cut.index))
-    assert v2["numbers"]["branch"] == b2["branch"] and v2["numbers"]["cagr"] == pytest.approx(b2["cagr"])
+    assert v2["numbers"]["cagr"] == pytest.approx(b2["cagr"])
     assert rep["verdict"] == "provisional"  # the book is in no family yet: it must be added with its pre-registration
 
 
@@ -489,11 +489,13 @@ def test_the_book_intervals_are_printed_and_seeded():
     n = a["marks"]["b2"]["numbers"]
     assert n == b["marks"]["b2"]["numbers"]
     lo, hi = n["max_drawdown_vs_spy_interval"]
-    assert lo < n["max_drawdown_vs_spy"] < hi and 0.0 <= n["bootstrap_share_meeting"]["either"] <= 1.0
+    assert lo < n["max_drawdown_vs_spy"] < hi and 0.0 <= n["bootstrap_share_beating_spy"] <= 1.0
+    tlo, thi = n["total_return_vs_spy_points_interval"]
+    assert tlo < n["total_return_vs_spy_points"] < thi
     assert n["bootstrap_share_shallower_drawdown"] > 0.9  # 70% of SPY: almost always a shallower fall
     assert a["statistics"]["cash_yield"]["tbill_cash"]["rule"] is None  # no exposure series was given
     text = g3.render_book(a)
-    assert "Gate v3, book test" in text and "Share of resampled decades that meet B2" in text
+    assert "Gate v3, book test" in text and "Share of resampled decades in which the book beats SPY" in text
 
 
 # ---------------------------------------------------------------- the hold-out check

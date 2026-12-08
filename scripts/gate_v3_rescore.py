@@ -401,17 +401,19 @@ def _sensitivity(res: dict) -> list[str]:
            "judged mean block of 20 sessions. Same 2,000 runs, seed 16 and 90% interval at each block; point "
            "estimates do not change. A pass whose chance test fails at a longer block reads `block-sensitive`."]
     if books:
-        out += ["", "| Book | Index cap | Block | CAGR over SPY, points | Drawdown over SPY's | Share meeting a "
-                "branch | Share with a shallower drawdown | se of the Sharpe gain | Hurdle | DSR |",
-                "|---|---|---|---|---|---|---|---|---|---|"]
+        out += ["", "| Book | Index cap | Block | CAGR over SPY, points | Total return over SPY, points | Drawdown "
+                "over SPY's | Share beating SPY | Share with a shallower drawdown | se of the Sharpe gain | Hurdle | "
+                "DSR |",
+                "|---|---|---|---|---|---|---|---|---|---|---|"]
         for b in books:
             s = b["gate_v3"]["block_sensitivity"]
             for blk in sorted((k for k in s if k.isdigit()), key=int):
                 x = s[blk]
                 out.append(f"| {b['book']} | {b['index_cap']} | {blk} | "
                            f"{_iv(x.get('cagr_vs_spy_points_interval'))} | "
+                           f"{_iv(x.get('total_return_vs_spy_points_interval'))} | "
                            f"{_iv(x.get('max_drawdown_vs_spy_interval'))} | "
-                           f"{_num((x.get('bootstrap_share_meeting') or {}).get('either'), '{:.1%}')} | "
+                           f"{_num(x.get('bootstrap_share_beating_spy'), '{:.1%}')} | "
                            f"{_num(x.get('bootstrap_share_shallower_drawdown'), '{:.1%}')} | "
                            f"{_num(x.get('se'), '{:.3f}')} | {_num(x.get('hurdle'), '{:.3f}')} | "
                            f"{_num(x.get('dsr'), '{:.3f}')} |")
@@ -494,9 +496,11 @@ def render(res: dict) -> str:
     if not res.get("books"):
         out.append("No book report was found.")
     else:
-        out += ["Gate v3.1 (decision 18): B2 holds only when a branch holds and the chance test holds: the book's "
-                "Sharpe over SPY's, deflated by N, the configurations logged for the book's idea. `hindsight` in the "
-                "verdict: an amendment of the pre-registration was committed after the first logged run.", "",
+        out += ["B2 is the owner's goal metric (decision 24, 8 Dec 2026): the book beats SPY outright, its total "
+                "return over the judged sessions above SPY's; drawdown is printed, not judged. Gate v3.1 (decision "
+                "18): B2 also needs the chance test: the book's Sharpe over SPY's, deflated by N, the configurations "
+                "logged for the book's idea. `hindsight` in the verdict: an amendment of the pre-registration was "
+                "committed after the first logged run.", "",
                 "Each book is re-scored from its own daily files (nothing re-run), judged at Hunter on the research "
                 "window, with idle cash at 0% (the T-bill view is in the JSON). A report that records no index cap "
                 "ran at the config's 27% (#600). `At run` is the verdict the run itself gave. A book's sleeve test "
