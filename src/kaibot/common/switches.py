@@ -226,6 +226,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_DAILY_FETCH", "data", "the evening daily-bars fetch in the service"),
         ("KAIBOT_CUSTOM_HISTORY", "data", "#1015: 0 leaves the custom lists' history requests out of the service's "
          "daily job (default 1)"),
+        ("KAIBOT_COLLECT_ALT", "data", "#376: 0 turns the new-listing watch (service_run.sh collect-alt, agent "
+         "com.kaibot.collect-alt) off (default 1)"),
         ("KAIBOT_HISTORY_START", "data", "fetch_history.sh's first day"),
         ("KAIBOT_FORMER_MEMBERS", "data", "fetch_daily.sh: ask the lines of this CSV instead of the point-in-time "
          "members from the membership itself (#847)"),

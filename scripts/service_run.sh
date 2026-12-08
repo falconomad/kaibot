@@ -6,7 +6,12 @@
 #   service_run.sh daily    nightly job: rotate logs, back up local files, refresh the daily bar store (a second run
 #                           the same day only refreshes the store), the Alpha Vantage batch once a day (#891,
 #                           KAIBOT_AV_EARNINGS); on Saturdays also the migration record check (#888); after the
-#                           refresh, the custom lists' history requests (#1015, KAIBOT_CUSTOM_HISTORY=0 skips them)
+#                           refresh, the custom lists' history requests (#1015, KAIBOT_CUSTOM_HISTORY=0 skips them);
+#                           last, installs or updates the new-listing watch's agent when it is missing or differs
+#                           (#376: install_service.sh --only collect-alt; macOS only, never fails the daily job)
+#   service_run.sh collect-alt   the new-listing watch (#376): scripts/collect_alt.py --source listings once per
+#                           day (log logs/collect_alt.log), a Healthchecks /log ping either way (a shadow collector:
+#                           never the /fail alarm); KAIBOT_COLLECT_ALT=0 skips it
 # Settings (written into the plist by install_service.sh): KAIBOT_SERVICE_MODE (docker|python), KAIBOT_ENV_FILE,
 # KAIBOT_LOG_DIR. KAIBOT_PRICE_STREAM=on adds the price relay (scripts/price_stream.py, log price_stream.log; off by
 # default; read like the others, on/off or 1/0). KAIBOT_TICKER_CHECKS=0 turns the worker off and KAIBOT_DAILY_FETCH=0 skips the nightly bar refresh,
@@ -577,6 +582,13 @@ run_daily() {
       </dev/null 2>&1 | while IFS= read -r line; do say "daily job: $line"; done || rc=$?
     [ "$rc" = 0 ] || warned+=("auto-release job not refreshed (exit $rc; see daily.log)")
   fi
+  # #376: the new-listing watch's agent arrives with the release, without anyone running the installer: it is
+  # written and loaded when missing or different, and left alone otherwise. macOS only; never fails the daily job.
+  if [ "$(uname -s)" = Darwin ] && [ -f scripts/install_service.sh ]; then
+    rc=0; bash scripts/install_service.sh --only collect-alt </dev/null 2>&1 |
+      while IFS= read -r line; do say "daily job: $line"; done || rc=$?
+    [ "$rc" = 0 ] || warned+=("new-listing watch agent not installed (exit $rc; see daily.log)")
+  fi
   if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
     rc=0; migration_record || rc=$?
     case "$rc" in
@@ -593,8 +605,36 @@ run_daily() {
   else say "daily job FAILED: ${failed[*]}$warn"; hc fail "kaibot daily job failed: ${failed[*]}$warn"; exit 1; fi
 }
 
+# #376 (S102): the new-listing watch, a shadow collector (the engine never reads data/alt/listings). launchd starts it
+# at 00:45 and 08:15 and at login (com.kaibot.collect-alt, install_service.sh); it collects once per Mac day (the
+# mark is written after a run that exits 0, so a failed run is tried again at the next start). Its outcome goes to
+# Healthchecks as a /log ping, never /fail: a missed night of the watch is not an engine alarm.
+run_collect_alt() {
+  local mark="data/live/collect_alt.$(date +%F)" py=.venv/bin/python rc=0
+  mkdir -p logs
+  if ! switch KAIBOT_COLLECT_ALT 1; then say "new-listing watch: off (KAIBOT_COLLECT_ALT=0)"; exit 0; fi
+  if [ -f "$mark" ]; then say "new-listing watch: already collected today ($mark)"; exit 0; fi
+  if [ ! -x "$py" ]; then
+    say "new-listing watch: no .venv in $REPO (./scripts/run_engine.sh --prepare makes it): not collected"
+    hc log "kaibot new-listing watch on $(hostname -s): WARNING: not collected (no .venv)"; exit 0
+  fi
+  command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &
+  say "new-listing watch: scripts/collect_alt.py --source listings (log logs/collect_alt.log)"
+  { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    "$py" scripts/collect_alt.py --env "$ENV_FILE" --source listings </dev/null; } >>logs/collect_alt.log 2>&1 || rc=$?
+  if [ "$rc" = 0 ]; then
+    rm -f data/live/collect_alt.*; : > "$mark"
+    say "new-listing watch: collected"; hc log "kaibot new-listing watch collected on $(hostname -s)"
+  else
+    say "new-listing watch: collect_alt.py exited with code $rc (see logs/collect_alt.log); tried again at the next start"
+    hc log "kaibot new-listing watch on $(hostname -s): WARNING: collect_alt.py exited with code $rc"
+  fi
+  exit 0
+}
+
 case "${1:-}" in
   engine) run_engine ;;
   daily) run_daily ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  collect-alt) run_collect_alt ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
