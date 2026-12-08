@@ -1,0 +1,19 @@
+# ---- engine/lease.py, target `lease` (#546, fifth pass; 8 Dec 2026 against main @ b1f5160). A local run of the
+# whole target: 36 survivors before (the weekly run 47782157104 on 865fd5f showed the same 36); the rest are killed by
+# tests/unit/test_lease_survivors.py. Each entry below was read against the code
+
+[[equivalent]]
+mutant = "kaibot.engine.lease.x_os_machine_id__mutmut_35"
+reason = "`m.group(1) if m else \"\"` -> `if m or True`: with no match `None.group` raises AttributeError, which the function's own `except Exception` turns into the same \"\" (a warning line more; the Linux files are not read either way)"
+
+[[equivalent]]
+mutant = "kaibot.engine.lease.xǁEngineLeaseǁage_s__mutmut_6"
+reason = "`float(\"inf\")` -> `float(\"INF\")`: float() reads infinity case-insensitively, the same value"
+
+[[equivalent]]
+mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_19"
+reason = "the entry's second renewal with `force=None` instead of True: renew's shortcut needs `self.ok`, and the retry runs only after a failed first try (`last_error` set, so `ok` is False); the call reaches the store either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_20"
+reason = "the entry's second renewal with `force=False` instead of True: renew's shortcut needs `self.ok`, and the retry runs only after a failed first try (`last_error` set, so `ok` is False); the call reaches the store either way"

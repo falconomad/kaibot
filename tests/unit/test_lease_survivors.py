@@ -219,3 +219,135 @@ def test_a_lost_lease_is_journalled_as_lost_and_blocks_a_degraded_start():
     assert j.rows[-1][1] == {"state": "lost", "holder": "h", "host": "mac", "machine": "m1"}
     ok, why = lease.degraded_allowed()
     assert ok is False and "'lost'" in why
+
+
+# ---- #546, fifth pass (8 Dec 2026): the survivors of the weekly run 47782157104 on 865fd5f (36)
+
+def test_the_mac_machine_id_asks_ioreg_for_the_platform_device_with_text_output_and_a_time_limit(monkeypatch):
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append((cmd, kw))
+        return type("R", (), {"stdout": '  "IOPlatformUUID" = "1234-ABCD"\n'})()
+
+    monkeypatch.setattr(L.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(L.subprocess, "run", run)
+    assert L.os_machine_id() == "1234-ABCD"
+    # the output is captured as text (the regular expression reads a str), and a hung ioreg cannot hold the start
+    assert seen == [(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+                     {"capture_output": True, "text": True, "timeout": 5})]
+
+
+def test_a_mac_whose_ioreg_names_no_platform_uuid_has_no_machine_id_and_reads_no_linux_file(tmp_path, monkeypatch):
+    f = tmp_path / "machine-id"
+    f.write_text("linux-id\n")
+    monkeypatch.setattr(L.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(L.subprocess, "run", lambda cmd, **kw: type("R", (), {"stdout": "no such device\n"})())
+    monkeypatch.setattr(L, "MACHINE_ID_FILES", (str(f),))
+    assert L.os_machine_id() == ""
+
+
+def test_a_degraded_start_allowed_names_the_last_own_state():
+    lease, _ = _journalled({"acquired": True, "host": "mac"})
+    lease.acquire()
+    assert lease.degraded_allowed() == (True, "the last lease recorded here was this machine's own (acquired)")
+    lease.release()
+    assert lease.degraded_allowed() == (True, "the last lease recorded here was this machine's own (released)")
+
+
+def test_the_last_lease_record_skips_the_journals_other_entries():
+    lease, j = _journalled({"acquired": True, "host": "mac"})
+    assert lease.last_record() is None  # a journal without a lease record
+    j.append("fill", {"state": "filled", "holder": "h"})
+    assert lease.last_record() is None
+    lease.acquire()
+    j.append("order", {"state": "new"})
+    assert lease.last_record()["state"] == "acquired"
+    assert lease.degraded_allowed()[0] is True
+
+
+class Blips(Store):
+    """Renewals that fail (no answer) a given number of times, each failure taking `took` seconds."""
+
+    def __init__(self, fails: int, t: list[float], took: float = 0.0) -> None:
+        super().__init__()
+        self.fails, self.t, self.took = fails, t, took
+
+    def lease_renew(self, holder, ttl, machine, epoch=None):
+        self.calls.append("renew")
+        if self.fails > 0:
+            self.fails -= 1
+            self.t[0] += self.took
+            raise ConnectionError("503")
+        return True
+
+
+def _fenced(fails: int, took: float = 0.0):
+    t = [1000.0]
+    store = Blips(fails, t, took)
+    lease = L.EngineLease(store, "h", "mac", mono=lambda: t[0], wall=lambda: t[0], machine="m1")
+    lease.acquire()
+    store.calls.clear()
+    return lease, store
+
+
+def test_an_entry_after_one_failed_renewal_is_tried_once_more_and_goes_out(caplog):
+    lease, store = _fenced(1)
+    with caplog.at_level("WARNING", logger="kaibot.engine"):
+        assert lease.fence(False) is None
+    assert store.calls == ["renew", "renew"]
+    assert "engine lease renewal before an entry failed: trying once more" in caplog.messages
+
+
+@pytest.mark.parametrize("took, retried", [(0.0, True), (L.FENCE_RETRY_WITHIN_S, True),
+                                           (L.FENCE_RETRY_WITHIN_S + 0.01, False)])
+def test_the_entry_retry_is_only_for_a_failure_within_the_bound(took, retried):
+    lease, store = _fenced(1, took)
+    assert lease.fence(False) is (None if retried else L.NOT_PROVED)
+    assert store.calls == (["renew", "renew"] if retried else ["renew"])
+
+
+def test_an_entry_refused_twice_is_not_proved_after_two_renewals():
+    lease, store = _fenced(5)
+    assert lease.fence(lambda: False) == L.NOT_PROVED
+    assert store.calls == ["renew", "renew"]
+
+
+def test_a_renewal_that_worked_is_not_repeated_for_an_entry_while_the_degraded_start_is_not_activated():
+    # M10 1.25: the lease was taken back after a degraded start but the journal's identity is not verified yet;
+    # the renewal answered, so there is nothing to retry: the entry is refused after one call
+    lease, store = _fenced(0)
+    lease.start_degraded("lease unavailable at start")
+    lease.acquire()
+    store.calls.clear()
+    assert lease.ok is False and lease.held is True
+    assert lease.fence(False) == L.NOT_PROVED
+    assert store.calls == ["renew"]
+    assert lease.fence(True) is None  # a reduction goes out
+
+
+def test_without_the_lease_only_a_reduction_goes_out_and_the_question_is_asked():
+    store = Store()
+    lease, _ = _lease(store)
+    assert lease.fence(lambda: False) == L.NOT_PROVED
+    assert lease.fence(lambda: True) is None
+    assert lease.fence(False) == L.NOT_PROVED
+    assert lease.fence(True) is None
+    assert store.calls == []
+
+
+def test_a_degraded_start_is_reducing_only_holds_nothing_at_the_database_and_is_journalled():
+    lease, j = _journalled({"acquired": True, "host": "mac"})
+    store = lease.store
+    lease.acquire()
+    lease.release()
+    store.calls.clear()
+    lease.start_degraded("x" * 300)
+    assert (lease.held, lease.lost, lease.degraded) == (False, False, "x" * 300)
+    assert lease.status() == "degraded" and lease.reducing_only is True and lease.ok is False
+    assert j.rows[-1] == (L.LEASE_KIND, {"state": "degraded_start", "holder": "h", "host": "mac", "machine": "m1",
+                                         "why": "x" * 200})
+    # nothing to renew or give back: the lease was not taken
+    assert lease.renew(force=True) is False and lease.release() is False and store.calls == []
+    # the next start may start reducing only again, by its own record
+    assert lease.degraded_allowed() == (True, "the last lease recorded here was this machine's own (degraded_start)")
