@@ -89,3 +89,13 @@ def test_830_the_check_job_after_the_restart_needs_nothing_and_posts_on_830():
     (j,) = _jobs("pit-store-check-830-")
     assert j.spec.target == CHECK and j.args == () and j.issue == 830
     assert j.needs == ()
+
+
+def test_849_the_full_index_check_is_queued_again_after_the_december_changes():
+    """#849: the 5 Dec full-index job failed on AES and TECH only; both left the index (#1079). The same read-only
+    check on the full-index view runs again after #847's December key jobs and posts on #847."""
+    ids = [j["id"] for j in rr.load_queue()]
+    (j,) = _jobs("pit-store-check-849-full-index-2026-12-08")
+    assert j.spec.target == CHECK and j.args == ("--universe", "full_index") and j.issue == 847
+    assert j.needs == ()
+    assert ids.index(j.id) > ids.index("pit-store-check-847-dec-changes-2026-12-07")
