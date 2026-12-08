@@ -119,7 +119,7 @@ def test_without_fetch_daily_sh_the_image_runs_the_downloader_under_the_lock_the
     assert cmd[:4] == [sys.executable, str(ef.LOCK_SCRIPT), str(tmp_path / "fetch_daily.lock"), "--"]
     assert cmd[4:6] == ["/bin/sh", "-c"]
     assert f"--data {tmp_path} --per-min 40 --lock-held --symbols-file {tmp_path / 'universe' / 'former_members.csv'}" \
-           " && " in cmd[6] and cmd[6].endswith(f"--data {tmp_path} --check")
+           " && " in cmd[6] and f"--data {tmp_path} --check; rc=$?" in cmd[6]
     (tmp_path / "universe" / "former_members.csv").unlink()  # #848: as fetch_daily.sh, the membership's own members
     assert "--per-min 40 --lock-held --pit-universe && " in ef.default_cmd(tmp_path)[6]
     monkeypatch.setattr(ef, "SCRIPT", ROOT / "scripts" / "fetch_daily.sh")

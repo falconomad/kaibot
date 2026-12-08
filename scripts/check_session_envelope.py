@@ -4,11 +4,14 @@
     .venv/bin/python scripts/check_session_envelope.py --data data            # the store's last session
     .venv/bin/python scripts/check_session_envelope.py --data data --session 2026-12-07 --json
 
-For the store's last session (or --session), every stored daily bar's high and low must lie inside the range of
-Alpaca's SIP minute bars of the regular session (09:30 through the close's minute). If Alpaca's daily bar starts to
+For the store's last session (or --session), every stored daily bar's open, high, low and close must lie inside the
+range of Alpaca's SIP minute bars of the regular session (09:30 through the close's minute; the open and close, the
+official auction prints, only against that range, #1069). If Alpaca's daily bar starts to
 include pre-market, after-hours or overnight prints (its announced combined 24/5 bars), they will not: the verdict
 is FAIL. Logic and thresholds: src/kaibot/ingest/session_envelope.py. scripts/fetch_daily.sh runs it every night
 after the download; a FAIL is pinged to the engine's Healthchecks check and never changes that script's exit code.
+The Docker image's fetch (engine/fetch.py, #1069) runs it after its download too; the engine reads the saved report
+and writes a FAIL as the critical event `daily_bars_off_session`.
 
 Last line "OK: ..." or "FAIL: ..."; the report is saved to <data>/daily/check/envelope.json.
 Exit 0: OK; 1: FAIL; 2: no store, no keys or no session. Never prints key values.
