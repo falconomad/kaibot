@@ -1,7 +1,8 @@
 # ---- engine/journal.py, target `journal` (#546, sixth pass; 8 Dec 2026 against main @ f5833ed). From the branch
 # trial 48038541887 of main: 482 survivors; tests/unit/test_journal_replicator_survivors.py, test_journal_fold_survivors.py
 # and test_journal_file_survivors.py (with tests/test_journal_snapshot.py and tests/test_stop_state_replication.py, now
-# in the target) kill the rest. Each entry below was read against the code
+# in the target) kill the rest. The second trial (48061275236, with these tests) made 513 more mutants (lines now reached); the
+# entries after the marked block are its equivalents. Each entry below was read against the code
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ__init____mutmut_3"
@@ -200,14 +201,6 @@ mutant = "kaibot.engine.journal.xǁJournalStoreǁevent__mutmut_39"
 reason = "`returning` of the event insert: `event` is a local table (LOCAL_TABLES), and the local insert path never reads `returning`; the answer is discarded"
 
 [[equivalent]]
-mutant = "kaibot.engine.journal.xǁJournalStoreǁinsert__mutmut_21"
-reason = "`datetime.now(None)` (local, naive) as the default time: `_write` passes the row through `canon`, whose `_json` turns a naive time into UTC as local time: the same instant, stored as the same UTC text"
-
-[[equivalent]]
-mutant = "kaibot.engine.journal.xǁJournalStoreǁinsert__mutmut_44"
-reason = "the inserted row returned as the op's row instead of the table's last row: `_fold_row` appended a copy of that very row, so the values returned are the same"
-
-[[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁverify_identity__mutmut_43"
 reason = "`known_journals.get(id, -2)` instead of -1: `hb[\"seq\"]` is `int(seq or 0)` of a heartbeat that `heartbeat()` writes from `last_seq()`, never negative, so `> -1` and `> -2` agree"
 
@@ -390,3 +383,185 @@ reason = "no `order` read as the column \"XXXX\": every row sorts on the same ke
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_128"
 reason = "the sort key's stand-in 0 -> 1 for a missing value: it is used only with `True` first, i.e. among the rows without a value, which all get the same key either way"
+
+# ---- the lines first reached by this pass's tests (trial 48061275236)
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_43"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_44"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_45"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_46"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_26"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_27"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_28"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_29"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_3"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_4"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_5"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_6"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_7"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_8"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_9"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_send_0018__mutmut_23"
+reason = "`send(..., None, alt)`: the stop-state fallback resends an update or upsert, and `send` uses the jseq only for an insert"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁ_send_0018__mutmut_117"
+reason = "`_multi_day_back(None)`: its `seq` is used only in its log line"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_3"
+reason = "`join(None)` instead of `join(flush_s)`: the stop event is set first, so the thread ends at its next look at it; a pass still under way holds the pump lock, which the flush below waits for either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_7"
+reason = "`<=` instead of `<` in the flush's time bound: a monotonic clock read equal to the bound to the nanosecond; the flush ends when a pass sends nothing either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_8"
+reason = "`pump(None)` in the flush: every pending entry in one pass instead of a batch a pass; the loop pumps until a pass sends nothing, so the same entries go"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_71"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_72"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_73"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_74"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁsnapshot__mutmut_11"
+reason = "`snapshots=None` for the check fold: falsy, so `_load_snapshot` is not called and the whole journal is folded, as with False"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁsnapshot__mutmut_13"
+reason = "the check fold's `remote` left to its default: None, the value given"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁsnapshot_due__mutmut_6"
+reason = "`getattr(journal, \"last\")` without a default: every journal a store is given has `last` (Journal's method, the read-only journal's number), so the default is never used"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁinsert__mutmut_27"
+reason = "`datetime.now(None)` (local, naive) as the default time: `_write` passes the row through `canon`, whose `_json` turns a naive time into UTC as local time: the same instant, stored as the same UTC text"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalStoreǁinsert__mutmut_50"
+reason = "the inserted row returned as the op's row instead of the table's last row: `_fold_row` appended a copy of that very row, so the values returned are the same"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_9"
+reason = "how many reads `find` counts for its kind before `_cached`: 1 or 2 either way, and from 2 the kind is kept, so it is kept at once as before"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_13"
+reason = "how many reads `find` counts for its kind before `_cached`: 1 or 2 either way, and from 2 the kind is kept, so it is kept at once as before"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_14"
+reason = "how many reads `find` counts for its kind before `_cached`: 1 or 2 either way, and from 2 the kind is kept, so it is kept at once as before"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_15"
+reason = "no index: `find` answers from `entries(kinds=(kind,))` filtered by the fields, the same checked bodies in the same order (and that read keeps the kind, its read count being set already)"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_1"
+reason = "the index looked up as missing: it is built again from the same rows and stored, the same answer"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_2"
+reason = "the index looked up as missing: it is built again from the same rows and stored, the same answer"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_19"
+reason = "`idx.get([])`: a list cannot be a key, so the TypeError branch filters the rows by the same fields: the same answer"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_29"
+reason = "`zip(strict=None/False)`: `fields` and `values` come from the same keyword arguments, so they have the same length"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_32"
+reason = "`zip(strict=None/False)`: `fields` and `values` come from the same keyword arguments, so they have the same length"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_33"
+reason = "`zip(strict=None/False)`: `fields` and `values` come from the same keyword arguments, so they have the same length"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.x__key__mutmut_8"
+reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.x__key__mutmut_9"
+reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.x__key__mutmut_10"
+reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.x__key__mutmut_11"
+reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.x__key__mutmut_13"
+reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
+
+[[equivalent]]
+mutant = "kaibot.engine.journal.x__key__mutmut_14"
+reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
