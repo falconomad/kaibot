@@ -837,3 +837,20 @@ def test_the_refusals_say_exactly_why():
     assert why(R.unbooked_plan, None, [], [], NOW) == "the engine has no order book to look the order up in"
     assert why(R.unbooked_plan, OwnerOM(), [unbooked("c")], [], NOW) == (
         "the unbooked fills have changed since they were shown: check again and decide again")
+
+
+def test_resolution_records_only_the_foreign_fills_the_owner_was_shown_1106():
+    """#1106: a second fill on an unknown order in the same stock that arrives after the owner's screen shares the
+    shown fill's (kind, symbol) key; the record's `diffs` names only the shown one, as `foreign` does."""
+    om = SimpleNamespace(foreign={"a1": {"symbol": "AAPL", "order_id": "o", "qty": 1, "side": "buy"}}, orders={})
+    j = Journal()
+    rc = Reconciler(lambda: {"ledger_qty": {"MSFT": 5.0}, "broker_positions": {"MSFT": {"qty": 3.0}}, "om": om}, j)
+    rc.check()  # the owner is shown a1 and the MSFT share difference
+    om.foreign["a2"] = {"symbol": "AAPL", "order_id": "o2", "qty": 2, "side": "buy"}  # arrives after the screen
+    rc.resolve("my own test order")
+    rec = entries(j, "reconcile_resolved")[-1]
+    assert rec["foreign"] == ["a1"]
+    assert [d.get("activity") for d in rec["diffs"] if d["kind"] == "foreign_fill"] == ["a1"]
+    assert [(d["kind"], d["symbol"]) for d in rec["diffs"] if d["kind"] != "foreign_fill"] == [("quantity", "MSFT")]
+    assert rec["offsets"] == [{"kind": "quantity", "symbol": "MSFT", "offset": -2.0}]
+    assert [d.detail["activity"] for d in rc.last.diffs] == ["a2"]  # still open, still blocks buys in AAPL
