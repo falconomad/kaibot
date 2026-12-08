@@ -87,7 +87,8 @@ def test_each_book_prints_b2_at_blocks_20_60_120_and_the_judged_numbers_do_not_m
     assert set(k for k in sens if k.isdigit()) == {"20", "60", "120"}
     for b in ("20", "60", "120"):
         for k in ("se", "hurdle", "dsr", "cagr_vs_spy_points_interval", "max_drawdown_vs_spy_interval",
-                  "bootstrap_share_meeting", "bootstrap_share_shallower_drawdown"):
+                  "total_return_vs_spy_points_interval", "bootstrap_share_beating_spy",
+                  "bootstrap_share_shallower_drawdown"):
             assert sens[b][k] is not None, (b, k)
     ch = rep["marks"]["b2"]["numbers"]["chance"]
     assert sens["20"]["dsr"] == pytest.approx(ch["dsr"]) and sens["20"]["se"] == pytest.approx(ch["se"])

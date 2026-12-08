@@ -99,6 +99,28 @@ def test_copied_pages_of_501_key_runs_carry_the_stamp():
             assert text.startswith(f"> **{sp.MARK}**"), f.name
 
 
+def _pending_rescores() -> set[str]:
+    """Previous gate hashes whose re-score is queued: a decision record that pins the current gate's hash and names
+    `previous config/gate_v3.yaml sha256` and a `re-score job` that is a gate_v3_rescore job of the runner's queue."""
+    current = g3.GateV3.load(ROOT).sha
+    queue = yaml.safe_load((ROOT / "ops" / "runner" / "queue.yaml").read_text())
+    jobs = {j["id"] for j in queue.get("jobs") or [] if j.get("script") == "scripts/gate_v3_rescore.py"}
+    out = set()
+    for f in sorted((ROOT / "docs" / "decisions").glob("*.md")):
+        text = f.read_text()
+        prev = re.findall(r"^previous config/gate_v3\.yaml sha256: `([0-9a-f]{64})`$", text, re.M)
+        job = re.findall(r"^re-score job: `([^`]+)`$", text, re.M)
+        if prev and job and f"config/gate_v3.yaml sha256: `{current}`" in text and job[0] in jobs:
+            out.add(prev[0])
+    return out
+
+
+def test_a_gate_change_names_its_previous_hash_and_a_queued_rescore():
+    """Decision 24 (#731 A1, the owner's B2 of 8 Dec 2026) changed config/gate_v3.yaml; the table's old hash is
+    accepted only through it."""
+    assert "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe" in _pending_rescores()
+
+
 def test_the_gate_table_on_main_is_current_or_stamped():
     """Done when (#870): the re-score on main carries the current gate hash. Until the complete after-#812 re-score
     is merged, the older table carries the stamp; a table without it must be on today's gate and mark each row it
@@ -108,7 +130,11 @@ def test_the_gate_table_on_main_is_current_or_stamped():
     if (js.get("superseded") or {}).get("mark") == sp.MARK:
         assert md.split("\n")[2].startswith(f"> **{sp.MARK}**")
         return
-    assert js["gate_sha"] == g3.GateV3.load(ROOT).sha, "main's gate table must be scored on the current gate"
+    if js["gate_sha"] != g3.GateV3.load(ROOT).sha:
+        # One gate change may be in flight: a decision record names the gate it replaced and the runner job that
+        # re-scores the table under the new one (decision 24, #731 A1). Only that previous hash, and only while that
+        # job is queued, is accepted; the runner's results PR brings the table onto the current gate.
+        assert js["gate_sha"] in _pending_rescores(), "main's gate table must be scored on the current gate"
     for r in [*js.get("rows", []), *js.get("books", [])]:
         src = (r.get("gate_v3") or {}).get("source") or {}
         uni = r.get("universe") or src.get("universe_mode") or ("point_in_time" if "point_in_time" in

@@ -68,10 +68,9 @@ def test_the_record_pins_the_config_hash_and_cites_the_permission_and_the_audit(
         assert phrase in text, phrase
 
 
-def test_b2_branches_are_unchanged_and_the_chance_test_is_pre_declared():
-    from kaibot.evaluation import gate_v2 as g2
-
-    assert GATE.cfg["book"]["b2_spy"] == g2.GateV2.load(ROOT).cfg["gate_b"]["mark_2"]
+def test_b2_is_the_owners_goal_metric_and_the_chance_test_is_pre_declared():
+    """Decision 24 (the owner, 8 Dec 2026) replaced gate v2 mark 2's branches with "beat SPY outright"."""
+    assert GATE.cfg["book"]["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0}
     assert GATE.cfg["book"]["b2_chance"] == {"statistic": "sharpe_over_spy", "trials": "book_idea",
                                              "variance": "paired_bootstrap", "dsr_min": 0.90}
 
@@ -140,12 +139,12 @@ def test_books_of_one_idea_share_n_and_an_unlogged_run_counts():
 # ---------------------------------------------------------------- the chance test
 
 
-def test_a_de_levered_spy_meets_the_defensive_branch_and_fails_the_chance_test():
-    """70% of SPY: SPY's Sharpe, 70% of its drawdown and, in a low-return draw, a CAGR within 2 points. Gate v3
-    passed such a book on B2; gate v3.1 does not, because its Sharpe is no higher than SPY's."""
-    s = pd.Series(np.random.default_rng(4).normal(0.0001, 0.011, len(IDX)), index=IDX)
-    m = b2(0.7 * s, s, 1)
-    assert m["numbers"]["branch"]["defensive"] is True
+def test_a_book_that_beats_spy_with_no_sharpe_gain_fails_the_chance_test():
+    """1.2 x SPY on a rising draw: a higher total return than SPY's, so B2's mark holds, but its Sharpe is no
+    higher than SPY's, so the chance test (gate v3.1) still fails B2."""
+    s = pd.Series(np.random.default_rng(4).normal(0.0006, 0.011, len(IDX)), index=IDX)
+    m = b2(1.2 * s, s, 1)
+    assert m["numbers"]["beats_spy"] is True
     assert m["met"] is False and "deflated Sharpe over SPY's" in m["why"]
 
 
@@ -165,16 +164,16 @@ def test_without_n_b2_is_unknown_never_a_pass():
 
 
 @pytest.mark.parametrize("seed", range(8))
-def test_b2_never_holds_when_gate_v3s_branches_do_not(seed):
-    """No retroactive pass: v3.1's B2 holds only where v3's branch test holds."""
+def test_b2_never_holds_when_the_book_does_not_beat_spy(seed):
+    """B2 holds only where its mark (decision 24: total return above SPY's) holds, chance test or not."""
     s = spy(100 + seed)
     rng = np.random.default_rng(seed)
     book = rng.uniform(0.3, 1.2) * s + rng.normal(rng.uniform(-0.0003, 0.0006), 0.002, len(IDX))
     for n in (1, 6, 12):
         m = b2(book, s, n)
         if m["met"] is True:
-            assert any(m["numbers"]["branch"].values())
-        if not any(m["numbers"]["branch"].values()):
+            assert m["numbers"]["beats_spy"] is True
+        if not m["numbers"]["beats_spy"]:
             assert m["met"] is False
 
 
@@ -235,8 +234,9 @@ def test_index_core_amendment_4_is_hindsight_from_its_git_history():
     names = [a["amendment"] for a in late]
     assert names[0] == head and all(n.startswith("## Amendment") for n in names)
     assert not any(n.startswith(("## Amendment 1 ", "## Amendment 2 ", "## Amendment 3 ")) for n in names)
-    # 5: #705 (design_saw_holdout); 6: #710 (the 97% core, a consistency check decided after the 27% and 80% runs)
-    assert "hindsight (Amendments 4, 5, 6 written after the first run)" in g3.verdict_text("fail", late)
+    # 5: #705 (design_saw_holdout); 6: #710 (the 97% core, a consistency check decided after the 27% and 80% runs);
+    # 7: decision 24 (B2 is "beat SPY outright", the owner on 8 Dec 2026)
+    assert "hindsight (Amendments 4, 5, 6, 7 written after the first run)" in g3.verdict_text("fail", late)
     assert p.summary()["amendment_log"][3]["amendment"] == head
 
 

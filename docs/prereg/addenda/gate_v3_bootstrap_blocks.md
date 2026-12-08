@@ -74,3 +74,11 @@ and are not recomputed.
 This addendum runs no rule and logs no trial row. It re-reads reports already written (as
 `scripts/gate_v3_rescore.py` does) and recomputes bootstrap numbers from their daily files. It adds no
 configuration to any family or book idea.
+
+## Amendment 1 (8 Dec 2026, Product-ops, decision 24, #731 A1)
+
+The owner replaced B2's two branches with "the book's total return above SPY's over the same sessions" (decision 24).
+Item 2 above now reads: the CAGR-minus-SPY interval, the total-return-minus-SPY interval, the drawdown-over-SPY
+interval, the share of resamples in which the book beats SPY, and the share with a shallower drawdown than SPY.
+They are printed, never judged, as before. Blocks, runs, seed and interval are unchanged, and so is how the
+sensitivity is read.

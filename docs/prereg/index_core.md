@@ -296,3 +296,21 @@ report is named `index_core_aggressive_<universe>_cap97_<ts>`. Job: `index-core-
 still be a hindsight consistency check. It would let Product put the 97% value to the stakeholder as information,
 nothing more. A fail is the end of the index-cap question for this file. No further cap is tried under this file.
 A changed construction (a T-bill ETF for idle cash, two tranches, another sleeve) is a new pre-registration.
+
+## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is "beat SPY outright"
+
+Owner decision, 8 Dec 2026: "**Stricter: the book must beat the S&P 500 outright** — pass only if the book's total
+return over the judged period exceeds SPY's total return over the same period (the "SPY − 2 points at ≤ 0.75×
+drawdown" and "SPY + 1 point" routes are replaced)."
+
+**What changes.** B2's mark in "Pass marks" is replaced: B2 no longer "may pass on either branch", and the
+hypothesis's "defensive branch" (SPY -3 to -1 points at 0.65 to 0.85 times SPY's drawdown) is no longer a way to pass. The mark is now the book's **total return over the judged sessions strictly above SPY's total return** over
+the same sessions (`config/gate_v3.yaml` `book.b2_spy`: `statistic: total_return_over_spy`, `above_points: 0`).
+Drawdown is printed beside it, not judged. Gate v3.1's chance test on B2 still has to hold, and B3 asks the same of
+the book at doubled costs. Every other row, mark, neighbour and the window are unchanged.
+
+**What it does to the runs on record.** The 27%, 80% and 97% verdicts stay **fail** (re-score on main: CAGR SPY -11.01, -4.30 and -2.19 points). They trail SPY on the research window, so they fail the new mark as
+they failed the old one; no verdict turns. This amendment is committed after the first logged run, so the gate
+prints the verdicts with "hindsight" (decision 18). A pass on this mark can only come from a run made after it.
+
+**Trials.** None. No configuration is added and nothing is re-run; the N of B2's chance test is unchanged.
