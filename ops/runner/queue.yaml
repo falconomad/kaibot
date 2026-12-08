@@ -373,6 +373,13 @@ jobs:
     args: []
     needs: [daily-key-sn-2026-12-07, daily-key-rkt-2026-12-07]
     posts_to_issue: 847
+  # #851 (10C.9): the hole log's rows for WBD and CTRA and ELV's dividends under ANTM, read on the engine's data
+  # (written by the full fetches of 5 and 7 Dec on a release with #981). Read-only, no `needs`. Done when the last
+  # line reads "#851: OK: hole log pass, ANTM dividends pass" (exit 0); "NOT MET" names what is missing.
+  - id: report-851-rows-2026-12-08
+    script: scripts/report_851_rows.py
+    args: []
+    posts_to_issue: 851
   # #870 / #871 (M26 12.1, 12.2): the results pages again. results-export-after812-2026-11-30 (PR #949) ran after
   # every runner re-run of #812 but wrote `~/Projects/kaibot/data/trials.jsonl` into spy_noise_band.json: the runner's
   # data/trials.jsonl links to the engine checkout's registry (decision 21 rule 6) and results.portable() knew only

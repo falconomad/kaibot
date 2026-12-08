@@ -225,6 +225,13 @@ scripts:
       --complete: null
       --manifest: null   # #846: fails unless the store's keys.csv lists every key it holds
       --universe: 'tickers|full_index'   # #849: check the full index before a release switches to it
+  # #851 (10C.9, audit 3 D-8/D-9): the two done-when rows that only the engine's Mac holds, printed for the ticket.
+  # Read-only: no network, no keys (no `env`), no writes; it opens data/universe/holes.csv (rows for WBD and CTRA)
+  # and data/daily/corporate_actions.parquet (ELV's cash dividends with symbol ANTM: count, dates, per year) through
+  # the runner's data/ links. Names, dates and counts only. No flags at all (never --data: the default is data/).
+  scripts/report_851_rows.py:
+    timeout_min: 5
+    flags: {}
   # #812 (#817's follow-up): the research-harness core runs of the cross-sectional momentum rules on the point-in-time
   # universe, re-run on the 726-key view. Strict: only these three rules, --universe pit, --end the last research
   # session ONLY (the hold-out guard refuses later ends too), cost model v1 (the earlier reports'), and --earnings off
