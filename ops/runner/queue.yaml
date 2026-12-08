@@ -404,6 +404,17 @@ jobs:
     script: scripts/spy_cost_rerun.py
     args: ["--end", "2024-12-31"]
     posts_to_issue: 876
+  # #876 (S-6, S-7, S-17) and #875 (S-5): the gate v3.1 table re-scored after the cost re-run above, which wrote
+  # `exposure_intraday` (its comment on #876: exit 0, "Mean position 13.16% of equity"). It reads that run's daily
+  # file from data/reports, so the engine-path intraday row (spy_noise_band, spy_cost_rerun) is scored against SPY
+  # held for the same time-weighted exposure, not against T-bills; it prints each book's and sleeve's figures at
+  # blocks of 20, 60 and 120 sessions and, since #1031, the power line of every verdict (#875). Runs no rule, loads
+  # no bar, logs no trial; the table comes back as the runner's results pull request.
+  - id: gate-v3-1-rescore-876-2026-12-08
+    script: scripts/gate_v3_rescore.py
+    args: []
+    needs: [spy-cost-rerun-intraday-2026-12-05]
+    posts_to_issue: 876
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
