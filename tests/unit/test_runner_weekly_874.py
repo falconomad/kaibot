@@ -94,7 +94,7 @@ class ReadingPopen(FakePopen):
 def test_the_committed_entry_is_strict_and_names_only_the_tracking_opening():
     spec = rr.load_allowed().specs[SCRIPT]
     assert spec.flags == {}  # nothing a queued job may pass
-    assert spec.holdout_opening == OPENING and spec.engine_journal and spec.env and spec.heavy
+    assert spec.holdout_opening == OPENING and spec.engine_journal and not spec.env and spec.heavy  # #1104: no .env
     assert spec.writes == (TRACKING,) and spec.timeout_min <= 60
     o = ho.load(ROOT).opening(OPENING)
     assert o.purpose == "gate_c_tracking" and o.max_runs == 13 and "tracking_report.py" in o.scripts
@@ -144,14 +144,14 @@ def test_the_committed_weekly_entry_is_valid_and_gets_one_id_per_iso_week():
     assert rr.weekly_run(entry, TUE2)[0]["id"] == "gate-c-tracking-2026-w50"  # a Monday the Mac missed
 
 
-def test_the_command_carries_the_opening_once_the_engine_journal_and_the_env_path(monkeypatch, tmp_path):
+def test_the_command_carries_the_opening_once_and_the_engine_journal_and_no_env(monkeypatch, tmp_path):
     monkeypatch.setenv(rr.ENGINE_CHECKOUT_ENV, str(tmp_path / "engine"))
     raw, wid = rr.weekly_run(next(w for w in rr.load_weekly() if w["id"] == "gate-c-tracking"), SAT)
     cmd = rr.argv(rr.check_job(raw, rr.load_allowed(), wid), "/venv/python")
     assert cmd[:4] == [*rr.NICE] + ["/venv/python"] and cmd[4].endswith(SCRIPT)
     assert cmd.count("--open-holdout") == 1 and cmd[cmd.index("--open-holdout") + 1] == OPENING
     assert cmd[cmd.index("--journal") + 1] == str(tmp_path / "engine" / "data" / "live" / "journal.sqlite")
-    assert cmd[-2] == "--env"
+    assert "--env" not in cmd  # #1104: the paper record comes from the journal, no Supabase key
     assert not {"--data", "--out", "--run-id", "--fixture", "--universe-file"} & set(cmd)
 
 

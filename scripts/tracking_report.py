@@ -3,17 +3,24 @@
 
     .venv/bin/python scripts/tracking_report.py --fixture --out /tmp/t  # CI: the committed fixture, seconds
 
-On the Mac it runs once a week through the research runner (ops/runner/queue.yaml `weekly:`, Saturday New York time),
-never by hand: the runner adds `--env`, `--journal <engine checkout>/data/live/journal.sqlite` and
+On the Mac it runs once a week through the research runner (ops/runner/queue.yaml `weekly:`, Monday New York time),
+never by hand: the runner adds `--journal <engine checkout>/data/live/journal.sqlite` and
 `--open-holdout 2026-11-30.trend_momentum.gate_c_tracking` (ops/runner/allowed.yaml), so each weekly run is one read
 of that opening, logged in the runner checkout's data/holdout_access.jsonl, and the page comes back as the runner's
 results pull request (docs/ops/research_runner.md, "Weekly jobs").
 
 What it does:
-1. reads the paper account's own record: `kaibot.run` (pot, level, start) and `kaibot.ledger_day` (each session's
-   start and close equity) through the service key in the .env (read only), and the engine journal's `md_decision`
-   entries (their target lists and, since #874, the universe each decision ranked), from a read-only copy of
-   `data/live/journal.sqlite`. Reading the paper record needs no hold-out opening: it is the experiment itself;
+1. reads the paper account's own record from a read-only copy of the engine journal (#1104): the `run` rows (pot,
+   level, start) and `ledger_day` rows (each session's start and close equity) the engine wrote there (Supabase's
+   `kaibot.run` and `kaibot.ledger_day` are replicas of those journal rows), and its `md_decision` entries (their
+   target lists and, since #874, the universe each decision ranked). No Supabase key of any kind: under the runner's
+   own macOS user (#837, `install_runner.sh --daemon`) its secrets folder holds none. The journal is
+   `data/live/journal.sqlite`, opened read only and copied with SQLite's backup API; when that user cannot read it
+   (#837 decision 2: `install_runner.sh --daemon` prints a WARNING), the copy the owner's daily job writes for it,
+   `data/journal_share/journal.sqlite` (scripts/share_journal.py: group kaibot-trials, mode 640). Reading the paper
+   record needs no hold-out opening: it is the experiment itself. Nothing found (no readable journal, no run, no
+   `ledger_day` row, a record that does not start at the run's first session): the job stops BEFORE its hold-out
+   read, so no read of the 13 is spent and no page is written;
 2. replays the same sessions through the engine's daily path with `SimBroker` (`engine.daily.run_daily`, the one
    decision core), from the run's first session, with its pot, level and the rule's exposure cap at that level, on
    the universe each session had (D-19: the 288 plain keys before the universe break, every point-in-time member
@@ -31,7 +38,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sqlite3
 import sys
 import tempfile
@@ -60,57 +66,87 @@ KNOWN_BREAKS = ("2026-12-01",)
 # ---------------------------------------------------------------- the paper record (read only)
 
 
-def _env(path: str) -> dict:
-    env = {}
-    if path and Path(path).exists():
-        for line in Path(path).read_text().splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                k, v = line.split("=", 1)
-                env[k.strip()] = v.split(" #")[0].strip().strip('"').strip("'")
-    return {**env, **os.environ}
+SHARE = Path("journal_share") / "journal.sqlite"  # under the engine's data/: scripts/share_journal.py (#1104)
 
 
-def paper_record(env_file: str, run_id: int | None) -> tuple[dict, list[dict]]:
-    from kaibot.engine.store import Store
+def journal_sources(journal: Path) -> list[Path]:
+    """Where the engine journal is read from, in order: the journal itself, then the copy the owner's daily job
+    shares with the runner's user (<engine data>/journal_share/journal.sqlite, #837 decision 2)."""
+    share = journal.parent.parent / SHARE
+    return [journal] if share == journal else [journal, share]
 
-    env = _env(env_file)
-    key = env.get("SUPABASE_SERVICE_KEY") or env.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not key:
-        sys.exit(f"no SUPABASE_SERVICE_KEY in {env_file}: the paper record cannot be read")
-    store = Store(env.get("SUPABASE_URL", "https://dosdkdlxejqynbgkjhup.supabase.co"), key)
-    q = {"select": "id,label,level,amount_usd,started_on,status", "order": "id.desc", "limit": "1"}
-    if run_id is not None:
-        q["id"] = f"eq.{run_id}"
-    runs = store.select("run", q)
-    if not runs:
-        sys.exit("no paper run found")
-    run = runs[0]
-    days = store.select("ledger_day", {"select": "session,start_equity,close_equity", "run_id": f"eq.{run['id']}",
-                                       "order": "session.asc", "limit": "1000"})
-    return run, days
+
+def copy_journal(sources: list[Path], dst: Path) -> tuple[Path | None, list[str]]:
+    """Copy the first readable journal of `sources` to `dst` with SQLite's backup API, the source opened read only
+    and never written. (the source used or None, one line per source that could not be read)."""
+    why = []
+    for src_path in sources:
+        if not src_path.is_file():
+            why.append(f"{src_path}: not there or not visible to this user")
+            continue
+        try:
+            src = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+            try:
+                out = sqlite3.connect(dst)
+                try:
+                    src.backup(out)
+                finally:
+                    out.close()
+            finally:
+                src.close()
+        except (sqlite3.Error, OSError) as e:
+            why.append(f"{src_path}: {type(e).__name__}: {str(e)[:120]}")
+            dst.unlink(missing_ok=True)
+            continue
+        return src_path, why
+    return None, why
+
+
+def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
+    """The paper record and the decisions, from ONE read-only copy of the engine journal (#1104):
+    {"source", "run", "days", "decisions", "problem"}. `problem` is None when the record can be tracked, else why it
+    cannot (then the caller stops before its hold-out read). The engine's file is never written."""
+    from kaibot.engine.journal import Journal, live_store
+
+    out: dict = {"source": None, "run": None, "days": [], "decisions": {}, "problem": None}
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "journal.sqlite"
+        used, why = copy_journal(journal_sources(journal), copy)
+        if used is None:
+            out["problem"] = "no readable engine journal (" + "; ".join(why) + ")"
+            return out
+        out["source"] = used
+        j = Journal(copy)
+        try:
+            store = live_store(j, None)  # remote None: every table is answered from the journal, nothing is sent
+            q = {"order": "id.desc", "limit": "1"}
+            if run_id is not None:
+                q["id"] = f"eq.{run_id}"
+            runs = store.select("run", q)
+            if not runs:
+                out["problem"] = f"no paper run in {used}" + (f" with id {run_id}" if run_id is not None else "")
+                return out
+            run = {k: runs[0].get(k) for k in ("id", "label", "level", "amount_usd", "started_on", "status")}
+            days = [{k: d.get(k) for k in ("session", "start_equity", "close_equity")}
+                    for d in store.select("ledger_day", {"run_id": f"eq.{run['id']}", "order": "session.asc"})]
+            out["run"], out["days"] = run, days
+            out["decisions"] = {b["session"]: b for b in j.find("md_decision", strategy=rule)
+                                if b.get("target") is not None}
+        finally:
+            j.db.close()
+    if not days:
+        out["problem"] = f"run {run['id']}: no ledger_day row yet in {used}"
+    elif run.get("started_on") and str(days[0]["session"]) > str(run["started_on"]):
+        # a journal begun after the run (a take-over copies no ledger_day rows): the replay would start from an
+        # empty book against a live book that holds positions, which measures something else
+        out["problem"] = (f"run {run['id']} started on {run['started_on']} but {used} holds its ledger_day rows "
+                          f"only from {days[0]['session']}")
+    return out
 
 
 def journal_decisions(journal: Path, rule: str) -> dict[str, dict]:
-    """session -> the md_decision body, from a copy of the journal made with SQLite's backup API (the engine's file
-    is opened read only and never written)."""
-    from kaibot.engine.journal import Journal
-
-    if not journal.exists():
-        return {}
-    with tempfile.TemporaryDirectory() as tmp:
-        copy = Path(tmp) / "journal.sqlite"
-        src = sqlite3.connect(f"file:{journal}?mode=ro", uri=True)
-        dst = sqlite3.connect(copy)
-        try:
-            src.backup(dst)
-        finally:
-            src.close()
-            dst.close()
-        j = Journal(copy)
-        try:
-            return {b["session"]: b for b in j.find("md_decision", strategy=rule) if b.get("target") is not None}
-        finally:
-            j.db.close()
+    """session -> the md_decision body, from a read-only copy of the journal (the engine's file is never written)."""
+    return journal_record(journal, rule)["decisions"]
 
 
 # ---------------------------------------------------------------- the replay of the same sessions
@@ -213,7 +249,7 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
 
 def main(argv: list[str] | None = None) -> dict:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--env", default=str(Path("~/Projects/kaibot-secrets/.env").expanduser()))
+    ap.add_argument("--env", help=argparse.SUPPRESS)  # #1104: not read any more (no Supabase key of any kind)
     ap.add_argument("--data", default=str(ROOT / "data"))
     ap.add_argument("--journal", default=None, help="the engine journal (default: <data>/live/journal.sqlite)")
     ap.add_argument("--run-id", type=int, default=None, help="default: the newest paper run")
@@ -235,13 +271,19 @@ def main(argv: list[str] | None = None) -> dict:
         live_targets = dict(tg0)
         decisions = {}
     else:
-        run, days = paper_record(a.env, a.run_id)
-        if not days:
-            sys.exit(f"run {run['id']}: no ledger_day row yet")
+        # #1104: everything the job needs from the paper account, read (and checked) BEFORE the hold-out read below
+        rec = journal_record(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE, a.run_id)
+        if rec["problem"]:
+            sys.exit(f"the paper record cannot be read: {rec['problem']}. No hold-out read was spent; no page "
+                     "was written")
+        run, days, decisions = rec["run"], rec["days"], rec["decisions"]
         live = tracking.live_returns(days)
         first, last = live.index[0].date().isoformat(), live.index[-1].date().isoformat()
-        decisions = journal_decisions(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE)
         live_targets = {s: b["target"] for s, b in decisions.items()}
+        if rec["source"].parent.name == SHARE.parent.name:
+            age = datetime.now(UTC) - datetime.fromtimestamp(rec["source"].stat().st_mtime, UTC)
+            notes.append(f"Read from the daily journal copy {SHARE} ({age.total_seconds() / 3600:.0f} h old): the "
+                         "runner's user cannot read the engine's journal itself (#837 decision 2).")
         if not decisions:
             notes.append("No md_decision entry was found in the journal: the target lists are not compared.")
         # the replay reads the hold-out's daily bars: one logged read under the committed gate_c_tracking opening

@@ -528,6 +528,10 @@ run_daily() {
       3) warned+=("backup without off-box copy or database dump (not set up: ./scripts/backup_local.sh --setup)") ;;
       *) failed+=(backup) ;;
     esac
+    # #1104 (#837 decision 2): the read-only journal copy for the runner's own user (group kaibot-trials, 640); only
+    # when that group exists. Never fails the daily job: one line, a WARNING at most
+    { [ -x .venv/bin/python ] && .venv/bin/python scripts/share_journal.py || python3 scripts/share_journal.py; } \
+      </dev/null 2>&1 | while IFS= read -r line; do say "daily job: $line"; done || true
     rm -f data/live/daily_job.*; : > "$done_mark"
   fi
   if switch KAIBOT_DAILY_FETCH 1; then  # the service's environment or the .env; an explicit 0 or 1
