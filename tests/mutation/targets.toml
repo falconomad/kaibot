@@ -13,7 +13,7 @@
 [ledger]
 source = "src/kaibot/engine/ledger.py"
 tests = ["tests/test_ledger.py", "tests/unit/test_ledger_corporate.py", "tests/unit/test_cash_drift.py",
-         "tests/stateful", "tests/unit/test_run_daily_total_loss.py"]
+         "tests/stateful", "tests/unit/test_run_daily_total_loss.py", "tests/unit/test_ledger_survivors.py"]
 shards = 2
 
 [orders]
