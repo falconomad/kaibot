@@ -608,6 +608,15 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         for (_, s), sl in self._md_sleeves().items():  # S80: multi-day sleeves are the engine's too
             if s not in unsettled:
                 mine[s] = mine.get(s, 0) + sl.qty
+        # soak of 8 Dec 2026 (seed 797728575): the daily path's own finished order whose fill the venue reported and
+        # whose account activity has not come yet (a lagging or dropped activity) is the engine's too: its shares
+        # count on the engine's side. Before, the venue's shares looked like someone else's trade, the second minute
+        # halted entries for drift for the rest of the session, and a buy the fence had refused for a failed renewal
+        # was never sent again in its window (invariant 12c). A difference beyond those shares is still drift
+        if self.daily is not None:
+            for s, q in self.daily.unbooked_shares().items():
+                if s not in unsettled:
+                    mine[s] = mine.get(s, 0) + q
         for s, qty in mine.items():
             q = broker_pos.get(s)
             bq = float(q["qty"]) if q else 0
