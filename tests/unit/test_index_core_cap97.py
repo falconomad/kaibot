@@ -63,8 +63,9 @@ def test_book_limits_at_97_are_cut_by_each_levels_exposure_cap_less_the_reserve(
 def test_amendment_6_is_appended_and_labels_the_run_hindsight_and_a_consistency_check(rule):
     text = (ROOT / PREREGS[rule]).read_text()
     heads = re.findall(r"^## Amendment (\d+)", text, flags=re.M)
-    assert heads == [str(i) for i in range(1, len(heads) + 1)] and heads[-1] == "6"
-    a6 = text.split("## Amendment 6", 1)[1]
+    # Amendment 7 (decision 24, 8 Dec 2026: B2 is "beat SPY outright") is appended after it
+    assert heads == [str(i) for i in range(1, len(heads) + 1)] and heads[-1] == "7"
+    a6 = text.split("## Amendment 6", 1)[1].split("## Amendment 7", 1)[0]
     head = a6.splitlines()[0]
     assert "issue #710" in head and "after the runs" in head and "consistency check" in head
     assert re.search(r"^- \*\*design_saw_holdout:\*\* true\b", a6, flags=re.M)
@@ -74,7 +75,7 @@ def test_amendment_6_is_appended_and_labels_the_run_hindsight_and_a_consistency_
     assert "clean test" in a6 and "never" in a6  # it says what it is not
     p = prereg_mod.load(rule, ROOT, committed=False)
     assert p.design_saw_holdout is True
-    assert len(p.amendments) == 6
+    assert len(p.amendments) == 7
 
 
 def test_the_hold_out_label_of_either_book_is_a_consistency_check():
