@@ -229,6 +229,7 @@ def test_an_event_row_carries_its_hash_over_the_chain_time_kind_and_sorted_paylo
 
 def test_an_unregistered_name_is_followed_by_one_warning_event(monkeypatch):
     monkeypatch.setattr(event_names, "STRICT", False)
+    monkeypatch.setattr(event_names, "_said", set())  # "the first time in this process": a fresh process
     s = JournalStore(Journal(":memory:"))
     s.event("qa546_never_registered", {"x": 1}, 2)
     assert [(e["type"], e["run_id"]) for e in s.tables["event"]] == [("qa546_never_registered", 2),
