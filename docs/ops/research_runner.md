@@ -95,6 +95,7 @@ Allowed scripts and flags (the full patterns are in `allowed.yaml`):
 | `scripts/check_pit_store.py` | `--json --complete --manifest` | #843 (M23): the point-in-time store check, read-only (no network, no keys, no writes; counts, key names and dates, no price and no rule result); reads the engine's store through the runner's `data/daily` link with `main`'s membership; heavy, 15 min; never `--data` or `--universe-file` |
 | `scripts/report_851_rows.py` | none | #851 (M23 10C.9): the hole log's rows for WBD and CTRA (`data/universe/holes.csv`) and ELV's `cash_dividend` rows with symbol ANTM (`data/daily/corporate_actions.parquet`: count, dates, per year); with a store, WBD's and CTRA's rows recomputed from it by the nightly check's `sp500_pit.hole_log` (those decide) and their store keys from `data/daily/keys.csv` (status, first and last bar, a hole's reason); read-only (no network, no keys, no writes; names, dates and counts only); 5 min; never `--data` |
 | `scripts/momentum_core.py` | `--version --universe --end --costs --earnings` | #812: the core pit runs of `trend_momentum`, `mom_12_1_band` and `mom_12_1_band_nofilter` only; `--universe pit`, `--end 2024-12-31`, `--costs v1`, `--earnings off` only; heavy, 180 min; logs trial rows |
+| `kaibot.engine.research` | `--strategy --level --universe --end --costs` | #870 (owner step C5): the engine + SimBroker run of `trend_momentum` only, `--level balanced`, `--universe pit`, `--end 2024-12-31`, `--costs v1` only; the one engine-named target the runner allows (`FORBIDDEN_TARGET_EXCEPT`, this exact name; never `env`, `writes`, `engine_journal` or `holdout_opening`): no engine process, no lease, no key, no broker; writes `data/reports/` and one counted trial row in `data/trials.jsonl` only; heavy, 240 min |
 | `scripts/export_results.py` | `--rule` | 20 min; `writes: docs/research/results/`, opened as a PR by the runner (below) |
 | `scripts/market_alarm_report.py` | `--start --end --flags-only --rankings-only` | heavy, 60 min |
 | `kaibot.agents.evalset.golden` | none | the stub run only (`--live` costs money, `--record` writes a tracked file) |
@@ -178,7 +179,9 @@ functions), and any engine restart then ran unreviewed `main`. Now:
 
 - **The allow-list only.** A job names a key of `allowed.yaml` and nothing else. The runner refuses an allow-list
   that names the engine, its service, its lease, `run_engine`, `go_live` or anything outside `scripts/` or the
-  `kaibot` package. No shell is used anywhere: each job is an argv list run with `.venv/bin/python`, with
+  `kaibot` package. The one exception (#870) is the engine's research command `kaibot.engine.research`, by that exact name: the decision
+  core on SimBroker over the daily store, with no key, no lease and no engine process, and no `env`, `writes`,
+  `engine_journal` or `holdout_opening` in its entry. No shell is used anywhere: each job is an argv list run with `.venv/bin/python`, with
   `PYTHONPATH=src`.
 - **Arguments are validated.** Each flag must be listed for that script and its value must fully match the
   pattern (ASCII only). A flag may not appear twice, and there is a cap on the number and length of arguments.

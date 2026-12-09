@@ -97,6 +97,12 @@ SCRIPT_RE = re.compile(r"scripts/[a-z0-9_]{1,64}\.py")
 MODULE_RE = re.compile(r"kaibot(\.[a-z0-9_]{1,64}){1,6}")
 # Never allowed, whatever allowed.yaml says: the engine, its service, its lease, and flags that move files or secrets.
 FORBIDDEN_TARGET = re.compile(r"(^|[./_])(engine|service|lease|run_engine|watchdog|go_live)([./_]|$)")
+# #870 (owner step C5): the one engine-named target an allow-list may name, by this exact name: the engine's research
+# command (`python -m kaibot.engine.research`), the unchanged decision core on SimBroker and SimClock over the daily
+# store. It starts no engine process, takes no lease, opens no .env (the runner refuses `env` for it), sends nothing
+# to a broker or the database, and writes only data/reports/ and data/trials.jsonl (a counted trial row) of the
+# runner's own checkout; load_allowed also refuses `writes`, `engine_journal` and `holdout_opening` for it.
+FORBIDDEN_TARGET_EXCEPT = frozenset({"kaibot.engine.research"})
 FORBIDDEN_FLAGS = {"--env", "--data", "--out", "--root", "--trials", "--open-holdout", "--universe-file", "--live",
                    "--record"}
 MAX_ARGS, MAX_ARG_LEN = 24, 128
@@ -192,8 +198,12 @@ def load_allowed(path: Path = ALLOWED, root: Path = ROOT) -> Config:
     specs: dict[str, Spec] = {}
     for target, raw in (doc.get("scripts") or {}).items():
         raw = raw or {}
-        if FORBIDDEN_TARGET.search(target):
+        if FORBIDDEN_TARGET.search(target) and target not in FORBIDDEN_TARGET_EXCEPT:
             raise JobError(f"allowed.yaml: {target} is never allowed (engine, service or lease)")
+        if target in FORBIDDEN_TARGET_EXCEPT and any(raw.get(k) for k in ("env", "writes", "engine_journal",
+                                                                          "holdout_opening")):
+            raise JobError(f"allowed.yaml: {target} runs on SimBroker only: no env, writes, engine_journal or "
+                           "holdout_opening (#870)")
         if SCRIPT_RE.fullmatch(target):
             f = root / target
             if not f.is_file() or f.is_symlink() or f.resolve().parent != (root / "scripts").resolve():

@@ -203,7 +203,8 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/fetch_minute_pit.py",  # #794: the 15:50 minutes of the pit universe
                               "scripts/tracking_report.py",  # #874: the weekly Gate C tracking (weekly job only)
                               "scripts/check_pit_store.py",  # #843: the read-only point-in-time store check
-                              "scripts/report_851_rows.py"}  # #851: the hole log and ELV/ANTM rows, read-only
+                              "scripts/report_851_rows.py",  # #851: the hole log and ELV/ANTM rows, read-only
+                              "kaibot.engine.research"}  # #870 (C5): the engine + SimBroker run, SimBroker only
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
@@ -512,6 +513,9 @@ def test_the_runner_never_names_the_engine_its_lease_or_service_sh():
     for word in ("service.sh", "launchctl", "kaibot.engine", "engine.lease", "lease.py", "shell=True", "os.system",
                  "graphql"):
         assert word not in code
+    # #870: the one engine-named target an allow-list may name, and only by this exact name
+    assert frozenset({"kaibot.engine.research"}) == rr.FORBIDDEN_TARGET_EXCEPT
+    assert src.count("kaibot.engine.research") == 2  # the exception's comment and its set, nothing else
 
 
 def test_the_plist_template_is_valid_and_runs_every_15_minutes(tmp_path):
@@ -1144,3 +1148,69 @@ def test_av_earnings_entry_caps_the_budget_and_stays_out_of_the_quiet_window():
             rr.check_job(job("av", "scripts/fetch_av_earnings.py", ("--budget", bad), 797), cfg)
     mine = [rr.check_job(j, cfg) for j in rr.load_queue() if j["script"] == "scripts/fetch_av_earnings.py"]
     assert mine and all(j.issue == 797 for j in mine)
+
+
+# ---------------------------------------------------------------- #870 (owner step C5): the engine's research command
+
+
+C5 = ["--strategy", "trend_momentum", "--level", "balanced", "--universe", "pit", "--end", "2024-12-31",
+      "--costs", "v1"]
+
+
+def test_870_the_engine_research_entry_is_the_owners_c5_command_and_nothing_more():
+    """C5's command (docs/ops/owner_steps_dec.md step 23) passes as a job; its entry has no key, no writes, no
+    journal and no hold-out opening, and its argv is `python -m kaibot.engine.research` with PYTHONPATH=src."""
+    cfg = rr.load_allowed()
+    s = cfg.specs["kaibot.engine.research"]
+    assert {f: p.pattern for f, p in s.flags.items()} == {
+        "--strategy": "trend_momentum", "--level": "balanced", "--universe": "pit", "--end": "2024-12-31",
+        "--costs": "v1"}
+    assert not s.env and not s.writes and not s.engine_journal and not s.holdout_opening and s.heavy
+    j = rr.check_job({"id": "c5", "script": "kaibot.engine.research", "args": C5, "posts_to_issue": 870}, cfg)
+    cmd = rr.argv(j, "/venv/python")
+    assert cmd[cmd.index("/venv/python"):] == ["/venv/python", "-m", "kaibot.engine.research", *C5]
+    assert "--env" not in cmd and rr.job_env({"HOME": "/h", "GH_TOKEN": "x"})["PYTHONPATH"] == "src"
+    queued = [x for x in rr.load_queue() if x["script"] == "kaibot.engine.research"]
+    assert [x["args"] for x in queued] == [C5] and queued[0]["posts_to_issue"] == 870
+
+
+@pytest.mark.parametrize("args", [
+    ["--strategy", "dip_reversal"], ["--strategy", "mom_12_1_band"], C5[:-2] + ["--costs", "v2"],
+    C5[:4] + ["--universe", "list"], C5 + ["--tickers", "AAPL"], C5 + ["--data", "/tmp"], C5 + ["--out", "/tmp/x"],
+    C5 + ["--bars", "/tmp"], C5 + ["--corporate-actions", "data/daily"], C5 + ["--open-holdout", "x"],
+    C5 + ["--universe-file", "x"], C5 + ["--control-runs", "0"],
+    ["--strategy", "trend_momentum", "--end", "2025-06-30"],
+    C5[:6] + ["--end", "2026-12-08"] + C5[8:]])
+def test_870_the_engine_research_job_takes_nothing_but_c5(args):
+    with pytest.raises(rr.JobError):
+        rr.check_job({"id": "x", "script": "kaibot.engine.research", "args": args, "posts_to_issue": 870},
+                     rr.load_allowed())
+
+
+@pytest.mark.parametrize("extra", [{"env": True}, {"writes": ["docs/research/results/"]}, {"engine_journal": True},
+                                   {"holdout_opening": "2026-11-30.trend_momentum.gate_c_tracking"}])
+def test_870_the_engine_research_entry_may_never_get_a_key_writes_or_the_journal(tmp_path, extra):
+    a = tmp_path / "allowed.yaml"
+    a.write_text(yaml.safe_dump({"repo": "o/r", "scripts": {"kaibot.engine.research": {"flags": {}, **extra}}}))
+    with pytest.raises(rr.JobError, match="SimBroker only"):
+        rr.load_allowed(a)
+
+
+@pytest.mark.parametrize("target", ["kaibot.engine", "kaibot.engine.lease", "kaibot.engine.runner",
+                                    "kaibot.engine.research_x", "kaibot.engine.__main__", "kaibot.engine.watchdog",
+                                    "scripts/spy_engine.py", "kaibot.replay.engine.research"])
+def test_870_the_exception_is_that_one_name_only(tmp_path, target):
+    a = tmp_path / "allowed.yaml"
+    a.write_text(yaml.safe_dump({"repo": "o/r", "scripts": {target: {"flags": {}}}}))
+    with pytest.raises(rr.JobError):
+        rr.load_allowed(a)
+
+
+def test_870_the_engine_research_command_opens_no_key_lease_broker_or_database():
+    """What the job runs, read in its source: the multi-day path (engine/research.py's multi_day and
+    engine/daily_report.py) imports no broker adapter, lease, Supabase client or settings loader."""
+    for rel in ("src/kaibot/engine/research.py", "src/kaibot/engine/daily_report.py"):
+        src = (ROOT / rel).read_text()
+        for word in ("kaibot.engine.alpaca", "kaibot.engine.lease", "kaibot.engine.store", "from_env", "supabase",
+                     "ALPACA_", "os.environ", "load_env", "import requests", "urllib", "httpx"):
+            assert word not in src, (rel, word)
