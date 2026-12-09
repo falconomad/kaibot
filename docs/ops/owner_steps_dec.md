@@ -151,13 +151,10 @@ chat or an issue.
 
 ## G. One research run by hand (#870)
 
-23. **(Mac) The engine's own trend_momentum run on the full 726-key view.** The runner refuses engine runs, so it is
-    yours. In the runner's checkout, about 30 minutes, any time:
-    ```bash
-    cd ~/Projects/kaibot-runner && PYTHONPATH=src .venv/bin/python -m kaibot.engine.research \
-      --strategy trend_momentum --level balanced --universe pit --end 2024-12-31 --costs v1
-    ```
-    Tell Product when it has finished. The report lands in `data/reports/` (`engine_balanced_trend_momentum_pit_…`).
+23. ~~**(Mac) The engine's own trend_momentum run on the full 726-key view.**~~ **No longer yours** (#870, 9 Dec
+    2026): the runner now allows the engine's research command (`kaibot.engine.research`, SimBroker only, no key), and
+    the run is queued as `engine-trend-momentum-pit-726-c5-2026-12-09` (`ops/runner/queue.yaml`), with the re-score
+    after it. Its result comes back as a comment on #870.
 
 ## H. Decisions (no command, one sitting)
 

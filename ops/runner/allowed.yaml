@@ -162,6 +162,26 @@ scripts:
       --flags-only: null
       --rankings-only: null
 
+  # #870 (owner step C5; #873, #710): the engine + SimBroker run of trend_momentum on the 726-key point-in-time view,
+  # which until now only the owner could start by hand. The one engine-named target the runner allows
+  # (research_runner.FORBIDDEN_TARGET_EXCEPT, this exact name): the engine's research command, the unchanged decision
+  # core on SimBroker and SimClock over the daily store (read through the runner's data/daily link, as
+  # momentum_core.py). It starts no engine process and takes no lease; no `env` (it needs no key and the runner
+  # refuses one for it), no broker, no database. Writes data/reports/ and one counted trial row in data/trials.jsonl
+  # of the runner's checkout only (ignored), so no `writes`. Strict: trend_momentum only (a multi-day rule, so the
+  # intraday path is never reached), balanced, --universe pit, --end the last research session ONLY (the hold-out
+  # guard refuses later ends too), cost model v1 (the 23 Nov run's). Never --data, --out, --bars, --days,
+  # --corporate-actions, --universe-file, --tickers or --open-holdout; --control-runs and --grid keep their defaults.
+  kaibot.engine.research:
+    heavy: true
+    timeout_min: 240
+    flags:
+      --strategy: 'trend_momentum'
+      --level: 'balanced'
+      --universe: 'pit'
+      --end: '2024-12-31'
+      --costs: 'v1'
+
   # The golden set's stub run only: --live spends money (stakeholder decision) and --record writes a tracked file.
   kaibot.agents.evalset.golden:
     timeout_min: 20
