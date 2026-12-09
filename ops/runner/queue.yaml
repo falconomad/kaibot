@@ -468,6 +468,32 @@ jobs:
     script: scripts/fetch_listings.py
     args: ["--report"]
     posts_to_issue: 376
+  # #851 (10C.9, D-8): report-851-rows-2026-12-08 found one row left, "WBD WBD starts_late: bars 2022-04-11..": the
+  # view reads the plain key WBD (asked as of today: Warner Bros. Discovery's ticker only, from the rename of 11 Apr
+  # 2022), because no other live key of WBD begins earlier. WBD is one company from 2016 (ticker_map.csv: DISCA ->
+  # WBD on 2022-04-11; DISCK is DISCA's second class), and its key is the membership's `proposal`: WBD left the
+  # index on 2026-10-06, so WBD as of 7 days before its last membership day, WBD@2026-09-28 (pit_keys names it;
+  # fetch_daily.py refuses any other WBD or DISCA key). Asked as of that date, Alpaca maps the ticker to the company
+  # and returns its whole history, DISCA's bars from 2016 included; choose_key (#845) keeps it alive with the plain
+  # key (both end 2026-10-05) and _earliest_start (#851, #990) then reads it, in the view, the hole log and
+  # momentum_core alike. No other company's key changes: only this key is asked (--key), and a key in the store
+  # never moves (#846). --retry-holes: a hole marker for it is asked again. Writes data/daily/ only. Owner A3 (#897):
+  # a later re-run of a counted configuration on this data logs a new trial; none is queued here.
+  - id: daily-key-wbd-851-2026-12-09
+    script: scripts/fetch_daily.py
+    args: ["--key", "WBD@2026-09-28", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 851
+  # Then #851's read-only report again on the store as the job above left it. It now recomputes WBD's and CTRA's
+  # hole-log rows from the store with the nightly check's own function (sp500_pit.hole_log), so it need not wait for
+  # the night's `fetch_daily.sh --check` to rewrite holes.csv, and lists their store keys from keys.csv with their
+  # first and last bars. Pass: "#851: OK: hole log pass,
+  # ANTM dividends pass" (exit 0). If WBD@2026-09-28 is listed with bars from 2022-04 only (Alpaca's answer does not
+  # reach the DISCA years), the row is a real data hole and the done-when needs Product's ruling.
+  - id: report-851-rows-after-wbd-key-2026-12-09
+    script: scripts/report_851_rows.py
+    args: []
+    needs: [daily-key-wbd-851-2026-12-09]
+    posts_to_issue: 851
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so

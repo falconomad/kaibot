@@ -91,5 +91,97 @@ def test_the_allow_list_entry_is_read_only_and_takes_no_argument():
 
 def test_the_job_is_queued_and_posts_on_851():
     cfg = rr.load_allowed()
-    (j,) = [rr.check_job(j, cfg) for j in rr.load_queue() if j["id"].startswith("report-851-rows-")]
+    (j,) = [rr.check_job(j, cfg) for j in rr.load_queue() if j["id"] == "report-851-rows-2026-12-08"]
     assert j.spec.target == SCRIPT and j.args == () and j.issue == 851 and j.needs == ()
+
+
+# ---------------------------------------------------------------- WBD's DISCA years (the 8 Dec run: WBD starts_late)
+
+WBD_KEY = "WBD@2026-09-28"  # the membership's proposal: WBD left on 2026-10-06, as of 7 days before its last day
+END_WBD, END_CTRA = date(2026, 10, 5), date(2026, 5, 6)
+
+
+def n_sessions(first, last):
+    from kaibot.ingest import nyse_sessions
+
+    return len(nyse_sessions.sessions(first, last))
+
+
+def wbd_store(root, dated_first):
+    """The plain WBD key from the rename (2022-04-11), WBD@2026-09-28 from `dated_first`, CTRA on time; a manifest."""
+    import pit_store_helpers as h
+
+    h.build_store(root, {"WBD": END_WBD}, last=h.LAST, sessions=n_sessions(date(2022, 4, 11), END_WBD))
+    h.build_store(root, {WBD_KEY: END_WBD}, last=h.LAST, sessions=n_sessions(dated_first, END_WBD))
+    store = h.build_store(root, {"CTRA@2026-04-29": END_CTRA}, last=h.LAST,
+                          sessions=n_sessions(date(2016, 1, 4), END_CTRA))
+    db.write_manifest(store, h.NOW)
+    return store
+
+
+def test_the_wbd_key_job_asks_the_key_the_view_reads_and_the_report_waits_for_it():
+    """#851: one key only, the one the membership names for WBD (DISCA -> WBD is one company from 2016), with
+    --retry-holes at 40 a minute, posting on #851; then the report again under a new id, needing that job."""
+    import test_fetch_daily_key as fk
+
+    cfg = rr.load_allowed()
+    queue = rr.load_queue()
+    ids = [j["id"] for j in queue]
+    (key,) = [rr.check_job(j, cfg) for j in queue if j["id"] == "daily-key-wbd-851-2026-12-09"]
+    assert key.spec.target == "scripts/fetch_daily.py" and key.issue == 851
+    assert key.args == ("--key", WBD_KEY, "--retry-holes", "--per-min", "40")
+    m = pit.Membership.load()
+    assert m.spells["WBD"][-1].tickers == ("DISCA", "WBD") and m.spells["WBD"][0].start == date(2016, 1, 1)
+    assert m.keys("WBD") == ["WBD", WBD_KEY] and m.company_of_key(WBD_KEY) == "WBD"
+    assert WBD_KEY in fk.load_script().pit_keys()
+    (rep_job,) = [rr.check_job(j, cfg) for j in queue if j["id"] == "report-851-rows-after-wbd-key-2026-12-09"]
+    assert rep_job.spec.target == SCRIPT and rep_job.args == () and rep_job.issue == 851
+    assert rep_job.needs == (key.id,) and ids.index(rep_job.id) > ids.index(key.id)
+
+
+def test_a_wbd_key_with_the_disca_years_passes_at_once_although_holes_csv_is_from_before(tmp_path, capsys):
+    """The report recomputes WBD's and CTRA's rows from the store (the nightly check's function), so the key job's
+    bars count before the night rewrites holes.csv; the file's old row is still shown, and the store keys listed."""
+    store = wbd_store(tmp_path, date(2016, 1, 4))
+    write_data(tmp_path, [hole("WBD", "WBD", "starts_late", "2022-04-11")])
+    before = snapshot(tmp_path)
+    assert rep.main(["--data", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert snapshot(tmp_path) == before
+    assert "WBD WBD starts_late" in out  # the file as written
+    assert "Hole log recomputed from the store now" in out and "0 rows for WBD and CTRA" in out
+    assert f"WBD {WBD_KEY}: bars, bars 2016-01-04..2026-10-05" in out and "WBD WBD: bars, bars 2022-04-11.." in out
+    assert "CTRA CTRA@2026-04-29: bars, bars 2016-01-04..2026-05-06" in out
+    assert str(store) in out and out.rstrip().splitlines()[-1] == "#851: OK: hole log pass, ANTM dividends pass"
+
+
+def test_a_wbd_key_without_the_disca_years_stays_not_met_and_says_where_its_bars_begin(tmp_path, capsys):
+    """Alpaca's as-of answer begins at the rename too: the plain key stays the view's key, the row a real hole."""
+    wbd_store(tmp_path, date(2022, 4, 11))
+    write_data(tmp_path, [])
+    assert rep.main(["--data", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "WBD WBD starts_late: spell 2016-01-01..2026-10-05, bars 2022-04-11..2026-10-05" in out
+    assert f"WBD {WBD_KEY}: bars, bars 2022-04-11..2026-10-05" in out
+    assert out.rstrip().splitlines()[-1] == "#851: NOT MET: hole log not met, ANTM dividends pass"
+
+
+def test_a_hole_marker_for_the_wbd_key_is_listed_with_its_reason(tmp_path, capsys):
+    import pit_store_helpers as h
+
+    store = wbd_store(tmp_path, date(2016, 1, 4))
+    db.bars_path(store, WBD_KEY).unlink()
+    db._write_json(db.bars_path(store, WBD_KEY).with_suffix(".empty"), {"key": WBD_KEY, "reason": "no_bars"})
+    db.write_manifest(store, h.NOW)
+    write_data(tmp_path, [])
+    assert rep.main(["--data", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert f"WBD {WBD_KEY}: hole (no_bars), bars -..-" in out and "WBD WBD starts_late" in out
+
+
+def test_the_hole_log_can_be_read_for_named_companies_only(tmp_path):
+    store = wbd_store(tmp_path, date(2022, 4, 11))
+    m = pit.Membership.load(store=store)
+    rows = pit.hole_log(m, store, companies=("WBD",))
+    assert {r["company"] for r in rows} == {"WBD"} and [r["kind"] for r in rows] == ["starts_late"]
+    assert [r for r in pit.hole_log(m, store) if r["company"] == "WBD"] == rows
