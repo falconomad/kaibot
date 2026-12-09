@@ -288,7 +288,8 @@ def test_the_listing_jobs_are_queued_history_first_then_first_bars_and_get_the_s
         ("listings-history-2016-2026-11-26", ("--since", "2016-01-01"), 376),  # again after #376's index fix
         ("listings-first-bars-2026-11-26", ("--first-bars",), 376),
         ("listings-status-2026-12-05", ("--status",), 376),  # offline reads of the nightly watch (#376)
-        ("listings-watch-report-2026-12-05", ("--report",), 376)]
+        ("listings-watch-report-2026-12-05", ("--report",), 376),
+        ("listings-watch-report-2026-12-10", ("--report",), 376)]  # after rel-20261209-1 installs the watch (#1102)
     for j in mine:
         cmd = rr.argv(j, "/venv/python")
         assert cmd[:4] == ["/usr/bin/nice", "-n", "10", "/venv/python"] and cmd[4].endswith("scripts/fetch_listings.py")
