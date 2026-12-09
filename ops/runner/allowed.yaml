@@ -228,7 +228,8 @@ scripts:
   # #851 (10C.9, audit 3 D-8/D-9): the two done-when rows that only the engine's Mac holds, printed for the ticket.
   # Read-only: no network, no keys (no `env`), no writes; it opens data/universe/holes.csv (rows for WBD and CTRA)
   # and data/daily/corporate_actions.parquet (ELV's cash dividends with symbol ANTM: count, dates, per year) through
-  # the runner's data/ links. Names, dates and counts only. No flags at all (never --data: the default is data/).
+  # the runner's data/ links; also data/daily/keys.csv (WBD's and CTRA's store keys) and the date column of those two
+  # companies' bar files (their hole-log rows recomputed as the nightly check writes them). Names, dates and counts only. No flags at all (never --data: the default is data/).
   scripts/report_851_rows.py:
     timeout_min: 5
     flags: {}

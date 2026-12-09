@@ -807,16 +807,21 @@ def _store_dates(store: Path, key: str) -> list[date] | None:
     return sorted(col) or None
 
 
-def hole_log(m: Membership, store: Path, outcomes: Mapping[str, tuple[float, str]] | None = None) -> list[dict]:
+def hole_log(m: Membership, store: Path, outcomes: Mapping[str, tuple[float, str]] | None = None,
+             companies: Iterable[str] | None = None) -> list[dict]:
     """One row per membership spell whose bars are missing or stop early in #124's store (data/daily).
 
     kind: no_bars (no key of the company has bars: it cannot be picked on any day of the spell), starts_late (bars
     begin well after the spell starts: not pickable until then), ends_early (bars stop well before the spell ends: a
-    position held then is closed at the last bar at `terminal_return`). Spells before 2016 are clipped to 2016."""
+    position held then is closed at the last bar at `terminal_return`). Spells before 2016 are clipped to 2016.
+    `companies`: only these companies' rows (#851's report reads WBD and CTRA without opening every key)."""
     outcomes = read_outcomes() if outcomes is None else outcomes
+    only = None if companies is None else set(companies)
     slack = timedelta(days=HOLE_SLACK_DAYS)
     rows: list[dict] = []
     for c, sps in m.spells.items():
+        if only is not None and c not in only:
+            continue
         # #845: the key the view reads (never a retired ticker's dead file while another key reaches further)
         dates = {k: ds for k in m.keys(c) if (ds := _store_dates(store, k))}
         key = m.choose_key(c, dates, _Dates(dates)) or m.keys(c)[-1]  # #851: and the one with the whole history
