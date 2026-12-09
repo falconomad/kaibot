@@ -332,3 +332,100 @@ reason = "a log line only (its text, its arguments, or whether the line is writt
 [[equivalent]]
 mutant = "kaibot.engine.watchdog.xǁWatchdogǁsession_close__mutmut_57"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+# ---- engine/watchdog.py, target `watchdog` (#546, last pass; 9 Dec 2026, the branch trial 48253165788 on main @
+# bcb87e0: 27 of 1,174). tests/unit/test_watchdog_survivors_pieces.py kills `process_gone` (2) and the records' sync (2);
+# these 23 cannot change what the watchdog does (4 are log lines, 6 a file encoding of an ASCII line, 1 the spelling of
+# `inf`, 12 initial values overwritten or read only for their truth). Each was read against the code; the names are the trial's.
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_halt__mutmut_17"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_event__mutmut_6"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_cancel__mutmut_56"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_close__mutmut_52"
+reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_cancel__mutmut_32"
+reason = "float('INF') is float('inf'): Python parses the name case-insensitively"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_cancel__mutmut_40"
+reason = "the line is json.dumps output with ensure_ascii (pure ASCII), so the file's encoding (utf-8, UTF-8, or the locale's default, ASCII-compatible on every supported platform) writes the same bytes"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_cancel__mutmut_43"
+reason = "the line is json.dumps output with ensure_ascii (pure ASCII), so the file's encoding (utf-8, UTF-8, or the locale's default, ASCII-compatible on every supported platform) writes the same bytes"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_cancel__mutmut_47"
+reason = "the line is json.dumps output with ensure_ascii (pure ASCII), so the file's encoding (utf-8, UTF-8, or the locale's default, ASCII-compatible on every supported platform) writes the same bytes"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_close__mutmut_35"
+reason = "the line is json.dumps output with ensure_ascii (pure ASCII), so the file's encoding (utf-8, UTF-8, or the locale's default, ASCII-compatible on every supported platform) writes the same bytes"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_close__mutmut_38"
+reason = "the line is json.dumps output with ensure_ascii (pure ASCII), so the file's encoding (utf-8, UTF-8, or the locale's default, ASCII-compatible on every supported platform) writes the same bytes"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ_note_close__mutmut_43"
+reason = "the line is json.dumps output with ensure_ascii (pure ASCII), so the file's encoding (utf-8, UTF-8, or the locale's default, ASCII-compatible on every supported platform) writes the same bytes"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_11"
+reason = "`unreadable` is only read for its truth (_alive_locally), and heartbeat_age sets it to False or True before _alive_locally is ever called (step reads the heartbeat first): None and False are both false"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_13"
+reason = "`_was_unreadable` is only read for its truth (heartbeat_age, _recovering): None and False are both false"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_15"
+reason = "`_readable_at` is only read where `_was_unreadable` is true, and every write that sets `_was_unreadable` true sets `_readable_at` to None in the same statement (heartbeat_age), so the initial value is never read"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_16"
+reason = "`_row` is reset to False at the top of heartbeat_age, which step calls before the only reader (_recovering, through _alive_locally)"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_17"
+reason = "`_row` is reset to False at the top of heartbeat_age, which step calls before the only reader (_recovering, through _alive_locally)"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_18"
+reason = "`_alive_said` is only read for its truth (step): None and False are both false"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_19"
+reason = "`_alive_said` only decides whether step's 'heartbeat unreadable, but ... alive' warning is written; step's return value and every other state are the same: a log line only"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_22"
+reason = "`_listed` is read only in protect, after protect's own _plan call has set it; nothing else reads it"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_25"
+reason = "`tripped` is only read for its truth (step): None and False are both false"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_29"
+reason = "the count is read only when the day equals today (step: `tries = ... if self._flatten_tries[0] == today else 0`); the initial day None never equals a date, so the initial count is never read"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_31"
+reason = "`_calendar_failed` is only compared with `(day, True)` for a real date (session_close): None and (None, False) both differ from it, and it is only ever assigned (day, True) after that"
+
+[[equivalent]]
+mutant = "kaibot.engine.watchdog.xǁWatchdogǁ__init____mutmut_32"
+reason = "`_calendar_failed` is only compared with `(day, True)` for a real date (session_close): (None, True) differs from it as (None, False) does, since day is never None"
