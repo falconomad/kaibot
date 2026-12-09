@@ -1538,6 +1538,10 @@ def awake(wrapper):
     return r, {**env, "KAIBOT_TICKER_CHECKS": "0", "PATH": f"{bin_}:{env['PATH']}"}, tmp
 
 
+def _read(path):
+    return path.read_text() if path.exists() else ""
+
+
 def caffeinate_calls(tmp):
     return (tmp / "caffeinate.calls").read_text().splitlines()
 
@@ -1568,11 +1572,14 @@ def test_a_stop_ends_the_assertion_with_the_engine(awake):
     p = subprocess.Popen(["bash", "scripts/service_run.sh", "engine"], cwd=r, stdout=subprocess.PIPE, text=True,
                          env={**{k: v for k, v in os.environ.items() if not k.startswith("KAIBOT_")}, **env,
                               "FAKE_SECONDS": "30"})
-    for _ in range(100):
-        if (tmp / "caffeinate.calls").exists() and (tmp / "engine.pid").exists():
+    # #869 (audit 3 T-15): wait for the engine's "up", which it writes AFTER its INT trap, not for engine.pid (its
+    # first line, before the trap) plus a fixed half second: under load the stop could land before the trap, the
+    # engine then died of the default SIGINT without writing "got-int", and the last assert failed
+    for _ in range(300):
+        if (tmp / "caffeinate.calls").exists() and "up" in _read(tmp / "ran"):
             break
         time.sleep(0.1)
-    time.sleep(0.5)
+    assert "up" in _read(tmp / "ran"), "the stand-in engine never started"
     pid = int(caffeinate_calls(tmp)[0].split()[0])
     assert not gone(pid)  # held while the engine runs
     p.send_signal(__import__("signal").SIGINT)
