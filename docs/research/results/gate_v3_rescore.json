@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-05T22:35:38+00:00",
+ "generated_at": "2026-12-09T14:56:54+00:00",
  "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
  "window": [
   "2017-05-01",
@@ -471,10 +471,10 @@
  "tbill": true,
  "registry": {
   "configurations": 9876,
-  "rows": 884,
-  "runs": 884,
-  "superseded_rows": 284,
-  "configurations_replaced_by_reruns": 5278,
+  "rows": 893,
+  "runs": 893,
+  "superseded_rows": 293,
+  "configurations_replaced_by_reruns": 5284,
   "unreadable_lines": 0,
   "by_strategy": {
    "ath_breakout": 18,
@@ -502,10 +502,10 @@
    "winners_run": 346
   },
   "sources": [
-   "file data/trials.jsonl: 884 rows"
+   "file data/trials.jsonl: 893 rows"
   ]
  },
- "reports_read": 61,
+ "reports_read": 62,
  "other_files": [
   "filing_flags_study.json",
   "index_cost_calibration.json",
@@ -531,7 +531,7 @@
     "gate_version": "3.1",
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "ath_breakout",
@@ -994,7 +994,7 @@
     "gate_version": "3.1",
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "ath_breakout",
@@ -1428,7 +1428,7 @@
     "gate_version": "3.1",
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "ath_breakout",
@@ -1862,7 +1862,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
@@ -2267,7 +2267,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
@@ -2709,7 +2709,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "mom_12_1_band",
@@ -3594,7 +3594,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "mom_12_1_band",
@@ -4462,7 +4462,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
@@ -4941,7 +4941,7 @@
     "gate_version": "3.1",
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
@@ -5366,7 +5366,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
@@ -5771,7 +5771,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
@@ -6176,7 +6176,7 @@
     "gate_version": "3.1",
     "rule": "news_continuation",
     "family": "news_drift",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "news_continuation",
@@ -6606,7 +6606,7 @@
     "gate_version": "3.1",
     "rule": "news_gap_week",
     "family": "news_drift",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "news_gap_week",
@@ -7062,7 +7062,7 @@
     "gate_version": "3.1",
     "rule": "orb_stocks_in_play",
     "family": "opening_range_breakout",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "orb_stocks_in_play",
@@ -7484,7 +7484,7 @@
     "gate_version": "3.1",
     "rule": "overnight_spy",
     "family": "overnight_premium",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "overnight_spy",
@@ -7900,7 +7900,7 @@
     "gate_version": "3.1",
     "rule": "post_earnings_week",
     "family": "earnings_drift",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "post_earnings_week",
@@ -8356,7 +8356,7 @@
     "gate_version": "3.1",
     "rule": "pullback_uptrend",
     "family": "short_term_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "pullback_uptrend",
@@ -8823,7 +8823,7 @@
     "gate_version": "3.1",
     "rule": "rel_strength",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "rel_strength",
@@ -9249,7 +9249,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
@@ -9720,7 +9720,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
@@ -10176,7 +10176,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
@@ -10632,7 +10632,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
@@ -11088,7 +11088,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_noise_band",
@@ -11545,7 +11545,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
@@ -11949,7 +11949,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
@@ -12338,7 +12338,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
@@ -12727,7 +12727,7 @@
     "gate_version": "3.1",
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": null,
     "gate_a": {
@@ -13384,7 +13384,7 @@
     "gate_version": "3.1",
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_trend_filter",
@@ -14128,7 +14128,7 @@
     "gate_version": "3.1",
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "spy_trend_filter",
@@ -14606,7 +14606,7 @@
     "gate_version": "3.1",
     "rule": "trend_highs",
     "family": "new_highs_breakout",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_highs",
@@ -15079,7 +15079,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
@@ -15973,6 +15973,943 @@
   {
    "rule": "trend_momentum",
    "scored_as": "trend_momentum",
+   "run": "engine_core, point_in_time, costs v1",
+   "report": "engine_balanced_trend_momentum_pit_20261209T145654.json",
+   "label": "trend_momentum|base|1x|cap100|hold",
+   "evidence_rank": [
+    0,
+    0,
+    1
+   ],
+   "gate_v2": [
+    {
+     "mark": 1,
+     "verdict": "pass",
+     "detail": "net return 84.34%, 6 of 8 calendar years positive",
+     "text": "net return positive overall and in at least 6 of 10 calendar years"
+    },
+    {
+     "mark": 2,
+     "verdict": "fail",
+     "detail": "CAGR 8.31%, max drawdown 18.37% against SPY total return CAGR 14.39%, max drawdown 33.78%; against price-only SPY (CAGR 12.47%, max drawdown 34.18%) it would fail",
+     "text": "either CAGR >= SPY total-return CAGR - 2 points with max drawdown <= 0.75 x SPY's, or CAGR >= SPY + 1 point with max drawdown <= 1.1 x SPY's"
+    },
+    {
+     "mark": 3,
+     "verdict": "fail",
+     "detail": "net Sharpe at percentile 78.2 of 2000 exposure-matched random portfolios (lower of the rule's run 78.2 and its names replayed 80.5; CAGR at percentile 90.8; committed exposure within 0.517 points)",
+     "text": "net Sharpe at or above the 90th percentile of matched random entries (same universe, liquidity filter, exposure and holding-period distribution, >= 500 runs)"
+    },
+    {
+     "mark": 4,
+     "verdict": "fail",
+     "detail": "at 2x costs mark 1 holds (net return 83.1%, 6 of 8 years positive) and mark 2 against SPY total return fails (CAGR 8.21%, max drawdown 18.49%); at 3x: net return 82.66%, CAGR 8.18%; break-even at 12.2x costs (from the 0x and 1x runs; 37.1x with the 1x trades held fixed)",
+     "text": "marks 1-2 still hold at 2x costs (3x and break-even reported)"
+    },
+    {
+     "mark": 5,
+     "verdict": "fail",
+     "detail": "point-in-time base row: mark 1 holds (net return 84.34%, 6 of 8 years positive), mark 2 fails (CAGR 8.31%, max drawdown 18.37%)",
+     "text": "holds on the point-in-time universe, not only on today's list"
+    },
+    {
+     "mark": 6,
+     "verdict": "pass",
+     "detail": "5 of 5 neighbours pass mark 1",
+     "text": "every pre-declared neighbour passes mark 1"
+    }
+   ],
+   "gate_v3": {
+    "gate": "B-sleeve",
+    "gate_version": "3.1",
+    "rule": "trend_momentum",
+    "family": "cross_sectional_momentum",
+    "generated_at": "2026-12-09T14:56:54Z",
+    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "prereg": {
+     "rule": "trend_momentum",
+     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "status": "pre-registered",
+     "date": "2026-11-12",
+     "neighbours": [
+      "reg60",
+      "reg125",
+      "exit30",
+      "nofilter",
+      "risk15"
+     ],
+     "committed_at": "2026-11-25T19:17:31+01:00",
+     "first_committed_at": "2026-11-12T15:20:30+01:00",
+     "amendments": [
+      "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
+      "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
+      "## Amendment 3 (12 Nov 2026, Product, before any engine run or point-in-time run on real data)",
+      "## Amendment 4 (13 Nov 2026, Product, before any point-in-time or engine run on real data)",
+      "## Amendment 5 (13 Nov 2026, backend-quant, issue #203, before any run that reads the SEC earnings dates)",
+      "## Amendment 6 (16 Nov 2026, backend-quant for Product, issue #266, before the first live paper buy): a live-safety exclusion",
+      "## Amendment 7 (16 Nov 2026, backend-quant, issue #266, before any rerun on corrected data): spin-offs in the inputs, a data correction",
+      "## Amendment 8 (17 Nov 2026, backend-quant with QA-Ops's review of #275, before any rerun on corrected data): no unsourced spin-off value",
+      "## Amendment 9 (18 Nov 2026, agents-ai for Product, issue #310, before the shadow review's first run): an AI observer that cannot act",
+      "## Amendment 10 (18 Nov 2026, backend-quant, issue #333, before the second live paper session): near-close market orders on Alpaca paper",
+      "## Amendment 11 (19 Nov 2026, backend-quant, issue #363, before the third live paper session): the decision's unfilled buys are carried to the next sessions",
+      "## Amendment 12 (19 Nov 2026, QA-Ops second key on issue #363, before the third live paper session): limits on the carry-over of Amendment 11",
+      "## Amendment 13 (19 Nov 2026, backend-quant, the author's review of QA-Ops's key on issue #363, before the third live paper session): a carried buy must be in the rule's ranked universe at the previous close",
+      "## Amendment 14 (21 Nov 2026, platform, issue #441, M9 ticket 1.16, before its first live paper session): a pre-send check that can withhold a near-close order",
+      "## Amendment 15 (21 Nov 2026, QA-Ops second key on issue #441, PR #490, before the first use of Amendment 14): the pre-send check never withholds a sale",
+      "## Amendment 16 (21 Nov 2026, platform, issue #436, M9 ticket 1.11, before its first live paper session): an order is called lost only after the venue's orders, fills and position were read",
+      "## Amendment 17 (21 Nov 2026, QA-Ops second key on issue #436, PR #495, before the first use of Amendment 16): the hold of an unconfirmed order ends with the order's day",
+      "## Amendment 18 (21 Nov 2026, platform, issue #433, M9 ticket 1.8, before its first live paper session): the sale of a full flatten goes through the order manager",
+      "## Amendment 19 (22 Nov 2026, backend-quant, issue #428, before the session of Mon 23 Nov 2026): a decision the engine missed overnight is taken during the session",
+      "## Amendment 20 (22 Nov 2026, backend-quant, issue #429, before the session of Mon 23 Nov 2026): a decision whose send window was missed is sent on the next session",
+      "## Amendment 21 (22 Nov 2026, backend-quant, issue #426, M9 ticket 1.1, before its first live paper session): the book's run end is measured on confirmed prices",
+      "## Amendment 22 (22 Nov 2026, backend-quant, issue #427, M9 ticket 1.2, before its first live paper session): \"Flatten and stop\" and a new run wait until the book is flat",
+      "## Amendment 23 (22 Nov 2026, backend-quant, issue #491, before its first live paper session): a cancel the venue never received is sent again",
+      "## Amendment 24 (22 Nov 2026, backend-quant, issue #507, before its first live paper session): no order for a sleeve while an earlier order's fill is not booked, whatever its session",
+      "## Amendment 25 (22 Nov 2026, backend-quant, issue #526, QA on #485, M9 ticket 1.6, before the next multi-day session): a buy the watchdog cancelled is carried over",
+      "## Amendment 26 (22 Nov 2026, backend-quant, issue #444, M10 ticket 1.19, before its first live paper session): the rule runs on its own loop; the retired intraday rule leaves the live engine",
+      "## Amendment 27 (22 Nov 2026, backend-quant, issue #533, before its first live paper session): \"Flatten and stop\" also waits for the run's orders that are open or whose fill is not booked",
+      "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
+      "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
+      "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+     ],
+     "design_saw_holdout": null,
+     "amendment_log": [
+      {
+       "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
+       "committed_at": "2026-11-12T16:35:23+01:00"
+      },
+      {
+       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
+       "committed_at": "2026-11-12T19:14:53+01:00"
+      },
+      {
+       "amendment": "## Amendment 3 (12 Nov 2026, Product, before any engine run or point-in-time run on real data)",
+       "committed_at": "2026-11-12T22:06:06+01:00"
+      },
+      {
+       "amendment": "## Amendment 4 (13 Nov 2026, Product, before any point-in-time or engine run on real data)",
+       "committed_at": "2026-11-13T01:09:20+01:00"
+      },
+      {
+       "amendment": "## Amendment 5 (13 Nov 2026, backend-quant, issue #203, before any run that reads the SEC earnings dates)",
+       "committed_at": "2026-11-13T19:41:06+01:00"
+      },
+      {
+       "amendment": "## Amendment 6 (16 Nov 2026, backend-quant for Product, issue #266, before the first live paper buy): a live-safety exclusion",
+       "committed_at": "2026-11-16T22:15:39+01:00"
+      },
+      {
+       "amendment": "## Amendment 7 (16 Nov 2026, backend-quant, issue #266, before any rerun on corrected data): spin-offs in the inputs, a data correction",
+       "committed_at": "2026-11-17T13:54:24+01:00"
+      },
+      {
+       "amendment": "## Amendment 8 (17 Nov 2026, backend-quant with QA-Ops's review of #275, before any rerun on corrected data): no unsourced spin-off value",
+       "committed_at": "2026-11-17T14:37:54+01:00"
+      },
+      {
+       "amendment": "## Amendment 9 (18 Nov 2026, agents-ai for Product, issue #310, before the shadow review's first run): an AI observer that cannot act",
+       "committed_at": "2026-11-18T16:33:59+01:00"
+      },
+      {
+       "amendment": "## Amendment 10 (18 Nov 2026, backend-quant, issue #333, before the second live paper session): near-close market orders on Alpaca paper",
+       "committed_at": "2026-11-18T23:33:07+01:00"
+      },
+      {
+       "amendment": "## Amendment 11 (19 Nov 2026, backend-quant, issue #363, before the third live paper session): the decision's unfilled buys are carried to the next sessions",
+       "committed_at": "2026-11-19T22:58:50+01:00"
+      },
+      {
+       "amendment": "## Amendment 12 (19 Nov 2026, QA-Ops second key on issue #363, before the third live paper session): limits on the carry-over of Amendment 11",
+       "committed_at": "2026-11-19T22:58:50+01:00"
+      },
+      {
+       "amendment": "## Amendment 13 (19 Nov 2026, backend-quant, the author's review of QA-Ops's key on issue #363, before the third live paper session): a carried buy must be in the rule's ranked universe at the previous close",
+       "committed_at": "2026-11-19T22:58:50+01:00"
+      },
+      {
+       "amendment": "## Amendment 14 (21 Nov 2026, platform, issue #441, M9 ticket 1.16, before its first live paper session): a pre-send check that can withhold a near-close order",
+       "committed_at": "2026-11-22T01:18:56+01:00"
+      },
+      {
+       "amendment": "## Amendment 15 (21 Nov 2026, QA-Ops second key on issue #441, PR #490, before the first use of Amendment 14): the pre-send check never withholds a sale",
+       "committed_at": "2026-11-22T01:18:56+01:00"
+      },
+      {
+       "amendment": "## Amendment 16 (21 Nov 2026, platform, issue #436, M9 ticket 1.11, before its first live paper session): an order is called lost only after the venue's orders, fills and position were read",
+       "committed_at": "2026-11-22T01:41:42+01:00"
+      },
+      {
+       "amendment": "## Amendment 17 (21 Nov 2026, QA-Ops second key on issue #436, PR #495, before the first use of Amendment 16): the hold of an unconfirmed order ends with the order's day",
+       "committed_at": "2026-11-22T01:41:42+01:00"
+      },
+      {
+       "amendment": "## Amendment 18 (21 Nov 2026, platform, issue #433, M9 ticket 1.8, before its first live paper session): the sale of a full flatten goes through the order manager",
+       "committed_at": "2026-11-22T01:57:30+01:00"
+      },
+      {
+       "amendment": "## Amendment 19 (22 Nov 2026, backend-quant, issue #428, before the session of Mon 23 Nov 2026): a decision the engine missed overnight is taken during the session",
+       "committed_at": "2026-11-22T02:20:28+01:00"
+      },
+      {
+       "amendment": "## Amendment 20 (22 Nov 2026, backend-quant, issue #429, before the session of Mon 23 Nov 2026): a decision whose send window was missed is sent on the next session",
+       "committed_at": "2026-11-22T02:35:45+01:00"
+      },
+      {
+       "amendment": "## Amendment 21 (22 Nov 2026, backend-quant, issue #426, M9 ticket 1.1, before its first live paper session): the book's run end is measured on confirmed prices",
+       "committed_at": "2026-11-22T04:05:46+01:00"
+      },
+      {
+       "amendment": "## Amendment 22 (22 Nov 2026, backend-quant, issue #427, M9 ticket 1.2, before its first live paper session): \"Flatten and stop\" and a new run wait until the book is flat",
+       "committed_at": "2026-11-22T04:16:08+01:00"
+      },
+      {
+       "amendment": "## Amendment 23 (22 Nov 2026, backend-quant, issue #491, before its first live paper session): a cancel the venue never received is sent again",
+       "committed_at": "2026-11-22T05:15:54+01:00"
+      },
+      {
+       "amendment": "## Amendment 24 (22 Nov 2026, backend-quant, issue #507, before its first live paper session): no order for a sleeve while an earlier order's fill is not booked, whatever its session",
+       "committed_at": "2026-11-22T05:25:06+01:00"
+      },
+      {
+       "amendment": "## Amendment 25 (22 Nov 2026, backend-quant, issue #526, QA on #485, M9 ticket 1.6, before the next multi-day session): a buy the watchdog cancelled is carried over",
+       "committed_at": "2026-11-22T11:03:29+01:00"
+      },
+      {
+       "amendment": "## Amendment 26 (22 Nov 2026, backend-quant, issue #444, M10 ticket 1.19, before its first live paper session): the rule runs on its own loop; the retired intraday rule leaves the live engine",
+       "committed_at": "2026-11-23T14:19:17+01:00"
+      },
+      {
+       "amendment": "## Amendment 27 (22 Nov 2026, backend-quant, issue #533, before its first live paper session): \"Flatten and stop\" also waits for the run's orders that are open or whose fill is not booked",
+       "committed_at": "2026-11-23T17:31:47+01:00"
+      },
+      {
+       "amendment": "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
+       "committed_at": "2026-11-23T17:47:13+01:00"
+      },
+      {
+       "amendment": "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
+       "committed_at": "2026-11-23T18:17:00+01:00"
+      },
+      {
+       "amendment": "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
+       "committed_at": "2026-11-25T11:20:56+01:00"
+      },
+      {
+       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+       "committed_at": "2026-11-25T19:17:31+01:00"
+      }
+     ],
+     "versions": [
+      {
+       "sha256": "463c17ad21a367af3854a8eadf2fa6ed16c3bedef0640d77da51f3e37ae9de12",
+       "committed_at": "2026-11-12T15:20:30+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "3012410c1d8e076a581ffa2a4a55e100f8911f949286de2cee594a2848f21061",
+       "committed_at": "2026-11-12T16:35:23+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "77caed2816c9eab6729f1784d291fafe559657a38a334d7f4a6691671d638f74",
+       "committed_at": "2026-11-12T19:14:53+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "d954be379b6a36839c1bfb40b5e09969550c43b8cf466784335f8d76b4682b0f",
+       "committed_at": "2026-11-12T22:06:06+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "d5b8ec5bbc57d893ee74425c2b71d87c2bcb5c90366a40f921b457284d32cbb3",
+       "committed_at": "2026-11-13T01:09:20+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "085bd56c3fa90a72e47170352ef5407e600042ca40774258bde6c7bb369a6f3b",
+       "committed_at": "2026-11-13T19:41:06+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "883cb7146ff10b77b47e60a558ce12cf1ec98299470cedd5f7d7f09b217c0119",
+       "committed_at": "2026-11-16T22:15:39+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "d0a28976e996a3231838f2cce3829bd75875f86d3bf31a85d3b484ace2aeb123",
+       "committed_at": "2026-11-17T13:54:24+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "5b6ffa62b1e74a14b35e0d40e28d75b1a138555fa6fb2c6430df3cc389759ce2",
+       "committed_at": "2026-11-17T14:37:54+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "82ece8c39c1d33bd18f53e8850a200ff335356e53ca28383ef2606e860bf4da3",
+       "committed_at": "2026-11-18T16:33:59+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "7101ce8d2e222357a4c1105768c7704881a417e8ff9b2cceda2db59390378601",
+       "committed_at": "2026-11-18T23:33:07+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "b2eae834812d7cd4da85bc45bc7eb5507b061c4f4dccaa318a0da9dea042a5a9",
+       "committed_at": "2026-11-19T22:58:50+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "9b7bd4e67be360839a3465f7800f4606e76c213cc80b8e04ecc429590d02360f",
+       "committed_at": "2026-11-22T01:18:56+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "977cef587d19fa60616bd53f337410a595b543999938385da3772c806676efc8",
+       "committed_at": "2026-11-22T01:41:42+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "9dd601169b81dc608b2dd6ccda76b17c2ee40e5499f1282454e1c27c6b515f61",
+       "committed_at": "2026-11-22T01:57:30+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "b1729502ec0ab84405552bf26c20e337b9a3f804d8fee8728117a6c8b4a3ff0c",
+       "committed_at": "2026-11-22T02:20:28+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "b0a025ebf50c64eb699880c0151a3e8b29fa6163b85a5b804556c9e22541fb1e",
+       "committed_at": "2026-11-22T02:35:45+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "d1a6a1ec142852590dfcbf1328675303f86be3340b027e77b8e3b35d8ad24597",
+       "committed_at": "2026-11-22T04:05:46+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "581b371fd9a7a61df2529945db56fa823f24011d14bf5a0c0c0b4e0e19074591",
+       "committed_at": "2026-11-22T04:16:08+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "8a85e0f6c37655bb11f39fc328a9616e23c995f41bd639e01e644219d862f8c5",
+       "committed_at": "2026-11-22T05:15:54+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "d4006bb3a3d7e8072914b11a182917c56687897ea81e9e92a7465b0e6be22188",
+       "committed_at": "2026-11-22T05:25:06+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "b0f01c5e1cebb6749a4c1969bb950be6ad61ba05dbf3b8d56d7c8b62b1f4f92d",
+       "committed_at": "2026-11-22T11:03:29+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "297618883f5c8eccd7f2081dc2474217c527d2766289b8aecaa7ba564b64a691",
+       "committed_at": "2026-11-23T14:19:17+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "d29b4237d63380af8a2a56203dc59511704fbcb39aed0fc8c36900ba5db4e8d6",
+       "committed_at": "2026-11-23T17:31:47+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "282d97060aa7d3fc9c6099892e587ce85c77c03a50b3e2e7a2dd827b2bdc24ea",
+       "committed_at": "2026-11-23T17:47:13+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "c7fa1ee54640478d2ecd7ce7ceedbb7c06377ca10783d07c766ee85dcfad7fb8",
+       "committed_at": "2026-11-23T18:17:00+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "0318e2986e95db2d184fd9f4d6051a5fe2982b39103a084abfc0262a048615b0",
+       "committed_at": "2026-11-25T11:20:56+01:00",
+       "amended_only": true
+      },
+      {
+       "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+       "committed_at": "2026-11-25T19:17:31+01:00",
+       "amended_only": true
+      }
+     ]
+    },
+    "gate_a": {
+     "preregistered": true,
+     "not_retroactive": true,
+     "neighbours_at_most": true,
+     "committed_before_first_run": true,
+     "unchanged_since_logged_runs": true,
+     "declares_gate_v3": false,
+     "in_a_family": true,
+     "family": "cross_sectional_momentum",
+     "tier": "full"
+    },
+    "source": {
+     "engine": "simbroker",
+     "cost_model": "v1",
+     "fill": "not stated",
+     "data_repairs": true,
+     "benchmark": "spy_total_return",
+     "report": "engine_balanced_trend_momentum_pit_20261209T145654.json",
+     "run_at": "2026-12-09T14:56:54+00:00",
+     "code_sha": "d02bc10b"
+    },
+    "sessions": 1931,
+    "sessions_before_window_dropped": 0,
+    "sessions_in_holdout_dropped": 0,
+    "marks": {
+     "s1": {
+      "met": false,
+      "numbers": {
+       "sessions": 1931,
+       "annualised": -0.016630152604302447,
+       "se": 0.03408777923957264,
+       "t": -0.48786259989023983,
+       "lags": 7,
+       "p_one_sided": 0.6871764164068528,
+       "tracking_error": 0.0960183026304626,
+       "information_ratio": -0.17319773573071262,
+       "interval": [
+        -0.06772543351193952,
+        0.03654996615263359
+       ],
+       "interval_level": 0.9,
+       "bootstrap_share_above_zero": 0.306
+      },
+      "limit": {
+       "annualised_above": 0.0
+      },
+      "why": "the active return is not above zero",
+      "judged": true
+     },
+     "s2": {
+      "met": false,
+      "numbers": {
+       "active_return_at": {
+        "1x": -0.016630152604302447,
+        "2x": -0.018643907637171445,
+        "3x": -0.02065766267004045
+       },
+       "costs_a_year": 0.0020137550328690012,
+       "breakeven_multiple": -7.258279846784267
+      },
+      "limit": {
+       "costs_multiple": 2.0,
+       "annualised_above": 0.0
+      },
+      "why": "the active return is not above zero at 2x costs",
+      "judged": true
+     },
+     "s3": {
+      "met": false,
+      "numbers": {
+       "percentile": 78.2,
+       "runs": 2000,
+       "matched": true,
+       "slots": null,
+       "unfilled": null,
+       "exposure_gap_max_pts": 0.517,
+       "exposure_tolerance_pts": null,
+       "p_value": 0.21839080459770116,
+       "kind": "exposure_matched",
+       "pool": null,
+       "drawdown_percentile": null,
+       "family": "cross_sectional_momentum",
+       "drew_from": "candidate_pool",
+       "matched_reading": "matched",
+       "family_members": 7,
+       "family_p": 1.0,
+       "holm_adjusted": 1.0,
+       "holm_rank": 1,
+       "holm_threshold": 0.008333333333333333,
+       "families_with_a_p_value": 1,
+       "bh_adjusted": 1.0,
+       "bh_would_pass": false
+      },
+      "limit": {
+       "runs_min": 2000,
+       "pool": "candidate_pool",
+       "family_wise_level": 0.1,
+       "families": 12
+      },
+      "why": "family p 1.0000 is above 0.0083 (Holm, 12 families, level 0.1)",
+      "judged": true
+     },
+     "s4": {
+      "met": false,
+      "numbers": {
+       "dsr": 0.00012532880153707414,
+       "psr": 0.3155943188182464,
+       "sharpe": -0.17319773573071262,
+       "hurdle": 1.1478576679955625,
+       "n_trials": 761,
+       "trial_sharpe_var": 0.0005181347150259067,
+       "var_source": "variance of the logged trial Sharpes",
+       "power": 0.001054421783275753,
+       "power_ir": 0.5,
+       "family": "cross_sectional_momentum",
+       "configurations": 761,
+       "trial_sharpes_used": 32,
+       "trial_sharpe_series": "active_return",
+       "trial_sharpes_absolute_only_flagged": 261,
+       "whole_registry_configurations": 9876,
+       "sessions_judged": 1931,
+       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "variance_floor": 0.0005181347150259067,
+       "variance_floor_binds": true
+      },
+      "limit": {
+       "dsr_min": 0.9,
+       "trials": "family",
+       "variance_floor": "1/(T-1)"
+      },
+      "why": "deflated Sharpe 0.000 is below 0.9",
+      "judged": true
+     },
+     "s5": {
+      "met": false,
+      "numbers": {
+       "universe": "point_in_time",
+       "source": "this run is on the point-in-time universe",
+       "s1": false,
+       "s2": false,
+       "s3": false,
+       "s4": false
+      },
+      "limit": {
+       "universe": "point_in_time"
+      },
+      "why": "S1 to S4 do not all hold on the point-in-time universe",
+      "judged": true
+     },
+     "s6": {
+      "met": null,
+      "numbers": {
+       "declared": [
+        "reg60",
+        "reg125",
+        "exit30",
+        "nofilter",
+        "risk15"
+       ],
+       "results": {
+        "reg60": null,
+        "reg125": null,
+        "exit30": null,
+        "nofilter": null,
+        "risk15": null
+       },
+       "active_return": {},
+       "undeclared": []
+      },
+      "limit": {
+       "each": "active return above zero",
+       "neighbours_max": 5
+      },
+      "why": "reg60: no result supplied; reg125: no result supplied; exit30: no result supplied; nofilter: no result supplied; risk15: no result supplied",
+      "judged": true
+     }
+    },
+    "provisional": true,
+    "provisional_reasons": [
+     "cost_model is 'v1', a pass needs 'v2'",
+     "fill is 'not stated', a pass needs 'at_1550'",
+     "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
+    ],
+    "verdict": "fail",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "hindsight": [
+     {
+      "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
+      "committed_at": "2026-11-12T18:14:53Z",
+      "why": "committed 2026-11-12T18:14:53Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 3 (12 Nov 2026, Product, before any engine run or point-in-time run on real data)",
+      "committed_at": "2026-11-12T21:06:06Z",
+      "why": "committed 2026-11-12T21:06:06Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 4 (13 Nov 2026, Product, before any point-in-time or engine run on real data)",
+      "committed_at": "2026-11-13T00:09:20Z",
+      "why": "committed 2026-11-13T00:09:20Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 5 (13 Nov 2026, backend-quant, issue #203, before any run that reads the SEC earnings dates)",
+      "committed_at": "2026-11-13T18:41:06Z",
+      "why": "committed 2026-11-13T18:41:06Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 6 (16 Nov 2026, backend-quant for Product, issue #266, before the first live paper buy): a live-safety exclusion",
+      "committed_at": "2026-11-16T21:15:39Z",
+      "why": "committed 2026-11-16T21:15:39Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 7 (16 Nov 2026, backend-quant, issue #266, before any rerun on corrected data): spin-offs in the inputs, a data correction",
+      "committed_at": "2026-11-17T12:54:24Z",
+      "why": "committed 2026-11-17T12:54:24Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 8 (17 Nov 2026, backend-quant with QA-Ops's review of #275, before any rerun on corrected data): no unsourced spin-off value",
+      "committed_at": "2026-11-17T13:37:54Z",
+      "why": "committed 2026-11-17T13:37:54Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 9 (18 Nov 2026, agents-ai for Product, issue #310, before the shadow review's first run): an AI observer that cannot act",
+      "committed_at": "2026-11-18T15:33:59Z",
+      "why": "committed 2026-11-18T15:33:59Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 10 (18 Nov 2026, backend-quant, issue #333, before the second live paper session): near-close market orders on Alpaca paper",
+      "committed_at": "2026-11-18T22:33:07Z",
+      "why": "committed 2026-11-18T22:33:07Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 11 (19 Nov 2026, backend-quant, issue #363, before the third live paper session): the decision's unfilled buys are carried to the next sessions",
+      "committed_at": "2026-11-19T21:58:50Z",
+      "why": "committed 2026-11-19T21:58:50Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 12 (19 Nov 2026, QA-Ops second key on issue #363, before the third live paper session): limits on the carry-over of Amendment 11",
+      "committed_at": "2026-11-19T21:58:50Z",
+      "why": "committed 2026-11-19T21:58:50Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 13 (19 Nov 2026, backend-quant, the author's review of QA-Ops's key on issue #363, before the third live paper session): a carried buy must be in the rule's ranked universe at the previous close",
+      "committed_at": "2026-11-19T21:58:50Z",
+      "why": "committed 2026-11-19T21:58:50Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 14 (21 Nov 2026, platform, issue #441, M9 ticket 1.16, before its first live paper session): a pre-send check that can withhold a near-close order",
+      "committed_at": "2026-11-22T00:18:56Z",
+      "why": "committed 2026-11-22T00:18:56Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 15 (21 Nov 2026, QA-Ops second key on issue #441, PR #490, before the first use of Amendment 14): the pre-send check never withholds a sale",
+      "committed_at": "2026-11-22T00:18:56Z",
+      "why": "committed 2026-11-22T00:18:56Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 16 (21 Nov 2026, platform, issue #436, M9 ticket 1.11, before its first live paper session): an order is called lost only after the venue's orders, fills and position were read",
+      "committed_at": "2026-11-22T00:41:42Z",
+      "why": "committed 2026-11-22T00:41:42Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 17 (21 Nov 2026, QA-Ops second key on issue #436, PR #495, before the first use of Amendment 16): the hold of an unconfirmed order ends with the order's day",
+      "committed_at": "2026-11-22T00:41:42Z",
+      "why": "committed 2026-11-22T00:41:42Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 18 (21 Nov 2026, platform, issue #433, M9 ticket 1.8, before its first live paper session): the sale of a full flatten goes through the order manager",
+      "committed_at": "2026-11-22T00:57:30Z",
+      "why": "committed 2026-11-22T00:57:30Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 19 (22 Nov 2026, backend-quant, issue #428, before the session of Mon 23 Nov 2026): a decision the engine missed overnight is taken during the session",
+      "committed_at": "2026-11-22T01:20:28Z",
+      "why": "committed 2026-11-22T01:20:28Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 20 (22 Nov 2026, backend-quant, issue #429, before the session of Mon 23 Nov 2026): a decision whose send window was missed is sent on the next session",
+      "committed_at": "2026-11-22T01:35:45Z",
+      "why": "committed 2026-11-22T01:35:45Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 21 (22 Nov 2026, backend-quant, issue #426, M9 ticket 1.1, before its first live paper session): the book's run end is measured on confirmed prices",
+      "committed_at": "2026-11-22T03:05:46Z",
+      "why": "committed 2026-11-22T03:05:46Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 22 (22 Nov 2026, backend-quant, issue #427, M9 ticket 1.2, before its first live paper session): \"Flatten and stop\" and a new run wait until the book is flat",
+      "committed_at": "2026-11-22T03:16:08Z",
+      "why": "committed 2026-11-22T03:16:08Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 23 (22 Nov 2026, backend-quant, issue #491, before its first live paper session): a cancel the venue never received is sent again",
+      "committed_at": "2026-11-22T04:15:54Z",
+      "why": "committed 2026-11-22T04:15:54Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 24 (22 Nov 2026, backend-quant, issue #507, before its first live paper session): no order for a sleeve while an earlier order's fill is not booked, whatever its session",
+      "committed_at": "2026-11-22T04:25:06Z",
+      "why": "committed 2026-11-22T04:25:06Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 25 (22 Nov 2026, backend-quant, issue #526, QA on #485, M9 ticket 1.6, before the next multi-day session): a buy the watchdog cancelled is carried over",
+      "committed_at": "2026-11-22T10:03:29Z",
+      "why": "committed 2026-11-22T10:03:29Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 26 (22 Nov 2026, backend-quant, issue #444, M10 ticket 1.19, before its first live paper session): the rule runs on its own loop; the retired intraday rule leaves the live engine",
+      "committed_at": "2026-11-23T13:19:17Z",
+      "why": "committed 2026-11-23T13:19:17Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 27 (22 Nov 2026, backend-quant, issue #533, before its first live paper session): \"Flatten and stop\" also waits for the run's orders that are open or whose fill is not booked",
+      "committed_at": "2026-11-23T16:31:47Z",
+      "why": "committed 2026-11-23T16:31:47Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
+      "committed_at": "2026-11-23T16:47:13Z",
+      "why": "committed 2026-11-23T16:47:13Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
+      "committed_at": "2026-11-23T17:17:00Z",
+      "why": "committed 2026-11-23T17:17:00Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
+      "committed_at": "2026-11-25T10:20:56Z",
+      "why": "committed 2026-11-25T10:20:56Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "committed_at": "2026-11-25T18:17:31Z",
+      "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     }
+    ],
+    "tier": "full",
+    "label": null,
+    "needs_holdout_check": false,
+    "can_pass": false,
+    "statistics": {
+     "window": [
+      "2017-05-01",
+      "2024-12-31"
+     ],
+     "kind": "selection",
+     "benchmark": "path_matched",
+     "mean_exposure": 0.8168743465225675,
+     "mean_close_exposure": 0.8168743465225675,
+     "mean_intraday_exposure": null,
+     "rule": {
+      "sessions": 1931,
+      "total_return": 0.902032684195567,
+      "cagr": 0.08752336531141869,
+      "max_drawdown": 0.17757847312457775,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.46667564735697403,
+       "se": 0.33711758341804415,
+       "t": 1.384311202712529,
+       "lags": 7,
+       "t_naive": 1.2918319013259383,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.23333782367848702,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.07335726687076888,
+       "vol_ann": 0.1571911182557502
+      }
+     },
+     "rule_cash_at_zero": {
+      "sessions": 1931,
+      "total_return": 0.8434034009778768,
+      "cagr": 0.08308883556105551,
+      "max_drawdown": 0.18370084575568169,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.5866821336365815,
+       "se": 0.33857785862001355,
+       "t": 1.7327835199495893,
+       "lags": 7,
+       "t_naive": 1.6240288098640965,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.29334106681829075,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.09221607049979078,
+       "vol_ann": 0.15718233982716398
+      }
+     },
+     "benchmark_curve": {
+      "sessions": 1931,
+      "total_return": 1.2320029395654242,
+      "cagr": 0.11046654491765207,
+      "max_drawdown": 0.19248613998880126,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.7068870505375581,
+       "se": 0.35494150356858767,
+       "t": 1.9915592947866174,
+       "lags": 7,
+       "t_naive": 1.9567750057034803,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.35344352526877904,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.08998741947507133,
+       "vol_ann": 0.12730098734534698
+      }
+     },
+     "spy": {
+      "sessions": 1931,
+      "total_return": 1.8016420354959544,
+      "cagr": 0.14390087660986994,
+      "max_drawdown": 0.3377737502311541,
+      "sharpe": {
+       "n": 1931,
+       "sharpe": 0.6998684270142707,
+       "se": 0.35530166507709315,
+       "t": 1.9697865104640409,
+       "lags": 7,
+       "t_naive": 1.9373463472291637,
+       "se_naive": 0.36125106283408653,
+       "haircut": 0.3499342135071353,
+       "haircut_share": 0.5,
+       "warning": false,
+       "mean_ann": 0.12845180717768928,
+       "vol_ann": 0.18353707957034346
+      }
+     },
+     "alpha_beta": {
+      "n": 1931,
+      "alpha": 0.0028214159640408062,
+      "alpha_se": 0.04140794287099827,
+      "alpha_t": 0.06813707149931611,
+      "beta": 0.549123071574655,
+      "beta_se": 0.05820765852697142,
+      "r2": 0.41108441209317337,
+      "tracking_error": 0.1206610413379548,
+      "lags": 7,
+      "alpha_se_ols": 0.04363129298543352
+     },
+     "cash": "Treasury bills on both sides",
+     "calendar_years": [
+      {
+       "year": 2017,
+       "sessions": 170,
+       "months": 8,
+       "return": 0.14186383764626465,
+       "max_drawdown": 0.058741030793994065,
+       "partial": true,
+       "benchmark": 0.13172081747201636,
+       "excess": 0.010143020174248285
+      },
+      {
+       "year": 2018,
+       "sessions": 251,
+       "months": 12,
+       "return": -0.06845173881012645,
+       "max_drawdown": 0.14938874516682765,
+       "partial": false,
+       "benchmark": -0.005205547070414984,
+       "excess": -0.06324619173971147
+      },
+      {
+       "year": 2019,
+       "sessions": 252,
+       "months": 12,
+       "return": 0.08731262052498279,
+       "max_drawdown": 0.0798519719965134,
+       "partial": false,
+       "benchmark": 0.1808879484404322,
+       "excess": -0.09357532791544942
+      },
+      {
+       "year": 2020,
+       "sessions": 253,
+       "months": 12,
+       "return": 0.1466371589556943,
+       "max_drawdown": 0.16423664648302605,
+       "partial": false,
+       "benchmark": 0.059155074112561934,
+       "excess": 0.08748208484313236
+      },
+      {
+       "year": 2021,
+       "sessions": 252,
+       "months": 12,
+       "return": 0.27324387480406864,
+       "max_drawdown": 0.09742979864319867,
+       "partial": false,
+       "benchmark": 0.24754469964635195,
+       "excess": 0.02569917515771669
+      },
+      {
+       "year": 2022,
+       "sessions": 251,
+       "months": 12,
+       "return": -0.034674640609157925,
+       "max_drawdown": 0.10482829996281273,
+       "partial": false,
+       "benchmark": -0.16301936755650936,
+       "excess": 0.12834472694735144
+      },
+      {
+       "year": 2023,
+       "sessions": 250,
+       "months": 12,
+       "return": 0.05067030432592179,
+       "max_drawdown": 0.14835690312616978,
+       "partial": false,
+       "benchmark": 0.22005831274378918,
+       "excess": -0.1693880084178674
+      },
+      {
+       "year": 2024,
+       "sessions": 252,
+       "months": 12,
+       "return": 0.11062152748028131,
+       "max_drawdown": 0.08729375760743174,
+       "partial": false,
+       "benchmark": 0.24423309494978662,
+       "excess": -0.1336115674695053
+      }
+     ]
+    },
+    "block_sensitivity": {
+     "s1": {
+      "20": {
+       "interval": [
+        -0.06772543351193952,
+        0.03654996615263359
+       ],
+       "bootstrap_share_above_zero": 0.306
+      },
+      "60": {
+       "interval": [
+        -0.0673884158011627,
+        0.03661195191530533
+       ],
+       "bootstrap_share_above_zero": 0.293
+      },
+      "120": {
+       "interval": [
+        -0.07005196611844652,
+        0.03716782121377465
+       ],
+       "bootstrap_share_above_zero": 0.2975
+      }
+     }
+    }
+   },
+   "holm_input": {
+    "p": 0.21839080459770116,
+    "enters_holm": false,
+    "why_not": [
+     "cost_model is 'v1', Holm needs 'v2'",
+     "fill is 'not stated', Holm needs 'at_1550'"
+    ]
+   },
+   "universe_keys": 716,
+   "superseded": null
+  },
+  {
+   "rule": "trend_momentum",
+   "scored_as": "trend_momentum",
    "run": "core, point_in_time, costs v1",
    "report": "core_balanced_trend_momentum_pit_20261127T190918.json",
    "label": "trend_momentum|base|1x|cap100|hold",
@@ -16024,7 +16961,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
@@ -16969,7 +17906,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
@@ -17860,7 +18797,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
@@ -18736,7 +19673,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum",
@@ -19613,7 +20550,7 @@
     "gate_version": "3.1",
     "rule": "trend_momentum_gbm",
     "family": "cross_sectional_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "trend_momentum_gbm",
@@ -20082,7 +21019,7 @@
     "gate_version": "3.1",
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "weekly_fall_rebound",
@@ -20545,7 +21482,7 @@
     "gate_version": "3.1",
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "weekly_fall_rebound",
@@ -21003,7 +21940,7 @@
     "gate_version": "3.1",
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "dip_reversal",
@@ -21408,7 +22345,7 @@
     "gate_version": "3.1",
     "rule": "winners_run",
     "family": "intraday_dip_reversal",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "winners_run",
@@ -21820,7 +22757,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core",
@@ -22539,7 +23476,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core",
@@ -23258,7 +24195,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core",
@@ -23978,7 +24915,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core_trend_momentum",
@@ -24815,7 +25752,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core_trend_momentum",
@@ -25652,7 +26589,7 @@
     "gate": "B-book",
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
-    "generated_at": "2026-12-05T22:35:38Z",
+    "generated_at": "2026-12-09T14:56:54Z",
     "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
     "prereg": {
      "rule": "index_core_trend_momentum",
