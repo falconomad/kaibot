@@ -460,6 +460,14 @@ jobs:
     args: ["--universe", "full_index"]
     needs: [key-refetch-sn-1124-2026-12-08, key-refetch-rkt-1124-2026-12-08]
     posts_to_issue: 847
+  # #376 (QA-Ops, 9 Dec): rel-20261209-1 (bcb87e0) carries #1102, so its daily job installs com.kaibot.collect-alt
+  # (00:45 and 08:15 Mac time, and at load). One --report now, before Monday's weekly entry, shows whether the watch
+  # has collected since. Offline, no requests. nights_collected 0 after 10 Dec would mean the watch did not collect, or
+  # the runner's data/alt is not linked to the engine's (install_runner.sh links only folders that existed then).
+  - id: listings-watch-report-2026-12-10
+    script: scripts/fetch_listings.py
+    args: ["--report"]
+    posts_to_issue: 376
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
