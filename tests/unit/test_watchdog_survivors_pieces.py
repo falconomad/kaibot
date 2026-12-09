@@ -135,3 +135,34 @@ def test_a_stop_sent_a_moment_ago_leaves_the_other_sleeves_stops_planned(monkeyp
     for first in ("A", "C"):
         w._sent = {("trend_momentum", first): (NOW, 10)}
         assert [s.symbol for s in w._plan(False, []).stops] == [{"A": "C", "C": "A"}[first]]
+
+
+# ------------------------------------------------------------------ #546 last pass (9 Dec 2026): the survivors of the
+# branch trial 48253165788 on main @ bcb87e0 (watchdog: 27 of 1,174). The rest are `[[equivalent]]` entries.
+def _local(tmp_path, pid, alive):
+    (tmp_path / wd.PID_FILE).write_text(json.dumps({"pid": pid, "host": "h"}))
+    return wd.LocalEngine(tmp_path, host="h", pid_alive=alive)
+
+
+def test_a_gone_engine_of_pid_1_is_gone_too(tmp_path):
+    """Only a pid of 0 or below is no pid; pid 1 (a container's first process) is checked like any other."""
+    assert _local(tmp_path, 1, lambda p: False).process_gone() == 1
+    assert _local(tmp_path, 1, lambda p: True).process_gone() is None
+
+
+def test_the_process_check_asks_about_the_pid_of_the_file(tmp_path):
+    asked = []
+    assert _local(tmp_path, 4242, lambda p: asked.append(p) or p != 4242).process_gone() == 4242
+    assert asked == [4242]
+
+
+def test_the_cancel_and_close_records_are_synced_by_their_own_file(tmp_path, monkeypatch, caplog):
+    """Each record is forced to the disk through the descriptor of the file it was written to."""
+    synced = []
+    monkeypatch.setattr(wd, "_sync_file", lambda fd: synced.append(os.fstat(fd).st_ino))
+    w = dog(cancel_log=tmp_path / "c.jsonl")
+    with caplog.at_level(logging.ERROR):
+        w._note_cancel({"id": "x", "symbol": "A"}, 5.0)
+        w._note_close("A", {"id": "o1", "qty": "3"})
+    assert "not written" not in caplog.text
+    assert synced == [os.stat(tmp_path / "c.jsonl").st_ino, os.stat(tmp_path / wd.CLOSES_FILE).st_ino]
