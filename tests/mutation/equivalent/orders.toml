@@ -361,3 +361,11 @@ reason = "at the float tolerance: differs only when the two sides are within 1e-
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_91"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
+
+# ---- engine/orders.py, target `orders` (#546, last pass; 9 Dec 2026 against main @ 992ee1a): `book_failsafe_sale`,
+# first reached by the target's tests in this pass (tests/unit/test_order_refused_failsafe_survivors.py). A local
+# run of `book_failsafe_sale` and `finish_failsafe_sales`: 63 survivors before, this 1 after, read against the code
+
+[[equivalent]]
+mutant = "kaibot.engine.orders.xǁOrderManagerǁbook_failsafe_sale__mutmut_109"
+reason = "`self.foreign.pop(aid, None)` -> `self.foreign.pop(aid)`: `aid` is always there: the function returned early unless `self.foreign.get(aid)` was a dict, and nothing in between (`_append`, the `fill` fold) touches `foreign`"
