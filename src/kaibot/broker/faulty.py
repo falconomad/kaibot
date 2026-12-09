@@ -105,6 +105,16 @@ AUDIT2_FAULTS = ("sale_refused", "endpoint_down", "lease_renew_fail")
 # audit 2, 5.20: corporate actions (the DST world draws them in its new weeks only, as AUDIT2_FAULTS)
 CA_FAULTS = ("ca_split", "ca_spinoff", "ca_merger")
 SPLIT_RATIOS = (2, 3)
+# #868 (audit 3 T-16, simulator half): what the venue does to a resting plain GTC order of the symbol at a split.
+# "unadjusted" (the default, the harsher case: the stop stays at the old price and old quantity, so a forward split
+# elects it at the open) until Alpaca answers the owner's question (owner step B5) for a Trading API paper account.
+# "adjusted" is Alpaca's Broker API rule (docs.alpaca.markets "Mandatory Corporate Actions"): at a forward split a
+# GTC buy limit and a GTC sell stop get price / ratio and quantity x ratio; at a reverse split every GTC order of
+# the symbol is cancelled. Bracket legs are never touched in either case (Alpaca's DNR/DNC legs). If Alpaca answers
+# "adjusted", the world's default becomes SPLIT_ORDERS_ALPACA (one word, `FaultyBroker.split_orders`).
+SPLIT_UNADJUSTED, SPLIT_ADJUSTED = "unadjusted", "adjusted"
+SPLIT_ORDER_RULES = (SPLIT_UNADJUSTED, SPLIT_ADJUSTED)
+SPLIT_ORDERS_DEFAULT = SPLIT_UNADJUSTED
 SPINOFF_RATIOS = (0.5, 1.0)  # new shares per parent share
 SPINOFF_BASIS = 0.1  # the part of the parent's cost basis (and price) the new shares get
 MERGER_PREMIUMS = (1.05, 1.2)
@@ -267,6 +277,7 @@ class FaultyBroker(BrokerBase):
         self.merged: set[str] = set()  # symbols a cash merger removed: no longer tradable
         self.renamed: dict[str, str] = {}  # old ticker -> new (audit 3, E-2): the old one is no longer an asset
         self._ca_day: str | None = None  # the last session the corporate actions were drawn for
+        self.split_orders = SPLIT_ORDERS_DEFAULT  # #868: the resting orders at a split (SPLIT_ORDER_RULES)
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -597,7 +608,37 @@ class FaultyBroker(BrokerBase):
                                                        v=f["v"] * r)
                 self.sim.non_trade.append({"activity_type": "SPLIT", "id": f"{day}::split{len(self.sim.non_trade) + 1}",
                                            "date": day, "symbol": s, "qty": str(_whole(before * (r - 1)))})
+                self.split_resting_orders(s, r)
                 self._action({"kind": "split", "symbol": s, "new_symbol": "", "on": day, "ratio": r})
+
+    def split_resting_orders(self, symbol: str, ratio: float) -> list[str]:
+        """#868: the symbol's resting plain GTC orders at a split of `ratio` new shares per old share, by
+        `split_orders` (SPLIT_ORDER_RULES). "unadjusted": nothing changes. "adjusted": a forward split divides a
+        GTC sell stop's stop price and a GTC buy limit's limit price by the ratio and multiplies their quantity
+        (and anything filled) by it; a reverse split (ratio < 1) cancels every GTC order of the symbol. Bracket legs
+        are never touched. Returns the ids changed or cancelled."""
+        if self.split_orders not in SPLIT_ORDER_RULES:
+            raise ValueError(f"split_orders must be one of {SPLIT_ORDER_RULES}, not {self.split_orders!r}")
+        if self.split_orders == SPLIT_UNADJUSTED:
+            return []
+        done = []
+        for o in self.sim.orders.values():
+            if o.get("symbol") != symbol or o.get("status") not in WORKING or o.get("time_in_force") != "gtc":
+                continue
+            if ratio < 1:
+                self.sim._end(o, "canceled")
+                done.append(o["id"])
+                continue
+            if o.get("type") == "stop" and o.get("side") == "sell":
+                o["stop_price"] = f"{float(o['stop_price']) / ratio:.2f}"
+            elif o.get("type") == "limit" and o.get("side") == "buy":
+                o["limit_price"] = f"{float(o['limit_price']) / ratio:.2f}"
+            else:
+                continue
+            o["qty"] = _whole(float(o["qty"]) * ratio)
+            o["filled_qty"] = _whole(float(o.get("filled_qty") or 0) * ratio)
+            done.append(o["id"])
+        return done
 
     def _action(self, a: dict) -> None:
         a["ref"] = f"faulty-ca:{a['kind']}:{a['symbol']}:{a['on']}"
