@@ -175,3 +175,128 @@ reason = "`- cost0` -> `+ cost0` in the last daily row: cost0 is read right afte
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1193"
 reason = "`- traded0` -> `+ traded0` in the last daily row: traded0 is read right after the last session's close, where `RunLedger._mark` has just reset the day's traded to 0"
+
+# ---- engine/daily.py, target `decision` (#546, last pass; 9 Dec 2026, the branch trial 48253165788 on main @
+# bcb87e0: 300 of 2,751). tests/unit/test_daily_core_survivors.py kills 270; these 30 cannot change a result (float
+# tolerances, defaults equal to the value given, a shifted standard deviation, index and sort details of frames
+# with unique times). Each was read against the code; the names are the trial's.
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁRunLedgerǁ_sold__mutmut_12"
+reason = "`lot >= p.qty - 1e-12` -> `lot > p.qty - 1e-12`: at the float tolerance: differs only when the two sides are within 1e-12 to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁRunLedgerǁ_split__mutmut_19"
+reason = "`frac > 1e-9` -> `frac >= 1e-9`: at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁRunLedgerǁ_split__mutmut_36"
+reason = "the cash-in-lieu row's `costless` None/False: its price and mid are both the split's price and its half-spread is 0.0, so the exit impact abs(px - mid) - half is 0.0 either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁRunLedgerǁ_split__mutmut_55"
+reason = "the cash-in-lieu row's `costless` None/False: its price and mid are both the split's price and its half-spread is 0.0, so the exit impact abs(px - mid) - half is 0.0 either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁfrom_market__mutmut_64"
+reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁfrom_market__mutmut_66"
+reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_33"
+reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_35"
+reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁsigma_at__mutmut_7"
+reason = "`i > 0` -> `i > 1`: only i == 1 differs, and there the row read is sigma[0], which is always NaN (session 0's return has no previous close), so both give SIGMA_FALLBACK"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyViewǁclose__mutmut_22"
+reason = "`lo < 0` -> `lo <= 0`: at lo == 0 the padding has 0 rows, and stacking 0 rows on w gives w"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyViewǁclose__mutmut_23"
+reason = "`lo < 0` -> `lo < 1`: lo is an integer, so only lo == 0 differs, where the padding has 0 rows and stacking 0 rows on w gives w"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_85"
+reason = "a constant added to every return (+ 1 instead of - 1): sigma is their rolling standard deviation, which a constant shift does not change"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_87"
+reason = "a constant added to every return (- 2 instead of - 1): sigma is their rolling standard deviation, which a constant shift does not change"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_91"
+reason = "sigma's `min_periods=20` -> None: pandas then takes the window, 20"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_93"
+reason = "sigma's `min_periods=20` left out: pandas then takes the window, 20"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_121"
+reason = "`ignore_index` of the 15:50 concat: the frame is sorted and then `reset_index(drop=True)`, so the concat's index is dropped either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_123"
+reason = "`ignore_index` of the 15:50 concat: the frame is sorted and then `reset_index(drop=True)`, so the concat's index is dropped either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_139"
+reason = "`ignore_index` of the 15:50 concat: the frame is sorted and then `reset_index(drop=True)`, so the concat's index is dropped either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_143"
+reason = "the sort's algorithm (`kind`): every bar of a symbol has its own time (09:30, 15:50 and 15:59 of distinct days), so every sort gives the same order"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_145"
+reason = "the sort's algorithm (`kind`): every bar of a symbol has its own time (09:30, 15:50 and 15:59 of distinct days), so every sort gives the same order"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_149"
+reason = "the sort's algorithm (`kind`): every bar of a symbol has its own time (09:30, 15:50 and 15:59 of distinct days), so every sort gives the same order (pandas reads the word in any case)"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_carry_targets__mutmut_10"
+reason = "`int(q) > held + 1e-9` -> `>=`: at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_carry_targets__mutmut_37"
+reason = "the default of `getattr(strategy, \"market_filter\", ...)` False -> None: it is only read for its truth"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_ended_buys__mutmut_59"
+reason = "`str(r.reason or \"\")` -> `or \"XXXX\"`: neither starts with \"lost\", and `unproved` reads r.reason itself"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_ended_buys__mutmut_87"
+reason = "a fail-safe sale without a session: \"\" and \"XXXX\" both lie outside any window of two ISO dates (\"\" sorts before them, \"X\" after every digit)"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_builder_sizing__mutmut_16"
+reason = "pending sales of names not held added to `reasons` too: `reasons` is read only for names in the builder's sequence, which are held or wanted, and pending names are taken out of the weights, so such a name is never looked up"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_momentum_builder__mutmut_9"
+reason = "`band=RESIZE_BUFFER` left out: PortfolioBuilder's default band is 0.10, which is RESIZE_BUFFER"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_momentum_builder__mutmut_25"
+reason = "the never-clamped assert with `* 100`: atr_risk_pct is 100 k and PortfolioBuilder refuses k <= 0, so min(k, 10,000 k) is k and the assert holds either way"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_sessions_window__mutmut_12"
+reason = "`side=\"left\"` left out: left is searchsorted's default"
+
+[[equivalent]]
+mutant = "kaibot.engine.daily.x_sessions_window__mutmut_34"
+reason = "the end without the day unit: an end with a time of day still sorts after its own session's date and before the next one, so side=\"right\" finds the same index"
