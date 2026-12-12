@@ -219,6 +219,18 @@ class Ledger:
                       e.get("activity") or e.get("coid"))
             return
         key = (e["strategy"], e["symbol"])
+        # #1345: nor one after which the sleeve (its shares, its cost) or a sale's result would be beyond a number
+        # (two buys of 1e308 shares at a tiny price: each value finite, the sleeve's shares inf)
+        held = b.sleeves.get(key)
+        hq, hc = (held.qty, held.cost) if held is not None else (0.0, 0.0)
+        after = (hq + qty, hc + qty * px + fees) if e["side"] == "buy" else \
+            ((held.avg_cost * qty if held is not None else qty * px),)
+        if e["side"] == "sell":
+            after = (*after, b.realized_venue + qty * px - fees - after[0])
+        if not all(math.isfinite(x) for x in after):
+            log.error("ledger: fill entry not booked (the sleeve or the sale's result would be beyond a number): %s",
+                      e.get("activity") or e.get("coid"))
+            return
         if e["side"] == "buy":
             s = self._sleeve(b, *key, e.get("session"))
             s.qty += qty
