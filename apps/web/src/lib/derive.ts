@@ -140,10 +140,12 @@ export function levelPlan(run: Run, segments: { level: Level; from_session: stri
 }
 
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
-export function dayVsBenchmarks(r: Report) {
+/** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the
+ *  realised P&L over the start, as before. */
+export function dayVsBenchmarks(r: Report, potPctMarked?: number) {
   const start = r.start_equity ?? null;
   const pnl = r.day?.pnl ?? 0;
-  const potPct = start ? (pnl / start) * 100 : 0;
+  const potPct = potPctMarked ?? (start ? (pnl / start) * 100 : 0);
   const spyPct = (r.day?.spy_ret ?? 0) * 100;
   const cashPct = (r.day?.cash_ret ?? 0) * 100;
   return { potPct, spyPct, cashPct, beatSpy: potPct > spyPct, beatCash: potPct > cashPct };
