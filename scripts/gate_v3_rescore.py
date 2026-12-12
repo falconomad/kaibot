@@ -74,6 +74,41 @@ def gate_rule(gate: g3.GateV3, row: results.Row) -> str:
     return row.meta["report_rule"] if gate.family_of(row.meta["report_rule"]) else row.rule
 
 
+def not_the_rules_p(gate: g3.GateV3, row: results.Row) -> str | None:
+    """#1244 (audit 4 R-5): why a row's p-value may never stand for its rule, or None. A run superseded by a recorded
+    defect (`supersede.mark_row`: the 501-key view of #812) is not current; a variant scored under its parent rule
+    (`weekly_fall_rebound_20` under `weekly_fall_rebound`, through the report's `report_rule`) is another
+    configuration, not the pre-registered base. Walk-forward experiments stay runs of their rule (#876)."""
+    if supersede.mark_row(row):
+        return supersede.MARK
+    name = gate_rule(gate, row)
+    if name != row.rule and row.set != "walkforward":
+        return f"variant {row.rule} of {name}, not its pre-registered base"
+    return None
+
+
+def pick_rule_p(gate: g3.GateV3, base_rows, check) -> tuple[dict[str, float | None], dict[str, dict]]:
+    """Pass 1: one p-value per rule, from its best-evidenced CURRENT base run whose p-value may enter Holm (#704,
+    decision 18 s.8: final_requires met, enough runs, a matched control, no hold-out session). Every other p-value
+    is kept greyed out: shown, never in the correction (it counts as 1 there). #1244: a superseded run or a variant
+    (`not_the_rules_p`) is never taken, neither for Holm nor as the greyed figure. `check(name, row)` -> (p, why)."""
+    rule_p: dict[str, float | None] = {}
+    greyed: dict[str, dict] = {}
+    for row in sorted(base_rows, key=evidence_rank):
+        name = gate_rule(gate, row)
+        if name in rule_p or gate.rule(name) is None or not_the_rules_p(gate, row):
+            continue
+        p, why = check(name, row)
+        if p is None:
+            continue
+        if not why:
+            rule_p[name] = p
+            greyed.pop(name, None)
+        elif name not in greyed:
+            greyed[name] = {"p": p, "why": why, "report": row.report, "label": row.label}
+    return rule_p, greyed
+
+
 def account(row: results.Row, spy) -> g3.Account | None:
     d = results.daily(row)
     if d is None or spy is None:
@@ -263,23 +298,8 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
                 None, "base"):
             neighbours.setdefault((r.report, r.rule), {})[r.neighbour] = r
 
-    # pass 1: one p-value per rule, from its best-evidenced run whose p-value may enter Holm (#704, decision 18
-    # s.8: final_requires met, enough runs, a matched control, no hold-out session). Every other p-value is kept
-    # greyed out: shown, never in the correction (it counts as 1 there)
-    rule_p: dict[str, float | None] = {}
-    greyed: dict[str, dict] = {}
-    for row in sorted(base.values(), key=evidence_rank):
-        name = gate_rule(gate, row)
-        if name in rule_p or gate.rule(name) is None:
-            continue
-        p, why = holm_check(gate, name, row, pool)
-        if p is None:
-            continue
-        if not why:
-            rule_p[name] = p
-            greyed.pop(name, None)
-        elif name not in greyed:
-            greyed[name] = {"p": p, "why": why, "report": row.report, "label": row.label}
+    # pass 1: one p-value per rule (pick_rule_p)
+    rule_p, greyed = pick_rule_p(gate, base.values(), lambda name, row: holm_check(gate, name, row, pool))
     fam_p = g3.family_p(gate, rule_p)
     fam_grey = {f: {r: greyed[r] for r in b["rules"] if r in greyed and r not in rule_p}
                 for f, b in gate.families.items()}
