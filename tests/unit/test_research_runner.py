@@ -1227,8 +1227,8 @@ def _shell_list(name: str) -> set[str]:
 
 def test_the_tick_keeps_the_install_scripts_lists():
     """#376: the tick links by the install script's rule, so its two lists are the script's PRIVATE and OWN."""
-    assert rr.ENGINE_DATA_NOT_LINKED == _shell_list("PRIVATE")
-    assert rr.RUNNER_DATA_OWN == _shell_list("OWN")
+    assert _shell_list("PRIVATE") == rr.ENGINE_DATA_NOT_LINKED
+    assert _shell_list("OWN") == rr.RUNNER_DATA_OWN
     assert set(rr.ENGINE_DATA_PRIVATE) <= rr.ENGINE_DATA_NOT_LINKED
 
 
