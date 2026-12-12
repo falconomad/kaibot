@@ -7,6 +7,7 @@ import { STRIP, steps } from "./pages/HowItDecides";
 import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import motionSrc from "./components/MotionCard.tsx?raw";
 import { SoldList } from "./pages/Positions";
+import { ErrorState } from "./components/States";
 import { render, text } from "./pages/testkit";
 import { parseSold } from "./lib/multiday";
 
@@ -34,6 +35,12 @@ describe("audit 5 P3", () => {
   });
   it("#1335 c: 'Reduce motion', not a second 'Pause' beside 'Pause buying'", () => {
     expect(motionSrc).toContain(">Reduce motion</h2>");
+  });
+  it("#1336 d: a statement timeout reads as slow, not unreachable; the server's sentence sits behind Details", () => {
+    const html = render(<ErrorState what="Home" error={new Error("canceling statement due to statement timeout")} retry={() => {}} />);
+    expect(text(html)).toContain("kaibo's database is slow to answer.");
+    expect(text(html)).not.toContain("Can't reach");
+    expect(html).toMatch(/<details class="state-detail"><summary>Details<\/summary>/);
   });
   it("#1336 e: no button inside a link on the shell's 'No runs yet'", () => {
     expect(shellSrc).not.toMatch(/<Link[^>]*><button/);
