@@ -951,3 +951,37 @@ def test_the_lease_line_is_read_from_the_rotated_copies_too(mac):
     assert job(mac).returncode == 0
     assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
 
+
+
+# ---------------------------------------------------------------- #1175: the engine's lease state file
+# The engine writes data/live/lease_state.json at every change of its lease and once a minute while it renews
+# (src/kaibot/engine/lease.py `EngineLease.publish`); the job reads it before engine.log, which has a lease line only
+# at a start or a change and none after KAIBOT_LOG_KEEP days of a quiet lease.
+# Unit cases: tests/test_lease_state_file.py.
+def lease_file(m, state, ts=None):
+    (m["eng"] / "data/live/lease_state.json").write_text(json.dumps(
+        {"state": state, "epoch": 12, "host": "m", "pid": 1, "ts": (ts or datetime.now(UTC)).isoformat()}))
+
+
+def test_a_long_quiet_lease_is_promoted_from_by_the_state_file(mac):
+    (mac["logs"] / "engine.log").write_text("2026-12-20 00:01:00 INFO 15 days after the start: no lease line left\n")
+    assert job(mac).returncode == 0 and not (mac["fake"] / "calls").exists()
+    assert "no lease line" in (mac["eng"] / "data/auto_release/note").read_text()
+    lease_file(mac, "confirmed")
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
+
+
+def test_a_fresh_state_file_that_is_not_confirmed_wins_over_an_old_log_line(mac):
+    lease_file(mac, "failing")  # the fixture's engine.log says confirmed at the start
+    assert job(mac).returncode == 0 and not (mac["fake"] / "calls").exists()
+    note = (mac["eng"] / "data/auto_release/note").read_text()
+    assert "lease_state.json says failing" in note and "rel-20261202-1 is waiting" in note
+
+
+def test_a_stale_state_file_is_ignored_for_the_log(mac):
+    lease_file(mac, "failing", datetime.now(UTC) - timedelta(hours=2))  # a release before a roll-back wrote it
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
