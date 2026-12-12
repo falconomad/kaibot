@@ -25,19 +25,25 @@ import { type CaEvent, caEvents } from "../lib/corpactions";
 import { type Unfilled, unfilledDetail, unfilledFrom, unfilledLine, unfilledNext, unfilledText } from "../lib/engineevents";
 import { StockBadge, SystemTile } from "../components/StockBadge";
 import { useBook } from "../components/useBook";
-import { parsePlan, reasonText } from "../lib/multiday";
+import { STATE_TEXT, parsePlan, reasonText } from "../lib/multiday";
 import { carriedToday, lastPlan, sessionDate } from "../lib/plantoday";
 import { carriesFrom } from "../lib/carry";
 import { FAILSAFE_STOP, type Fill, eventsFrom, failsafeCoid, fillTime, healthSales, mergeSales } from "../lib/tapesales";
+import { type Order, daySummary, groupOrders, sessionOf, sharesText, summaryText } from "../lib/orders";
+import { type Plan, parseSold } from "../lib/multiday";
 
 const PAGE = 100;
-type Filter = "all" | "fills" | "skipped" | "room" | "alerts";
-const FILTERS: [Filter, string][] = [["all", "All"], ["fills", "Buys & sells"], ["skipped", "Skipped"], ["room", "Agent room"], ["alerts", "Alerts"]];
+// #1325 (UI-07): four filters; one is shown only when it can match something in the loaded part (All always is).
+type Filter = "all" | "orders" | "decisions" | "alerts";
+const FILTERS: [Filter, string][] = [["all", "All"], ["orders", "Orders"], ["decisions", "Decisions"], ["alerts", "Alerts"]];
+/** ?show= of older links ("Since you last looked", bookmarks) to today's filters. */
+const OLD_SHOW: Record<string, Filter> = { fills: "orders", skipped: "decisions", room: "decisions" };
+const showParam = (v: string | null): Filter => (v && (OLD_SHOW[v] ?? FILTERS.find(([k]) => k === v)?.[0])) || "all";
 type Signal = Extract<TapeItem, { kind: "signal" }>;
 /** What the tape lists as a row of its own: a signal or a fill (0056's events become rows through their own kinds). */
 type Item = Exclude<TapeItem, { kind: "event" }>;
-type Row = { kind: "item"; it: Item; ts: string } | { kind: "halt"; h: Halt; ts: string } | { kind: "ca"; c: CaEvent; ts: string }
-  | { kind: "unf"; u: Unfilled; ts: string };
+type Row = { kind: "item"; it: Signal; ts: string } | { kind: "order"; o: Order; ts: string } | { kind: "plan"; p: Plan; ts: string }
+  | { kind: "halt"; h: Halt; ts: string } | { kind: "ca"; c: CaEvent; ts: string } | { kind: "unf"; u: Unfilled; ts: string };
 const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 
 const taken = (it: Signal) => it.mode === "live" && !!it.approved && !it.veto && (it.qty ?? 0) > 0;
@@ -59,16 +65,31 @@ function fillWhy(it: Fill) {
 /** A tape item's time to show and sort by: a fill's broker time when it has one (#884), else the item's own. */
 const itemTs = (it: Item) => (it.kind === "fill" ? fillTime(it).ts : it.ts);
 
+/** #1325: one order, whatever the number of fills: "Sold BIIB" · "9 shares at $301.11 average · a big daily move",
+ *  and its result (gain or loss, with arrow and sign) when known, else what it sold or bought for. */
+function orderView(o: Order) {
+  const sold = o.side === "sell";
+  const why = sold ? orderWhy(o) : null;
+  const at = `${sharesText(o.qty)} at ${px(o.avgPx)}${o.fills.length > 1 ? " average" : ""}`;
+  return { icon: sold ? "sold" : "bought", head: `${sold ? "Sold" : "Bought"} ${o.symbol}`,
+    line: [at, why, o.fills.length > 1 ? `${o.fills.length} fills` : null].filter(Boolean).join(" · "),
+    value: o.pnl !== null ? signedMoney(o.pnl) : money(o.value), valueTone: o.pnl !== null ? tone(o.pnl) : "" };
+}
+function orderWhy(o: Order) {
+  const f = o.fills.find((x) => x.exit_reason) ?? o.fills[0];
+  return fillWhy(f);
+}
+/** #1325: the weekly decision as a row: what it sells and buys, and when the orders go out. */
+function planView(p: Plan) {
+  const sells = p.orders.filter((o) => o.action === "sell" || o.sharesTarget < o.sharesNow).map((o) => o.symbol);
+  const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
+  const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
+  return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
+    line: `sell ${list(sells)} · buy ${list(buys)}${p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : ""}`, value: "", valueTone: "" };
+}
+
 /** What one row says: the word for what happened, the stock, one plain sentence, one number. */
-function rowView(it: Item) {
-  if (it.kind === "fill") {
-    const sold = it.side === "sell";
-    // 0050: a multi-day sale has no trade row, so no result: the row shows what it sold for instead
-    const result = sold && (it.source !== "multi_day" || it.pnl_usd != null);
-    return { icon: sold ? "sold" : "bought", head: `${sold ? "Sold" : "Bought"} ${it.symbol}`,
-      line: sold ? `${fillWhy(it)} · ${it.qty} at ${px(it.venue_px)}` : `${it.qty} at ${px(it.venue_px)} · ${ruleName(it.strategy)}`,
-      value: result ? signedMoney(it.pnl_usd) : money(it.qty * it.venue_px), valueTone: result ? tone(it.pnl_usd) : "" };
-  }
+function rowView(it: Signal) {
   const ex = explainSignal(it, { taken: taken(it), roomWhy: roomWhy(it) });
   const cf = it.counterfactual ?? (!taken(it) ? it.room?.counterfactual ?? null : null);
   const word = it.mode === "shadow" ? "Test" : taken(it) ? "Took" : "Skipped";
@@ -87,7 +108,7 @@ export function Tape() {
   const { run, overview } = useRunCtx();
   // N10 (#724): "Since you last looked" opens a row here: ?show=<filter> picks the chip, ?at=<ts> opens that row once
   const [params] = useSearchParams();
-  const [filter, setFilter] = useState<Filter>(() => FILTERS.find(([k]) => k === params.get("show"))?.[0] ?? "all");
+  const [filter, setFilter] = useState<Filter>(() => showParam(params.get("show")));
   const [at, setAt] = useState(() => params.get("at"));
   const [testOnly, setTestOnly] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
@@ -106,12 +127,9 @@ export function Tape() {
   // #884 (W-7): the tape's own events (0056) with kb_health's, once each; none of them is a tape row of its own
   const events = eventsFrom(loaded, health.data?.events);
   const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))
-    .filter((c) => filter === "all" || (filter === "skipped" ? c.type === "multi_day_ca_skip" : filter === "alerts" ? c.tone !== "note"
-      : filter === "fills" ? c.type === "spin_off_adopted" : false))
     .map((c) => ({ kind: "ca", c, ts: c.ts }));
   // #333: an order of the multi-day rule the venue let expire at the close with shares left (kb_health's events)
-  const unfRows: Row[] = filter === "all" || filter === "fills"
-    ? unfilledFrom(events, run.id).map((u) => ({ kind: "unf", u, ts: u.ts })) : [];
+  const unfRows: Row[] = unfilledFrom(events, run.id).map((u) => ({ kind: "unf", u, ts: u.ts }));
   // Product, 24 Nov 2026: a plan whose fill session is over is not shown as planned buys anywhere; here it is one quiet
   // line, how it ended (lib/plantoday.ts). Same queries as Positions', so they are shared.
   const paper = run.kind === "paper";
@@ -124,13 +142,28 @@ export function Tape() {
   const all: Item[] = [...loaded.filter((it): it is Item => it.kind !== "event"),
     ...mergeSales(loaded, healthSales(health.data?.events, run.id), !q.hasNextPage)];
   const halts: Row[] = (overview?.halts_today ?? []).map((h) => ({ kind: "halt", h, ts: h.ts }));
-  const items: Row[] = all.filter((it) => testOnly || !(it.kind === "signal" && it.mode === "shadow"))
-    .filter((it) => filter === "all" || (filter === "fills" ? it.kind === "fill"
-      : filter === "skipped" ? it.kind === "signal" && it.mode === "live" && !taken(it)
-      : filter === "room" ? it.kind === "signal" && !!it.room : false))
+  // #1325: fills become orders; a multi-day sale's result comes from the closed holding (the same query as Positions')
+  const soldQ = useQuery({ queryKey: ["md-sold", run.id], queryFn: () => api.bookClosed(run.id), enabled: paper, retry: false, ...poll(300_000) });
+  const orders = groupOrders(all.filter((it): it is Fill => it.kind === "fill"), parseSold(soldQ.data));
+  const orderRows: Row[] = orders.map((o) => ({ kind: "order", o, ts: o.ts }));
+  const signalRows: Row[] = all.filter((it): it is Signal => it.kind === "signal" && (testOnly || it.mode !== "shadow"))
     .map((it) => ({ kind: "item", it, ts: itemTs(it) }));
-  const rows = [...(filter === "all" || filter === "alerts" ? halts : []), ...caRows, ...unfRows, ...items]
-    .sort((a, b) => b.ts.localeCompare(a.ts));
+  const planRows: Row[] = plans.filter((p) => p.decidedAt && (p.orders.length || p.sellSoon.length)).map((p) => ({ kind: "plan", p, ts: p.decidedAt! }));
+  const kindOf = (r: Row): Filter => r.kind === "order" || r.kind === "unf" ? "orders"
+    : r.kind === "item" || r.kind === "plan" ? "decisions"
+    : r.kind === "halt" ? "alerts"
+    : r.kind === "ca" ? (r.c.type === "spin_off_adopted" ? "orders" : r.c.type === "multi_day_ca_skip" ? "decisions" : r.c.tone !== "note" ? "alerts" : "all")
+    : "all";
+  const everyRow = [...halts, ...caRows, ...unfRows, ...orderRows, ...signalRows, ...planRows].sort((a, b) => b.ts.localeCompare(a.ts));
+  const rows = everyRow.filter((r) => filter === "all" || kindOf(r) === filter);
+  const shownFilters = FILTERS.filter(([k]) => k === "all" || k === filter || everyRow.some((r) => kindOf(r) === k));
+  // #1325: a send day under one header with its summary
+  const daySummaries = new Map<string, string>();
+  for (const d of new Set(orders.map((o) => o.session))) {
+    const os = orders.filter((o) => o.session === d);
+    const nf = unfilledFrom(events, run.id).filter((u) => sessionOf(u.ts) === d).length;
+    daySummaries.set(d, summaryText(daySummary(os, plans, nf)));
+  }
   const loading = q.isPending || (paper && health.isPending);
   useEffect(() => {
     if (!at || loading) return;
@@ -138,7 +171,8 @@ export function Tape() {
     if (r) setOpen(r);
     setAt(null);
   }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
-  const expShown = exps.find((e) => e.experiment && rows.some((r) => r.kind === "item" && findExperiment(r.it.strategy, [e]))) ?? null;
+  const expShown = exps.find((e) => e.experiment && rows.some((r) => (r.kind === "item" && findExperiment(r.it.strategy, [e]))
+    || (r.kind === "order" && findExperiment(r.o.strategy, [e])))) ?? null;
   const shadowN = all.filter((it) => it.kind === "signal" && it.mode === "shadow").length;
   let lastDay = "";
   return (
@@ -147,9 +181,9 @@ export function Tape() {
         <h1 id="act-h" className="page-title">Activity</h1>
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>
         <div className="chips chips-scroll" role="group" aria-label="Show">
-          {FILTERS.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
-          <button type="button" className="chip-btn" aria-pressed={testOnly} onClick={() => setTestOnly(!testOnly)}
-            title="Rules that are only measured, never traded">Test only{shadowN ? ` · ${shadowN}` : ""}</button>
+          {shownFilters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+          {(shadowN > 0 || testOnly) && <button type="button" className="chip-btn" aria-pressed={testOnly} onClick={() => setTestOnly(!testOnly)}
+            title="Rules that are only measured, never traded">Test only{shadowN ? ` · ${shadowN}` : ""}</button>}
         </div>
       </section>
       {last && <p className="muted last-plan" style={{ margin: "0 0 8px" }}>{last.text}</p>}
@@ -167,22 +201,23 @@ export function Tape() {
           {rows.map((r, i) => {
             const d = dateEt(r.ts), head = d !== lastDay;
             lastDay = d;
+            const sum = head ? daySummaries.get(sessionOf(r.ts)) : undefined;
             const v = r.kind === "halt"
               ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${timeEt(r.ts)}`, value: "", valueTone: "" }
-              : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : rowView(r.it);
-            const exp = r.kind === "item" ? findExperiment(r.it.strategy, exps) : null;
+              : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
+            const timed = r.kind === "item" || r.kind === "order" || r.kind === "plan";
             return (
               <li key={`${r.kind}-${r.ts}-${i}`}>
-                {head && <h2 className="day-head">{d}</h2>}
+                {head && <h2 className="day-head">{d}{sum && <span className="day-sum"> · {sum}</span>}</h2>}
                 <button type="button" className={`row ${(r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert") ? "alert" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(r)}>
                   {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
                   {(() => {
-                    const sym = r.kind === "item" ? r.it.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
+                    const sym = r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
                     return sym ? <StockBadge symbol={sym} size={36} />
                       : <SystemTile size={36} tone={v.icon}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>;
                   })()}
-                  <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{r.kind === "item" ? ` · ${timeEt(r.ts)}` : ""}</span>
-                    {exp && <span className="row-tag" aria-label={experimentTag(exp)} title={experimentTag(exp)}>Experiment</span>}</span>
+                  {/* #1325: no "Experiment" tag on every row: one rule runs, and the row above the list says it once */}
+                  <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${timeEt(r.ts)} ET` : ""}</span></span>
                   {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}
                   {v.value && <span className="row-end num"><b className={v.valueTone || undefined}>{v.value}</b></span>}
                 </button>
@@ -192,8 +227,11 @@ export function Tape() {
         </ul>
       )}
       {q.hasNextPage && <p><button disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Older"}</button></p>}
-      <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? (open.kind === "halt" ? "Halt" : open.kind === "ca" ? caView(open.c).head : open.kind === "unf" ? unfilledText(open.u) : rowView(open.it).head) : ""}>
+      <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? (open.kind === "halt" ? "Halt" : open.kind === "ca" ? caView(open.c).head : open.kind === "unf" ? unfilledText(open.u)
+        : open.kind === "order" ? orderView(open.o).head : open.kind === "plan" ? planView(open.p).head : rowView(open.it).head) : ""}>
         {open && (open.kind === "halt" ? <HaltSheetBody h={open.h} /> : open.kind === "ca" ? <CaSheet c={open.c} /> : open.kind === "unf" ? <UnfilledSheet u={open.u} />
+          : open.kind === "order" ? <OrderSheet o={open.o} exp={findExperiment(open.o.strategy, exps)} />
+          : open.kind === "plan" ? <PlanSheet p={open.p} />
           : <ItemSheet it={open.it} exp={findExperiment(open.it.strategy, exps)} />)}
       </Sheet>
     </>
@@ -238,6 +276,50 @@ function FillTimeLine({ it }: { it: Fill }) {
 }
 const secEt = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 const secCet = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+
+/** #1325: an order's sheet: the total, why, the result, and each fill with its broker time. */
+function OrderSheet({ o, exp }: { o: Order; exp: Experiment | null }) {
+  if (o.fills.length === 1) return <ItemSheet it={o.fills[0]} exp={exp} />;
+  const sold = o.side === "sell", md = o.source === "multi_day";
+  return (
+    <>
+      {exp && <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p>}
+      <div className="kv">
+        <span>{sold ? "Sold" : "Bought"}</span><span /><span className="v num">{sharesText(o.qty)} at {px(o.avgPx)} average</span>
+        <span>{sold ? "Proceeds" : "Cost"}</span><span /><span className="v num">{money(o.value)}</span>
+        <span>Rule</span><span /><span className="v">{ruleName(o.strategy)}</span>
+        {sold && <><span>Why it sold</span><span /><span className="v">{orderWhy(o)}</span></>}
+        {sold && o.pnl !== null && <><span>Result</span><span /><span className={`v num ${tone(o.pnl)}`}>{signedMoney(o.pnl)}</span></>}
+      </div>
+      <h3 style={{ fontSize: 15, margin: "16px 0 4px" }}>{o.fills.length} fills</h3>
+      <ul className="order-fills num">
+        {o.fills.map((f, i) => {
+          const t = fillTime(f);
+          return <li key={i}>{sharesText(f.qty)} at {px(f.venue_px)} <span className="muted">· {dateEt(t.ts)} {secEt(t.ts)} ET ({secCet(t.ts)} CET){t.broker ? "" : ", booked by " + NAME}</span></li>;
+        })}
+      </ul>
+      {md && sold && o.pnl === null && <p className="muted" style={{ fontSize: 14 }}>The result of the holding is under <Link to="/positions">Positions</Link>, Closed.</p>}
+      {o.tradeId && <Link to={`/positions/${o.tradeId}`} className="btn sheet-cta">Full trade details</Link>}
+    </>
+  );
+}
+
+/** #1325: the decision's sheet: each planned order and where it stands. */
+function PlanSheet({ p }: { p: Plan }) {
+  return (
+    <>
+      <p>{ruleName(p.rule)} decided{p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}{p.fillsAt ? `; its orders go out at the close of ${day(p.fillsAt)}` : ""}.</p>
+      {p.orders.length ? (
+        <ul className="order-fills num">
+          {p.orders.map((o) => <li key={`${o.symbol}-${o.action}`}><b>{o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} {o.symbol}</b>{" "}
+            {sharesText(Math.abs(o.sharesTarget - o.sharesNow))}{o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}
+            <span className="muted"> · {STATE_TEXT[o.state]}</span></li>)}
+        </ul>
+      ) : p.sellSoon.length ? <p>To sell: {p.sellSoon.join(", ")}.</p> : null}
+      {p.note && <p className="muted">{p.note}</p>}
+    </>
+  );
+}
 
 function ItemSheet({ it, exp }: { it: Item; exp: Experiment | null }) {
   const label = exp ? <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p> : null;

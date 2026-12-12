@@ -93,24 +93,31 @@ describe("lib/tapesales", () => {
 });
 
 describe("Activity: every sale, at the broker's time (#884)", () => {
-  it("the audit's test: Buys & sells equals Alpaca's FILL activities by symbol, side, shares, price and minute", async () => {
+  it("the audit's test: Orders equals Alpaca's FILL activities by symbol, side, shares, average price and minute (one row per order, #1325)", async () => {
     await start(TAPE);
-    await activate(chip("Buys & sells"));
+    await activate(chip("Orders"));
     const seen = rows().map((r) => {
-      const m = r.match(/^(Bought|Sold) (\w+) \| (?:.* · )?(\d+) at \$([\d.]+) · (?:.* · )?(\d\d:\d\d) \|/);
+      const m = r.match(/^(Bought|Sold) (\w+) \| (\d+) shares? at \$([\d.]+)(?: average)? · (?:.* · )?(\d\d:\d\d) ET \|/);
       expect(m, r).not.toBeNull();
       return `${m![2]} ${m![1] === "Sold" ? "sell" : "buy"} ${m![3]} ${m![4]} ${m![5]}`;
     }).sort();
-    const want = ALPACA.map(([s, side, n, p, t]) => `${s} ${side} ${n} ${p.toFixed(2)} ${etMin(t)}`).sort();
+    // Alpaca's fills of one order (same stock, side and client id) summed: the two XOM sales of 25 Nov are one order
+    const by = new Map<string, { n: number; v: number; t: string }>();
+    for (const [sym, side, n, p, t] of ALPACA) {
+      const k = `${sym} ${side}`, g = by.get(k) ?? { n: 0, v: 0, t };
+      by.set(k, { n: g.n + n, v: g.v + n * p, t: t > g.t ? t : g.t });
+    }
+    const want = [...by].map(([k, g]) => `${k} ${g.n} ${(g.v / g.n).toFixed(2)} ${etMin(g.t)}`).sort();
     expect(seen).toEqual(want);
+    expect(rows().find((r) => r.startsWith("Sold XOM"))).toContain("20 shares at $158.86 average · fell below its average · 2 fills");
     // the buys of 18 Nov filled at 15:59 ET, before the close: never "16:00", the minute the engine booked them
     expect(rows().filter((r) => r.startsWith("Bought")).every((r) => r.includes("15:59"))).toBe(true);
   });
 
   it("a sale the watchdog made is listed under Buys & sells from kb_health, before 0056, with its reason and time", async () => {
     await start(TAPE, [WD]);
-    await activate(chip("Buys & sells"));
-    expect(rows()[0]).toBe("Sold BIIB | closed by the watchdog while the engine was down · 11 at $264.20 · 15:31 | $2,906.20");
+    await activate(chip("Orders"));
+    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the watchdog while the engine was down · 15:31 ET | $2,906.20");
     await activate(row("BIIB"));
     expect(sheet()).toContain("Why it soldclosed by the watchdog while the engine was down");
     expect(sheet()).toContain("Filled at the broker Mon, Nov 30 15:31:02 ET (21:31:02 CET)");
@@ -120,20 +127,20 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
     const listed = fill({ side: "sell", symbol: "BIIB", qty: 11, venue_px: 264.2, ts: WD.ts, filled_at: "2026-11-30T20:31:02Z",
       exit_reason: "watchdog_close", activity: "20261130::a9", coid: null });
     await start([listed, ...TAPE], [WD]);
-    await activate(chip("Buys & sells"));
+    await activate(chip("Orders"));
     expect(rows().filter((r) => r.includes("BIIB") && r.startsWith("Sold"))).toHaveLength(1);
   });
 
   it("a fail-safe stop's fill says so, whatever the decision said for the stock", async () => {
     await start([DM, ...TAPE]);
-    await activate(chip("Buys & sells"));
-    expect(rows()[0]).toBe("Sold TMO | fail-safe stop filled while the engine was down · 4 at $615.10 · 14:02 | $2,460.40");
+    await activate(chip("Orders"));
+    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · fail-safe stop filled while the engine was down · 14:02 ET | $2,460.40");
   });
 
   it("a row without the broker's time keeps the booking time and its sheet says which it is", async () => {
     const old = fill({ side: "sell", symbol: "XOM", qty: 16, venue_px: 158.86, ts: "2026-11-25T20:52:10Z", exit_reason: "trend" });
     await start([old]);
-    expect(rows()[0]).toContain("· 15:52 |");
+    expect(rows()[0]).toContain("· 15:52 ET |");
     await activate(row("XOM"));
     expect(sheet()).toContain("Booked by kaibo Wed, Nov 25 15:52 ET. The broker's own fill time was not sent with this row");
     expect(sheet()).not.toContain("Filled at the broker");
