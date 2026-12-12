@@ -93,12 +93,10 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   const last = data[data.length - 1];
   const from = base ?? { pot: start, spy: start };
   const h = hover !== null ? data[hover] : null;
-<<<<<<< HEAD
-  const bench = benchmark === "same" ? { legend: "Same amount in SPY", short: "Same in SPY" } : { legend: "SPY, same start", short: "SPY" };
-=======
+  const bench = benchmark === "same" ? { legend: "Same amount in SPY", short: "Same in SPY", table: "Same amount in SPY (price only)" }
+    : { legend: "SPY, same start", short: "SPY", table: "SPY price, same start" };
   const exDiv = lastSpyExDividend(data.slice(1).map((d) => d.session));
   const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day);
->>>>>>> origin/main
 
   function move(e: React.PointerEvent) {
     const r = ref.current!.getBoundingClientRect();
@@ -114,11 +112,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
     <div className={compact ? "potchart compact" : "potchart"} data-draw={drawState}>
       <div className="legend chart-legend">
         <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>
-<<<<<<< HEAD
-        <span><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span></span>
-=======
-        <span title={SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />SPY, same start{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span><span className="sr-only">, price only</span></span>
->>>>>>> origin/main
+        <span title={SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span><span className="sr-only">, price only</span></span>
         <span className="spacer" />
         <button className="chart-table-btn" style={{ minHeight: 44, fontSize: 15, padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
       </div>
@@ -129,11 +123,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
       {gap && <p className="chart-caption" data-note="missing-session">{gap}</p>}
       {table ? (
         <div style={{ maxHeight: 260, overflow: "auto" }}>
-<<<<<<< HEAD
-          <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">{bench.legend}</th></tr></thead>
-=======
-          <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">SPY price, same start</th></tr></thead>
->>>>>>> origin/main
+          <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">{bench.table}</th></tr></thead>
             <tbody>{data.map((d) => <tr key={d.session}><td>{day(d.session)}</td><td className="r num">{money(d.pot)}</td><td className="r num">{money(d.spy)}</td></tr>)}</tbody>
           </table>
         </div>
