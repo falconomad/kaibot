@@ -21,6 +21,9 @@ case "$*" in
   *check_session_envelope*) [ "${ENVELOPE_RC:-0}" = 0 ] && echo "OK: 2026-12-07: 2 daily bars inside the session" \
                      || echo "FAIL: 2026-12-07: 2 of 2 daily bars have a high or low outside the regular session"
                      exit "${ENVELOPE_RC:-0}" ;;
+  *fetch_index_holdings*) [ "${HOLDINGS_RC:-0}" = 0 ] && echo "WARN: 2026-12-07: NEWCO held, not ours" \
+                     || echo "UNREADABLE: download failed"
+                     exit "${HOLDINGS_RC:-0}" ;;
   *healthcheck*) echo "$*" >> pinged.txt; exit 0 ;;
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
@@ -47,9 +50,9 @@ def repo(tmp_path):
 
 
 def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0,
-       envelope: int = 0) -> subprocess.CompletedProcess:
+       envelope: int = 0, holdings: int = 0) -> subprocess.CompletedProcess:
     env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
-           "ENVELOPE_RC": str(envelope),
+           "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings),
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -121,3 +124,13 @@ def test_the_session_envelope_check_runs_after_every_fetch_and_a_fail_is_pinged(
     assert p.returncode == 3, "the integrity check's code, not the envelope's"
     pinged = (repo / "pinged.txt").read_text()
     assert "fail daily bars: FAIL: 2026-12-07" in pinged
+
+
+def test_the_holdings_comparison_is_logged_and_never_changes_the_exit_code(repo):
+    """#1238 (D4-4): report only."""
+    (repo / "logs").mkdir()
+    p = sh(repo)
+    assert p.returncode == 0 and "WARN: 2026-12-07: NEWCO" in p.stdout
+    assert "== index holdings check" in (repo / "logs" / "fetch_daily.log").read_text()
+    p = sh(repo, rc=3, holdings=1)
+    assert p.returncode == 3 and "UNREADABLE: download failed" in p.stdout

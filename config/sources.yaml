@@ -26,6 +26,9 @@ market_data:
   allinvestview_logo_search: {use: dashboard_logo_domains, auth: none, endpoint: "https://www.allinvestview.com/api/logo-search/?q=SYMBOL",
                      limit: "60 req/min per IP", budget_per_min: 45,
                      note: "ticker -> company website for the cdn.tickerlogos.com logos (#330, #331); only scripts/fetch_symbol_meta.py --fill-domains, paced at one call every 1.2 s, and the dashboard (apps/web/api/logo-domain.ts, its own limit of 50/min); never in the engine"}
+  ishares_holdings: {use: membership_crosscheck_report_only, auth: none, endpoint: "www.ishares.com IVV holdings CSV (fileType=csv, dataType=fund)",
+                     limit: "public file on the fund page; no published limit", budget_per_min: 2, min_seconds_between_requests: 30,
+                     note: "#1238 (D4-4): one request a night (scripts/fetch_index_holdings.py, run by fetch_daily.sh): IVV's equity lines compared with the committed S&P 500 membership; report only (data/universe/holdings_check.json), never in the decision path, never shown to users; host not reachable from the build sandbox: the first run on the Mac confirms the layout"}
   yfinance:         {use: offline_research_only, auth: none, note: "unofficial; never in the live decision path"}
 fundamentals_filings:
   sec_edgar:        {use: core, auth: user_agent_with_email, limit: "10 req/s fair access", budget_per_s: 5, shared_budget_per_s: 8, note: "shared by every SEC host (www.sec.gov, data.sec.gov): Atom feed, submissions, Form 4, companyfacts. 5 a second per process, and 8 a second for all processes on the machine together (a file lock in data/ratelimit, #716): SEC counts 10 a second per IP"}
