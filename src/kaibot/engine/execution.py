@@ -189,3 +189,77 @@ def flatten_at_close(holding) -> bool:
     """Holding policy per rule: an intraday sleeve is flattened at the close minus 5 minutes, a multi-day one is
     not (it keeps its protective stop at the broker overnight)."""
     return str(getattr(holding, "value", holding)) != "multi_day"
+
+
+# ---------------------------------------------------------------- audit 4, S-1: the running cash budget
+@dataclass(frozen=True)
+class CashCut:
+    """A buy the cash budget reduced: send `shares` (at least one, fewer than asked); the rest is withheld for
+    `why` (journalled once, `md_withheld`). The target loop sends the cut order and does not cancel it while it
+    works for the shares it does not add (engine/targets.reconcile_targets)."""
+
+    shares: int
+    why: str
+
+
+@dataclass
+class CashBudget:
+    """Audit 4, S-1 (P1): the pre-send gate adds a send's buys up against the cash. The paper account lends
+    (multiplier 4), so the venue does not refuse a buy the pot cannot pay for: the engine must. `allow_leverage:
+    false` (config/profiles.yaml, `risk.profiles.allow_leverage`; true is refused) is this ceiling: with no short
+    and cash kept at or above zero, gross at live prices is at most 100% of equity at live prices.
+
+    The cut is the written rule's, not a new one: Amendment 3 of trend_momentum (Amendment 3 of mom_12_1_band) says
+    a buy that would still exceed the cash at the fill price "is cut to whole shares that fit". On the research venue
+    `SimBroker(cash_at="fill")` makes that cut at the print (broker/sim.py: `floor(cash / price)` whole shares, in the
+    order the orders arrived, after the print's earlier fills, sales first; a buy with room for no share is cancelled;
+    a later buy that still fits is filled). This is the same arithmetic, made before the send because the paper
+    account does not make it: each buy on its own, in the plan's order, cut to the whole shares the room holds or,
+    with room for none, withheld. No buy waits because an earlier one was cut (the venue does not stop either).
+
+    The room is the run's cash now (the ledger's: booked fills) plus what the session's working sales will bring
+    (choice 11: a decision's sale proceeds fund its purchases at the same print), less what its working buys will
+    cost, less `floor` (the book's hard cash floor, `min_cash_pct` of equity, BOOK_HARD_CEILINGS; decision 15, the
+    decisions of 13 Nov 2026, item 2: "the 3% cash reserve ... on the 1% hard floor"; Amendment 12 item 4 checks a
+    carried buy against the same floor). On the live path the floor also absorbs the move between the quote and the
+    fill. `working`: the working, non-protective orders of the run as (side, shares left, price or None), priced by
+    the caller at the live quote (a buy at its ask, a sale at its bid; else the sizing close). A buy whose own price
+    is unknown, or any buy while a working buy's price is unknown, is withheld (its cost cannot be bounded); a sale
+    whose price is unknown brings nothing. Sales are never asked here (they are never withheld). Pure: no reads, no
+    clock."""
+
+    cash: float
+    floor: float
+    last: dict | None = None  # audit 4, S-2: the numbers of the latest check (the order's pre-trade verdict)
+
+    def room(self, working) -> float:
+        r = float(self.cash) - float(self.floor)
+        for side, shares, px in working:
+            ok = px is not None and math.isfinite(px) and px > 0
+            if side == "sell":
+                r += float(shares) * px if ok else 0.0
+            elif not ok:
+                return -math.inf
+            else:
+                r -= float(shares) * px
+        return r
+
+    def check(self, symbol: str, qty: float, price: float | None, *, working=()) -> str | CashCut | None:
+        self.last = {"cash": round(float(self.cash), 2), "floor": round(float(self.floor), 2),
+                     "price": price, "cost": None, "room": None}
+        if not (price is not None and math.isfinite(price) and price > 0):
+            return f"{WITHHELD}cash: no price to value the buy against the cash"
+        room = self.room(working)
+        cost = float(qty) * float(price)
+        self.last.update(cost=round(cost, 2), room=round(room, 2) if math.isfinite(room) else None)
+        if cost <= room + 1e-6:
+            return None
+        fit = int(math.floor(max(room, 0.0) / float(price) + 1e-9)) if math.isfinite(room) else 0
+        fit = min(fit, int(qty) - 1)
+        said = (f"cash: {float(qty):g} shares at {float(price):.2f} cost ${cost:,.0f}, the room is "
+                f"${max(room, 0.0):,.0f} (cash ${self.cash:,.0f} with the working orders, less the floor "
+                f"${self.floor:,.0f})" if math.isfinite(room) else
+                "cash: a working buy has no price, so the room is unknown")
+        if fit >= 1:
+            return CashCut(fit, f"{WITHHELD}reduced to {fit} of {float(qty):g} shares; {said}")
+        return f"{WITHHELD}{said}"

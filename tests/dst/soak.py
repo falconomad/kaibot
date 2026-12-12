@@ -65,9 +65,10 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
     try:
         from world import BOOK_NAMES
 
-        wide = seed % WIDE_EVERY == 3 * WIDE_EVERY // 4
+        mode = seed_mode(seed)
+        wide = mode == "wide"
         res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0 and not wide,
-                       book=BOOK_NAMES if seed % BOOK_EVERY == BOOK_EVERY // 2 or wide else 0, wide=wide)
+                       book=BOOK_NAMES if mode else 0, wide=wide)
     except Exception as e:  # the harness itself broke: that is a failure of the seed too
         import traceback
 
@@ -112,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     deadline = time.monotonic() + a.minutes * 60
     print(f"soak: seeds from {first}, {a.minutes:g} minutes, {a.jobs} processes", flush=True)
     done, failed, kinds = 0, [], set()
+    book_seeds = wide_seeds = 0  # T-2 (audit 4): the big-book and full-index seeds, counted apart in soak.json
     totals = {"kills": 0, "pauses": 0, "faults": 0, "watchdog_acts": 0, "tick_errors": 0}
     cover = Coverage()
     ctx = mp.get_context("spawn")
@@ -122,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
             r = pending.pop(0)
             seed, ok, report, stats = r.get()
             done += 1
+            wide_seeds += seed_mode(seed) == "wide"
+            book_seeds += seed_mode(seed) in ("book", "wide")
             kinds |= set(stats.get("fault_kinds") or ())
             cover.add(stats)
             for k in totals:
@@ -168,16 +172,25 @@ def main(argv: list[str] | None = None) -> int:
         a.out.write_text("\n".join(lines) + "\n")
     drills_ok = all(v.startswith("PASS") for v in drilled.values())
     if a.json is not None:
-        a.json.write_text(json.dumps(result_record(a.commit, first, done, [s for s, _ in failed], drilled), indent=1)
-                          + "\n")
+        a.json.write_text(json.dumps(result_record(a.commit, first, done, [s for s, _ in failed], drilled,
+                                                   book_seeds=book_seeds, wide_seeds=wide_seeds), indent=1) + "\n")
     return 1 if failed or not drills_ok else 0
 
 
-def result_record(commit: str, first: int, seeds: int, failed: list[int], drills: dict[str, str]) -> dict:
+def seed_mode(seed: int) -> str:
+    """The soak's mode of a seed (`_run`): "wide" (the big book over the full index), "book" (the big book) or ""."""
+    if seed % WIDE_EVERY == 3 * WIDE_EVERY // 4:
+        return "wide"
+    return "book" if seed % BOOK_EVERY == BOOK_EVERY // 2 else ""
+
+
+def result_record(commit: str, first: int, seeds: int, failed: list[int], drills: dict[str, str],
+                  book_seeds: int = 0, wide_seeds: int = 0) -> dict:
     """The soak's result as the release workflow reads it (soak.json in the `dst-soak` artifact): `green` only when
     seeds ran, none failed and every drill passed. The workflow checks `commit` against the run's own commit."""
     drills_ok = all(v.startswith("PASS") for v in drills.values())
-    return {"format": 1, "commit": commit, "first_seed": first, "seeds": seeds, "failed": len(failed),
+    return {"format": 1, "commit": commit, "first_seed": first, "seeds": seeds, "book_seeds": book_seeds,
+            "wide_seeds": wide_seeds, "failed": len(failed),
             "failed_seeds": sorted(failed)[:200], "drills": drills, "drills_ok": drills_ok,
             "green": seeds > 0 and not failed and drills_ok}
 

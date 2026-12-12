@@ -6,14 +6,17 @@
 #                red by a draw another did not get) and seeds 1 to 100 in the liveness mode (audit 3 T-5: two faults
 #                kept for the last session) on four processes, about five minutes; then every crash point
 #                of the real engine (tests/crash/test_engine_crash_points.py, audit 2 5.19), about four minutes
-#   nightly-soak fresh seeds for 20 minutes, then the hunt for the planted bugs with random seeds; a failing seed
+#   nightly-soak fresh seeds in four parallel shards of 25 minutes (`soak-shards`, T-2 of audit 4: one job of 20
+#                minutes ran 250 to 340 seeds, the release gate asks for 1,000; about 1,200 now), then shard 1 hunts
+#                the planted bugs with random seeds; `nightly-soak` adds the shards up into soak.json; a failing seed
 #                opens an issue (or adds a comment to the open one) with the seed and the command that runs it again.
 #                Its report's coverage section (audit 2 5.20) counts the weeks, the book stop's modes (band mode's
 #                checks and alerts), the corporate actions (split, spin-off, merger) and plays the exit-code-5 drill.
 #                Its soak.json (commit, seeds, failed, drills) is what the release workflow reads: a release is made
 #                only from a commit whose night was green (docs/ops/auto_release.md)
-#   fresh-seeds  a dispatch with `seeds` N (#1154): N fresh seeds in shards of 1,000 (about 15-20 minutes each), then
-#                `fresh-seeds-total` adds them up (artifact `dst-fresh-seeds`: fresh.json, the failing seeds)
+#   fresh-seeds  a dispatch with `seeds` N (#1154): N fresh seeds in shards of 400 (T-11, audit 4: a shard of 1,000
+#                stopped at its 35-minute box after 350 to 830; 400 take 17 to 40 minutes), then `fresh-seeds-total`
+#                adds them up and says "ran X of N" (artifact `dst-fresh-seeds`: fresh.json, the failing seeds)
 # A seed that fails is added to tests/dst/regression_seeds.txt with its week and engine build and stays there (#859).
 name: dst
 on:
@@ -87,28 +90,83 @@ jobs:
       - name: every crash point of every case
         env: {KAIBOT_CRASH_MATRIX: "all"}
         run: uv run pytest tests/crash/test_engine_crash_matrix.py -q -p no:cacheprovider -n 4 --dist worksteal
-  nightly-soak:
-    # runs the repository's code with a read-only token; `soak-report` (no repository code) writes the issue (#561)
+  soak-shards:
+    # T-2 (audit 4): the night's fresh seeds in SOAK_SHARDS parallel shards of 25 minutes (one job of 20 minutes ran
+    # 250 to 340 seeds; the release gate asks for 1,000). Shard 1 also hunts the planted bugs and plays the drills.
+    # Each shard's seeds start 100,000 apart from one start drawn from the clock (1e6 + t % 1e9, as before).
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
-    outputs:
-      outcome: ${{ steps.soak.outcome }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]  # SOAK_SHARDS: `nightly-soak` checks that all four reported
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with: {version: "0.11.32", enable-cache: true}
       - run: uv sync --locked
-      - name: fresh seeds for 20 minutes, then the hunt for the planted bugs
-        id: soak
-        env: {PYTHONPATH: src}
+      - name: fresh seeds for 25 minutes (shard 1 then hunts the planted bugs and plays the drills)
+        env: {PYTHONPATH: src, I: "${{ matrix.shard }}", START: "${{ github.run_id }}"}
         run: |
           set -o pipefail
-          uv run python tests/dst/soak.py --minutes 20 --jobs 4 --hunt 40 --drills "refused start loop" \
-            --out soak.md --json soak.json --commit "$GITHUB_SHA" 2>&1 | tee soak.log
+          # one start per run (its id folded into the nightly range above 1e6, below the dispatch's 2e9), the
+          # shards 100,000 seeds apart (a shard runs a few hundred)
+          first=$(( 1000000 + START % 990000000 + (I - 1) * 100000 ))
+          extra=()
+          [ "$I" = 1 ] && extra=(--hunt 40 --drills "refused start loop")
+          uv run python tests/dst/soak.py --minutes 25 --jobs 4 --first "$first" "${extra[@]}" \
+            --out "soak-$I.md" --json "soak-$I.json" --commit "$GITHUB_SHA" 2>&1 | tee "soak-$I.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: dst-soak-shard-${{ matrix.shard }}
+          path: soak-*
+          if-no-files-found: ignore
+          retention-days: 30
+  nightly-soak:
+    # adds the shards up into the night's soak.json (commit, seeds, failed, drills; artifact `dst-soak`), which the
+    # release workflow reads by this job's name. Runs no repository code.
+    needs: soak-shards
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.soak.outcome }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {pattern: "dst-soak-shard-*", path: shards, merge-multiple: true}
+        continue-on-error: true
+      - name: the night's shards, added up
+        id: soak
+        env: {SHARDS: "4"}
+        run: |
+          set -euo pipefail
+          mkdir -p shards
+          shopt -s nullglob
+          files=(shards/soak-*.json)
+          if [ "${#files[@]}" -gt 0 ]; then jq -s '.' "${files[@]}" > all.json; else echo '[]' > all.json; fi
+          # green only when every shard reported on this commit, none failed, and shard 1's drills passed
+          jq --arg commit "$GITHUB_SHA" --argjson shards "$SHARDS" '{
+              format: 1, commit: $commit, shards: $shards, shards_reported: length,
+              first_seed: (map(.first_seed) | min), seeds: (map(.seeds) | add // 0),
+              book_seeds: (map(.book_seeds // 0) | add // 0), wide_seeds: (map(.wide_seeds // 0) | add // 0),
+              failed: (map(.failed) | add // 0), failed_seeds: (map(.failed_seeds) | add // [] | sort | .[:200]),
+              drills: (map(.drills) | add // {}), commits_ok: (all(.commit == $commit))}
+            | .drills_ok = ((.drills | length) > 0 and all(.drills[]; startswith("PASS")))
+            | .green = (.seeds > 0 and .failed == 0 and .drills_ok and .shards_reported == .shards and .commits_ok)' \
+            all.json > soak.json
+          { jq -r '"\(.seeds) seeds (\(.book_seeds) on the big book, \(.wide_seeds) of them on the full index) in "
+                   + "\(.shards_reported) of \(.shards) shards: \(.failed) failed"' soak.json
+            for f in shards/soak-*.md; do echo; cat "$f"; done; } > soak.md
+          cat shards/soak-*.log > soak.log 2>/dev/null || touch soak.log
+          cat soak.json
+          [ "$(jq -r .green soak.json)" = true ] || { echo "::error::the nightly soak is not green (soak.json)"; exit 1; }
       - name: summary
         if: always()
         run: |
@@ -178,7 +236,7 @@ jobs:
       first: ${{ steps.plan.outputs.first }}
     steps:
       - id: plan
-        env: {SEEDS: "${{ inputs.seeds }}", SHARD_SEEDS: "1000", MAX_SEEDS: "40000"}
+        env: {SEEDS: "${{ inputs.seeds }}", SHARD_SEEDS: "400", MAX_SEEDS: "40000"}  # at most 100 shards (matrix: 256)
         run: |
           set -euo pipefail
           case "$SEEDS" in ""|*[!0-9]*) echo "::error::seeds must be a whole number, not '$SEEDS'"; exit 1 ;; esac
@@ -194,7 +252,7 @@ jobs:
   fresh-seeds:
     needs: fresh-plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45  # a shard of 1,000 seeds takes about 15-20 minutes; soak.py stops itself at 35
+    timeout-minutes: 75  # a shard of 400 seeds takes about 17-40 minutes (T-11); soak.py stops itself at 60
     permissions:
       contents: read
     strategy:
@@ -212,7 +270,7 @@ jobs:
               I: "${{ matrix.shard.i }}"}
         run: |
           set -o pipefail
-          uv run python tests/dst/soak.py --minutes 35 --jobs 4 --first "$FIRST" --max-seeds "$N" \
+          uv run python tests/dst/soak.py --minutes 60 --jobs 4 --first "$FIRST" --max-seeds "$N" \
             --out "shard-$I.md" --json "shard-$I.json" --commit "$GITHUB_SHA" 2>&1 | tee "shard-$I.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
@@ -249,14 +307,17 @@ jobs:
             all.json > fresh.json
           {
             echo "### Fresh seeds on \`$GITHUB_SHA\` (#1154)"
-            jq -r '"\(.seeds) of \(.requested) seeds in \(.shards_reported) of \(.shards) shards: \(.failed) failed"
+            jq -r '"ran \(.seeds) of \(.requested) seeds in \(.shards_reported) of \(.shards) shards: \(.failed) failed"
+                   + (if .seeds < .requested then " (NOT all seeds ran: not green)" else "" end)
                    + (if .failed > 0 then "; failing seeds: \(.failed_seeds | map(tostring) | join(", "))" else "" end)' fresh.json
             echo
             echo "Run a seed again: \`PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py <seed> --trace\`"
             for f in shards/shard-*.md; do echo; cat "$f"; done
           } >> "$GITHUB_STEP_SUMMARY"
           cat fresh.json
-          [ "$(jq -r .green fresh.json)" = true ] || { echo "::error::the fresh seeds are not green (fresh.json)"; exit 1; }
+          [ "$(jq -r .green fresh.json)" = true ] || {
+            echo "::error::the fresh seeds are not green: $(jq -r '"ran \(.seeds) of \(.requested), \(.failed) failed"' fresh.json)"
+            exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: {name: dst-fresh-seeds, path: fresh.json, if-no-files-found: ignore, retention-days: 90}

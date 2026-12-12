@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
-import { ROUTE_LOADERS, isLazyRoute } from "./routes";
+import { DEST, ROUTE_LOADERS, isLazyRoute } from "./routes";
 
 describe("lazy routes (#80)", () => {
   it("keeps the first screen (sign-in, shell, Home) out of the lazy set", () => {
@@ -17,8 +17,8 @@ describe("lazy routes (#80)", () => {
   });
 
   it("has a loader for every nav link except Home, so hover and focus can warm it", () => {
-    const navTargets = [...shellSrc.matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]);
-    expect(navTargets.length).toBeGreaterThanOrEqual(7); // #1339: Go / no-go and Strategy are one page, Rule
+    const navTargets = [...shellSrc.matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]).concat(Object.values(DEST));
+    expect(navTargets.length).toBeGreaterThanOrEqual(8); // page map v5: six links, Settings and Help in the account menu
     for (const to of navTargets) expect(isLazyRoute(to)).toBe(to !== "/");
     expect(shellSrc.match(/\{\.\.\.warm\((n\.)?to\)\}/g)).toHaveLength(2); // top nav and tab bar
   });

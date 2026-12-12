@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Onboarding } from "./Onboarding";
-import { glitches, hasAlert, render, text } from "./testkit";
+import type { ReactElement } from "react";
+import { glitches, hasAlert, render as baseRender, text, type Seed } from "./testkit";
+
+// #1319: the wizard first asks for the runs. These tests are about the four steps with no run in progress (the first
+// sign-in, or after a run ended), so kb_runs answers an empty list unless a test seeds another answer.
+type Opts = Parameters<typeof baseRender>[1];
+const render = (el: ReactElement, opts: Opts = {}) =>
+  baseRender(el, { ...opts, seeds: [{ key: ["runs"], data: [] } as Seed, ...(opts?.seeds ?? [])] });
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 

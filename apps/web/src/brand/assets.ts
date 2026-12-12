@@ -44,7 +44,7 @@ export function manifest() {
     shortcuts: [
       { name: "Positions", url: "/positions" },
       { name: "Activity", url: "/activity" },
-      { name: "Engine", url: "/health" },
+      { name: "Safety", url: "/safety" },
     ],
   };
 }
