@@ -52,8 +52,8 @@ describe("ErrorBoundary", () => {
     expect(alert).not.toBeNull();
     expect(alert.getAttribute("data-part")).toBe("Pot");
     expect(alert.textContent).toContain(BOUNDARY_TEXT);
-    expect(alert.textContent).toContain("Reload, or open the Engine page.");
-    expect(alert.querySelector('a[href="/health"]')).not.toBeNull();
+    expect(alert.textContent).toContain("Reload, or open the Safety page.");
+    expect(alert.querySelector('a[href="/safety"]')).not.toBeNull();
     expect(button("Retry")).toBeTruthy();
     expect(body.textContent).not.toContain("before");
     expect(logged("Pot")).toBe(true);
