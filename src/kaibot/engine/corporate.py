@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
+from kaibot.broker.protocol import OrderRequest
 from kaibot.engine.core_common import _et, _posted_since, log
 from kaibot.engine.dividends import match_payment, open_accruals
 from kaibot.engine.ledger import (
@@ -46,6 +48,8 @@ class CorporateActions:
         if not b.sleeves and not due:  # nothing held and no accrued dividend waiting for its payment
             return
         shares0 = {k: s.qty for k, s in b.sleeves.items()}
+        bpos: dict = {}
+        rows: list[dict] = []
         try:
             if self.corporate_actions is not None:
                 acts = list(self.corporate_actions(today) or ())
@@ -53,7 +57,8 @@ class CorporateActions:
                 if self.ex_dividends is not None:
                     self._accrue_dividends(b, today)
                 rows = self._match_dividend_payments(self._corporate_activities(today))
-                bq = {s: float(p["qty"]) for s, p in self.broker.positions().items()}
+                bpos = dict(self.broker.positions())
+                bq = {s: float(p["qty"]) for s, p in bpos.items()}
                 unbooked: list = []
                 acts = actions_from_activities(rows, b.qty_by_symbol(), bq, announced=self._announced_splits(
                     today, rows), unbooked=unbooked)
@@ -63,7 +68,9 @@ class CorporateActions:
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200]}, self._rid())
             return
         for a in acts:
-            self._book_action(b, a)
+            self._book_action(b, self._whole_split(b, a, bpos, rows) if self.corporate_actions is None else a)
+        if self.corporate_actions is None:
+            self._sell_split_fractions(b, today, bpos)
         if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
             self._adopt_actions(b, today)
         if self.daily is not None and {k: s.qty for k, s in b.sleeves.items()} != shares0:
@@ -556,10 +563,84 @@ class CorporateActions:
                                                          "paid": round(net, 2)}, self._rid())
         return out
 
+    def _whole_split(self, b, a: Action, bpos: Mapping[str, dict], rows: list[dict]) -> Action:
+        """Audit v1 #1: a live split that leaves a fraction of a share in any sleeve is booked whole
+        (`Ledger._split_whole`): the sleeves end in whole shares that add up to the venue's. The venue either paid
+        cash in lieu of the account's fraction (its count is whole) or kept it (its count has the fraction: `kept`,
+        sold by `_sell_split_fractions`). The price of the parts that move: Alpaca's cash in lieu over the
+        account's fraction when a row of the symbol carries it, else the first price after the split (the venue's
+        `current_price`, then the last price, then the split-adjusted last mark). No price at all: booked as
+        before (a fraction stays; the order policy refuses it and the reconciliation shows it)."""
+        if a.kind != "split" or a.ratio is None or a.whole or (a.ref and a.ref in b.booked) \
+                or (a.row_ref and a.row_ref in b.booked):
+            return a
+        r = float(a.ratio)
+        holders = b.holders(a.symbol)
+        exact = [s.qty * r for s in holders]
+        if not holders or all(abs(x - round(x)) <= 1e-9 for x in exact):
+            return a
+        total = sum(exact)
+        frac = total - math.floor(total + 1e-9)
+        venue = (bpos.get(a.symbol) or {}).get("qty")
+        kept = venue is not None and abs(float(venue) - round(float(venue))) > 1e-9
+        px = None
+        cil = 0.0
+        for row in rows:
+            if row.get("symbol") == a.symbol and row.get("activity_type") in (*SPLIT_ROW_TYPES, "CIL"):
+                try:
+                    cil += max(float(row.get("net_amount") or 0.0), 0.0)
+                except (TypeError, ValueError):
+                    continue
+        if cil > 0 and frac > 1e-9 and not kept:
+            px = cil / frac
+        if px is None:
+            cp = (bpos.get(a.symbol) or {}).get("current_price")
+            try:
+                px = float(cp) if cp not in (None, "") else None
+            except (TypeError, ValueError):
+                px = None
+        if not (px and math.isfinite(px) and px > 0):
+            px = self._md_price(a.symbol) if hasattr(self, "_md_price") else None
+        if not (px and math.isfinite(px) and px > 0):
+            marks = [s.mark / r for s in holders if s.mark]
+            px = marks[0] if marks else None
+        if not (px and math.isfinite(px) and px > 0):
+            log.error("split of %s leaves a fraction and has no price: booked with the fraction", a.symbol)
+            return a
+        return replace(a, whole=True, kept=kept, price=float(px))
+
+    def _sell_split_fractions(self, b, today: date, bpos: Mapping[str, dict]) -> None:
+        """Audit v1 #1: the venue kept the account's fraction of a split (its count is not whole). The sleeve that
+        holds it (`Ledger._split_whole`) sells it at the venue: one fractional DAY market sale through the order
+        manager (`split_fraction`, its intent journalled first; an open one is reused, never doubled). Its fill is
+        booked as any sale, and the books and the venue are whole again. Never raises."""
+        rid = self._rid()
+        session = str(today)
+        for (strategy, sym), s in list(b.sleeves.items()):
+            part = s.qty - math.floor(s.qty + 1e-9)
+            venue = (bpos.get(sym) or {}).get("qty")
+            if part <= 1e-9 or venue is None or abs(float(venue) - round(float(venue))) <= 1e-9:
+                continue
+            try:
+                om = self._md_om(rid)
+                if om is None:
+                    raise RuntimeError("no order manager for the run")
+                coid = om.next_coid(rid, strategy, sym, session, "split_fraction", side="sell")
+                om.submit(OrderRequest(sym, "sell", round(part, 9), "market", "day", coid), strategy=strategy,
+                          purpose="split_fraction", session=session, meta={"reason": "split_fraction"},
+                          override_block=True)
+                self.store.event("split_fraction_sale", {"symbol": sym, "strategy": strategy,
+                                                         "qty": round(part, 9), "coid": coid}, rid)
+            except Exception as e:
+                log.exception("split fraction of %s not sold", sym)
+                self.store.event("corporate_actions_error", {"day": session, "symbol": sym,
+                                                             "error": f"split fraction not sold: {e}"[:200],
+                                                             "action": "sold again at the next check"}, rid)
+
     def _book_action(self, b, a: Action) -> None:
         if not b.holders(a.symbol):
             return
-        if a.kind == "split" and a.ref and a.ref in b.booked:
+        if a.kind == "split" and ((a.ref and a.ref in b.booked) or (a.row_ref and a.row_ref in b.booked)):
             return  # audit 3 (#822): booked already (the late retry reads the same row again): not journalled twice
         div0, qty0 = b.dividends_total, b.qty_by_symbol().get(a.symbol, 0.0)
         self._book(*a.entry(b.run_id))
