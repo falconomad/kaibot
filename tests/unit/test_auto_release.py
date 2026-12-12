@@ -511,6 +511,7 @@ while i < len(args):
     if a == "--jq": jq = args[i + 1]; i += 2; continue
     if a == "--method": method = args[i + 1]; i += 2; continue
     if a == "-f": k, v = args[i + 1].split("=", 1); fields[k] = v; i += 2; continue
+    if a == "-H": i += 2; continue
     if a in ("--paginate", "--silent"): i += 1; continue
     path = a; i += 1
 with open(os.environ["FAKE_GH_LOG"], "a") as f:
@@ -527,6 +528,7 @@ if jq:
     sys.stdout.write(r.stdout); sys.exit(r.returncode)
 sys.stdout.write(text)
 '''
+REQ = str(__import__("kaibot.engine.schema", fromlist=["x"]).REQUIRED_MIGRATION)  # #1145
 WF = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
 R = "falconomad/kaibot"
 SHA = "c" * 40
@@ -576,6 +578,8 @@ def routes(tmp, **over):
         f"GET repos/{R}/git/ref/tags/rel-20261130-1": {"object": {"type": "tag", "sha": "t" * 40}},
         f"GET repos/{R}/git/tags/{'t' * 40}": {"object": {"sha": OLD}},
         f"GET repos/{R}/compare/{OLD}...{SHA}": {"status": over.pop("newer", "ahead")},
+        f"GET repos/{R}/contents/src/kaibot/engine/schema.py": {  # #1145: read at the commit, no checkout
+            "__file__": over.pop("schema_file", str(ROOT / "src/kaibot/engine/schema.py"))},
         f"POST repos/{R}/git/tags": {"sha": "e" * 40},
         f"POST repos/{R}/git/refs": {},
     }
@@ -621,7 +625,7 @@ def test_the_workflow_shape():
 def test_a_proven_commit_is_the_candidate(tmp_path):
     r, o, summary, calls = play(tmp_path, "candidate", {})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
     assert f"Candidate: `{SHA}` (soak run 60, 1302 seeds, 0 failed)." in summary
     assert not [c for c in calls if c["method"] != "GET"]  # the candidate job writes nothing
 
@@ -655,7 +659,7 @@ def test_an_unproven_commit_is_refused(tmp_path, over, why):
 def test_a_skipped_or_neutral_duplicate_of_a_passed_check_is_ignored(tmp_path, where, dup):
     r, o, summary, _ = play(tmp_path, "candidate", {}, **{where: [("seeds", *dup), ("web", *dup)]})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
 
 
 @pytest.mark.parametrize("where", ["runs_before", "runs_after"])
@@ -677,7 +681,8 @@ def test_a_check_with_only_skipped_or_neutral_runs_still_refuses(tmp_path, only)
 
 
 def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
-    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99",
+           "REQUIRED": REQ}
     r, _, summary, calls = play(tmp_path, "tag", env)
     assert r.returncode == 0, r.stdout + r.stderr
     posts = [c for c in calls if c["method"] == "POST"]
@@ -688,6 +693,7 @@ def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
     msg = f["message"]
     assert f"commit: {SHA}" in msg and "soak-run: 60 (https://github.com/falconomad/kaibot/actions/runs/60)" in msg
     assert "soak-seeds: 1302 (0 failed)" in msg and "made-by: release workflow run 99" in msg
+    assert f"required-migration: {int(REQ):04d}" in msg and ar.required_migration(msg) == int(REQ)  # #1145
     assert posts[1]["fields"] == {"ref": f"refs/tags/rel-{day}-1", "sha": "e" * 40}
     # the same message on a real tag: release.sh --verify accepts it, and so does the Mac's job
     repo = tmp_path / "r"
@@ -703,14 +709,16 @@ def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
 
 
 def test_the_tag_job_makes_no_second_release_on_one_day(tmp_path):
-    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99",
+           "REQUIRED": REQ}
     day = datetime.now(UTC).strftime("%Y%m%d")
     r, _, summary, calls = play(tmp_path, "tag", env, today=[{"ref": f"refs/tags/rel-{day}-1"}])
     assert r.returncode == 0 and "at most one release a day" in summary
     assert not [c for c in calls if c["method"] == "POST"]
 
 
-@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}])
+@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}, {"REQUIRED": "6x"},
+                                 {"REQUIRED": ""}])
 def test_the_tag_job_refuses_a_bad_record(tmp_path, bad):
     env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99", **bad}
     r, _, _, calls = play(tmp_path, "tag", env)
@@ -780,3 +788,12 @@ def test_the_schema_level_is_read_with_the_publishable_key_and_never_raises(monk
     assert ar.schema_level(None).level == 63
     assert ar.required_migration("commit: x\nrequired-migration: 0064\n") == 64
     assert ar.required_migration("commit: x\n") is None
+
+
+def test_a_commit_without_a_readable_required_migration_gets_no_release(tmp_path):
+    """#1145: the candidate job reads REQUIRED_MIGRATION at the commit; none readable, no release."""
+    bad = tmp_path / "schema.py"
+    bad.write_text("REQUIRED_MIGRATION = int('63')\n")
+    r, o, summary, _ = play(tmp_path, "candidate", {}, schema_file=str(bad))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "false"} and "has no readable REQUIRED_MIGRATION" in summary, summary
