@@ -111,9 +111,37 @@ def test_no_key_budget_refused_or_a_broken_answer_give_the_template():
 def test_the_template_states_the_facts():
     t = dn.plain(F())
     assert "bought 12 AAA" in t and "sold 8 BBB" in t and "Not bought: FFF, EEE" in t and "Holding 2 stocks" in t
+    assert t.startswith("Trend momentum: ") and R not in t
+    assert t.endswith("Pot $100,512.37 at the last close, cash $4,521.10.")
     assert dn.unknown_numbers(t, F()) == []
     empty = dn.facts(D, {}, {R: {}}, {"equity": None, "cash": None})
-    assert dn.plain(empty) == f"{R}: no trades today. Holding nothing."
+    assert dn.plain(empty) == "Trend momentum: no trades today. Holding nothing."
+    assert dn.plain(dn.facts(D, {}, {}, {"equity": None, "cash": None})) == "No trading records for Wed 18 Nov."
+
+
+def test_the_template_in_plain_words_for_the_recorded_11_dec_facts():
+    """#1369 (hand-off from #1328 UI-10): Home showed "trend_momentum: no trades today. Holding 24 stocks. Book:
+    equity $93,184.17 at the last close, cash $10,177.2." The content guide: the rule's plain name, "pot", money
+    with two decimals."""
+    held = {R: {f"S{i:02d}": (10.0, 50.0) for i in range(24)}}
+    f = dn.facts(date(2026, 12, 11), {}, held, {"equity": 93184.17, "cash": 10177.2})
+    t = dn.plain(f)
+    assert t == ("Trend momentum: no trades today. Holding 24 stocks. "
+                 "Pot $93,184.17 at the last close, cash $10,177.20.")
+    assert dn.unknown_numbers(t, f) == []
+    # a model paragraph with the two-decimal form passes the facts-only check
+    assert dn.unknown_numbers("The pot was $93,184.17 with $10,177.20 in cash.", f) == []
+    one = dn.facts(date(2026, 12, 11), {}, {R: {"AAA": (3.0, 9.0)}}, {"equity": 1234567.0, "cash": 0.5})
+    assert dn.plain(one) == ("Trend momentum: no trades today. Holding 1 stock. "
+                             "Pot $1,234,567.00 at the last close, cash $0.50.")
+
+
+def test_plain_names_money_and_dates():
+    assert dn.rule_name("trend_momentum") == "Trend momentum"
+    assert dn.rule_name("mom_12_1_band") == "12-month momentum"
+    assert dn.rule_name("new_rule_x") == "New rule x"
+    assert dn.usd(10177.2) == "$10,177.20" and dn.usd(0) == "$0.00" and dn.usd(-17.4) == "\u2212$17.40"
+    assert dn.day_words("2026-12-11") == "Fri 11 Dec" and dn.day_words("2026-11-18") == "Wed 18 Nov"
 
 
 def test_the_tool_decides_nothing():
@@ -323,12 +351,17 @@ def test_a_corrected_note_keeps_its_words_and_takes_the_ledgers_figures():
     model = {"session": "2026-12-04", "facts": f, "source": "model", "model": "m", "why": None, "cost_usd": 0.0004,
              "text": "kaibo bought 17 A. The book ended at $95,789.76 with $2,050.23 in cash."}
     new = corrected(model, 95777.9, 2050.23, at)
-    assert new["text"] == "kaibo bought 17 A. The book ended at $95,777.9 with $2,050.23 in cash."
+    assert new["text"] == "kaibo bought 17 A. The book ended at $95,777.90 with $2,050.23 in cash."
     assert new["source"] == "model" and new["cost_usd"] == 0.0 and book_of(new) == (95777.9, 2050.23)
     assert new["corrected"] == at.isoformat() and "$95,789.76" in new["why"]
     assert event_body(new)["corrected"] == at.isoformat() and status_block(new)["corrected"] == at.isoformat()
     # a paragraph that does not show the old figures as written: the template, from the corrected facts
     vague = {**model, "text": "kaibo bought 17 A; the book is near ninety-six thousand."}
     other = corrected(vague, 95777.9, 2050.23, at)
-    assert other["source"] == "template" and "$95,777.9 at the last close" in other["text"]
+    assert other["source"] == "template" and "Pot $95,777.90 at the last close, cash $2,050.23." in other["text"]
+    # a note written before #1369 ("$95,777.9", one decimal) is still corrected in place, to two decimals
+    legacy = {**model, "text": "The book ended at $95,777.9 with $2,050.2 in cash."}
+    legacy["facts"] = {**f, "book": {"equity_at_last_close_usd": 95777.9, "cash_usd": 2050.2}}
+    again = corrected(legacy, 95778.01, 2050.2, at)
+    assert again["source"] == "model" and again["text"] == "The book ended at $95,778.01 with $2,050.20 in cash."
     assert "corrected" not in event_body(model)

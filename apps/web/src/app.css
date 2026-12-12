@@ -556,7 +556,7 @@ main > * { min-width: 0; max-width: 100%; }
 }
 /* #673: one row from 1280 px, the halt chip too: the trading chip gives way (its reason ends in an ellipsis; the full
    line is its title and what a screen reader hears), never the logo or the nav */
-@media (min-width: 1280px) { header.top { flex-wrap: nowrap; } nav.topnav { flex: none; } header.top .engine-chip { min-width: 0; } header.top .trading-line b { white-space: nowrap; } }
+@media (min-width: 1100px) { header.top { flex-wrap: nowrap; } nav.topnav { flex: none; } header.top .engine-chip { min-width: 0; } header.top .trading-line b { white-space: nowrap; } }
 
 /* ---------- v4 PR 4: rows (Positions, Activity) and their sheets ---------- */
 .pos-head { display: flex; flex-direction: column; gap: 8px; }
@@ -834,8 +834,9 @@ table.pos-table tfoot td.r { text-align: right; }
 @media (pointer: coarse) { select, select.chip { font-size: 16px; } }
 /* M-9: a flick at the end of a sheet no longer scrolls the page behind it */
 .sheet-root, dialog.kb-sheet { overscroll-behavior: contain; }
-/* #1347 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1279 px: 64 px tall, the
-   first four links and a More ▾ menu for the rest, the chip's dot and first word. 1280 px and up: 80 px, every link.
+/* #1347 / #1322 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1099 px: 64 px tall,
+   the first four links and a More ▾ menu for Rule and Safety, the chip's dot and first word. 1100 px and up: every link.
+   The account menu (⚙: Settings, Help, Sign out) sits at the right from 761 px.
    The menu is the design system's "menu": the sheet's surface, corner 16, hairline, --elev-sheet. */
 .navmenu { position: relative; display: none; }
 .navmenu-btn { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; height: auto; padding: 0 8px;
@@ -857,7 +858,7 @@ table.pos-table tfoot td.r { text-align: right; }
   nav.topnav { flex-wrap: nowrap; flex: none; }
   header.top .engine-chip { min-width: 0; flex: 0 1 auto; }
 }
-@media (min-width: 761px) and (max-width: 1279px) {
+@media (min-width: 761px) and (max-width: 1099px) {
   header.top { min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
   nav.topnav a.nav-fold { display: none; }
   .navmenu.nav-more { display: block; }
@@ -868,3 +869,6 @@ table.pos-table tfoot td.r { text-align: right; }
     position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header.top .ts-chip .trading-tl { display: inline; }
 }
+.navmenu.account-menu { display: block; flex: none; }
+.account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
+@media (max-width: 760px) { .navmenu.account-menu { display: none; } }

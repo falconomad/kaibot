@@ -55,7 +55,7 @@ export function HowItDecides() {
         </section>
       ))}
       <p className="muted" style={{ fontSize: 14, margin: 0 }}>
-        What it did today is on <Link to="/activity">Activity</Link>; whether it is running and safe is on <Link to="/health">Engine</Link>.
+        What it did today is on <Link to="/activity">Activity</Link>; whether it is running and safe is on <Link to="/safety">Safety</Link>.
       </p>
     </>
   );

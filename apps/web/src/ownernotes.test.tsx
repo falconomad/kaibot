@@ -173,7 +173,7 @@ describe("N10: since you last looked", () => {
     expect(d.lines[0]).toMatchObject({ tone: "red", to: `/activity?show=alerts&at=${encodeURIComponent(at(20))}` });
     expect(d.lines[4].to).toBe(`/activity?show=orders&at=${encodeURIComponent(at(41))}`);
     expect(d.lines[2].tone).toBe("calm");
-    expect(d.lines[1].to).toBe("/health");
+    expect(d.lines[1].to).toBe("/safety");
   });
   it("decisions: buys decided, setups passed on, carries", () => {
     const d = digest(T0, [ev(33, "multi_day_carry", { carried: [["AAPL", 4, 0]] })], [sig(43, "COST", true), sig(44, "CAT", false), sig(45, "AMD", false)], 1);
