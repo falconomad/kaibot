@@ -1907,6 +1907,12 @@ class Checker:
         self.bought: dict[str, list[tuple[str, datetime]]] = {}
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.withheld: set[tuple[str, str]] = set()
+        # #1183 (audit 4 T-1): (session, symbol) -> the shares the journal booked on that session's own market buys.
+        # 12d's "held" baseline is the book BEFORE the window's buys: a kill in the send minute lets the restarted
+        # engine book the first execution of the day's own buy before the checker's first look at the window
+        self.own_buys_booked: dict[tuple[str, str], float] = {}
+        # T-13 ruling (#1219): symbol -> the ex-dates of this run's booked splits (a carry is dropped after a split)
+        self.split_ex: dict[str, set[str]] = {}
         self.sized: list[tuple[str, int]] = []  # (session, buys) the size check judged (15, #862)
         self.ruled: list[tuple[str, tuple, bool]] = []  # #862: (fill session, names wanted, market on) 15e judged
         self.resized: list[tuple] = []  # #862: (session, symbol, held, target) resize trades 15f saw
@@ -1974,6 +1980,8 @@ class Checker:
                     if row:
                         self.split_refs.add((b.get("run_id"), row))
                     sym = b["symbol"]
+                    if b.get("ex_date"):
+                        self.split_ex.setdefault(str(sym), set()).add(str(b["ex_date"])[:10])
                     total = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
                     if b.get("whole") and not b.get("kept") and b.get("price") is not None:
                         # audit v1 #1: the account's fraction sold at the price (cash in lieu); sleeves end whole
@@ -2020,6 +2028,10 @@ class Checker:
                 if aid is not None:
                     self.booked.add(aid)
                 sign = 1.0 if b["side"] == "buy" else -1.0
+                own = str(b.get("coid") or "").split("-")
+                if b["side"] == "buy" and len(own) >= 4 and own[-2] in MARKET_PURPOSES and own[-4] == b["symbol"]:
+                    key = (f"{own[-3][:4]}-{own[-3][4:6]}-{own[-3][6:8]}", str(b["symbol"]))
+                    self.own_buys_booked[key] = self.own_buys_booked.get(key, 0.0) + float(b["qty"])
                 self.fills_cash += -sign * float(b["qty"]) * float(b["px"]) - float(b.get("fees") or 0.0)
                 self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * float(b["qty"])
             elif kind == "md_send":
@@ -2032,7 +2044,9 @@ class Checker:
                     for sym, shares, *_ in b.get("targets") or []:
                         sl[(str(b.get("strategy")), str(sym))] = int(shares)
                 # finding 3: a name a decision's send leaves out keeps its shares (no resize week)
-                if b.get("decided") and str(b.get("session")) in self.decided:
+                # T-12 ruling (#1218): a late send (`late_of`) of a decided fill session is that decision's send too
+                if b.get("decided") and (str(b.get("session")) in self.decided
+                                         or (b.get("late_of") and str(b.get("late_of")) in self.decided)):
                     st = str(b.get("strategy"))
                     self.decided_send[st] = max(self.decided_send.get(st, ""), str(b.get("session")))
                 for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
@@ -2437,8 +2451,11 @@ class Checker:
         if start <= now < end:
             if day not in self.held_at:
                 book = eng.ledger.book(self.rid)
-                self.held_qty[day] = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
-                self.held_at[day] = set(self.held_qty[day])
+                held = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
+                self.held_at[day] = set(held)
+                # #1183: less what this window's own buys have already booked (a kill in the send minute books them
+                # at the restart, before this first look): the baseline is the book the send was sized from
+                self.held_qty[day] = {s: q - self.own_buys_booked.get((day, s), 0.0) for s, q in held.items()}
             blocked = self._buy_blocked(now, day)
             if blocked is not None:
                 self.buy_chances.setdefault(day, []).append((now, blocked))
@@ -2663,6 +2680,10 @@ class Checker:
             if have < want and any(s >= since and x == sym for s, x in self.withheld | self.lost_buys):
                 continue
             if have < want and sym in failsafe_sold:
+                continue
+            # T-13 ruling (#1219): a part-filled plan is not carried after a split of the name booked after its latest
+            # send target (its shares are on the old basis) until a later decision's send names it again
+            if have < want and any(ex > since for ex in self.split_ex.get(sym, ())):
                 continue
             # more shares than the target with no buy of the name since it was journalled: not a buy of the excess (a
             # decision taken while an earlier fill was not booked yet, its buy held back by the double-buy guard,
