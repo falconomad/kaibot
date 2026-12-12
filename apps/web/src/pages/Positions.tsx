@@ -19,6 +19,8 @@ import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { StockBadge, companyName } from "../components/StockBadge";
 import { StockSummary } from "../components/StockSummary";
+import { SectorWeights } from "../components/SectorWeights";
+import { PriceChartBlock } from "../components/PriceChart";
 import { useBook } from "../components/useBook";
 import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
@@ -42,7 +44,7 @@ import { type BuyState, buyState, buyStateText, carriesFrom } from "../lib/carry
 import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, sessionDate } from "../lib/plantoday";
 import { planNotes } from "../lib/planlate";
 import { markOf, potLive } from "../lib/marks";
-import { type HoldingRow, type SortDir, type SortKey, bySector, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
+import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 
 const PAGE = 50;
 type IntradayPos = { qty: number; fill: number | null; stop: number; target: number; status: string; last: number | null; trade_id: number };
@@ -162,6 +164,8 @@ export function Positions() {
             </StatusRow>
           )}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
+          {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
+          {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
           {book.isError && <ErrorState compact what="The multi-day book" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <>
@@ -243,13 +247,12 @@ const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
 ];
 
 /** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
- *  aria-sort), a total row equal to the header's invested amount, a cash row, and each sector's weight. A row opens the
+ *  aria-sort), a total row equal to the header's invested amount, and a cash row (each sector's weight against the cap: web4's bars above). A row opens the
  *  same sheet as a phone row. */
 function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; multiRule: boolean; onOpen: (key: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });
   const list = sortRows(rows, sort.key, sort.dir);
   const t = totals(rows, pot);
-  const sectors = rows.some((r) => r.sector) ? bySector(rows, pot) : [];
   const press = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === "descending" ? "ascending" : "descending") : key === "stock" ? "ascending" : "descending" }));
   return (
     <div className="pos-table-wrap">
@@ -279,9 +282,6 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
           {t.cash !== null && <tr><th scope="row">Cash</th><td className="r num">{weightText(t.cashWeight)}</td><td className="r num">{money(t.cash)}</td><td /><td /><td /><td /></tr>}
         </tfoot>
       </table>
-      {sectors.length > 1 && (
-        <p className="muted pos-sectors num"><b>By sector</b> {sectors.map((x) => `${x.sector} ${weightText(x.weight)}`).join(" · ")}</p>
-      )}
     </div>
   );
 }
@@ -391,6 +391,8 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
         {p.dividends > 0 && <><span>Dividends</span><span /><span className="v">{money(p.dividends)}</span></>}
       </div>
+      {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
+      <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
       {(() => {
         const rs = sellWhen(p.sellWhen);
         return rs.length > 0 && (

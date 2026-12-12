@@ -178,7 +178,10 @@ export const PAGES: Page[] = [
     empty: [{ key: ["config", 1], data: config0 }, { key: ["chapters", 1], data: [] }],
     loaded: [{ key: ["config", 1], data: configThemes() }, { key: ["chapters", 1], data: chapters }] },
   { name: "Settings", el: <Settings />, keys: [], empty: [], loaded: [] },
-  { name: "New run", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"]], empty: [{ key: ["health"], data: health0 }], loaded: [{ key: ["health"], data: health1() }] },
+  // #1319: empty is the first run (no run yet: the four steps); loaded is a run in progress (step 0, what it holds)
+  { name: "New run", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"], ["runs"]],
+    empty: [{ key: ["health"], data: health0 }, { key: ["runs"], data: [] }],
+    loaded: [{ key: ["health"], data: health1() }, { key: ["runs"], data: [run] }, book(RAW_BOOK)] },
   { name: "Sign in", el: <SignIn />, keys: [], empty: [], loaded: [] },
   { name: "Not the owner", el: <NotOwner failed={false} retry={() => {}} />, keys: [], empty: [], loaded: [] },
   { name: "Not the owner (the check failed)", el: <NotOwner failed retry={() => {}} />, keys: [], empty: [], loaded: [] },

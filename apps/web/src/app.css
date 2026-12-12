@@ -205,6 +205,8 @@ button.primary { background: var(--sea); border-color: var(--sea); color: var(--
 a.btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 button.danger { background: transparent; border-color: var(--loss-line); color: var(--loss); }
+/* #1319 (UI-01): the destructive primary, for a button that sells or ends something (Start over, Flatten). Never blue. */
+button.destructive { background: var(--loss); border-color: var(--loss); color: var(--paper); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
@@ -240,6 +242,10 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 /* ---------- full-screen pages (sign in, onboarding, empty states) ---------- */
 .center { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .center .card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 28px; animation: kb-in var(--d-base) var(--ease) both; }
+/* #1319 (UI-01): step 0 of Start over, and the warning on its last step, in the destructive style */
+.startover { border-color: var(--loss-line); }
+.startover-warn { border: 1px solid var(--loss-line); background: var(--loss-tint); border-radius: 14px; padding: 12px 16px; margin: 8px 0; }
+.startover-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .steps { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .steps span { padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--stale); transition: color .3s var(--ease), background-color .3s var(--ease); }
 .steps span.on { background: var(--sea-tint); color: var(--ink); font-weight: 600; }
@@ -825,7 +831,6 @@ table.pos-table .pos-cell { display: flex; align-items: center; gap: 10px; min-h
   font: inherit; font-weight: 400; color: inherit; text-align: left; }
 table.pos-table tfoot th, table.pos-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: 600; text-align: left; }
 table.pos-table tfoot td.r { text-align: right; }
-.pos-sectors { margin: 8px 0 0; font-size: var(--t-sm); }
 /* ---------- audit 4, area M polish (#1268) ---------- */
 /* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
    175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
