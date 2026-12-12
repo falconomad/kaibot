@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
 """W4-12 (#1226): the SPY line says it is price only, and with SPY's ex-dividend day (Fri 18 Dec 2026) in view Home's
 chart carries the footnote, fitting at 320 and 393 px."""
 from __future__ import annotations
