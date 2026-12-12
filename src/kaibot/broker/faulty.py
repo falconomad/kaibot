@@ -42,10 +42,11 @@ venue (FaultyBroker)
 
 corporate actions (FaultyBroker.advance, before the first bar of a session; audit 2, 5.20). Drawn per (held symbol,
 session), at most one per symbol and session, applied to the account as Alpaca applies them before the open:
-    ca_split                  a forward split (2 or 3 for 1) or a reverse one (1 for 2, only of an even holding: no
-                              cash in lieu; final tests audit, finding 6): the shares multiply, the cost per
-                              share and every bar of the symbol divide (the feed is split-adjusted), a SPLIT
-                              activity is posted
+    ca_split                  a forward split (2, 3 or 1.5 for 1) or a reverse one (1 for 2, only of an even holding:
+                              no cash in lieu; final tests audit, finding 6): the shares multiply, the cost per share
+                              and every bar of the symbol divide (the feed is split-adjusted), a SPLIT activity is
+                              posted (sometimes two); a fraction is paid in cash on the SPLIT row or kept (audit v1
+                              #1, #2)
     ca_spinoff                a spin-off: whole new shares of `<symbol>W` (one per two, or one per one, parent shares)
                               with a tenth of the parent's cost basis, a SPIN activity, and bars of the new symbol
     ca_merger                 a cash merger at a premium (5 or 20% over the last close): the position is removed, the
@@ -115,7 +116,10 @@ NETWORK_FAULTS = ("network_down",)
 NETWORK_MINUTES = (1, 3, 10)  # network_down: how long a spell lasts
 # audit 2, 5.20: corporate actions (the DST world draws them in its new weeks only, as AUDIT2_FAULTS)
 CA_FAULTS = ("ca_split", "ca_spinoff", "ca_merger")
-SPLIT_RATIOS = (2, 3)
+SPLIT_RATIOS = (2, 3, 1.5)  # audit v1 #1: 3-for-2 leaves fractions of a share
+SPLIT_CASH_IN_LIEU, SPLIT_KEPT = "cash_in_lieu", "kept"
+SPLIT_FRACTION_MODES = (SPLIT_CASH_IN_LIEU, SPLIT_KEPT)  # what the venue does with a fraction (audit v1 #1)
+SPLIT_ROW_COUNTS = (1, 1, 1, 2)  # SPLIT rows posted for one split (audit v1 #2): mostly one, sometimes two
 REVERSE_SPLIT_RATIO = 0.5  # final tests audit, finding 6: one new share per two (drawn for an even holding only)
 REVERSE_SPLIT_SHARE = 0.3  # the part of the drawn splits that are reverse (when the holding allows one)
 PARTIAL_EXECUTIONS = (1, 2, 3)  # partial_fill: the executions the filled part comes in (one a bar)
@@ -637,7 +641,19 @@ class FaultyBroker(BrokerBase):
                 if self.reverse_splits and self._forced("ca_split", s, day) is None and before >= 2 \
                         and float(before) % 2 == 0 and self.dice.u("ca_split_reverse", s, day) < REVERSE_SPLIT_SHARE:
                     r = REVERSE_SPLIT_RATIO  # (an even holding: whole shares, no cash in lieu)
-                p["qty"] = _whole(before * r)
+                exact = before * r
+                # audit v1 #1: a fraction of a share is paid in cash (at the last close over the ratio, on the SPLIT
+                # row's net_amount) or kept by the venue; drawn per split, or named (`Forced("ca_split_fraction",
+                # "<symbol>|<session>", "kept")`)
+                mode = self._param("ca_split_fraction", SPLIT_FRACTION_MODES, s, day)
+                cil = 0.0
+                if mode == SPLIT_CASH_IN_LIEU and abs(exact - round(exact)) > 1e-9:
+                    whole = math.floor(exact + 1e-9)
+                    cil = round((exact - whole) * px / r, 2)
+                    if self.sim.cash is not None:
+                        self.sim.cash += cil
+                    exact = whole
+                p["qty"] = _whole(exact)
                 p["avg_entry_price"] = float(p["avg_entry_price"]) / r
                 if p.get("cost_basis") not in (None, ""):
                     p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
@@ -645,8 +661,16 @@ class FaultyBroker(BrokerBase):
                 if f is not None:  # the feed and the venue are split-adjusted from here on (every bar)
                     self.sim.bars.frames[s] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")},
                                                        v=f["v"] * r)
-                self.sim.non_trade.append({"activity_type": "SPLIT", "id": f"{day}::split{len(self.sim.non_trade) + 1}",
-                                           "date": day, "symbol": s, "qty": str(_whole(before * (r - 1)))})
+                row = {"activity_type": "SPLIT", "id": f"{day}::split{len(self.sim.non_trade) + 1}", "date": day,
+                       "symbol": s, "qty": str(_whole(float(p["qty"]) - before))}
+                if cil > 0:
+                    row["net_amount"] = str(cil)
+                self.sim.non_trade.append(row)
+                # audit v1 #2: Alpaca may post two rows for one split (the old shares out, the new in, as at a CUSIP
+                # change); drawn per split, or named (`Forced("ca_split_rows", "<symbol>|<session>", 2)`)
+                if int(self._param("ca_split_rows", SPLIT_ROW_COUNTS, s, day)) > 1:
+                    self.sim.non_trade.append({"activity_type": "SPLIT", "date": day, "symbol": s, "qty": "0",
+                                               "id": f"{day}::split{len(self.sim.non_trade) + 1}"})
                 self.split_resting_orders(s, r)
                 self._action({"kind": "split", "symbol": s, "new_symbol": "", "on": day, "ratio": r})
 

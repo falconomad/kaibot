@@ -17,6 +17,7 @@ auto_release.md; audit 3 O-2, T-2, T-3, #841).
 from __future__ import annotations
 
 import fcntl
+import gzip
 import http.server
 import importlib.util
 import io
@@ -253,7 +254,9 @@ def mac(tmp_path, pings):
     (fake / "bin/launchctl").chmod(0o755)
     logs = tmp_path / "logs"
     logs.mkdir()
-    (logs / "engine.log").write_text("earlier lines\n")
+    # the running engine's start (its lease confirmed): the job promotes only while that is the last lease line
+    (logs / "engine.log").write_text("earlier lines\n2026-12-05 11:50:30,176 INFO engine lease confirmed and journal "
+                                     "verified at start (host Appus-Mac-mini.local)\n")
     env_file = tmp_path / "secret.env"
     env_file.write_text("ALPACA_SECRET=do-not-print-me\nKAIBOT_FOLLOW_MAIN=0\n")
     url, got = pings
@@ -736,3 +739,215 @@ def test_a_push_never_cancels_the_soak_or_mains_dst():
     assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     g = c["group"]
     assert "format('dst-push-{0}', github.sha)" in g and "format('dst-soak-{0}', github.ref)" in g
+
+
+# ---------------------------------------------------------------- audit v1 safety, finding 3
+# Auto-release: a start that failed for an outside cause is tried again; the new code's own failure is not
+# (audit v1 safety, finding 3; scripts/auto_release.py `failure_cause`, `refused_tags`, `lease_unconfirmed`).
+# 
+# - the cause of a failed start, from what the job saw: exit code 3 (the lease could not be checked), a degraded
+#   start that never confirmed its lease, a restart that timed out, a pip or Docker failure before the engine ran are
+#   outside causes; a traceback, another exit code, a crash loop or a start that said nothing are the code's own;
+# - data/auto_release/refused records the cause; an outside-cause failure is tried again at the next window (not in
+#   the window it failed in), at most MAX_TRIES (3) times; a code failure and every line from before (no `cause=`)
+#   are refused for good;
+# - the whole job on a real checkout (the fake launchctl of test_auto_release): a degraded start and an exit code 3
+#   are rolled back as before, recorded `cause=outside`, skipped in the same window and promoted at the next;
+# - no promotion is started while the running engine's own lease is not confirmed (engine.log's last lease line, or
+#   its rotated copies' when the daily job emptied it).
+TAG, SHA = "rel-20261202-1", "c" * 40
+
+
+def refused(m, *lines):
+    d = m["eng"] / "data/auto_release"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "refused").write_text("".join(ln + "\n" for ln in lines))
+
+
+# ---------------------------------------------------------------- the cause
+def test_outside_causes():
+    up = f"Release: {TAG}@ccccccc\n"
+    assert ar.failure_cause("the start failed: 12:00 service engine exited with code 3: launchd starts it again",
+                            up + "ERROR Supabase unreachable. No degraded start: ...\n", TAG, SHA) == "outside"
+    assert ar.failure_cause("service.sh restart failed: Still running after 90 s: see ./scripts/service.sh logs",
+                            "", TAG, SHA) == "outside"
+    assert ar.failure_cause("the start failed: Still running after 90 s", "", TAG, SHA) == "outside"
+    degraded = (up + "WARNING The engine lease could not be checked (Supabase unreachable?). Starting REDUCING ONLY: "
+                "...\nINFO engine up (code rel-20261202-1@ccccccc). Ctrl-C to stop\n")
+    assert ar.failure_cause("no healthy start within 10 min (missing: lease taken)", degraded, TAG, SHA) == "outside"
+    pip = up + "Starting with Python 3.13.1…\nERROR: Could not find a version that satisfies the requirement x\n"
+    assert ar.failure_cause("the start failed: service engine exited with code 1: launchd", pip, TAG, SHA) == "outside"
+    docker = up + "Starting with Docker…\nCannot connect to the Docker daemon at unix:///var/run/docker.sock\n"
+    assert ar.failure_cause("the start failed: engine exited with code 1", docker, TAG, SHA) == "outside"
+
+
+def test_the_codes_own_failures():
+    up = f"Release: {TAG}@ccccccc\n"
+    crash = up + "Traceback (most recent call last):\nImportError: x\n"
+    assert ar.failure_cause("the start failed: engine exited with code 1", crash, TAG, SHA) == "code"
+    assert ar.failure_cause("the start failed: engine exited with code 4", up, TAG, SHA) == "code"  # journal
+    assert ar.failure_cause("the start failed: engine refused to start", up, TAG, SHA) == "code"
+    # the engine ran its code, then pip-looking words: still the code's
+    ran = up + "INFO engine up (code rel-20261202-1@ccccccc).\nERROR: boom\n"
+    assert ar.failure_cause("the start failed: engine exited with code 1", ran, TAG, SHA) == "code"
+    # a start that said nothing at all, or a degraded line next to a traceback
+    assert ar.failure_cause("no healthy start within 10 min (missing: Release line, engine up, lease taken)", "",
+                            TAG, SHA) == "code"
+    assert ar.failure_cause("no healthy start within 10 min (missing: lease taken)",
+                            up + "Starting REDUCING ONLY\nTraceback (most recent call last):\n", TAG, SHA) == "code"
+
+
+# ---------------------------------------------------------------- the record
+def test_a_legacy_or_code_line_is_refused_for_good(mac):
+    refused(mac, "rel-20261202-1 2026-12-05T17:00:00Z no healthy start",
+            "rel-20261201-1 2026-12-05T17:00:00Z cause=code the start failed: Traceback")
+    r = ar.refused_tags(mac["eng"], at("2026-12-20T12:00:00-05:00"))
+    assert set(r) == {"rel-20261202-1", "rel-20261201-1"}
+    assert all("did not start healthy here before" in w for w in r.values())
+
+
+def test_an_outside_failure_waits_for_the_next_window_then_is_tried_again(mac):
+    refused(mac, "rel-20261202-1 2026-12-05T17:00:00Z cause=outside the start failed: exited with code 3")
+    # the same weekend window (Saturday 12:00 ET failure, Sunday afternoon): not yet
+    r = ar.refused_tags(mac["eng"], at("2026-12-06T15:00:00-05:00"))
+    assert "tried again at the next window (try 2 of 3)" in r["rel-20261202-1"]
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", at("2026-12-06T15:00:00-05:00"))}
+    assert not found["rel-20261202-1"].ok and found["rel-20261201-1"].ok
+    # Monday evening: the window closed on Monday 00:00 New York and opened again at 16:30
+    assert ar.refused_tags(mac["eng"], at("2026-12-07T17:00:00-05:00")) == {}
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", at("2026-12-07T17:00:00-05:00"))}
+    assert found["rel-20261202-1"].ok
+
+
+def test_three_outside_failures_are_refused_for_good(mac):
+    refused(mac, *(f"rel-20261202-1 2026-12-0{d}T22:00:00Z cause=outside exited with code 3" for d in (3, 4, 5)))
+    r = ar.refused_tags(mac["eng"], at("2026-12-20T17:00:00-05:00"))
+    assert "failed for an outside cause 3 times" in r["rel-20261202-1"] and "refused for good" in r["rel-20261202-1"]
+    refused(mac, *(f"rel-20261202-1 2026-12-0{d}T22:00:00Z cause=outside exited with code 3" for d in (3, 4)))
+    assert ar.refused_tags(mac["eng"], at("2026-12-20T17:00:00-05:00")) == {}
+
+
+def test_an_older_installed_copy_still_reads_every_line_as_refused(mac):
+    """Older copies take the first word only: they keep refusing (and retry nothing), as before."""
+    refused(mac, "rel-20261202-1 2026-12-05T17:00:00Z cause=outside exited with code 3")
+    first_words = {ln.split()[0] for ln in (mac["eng"] / "data/auto_release/refused").read_text().splitlines()}
+    assert first_words == {"rel-20261202-1"}
+
+
+# ---------------------------------------------------------------- the whole job
+DEGRADED_START = FAKE_LAUNCHCTL.replace(
+    'if grep -qx "$tag" "$F/bad" 2>/dev/null; then',
+    'if grep -qx "$tag" "$F/degraded" 2>/dev/null; then\n'
+    '      mkdir -p data/live; echo "$c" > data/live/running_commit\n'
+    '      { echo "Release: $tag@$s"; echo "2026-12-05 12:00:30 WARNING The engine lease could not be checked '
+    '(Supabase unreachable?). Starting REDUCING ONLY: x"\n'
+    '        echo "2026-12-05 12:00:55 INFO engine up (code $tag@$s). Ctrl-C to stop"; } '
+    '>> "$KAIBOT_LOG_DIR/engine.log"\n'
+    '      echo running > "$F/state"\n'
+    '    elif grep -qx "$tag" "$F/exit3" 2>/dev/null; then\n'
+    '      { echo "Release: $tag@$s"; echo "ERROR Supabase unreachable. No degraded start: no journal record"\n'
+    '        echo "2026-12-05 12:00:40 service engine exited with code 3: launchd starts it again"; } '
+    '>> "$KAIBOT_LOG_DIR/engine.log"\n'
+    '      echo stopped > "$F/state"\n'
+    '    elif grep -qx "$tag" "$F/bad" 2>/dev/null; then')
+
+
+def settle(m):
+    old = datetime.now().timestamp() - 600
+    os.utime(m["eng"] / "data/live/running_release", (old, old))
+
+
+def test_a_degraded_start_is_rolled_back_and_retried_at_the_next_window(mac):
+    eng, fake = mac["eng"], mac["fake"]
+    (fake / "bin/launchctl").write_text(DEGRADED_START)
+    (fake / "degraded").write_text("rel-20261202-1\n")
+    r = job(mac)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261130-1"  # rolled back, as before
+    line = (eng / "data/auto_release/refused").read_text()
+    assert line.startswith("rel-20261202-1 2026-12-05T17:00:00Z cause=outside no healthy start within")
+    h = history(mac)
+    assert "an outside cause (not the new code): tried again at the next window (try 2 of 3)" in h
+    assert "auto-release: rollback to rel-20261130-1: healthy" in h
+    fails = [b for p, b in mac["got"] if p == "/check/fail"]
+    assert len(fails) == 1 and "try 2 of 3" in fails[0]
+    # later in the same window the tag is not tried again (an older verified release would be)
+    found = {v.tag: v for v in ar.candidates(eng, "rel-20261130-1", at("2026-12-05T12:30:00-05:00"))}
+    assert not found["rel-20261202-1"].ok and "try 2 of 3" in found["rel-20261202-1"].why
+    # the next window (Monday evening), Supabase back: promoted
+    (fake / "degraded").unlink()
+    settle(mac)
+    r = job(mac, env={"KAIBOT_AUTO_RELEASE_NOW": "2026-12-07T17:00:00-05:00"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (eng / "data/RELEASE").read_text().strip() == "rel-20261202-1"
+    assert "auto-release: rel-20261202-1 is healthy" in history(mac)
+
+
+def test_exit_code_3_is_an_outside_cause(mac):
+    fake = mac["fake"]
+    (fake / "bin/launchctl").write_text(DEGRADED_START)
+    (fake / "exit3").write_text("rel-20261202-1\n")
+    r = job(mac)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert " cause=outside the start failed: " in (mac["eng"] / "data/auto_release/refused").read_text()
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261130-1"
+
+
+def test_a_crash_of_the_new_code_stays_refused_for_good(mac):
+    (mac["fake"] / "bad").write_text("rel-20261202-1\n")
+    r = job(mac)
+    assert r.returncode == 1
+    assert " cause=code the start failed: " in (mac["eng"] / "data/auto_release/refused").read_text()
+    assert "did not start healthy here before" in ar.refused_tags(mac["eng"], at("2026-12-20T17:00:00-05:00"))[TAG]
+
+
+def test_the_third_outside_failure_refuses_it_for_good(mac):
+    fake = mac["fake"]
+    (fake / "bin/launchctl").write_text(DEGRADED_START)
+    (fake / "exit3").write_text("rel-20261202-1\n")
+    refused(mac, *(f"rel-20261202-1 2026-12-0{d}T22:00:00Z cause=outside exited with code 3" for d in (3, 4)))
+    r = job(mac)
+    assert r.returncode == 1
+    assert "refused for good after 3 tries" in history(mac)
+    assert "refused for good" in ar.refused_tags(mac["eng"], at("2026-12-20T17:00:00-05:00"))[TAG]
+
+
+# ---------------------------------------------------------------- the running engine's lease
+def test_no_promotion_while_the_running_engines_lease_is_not_confirmed(mac):
+    log = mac["logs"] / "engine.log"
+    log.write_text(log.read_text() + "2026-12-05 11:55:00 ERROR engine lease renewal failed (timeout): no new "
+                   "entries until it works again\n")
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not (mac["fake"] / "calls").exists()
+    note = (mac["eng"] / "data/auto_release/note").read_text()
+    assert "the running engine's lease is not confirmed now" in note and "rel-20261202-1 is waiting" in note
+    d = job(mac, "--dry-run")
+    assert "busy:     the running engine's lease is not confirmed now" in d.stdout
+    assert "decision: WAIT, then pin rel-20261202-1" in d.stdout
+    # renewed again: promoted
+    log.write_text(log.read_text() + "2026-12-05 11:58:00 INFO engine lease renewed again: entries allowed\n")
+    r = job(mac)
+    assert r.returncode == 0 and (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
+
+
+def test_a_reducing_only_engine_is_not_promoted_from(mac):
+    log = mac["logs"] / "engine.log"
+    log.write_text("2026-12-05 11:50:00 WARNING The engine lease could not be checked (Supabase unreachable?). "
+                   "Starting REDUCING ONLY: x\n")
+    assert job(mac).returncode == 0 and not (mac["fake"] / "calls").exists()
+    assert "not confirmed now" in (mac["eng"] / "data/auto_release/note").read_text()
+
+
+def test_the_lease_line_is_read_from_the_rotated_copies_too(mac):
+    logs = mac["logs"]
+    (logs / "engine.log").write_text("2026-12-05 00:01:00 INFO a quiet day\n")  # the daily job emptied it
+    assert "no lease line" in ar.lease_unconfirmed(logs)
+    (logs / "engine.log.2.gz").write_bytes(gzip.compress(b"INFO engine lease taken (host m, 90 s)\n"))
+    (logs / "engine.log.1.gz").write_bytes(gzip.compress(b"ERROR engine lease renewal failed (x): no new\n"))
+    assert "not confirmed now" in ar.lease_unconfirmed(logs)  # the newest copy's line wins
+    (logs / "engine.log.1.gz").write_bytes(gzip.compress(b"INFO engine lease renewed again: entries allowed\n"))
+    assert ar.lease_unconfirmed(logs) is None
+    assert job(mac).returncode == 0
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
+

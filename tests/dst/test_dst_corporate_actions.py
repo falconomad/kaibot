@@ -297,3 +297,19 @@ def test_a_seed_that_draws_a_corporate_action_keeps_every_invariant(seed):
     res = run_seed(seed, week=first_draw(seed))  # #863: in the week it drew when it was found
     assert res.ok, res.report()
     assert CA_SEEDS[seed] in res.stats["corporate_actions"]
+
+
+# ---------------------------------------------------------------- audit v1 (12 Dec 2026), findings 1 and 2
+@pytest.mark.parametrize("mode", ["cash_in_lieu", "kept"])
+@pytest.mark.parametrize("rows", [1, 2])
+def test_a_3_for_2_split_that_leaves_a_fraction_ends_whole_and_books_once(mode, rows):
+    """Finding 1: B splits 3-for-2 before D2's open; the venue pays the fraction in cash or keeps it. The books end
+    in whole shares equal to the venue's (kept: the engine sells the fraction at the venue). Finding 2: with two
+    SPLIT rows for the one split, the ratio is applied once."""
+    s = quiet_in(SUMMER, {D1: ("B",), D2: ("B", "C")},
+                 forced=(Forced("ca_split", f"B|{D2}", 1.5), Forced("ca_split_fraction", f"B|{D2}", mode),
+                         Forced("ca_split_rows", f"B|{D2}", rows)))
+    res = run(s)
+    assert res.ok, res.report()
+    assert res.stats["corporate_actions"] == ["split"]
+    assert any("fault ca_split B 1.5" in t for t in res.trace), res.report()
