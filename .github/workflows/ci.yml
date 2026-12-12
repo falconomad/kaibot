@@ -3,49 +3,95 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:  # audit 4 T-8 (#1216): ready for a merge queue on main (a ruleset setting, the owner's); runs everything
 # M12 ticket 3.6 (#468): the token every job gets can read the repository and nothing else; actions are pinned by
 # commit (the tag is in the comment), checkouts keep no credentials, and no job has a secret. The `supply-chain`
 # workflow and tests/unit/test_ci_supply_chain.py hold all workflows to this.
 permissions:
   contents: read
+# audit 4 T-8 (#1216): a newer push to the same pull request cancels the older run; on main every commit is its own
+# group (its sha) and is never cancelled or queued behind another, so each commit of main finishes its own tests
+concurrency:
+  group: >-
+    ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number)
+    || format('ci-{0}-{1}', github.event_name, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:  # audit 4 T-8 (#1216): what this pull request needs (.github/scripts/ci_changes.py, standard library only)
+    # The required checks (python, python-tests (k/2), web) always run and report success; what a change does not
+    # need is skipped step by step inside them, never by skipping the job (a skipped job is not a success to km2.sh).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.f.outputs.python }}
+      pytest_args: ${{ steps.f.outputs.pytest_args }}
+      web: ${{ steps.f.outputs.web }}
+      image: ${{ steps.f.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {fetch-depth: 2, persist-credentials: false}  # the merge commit and main under it: HEAD^1..HEAD
+      - id: f
+        env: {EVENT: "${{ github.event_name }}"}
+        run: |
+          if [ "$EVENT" = pull_request ]; then git diff --name-only HEAD^1 HEAD > changed.txt; else : > changed.txt; fi
+          echo "changed files: $(wc -l < changed.txt)"
+          python3 .github/scripts/ci_changes.py "$EVENT" < changed.txt | tee -a "$GITHUB_OUTPUT"
+          { echo "### what this change runs"; python3 .github/scripts/ci_changes.py "$EVENT" < changed.txt \
+            | sed 's/^pytest_args=\(.\{200\}\).*/pytest_args=\1 .../'; } >> "$GITHUB_STEP_SUMMARY"
   python-tests:  # the suite in two disjoint parts on two runners (#221); `python` below is the check to require
     name: python-tests (${{ matrix.shard }})
+    needs: changes
     runs-on: ubuntu-latest
     env: {UV_PYTHON_PREFERENCE: only-system}  # #867: the setup-python installation below, never a uv download
     strategy:
       fail-fast: false
       matrix: {shard: ["1/2", "2/2"]}
     steps:
+      - name: no test reads what this change touches (#1216)
+        if: needs.changes.outputs.python == 'none'
+        run: echo "python=none, the suite is not run for this change" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: needs.changes.outputs.python != 'none'
         with: {fetch-depth: 0, persist-credentials: false}  # full history: the pre-registration check reads it (#161)
       # audit 3 T-14 (#867): the engine image's Python (.python-version) as a plain installation. uv's own managed
       # Python is reached through a version symlink outside every directory the test-writing agent's sandbox binds
       # (tests/test_testwriter.py: "python: not found" inside it), so this job takes the runner's tool cache instead
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: needs.changes.outputs.python != 'none'
         with: {python-version-file: .python-version}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        if: needs.changes.outputs.python != 'none'
         with: {version: "0.11.32", enable-cache: true}  # same uv as scripts/lock_deps.sh was run with
-      - run: ./scripts/lock_deps.sh --check  # uv.lock and the requirements exports agree (one locked set, #122)
-      - run: uv sync --locked
+      - if: needs.changes.outputs.python != 'none'
+        run: ./scripts/lock_deps.sh --check  # uv.lock and the requirements exports agree (one locked set, #122)
+      - if: needs.changes.outputs.python != 'none'
+        run: uv sync --locked
       - name: the interpreter (audit 3 T-14, #867; .python-version, the engine image's Python)
+        if: needs.changes.outputs.python != 'none'
         run: uv run python -VV | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: uv run ruff check .
+      - if: needs.changes.outputs.python != 'none'
+        run: uv run ruff check .
       # KAIBOT_TEST_SHARD (tests/conftest.py) puts every test in exactly one part; 4 xdist workers per runner
       # (4 vCPU, 16 GB). Same tests and Hypothesis example counts as plain `pytest -q`. See docs/ops/hygiene.md.
       # M12 3.8 (#470): the test-writing agent's sandbox needs unprivileged user and mount namespaces (unshare -rmn,
       # then a chroot); Ubuntu's runner blocks them with AppArmor by default. Lifted for this job only, so the
       # sandbox tests run (KAIBOT_REQUIRE_SANDBOX=1 makes them fail, not skip, when the sandbox is missing).
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: needs.changes.outputs.python != 'none'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: pytest
+        if: needs.changes.outputs.python != 'none'
+        # #1216: `subset` (a docs- or web-only change) runs only the test files that read docs/ or apps/ or name a
+        # changed file (TESTS); `full` runs everything
         # #256: the SQL tests get a throwaway local Postgres 16 with every migration (tests/pg_scratch.py; the runner
         # has the binaries); `-rs` prints why anything is skipped, and more skips than docs/ops/skipped_tests.md
         # accounts for (KAIBOT_MAX_SKIPPED, per part) fail the part
         env: {KAIBOT_TEST_SHARD: "${{ matrix.shard }}", KAIBOT_TEST_PG_AUTO: "1", KAIBOT_MAX_SKIPPED: "3",
-              KAIBOT_REQUIRE_SANDBOX: "1"}
+              KAIBOT_REQUIRE_SANDBOX: "1", TESTS: "${{ needs.changes.outputs.pytest_args }}"}
         run: |
           (while sleep 2; do free -m | awk '/^Mem:/{print $3}'; done) > mem.txt & sampler=$!
-          rc=0; uv run pytest -q -rs -n 4 --dist worksteal --durations=30 || rc=$?; kill $sampler
+          rc=0; uv run pytest -q -rs -n 4 --dist worksteal --durations=30 $TESTS || rc=$?; kill $sampler
+          # a subset can leave this part with nothing to run (pytest's 5, "no tests collected"): that part passed
+          if [ "$rc" = 5 ] && [ -n "$TESTS" ]; then rc=0; fi
           echo "part $KAIBOT_TEST_SHARD on $(lscpu | sed -n 's/^Model name: *//p'): peak memory used \
           $(sort -n mem.txt | tail -1) of $(free -m | awk '/^Mem:/{print $2}') MB" | tee -a "$GITHUB_STEP_SUMMARY"
           exit $rc
@@ -89,6 +135,8 @@ jobs:
           echo "import rules: $(grep '^Contracts:' imports.txt) ($n broken import chains)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
   image:  # the engine image builds from the locked requirements and its entry points import (#122); runs in parallel
+    needs: changes
+    if: needs.changes.outputs.image == 'true'  # not a required check; a docs- or web-only change skips it (#1216)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -101,27 +149,39 @@ jobs:
           docker run --rm kaibot-engine python -c "import kaibot.engine.__main__, kaibot.engine.watchdog,
           kaibot.evaluation.gate_report; print('engine image ok')"
   web:
+    needs: changes
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/web
     steps:
+      - name: nothing the web reads changed (#1216)
+        if: needs.changes.outputs.web != 'true'
+        working-directory: .
+        run: echo "web=false, the web job is not run for this change" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: needs.changes.outputs.web == 'true'
         with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        if: needs.changes.outputs.web == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - if: needs.changes.outputs.web == 'true'
+        run: npm ci --no-audit --no-fund
       # audit 2 7.3 (#713): what ships to the browser has no high or critical advisory (blocking). The dev tools
       # too since audit 3 O-23 (#892): vitest is 5.x (#756), past the 4.1.11 this step waited for, and the audit of
       # every package found 0 vulnerabilities on 29 Nov 2026. The dev tools run in CI and in Vercel's build.
-      - run: npm audit --omit=dev --audit-level=high
+      - if: needs.changes.outputs.web == 'true'
+        run: npm audit --omit=dev --audit-level=high
       - name: npm audit (dev tools)
+        if: needs.changes.outputs.web == 'true'
         run: npm audit --audit-level=high
-      - run: npx vitest run
-      - run: npm run build
+      - if: needs.changes.outputs.web == 'true'
+        run: npx vitest run
+      - if: needs.changes.outputs.web == 'true'
+        run: npm run build
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: ci-build-only
