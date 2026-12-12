@@ -2,7 +2,8 @@
 side, as they will during the January cut-over (docs/ops/cloud_move.md); only the one the lease names may send.
 
 The deterministic simulation's own world (tests/dst/world.py: the same venue, the same Supabase, the same clock),
-with two engine processes instead of one. Each host has its own data folder (the VM's journal is a copy of the
+with two engine processes instead of one (`hosts.TwoHosts`; the seeded mode: tests/dst/test_dst_two_host_seeds.py).
+Each host has its own data folder (the VM's journal is a copy of the
 Mac's, as the runbook moves it), its own lease holder id, its own machine (`lease.machine_key`) and its own order
 fence (`engine/fence.FencedBroker`) over the one venue. Every venue write is attributed to the host that made it.
 
@@ -36,228 +37,20 @@ What must hold, besides every invariant of the simulation (checked on the engine
 
 from __future__ import annotations
 
-import contextlib
-import sqlite3
-from datetime import datetime, timedelta
-from pathlib import Path
+from datetime import timedelta
 
+from hosts import TwoHosts, _check_one_sender, _codes, _writes_by, freeze_mac, start_vm, stop_mac_cleanly
 from scenarios import quiet_in
-from world import MARCH_GAP, World, et
+from world import MARCH_GAP, et
 
 from kaibot.engine.__main__ import EXIT_JOURNAL
-from kaibot.engine.fence import FencedBroker
-from kaibot.engine.journal import BootstrapError, IdentityError
-from kaibot.engine.lease import EXIT_LEASE, LeaseError, LeaseLost
+from kaibot.engine.lease import EXIT_LEASE
 
 D0, D1, D2, D3 = MARCH_GAP.evenings
 # D2 sells B: a sale is an order the engine sends with its lease unverified (a reduction goes out in a Supabase
 # outage, docs/ops/failsafe.md), so the woken Mac of two_hosts_stall reaches the venue's door with it; only the fence
 # (a renewal with its tenure's epoch) can stop it there
 PLAN = {D1: ("B", "C"), D2: ("C",), D3: ("C", "D")}
-# what one engine process keeps of its own (World's attributes for "the" engine); the rest is the world's
-SLOT = ("eng", "rep", "lease", "gaps", "beat", "_stop", "down_until", "asleep_until", "jpath", "broker", "_down_for",
-        "host")
-WRITES = ("submit", "replace", "cancel", "close_position")
-
-
-class Wire:
-    """The venue as one host reaches it: every write is recorded with the host's name, then passed on."""
-
-    def __init__(self, inner, name: str, world: TwoHosts) -> None:
-        self.inner, self.name, self.world = inner, name, world
-
-    def __getattr__(self, attr: str):
-        if attr.startswith("__"):
-            raise AttributeError(attr)
-        got = getattr(self.inner, attr)
-        if attr in WRITES:
-            def write(*a, **kw):
-                self.world.wrote(self.name, attr, a)
-                return got(*a, **kw)
-            return write
-        return got
-
-
-class Host:
-    def __init__(self, name: str, state: dict, enabled: bool = True) -> None:
-        self.name, self.state, self.enabled = name, state, enabled
-        self.refused: list[tuple[datetime, int, str]] = []  # (when, exit code, exception) of every refused start
-        self.lost: list[datetime] = []  # when its lease was found lost (LeaseLost, exit 3)
-        self.ups: list[datetime] = []  # successful starts
-
-
-class TwoHosts(World):
-    """The simulation with a Mac and a VM. `events`: [(when, fn(world))], the owner's steps, run before the pass at
-    or after their time."""
-
-    def __init__(self, scenario, events, root: Path | None = None) -> None:
-        super().__init__(scenario, root)
-        faulty = self.broker.inner  # World wraps the FaultyBroker in one FencedBroker
-        self.writes: list[tuple[datetime, str, str, str | None]] = []  # (when, host, call, lease holder then)
-        mac = {k: getattr(self, k, None) for k in SLOT}
-        mac.update(broker=FencedBroker(Wire(faulty, "mac", self)), host=("kaibot-mac", "H-mac", "UUID-MAC"),
-                   jpath=self.root / "mac" / "journal.sqlite")
-        vm = {**dict.fromkeys(SLOT), "broker": FencedBroker(Wire(faulty, "vm", self)),
-              "host": ("kaibot-engine-vm", "H-vm", "GCE-VM-ID"), "jpath": self.root / "vm" / "journal.sqlite"}
-        for st in (mac, vm):
-            st["jpath"].parent.mkdir(parents=True, exist_ok=True)
-        self.mac, self.vm = Host("mac", mac), Host("vm", vm, enabled=False)
-        self.hosts = (self.mac, self.vm)
-        self.cur: Host | None = None
-        self.events = sorted(events, key=lambda e: e[0])
-        self.seat(self.mac)
-
-    # ---------------------------------------------------------------- one process at a time in World's seat
-    def seat(self, h: Host) -> None:
-        for k in SLOT:
-            setattr(self, k, h.state[k])
-        self.cur = h
-
-    def unseat(self, h: Host) -> None:
-        for k in SLOT:
-            h.state[k] = getattr(self, k, None)
-
-    @contextlib.contextmanager
-    def as_host(self, h: Host):
-        self.seat(h)
-        try:
-            yield
-        finally:
-            self.unseat(h)
-
-    def wrote(self, host: str, call: str, args) -> None:
-        row = self.replica.lease or {}
-        what = getattr(args[0], "client_order_id", None) if args else None
-        self.writes.append((self.clock(), host, f"{call} {what or (args[0] if args else '')}", row.get("holder")))
-
-    # ---------------------------------------------------------------- the loop: both machines, one after the other
-    def one_pass(self) -> None:
-        while self.events and self.events[0][0] <= self.clock():
-            when, fn = self.events.pop(0)
-            fn(self)
-            self.say(f"owner: {fn.__name__}")
-        self.renew_between()
-        for h in self.hosts:
-            if h.enabled:
-                with self.as_host(h):
-                    super().one_pass()
-
-    def beat_alive(self) -> None:
-        for h in self.hosts:
-            if h.enabled:
-                with self.as_host(h):
-                    super().beat_alive()
-
-    def renew_between(self) -> None:
-        """A running engine renews its lease every 10 s (its heartbeat), also between the world's passes, which are
-        minutes apart outside the send window. With one engine that gap does not matter; with two, a lease left to
-        expire between passes would hand the account to the other host, which the real loop never does. So every
-        live, awake engine renews first, as its heartbeat thread would have (a renewal that finds the lease gone
-        marks it lost; that engine's pass then stops on it)."""
-        for h in self.hosts:
-            st = h.state
-            if h.enabled and st["eng"] is not None and st["lease"] is not None and st["asleep_until"] is None:
-                with contextlib.suppress(LeaseLost):
-                    st["lease"].renew(force=True)
-
-    def boot(self) -> None:
-        h = self.cur
-        try:
-            super().boot()
-        except (LeaseError, IdentityError, BootstrapError) as e:
-            # engine/__main__ start_with_lease: no lease -> exit 3; a stale or restored journal -> exit 4
-            code = EXIT_JOURNAL if isinstance(e, (IdentityError, BootstrapError)) else EXIT_LEASE
-            h.refused.append((self.clock(), code, type(e).__name__))
-            self.down_until = self.clock() + timedelta(minutes=1)  # launchd / systemd: again a minute later
-            raise
-        h.ups.append(self.clock())
-
-    def _start_live(self, eng) -> None:
-        """World's start plus what engine/__main__.start_with_lease does between the lease and the start-up: the
-        journal must be the newest one Supabase has seen (`verify_identity`), else the lease is given back and the
-        process exits with code 4. A journal copied to the other host and run there makes the original stale."""
-        real = eng.startup
-
-        def startup():
-            try:
-                eng.store.bootstrap(eng.process)
-                eng.store.verify_identity(eng.process)
-            except (BootstrapError, IdentityError):
-                eng.lease.release()
-                raise
-            real()
-
-        eng.startup = startup
-        try:
-            super()._start_live(eng)
-        finally:
-            eng.startup = real
-
-    def die(self, why: str) -> None:
-        if why.startswith(LeaseLost.__name__):
-            self.cur.lost.append(self.clock())
-        super().die(why)
-
-    def run(self):
-        try:
-            return super().run()
-        finally:
-            for h in self.hosts:  # World.run closes only the engine in its seat
-                eng = h.state.get("eng")
-                if eng is not None:
-                    with contextlib.suppress(Exception):
-                        eng.journal.close()
-
-    # ---------------------------------------------------------------- the owner's steps
-    def copy_journal(self, back: bool = False) -> None:
-        """The data folder moved to the VM (`back`: to the Mac, the roll-back): its journal (sqlite's online
-        backup), never the holder file (`engine_holder_id` stays on its machine, docs/ops/cloud_move.md)."""
-        src, dst = self.mac.state["jpath"], self.vm.state["jpath"]
-        if back:
-            src, dst = dst, src
-        with contextlib.closing(sqlite3.connect(src)) as a, contextlib.closing(sqlite3.connect(dst)) as b:
-            a.backup(b)
-
-
-def start_vm(w: TwoHosts) -> None:
-    w.copy_journal()
-    w.vm.enabled = True
-
-
-def freeze_mac(w: TwoHosts, until: datetime) -> None:
-    w.mac.state["asleep_until"] = until
-
-
-def stop_mac_cleanly(w: TwoHosts, back: datetime) -> None:
-    """`scripts/service.sh stop` on the Mac: the engine gives the lease back (engine/__main__.main's end) and
-    stops; its launcher stays unloaded until `back` (here: the owner forgot to unload it, a reboot loads it)."""
-    st = w.mac.state
-    if st["lease"] is not None:
-        st["lease"].release()
-    with w.as_host(w.mac):
-        w.die("clean stop (service.sh stop)")
-        w.down_until = back
-
-
-def _writes_by(w: TwoHosts, host: str) -> list:
-    return [x for x in w.writes if x[1] == host]
-
-
-def _check_one_sender(w: TwoHosts) -> list[str]:
-    bad = []
-    holder = {"mac": "H-mac", "vm": "H-vm"}
-    for t, host, what, named in w.writes:
-        if named != holder[host]:
-            bad.append(f"{host} wrote {what} at {t} while the lease named {named!r}")
-    coids = [str(o.get("client_order_id") or "") for o in w.sim.orders.values()]
-    dup = sorted({c for c in coids if c and coids.count(c) > 1})
-    if dup:
-        bad.append(f"client order ids at the venue twice: {dup}")
-    return bad
-
-
-def _codes(h: Host, since: datetime, until: datetime | None = None) -> set[tuple[int, str]]:
-    return {(c, e) for t, c, e in h.refused if t >= since and (until is None or t < until)}
 
 
 FREEZE, WAKE = et(D2, "15:45"), et(D2, "15:52")
