@@ -95,7 +95,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     if (!f.length) continue;
     const newest = f.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
     out.push({ key: `fill-${side}`, text: `${side === "sell" ? "Sold" : "Bought"} ${list(f.map((x) => x.symbol))}${f.length > 1 ? ` (${n(f.length, "fill")})` : ""}`,
-      to: q("fills", newest.ts), tone: "calm", ts: newest.ts });
+      to: q("orders", newest.ts), tone: "calm", ts: newest.ts });
   }
 
   // decisions: live buys decided, setups passed on, unfilled buys carried
@@ -107,7 +107,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
   }
   if (passed.length) {
     const newest = passed.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
-    out.push({ key: "passed", text: `Passed on ${n(passed.length, "setup")} (${list(passed.map((s) => s.symbol))})`, to: q("skipped", newest.ts), tone: "calm", ts: newest.ts });
+    out.push({ key: "passed", text: `Passed on ${n(passed.length, "setup")} (${list(passed.map((s) => s.symbol))})`, to: q("decisions", newest.ts), tone: "calm", ts: newest.ts });
   }
   const carries = ev.filter((e) => e.type === "multi_day_carry");
   if (carries.length) {

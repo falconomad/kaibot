@@ -26,10 +26,11 @@ const Tape = lazy(() => load["/activity"]().then((m) => ({ default: m.Tape })));
 const Report = lazy(() => load["/report"]().then((m) => ({ default: m.Report })));
 const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
 const TradeDetailPage = lazy(() => load["/positions/:id"]().then((m) => ({ default: m.TradeDetailPage })));
-const GoNoGo = lazy(() => load["/gate"]().then((m) => ({ default: m.Gate })));
-const Strategy = lazy(() => load["/strategy"]().then((m) => ({ default: m.Strategy })));
-const StrategyHome = lazy(() => load["/strategy"]().then((m) => ({ default: m.StrategyHome })));
-const FineTune = lazy(() => load["/strategy/fine-tune"]().then((m) => ({ default: m.FineTune })));
+const Rule = lazy(() => load["/rule"]().then((m) => ({ default: m.Rule })));
+// #1320: the retired day rules' pages, behind the Rule page's "Retired day-rule settings" row (not in the navigation)
+const Strategy = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.Strategy })));
+const StrategyHome = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.StrategyHome })));
+const FineTune = lazy(() => load["/rule/retired/fine-tune"]().then((m) => ({ default: m.FineTune })));
 const More = lazy(() => load["/more"]().then((m) => ({ default: m.More })));
 const Positions = lazy(() => load["/positions"]().then((m) => ({ default: m.Positions })));
 const HowItDecides = lazy(() => load["/how"]().then((m) => ({ default: m.HowItDecides })));
@@ -57,11 +58,11 @@ startTheme();
 // before Gate subscribes, so the cache is empty before the next screen renders.
 watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
 
-/** page_map_v5.md section 8: an old address opens its new page in place (replace), keeping the query and the hash. */
+/** An old address to a new one, keeping the query string (and a hash of its own, else the old one's). */
 function Moved({ to }: { to: string }) {
   const { search, hash } = useLocation();
-  const [path, frag] = to.split("#");
-  return <Navigate to={`${path}${search}${frag ? `#${frag}` : hash}`} replace />;
+  const [path, own] = to.split("#");
+  return <Navigate to={`${path}${search}${own ? `#${own}` : hash}`} replace />;
 }
 
 /** /trades/:id (before v4) -> /positions/:id, keeping the query (?tab=...). */
@@ -121,11 +122,15 @@ function Gate() {
         {/* page_map_v5.md section 8: Engine is now Safety (with the controls from Run & settings) */}
         <Route path="safety" element={page("Safety", <Health />)} />
         <Route path="health" element={<Moved to="/safety" />} />
-        <Route path="gate" element={page("Go / no-go", <GoNoGo />)} />
-        <Route path="strategy" element={page("Strategy", <Strategy />)}>
+        {/* #1339 (page_map_v5 section 8): Go / no-go and Strategy are the Rule page now; old links keep working */}
+        <Route path="rule" element={page("Rule", <Rule />)} />
+        <Route path="rule/retired" element={page("Strategy", <Strategy />)}>
           <Route index element={<StrategyHome />} />
           <Route path="fine-tune" element={<FineTune />} />
         </Route>
+        <Route path="gate" element={<Moved to="/rule#evidence" />} />
+        <Route path="strategy" element={<Moved to="/rule" />} />
+        <Route path="strategy/fine-tune" element={<Moved to="/rule/retired/fine-tune" />} />
         <Route path="settings" element={page("Settings", <Settings />)} />
         <Route path="how" element={page("How it decides", <HowItDecides />)} />
       </Route>

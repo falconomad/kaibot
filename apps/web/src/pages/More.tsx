@@ -8,7 +8,7 @@ import { DEST } from "../routes";
 
 const ITEMS: { to: string; label: string; line: string }[] = [
   { to: DEST.results, label: "Results", line: "How it has done, week by week" },
-  { to: DEST.rule, label: "Rule", line: `What ${NAME} follows; your level` },
+  { to: DEST.rule, label: "Rule", line: `What ${NAME} follows, how it tested, your level` },
   { to: "/settings", label: "Settings", line: "Appearance, people, sign-in, runs" },
   { to: "/how", label: "Help", line: `How ${NAME} decides, and the words` },
 ];

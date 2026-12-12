@@ -14,7 +14,7 @@ import { commandText, ruleName } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
 import { poll } from "../lib/poll";
 import { budgetText } from "../lib/roomview";
-import { dateEt, day, timeBoth, timeEt } from "../lib/fmt";
+import { clock, dateEt, day, timeBoth } from "../lib/fmt";
 import { Skeleton } from "../components/Skeleton";
 import { ExperimentSheetBody, HaltTag, engineDetail, experimentsOf } from "../components/Experiment";
 import { experimentTag, findExperiment, multiDayFrom } from "../lib/experiment";
@@ -154,7 +154,7 @@ function VersionCard({ h }: { h: HealthData }) {
       <h2 id="ver-h">Engine version</h2>
       <div className="kv">
         <span>Code version running now</span><span /><span className="v num">{v.running ?? "not reported"}</span>
-        <span>Last start</span><span /><span className="v num">{v.start ? `${dateEt(v.start.ts)} ${timeEt(v.start.ts)} ET${v.start.codeSha ? ` · code ${v.start.codeSha}` : ""}` : "not in the recent log"}</span>
+        <span>Last start</span><span /><span className="v num">{v.start ? `${dateEt(v.start.ts)} ${clock(v.start.ts)}${v.start.codeSha ? ` · code ${v.start.codeSha}` : ""}` : "not in the recent log"}</span>
         {fp && !fp.unknown && fp.all && (<><span>Strategy fingerprint</span><span /><span className="v num">{fp.all}</span></>)}
         {fp?.core && (<><span>Shared core</span><span /><span className="v num" title="code: core">{fp.core}</span></>)}
         {fp?.rules.map((p) => (
@@ -196,6 +196,7 @@ export function Health() {
   if (q.isPending || q.isError) return (
     <>
       <h1 className="page-title">Safety</h1>
+      {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
       {controls}
       {q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}
     </>
@@ -273,12 +274,12 @@ export function Health() {
         <CheckRow ok={wdOk} name="Watchdog" line={watchdog ? `${String(wd.state ?? "watching")} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
           <p>{WATCHDOG_TEXT}</p>
         </CheckRow>
-        <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${timeEt(lastDead.start)} ET` : "15:56 ET"}` : "Not armed"}>
+        <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not armed"}>
           <p>{SAFETY_NET_TEXT}</p>
           <div className="kv">
             <span>Armed (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
             <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>
-            <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${timeEt(lastDead.start)} ET · ${lastDead.status}` : "not run yet"}</span>
+            <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
         </CheckRow>
         <CheckRow ok={d.account_clean !== false} name="Paper account" line={d.account_clean === false ? `Has positions or orders ${NAME} didn't place` : "Clean"}>
@@ -304,7 +305,7 @@ export function Health() {
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
-        <li><Link to="/gate" className="row"><span className="row-mid"><b>Go / no-go</b><span className="muted">The ten-year test and the bar for real money</span></span>
+        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the bar for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>
       {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for the engine: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
@@ -323,9 +324,9 @@ export function Health() {
           <h2 id="halt-h">Recent halts</h2>
           {h.halts.length ? (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>{h.halts.slice(0, 12).map((x, i) => (
-              <li key={i}><span className="num">{dateEt(x.ts)} {timeEt(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
+              <li key={i}><span className="num">{dateEt(x.ts)} {clock(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
                 {haltResolved(x, beatTs, recovered) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}
-                {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {timeEt(clearedAt(x, cleared)!)} ET</span></>}
+                {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {clock(clearedAt(x, cleared)!)}</span></>}
                 {x.reason && <div className="muted" style={{ fontSize: 13 }}>{engineWords(x.reason)}</div>}</li>))}</ul>
           ) : <Empty>No halts recorded.</Empty>}
         </section>
@@ -335,7 +336,7 @@ export function Health() {
             <thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead>
             <tbody>{!h.events.length && <tr><td colSpan={3} className="muted">Nothing logged yet.</td></tr>}{h.events.map((e, i) => (
               <tr key={i}>
-                <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {timeEt(e.ts)}</td>
+                <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
                 <td title={`code: ${e.type}`}>{eventText(e)}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the books</a></>}</td>
                 <td className="muted num" style={{ fontSize: 13, maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

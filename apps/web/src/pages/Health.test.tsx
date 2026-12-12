@@ -98,9 +98,20 @@ describe("Engine health page states", () => {
     expect(t).not.toContain("You asked to waiting");
     expect(t).not.toContain("You asked to rejected");
     // Recent halts: the engine_errors row is marked as over, the replicator's row is worded and not marked
-    expect(t).toMatch(/Repeated engine errors: entries halted\s*halt\s*cleared 10:06 ET/);
+    expect(t).toMatch(/Repeated engine errors: entries halted\s*halt\s*cleared 16:06 \(10:06 ET\)/);
     expect(t).toContain("The dashboard's copy lacks a record it refused: trading goes on");
     expect(t).not.toContain("replica poison");
     expect(glitches(html)).toEqual([]);
+  });
+});
+
+describe("Safety (#1322, #1340)", () => {
+  it("a scheduled level change shows on Safety until it applies", async () => {
+    const { ctxFor, emptyOverview, paperRun } = await import("./testkit");
+    const run = paperRun({ level: "balanced" });
+    const ov = { ...emptyOverview(run), segments: [{ level: "balanced" as const, from_session: "2020-01-01" }, { level: "aggressive" as const, from_session: "2099-01-05" }] };
+    const withControls = text(render(<Health />, { ctx: ctxFor(run, { overview: ov }), seeds: [{ key: ["health"], data: quiet }] }));
+    expect(withControls).toMatch(/Hunter from /);
+    expect(withControls).toMatch(/Balanced today; Hunter from /);
   });
 });

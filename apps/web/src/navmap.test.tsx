@@ -65,7 +65,7 @@ describe("page map v5: addresses (section 8)", () => {
     expect(Object.keys(ROUTE_LOADERS)).not.toContain("/health");
     expect(mainSrc).toContain('<Route path="safety" element={page("Safety", <Health />)} />');
     expect(mainSrc).toContain('<Route path="health" element={<Moved to="/safety" />} />');
-    expect(mainSrc).toMatch(/<Navigate to=\{`\$\{path\}\$\{search\}\$\{frag \? `#\$\{frag\}` : hash\}`\} replace \/>/);
+    expect(mainSrc).toMatch(/<Navigate to=\{`\$\{path\}\$\{search\}\$\{(\w+) \? `#\$\{\1\}` : hash\}`\} replace \/>/);
   });
   it("Results and Rule lead to a route that exists on main; an old address keeps working until its new page is there", () => {
     for (const to of [DEST.results, DEST.rule]) expect(Object.keys(ROUTE_LOADERS)).toContain(to);

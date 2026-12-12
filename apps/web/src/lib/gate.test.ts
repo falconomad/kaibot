@@ -33,7 +33,8 @@ describe("gate rows", () => {
     expect([r.value, r.limit]).toEqual(["2.0%", "≤ 12%"]);
   });
   it("labels", () => {
-    expect(gateStatusText("provisional").label).toBe("Provisional: can only kill");
+    expect(gateStatusText("provisional").label).toBe("Too early: it can only fail for now");
+    expect(gateOverallText("keep collecting")).toBe("No rule has cleared the bar for real money yet.");
     expect(gateStatusText("kill").tone).toBe("fail");
     expect(gateOverallText("discuss")).toMatch(/Nothing switches automatically/);
   });

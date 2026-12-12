@@ -136,7 +136,7 @@ describe("each fallback: the engine's minute ledger for the pot, the close marks
   it("with no minute row from today either, the pot is the last close and says so", () => {
     const p = fallback(null, ov({ ledger: ledger("2026-11-18T20:59:21Z", 95000) }));
     expect(p.pot).toBeCloseTo(94997.26, 6);
-    expect(p).toMatchObject({ dayLabel: "on Wed, Nov 18", today: false, fresh: { kind: "close", session: SESSION } });
+    expect(p).toMatchObject({ dayLabel: "on Wed 18 Nov", today: false, fresh: { kind: "close", session: SESSION } });
   });
 
   it("the rows never mix sources: close marks in a fallback, the broker's price and the live pot when live", () => {

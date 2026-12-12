@@ -76,7 +76,7 @@ describe("Positions page states", () => {
     expect(html).toMatch(/<b>NVDA<\/b>/);
     // the exit kind: one stop needed (NVDA's, in place), ABBV sold by its rule's list
     expect(t).toContain("Safety stops 1 of 1 in place · 1 sold by the rule's list instead");
-    expect(t).toContain("At the close of Nov 19, 2026");
+    expect(t).toContain("At the close of Thu 19 Nov");
     expect(t).toMatch(/AAPL Buy 5 shares .*planned/);
     expect(t).toContain("MPC 4 shares not filled · expired at the close not filled");
     expect(glitches(html)).toEqual([]);

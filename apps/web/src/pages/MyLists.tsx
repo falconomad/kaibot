@@ -18,7 +18,7 @@ import {
   itemFromSaved, itemsFromBody, listWords, looksLikeTicker, needsCheck, onlyShort, parseTickers, rpcErrorText, saveBlocker, savedSymbols, tally, withList,
   type Item, type SavedList,
 } from "../lib/tickers";
-import { LockIcon } from "./StrategyShared";
+import { DAY_RULES_ON, LockIcon, OffNote } from "./StrategyShared";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
 
@@ -202,8 +202,11 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
       <div className="kb-ml-head">
         <h3 id="ml-h" className="kb-ml-title">My lists</h3>
         <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: 14, fontWeight: 600 }}>{t.total} of {MAX_TICKERS}</span>
-        <span className="muted kb-ml-sub">Your own tickers. Type any US stock and {NAME} checks it before it can be traded.</span>
+        <span className="muted kb-ml-sub">{DAY_RULES_ON ? `Your own tickers. Type any US stock and ${NAME} checks it before it can be traded.`
+          : `Your own tickers for the day rules. Type any US stock and ${NAME} checks it.`}</span>
       </div>
+      {/* #1320 (UI-02): the note inside the panel too, so a saved list is never read as a change to current trading */}
+      {!DAY_RULES_ON && <OffNote />}
 
       {ed.lists.isPending ? (
         <div className="kb-lgrid" role="status" aria-busy="true" aria-label="Loading your lists">
@@ -369,8 +372,29 @@ function Chip({ item: i, onDrop, onRetry, onInfo, open = false }: { item: Item; 
   );
 }
 
+/** #1320 (UI-02) stop-gap: while the day rules are off, 'This list' shows only what the list is (counts), says that it
+ *  does not change current trading, and makes no claim about applying, trial rows or overnight holds. */
+function ThisListOff({ ed }: { ed: ListEditor }) {
+  const { t } = ed;
+  const fresh = t.fresh.map((i) => i.symbol);
+  return (
+    <section className="card kb-card" aria-labelledby="rs-h">
+      <h2 id="rs-h" className="kb-h2">This list</h2>
+      <dl className="num kb-ml-dl">
+        <dt>Accepted</dt><dd className="swap">{t.accepted.length}</dd>
+        <dt>Refused, never traded</dt><dd className="swap">{t.refused.length}</dd>
+        <dt>New to {NAME}</dt><dd className="swap">{t.accepted.length ? fresh.length : "—"}</dd>
+        <dt>Room left</dt><dd className="swap">{MAX_TICKERS - t.total} of {MAX_TICKERS}</dd>
+      </dl>
+      <span className="muted" style={{ fontSize: 14, lineHeight: 1.5 }}>A saved list is kept as it is. The rule that trades now holds stocks overnight and for weeks,
+        and picks from the S&amp;P 500 by its own list.</span>
+    </section>
+  );
+}
+
 /** The side card 'This list' (board 10): trades a month, accepted / refused / new / room left, and what apply does. */
 export function ThisListCard({ ed, est, nextOpen }: { ed: ListEditor; est: Estimate; nextOpen: string }) {
+  if (!DAY_RULES_ON) return <ThisListOff ed={ed} />;
   const { t } = ed;
   const fresh = t.fresh.map((i) => i.symbol);
   const measured = t.accepted.length > 0 && !est.unmeasured.length && !fresh.length;
