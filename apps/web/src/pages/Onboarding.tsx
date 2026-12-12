@@ -1,4 +1,3 @@
-import { NAME } from "../brand/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
