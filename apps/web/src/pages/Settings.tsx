@@ -31,6 +31,17 @@ export function runSentence(run: Run, level: Level | null | undefined): string {
   return `This run started on ${day(run.started_on)}${ended} with ${money(run.amount_usd)}${at}.`;
 }
 
+/** #1335 a: the run's state and its scheduled level change in one sentence ("It is running; no level change is
+ *  scheduled.", "It is paused: no new buys; it moves to Balanced from Mon 21 Dec."). */
+export function runStateSentence(run: Run, next: { level: Level; from: string } | null): string {
+  const change = next ? `it moves to ${LEVELS[next.level].name} from ${day(next.from)}` : "no level change is scheduled";
+  if (run.kind === "replay") return "Replays are read-only: nothing in them can change.";
+  if (run.status === "scheduled" || (run.status === "running" && !run.started_on)) return `It waits for the next open; ${change}.`;
+  if (run.status === "running") return `It is running; ${change}.`;
+  if (run.status === "paused") return `It is paused: no new buys; ${change}.`;
+  return `It is ${STATUS[run.status] ?? run.status}${run.end_reason ? ` (${run.end_reason})` : ""}, and its record is read-only.`;
+}
+
 export function Settings() {
   const { run, runs, overview, pickRun } = useRunCtx();
   const plan = levelPlan(run, overview?.segments);
@@ -65,20 +76,16 @@ export function Settings() {
       <section className="card" aria-labelledby="run-h">
         <h2 id="run-h">This run</h2>
         <p className="settings-lead" style={{ marginTop: 0 }}>{runSentence(run, plan.current)}</p>
-        <div className="kv">
-          {/* v4: the header no longer has the run picker, so it sits here, in the old "Run" line (stakeholder, 16 Nov 2026:
-              the pre-v4 Run & settings stays as it was). */}
-          <span>Run</span><span /><span className="v">{runs.length > 1 && pickRun
-            ? <select aria-label="Run shown" value={run.id} onChange={(e) => pickRun(Number(e.target.value))} style={{ maxWidth: "100%" }}>
-                {runs.map((r) => <option key={r.id} value={r.id}>{r.label ?? `Run ${r.id}`}</option>)}
-              </select>
-            : run.label ?? `Run ${run.id}`}</span>
-          <span>Status</span><span /><span className="v">{STATUS[run.status] ?? run.status}{run.end_reason ? ` · ${run.end_reason}` : ""}</span>
-          <span>Pot at start</span><span /><span className="v">{money(run.amount_usd)}</span>
-          <span>Started / ended</span><span /><span className="v">{run.started_on ? day(run.started_on) : "—"} / {run.ended_on ? day(run.ended_on) : "—"}</span>
-          <span>Level now</span><span /><span className="v">{plan.current ? LEVELS[plan.current].name : "—"}</span>
-          <span>Scheduled change</span><span /><span className="v">{plan.next ? `${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}` : "none"}</span>
-        </div>
+        {/* #1335 a: two sentences, not a record card ("Status: running", "Started / ended: … / —", "Scheduled change: none") */}
+        <p className="settings-lead" style={{ marginTop: 0 }}>{runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)}</p>
+        {runs.length > 1 && pickRun && (
+          <label className="run-pick" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+            <span>Run shown</span>
+            <select value={run.id} onChange={(e) => pickRun(Number(e.target.value))} style={{ maxWidth: "100%" }}>
+              {runs.map((r) => <option key={r.id} value={r.id}>{r.label ?? `Run ${r.id}`}</option>)}
+            </select>
+          </label>
+        )}
         <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>A level change never applies mid-session: it starts a new segment at the next open, so each
           level's statistics stay clean.</p>
       </section>
@@ -87,7 +94,7 @@ export function Settings() {
 
       <section className="card" aria-labelledby="runs-h">
         <h2 id="runs-h">All runs ({runs.length})</h2>
-        <p className="muted" style={{ fontSize: 14 }}>Every old run stays read-only, so its record can't change. Pick a run in the Run menu above to look at it.</p>
+        <p className="muted" style={{ fontSize: 14 }}>Every old run stays read-only, so its record can't change. Pick one under "Run shown" above to look at it.</p>
         <table className="list" tabIndex={0} aria-label="All runs">
           <thead><tr><th>Run</th><th>Kind</th><th>Status</th><th className="r">Amount</th><th>From</th><th>To</th></tr></thead>
           <tbody>{runs.map((r) => (
