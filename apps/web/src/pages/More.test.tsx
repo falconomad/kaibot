@@ -36,13 +36,14 @@ describe("More page", () => {
     expect(glitches(html)).toEqual([]);
   });
 
-  it("W4-02 (#1185): the multi-day book shows the engine's book line and no retired day stop", () => {
+  it("W4-02 (#1185): the multi-day book shows the engine's book line, not the 12% intraday run end", () => {
     const a = paperRun();
     const limits = runLimits({ stop: 3, runDd: 12 }, { drawdownPct: 3.23, endPct: 27 }, 2.2);
     const t = text(render(<More />, { ctx: ctxFor(a, { meters: { dayPct: 0, dd: 3.23, replay: false, limits } }) }));
     expect(t).toContain("3.2 / 27.0%");
     expect(t).not.toContain("12.0%");
-    expect(t).not.toContain("Day vs stop");
+    expect(t).toContain("Below peak / end line");
+    expect(t).toContain("Day vs stop");
   });
 
   it("a single run without meters: no picker and no limits card", () => {

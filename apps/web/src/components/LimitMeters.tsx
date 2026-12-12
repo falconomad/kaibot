@@ -1,8 +1,8 @@
 import { Meter, type RunCtx } from "./Shell";
 import { pct } from "../lib/fmt";
 
-/** W4-02 (#1185): the two limit meters (Home, More). For the multi-day book: the engine's book line only ("Book vs end
- *  line"), no day stop; otherwise the level's day-rule meters as before. */
+/** W4-02 (#1185): the two limit meters (Home, More): the daily stop, and the run's end. For the multi-day book the
+ *  run's end is the engine's book line ("Below peak / end line"), not the level's intraday run drawdown. */
 export function LimitMeters({ meters }: { meters: NonNullable<RunCtx["meters"]> }) {
   const l = meters.limits;
   if (!l) return null;

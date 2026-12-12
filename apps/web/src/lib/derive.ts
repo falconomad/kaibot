@@ -29,13 +29,15 @@ export const fmtR = (r: number | null | undefined) =>
 /** S28: one status for the risk strip. Red when any limit or safety halt is in force; amber when the paper experiment
  *  ended as planned (#210). */
 export type Severity = "ok" | "warn" | "breach";
-/** W4-02 (#1185): the limits the meters and the risk strip measure against. For the live multi-day book these are the
- *  engine's own book line (heartbeat multi_day.book_line: drawdown from the marked-to-market peak, the book's end line);
- *  the retired day rules' daily stop does not act on it, so there is none. Otherwise the level's day-rule figures. */
+/** W4-02 (#1185): the limits the meters and the risk strip measure against. For the live multi-day book the run's
+ *  end is the engine's own book line (heartbeat multi_day.book_line: drawdown from the marked-to-market peak, the
+ *  book's end line); the level's run drawdown (12% at Hunter) is measured by the engine without the book's P&L
+ *  (core._risk_halts, intraday equity) and does not act on it. The daily stop does act: the day's marked-to-market
+ *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). */
 export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean }
 export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number } | null,
   ddRealised: number): Limits | null {
-  if (line) return { dayStop: null, runDd: line.endPct, dd: line.drawdownPct, book: true };
+  if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true };
   return lv ? { dayStop: lv.stop, runDd: lv.runDd, dd: ddRealised, book: false } : null;
 }
 
