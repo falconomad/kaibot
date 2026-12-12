@@ -174,7 +174,14 @@ from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
 from kaibot.engine.targets import Target, reconcile_targets
-from kaibot.risk.gate import BOOK_FLOORS, BOOK_HARD_CEILINGS, BookLimits, RiskPolicy, validate_book
+from kaibot.risk.gate import (
+    BOOK_FLOORS,
+    BOOK_HARD_CEILINGS,
+    GAP_SCENARIO_PCT,
+    BookLimits,
+    RiskPolicy,
+    validate_book,
+)
 from kaibot.risk.portfolio import PortfolioBuilder
 from kaibot.strategies.base import TargetList
 from kaibot.strategies.momentum import RESIZE_BUFFER
@@ -325,6 +332,11 @@ class Account(Protocol):
 
 
 # ---------------------------------------------------------------- the live book's limits
+
+
+# Audit 4, S-5: the heartbeat's `multi_day.limits` block (LiveDaily.limits_block): its keys, stable for the dashboard
+LIMITS_KEYS = ("rule", "max_names", "name_cap_pct", "sector_cap_pct", "gross_cap_pct", "cash_floor_pct",
+               "cash_reserve_pct", "book_line_pct", "leverage", "gap_scenario", "daily_stop")
 
 
 def live_limits(strategy, pol: RiskPolicy, book: BookLimits) -> BookLimits:
@@ -3112,6 +3124,42 @@ class LiveDaily:
                 out.append((r.name, str(b.get("session"))))
         return out
 
+    def limits_block(self) -> dict | None:
+        """Audit 4, S-5: the limits that actually govern the live multi-day book, for the heartbeat
+        (`multi_day.limits`; the dashboard's Settings page shows these, not profiles.yaml's `levels`, which govern
+        only the retired intraday path). A stable block: its keys are `LIMITS_KEYS` (tests/unit/test_s5_live_limits.py
+        pins them). From the first rule that is not retired (None when every rule is; one live rule today):
+          rule              the rule whose book this is
+          max_names         most distinct names held
+          name_cap_pct      one name, % of equity (the level's max_position_pct)
+          sector_cap_pct    one sector, % of equity
+          gross_cap_pct     everything held, % of equity (the rule's exposure cap at the level; overnight cap too)
+          cash_floor_pct    cash always kept, % of equity (the pre-send cash budget keeps it at live prices)
+          cash_reserve_pct  cash the decision keeps aside when it sizes (on top of the floor)
+          book_line_pct     the book's run end: % below the book's peak at which the engine sells everything
+                            (a market sale after a one-minute confirmation: a gap can lose more)
+          leverage          false: never (all_levels.allow_leverage; the pre-send cash budget enforces it)
+          gap_scenario      {"cap_pct", "shock_pct"}: the per-name gap scenario's cap (% of equity) and the shock
+                            each name is assumed to gap (it treats names alone: audit 4, S-4)
+          daily_stop        null: the live book has no daily stop (its exits: `exits`, beside this block)
+        Never raises (a heartbeat must not fail on it): None on any error."""
+        try:
+            r = next((x for x in self.rules if self.retirement(x.name) is None), None)
+            if r is None:
+                return None
+            lim = r.builder.limits
+            return {"rule": r.name, "max_names": int(lim.max_names), "name_cap_pct": float(lim.max_name_pct),
+                    "sector_cap_pct": float(lim.max_sector_pct),
+                    "gross_cap_pct": float(min(lim.max_gross_pct, lim.max_overnight_pct)),
+                    "cash_floor_pct": float(lim.min_cash_pct),
+                    "cash_reserve_pct": round(float(getattr(r.builder, "cash_reserve", CASH_RESERVE)) * 100, 4),
+                    "book_line_pct": float(lim.run_drawdown_end_pct), "leverage": False,
+                    "gap_scenario": {"cap_pct": float(lim.max_gap_loss_pct), "shock_pct": float(GAP_SCENARIO_PCT)},
+                    "daily_stop": None}
+        except Exception:
+            log.exception("the live limits are unreadable (heartbeat)")
+            return None
+
     def status(self, today: date | None = None) -> dict:
         """The heartbeat's `multi_day` block: the book, each rule's last decision, and a plain note when today has no
         decision (for example "no decision today: daily store not refreshed")."""
@@ -3183,6 +3231,9 @@ class LiveDaily:
             rules[r.name] = row
         out: dict = {"book": "ended" if ended else "open", "rules": rules,
                      "exits": {name: row["exit"] for name, row in rules.items()}}  # rule -> exit kind (dashboard)
+        lim = self.limits_block()
+        if lim is not None:
+            out["limits"] = lim
         if self.review is not None:
             out["preopen_review"] = "on" if self.review.enabled else "off"
         if self.shadow is not None:

@@ -5,6 +5,10 @@ universe:            # one universe for every level, so results compare (PM deci
   min_adv_usd: 50_000_000
   max_spread_bp: 5
   min_price_usd: 5
+# Audit 4, S-5: the `levels` numbers below (risk per trade, daily stop, positions, entries a day, run end) govern ONLY
+# the retired intraday path (`intraday.enabled: false`): the live multi-day book is NOT held to them. Of them only
+# max_position_pct reaches the live book (its per-name cap). The limits that govern the live book are the
+# `multi_day` block below; the engine reports them in its heartbeat (`multi_day.limits`, engine/live_daily.LIMITS_KEYS).
 levels:
   conservative:
     label: Steady
@@ -96,13 +100,10 @@ multi_day:
 intraday:
   enabled: false
 shadow_strategies: [orb_stocks_in_play, news_continuation]   # logged "would have" trades, never sent
+# Audit 4, S-5: every key here has a reader (tests/unit/test_s5_live_limits.py). Removed as dead (no reader anywhere):
+# entry_window_et, flatten_at_et (the intraday windows live in code) and halts.* (never enforced).
 all_levels:
-  allow_short: false
-  allow_leverage: false
+  allow_short: false             # risk/gate.validate_policy: long-only
+  allow_leverage: false          # audit 4, S-1: the pre-send cash budget; false only (risk/profiles.allow_leverage)
   allow_overnight: true          # Product, 13 Nov 2026 (decision 15 section 11): effective only with KAIBOT_MULTIDAY=on
-  entry_window_et: ["09:35", "15:45"]
-  flatten_at_et: "15:55"
-  max_quote_age_s: 5
-  halts:
-    consecutive_losses_pause: {losses: 3, minutes: 60}
-    daily_stops_in_10_sessions: 3
+  max_quote_age_s: 5             # the retired intraday path's quote age (RiskPolicy)
