@@ -1,3 +1,4 @@
+import { NAME } from "../brand/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -158,8 +159,8 @@ export function Onboarding() {
                   : `This ends your current run for good. It holds no stocks.`}</b> Its record stays readable; it cannot be resumed.</p>
               </div>
             )}
-            <p className="muted">The run is queued for the engine on your Mac. If the market is open it starts at the next 5-minute check,
-              otherwise at the next open (09:35 ET, 15:35 CET).</p>
+            {/* #1335 h: no machine or check interval in the owner's words; the times match Home's start banner */}
+            <p className="muted">{NAME} starts it at the next open. If the market is open now, it starts within a few minutes.</p>
             {start.isError && <p className="loss" role="alert">{String(start.error)}</p>}
           </section>
         )}
