@@ -22,6 +22,12 @@ const shell = (run: Run, o: Partial<Overview>, path = "/") => render(<Shell />, 
 const tabbar = (html: string) => html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>", html.indexOf('<nav class="tabbar"')));
 
 describe("v4 shell", () => {
+  it("#1319: the footer has no way to start over (it sells the run in progress); sign out stays", () => {
+    const html = shell(paperRun(), {});
+    const foot = html.slice(html.indexOf('<div class="foot">'));
+    expect(foot).not.toContain('href="/start"');
+    expect(text(foot)).toContain("Sign out");
+  });
   it("five tabs: Home, Positions, Activity, Engine, More", () => {
     const t = text(tabbar(shell(paperRun(), {})));
     expect(t).toBe("Home Positions Activity Engine More");
@@ -48,7 +54,7 @@ describe("v4 shell", () => {
     const run = paperRun();
     const t = text(render(<More />, { ctx: { ...ctxFor(run, { runs: [run, paperRun({ id: 9, label: "Replay A" })] }),
       meters: { dayPct: -0.4, dd: 1.2, replay: false }, pickRun: () => {} } }));
-    for (const w of ["Report", "Go / no-go", "Strategy", "Run & settings", "New run", "Sign out", "Day vs stop", "Run drawdown", "Replay A"])
+    for (const w of ["Report", "Go / no-go", "Strategy", "Run & settings", "Start over…", "Sign out", "Day vs stop", "Run drawdown", "Replay A"])
       expect(t, w).toContain(w);
   });
   it("old routes redirect: /trades -> /positions (with the id), /tape -> /activity", () => {

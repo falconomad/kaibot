@@ -13,7 +13,8 @@ const ITEMS: { to: string; label: string; line: string }[] = [
   { to: "/strategy", label: "Strategy", line: "Starting point, focus and settings" },
   { to: "/settings", label: "Run & settings", line: "This run, its level, pause or stop" },
   { to: "/how", label: `How ${NAME} decides`, line: "The whole picture, in plain words" },
-  { to: "/start", label: "New run", line: "Start again with a new amount or level" },
+  // #1319 (UI-01): starting over sells the running run's stocks and ends it; the wizard's first screen says so.
+  { to: "/start", label: "Start over…", line: "Ends this run and sells its stocks, then starts a new one" },
 ];
 
 export function More() {

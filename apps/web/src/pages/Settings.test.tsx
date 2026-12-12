@@ -7,6 +7,19 @@ vi.mock("../lib/api", () => import("./testkit-api"));
 // Settings has no query of its own: the run list comes from the shell, and the run controls need the shell's overview.
 const run = paperRun();
 
+describe("#1319 start over on Settings", () => {
+  it("a plain row, not the page's primary button; with a run in progress it says it sells and ends it", () => {
+    const html = render(<Settings />, { ctx: ctxFor(run) });
+    expect(html).not.toMatch(/<button class="primary">New run<\/button>/);
+    expect(html).toMatch(/<a class="more-row startover-row" href="\/start"/);
+    expect(text(html)).toContain("Start over… Sells every stock of the run in progress and ends it, then starts a new run");
+  });
+  it("with no run in progress it is a plain way to start a new run", () => {
+    const ended = paperRun({ status: "ended" });
+    expect(text(render(<Settings />, { ctx: ctxFor(ended) }))).toContain("Start a new run… A new amount and level");
+  });
+});
+
 describe("Run & settings page states", () => {
   it("loading: the run is shown, and the controls have a placeholder until the overview arrives", () => {
     const html = render(<Settings />, { ctx: ctxFor(run, { overview: undefined }) });

@@ -12,6 +12,7 @@ import { InviteCard } from "../components/InviteCard";
 import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
+import { runInProgress } from "../lib/startover";
 
 const STATUS: Record<string, string> = {
   scheduled: "starts at the next open", running: "running", paused: "paused (no new entries)", stopped: "stopped by you",
@@ -22,6 +23,7 @@ export function Settings() {
   const { run, runs, overview, overviewError, retryOverview, pickRun } = useRunCtx();
   const plan = levelPlan(run, overview?.segments);
   const live = ["scheduled", "running", "paused"].includes(run.status);
+  const inProgress = runInProgress(runs) !== null;
   return (
     <>
       <section className="card" aria-labelledby="run-h">
@@ -71,13 +73,8 @@ export function Settings() {
       </section>
 
       <section className="card" aria-labelledby="runs-h">
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <h2 id="runs-h" style={{ margin: 0 }}>All runs</h2>
-          <span className="spacer" />
-          <Link to="/start"><button className="primary">New run</button></Link>
-        </div>
-        <p className="muted" style={{ fontSize: 14 }}>Starting a new run closes the current run's positions first and keeps every old run read-only, so its record
-          can't change. Pick a run in the Run menu above to look at it.</p>
+        <h2 id="runs-h">All runs</h2>
+        <p className="muted" style={{ fontSize: 14 }}>Every old run stays read-only, so its record can't change. Pick a run in the Run menu above to look at it.</p>
         <table className="list" tabIndex={0} aria-label="All runs">
           <thead><tr><th>Run</th><th>Kind</th><th>Status</th><th className="r">Amount</th><th>From</th><th>To</th></tr></thead>
           <tbody>{runs.map((r) => (
@@ -88,6 +85,13 @@ export function Settings() {
               <td className="num">{r.started_on ? day(r.started_on) : "—"}</td><td className="num">{r.ended_on ? day(r.ended_on) : "—"}</td>
             </tr>))}</tbody>
         </table>
+        {/* #1319 (UI-01): a plain row, not the page's primary button. With a run in progress it sells that run's stocks
+            and ends it; the wizard opens on a screen that says what it holds. */}
+        <Link to="/start" className="more-row startover-row">
+          <span><b>{inProgress ? "Start over…" : "Start a new run…"}</b>
+            <span className="muted">{inProgress
+              ? "Sells every stock of the run in progress and ends it, then starts a new run" : "A new amount and level"}</span></span>
+        </Link>
       </section>
 
       <InstallApp />
