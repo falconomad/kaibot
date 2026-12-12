@@ -1317,6 +1317,16 @@ class LiveDaily:
         # by this path; never raises). A sync that keeps failing leaves the note to the engine's stop (note_final).
         self._note_step()
 
+    @staticmethod
+    def _due_before_auction(om, settle: bool) -> bool:
+        """Whether `_sync` reads the venue now although the closing auction is not reached and POLL_EVERY has not
+        passed. Looked up at every call: an unconfirmed order, or any order that can fill before the closing auction
+        (a protective or fail-safe stop): its fill must be in the ledger before the next drift check. And (soak 3 Dec,
+        #822, seed 797259961) `settle`, a finished order whose fill is not booked: read every SETTLE_EVERY, not every
+        POLL_EVERY. Held to 15 min here, a buy found filled by Flatten and stop's cancel at 15:52 was booked only at
+        15:59, and its sale missed the close: the flatten waited for the next session."""
+        return settle or any(r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())
+
     def _sync(self, force: bool) -> None:
         om = self._manager()
         if om is None:
@@ -1335,11 +1345,8 @@ class LiveDaily:
         if (watch or settle) and not force and self._synced is not None \
                 and now - self._synced < (SETTLE_EVERY if settle else POLL_EVERY):
             return
-        # looked up at every call: an unconfirmed order, or any order that can fill before the closing auction (a
-        # protective or fail-safe stop): its fill must be in the ledger before the next drift check
-        urgent = any(r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())
-        if not (force or urgent) and now.astimezone(NY).time() < AUCTION and self._synced is not None \
-                and now - self._synced < POLL_EVERY:
+        if not (force or LiveDaily._due_before_auction(om, settle)) and now.astimezone(NY).time() < AUCTION \
+                and self._synced is not None and now - self._synced < POLL_EVERY:
             return
         self._synced = now
         om.sync()

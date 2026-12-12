@@ -28,7 +28,7 @@ from scenarios import quiet
 from world import D1, D2, WEEKS, Outage, Scenario, World, et, run_scenario, run_seed, share_defects
 
 from kaibot.engine.corporate import CorporateActions
-from kaibot.engine.live_daily import LiveDaily
+from kaibot.engine.live_daily import UNCONFIRMED, LiveDaily
 
 TG = next(w for w in WEEKS if w.name == "thanksgiving_no_calendar")
 OCT = next(w for w in WEEKS if w.name == "october_gap")
@@ -74,7 +74,11 @@ def test_one_defect_is_reported_once(monkeypatch):
     # the watchdog's stop under the split. With #1126's fix the seed books the inferred split without a stop's sale
     monkeypatch.setattr(LiveDaily, "unbooked_shares", lambda self: {})
     # the world the seed was found in, before the final tests audit's draws (findings 5, 6): no network spell, the
-    # unadjusted split rule, forward splits only, per-call 429 minutes, one-execution partial fills
+    # unadjusted split rule, forward splits only, per-call 429 minutes, one-execution partial fills; and its settle
+    # read held to POLL_EVERY before the auction (#822, seed 797259961): with that fix the engine books the fill in
+    # time and the seed meets no stop under the split
+    monkeypatch.setattr(LiveDaily, "_due_before_auction", staticmethod(lambda om, settle: any(
+        r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())))
     sc = Scenario.from_seed(796863339, week=OCT, book_loop=True)
     res = run_scenario(replace(sc, profile=replace(sc.profile, network_down=0.0), split_orders="unadjusted",
                                reverse_splits=False, audit_v1_venue=False))
