@@ -3156,7 +3156,22 @@ class LiveDaily:
         """#266, trend_momentum.md Amendment 6 (a live-safety exclusion): no buy, and no add to a holding, of a
         stock with an announced split, reverse split, spin-off, merger or symbol change in the next 35 sessions; if
         the read fails, no buy at all this session. Sales and kept holdings are never touched. Returns the targets
-        left and what the send entry journals (`ca_skipped`: [symbol, action, date, text]; `ca_unread`: why)."""
+        left and what the send entry journals (`ca_skipped`: [symbol, action, date, text]; `ca_unread`: why).
+
+        #1204 (audit 4, E-12): also no buy, and no add, of a held stock whose symbol change, merger or spin-off is
+        on record and the venue has not applied (`CorporateActions._unapplied_actions`), with or without the guard."""
+        unapplied = dict(getattr(self.e, "_ca_unapplied", None) or {})
+        if unapplied:
+            stuck = [t for t in targets
+                     if t.symbol in unapplied and t.shares > float(held.get(t.symbol, (0.0, None))[0])]
+            if stuck:
+                for t in stuck:
+                    self.event("multi_day_ca_skip", {"strategy": rule, "session": str(session), "symbol": t.symbol,
+                                                     "action": "unapplied", "on": None, "text": unapplied[t.symbol]})
+                targets, got = self._ca_cut(rule, session, prev, [t for t in targets if t not in stuck], held)
+                return targets, {**got, "ca_skipped": [*(got.get("ca_skipped") or []),
+                                                       *([t.symbol, "unapplied", None, unapplied[t.symbol]]
+                                                         for t in stuck)]}
         if self.ca is None:
             return targets, {}
         buys = [t for t in targets if t.shares > float(held.get(t.symbol, (0.0, None))[0])]

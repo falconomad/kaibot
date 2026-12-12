@@ -14,6 +14,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
+import numpy as np
+
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
 from kaibot.broker.protocol import OrderRequest
@@ -88,6 +90,8 @@ class CorporateActions:
             self._sell_split_fractions(b, today, bpos)
         if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
             self._adopt_actions(b, today)
+        if self.corporate_actions is None and self.daily is not None:
+            self._unapplied_actions(b, today)
         if self.daily is not None and {k: s.qty for k, s in b.sleeves.items()} != shares0:
             self._write_positions(b, today)
 
@@ -436,6 +440,72 @@ class CorporateActions:
                                                                   "new_symbol": x.new_symbol, "why": why,
                                                                   "action": "entries stay blocked: check the "
                                                                             "paper account"}, self._rid())
+
+    UNAPPLIED_AFTER_SESSIONS = 2  # #1204: weekdays after its date before an action the venue ignores is raised
+
+    def _unapplied_actions(self, b, today: date) -> None:
+        """#1204 (audit 4, E-12): `_adopt_actions` adopts a symbol change, a merger or a spin-off from what the venue
+        shows, and the paper venue applies none (Alpaca support, 12 Dec, #868). Here, any such action on record for
+        a held stock, from either source (Alpaca's record `recent_actions`, 10 days back; the daily store's action
+        table `store_actions`, 60 days back), that the venue has not applied UNAPPLIED_AFTER_SESSIONS weekdays after
+        its date (the old symbol is still at the venue; for a spin-off, the new one is not):
+        - one `corporate_action_not_adopted` event per action, ever (journalled `ca_unapplied` first), naming the
+          support request to make;
+        - no buy and no add of that stock while it lasts (`_ca_unapplied`, read by the daily path's corporate-action
+          guard, `LiveDaily._ca_cut`). Sales are never touched; the next decision keeps or sells it as before.
+        Rebuilt at every corporate-action read, so it ends once the venue applies the action. Never raises."""
+        held = {s for s, q in b.qty_by_symbol().items() if q > 1e-9}
+        out: dict[str, str] = {}
+        store_actions = getattr(self, "store_actions", None)
+        if not held or (self.recent_actions is None and store_actions is None):
+            self._ca_unapplied = out
+            return
+        try:
+            bpos = dict(self.broker.positions())
+        except Exception as e:
+            log.info("unapplied corporate actions: positions unreadable (%s): kept as they were", type(e).__name__)
+            return
+        links: list = []
+        failed = False
+        for name, src in (("alpaca", self.recent_actions), ("store", store_actions)):
+            if src is None:
+                continue
+            try:
+                links += [(name, x) for x in src(today, sorted(held)) or ()]
+            except Exception as e:
+                failed = True  # a hold already raised stays until a read answers
+                log.warning("unapplied corporate actions: the %s record is unreadable (%s)", name, e)
+        if failed:
+            out.update({s: w for s, w in getattr(self, "_ca_unapplied", {}).items() if s in held and s in bpos})
+        said = {(x.get("symbol"), x.get("kind"), x.get("on"))
+                for *_, x in self.journal.entries(kinds=("ca_unapplied",)) if x.get("run_id") == b.run_id}
+        for name, x in links:
+            if x.kind == "split" or x.symbol not in held or not x.on or x.on > str(today):
+                continue  # splits: #1180/#1181
+            if x.symbol not in bpos or (x.kind == "spin_off" and x.new_symbol in bpos):
+                continue  # applied (or being adopted)
+            try:
+                waited = int(np.busday_count(date.fromisoformat(x.on), today))
+            except ValueError:
+                continue
+            if waited < self.UNAPPLIED_AFTER_SESSIONS:
+                continue
+            what = x.kind.replace("_", " ") + (f" into {x.new_symbol}" if x.new_symbol else "")
+            out[x.symbol] = f"{what} of {x.on} not applied by the venue"
+            key = (x.symbol, x.kind, x.on)
+            if key in said:
+                continue
+            said.add(key)
+            body = {"run_id": b.run_id, "symbol": x.symbol, "kind": x.kind, "new_symbol": x.new_symbol, "on": x.on,
+                    "ratio": x.ratio, "ref": x.ref, "source": name, "day": str(today)}
+            self.journal.append("ca_unapplied", body)
+            self.store.event("corporate_action_not_adopted", {
+                "kind": x.kind, "symbol": x.symbol, "new_symbol": x.new_symbol, "on": x.on, "source": name,
+                "why": f"the venue has not applied the {what} of {x.on} after {waited} sessions",
+                "action": f"no buys of {x.symbol} until it is applied; ask Alpaca support to apply the {what} of "
+                          f"{x.symbol} to the paper account, and whether {x.symbol} stays sellable there"},
+                self._rid())
+        self._ca_unapplied = out
 
     def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
         """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,
