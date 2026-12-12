@@ -19,6 +19,8 @@ import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { StockBadge, companyName } from "../components/StockBadge";
 import { StockSummary } from "../components/StockSummary";
+import { SectorWeights } from "../components/SectorWeights";
+import { PriceChartBlock } from "../components/PriceChart";
 import { useBook } from "../components/useBook";
 import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
@@ -162,6 +164,8 @@ export function Positions() {
             </StatusRow>
           )}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
+          {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
+          {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
           {book.isError && <ErrorState compact what="The multi-day book" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <>
@@ -391,6 +395,8 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
         {p.dividends > 0 && <><span>Dividends</span><span /><span className="v">{money(p.dividends)}</span></>}
       </div>
+      {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
+      <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
       {(() => {
         const rs = sellWhen(p.sellWhen);
         return rs.length > 0 && (
