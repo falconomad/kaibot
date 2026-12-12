@@ -16,6 +16,7 @@ auto_release.md; audit 3 O-2, T-2, T-3, #841).
 
 from __future__ import annotations
 
+import base64
 import fcntl
 import gzip
 import http.server
@@ -265,7 +266,8 @@ def mac(tmp_path, pings):
            "KAIBOT_RUNNER_CHECKOUT": str(tmp_path / "kaibot-runner"), "KAIBOT_FAKE_ET": "6 1200",
            "KAIBOT_AUTO_RELEASE_NOW": "2026-12-05T12:00:00-05:00",  # a Saturday
            "KAIBOT_AUTO_RELEASE_HEALTH_MIN": "0.05", "KAIBOT_AUTO_RELEASE_SETTLE_S": "0.3",
-           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1"}
+           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1",
+           "KAIBOT_SCHEMA_LEVEL": "64"}  # #1145: production's schema level, without a network read
     return {"eng": eng, "origin": origin, "work": work, "env": env, "fake": fake, "logs": logs, "shas": shas,
             "got": got, "tmp": tmp_path}
 
@@ -513,6 +515,7 @@ while i < len(args):
     if a == "--jq": jq = args[i + 1]; i += 2; continue
     if a == "--method": method = args[i + 1]; i += 2; continue
     if a == "-f": k, v = args[i + 1].split("=", 1); fields[k] = v; i += 2; continue
+    if a == "-H": i += 2; continue
     if a in ("--paginate", "--silent"): i += 1; continue
     path = a; i += 1
 with open(os.environ["FAKE_GH_LOG"], "a") as f:
@@ -529,6 +532,7 @@ if jq:
     sys.stdout.write(r.stdout); sys.exit(r.returncode)
 sys.stdout.write(text)
 '''
+REQ = str(__import__("kaibot.engine.schema", fromlist=["x"]).REQUIRED_MIGRATION)  # #1145
 WF = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
 R = "falconomad/kaibot"
 SHA = "c" * 40
@@ -578,6 +582,18 @@ def routes(tmp, **over):
         f"GET repos/{R}/git/ref/tags/rel-20261130-1": {"object": {"type": "tag", "sha": "t" * 40}},
         f"GET repos/{R}/git/tags/{'t' * 40}": {"object": {"sha": OLD}},
         f"GET repos/{R}/compare/{OLD}...{SHA}": {"status": over.pop("newer", "ahead")},
+        f"GET repos/{R}/actions/workflows/fuzz.yml/runs": {"workflow_runs": [
+            {"id": 80, "conclusion": "failure", "created_at": (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"id": 81, "conclusion": over.pop("fuzz", "success"),
+             "created_at": (now - timedelta(hours=over.pop("fuzz_age_h", 8))).strftime("%Y-%m-%dT%H:%M:%SZ")}]},
+        f"GET repos/{R}/issues": [
+            {"number": 12, "title": "DST nightly soak found a failing seed"},
+            {"number": 13, "title": "Nightly fuzzing found an input: x", "pull_request": {"url": "u"}},
+            *({"number": n, "title": f"Nightly fuzzing found an input: t{n}"} for n in over.pop("findings", []))],
+        f"GET repos/{R}/contents/tests/fuzz/targets.py": {"content": base64.b64encode(over.pop(
+            "known_src", "KNOWN: dict[int, str] = {}  # #543 fixed\n").encode()).decode()},
+        f"GET repos/{R}/contents/src/kaibot/engine/schema.py": {  # #1145: read at the commit, no checkout
+            "__file__": over.pop("schema_file", str(ROOT / "src/kaibot/engine/schema.py"))},
         f"POST repos/{R}/git/tags": {"sha": "e" * 40},
         f"POST repos/{R}/git/refs": {},
     }
@@ -611,7 +627,7 @@ def test_the_workflow_shape():
     on = WF.get(True, WF.get("on"))
     assert set(on) == {"schedule", "workflow_dispatch"} and WF["permissions"] == {"contents": "read"}
     cand, tag = WF["jobs"]["candidate"], WF["jobs"]["tag"]
-    assert cand["permissions"] == {"contents": "read", "actions": "read", "checks": "read"}
+    assert cand["permissions"] == {"contents": "read", "actions": "read", "checks": "read", "issues": "read"}
     assert tag["permissions"] == {"contents": "write"} and tag["needs"] == "candidate"
     assert tag["if"] == "github.ref == 'refs/heads/main' && needs.candidate.outputs.go == 'true'"
     for j in (cand, tag):
@@ -623,7 +639,7 @@ def test_the_workflow_shape():
 def test_a_proven_commit_is_the_candidate(tmp_path):
     r, o, summary, calls = play(tmp_path, "candidate", {})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
     assert f"Candidate: `{SHA}` (soak run 60, 1302 seeds, 0 failed)." in summary
     assert not [c for c in calls if c["method"] != "GET"]  # the candidate job writes nothing
 
@@ -633,7 +649,7 @@ def test_a_proven_commit_is_the_candidate(tmp_path):
     ({"conclusion": "cancelled"}, "is cancelled, not green"),
     ({"age_h": 60}, "is 60 hours old"),
     ({"soak": {"failed": 2}}, "the soak of run 60 failed 2 of 1302 seeds"),
-    ({"soak": {"seeds": 40}}, "ran 40 seeds, fewer than 100"),
+    ({"soak": {"seeds": 999}}, "ran 999 seeds, fewer than 1000"),
     ({"soak": {"commit": OLD}}, "names commit"),
     ({"soak": {"drills_ok": False}}, "a drill of the soak of run 60 did not pass"),
     ({"on_main": "diverged"}, "is not on main"),
@@ -642,12 +658,43 @@ def test_a_proven_commit_is_the_candidate(tmp_path):
     ({"ruleset_extra": [{"context": "replay"}]}, "the required check 'replay' is 'missing'"),
     ({"supply": "failure"}, "supply-chain.yml has not passed"),
     ({"today": [{"ref": "refs/tags/rel-x-1"}]}, "already has a release: at most one a day"),
+    # #1154: fuzzing
+    ({"fuzz": "failure"}, "the newest scheduled fuzz run (run 81) is failure and no open finding names why"),
+    ({"fuzz": "cancelled"}, "is cancelled and no open finding names why"),
+    ({"fuzz_age_h": 60}, "the newest scheduled fuzz run (run 81) is 60 hours old"),
+    ({"fuzz": "failure", "findings": [980]}, "open finding #980 is not in KNOWN (tests/fuzz/targets.py) at ccccccc"),
+    ({"fuzz": "failure", "findings": [980], "known_src": "KNOWN: dict[int, str] = {}  # #980 open\n"},
+     "open finding #980 is not in KNOWN"),
+    ({"fuzz": "failure", "findings": [980, 981], "known_src": "KNOWN: dict[int, str] = {980: 'x'}\n"},
+     "open finding #981 is not in KNOWN"),
     ({"newer": "behind"}, "is not newer than rel-20261130-1"),
 ])
 def test_an_unproven_commit_is_refused(tmp_path, over, why):
     r, o, summary, calls = play(tmp_path, "candidate", {}, **over)
     assert r.returncode == 0, r.stdout + r.stderr
     assert o == {"go": "false"} and "No release: " in summary and why in summary, summary
+
+
+@pytest.mark.parametrize("known_src", [
+    "KNOWN: dict[int, str] = {980: \"orders: a non-finite activity quantity\"}\n",
+    "X = 1\nKNOWN: dict[int, str] = {  # the open ones\n    545: 'a',  # #545\n    980: \"b: {x}\",\n}\nY = {7: 1}\n",
+])
+def test_a_red_fuzz_run_whose_every_open_finding_is_known_does_not_refuse(tmp_path, known_src):
+    """#1154: a red night is accepted only when every open finding is a KNOWN defect at the candidate (CI holds each
+    KNOWN key to a strict xfail naming its issue, tests/fuzz/test_fuzz_targets.py)."""
+    r, o, summary, calls = play(tmp_path, "candidate", {}, fuzz="failure", findings=[980], known_src=known_src)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o["go"] == "true", (o, r.stdout, summary)
+    assert "every open finding is a KNOWN defect: 980" in r.stdout
+    assert any(c["path"].startswith(f"repos/{R}/contents/tests/fuzz/targets.py?ref={SHA}") for c in calls)
+
+
+def test_a_green_fuzz_run_reads_no_issue(tmp_path):
+    r, o, summary, calls = play(tmp_path, "candidate", {})
+    assert o["go"] == "true" and "fuzz: run 81 green" in r.stdout
+    fz = [c["path"] for c in calls if "fuzz.yml" in c["path"]]
+    assert fz and all("branch=main&event=schedule&status=completed" in p for p in fz)
+    assert not [c for c in calls if "/issues" in c["path"]]
 
 
 # release run 47318747215 (4 Dec 2026): f672068 had two `seeds` check runs, success from the push run of dst.yml and
@@ -657,7 +704,7 @@ def test_an_unproven_commit_is_refused(tmp_path, over, why):
 def test_a_skipped_or_neutral_duplicate_of_a_passed_check_is_ignored(tmp_path, where, dup):
     r, o, summary, _ = play(tmp_path, "candidate", {}, **{where: [("seeds", *dup), ("web", *dup)]})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
 
 
 @pytest.mark.parametrize("where", ["runs_before", "runs_after"])
@@ -679,7 +726,8 @@ def test_a_check_with_only_skipped_or_neutral_runs_still_refuses(tmp_path, only)
 
 
 def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
-    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99",
+           "REQUIRED": REQ}
     r, _, summary, calls = play(tmp_path, "tag", env)
     assert r.returncode == 0, r.stdout + r.stderr
     posts = [c for c in calls if c["method"] == "POST"]
@@ -690,6 +738,7 @@ def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
     msg = f["message"]
     assert f"commit: {SHA}" in msg and "soak-run: 60 (https://github.com/falconomad/kaibot/actions/runs/60)" in msg
     assert "soak-seeds: 1302 (0 failed)" in msg and "made-by: release workflow run 99" in msg
+    assert f"required-migration: {int(REQ):04d}" in msg and ar.required_migration(msg) == int(REQ)  # #1145
     assert posts[1]["fields"] == {"ref": f"refs/tags/rel-{day}-1", "sha": "e" * 40}
     # the same message on a real tag: release.sh --verify accepts it, and so does the Mac's job
     repo = tmp_path / "r"
@@ -705,14 +754,16 @@ def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
 
 
 def test_the_tag_job_makes_no_second_release_on_one_day(tmp_path):
-    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99",
+           "REQUIRED": REQ}
     day = datetime.now(UTC).strftime("%Y%m%d")
     r, _, summary, calls = play(tmp_path, "tag", env, today=[{"ref": f"refs/tags/rel-{day}-1"}])
     assert r.returncode == 0 and "at most one release a day" in summary
     assert not [c for c in calls if c["method"] == "POST"]
 
 
-@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}])
+@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}, {"REQUIRED": "6x"},
+                                 {"REQUIRED": ""}])
 def test_the_tag_job_refuses_a_bad_record(tmp_path, bad):
     env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99", **bad}
     r, _, _, calls = play(tmp_path, "tag", env)
@@ -739,6 +790,122 @@ def test_a_push_never_cancels_the_soak_or_mains_dst():
     assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     g = c["group"]
     assert "format('dst-push-{0}', github.sha)" in g and "format('dst-soak-{0}', github.ref)" in g
+
+
+# ---------------------------------------------------------------- #1154: a dispatch of many fresh seeds
+DST = yaml.safe_load((ROOT / ".github/workflows/dst.yml").read_text())
+
+
+def _dst_step(job: str, name_has: str) -> dict:
+    return next(s for s in DST["jobs"][job]["steps"] if "run" in s and name_has in (s.get("name") or s.get("id", "")))
+
+
+@pytest.mark.parametrize("seeds, sizes", [("10000", [1000] * 10), ("2500", [1000, 1000, 500]), ("7", [7])])
+def test_the_fresh_seeds_are_split_into_shards_that_fit_the_job(tmp_path, seeds, sizes):
+    on = DST.get(True, DST.get("on"))
+    assert on["workflow_dispatch"]["inputs"]["seeds"]["default"] == "0"
+    step = _dst_step("fresh-plan", "plan")
+    out, summ = tmp_path / "out", tmp_path / "summ"
+    out.write_text("")
+    env = {**{k: v for k, v in step["env"].items() if "${{" not in str(v)}, "SEEDS": seeds,
+           "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summ), "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    o = dict(ln.split("=", 1) for ln in out.read_text().splitlines())
+    shards = json.loads(o["shards"])
+    first = int(o["first"])
+    assert [s["seeds"] for s in shards] == sizes and [s["i"] for s in shards] == list(range(1, len(sizes) + 1))
+    assert [s["first"] for s in shards] == [first + 1000 * k for k in range(len(sizes))]  # no seed twice
+    assert first >= 2_000_000_000  # above the nightly soak's range
+    assert DST["jobs"]["fresh-seeds"]["timeout-minutes"] <= 60 and "--minutes 35" in \
+        _dst_step("fresh-seeds", "shard")["run"]
+
+
+@pytest.mark.parametrize("seeds", ["0x", "-3", "40001", "0"])
+def test_a_bad_seed_count_is_refused(tmp_path, seeds):
+    step = _dst_step("fresh-plan", "plan")
+    env = {**{k: v for k, v in step["env"].items() if "${{" not in str(v)}, "SEEDS": seeds,
+           "GITHUB_OUTPUT": str(tmp_path / "o"), "GITHUB_STEP_SUMMARY": str(tmp_path / "s"),
+           "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 1
+
+
+@pytest.mark.parametrize("shards, ok", [
+    ([(1000, []), (1000, [])], True),
+    ([(1000, []), (1000, [2000000123])], False),  # a failing seed
+    ([(1000, []), (640, [])], False),  # a shard stopped at its time limit before its seeds
+    ([(1000, [])], False),  # a shard that never reported
+])
+def test_the_fresh_seed_total_is_green_only_when_every_seed_ran_and_passed(tmp_path, shards, ok):
+    if not shutil.which("jq"):
+        pytest.skip("needs jq (the runner has it)")
+    step = _dst_step("fresh-seeds-total", "added up")
+    (tmp_path / "shards").mkdir()
+    for i, (n, failed) in enumerate(shards, 1):
+        (tmp_path / "shards" / f"shard-{i}.json").write_text(json.dumps(
+            {"format": 1, "commit": SHA, "seeds": n, "failed": len(failed), "failed_seeds": failed,
+             "green": not failed}))
+        (tmp_path / "shards" / f"shard-{i}.md").write_text(f"{n} seeds")
+    plan = [{"i": 1, "first": 2_000_000_000, "seeds": 1000}, {"i": 2, "first": 2_000_001_000, "seeds": 1000}]
+    env = {"SEEDS": "2000", "SHARDS": json.dumps(plan), "GITHUB_SHA": SHA,
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "s"), "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    rec = json.loads((tmp_path / "fresh.json").read_text())
+    assert (r.returncode == 0) is ok and rec["green"] is ok, (r.stdout, r.stderr, rec)
+    assert "Fresh seeds on" in (tmp_path / "s").read_text()
+    if not ok and any(f for _, f in shards):
+        assert rec["failed_seeds"] == [2000000123] and "2000000123" in (tmp_path / "s").read_text()
+# ---------------------------------------------------------------------------------------------- #1145 (audit G1)
+def needs(name: str, sha: str, required: int) -> str:
+    return ci_message(name, sha) + f"required-migration: {required:04d}\n"
+
+
+def test_a_tag_that_needs_a_migration_production_lacks_is_skipped(mac):
+    """#1145: a release whose `required-migration` is above production's schema level is skipped, the next older
+    good one is chosen; an unknown level skips every tag that names a number (fail closed); a tag made before #1145
+    (no number) is judged as before."""
+    work, shas = mac["work"], mac["shas"]
+    git(work, "checkout", "-q", "main")
+    (work / "f.txt").write_text("c6\n")
+    git(work, "commit", "-qam", "c6")
+    c6 = git(work, "rev-parse", "HEAD")
+    git(work, "tag", "-a", "rel-20261206-1", "-m", needs("rel-20261206-1", c6, 65))
+    git(work, "push", "-q", str(mac["origin"]), "main", "--tags")
+    git(mac["eng"], "fetch", "-q", "--tags")
+    lo = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(64, "test"))}
+    assert not lo["rel-20261206-1"].ok and "needs migration 0065, production has 0064" in lo["rel-20261206-1"].why
+    assert lo["rel-20261202-1"].ok  # no number: a release from before #1145
+    hi = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(65, "test"))}
+    assert hi["rel-20261206-1"].ok and "needs migration 0065" in hi["rel-20261206-1"].why
+    unknown = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(None, "unknown (x)"))}
+    assert not unknown["rel-20261206-1"].ok and "unknown (x)" in unknown["rel-20261206-1"].why
+    assert shas  # (the fixture's commits are unchanged)
+    r = job(mac, "--dry-run", env={"KAIBOT_SCHEMA_LEVEL": "64"})
+    assert r.returncode == 0, r.stderr
+    assert "schema:   production at 0064" in r.stdout
+    assert "rel-20261206-1: skipped: it needs migration 0065, production has 0064" in r.stdout
+    assert "WOULD PIN rel-20261202-1" in r.stdout
+
+
+def test_the_schema_level_is_read_with_the_publishable_key_and_never_raises(monkeypatch, tmp_path):
+    monkeypatch.delenv("KAIBOT_SCHEMA_LEVEL", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:9")  # nothing listens: unknown, not an exception
+    s = ar.schema_level(None)
+    assert s.level is None and "0066" in s.why
+    monkeypatch.setenv("KAIBOT_SCHEMA_LEVEL", "63")
+    assert ar.schema_level(None).level == 63
+    assert ar.required_migration("commit: x\nrequired-migration: 0064\n") == 64
+    assert ar.required_migration("commit: x\n") is None
+
+
+def test_a_commit_without_a_readable_required_migration_gets_no_release(tmp_path):
+    """#1145: the candidate job reads REQUIRED_MIGRATION at the commit; none readable, no release."""
+    bad = tmp_path / "schema.py"
+    bad.write_text("REQUIRED_MIGRATION = int('63')\n")
+    r, o, summary, _ = play(tmp_path, "candidate", {}, schema_file=str(bad))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "false"} and "has no readable REQUIRED_MIGRATION" in summary, summary
 
 
 # ---------------------------------------------------------------- audit v1 safety, finding 3
@@ -811,11 +978,11 @@ def test_an_outside_failure_waits_for_the_next_window_then_is_tried_again(mac):
     # the same weekend window (Saturday 12:00 ET failure, Sunday afternoon): not yet
     r = ar.refused_tags(mac["eng"], at("2026-12-06T15:00:00-05:00"))
     assert "tried again at the next window (try 2 of 3)" in r["rel-20261202-1"]
-    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", at("2026-12-06T15:00:00-05:00"))}
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", now=at("2026-12-06T15:00:00-05:00"))}
     assert not found["rel-20261202-1"].ok and found["rel-20261201-1"].ok
     # Monday evening: the window closed on Monday 00:00 New York and opened again at 16:30
     assert ar.refused_tags(mac["eng"], at("2026-12-07T17:00:00-05:00")) == {}
-    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", at("2026-12-07T17:00:00-05:00"))}
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", now=at("2026-12-07T17:00:00-05:00"))}
     assert found["rel-20261202-1"].ok
 
 
@@ -872,7 +1039,7 @@ def test_a_degraded_start_is_rolled_back_and_retried_at_the_next_window(mac):
     fails = [b for p, b in mac["got"] if p == "/check/fail"]
     assert len(fails) == 1 and "try 2 of 3" in fails[0]
     # later in the same window the tag is not tried again (an older verified release would be)
-    found = {v.tag: v for v in ar.candidates(eng, "rel-20261130-1", at("2026-12-05T12:30:00-05:00"))}
+    found = {v.tag: v for v in ar.candidates(eng, "rel-20261130-1", now=at("2026-12-05T12:30:00-05:00"))}
     assert not found["rel-20261202-1"].ok and "try 2 of 3" in found["rel-20261202-1"].why
     # the next window (Monday evening), Supabase back: promoted
     (fake / "degraded").unlink()
@@ -951,3 +1118,37 @@ def test_the_lease_line_is_read_from_the_rotated_copies_too(mac):
     assert job(mac).returncode == 0
     assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
 
+
+
+# ---------------------------------------------------------------- #1175: the engine's lease state file
+# The engine writes data/live/lease_state.json at every change of its lease and once a minute while it renews
+# (src/kaibot/engine/lease.py `EngineLease.publish`); the job reads it before engine.log, which has a lease line only
+# at a start or a change and none after KAIBOT_LOG_KEEP days of a quiet lease.
+# Unit cases: tests/test_lease_state_file.py.
+def lease_file(m, state, ts=None):
+    (m["eng"] / "data/live/lease_state.json").write_text(json.dumps(
+        {"state": state, "epoch": 12, "host": "m", "pid": 1, "ts": (ts or datetime.now(UTC)).isoformat()}))
+
+
+def test_a_long_quiet_lease_is_promoted_from_by_the_state_file(mac):
+    (mac["logs"] / "engine.log").write_text("2026-12-20 00:01:00 INFO 15 days after the start: no lease line left\n")
+    assert job(mac).returncode == 0 and not (mac["fake"] / "calls").exists()
+    assert "no lease line" in (mac["eng"] / "data/auto_release/note").read_text()
+    lease_file(mac, "confirmed")
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
+
+
+def test_a_fresh_state_file_that_is_not_confirmed_wins_over_an_old_log_line(mac):
+    lease_file(mac, "failing")  # the fixture's engine.log says confirmed at the start
+    assert job(mac).returncode == 0 and not (mac["fake"] / "calls").exists()
+    note = (mac["eng"] / "data/auto_release/note").read_text()
+    assert "lease_state.json says failing" in note and "rel-20261202-1 is waiting" in note
+
+
+def test_a_stale_state_file_is_ignored_for_the_log(mac):
+    lease_file(mac, "failing", datetime.now(UTC) - timedelta(hours=2))  # a release before a roll-back wrote it
+    r = job(mac)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (mac["eng"] / "data/RELEASE").read_text().strip() == "rel-20261202-1"
