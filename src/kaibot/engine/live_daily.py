@@ -162,6 +162,7 @@ from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
     NY,
     REGULAR_CLOSE,
+    CashCut,
     ExecutionPolicy,
     PreSendGate,
     minus,
@@ -2418,13 +2419,57 @@ class LiveDaily:
         def presend(t: Target, side: str, qty: float):
             nonlocal check
             if side != "buy":
+                t.meta["presend"] = {"v": 1, "side": side, "qty": float(qty), "result": "pass",
+                                     "checks": {"sale": "a sale is never withheld"}}
                 return None
             if check is None:
                 check = budget_presend(self.om, str(session), cash=self.account.cash, floor=floor(), price=price,
                                        gate=gate)
-            return check(t, side, qty)
+            why = check(t, side, qty)
+            t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
+            return why
 
         return presend
+
+    def _verdict(self, sym: str, qty: float, why, state: dict, cash: dict | None) -> dict:
+        """Audit 4, S-2: a buy's pre-trade verdict, kept in its order's meta (journalled with its `om_intent`, so
+        every live multi-day order has one): which checks ran and their numbers. `quote`: the per-order gate
+        (execution.PreSendGate: halted or stale quote, the 10% collar from the sizing close, the value cap; absent
+        without a quote source); `cash`: the pass's cash budget (execution.CashBudget). The checks the target loop
+        made before (pause and kill, reconciliation, unconfirmed orders, data checks) passed, or no order would
+        follow. `result`: pass, cut (CashCut: fewer shares go out) or withheld (no order; `md_withheld`). Never
+        raises."""
+        try:
+            out: dict = {"v": 1, "side": "buy", "qty": float(qty),
+                         "result": "cut" if isinstance(why, CashCut) else "withheld" if why else "pass",
+                         "checks": {}}
+            if why:
+                out["why"] = str(getattr(why, "why", why))[:160]
+            close = (state.get("closes") or {}).get(sym)
+            if self.quotes is not None:
+                q = quote_from_alpaca((state.get("quotes") or {}).get(sym))
+                ref = None
+                qd: dict = {"close": close, "collar_pct": 100 * self.presend_gate.collar,
+                            "cap": None if state.get("cap") is None else round(float(state["cap"]), 2)}
+                if q is not None:
+                    qd.update(bid=q.bid, ask=q.ask, age_s=round((self.now() - q.ts).total_seconds(), 1))
+                    sides = q.sides()
+                    if sides:
+                        ref = min(sides, key=lambda x: abs(x - close)) if close else sum(sides) / len(sides)
+                else:
+                    qd["quote"] = "none: checked at the prior close"
+                ref = ref if ref is not None else close
+                if ref is not None and close:
+                    qd["move_pct"] = round(100 * (ref / close - 1), 3)
+                if ref is not None:
+                    qd["value"] = round(float(qty) * ref, 2)
+                out["checks"]["quote"] = qd
+            if cash is not None:
+                out["checks"]["cash"] = cash
+            return out
+        except Exception:
+            log.exception("pre-send verdict unreadable")
+            return {"v": 1, "side": "buy", "qty": float(qty), "result": "unknown"}
 
     def _note_withheld(self, rule: str, session: date, rid: int, withheld) -> list[list]:
         """Journal each withheld buy once per (rule, session, stock, side) (`md_withheld`: the record for the

@@ -223,6 +223,7 @@ class CashBudget:
     cash: float
     floor: float
     stopped: str | None = None  # the buy that did not fit whole in this pass
+    last: dict | None = None  # audit 4, S-2: the numbers of the latest check (the order's pre-trade verdict)
 
     def room(self, working) -> float:
         r = float(self.cash) - float(self.floor)
@@ -237,6 +238,8 @@ class CashBudget:
         return r
 
     def check(self, symbol: str, qty: float, price: float | None, *, working=()) -> str | CashCut | None:
+        self.last = {"cash": round(float(self.cash), 2), "floor": round(float(self.floor), 2),
+                     "price": price, "cost": None, "room": None, "after": self.stopped}
         if self.stopped is not None:
             return (f"{WITHHELD}cash: the better-ranked buy of {self.stopped} did not fit the cash whole; the buys "
                     "after it wait")
@@ -245,6 +248,7 @@ class CashBudget:
             return f"{WITHHELD}cash: no price to value the buy against the cash"
         room = self.room(working)
         cost = float(qty) * float(price)
+        self.last.update(cost=round(cost, 2), room=round(room, 2) if math.isfinite(room) else None)
         if cost <= room + 1e-6:
             return None
         self.stopped = symbol

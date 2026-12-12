@@ -273,6 +273,7 @@ def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float],
     budget = CashBudget(cash=0.0, floor=float(floor))
 
     def check(t: Target, side: str, qty: float):
+        budget.last = None
         why = gate(t, side, qty) if gate is not None else None
         if why or side != "buy":
             return why
@@ -285,4 +286,5 @@ def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float],
         budget.cash = float(cash())
         return budget.check(t.symbol, qty, price(t.symbol, "buy"), working=working)
 
+    check.budget = budget  # audit 4, S-2: the caller reads `budget.last` for the order's verdict
     return check
