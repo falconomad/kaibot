@@ -20,15 +20,6 @@ What is refused while a difference is open (`Reconciler.allows`):
   not there). A smaller sale only reduces exposure and goes out;
 - never: exits, flattens, protective stops, cancels (purposes in `NEVER_BLOCKED`).
 
-A split the venue did not apply (#868 follow-up; Alpaca support, 12 Dec 2026: a PAPER account does not apply
-splits like live, and a paper position can keep its OLD share count until support corrects it by hand). With the
-ratio of the split the ledger booked for the symbol (`splits`), a share difference where the venue still holds
-exactly the pre-split count (`split_not_applied`) is its own kind, `split_not_applied_at_venue`, not a trade
-nobody explains. It names one stock and its cause, so it stops buys in that stock only (`SYMBOL_ONLY`, like the
-fill differences) and caps a sale there at the smaller count, as a share difference does. It carries the ratio and
-both counts, and tells the owner to ask Alpaca support to correct the position. It cannot be accepted (no offset):
-when the venue shows the post-split count the books agree and it heals by itself.
-
 Resolving. A difference heals by itself when the next check finds none (a late activity). A real, persistent one
 (an unmodelled fee, a broker correction) is accepted by the owner, with a reason: `Reconciler.resolve(reason)`
 journals the differences of the last check as ACCEPTED OFFSETS (`reconcile_resolved`). Every later check, and every
@@ -58,9 +49,7 @@ appeared or changed after the screen was drawn.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
-import math
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -74,18 +63,13 @@ ACCEPT_COMMAND = "accept_reconcile"
 SESSION_CHECKS = ("startup", "session_start")  # checks at which accepted offsets are re-evaluated (and expire)
 # QA-Ops (#522): the fill differences name one stock and say nothing about the rest of the book, so they stop buys
 # in that stock only (`Difference.blocks`); every other difference stops every buy (`Reconciler.blocks_every_buy`)
-SPLIT_UNAPPLIED = "split_not_applied_at_venue"  # a share difference: the venue kept the pre-split count
-SYMBOL_ONLY = ("foreign_fill", "unbooked", SPLIT_UNAPPLIED)
-SHARE_KINDS = ("quantity", SPLIT_UNAPPLIED)
-SPLIT_UNAPPLIED_ACTION = ("ask Alpaca support to apply the split to the paper position (paper accounts do not apply "
-                          "splits by themselves); buys in the stock stay blocked and sales are capped at the venue's "
-                          "count until the venue shows the post-split count")
+SYMBOL_ONLY = ("foreign_fill", "unbooked")
 Key = tuple[str, str | None]
 
 
 @dataclass(frozen=True)
 class Difference:
-    kind: str  # quantity | split_not_applied_at_venue | foreign_fill | unbooked | cash
+    kind: str  # quantity | foreign_fill | unbooked | cash
     symbol: str | None
     detail: dict
 
@@ -111,7 +95,7 @@ class Difference:
             return False
         if side == "buy":
             return True
-        if self.kind in SHARE_KINDS and qty is not None:  # a sale that only reduces exposure goes out
+        if self.kind == "quantity" and qty is not None:  # a sale that only reduces exposure goes out
             return float(qty) > min(float(self.detail["ledger"]), float(self.detail["broker"])) + QTY_EPS
         return False
 
@@ -134,39 +118,12 @@ def cash_tolerance(equity: float | None) -> float:
     return max(CASH_TOLERANCE_USD, CASH_TOLERANCE_PCT / 100 * abs(equity or 0.0))
 
 
-def split_not_applied(ledger: float, broker: float, ratio: float | None) -> bool:
-    """The venue still holds the pre-split count of a split the ledger booked at `ratio` (new shares per old): the
-    ledger's shares are the venue's times the ratio (whole shares after a fraction paid in cash, or exactly)."""
-    try:
-        r, led, bro = float(ratio), float(ledger), float(broker)
-    except (TypeError, ValueError):
-        return False
-    if not (math.isfinite(r) and r > 0) or abs(r - 1.0) < 1e-9 or bro <= QTY_EPS or abs(led - bro) <= QTY_EPS:
-        return False
-    exact = bro * r
-    return abs(exact - led) <= QTY_EPS or abs(math.floor(exact + 1e-9) - led) <= QTY_EPS
-
-
-def splits_booked(journal, run_id) -> dict[str, float]:
-    """symbol -> the ratio of the latest split the ledger booked for it in run `run_id` (journal `split` entries)."""
-    out: dict[str, float] = {}
-    if journal is None or run_id is None:
-        return out
-    for *_, b in journal.entries(kinds=("split",)):
-        if str(b.get("run_id")) == str(run_id) and b.get("symbol") and b.get("ratio") is not None:
-            with contextlib.suppress(TypeError, ValueError):
-                out[str(b["symbol"])] = float(b["ratio"])
-    return out
-
-
 def compare(ledger_qty: Mapping[str, float], broker_positions: Mapping[str, dict], *, om=None,
             ledger_cash: float | None = None, ledger_cash0: float | None = None, broker_cash: float | None = None,
             broker_cash0: float | None = None, receivable: float = 0.0, equity: float | None = None,
-            accepted: Mapping[Key, float] | None = None, accepted_fills=(), now: datetime | None = None,
-            splits: Mapping[str, float] | None = None) -> Reconciliation:
-    """`splits`: symbol -> ratio of the split the ledger booked (`splits_booked`): a share difference where the
-    venue holds the pre-split count is `split_not_applied_at_venue`.
-    `accepted`: owner-accepted offsets per (kind, symbol), broker minus ledger. `accepted_fills`: the activity
+            accepted: Mapping[Key, float] | None = None, accepted_fills=(), now: datetime | None = None
+            ) -> Reconciliation:
+    """`accepted`: owner-accepted offsets per (kind, symbol), broker minus ledger. `accepted_fills`: the activity
     ids of the foreign fills the owner accepted (`accepted_foreign`). `now`: an "unbooked" difference then says
     whether its order's New York day is over (`aged`): from then on the owner can book it or accept it (#529)."""
     out = Reconciliation()
@@ -184,12 +141,7 @@ def compare(ledger_qty: Mapping[str, float], broker_positions: Mapping[str, dict
     for s in sorted(set(bq) | {s for s, q in ledger_qty.items() if abs(q) > QTY_EPS}):
         mine, theirs = float(ledger_qty.get(s, 0.0)), bq.get(s, 0.0)
         if abs(mine - theirs) > QTY_EPS:
-            r = (splits or {}).get(s)
-            if r is not None and split_not_applied(mine, theirs, r):
-                add(Difference(SPLIT_UNAPPLIED, s, {"ledger": mine, "broker": theirs, "ratio": float(r),
-                                                    "action": SPLIT_UNAPPLIED_ACTION}), QTY_EPS)
-            else:
-                add(Difference("quantity", s, {"ledger": mine, "broker": theirs}), QTY_EPS)
+            add(Difference("quantity", s, {"ledger": mine, "broker": theirs}), QTY_EPS)
     if om is not None:
         for aid, a in sorted(om.foreign.items()):
             d = Difference("foreign_fill", a.get("symbol"), {"activity": aid, "order_id": a.get("order_id"),

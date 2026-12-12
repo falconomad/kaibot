@@ -24,7 +24,6 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-import world
 from scenarios import quiet
 from world import D1, D2, WEEKS, Outage, Scenario, World, et, run_scenario, run_seed, share_defects
 
@@ -80,8 +79,6 @@ def test_one_defect_is_reported_once(monkeypatch):
     # time and the seed meets no stop under the split
     monkeypatch.setattr(LiveDaily, "_due_before_auction", staticmethod(lambda om, settle: any(
         r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())))
-    # and whose venue applied the split at once (#1179's paper venue that keeps the old count is not this test's)
-    monkeypatch.setattr(world, "PAPER_SPLIT_SHARE", 0.0)
     sc = Scenario.from_seed(796863339, week=OCT, book_loop=True)
     res = run_scenario(replace(sc, profile=replace(sc.profile, network_down=0.0), split_orders="unadjusted",
                                reverse_splits=False, audit_v1_venue=False))
