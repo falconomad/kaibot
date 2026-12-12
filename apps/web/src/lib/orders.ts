@@ -9,6 +9,7 @@
 // - A send day gets one summary: how many sold and bought, and whether every order of that day's plan filled.
 import type { Plan, Sold } from "./multiday";
 import { type Fill, fillTime } from "./tapesales";
+import { shares } from "./fmt";
 
 export interface Order {
   key: string; side: "buy" | "sell"; symbol: string; strategy: string; source: "multi_day" | "day";
@@ -65,8 +66,8 @@ export function groupOrders(fills: readonly Fill[], sold: readonly Sold[] = []):
   return out.sort((a, b) => b.ts.localeCompare(a.ts));
 }
 
-/** "9 shares", "1 share"; a fraction keeps up to four decimals. */
-export const sharesText = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(4))} ${n === 1 ? "share" : "shares"}`;
+/** "9 shares", "1 share" (lib/fmt `shares`, #1328). */
+export const sharesText = shares;
 
 /** `weekly`: the day is the send day of a weekly plan (a fail-safe sale on another day is just "orders"). */
 export interface DaySummary { sold: number; bought: number; weekly: boolean; filled: "all" | "some" | null; notFilled: number }

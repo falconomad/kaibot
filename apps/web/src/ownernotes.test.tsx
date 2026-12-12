@@ -252,11 +252,11 @@ describe("the halt reason as a tappable chip", () => {
   it("its sheet: the plain words, the engine's own reason, when (ET and CET), the state and the code", () => {
     const t = text(renderToStaticMarkup(<MemoryRouter><HaltSheetBody h={h} /></MemoryRouter>));
     expect(t).toContain("In the engine's words: 3 consecutive losing trades; entries paused until 13:05 ET");
-    expect(t).toContain("12:15 ET (18:15 CET)");
+    expect(t).toContain("18:15 (12:15 ET)");
     expect(t).toContain("in force");
     expect(t).toContain("losses");
     const over = text(renderToStaticMarkup(<MemoryRouter><HaltSheetBody h={h} cleared="2026-11-19T18:05:00Z" /></MemoryRouter>));
-    expect(over).toContain("Over: the engine cleared it at 13:05 ET (19:05 CET).");
+    expect(over).toContain("Over: the engine cleared it at 19:05 (13:05 ET).");
   });
   it("the trading state carries the halt in force, so Engine can put the chip beside the line", () => {
     const o = { ...overview({ state: "trading", lease: "ok" }, 5), halts_today: [h] };

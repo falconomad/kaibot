@@ -13,7 +13,7 @@ import { fmtR, haltText } from "../lib/derive";
 import { roomOutcome } from "../lib/roomview";
 import { causeText, exitText, explainSignal, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, haltTone } from "../lib/experiment";
-import { dateEt, day, money, px, signedMoney, timeEt } from "../lib/fmt";
+import { clock, dateEt, day, money, px, signedMoney, shares } from "../lib/fmt";
 import { ExperimentSheetBody, experimentsOf } from "../components/Experiment";
 import { StatusRow } from "../components/Home";
 import { HaltSheetBody } from "../components/HaltChip";
@@ -95,7 +95,7 @@ function rowView(it: Signal) {
   const word = it.mode === "shadow" ? "Test" : taken(it) ? "Took" : "Skipped";
   return { icon: it.mode === "shadow" ? "test" : taken(it) ? "took" : "skipped", head: `${word} ${it.symbol}`,
     line: ex.outcome.replace(/^Not bought: /, "").replace(/\.$/, ""),
-    value: cf?.pnl_usd !== undefined ? `${it.mode === "shadow" ? "" : "would have "}${signedMoney(cf.pnl_usd)}` : taken(it) ? `${it.qty} sh` : "",
+    value: cf?.pnl_usd !== undefined ? `${it.mode === "shadow" ? "" : "would have "}${signedMoney(cf.pnl_usd)}` : taken(it) ? shares(it.qty ?? 0) : "",
     valueTone: cf?.pnl_usd !== undefined ? tone(cf.pnl_usd) : "" };
 }
 
@@ -203,7 +203,7 @@ export function Tape() {
             lastDay = d;
             const sum = head ? daySummaries.get(sessionOf(r.ts)) : undefined;
             const v = r.kind === "halt"
-              ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${timeEt(r.ts)}`, value: "", valueTone: "" }
+              ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${clock(r.ts)}`, value: "", valueTone: "" }
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
             const timed = r.kind === "item" || r.kind === "order" || r.kind === "plan";
             return (
@@ -217,7 +217,7 @@ export function Tape() {
                       : <SystemTile size={36} tone={v.icon}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>;
                   })()}
                   {/* #1325: no "Experiment" tag on every row: one rule runs, and the row above the list says it once */}
-                  <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${timeEt(r.ts)} ET` : ""}</span></span>
+                  <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${clock(r.ts)}` : ""}</span></span>
                   {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}
                   {v.value && <span className="row-end num"><b className={v.valueTone || undefined}>{v.value}</b></span>}
                 </button>
@@ -240,12 +240,12 @@ export function Tape() {
 
 /** A corporate-action event as a row: its words come from lib/corpactions. */
 function caView(c: CaEvent) {
-  return { icon: c.icon, head: c.head, line: `${c.line} · ${timeEt(c.ts)}`, value: "", valueTone: "" };
+  return { icon: c.icon, head: c.head, line: `${c.line} · ${clock(c.ts)}`, value: "", valueTone: "" };
 }
 
 /** #333: not filled at the close. */
 function unfView(u: Unfilled) {
-  return { icon: "skipped", head: u.symbol, line: `${unfilledLine(u)} · ${timeEt(u.ts)}`, value: "", valueTone: "" };
+  return { icon: "skipped", head: u.symbol, line: `${unfilledLine(u)} · ${clock(u.ts)}`, value: "", valueTone: "" };
 }
 
 function UnfilledSheet({ u }: { u: Unfilled }) {
@@ -253,7 +253,7 @@ function UnfilledSheet({ u }: { u: Unfilled }) {
     <>
       <p>{unfilledDetail(u)}</p>
       <p className="muted">{unfilledNext(u)} A near-close order that is not filled by 16:00 ET expires.</p>
-      <p className="muted" style={{ fontSize: 15 }}>{ruleName(u.rule)}{u.session ? ` · close of ${day(u.session)}` : ""} · reported {dateEt(u.ts)} {timeEt(u.ts)} ET</p>
+      <p className="muted" style={{ fontSize: 15 }}>{ruleName(u.rule)}{u.session ? ` · close of ${day(u.session)}` : ""} · reported {dateEt(u.ts)} {clock(u.ts)}</p>
     </>
   );
 }
@@ -270,7 +270,7 @@ function FillTimeLine({ it }: { it: Fill }) {
   return (
     <p className="muted" style={{ fontSize: 14 }}>
       {t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
-        : `Booked by ${NAME} ${dateEt(t.ts)} ${timeEt(t.ts)} ET. The broker's own fill time was not sent with this row; it can be a minute earlier.`}
+        : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`}
     </p>
   );
 }

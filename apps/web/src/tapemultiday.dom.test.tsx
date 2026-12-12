@@ -49,8 +49,8 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     const r = rows();
     expect(r).toHaveLength(4);
     // #1325: one row per order: shares, price, why, time
-    expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ ET \| \$3,177\.24$/);
-    expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 · [^|]+ ET \| \$694\.20$/);
+    expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ ET\) \| \$3,177\.24$/);
+    expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 · [^|]+ ET\) \| \$694\.20$/);
     expect(r[2]).toMatch(/^Sold HAL \| 4 shares at \$50\.25 · sold · [^|]+ \| \$201\.00$/); // no reason sent: "sold"
     expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| \+\$38\.20$/); // intraday: its result
     expect(r.join(" ")).not.toMatch(/AMD|—|null|undefined|NaN/);

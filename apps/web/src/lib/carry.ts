@@ -12,6 +12,7 @@ import type { Plan, PlanOrder } from "./multiday";
 import { reasonText } from "./multiday";
 import { brandText } from "../brand/brand";
 import { NAME } from "../brand/brand";
+import { dateWord } from "./fmt";
 
 type Ev = { type: string; ts: string; run_id?: number | null; payload: Record<string, unknown> };
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -157,7 +158,7 @@ export function pastBuys(plan: Plan, carries: Carry[], book: Book | null | undef
   return rows.length && (open || fresh) ? rows : null;
 }
 
-const short = (d: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+const short = (d: string) => dateWord(d); // #1328
 const shares = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(4))} share${n === 1 ? "" : "s"}`;
 
 /** The state as the panel says it: the short tag on the right, and the line under the symbol. */

@@ -10,6 +10,7 @@
 //   "rule=<rule>; <rule> retired: book fell 21.3% from its peak on <date>"), `multi_day_reenabled`.
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
 import type { Halt } from "./api";
+import { dateWord } from "./fmt";
 
 export interface Experiment {
   strategy: string;
@@ -107,8 +108,7 @@ export function experimentView(e: Experiment) {
 // ---------------------------------------------------------------- the daily path's notes (heartbeat)
 
 const DATES = /\d{4}-\d{2}-\d{2}/g;
-const dayText = (iso: string) =>
-  new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
+const dayText = (iso: string) => dateWord(iso); // #1328
 
 /** One "no decision" note of the daily path (LiveDaily._no_decision) in plain words. */
 export function noDecisionText(note: string): string {

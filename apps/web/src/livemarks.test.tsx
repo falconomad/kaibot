@@ -156,7 +156,7 @@ describe("Home's fallbacks: the engine's minute ledger for the pot, the close ma
     at(NOW);
     const html = home(null, overview({ ledger: null }));
     expect(text(html)).toContain("Paper pot $94,997.26");
-    expect(text(html)).toContain("−$2.74 on Wed, Nov 18");
+    expect(text(html)).toContain("−$2.74 on Wed 18 Nov");
     expect(text(html)).not.toMatch(AGE);
   });
 });

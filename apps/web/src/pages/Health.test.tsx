@@ -96,7 +96,7 @@ describe("Engine health page states", () => {
     expect(t).not.toContain("You asked to waiting");
     expect(t).not.toContain("You asked to rejected");
     // Recent halts: the engine_errors row is marked as over, the replicator's row is worded and not marked
-    expect(t).toMatch(/Repeated engine errors: entries halted\s*halt\s*cleared 10:06 ET/);
+    expect(t).toMatch(/Repeated engine errors: entries halted\s*halt\s*cleared 16:06 \(10:06 ET\)/);
     expect(t).toContain("The dashboard's copy lacks a record it refused: trading goes on");
     expect(t).not.toContain("replica poison");
     expect(glitches(html)).toEqual([]);

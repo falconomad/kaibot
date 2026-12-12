@@ -54,22 +54,22 @@ describe("the last plan in one line", () => {
     const unf = [...SYMS.slice(5, 7).map((s) => expired(s, 4)), ...SYMS.slice(7).map((s) => expired(s))];
     const l = lastPlan([plan("2026-11-18", orders)], unf, null, TODAY)!;
     expect(l).toMatchObject({ session: "2026-11-18", buys: 37, filled: 7, expired: 30 });
-    expect(l.text).toBe("Last plan (18 Nov): 7 of 37 buys filled, 30 expired at the close");
+    expect(l.text).toBe("Last plan (Wed 18 Nov): 7 of 37 buys filled, 30 expired at the close");
   });
   it("without the expiry events: 'rest not filled', no number; a partial fill seen in the book counts as filled", () => {
     const book = parseBook({ run_id: 7, session: "2026-11-23", mtm: { equity: 1, equity_reported: 1 }, exposure: { by_rule: [] },
       reconciled: { ok: true, ts: null, positions: {}, cash_diff: 0 },
       positions: [{ rule: "trend_momentum", symbol: "B", qty: 3, avg_cost: 1, mark: 1, last: 1, opened_session: "2026-11-18", dividends: 0, stop: null }] }, 7);
     const l = lastPlan([plan("2026-11-18", [buy("A", "filled"), buy("B"), buy("C")])], [], book, TODAY)!;
-    expect(l.text).toBe("Last plan (18 Nov): 2 of 3 buys filled, rest not filled");
+    expect(l.text).toBe("Last plan (Wed 18 Nov): 2 of 3 buys filled, rest not filled");
   });
   it("some expiries known, some not: says both", () => {
     const l = lastPlan([plan("2026-11-18", [buy("A"), buy("B"), buy("C")])], [expired("A")], null, TODAY)!;
-    expect(l.text).toBe("Last plan (18 Nov): 0 of 3 buys filled, 1 expired at the close, the rest not filled");
+    expect(l.text).toBe("Last plan (Wed 18 Nov): 0 of 3 buys filled, 1 expired at the close, the rest not filled");
   });
   it("an expiry of another session does not count; today's plan is not a 'last plan'", () => {
     expect(lastPlan([plan("2026-11-18", [buy("A")])], [expired("A", 0, "2026-11-17")], null, TODAY)!.text)
-      .toBe("Last plan (18 Nov): 0 of 1 buy filled, rest not filled");
+      .toBe("Last plan (Wed 18 Nov): 0 of 1 buy filled, rest not filled");
     expect(lastPlan([plan(TODAY)], [], null, TODAY)).toBeNull();
     expect(lastPlan([], [], null, TODAY)).toBeNull();
   });
@@ -87,13 +87,13 @@ describe("buys carried into today (#366, QA on #620)", () => {
     expect(carriedToday([p], carriesFrom([carry("2026-11-23", [["APA", 10, 0]])], 7), TODAY)).toEqual([]);
     expect(carriedToday([p], carriesFrom([carry(TODAY, [["APA", 10, 0]], "2026-11-11")], 7), TODAY)).toEqual([]); // another decision's
     expect(carriedToday([plan(TODAY)], carriesFrom([carry(TODAY, [["APA", 10, 0]])], 7), TODAY)).toEqual([]); // today's plan is listed as itself
-    expect(carriedText({ from: "2026-11-18" })).toBe("carried from 18 Nov, sent again at today's close");
+    expect(carriedText({ from: "2026-11-18" })).toBe("carried from Wed 18 Nov, sent again at today's close");
   });
   it("carried buys are not counted as expired or not filled", () => {
     const c = carriedToday([p], carriesFrom([carry(TODAY, [["APA", 10, 0], ["XOM", 10, 0]])], 7), TODAY);
     const l = lastPlan([p], [expired("APA"), expired("XOM"), expired("BBY")], null, TODAY, c)!;
     expect(l).toMatchObject({ filled: 0, carried: 2, expired: 1 });
-    expect(l.text).toBe("Last plan (18 Nov): 0 of 3 buys filled, 2 carried into today's close, 1 expired at the close");
+    expect(l.text).toBe("Last plan (Wed 18 Nov): 0 of 3 buys filled, 2 carried into today's close, 1 expired at the close");
   });
 });
 
@@ -115,7 +115,7 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
   it("filter on: no hold, and today's carried buys are sent again at today's close", () => {
     const c = carriesFrom([ev("2026-11-23", true), ev(TODAY, false, [["APA", 10, 0]])], 7);
     expect(carryHold([p], c, TODAY)).toBeNull();
-    expect(carriedToday([p], c, TODAY).map((x) => carriedText(x))).toEqual(["carried from 18 Nov, sent again at today's close"]);
+    expect(carriedToday([p], c, TODAY).map((x) => carriedText(x))).toEqual(["carried from Wed 18 Nov, sent again at today's close"]);
   });
   it("nothing to hold: no past plan, no short buy, no carry event, or another decision's event", () => {
     const off = carriesFrom([ev("2026-11-23", true)], 7);
@@ -137,7 +137,7 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
     const late = { ...ev("2026-11-19", true, [], "2026-11-18"), payload: { ...ev("2026-11-19", true, [], "2026-11-18").payload, late_of: "2026-11-18" } };
     const c = carriesFrom([late, ev("2026-11-20", false, [["APA", 10, 0]], "2026-11-19")], 7);
     expect(carriedToday([p], c, "2026-11-20").map((x) => [x.symbol, x.from, carriedText(x)]))
-      .toEqual([["APA", "2026-11-18", "carried from 18 Nov, sent again at today's close"]]);
+      .toEqual([["APA", "2026-11-18", "carried from Wed 18 Nov, sent again at today's close"]]);
     // without the late send's event, a carry-over of another session's decision is still not this plan's
     expect(carriedToday([p], carriesFrom([ev("2026-11-20", false, [["APA", 10, 0]], "2026-11-19")], 7), "2026-11-20")).toEqual([]);
   });

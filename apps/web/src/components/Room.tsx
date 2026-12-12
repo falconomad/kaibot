@@ -7,12 +7,12 @@ import { fmtR } from "../lib/derive";
 import { causeText } from "../lib/explain";
 import { ErrorState } from "./States";
 import { roomOutcome, roomView, safeDate, type ResolvedRef } from "../lib/roomview";
-import { dateEt, signedMoney, timeEt, tone } from "../lib/fmt";
+import { clock, dateEt, signedMoney, tone } from "../lib/fmt";
 
 const cause = causeText;
 const when = (iso: string | undefined) => {
   const d = iso ? safeDate(iso) : null;
-  return d ? `${dateEt(d.toISOString())} ${timeEt(d.toISOString())} ET` : iso || "time unknown";
+  return d ? `${dateEt(d.toISOString())} ${clock(d.toISOString())}` : iso || "time unknown";
 };
 
 function PackCard({ item, id }: { item: PackItem; id: string }) {

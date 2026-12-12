@@ -97,7 +97,7 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
     await start(TAPE);
     await activate(chip("Orders"));
     const seen = rows().map((r) => {
-      const m = r.match(/^(Bought|Sold) (\w+) \| (\d+) shares? at \$([\d.]+)(?: average)? · (?:.* · )?(\d\d:\d\d) ET \|/);
+      const m = r.match(/^(Bought|Sold) (\w+) \| (\d+) shares? at \$([\d.]+)(?: average)? · (?:.* · )?\d\d:\d\d \((\d\d:\d\d) ET\) \|/);
       expect(m, r).not.toBeNull();
       return `${m![2]} ${m![1] === "Sold" ? "sell" : "buy"} ${m![3]} ${m![4]} ${m![5]}`;
     }).sort();
@@ -117,10 +117,10 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("a sale the watchdog made is listed under Buys & sells from kb_health, before 0056, with its reason and time", async () => {
     await start(TAPE, [WD]);
     await activate(chip("Orders"));
-    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the watchdog while the engine was down · 15:31 ET | $2,906.20");
+    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the watchdog while the engine was down · 21:31 (15:31 ET) | $2,906.20");
     await activate(row("BIIB"));
     expect(sheet()).toContain("Why it soldclosed by the watchdog while the engine was down");
-    expect(sheet()).toContain("Filled at the broker Mon, Nov 30 15:31:02 ET (21:31:02 CET)");
+    expect(sheet()).toContain("Filled at the broker Mon 30 Nov 15:31:02 ET (21:31:02 CET)");
   });
 
   it("after 0056 the same sale comes from kb_tape and is shown once", async () => {
@@ -134,15 +134,15 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("a fail-safe stop's fill says so, whatever the decision said for the stock", async () => {
     await start([DM, ...TAPE]);
     await activate(chip("Orders"));
-    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · fail-safe stop filled while the engine was down · 14:02 ET | $2,460.40");
+    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · fail-safe stop filled while the engine was down · 20:02 (14:02 ET) | $2,460.40");
   });
 
   it("a row without the broker's time keeps the booking time and its sheet says which it is", async () => {
     const old = fill({ side: "sell", symbol: "XOM", qty: 16, venue_px: 158.86, ts: "2026-11-25T20:52:10Z", exit_reason: "trend" });
     await start([old]);
-    expect(rows()[0]).toContain("· 15:52 ET |");
+    expect(rows()[0]).toContain("· 21:52 (15:52 ET) |");
     await activate(row("XOM"));
-    expect(sheet()).toContain("Booked by kaibo Wed, Nov 25 15:52 ET. The broker's own fill time was not sent with this row");
+    expect(sheet()).toContain("Booked by kaibo Wed 25 Nov 21:52 (15:52 ET). The broker's own fill time was not sent with this row");
     expect(sheet()).not.toContain("Filled at the broker");
   });
 

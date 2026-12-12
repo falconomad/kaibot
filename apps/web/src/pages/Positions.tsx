@@ -25,7 +25,7 @@ import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
 import { RULES, exitText, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, verdictWords } from "../lib/experiment";
-import { R, dateEt, day, money, pct, px, signedMoney, timeEt } from "../lib/fmt";
+import { clock, dateEt, day, money, pct, px, R, signedMoney, shares } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
 import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, sectorText, sellWhen } from "../lib/multiday";
@@ -278,7 +278,7 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
       <Bar stop={p.stop} now={now} target={p.target} />
       {rule && findExperiment(rule, exps) && <ExperimentInfo e={findExperiment(rule, exps)!} />}
       <div className="kv">
-        <span>Bought</span><span /><span className="v">{t.data ? `${dateEt(t.data.trade.entry_ts)} ${timeEt(t.data.trade.entry_ts)} ET` : ""} at {px(p.fill)}</span>
+        <span>Bought</span><span /><span className="v">{t.data ? `${dateEt(t.data.trade.entry_ts)} ${clock(t.data.trade.entry_ts)}` : ""} at {px(p.fill)}</span>
         {rule && <><span>Rule</span><span /><span className="v">{ruleName(rule)}</span></>}
         {rule && RULES[rule] && <><span>Why</span><span /><span className="v">It {RULES[rule].what}</span></>}
         {p.fill !== null && <><span>If it hits the stop</span><span /><span className="v loss">{signedMoney((p.stop - p.fill) * p.qty)}</span></>}
@@ -380,7 +380,7 @@ function SoldList({ sold }: { sold: Sold[] }) {
           <StockBadge symbol={x.symbol} size={44} />
           <span className="row-mid"><b>{x.symbol}</b>
             <span className="muted">{reasonText(x.reason)} · {day(x.closed)}{x.days !== null ? ` · held ${x.days} days` : ""}</span></span>
-          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b><span className="muted">{x.qty} sh</span></span>
+          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b><span className="muted">{shares(x.qty)}</span></span>
         </div></li>
       ))}
     </ul>
@@ -394,8 +394,8 @@ function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
       <p className="sheet-figure num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b> <span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></p>
       {exp && <ExperimentInfo e={exp} />}
       <div className="kv">
-        <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {timeEt(t.entry_ts)} ET at {px(t.entry_px)}</span>
-        <span>Out</span><span /><span className="v">{t.exit_ts ? `${timeEt(t.exit_ts)} ET at ${px(t.exit_px)}` : "still open"}</span>
+        <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {clock(t.entry_ts)} at {px(t.entry_px)}</span>
+        <span>Out</span><span /><span className="v">{t.exit_ts ? `${clock(t.exit_ts)} at ${px(t.exit_px)}` : "still open"}</span>
         <span>Why it closed</span><span /><span className="v">{exitText(t.exit_reason)}</span>
         {t.verdict && <><span>Agent room</span><span /><span className="v">{t.verdict}</span></>}
       </div>

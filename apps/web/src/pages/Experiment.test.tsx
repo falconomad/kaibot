@@ -47,7 +47,7 @@ describe("Home (#210, v4 status rows)", () => {
     const html = render(<Live />, { ctx: ctx(retired), seeds: [trades(["trades-all", 1])] });
     expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">Experiment ended: Trend momentum retired/);
     expect(html).not.toContain("status-row breach");
-    expect(text(render(<ExperimentCard beats={retired} />))).toContain("Trend momentum retired: its book fell 21.3% from its peak on Nov 20, 2026");
+    expect(text(render(<ExperimentCard beats={retired} />))).toContain("Trend momentum retired: its book fell 21.3% from its peak on Fri 20 Nov");
   });
   it("an old engine: no experiment, the test-phase row instead", () => {
     const html = render(<Live />, { ctx: ctx(old), seeds: [trades(["trades-all", 1])] });
