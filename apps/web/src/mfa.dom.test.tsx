@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthClient } from "@supabase/auth-js";
 import { doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
-import { WRONG_CODE, aalOf, cleanCode, codeError, isCode, needsCode, tokenAal } from "./lib/mfa";
+import { LOST_AUTHENTICATOR, WRONG_CODE, aalOf, cleanCode, codeError, isCode, needsCode, tokenAal } from "./lib/mfa";
 import { MfaCode } from "./pages/SignIn";
 import { MfaCard } from "./components/MfaCard";
 import type { Session } from "./lib/supa";
@@ -132,6 +132,12 @@ describe("the code screen at sign-in", () => {
     await click("Sign out");
     expect(rec.signOut).toHaveBeenCalledTimes(1);
   });
+
+  it("says how to get back in without the app (W4-13, #1227)", async () => {
+    rec.list.mockImplementation(() => new Promise(() => {}));
+    await mount(<MfaCode session={session("aal1", [factor("verified")])} />);
+    expect(text(document.body)).toContain("Lost the phone with your authenticator app? In the Supabase dashboard open Authentication, Users, this account, and delete its MFA factor.");
+  });
 });
 
 describe("Settings: Two-factor sign-in", () => {
@@ -190,6 +196,7 @@ describe("Settings: Two-factor sign-in", () => {
     await mount(<MfaCard />);
     await settle();
     expect(text(document.body)).toContain("On.");
+    expect(text(document.body)).toContain(LOST_AUTHENTICATOR); // W4-13 (#1227)
     expect(text(q('[aria-label="Authenticator apps"]'))).toContain("Phone");
     await click("Remove Phone");
     expect(rec.unenroll).not.toHaveBeenCalled();

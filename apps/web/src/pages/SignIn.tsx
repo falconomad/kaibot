@@ -4,7 +4,7 @@ import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NAME } from "../brand/brand";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
-import { cleanCode, codeError, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/install";
 
@@ -123,6 +123,8 @@ export function MfaCode({ session }: { session: Session }) {
         <button className="primary" disabled={state === "checking" || !factorId || !isCode(code)}>
           {state === "checking" ? "Checking…" : "Continue"}</button>
         <button type="button" onClick={() => supa.auth.signOut()}>Sign out</button>
+        {/* W4-13 (#1227): the written way back in without the app */}
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</p>
       </form>
     </div>
   );

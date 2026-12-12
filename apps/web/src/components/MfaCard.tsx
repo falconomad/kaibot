@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
-import { cleanCode, codeError, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
 
 // Settings, "Two-factor sign-in" (owner steps Dec, step 18; #892). Supabase Auth's TOTP: add an authenticator app (QR
 // code or the secret typed in), confirm it with a 6-digit code, list the apps and remove one. Once one is confirmed,
@@ -99,6 +99,8 @@ export function MfaCard() {
           : verified.length > 0 ? "On. Each new sign-in asks for the 6-digit code from your authenticator app after the email link."
           : "Off. Add an authenticator app (1Password, Google Authenticator, Authy …) and sign-in will also ask for its 6-digit code."}
       </p>
+
+      {verified.length > 0 && <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>{LOST_AUTHENTICATOR}</p>}
 
       {list.isError && <p className="loss" role="alert">Couldn't load your authenticator apps: {(list.error as Error).message}{" "}
         <button type="button" onClick={() => { void list.refetch(); }}>Try again</button></p>}

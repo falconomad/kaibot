@@ -9,6 +9,7 @@ import { SignIn } from "./pages/SignIn";
 import { NOT_OPEN, NOT_USABLE, REASON, REFUSED, Register, codeFromUrl } from "./pages/Register";
 import { InviteCard, NOT_APPLIED, REVOKE_NOT_APPLIED, mailto } from "./components/InviteCard";
 import { Member } from "./pages/Member";
+import { INVITE_EMAIL_HELP, INVITE_FULL, INVITE_HAS_ACCOUNT, INVITE_NOT_EMAIL, INVITE_SESSION } from "./lib/invites";
 import { ATTEMPT_LIMIT, ATTEMPT_WINDOW_MS, NO_ACCOUNT, isNoAccount, isSignupRefused, takeAttempt } from "./lib/attempts";
 
 const rec = vi.hoisted(() => ({
@@ -218,14 +219,31 @@ describe("the invite card", () => {
     expect(text(document.body)).toContain("0 of 5 places left.");
   });
 
-  it("the server's refusal is shown", async () => {
+  // W4-13 (#1227): each refusal of kb_invite_create (0048's sentences, 0061's session check) in plain words
+  it.each([
+    ["the address has an account", new Error("an invite can't be made for this email"), INVITE_HAS_ACCOUNT],
+    ["every place is taken", new Error("invite limit reached: 5 accounts and open invites at most while multi-user is not launched"), INVITE_FULL(5)],
+    ["the session is not accepted", Object.assign(new Error("not authorised"), { code: "42501" }), INVITE_SESSION],
+    ["not an email", new Error("that is not an email address"), INVITE_NOT_EMAIL],
+  ])("the server's refusal (%s) is a plain sentence, not its own words", async (_, err, said) => {
     rec.list.mockResolvedValue({ cap: 5, taken: 1, invites: [] });
-    rec.create.mockRejectedValue(new Error("this email has an account already"));
+    rec.create.mockRejectedValue(err);
     await mount(<InviteCard />);
     await settle();
     await type("#inv-email", "owner@example.com");
     await submit();
-    expect(alert()).toBe("this email has an account already");
+    expect(alert()).toBe(said);
+    expect(alert()).not.toContain((err as Error).message);
+  });
+
+  it("an invite made says what to do when their email does not arrive", async () => {
+    rec.list.mockResolvedValue({ cap: 5, taken: 1, invites: [] });
+    rec.create.mockResolvedValue({ email: "friend@example.com", code: "ABCD-1234-ABCD-1234", link: "/register?code=ABCD-1234-ABCD-1234", expires_at: "2026-12-19T00:00:00Z", reused: false });
+    await mount(<InviteCard />);
+    await settle();
+    await type("#inv-email", "friend@example.com");
+    await submit();
+    expect(text(document.body)).toContain(INVITE_EMAIL_HELP);
   });
 
   it("before migration 0045 is applied: a notice instead of the form", async () => {
