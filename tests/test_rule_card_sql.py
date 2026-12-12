@@ -1,4 +1,4 @@
-"""Migration 0070 (#1353, from the Rule page design #1338): kb_rule_card, the Rule page's read-only fields.
+"""Migration 0071 (#1353, from the Rule page design #1338): kb_rule_card, the Rule page's read-only fields.
 
 The file checks run everywhere: the verdict and its date equal strategies/registry.EVIDENCE, the review date equals
 config/profiles.yaml, the numbers in the five lines equal the rule's code. The SQL checks need the scratch Postgres of
@@ -15,16 +15,16 @@ import pytest
 from test_tape_multiday_fills_sql import OWNER, PG, owner, psql  # noqa: F401  (owner: the autouse seed)
 
 ROOT = Path(__file__).resolve().parents[1]
-M70 = ROOT / "migrations" / "0070_rule_card.sql"
+M71 = ROOT / "migrations" / "0071_rule_card.sql"
 FN = "public.kb_rule_card(bigint)"
-needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0070 applied")
+needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0071 applied")
 
 
 def _code() -> str:
-    return "\n".join(ln for ln in M70.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
+    return "\n".join(ln for ln in M71.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
 
 
-def test_0070_is_additive_and_owner_only():
+def test_0071_is_additive_and_owner_only():
     s = _code()
     assert not re.search(r"\b(drop|truncate|alter|delete from|insert into|update|create table)\b", s)
     assert re.findall(r"create or replace function (\w+\.\w+)\(", s) == ["public.kb_rule_card"]
@@ -39,7 +39,7 @@ def test_the_verdict_review_date_and_the_lines_numbers_are_the_codes():
     from kaibot.risk.profiles import load_multi_day_rules
     from kaibot.strategies import momentum, registry
 
-    s = M70.read_text()
+    s = M71.read_text()
     ev = registry.EVIDENCE["trend_momentum"]
     assert ev.status == registry.FAILED_GATE_B and not ev.real_money and ev.experiment
     assert f"'decided', '{ev.decided}'::date" in s and "'passed', false" in s

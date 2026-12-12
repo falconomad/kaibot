@@ -1,4 +1,4 @@
-"""Migration 0071 (#1354, from the charts design #1331): kb_price_history, one stock's closes from the ledger's marks.
+"""Migration 0072 (#1354, from the charts design #1331): kb_price_history, one stock's closes from the ledger's marks.
 
 The database holds a close only for the sessions a run held the stock (ledger_position.mark); the rest is #1375
 (team:data). The file checks run everywhere; the SQL checks need the scratch Postgres of tests/pg_scratch.py."""
@@ -14,13 +14,13 @@ import pytest
 from test_tape_multiday_fills_sql import OWNER, PG, owner, psql  # noqa: F401  (owner: the autouse seed)
 
 ROOT = Path(__file__).resolve().parents[1]
-M71 = ROOT / "migrations" / "0071_price_history.sql"
+M72 = ROOT / "migrations" / "0072_price_history.sql"
 FN = "public.kb_price_history(text, int)"
-needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0071 applied")
+needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0072 applied")
 
 
-def test_0071_is_additive_and_owner_only():
-    s = "\n".join(ln for ln in M71.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
+def test_0072_is_additive_and_owner_only():
+    s = "\n".join(ln for ln in M72.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
     assert not re.search(r"\b(drop|truncate|alter|delete from|insert into|update|create table)\b", s)
     assert re.findall(r"create or replace function (\w+\.\w+)\(", s) == ["public.kb_price_history"]
     assert "language plpgsql stable security definer set search_path = '' as $$" in s

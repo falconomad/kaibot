@@ -1,6 +1,6 @@
--- 0070: the Rule page's read-only fields (#1353, from the Rule page design #1338, docs/design/rule_page.md sections
--- 2.1, 2.2, 3.3 and 6). After 0015 (kaibot.trial_registry) and 0069 (kaibot.book_level_limits); independent of
--- 0068 (the registry's copy). Status (applied or pending): docs/ops/migrations_pending.md.
+-- 0071: the Rule page's read-only fields (#1353, from the Rule page design #1338, docs/design/rule_page.md sections
+-- 2.1, 2.2, 3.3 and 6). After 0015 (kaibot.trial_registry) and 0070 (kaibot.book_level_limits); independent of
+-- 0068 (the registry's copy) and 0069. Status (applied or pending): docs/ops/migrations_pending.md.
 --
 -- Why. The Rule page shows the live rule in five plain lines, its ten-year test verdict as a sentence with its date,
 -- how many ideas the programme has tested (every test raises the pass mark), the review date of the experiment, and
@@ -15,7 +15,7 @@
 --   - `ideas_tested`: distinct rules (a neighbour "rule~x" counts as its rule) and configurations in
 --     kaibot.trial_registry; null with a reason while the table holds no row (its copy from the research machine
 --     is migration 0068, #1246);
---   - `level_change`: what a level change does, in the sentences of the #1353 answer, and the levels' limits (0069);
+--   - `level_change`: what a level change does, in the sentences of the #1353 answer, and the levels' limits (0070);
 --   - with a run: its level and the end line now.
 -- tests/test_rule_card_sql.py keeps the verdict, the review date and the exposure figures equal to the code.
 --
