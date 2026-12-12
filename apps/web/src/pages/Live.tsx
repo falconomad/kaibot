@@ -1,7 +1,8 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Meter, engineChip, useRunCtx } from "../components/Shell";
+import { engineChip, useRunCtx } from "../components/Shell";
+import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
 import { LEVELS, curve, stats } from "../lib/model";
@@ -217,10 +218,9 @@ export function Live() {
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <p className="muted home-next">{next}</p>}
         </section>
-        {lv && meters && run.kind === "paper" && (
+        {meters?.limits && run.kind === "paper" && (
           <div className="desk-only meters home-meters" aria-label="Limits">
-            <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-            <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+            <LimitMeters meters={meters} />
           </div>
         )}
       </div>
@@ -258,10 +258,9 @@ export function Live() {
             </>}
           </div>
           {vsSame !== null && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
-          {lv && meters && run.kind === "paper" && (
+          {meters?.limits && run.kind === "paper" && (
             <div className="phone-only meters meters-home" aria-label="Limits">
-              <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-              <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+              <LimitMeters meters={meters} />
             </div>
           )}
           {/* Third audit, W-8 (#885): the old "Evidence toward the go-live bar" counted the retired day rules' trades against
