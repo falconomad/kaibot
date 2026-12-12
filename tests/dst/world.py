@@ -1992,7 +1992,7 @@ class Checker:
                     sl = self.send_sleeves.setdefault(str(b.get("session")), {})
                     for sym, shares, *_ in b.get("targets") or []:
                         sl[(str(b.get("strategy")), str(sym))] = int(shares)
-                if b.get("decided"):  # finding 3: a name a decision's send leaves out keeps its shares (no resize)
+                if b.get("decided") and str(b.get("session")) in self.decided:  # finding 3: a name a decision's send leaves out keeps its shares (no resize)
                     st = str(b.get("strategy"))
                     self.decided_send[st] = max(self.decided_send.get(st, ""), str(b.get("session")))
                 for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
