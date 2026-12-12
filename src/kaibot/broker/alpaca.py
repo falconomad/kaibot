@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
-from kaibot.broker import payloads
+from kaibot.broker import keepalive, payloads
 from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-exported)
     ALPACA_ACTIVITY_TYPES,
     BrokerBase,
@@ -54,7 +54,7 @@ class _Http:
             "Content-Type": "application/json",
         }
         self.budget = budget or get_budget(source)
-        self._open = opener or urllib.request.urlopen
+        self._open = opener or keepalive.open_url  # E-7 (#1196): one kept-alive HTTPS connection per host and thread
         self._sleep = sleep or self.budget.clock.sleep
         self.timeout_s, self.deadline_s = timeout_s, deadline_s
 

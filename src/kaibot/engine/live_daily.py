@@ -186,6 +186,7 @@ log = logging.getLogger("kaibot.engine.daily")
 # the venue to fill them (and to work a partial fill's remainder) before the close.
 SEND_FROM, SEND_UNTIL = minus(REGULAR_CLOSE, NEAR_CLOSE_MIN), minus(REGULAR_CLOSE, 3)  # 15:50 / 15:57 ET
 SEND_LAST_MIN = 3
+SEND_BEAT_S = 10.0  # E-1 (#1196): the send loop beats after an order once this long passed since its last beat
 UNSENT_FROM = time(12, 57)  # E-11 (#1195): the earliest end of a send window (an early close's), for `_unsent_sales`
 # QA-Ops audit (25 Nov 2026): the send window's fallback when the broker's calendar cannot be read. NYSE's early
 # closes (13:00 ET) as NYSE Group announced them for 2026-2028 (23 Dec 2025), the same rows as the dead-man's table
@@ -992,6 +993,10 @@ class LiveDaily:
         self.presend_gate = PreSendGate()
         self.pass_cap = profiles.pass_cap()  # E-9 (#1194): (orders, value as a multiple of equity) per send pass
         self._window_said: set[tuple[str, str, str]] = set()  # E-2/E-9 (#1193/#1194): (rule, session, step) said
+        # E-1 (#1196): the engine's beat (heartbeat + lease renewal, engine/__main__.make_beat through
+        # Engine.on_progress), called from inside the send loop at most every SEND_BEAT_S; None: no beat (research)
+        self.progress: Callable[[dict], None] | None = None
+        self._beat_at: float | None = None
         self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
         self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
 
@@ -2241,7 +2246,8 @@ class LiveDaily:
                                     stops=_KnownStops(self.stops) if self.gate.open_unread else self.stops,
                                     sells_first=False, presend=self._gate_check(r, session, targets),
                                     resend=True,  # #775: a dead process's unanswered intent: sent again, or waited on
-                                    clock=self.now, until=self._window_end(session), cap=cap)  # E-2, E-9
+                                    clock=self.now, until=self._window_end(session), cap=cap,  # E-2, E-9
+                                    progress=self._send_beat(r.name, session, len(targets)))  # E-1
             self._note_pass_end(r.name, session, res, cap)
             withheld = self._note_withheld(r.name, session, rid, res.withheld)
             sent = [{"coid": x.coid, "symbol": x.symbol, "side": x.side, "qty": x.qty, "state": str(x.state),
@@ -2290,6 +2296,31 @@ class LiveDaily:
         early close less three minutes). The target loop sends no order at or after it (it reads the clock before
         every order): what is left is withheld and carried. Always before the session's close."""
         return datetime.combine(session, self.send_until(session), tzinfo=NY)
+
+    def _send_beat(self, rule: str, session: date, planned: int) -> Callable[[], None]:
+        """E-1 (fourth audit, #1196): the target loop's `progress`. A send pass ran in one tick and the engine beat
+        only after the tick: on 4 Dec 25 orders took 122 s, the watchdog (90 s) cancelled the healthy engine's buys
+        and placed fail-safe stops, the SQL dead-man (180 s) opened a pass. Now the engine beats (heartbeat row and
+        lease renewal) after an order whenever SEND_BEAT_S passed since the last beat, with state `sending`. The
+        watchdog and the dead-man still judge the beat's age only: a send whose beat is fresh is left alone, a send
+        that stops beating (a hung call) is acted on as before."""
+        n = [0]
+
+        def beat() -> None:
+            n[0] += 1
+            if self.progress is None:
+                return
+            t = self.now().timestamp()
+            if self._beat_at is not None and t - self._beat_at < SEND_BEAT_S:
+                return
+            self._beat_at = t
+            self.progress({"state": "sending", "sending": {"strategy": rule, "session": str(session),
+                                                           "done": n[0], "planned": planned}})
+
+        self._beat_at = None
+        n[0] -= 1
+        beat()  # once as the pass begins (the tick's sync and plan already took their time), then every SEND_BEAT_S
+        return beat
 
     def _pass_cap(self, r: Rule, session: date) -> PassCap:
         """E-9 (#1194): this pass's cap (`profiles.pass_cap`). Its value limit is `max_turnover` times the equity
@@ -3541,13 +3572,17 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                                                              p.exit_order_id) if x}
         return ids | set(engine._md_exits) | engine.own_order_ids()  # M9 1.13: closed trades' orders too
 
-    return LiveDaily(engine.broker, engine.journal, engine.now, rules if rules is not None else current, load,
+    ld = LiveDaily(engine.broker, engine.journal, engine.now, rules if rules is not None else current, load,
                      EngineAccount(engine), next_session=nxt, prev_session=prev,
                      event=lambda kind, body: engine.store.event(kind, body, engine._rid()),
                      known_order_ids=known_ids, session_close=lambda d: engine_close(engine.broker.calendar(str(d)), d),
                      store=engine.store, reenable=switches.get(REENABLE_FLAG), ca=ca, review=review,
                      shadow=shadow, note=note, filing_flags=filing_flags,
                      quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks)
+    # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
+    # read at each call, so a hook set after this build is the one used)
+    ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
+    return ld
 
 
 PRESEND_QUOTE_DEADLINE_S = 8.0  # the gate's one quote read per tick ends by then (the send window is seven ticks)
