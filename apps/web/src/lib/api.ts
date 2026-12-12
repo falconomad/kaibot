@@ -56,6 +56,13 @@ export interface Overview {
   segments?: { level: Level; from_session: string }[];
   halts_today?: Halt[];
 }
+/** kb_notify_status (migration 0073): the sender's public key, whether it is running, the owner's devices, the last notifications. */
+export interface NotifyDevice { endpoint: string; channel: "webpush" | "expo"; device: string | null; categories: string[]; quiet_from: string | null;
+  quiet_until: string | null; tz: string; active: boolean; created_at: string; last_ok: string | null; last_error: string | null; last_error_at: string | null }
+export interface NotifyStatus { vapid_public: string | null; dry_run: boolean; sender_seen: string | null; devices: NotifyDevice[];
+  recent: { title: string; body: string; category: string; created_at: string; dry_run: boolean; status: string; url: string }[] }
+export interface NotifySubscribe { channel: "webpush" | "expo"; endpoint: string; p256dh: string | null; auth: string | null; device: string;
+  categories: string[]; quietFrom: string | null; quietUntil: string | null; tz: string }
 export interface Halt { kind: string; reason: string; ts: string; run_id?: number | null; session?: string | null }
 export interface Evidence {
   n: number; pnl: number; mean_r: number | null; sd_r: number | null; t: number | null; ci_lo: number | null; ci_hi: number | null;
@@ -289,6 +296,13 @@ export const api = {
   inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
+  // Push notifications (migration 0073, #1233). Each is null until the migration is applied.
+  notifyStatus: (endpoint?: string | null) => optional(() => rpc<NotifyStatus>("kb_notify_status", { p_endpoint: endpoint ?? null })),
+  notifySubscribe: (s: NotifySubscribe) => optional(() => rpc<{ ok: boolean }>("kb_notify_subscribe", {
+    p_channel: s.channel, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_device: s.device, p_categories: s.categories,
+    p_quiet_from: s.quietFrom, p_quiet_until: s.quietUntil, p_tz: s.tz })),
+  notifyUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_notify_unsubscribe", { p_endpoint: endpoint })),
+  notifyTest: (endpoint: string | null) => optional(() => rpc<{ ok: boolean; devices: number }>("kb_notify_test", { p_endpoint: endpoint })),
   runs: async () => (await rpc<Run[]>("kb_runs")).map(fixRun),
   overview: async (run: number) => {
     const o = await rpc<Overview>("kb_overview", { p_run: run });

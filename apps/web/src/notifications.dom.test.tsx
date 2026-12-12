@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+// Settings > This device > Notifications (migration 0073, #1233): which devices can, the key and the subscription as
+// the database wants them, and the card's states: not set up, sender not run yet, Home Screen first (iPhone), old
+// iOS, blocked, off, on (categories, quiet hours, test), and the note that a large send means many notifications.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activate, doing, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
+import { auditNode, lines } from "./a11y/axe";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pushSupport, subscriptionParts } from "./lib/push";
+import { NotificationsCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_NOT_SET_UP, PUSH_OLD_IOS } from "./components/NotificationsCard";
+
+const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
+vi.mock("./lib/api", async () => {
+  const kit = await import("./pages/testkit-api");
+  const calls: Record<string, unknown> = { notifyStatus: rec.status, notifySubscribe: rec.sub, notifyUnsubscribe: rec.unsub, notifyTest: rec.test };
+  return { ...kit, api: new Proxy({}, { get: (_t, k) => calls[k as string] ?? (() => new Promise(() => {})) }) };
+});
+
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1";
+const OLD_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 Mobile/15E148 Safari/604.1";
+const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15";
+const KEY = "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U";
+const text = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
+const button = (t: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === t)!;
+const STATUS = { vapid_public: KEY, dry_run: false, sender_seen: "2026-12-12T20:00:00Z", devices: [], recent: [] };
+
+describe("the pieces", () => {
+  it("an iPhone gets notifications only from the Home Screen app, with iOS 16.4 or later", () => {
+    const env = (ua: string, standalone: boolean, apis = true) => ({ navigator: { userAgent: ua, maxTouchPoints: 5, standalone, serviceWorker: apis ? {} : undefined },
+      PushManager: apis ? {} : undefined, Notification: apis ? {} : undefined, matchMedia: () => ({ matches: false }) });
+    expect(pushSupport(env(IPHONE, false))).toBe("add-to-home-screen");
+    expect(pushSupport(env(IPHONE, true))).toBe("ok");
+    expect(pushSupport(env(IPHONE, false, false))).toBe("add-to-home-screen");  // Safari in a tab has no PushManager
+    expect(pushSupport({ ...env(MAC, false), navigator: { userAgent: MAC, maxTouchPoints: 0, serviceWorker: {} } })).toBe("ok");
+    expect(pushSupport({ navigator: { userAgent: MAC, maxTouchPoints: 0 } })).toBe("unsupported");
+    expect(iosVersion(IPHONE)).toBe(17.02);
+    expect(iosVersion(OLD_IPHONE)).toBe(16.03);
+    expect(iosVersion(MAC)).toBeNull();
+  });
+  it("the key's bytes; the subscription's parts; the device's name; every category on by default", () => {
+    expect(keyBytes(KEY)).toHaveLength(65);
+    expect(keyBytes(KEY)[0]).toBe(4);
+    expect(subscriptionParts({ endpoint: "https://web.push.apple.com/abc", toJSON: () => ({ keys: { p256dh: "p", auth: "a" } }) }))
+      .toEqual({ endpoint: "https://web.push.apple.com/abc", p256dh: "p", auth: "a" });
+    expect(() => subscriptionParts({ endpoint: "https://x/", toJSON: () => ({}) })).toThrow();
+    expect(deviceName(IPHONE, 5)).toBe("iPhone");
+    expect(deviceName(MAC, 0)).toBe("This computer");
+    expect(DEFAULT_CATEGORIES).toEqual(["plan", "reminder", "order", "summary", "safety"]);
+    expect(CATEGORIES.map((c) => c.id)).toEqual(DEFAULT_CATEGORIES);
+  });
+});
+
+describe("the Settings card", () => {
+  let existing: { endpoint: string; unsubscribe: () => Promise<boolean>; toJSON: () => unknown; options?: unknown } | null;
+  let permission: NotificationPermission;
+  const made = { endpoint: "https://web.push.apple.com/xyz", unsubscribe: vi.fn(async () => true), toJSON: () => ({ keys: { p256dh: "P", auth: "A" } }) };
+  const subscribe = vi.fn(async () => { existing = made; return made; });
+  beforeEach(() => {
+    reducedMotionOn();
+    existing = null; permission = "default";
+    rec.status.mockReset().mockResolvedValue(STATUS);
+    rec.sub.mockReset().mockResolvedValue({ ok: true }); rec.unsub.mockReset().mockResolvedValue({ ok: true });
+    rec.test.mockReset().mockResolvedValue({ ok: true, devices: 1 });
+    Object.defineProperty(navigator, "userAgent", { value: MAC, configurable: true });
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 0, configurable: true });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true,
+      value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => existing, subscribe } }) } });
+    vi.stubGlobal("PushManager", function PushManager() {});
+    vi.stubGlobal("Notification", { get permission() { return permission; }, requestPermission: vi.fn(async () => { permission = "granted"; return permission; }) });
+  });
+  afterEach(async () => { await unmount(); vi.unstubAllGlobals(); });
+
+  it("before the database update: says so, offers no switch; before the sender's first run: almost ready", async () => {
+    rec.status.mockResolvedValue(null);
+    await mount(<NotificationsCard />);
+    await settle();
+    expect(text()).toContain(PUSH_NOT_SET_UP);
+    expect(document.querySelector("button")).toBeNull();
+    await unmount();
+    rec.status.mockResolvedValue({ ...STATUS, vapid_public: null });
+    await mount(<NotificationsCard />);
+    await settle();
+    expect(text()).toContain(PUSH_NO_SENDER);
+    expect(document.querySelector("button")).toBeNull();
+  });
+
+  it("an iPhone in Safari: Home Screen first, with the steps; an old iPhone: update iOS", async () => {
+    Object.defineProperty(navigator, "userAgent", { value: IPHONE, configurable: true });
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+    await mount(<NotificationsCard />);
+    expect(text()).toContain(PUSH_HOME_SCREEN);
+    expect(text()).toContain("Add to Home Screen");
+    await unmount();
+    Object.defineProperty(navigator, "userAgent", { value: OLD_IPHONE, configurable: true });
+    await mount(<NotificationsCard />);
+    expect(text()).toContain(PUSH_OLD_IOS);
+  });
+
+  it("off: a tap asks for permission, subscribes and saves every category; then test and off", async () => {
+    await mount(<NotificationsCard />);
+    await settle();
+    expect(text()).toContain(MANY_ORDERS);
+    await activate(button("Turn on for this device"));
+    await settle();
+    expect((Notification as unknown as { requestPermission: ReturnType<typeof vi.fn> }).requestPermission).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledWith(expect.objectContaining({ userVisibleOnly: true }));
+    expect(rec.sub).toHaveBeenCalledWith({ channel: "webpush", endpoint: made.endpoint, p256dh: "P", auth: "A", device: "This computer",
+      categories: DEFAULT_CATEGORIES, quietFrom: null, quietUntil: null, tz: expect.any(String) });
+    expect(text()).toContain("Notifications are on for this device.");
+    rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: DEFAULT_CATEGORIES,
+      quiet_from: null, quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
+    await unmount();
+    await mount(<NotificationsCard />);
+    await settle();
+    expect(lines(await auditNode(document.body))).toEqual([]);
+    await activate(button("Send test notification"));
+    await settle();
+    expect(rec.test).toHaveBeenCalledWith(made.endpoint);
+    expect(text()).toContain("Test sent.");
+    await activate(button("Turn off on this device"));
+    await settle();
+    expect(rec.unsub).toHaveBeenCalledWith(made.endpoint);
+    expect(made.unsubscribe).toHaveBeenCalled();
+    expect(text()).toContain("Notifications are off for this device.");
+  });
+
+  it("categories and quiet hours are saved as set", async () => {
+    await mount(<NotificationsCard />);
+    await settle();
+    const box = (label: string) => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes(label))!.querySelector("input")!;
+    await doing(() => { box("Each order").click(); });
+    await doing(() => { box("Quiet hours").click(); });
+    await settle();
+    expect(text()).not.toContain(MANY_ORDERS);
+    await activate(button("Turn on for this device"));
+    await settle();
+    expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
+  });
+
+  it("permission refused: says how to allow it, nothing is saved", async () => {
+    (Notification as unknown as { requestPermission: () => Promise<string> }).requestPermission = vi.fn(async () => { permission = "denied"; return "denied"; });
+    await mount(<NotificationsCard />);
+    await settle();
+    await activate(button("Turn on for this device"));
+    await settle();
+    expect(text()).toContain(PUSH_DENIED);
+    expect(rec.sub).not.toHaveBeenCalled();
+  });
+});

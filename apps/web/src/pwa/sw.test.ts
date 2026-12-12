@@ -165,3 +165,50 @@ describe("the service worker", () => {
     expect(src).toContain('url.pathname.startsWith("/api/")');
   });
 });
+
+// Push (migration 0073, #1233): a push shows a notification (never stores anything); a tap opens the app on the page
+// the message names, only a path on this site.
+describe("push and notificationclick", () => {
+  function pushScope() {
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const shown: { title: string; o: { body: string; data: { url: string }; tag?: string } }[] = [];
+    const opened: string[] = [];
+    const clientsList: { url: string; focus(): Promise<void>; navigate(u: string): Promise<unknown> }[] = [];
+    const self = { location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => { handlers[t] = f; },
+      registration: { showNotification: async (title: string, o: never) => { shown.push({ title, o }); } },
+      clients: { matchAll: async () => clientsList, openWindow: async (u: string) => { opened.push(u); } } };
+    const caches = { open: async () => ({}), keys: async () => [], delete: async () => true };
+    new Function("self", "caches", "fetch", "Request", "Response", "URL", swSource(FILES))(self, caches, () => { throw new Error("no network"); }, class {}, {}, URL);
+    const fire = async (t: string, e: Record<string, unknown>) => { let p: Promise<unknown> = Promise.resolve(); handlers[t]({ ...e, waitUntil: (x: Promise<unknown>) => { p = x; } }); await p; };
+    return { fire, shown, opened, clientsList };
+  }
+  it("shows the message's title and body, and keeps only a path on this site", async () => {
+    const w = pushScope();
+    await w.fire("push", { data: { json: () => ({ title: "Sold 140 PFE at $28.38 · ▼ −$17.35", body: "Wed 9 Dec, 21:50 (15:50 ET)", url: "/activity", tag: "order-2026-12-09-PFE-sell" }) } });
+    await w.fire("push", { data: { json: () => ({ title: "x", url: "https://evil.example/" }) } });
+    await w.fire("push", { data: { json: () => ({ title: "y", url: "//evil.example/" }) } });
+    await w.fire("push", { data: { json: () => { throw new Error("not json"); } } });
+    await w.fire("push", {});
+    expect(w.shown.map((s) => [s.title, s.o.data.url])).toEqual([["Sold 140 PFE at $28.38 · ▼ −$17.35", "/activity"], ["x", "/"], ["y", "/"], ["kaibo", "/"], ["kaibo", "/"]]);
+    expect(w.shown[0].o.tag).toBe("order-2026-12-09-PFE-sell");
+    expect(w.shown[0].o.body).toBe("Wed 9 Dec, 21:50 (15:50 ET)");
+  });
+  it("a tap opens the page in the open app, or opens the app on it", async () => {
+    const w = pushScope();
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/activity" } } });
+    expect(w.opened).toEqual(["/activity"]);
+    const went: string[] = [];
+    w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => { went.push("focus"); }, navigate: async (u) => { went.push(u); } });
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/safety" } } });
+    expect(went).toEqual(["/safety", "focus"]);
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "https://evil.example/" } } });
+    expect(went.slice(2)).toEqual(["/", "focus"]);
+    expect(w.opened).toEqual(["/activity"]);
+  });
+  it("an open page that cannot be navigated: a new window", async () => {
+    const w = pushScope();
+    w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => {}, navigate: async () => { throw new TypeError("not controlled"); } });
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/activity" } } });
+    expect(w.opened).toEqual(["/activity"]);
+  });
+});
