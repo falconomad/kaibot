@@ -23,6 +23,7 @@ import socket
 import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -35,7 +36,7 @@ from kaibot.engine.alpaca import AlpacaData, AlpacaPaper
 from kaibot.engine.book_market import BookMarket
 from kaibot.engine.config import ROOT, Settings
 from kaibot.engine.core import CONFIG_UNREADABLE, RULES_RETRY_S, DailyPathMissing, Engine
-from kaibot.engine.corp_guard import RecentActions
+from kaibot.engine.corp_guard import RecentActions, StoreActions
 from kaibot.engine.dividends import ExDateDividends
 from kaibot.engine.events import load_calendar
 from kaibot.engine.fence import FencedBroker
@@ -172,6 +173,9 @@ def build(settings: Settings) -> Engine:
                   # #266: spin-offs and symbol changes of held multi-day positions, adopted from Alpaca's record
                   # (only used with the daily path: KAIBOT_MULTIDAY=on)
                   recent_actions=RecentActions(get=bounded_data_get(data)),
+                  # #1204 (audit 4, E-12): the daily store's action table, the second source of the symbol changes,
+                  # mergers and spin-offs a paper venue may never apply (a held one raises an alert and holds buys)
+                  store_actions=StoreActions(Path(_switch("KAIBOT_DAILY_DATA") or ROOT / "data") / "daily"),
                   # S103 (#377): the market-event alarm as a logged notice; off unless KAIBOT_MARKET_ALARM=on
                   market_alarm=market_alarm_from_env(os.environ),
                   # third audit, W-1 / W-5: a session's close is booked from its SIP daily bar, 30 minutes after the

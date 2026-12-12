@@ -221,6 +221,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         market_alarm=None,
         intraday: bool | None = None,
         official_closes=None,
+        store_actions=None,
     ):
         self.broker, self.market, self.store = broker, market, store
         # Third audit, W-1 / W-5: the source of a session's official closes (engine/official_close.Closes; the live
@@ -286,6 +287,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # #266: (day, symbols) -> recent spin-offs and symbol changes (engine/corp_guard.RecentActions), the sourced
         # record by which the multi-day path adopts what Alpaca did to a held position; None: nothing adopted
         self.recent_actions = recent_actions
+        # #1204 (audit 4, E-12): the daily store's action table (engine/corp_guard.StoreActions), the second source
+        # of the symbol changes, mergers and spin-offs a paper venue may never apply; None: Alpaca's record only
+        self.store_actions = store_actions
+        self._ca_unapplied: dict[str, str] = {}  # #1204: symbol -> the action the venue has not applied (no buys)
         # S78: the ledger against the broker (engine/reconcile.py); accepted offsets fold from the journal
         self.recon = Reconciler(lambda: self._recon_inputs(), self.journal)
         self._recon_ts: datetime | None = None  # #439: when the last check ran (heartbeat `reconcile.ts`)
