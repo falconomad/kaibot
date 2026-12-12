@@ -21,7 +21,7 @@ import { startTheme } from "./lib/theme";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
-const Health = lazy(() => load["/health"]().then((m) => ({ default: m.Health })));
+const Health = lazy(() => load["/safety"]().then((m) => ({ default: m.Health })));
 const Tape = lazy(() => load["/activity"]().then((m) => ({ default: m.Tape })));
 const Report = lazy(() => load["/report"]().then((m) => ({ default: m.Report })));
 const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
@@ -56,6 +56,13 @@ startTheme();
 // Sign-out, or another account in this tab: drop every cached answer and the realtime channels (lib/session.ts). Wired
 // before Gate subscribes, so the cache is empty before the next screen renders.
 watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
+
+/** page_map_v5.md section 8: an old address opens its new page in place (replace), keeping the query and the hash. */
+function Moved({ to }: { to: string }) {
+  const { search, hash } = useLocation();
+  const [path, frag] = to.split("#");
+  return <Navigate to={`${path}${search}${frag ? `#${frag}` : hash}`} replace />;
+}
 
 /** /trades/:id (before v4) -> /positions/:id, keeping the query (?tab=...). */
 function OldTrade() {
@@ -108,7 +115,9 @@ function Gate() {
         <Route path="tape" element={<Navigate to="/activity" replace />} />
         <Route path="holdings" element={<Navigate to="/positions" replace />} />
         <Route path="report" element={page("Report", <Report />)} />
-        <Route path="health" element={page("Engine", <Health />)} />
+        {/* page_map_v5.md section 8: Engine is now Safety (with the controls from Run & settings) */}
+        <Route path="safety" element={page("Safety", <Health />)} />
+        <Route path="health" element={<Moved to="/safety" />} />
         <Route path="gate" element={page("Go / no-go", <GoNoGo />)} />
         <Route path="strategy" element={page("Strategy", <Strategy />)}>
           <Route index element={<StrategyHome />} />

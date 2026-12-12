@@ -288,7 +288,7 @@ export function Live() {
             started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
           <p className="muted" style={{ fontSize: 14, margin: 0 }}><Link to="/how">How {NAME} decides</Link>, in plain words.</p>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
-            {run.kind === "paper" && <> Pause or stop the run in <Link to="/settings">Run &amp; settings</Link>.</>}</p>
+            {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
         </div>
       </details>
     </>

@@ -5,8 +5,6 @@ import type { Level } from "../lib/api";
 import { levelPlan } from "../lib/derive";
 import { LEVELS } from "../lib/model";
 import { day, money } from "../lib/fmt";
-import { ErrorState } from "../components/States";
-import { Controls } from "./Controls";
 import { InstallApp } from "../components/InstallApp";
 import { InviteCard } from "../components/InviteCard";
 import { MfaCard } from "../components/MfaCard";
@@ -19,11 +17,11 @@ const STATUS: Record<string, string> = {
 };
 
 export function Settings() {
-  const { run, runs, overview, overviewError, retryOverview, pickRun } = useRunCtx();
+  const { run, runs, overview, pickRun } = useRunCtx();
   const plan = levelPlan(run, overview?.segments);
-  const live = ["scheduled", "running", "paused"].includes(run.status);
   return (
     <>
+      <h1 className="page-title">Settings</h1>
       <section className="card" aria-labelledby="run-h">
         <h2 id="run-h">This run</h2>
         <div className="kv">
@@ -44,10 +42,8 @@ export function Settings() {
           level's statistics stay clean.</p>
       </section>
 
-      {/* The controls need the overview: say so while it loads or if it failed, rather than leaving them out without a word. */}
-      {run.kind === "paper" && live && (overview ? <Controls run={run} overview={overview} />
-        : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
-        : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><p className="skeleton" role="status">Loading…</p></section>)}
+      {/* page_map_v5.md section 7: Pause and Sell everything moved to the Safety page (pages/Health.tsx) */}
+      <p className="muted settings-safety" style={{ margin: 0 }}>Pause buying or sell everything on <Link to="/safety">Safety</Link>.</p>
 
       <section className="card" aria-labelledby="lv-h">
         <h2 id="lv-h">The levels</h2>
