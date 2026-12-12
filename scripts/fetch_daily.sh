@@ -114,4 +114,12 @@ if [ "$erc" = 1 ] && [ -f scripts/healthcheck.py ]; then
   .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily bars: $EVERDICT" >/dev/null 2>&1 \
     || echo "The session envelope check failed and its ping could not be sent."
 fi
+# #1238 (audit 4, D4-4): the committed S&P 500 membership against an index fund's holdings file (one request, no
+# key). Report only: the verdict (OK / WARN / UNREADABLE) goes into the log and never changes this script's exit code.
+echo "Comparing the membership with the fund's holdings…"
+.venv/bin/python scripts/fetch_index_holdings.py --data data 2>&1 | tee logs/index_holdings.log || true
+HVERDICT="$(tail -n 1 logs/index_holdings.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== index holdings check $(date '+%Y-%m-%d %H:%M:%S %Z'): $HVERDICT" >>"$LOG"
+fi
 exit "$rc"
