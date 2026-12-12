@@ -1,5 +1,5 @@
 """#1145 (final platforms audit G1): the engine declares the highest migration it needs, the release workflow writes
-it into the tag, and `--check` compares it with production's schema level (`public.kb_schema_level()`, 0064)."""
+it into the tag, and `--check` compares it with production's schema level (`public.kb_schema_level()`, 0066)."""
 
 from __future__ import annotations
 

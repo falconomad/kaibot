@@ -1,4 +1,4 @@
--- 0064: the production schema's level, for the release gate (#1145; final platforms audit G1).
+-- 0066: the production schema's level, for the release gate (#1145; final platforms audit G1).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- Production migrations are the stakeholder's (or Product on his word). Independent of every other migration.

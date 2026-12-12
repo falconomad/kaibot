@@ -29,7 +29,7 @@ Then it fetches the tags (git fetch: refs only, the working tree is not touched)
     restart that timed out; a pip or Docker failure) is tried again at the next window, at most MAX_TRIES times.
   - #1145 (final platforms audit G1): its `required-migration: NNNN` (the engine's REQUIRED_MIGRATION, written by
     the release workflow) is at most production's schema level, read through `public.kb_schema_level()` (migration
-    0064) with the project's publishable key. When the level cannot be read, every tag that names a number is
+    0066) with the project's publishable key. When the level cannot be read, every tag that names a number is
     skipped (fail closed); a tag made before #1145 names none and is judged as before.
 It pins it (./scripts/release.sh <tag>), restarts the engine (./scripts/service.sh restart) and waits up to
 KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes (default 10) for a healthy pinned start, read from the local log and files
@@ -338,7 +338,7 @@ class Schema:
 
 
 def schema_level(env_file: str | None) -> Schema:
-    """Production's schema level: `public.kb_schema_level()` (0064), with the publishable key (public: no secret on
+    """Production's schema level: `public.kb_schema_level()` (0066), with the publishable key (public: no secret on
     this job's path). KAIBOT_SCHEMA_LEVEL overrides it (tests: a number, or anything else for unknown). Never
     raises: an unreadable level is None, and then every tag that names a required migration is skipped."""
     fake = os.environ.get("KAIBOT_SCHEMA_LEVEL")
@@ -357,7 +357,7 @@ def schema_level(env_file: str | None) -> Schema:
     except Exception as e:  # the key and the URL are never printed
         return Schema(None, f"unknown: kb_schema_level could not be read ({type(e).__name__}"
                             f"{': ' + str(getattr(e, 'code', '')) if getattr(e, 'code', None) else ''}; "
-                            "is migration 0064 applied?)")
+                            "is migration 0066 applied?)")
     if isinstance(v, bool) or not isinstance(v, int):
         return Schema(None, "unknown: kb_schema_level has no numbered history row")
     return Schema(v, "kb_schema_level")

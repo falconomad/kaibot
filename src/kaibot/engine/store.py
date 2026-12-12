@@ -104,8 +104,8 @@ class Store:
         return self._call("POST", f"rpc/{fn}", body=args)
 
     def schema_level(self) -> int | None:
-        """#1145: production's highest applied migration, `public.kb_schema_level()` (0064; schema `public`, not
-        `kaibot`). None: unknown (0064 not applied, or no numbered history row). Read-only, one quick try."""
+        """#1145: production's highest applied migration, `public.kb_schema_level()` (0066; schema `public`, not
+        `kaibot`). None: unknown (0066 not applied, or no numbered history row). Read-only, one quick try."""
         q = self.quick(10.0)
         q.h = {**self.h, "Accept-Profile": "public", "Content-Profile": "public"}
         try:

@@ -786,7 +786,7 @@ def test_the_schema_level_is_read_with_the_publishable_key_and_never_raises(monk
     monkeypatch.delenv("KAIBOT_SCHEMA_LEVEL", raising=False)
     monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:9")  # nothing listens: unknown, not an exception
     s = ar.schema_level(None)
-    assert s.level is None and "0064" in s.why
+    assert s.level is None and "0066" in s.why
     monkeypatch.setenv("KAIBOT_SCHEMA_LEVEL", "63")
     assert ar.schema_level(None).level == 63
     assert ar.required_migration("commit: x\nrequired-migration: 0064\n") == 64
