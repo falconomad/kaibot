@@ -178,6 +178,9 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        readers=("scripts/auto_release.py",)),
     _s("KAIBOT_ENGINE_PLIST", "path", "qa-ops", "com.kaibot.engine's plist, whose WorkingDirectory the auto-release "
        "job must run in (tests)", scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_LEASE_STATE_MAX_AGE_MIN", "text", "backend-quant", "#1175: minutes after which the engine's "
+       "data/live/lease_state.json is too old for the auto-release lease pre-check (default in auto_release.py)",
+       scope="script", readers=("scripts/auto_release.py",)),
     # ---- read only by scripts under scripts/ (declared with their owner; not parsed here)
     *(_s(n, "text", owner, what, scope="script") for n, owner, what in (
         ("KAIBOT_RELEASE", "qa-ops", "the pinned release (scripts/release.sh)"),
