@@ -43,6 +43,12 @@ const PROC: Record<string, { name: string; what: string; staleS: number }> = {
   watchdog: { name: "Watchdog", what: "separate process: if the engine goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none", staleS: 60 },
 };
 
+/** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
+const PROC_STATE: Record<string, string> = { trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle", starting: "Starting",
+  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking" };
+export const procState = (v: unknown) => (typeof v !== "string" || !v ? "—"
+  : PROC_STATE[v] ?? v.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+
 function Proc({ h }: { h: Heartbeat }) {
   const p = PROC[h.process] ?? { name: h.process, what: "", staleS: 120 };
   const age = ageS(h.ts);
@@ -54,7 +60,7 @@ function Proc({ h }: { h: Heartbeat }) {
           <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill={ok ? "var(--sea)" : age > p.staleS ? "var(--stale)" : "var(--warn-text)"} /></svg>
           <b>{p.name}</b><span className="sr-only">{ok ? "healthy" : "not healthy"}</span></div>
         <div className="muted" style={{ fontSize: 13 }}>{p.what}</div></td>
-      <td className="num">{String(d.state ?? "—")}</td>
+      <td title={typeof d.state === "string" ? `code: ${d.state}` : undefined}>{procState(d.state)}</td>
       <td className="num">{ageText(age)}</td>
       <td className="muted num" style={{ fontSize: 13 }}>
         {d.code_sha ? `code version ${d.code_sha} · ` : ""}{d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}

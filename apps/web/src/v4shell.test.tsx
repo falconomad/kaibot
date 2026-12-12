@@ -23,6 +23,21 @@ const shell = (run: Run, o: Partial<Overview>, path = "/") => render(<Shell />, 
 const tabbar = (html: string) => html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>", html.indexOf('<nav class="tabbar"')));
 
 describe("v4 shell", () => {
+  it("#1326: before the first answer the chip says 'Checking…', neutral, and the Engine tab has no dot", () => {
+    const html = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun()] }] }); // the overview has not answered
+    const t = text(html);
+    expect(t).toContain("Checking…");
+    expect(t).not.toMatch(/Engine offline|never connected|\bOff\b/);
+    expect(tabbar(html)).not.toContain("tab-dot");
+  });
+  it("#1326: a first answer that failed is 'State unknown', never 'offline'", () => {
+    const run = paperRun();
+    const html = render(<Shell />, { seeds: [{ key: ["runs"], data: [run] }, { key: ["overview", run.id], error: new Error("timeout") }] });
+    const t = text(html);
+    expect(t).toContain("State unknown");
+    expect(t).not.toMatch(/Engine offline|never connected|Checking…/);
+    expect(tabbar(html)).not.toContain("tab-dot");
+  });
   it("five tabs: Home, Positions, Activity, Safety, More (page map v5, #1322)", () => {
     const t = text(tabbar(shell(paperRun(), {})));
     expect(t).toBe("Home Positions Activity Safety More");
