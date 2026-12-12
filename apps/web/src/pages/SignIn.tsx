@@ -8,6 +8,8 @@ import { cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/install";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
+import { useOnline } from "../components/Shell";
+import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
@@ -82,14 +84,36 @@ export function SignIn() {
   );
 }
 
-/** Signed in, but this dashboard belongs to another account (or the check failed): nothing of it is shown. */
-export function NotOwner({ failed, retry }: { failed: boolean; retry: () => void }) {
+/** Signed in, but this dashboard belongs to another account (or the check failed): nothing of it is shown.
+ *  Audit 4, M-4 (#1231): a check that failed for want of a connection is not about ownership. Offline (the device says
+ *  so, or the check never got an answer) it says "You seem to be offline", offers Try again only and tries again by
+ *  itself when the connection is back; Sign out is kept off that screen, as signing in again needs the email. */
+/** A request that never reached a server (the browser's own words for a failed fetch). */
+const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i
+  .test(e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : "");
+
+export function NotOwner({ failed, retry, error, paused }: { failed: boolean; retry: () => void; error?: unknown; paused?: boolean }) {
+  const online = useOnline();
+  // Offline: the device says so, the query is waiting for a connection, or the request never reached a server (a failed
+  // fetch: a dead spot often leaves navigator.onLine true). A server that answered 502-504 is the database out of reach.
+  const offline = failed && (!online || !!paused || noConnection(error));
+  const unreachable = failed && !offline && dbUnreachable(error);
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => retry();
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [failed, retry]);
+  const title = offline ? "You seem to be offline." : unreachable ? `${DB_DOWN}.` : failed ? "Couldn't check who owns this dashboard" : "Not your dashboard";
+  const why = offline ? "Nothing in the engine changed. This screen tries again when the connection is back."
+    : unreachable ? `${DB_DOWN_WHY} Nothing in the engine changed.`
+    : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you.`;
   return (
-    <div className="center"><div className="card">
-      <h1 style={{ margin: 0, fontSize: 18 }}>{failed ? "Couldn't check who owns this dashboard" : "Not your dashboard"}</h1>
-      <p className="muted">{failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you.`}</p>
+    <div className="center"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
+      <h1 style={{ margin: 0, fontSize: 18 }}>{title}</h1>
+      <p className="muted">{why}</p>
       {failed && <button onClick={retry}>Try again</button>}
-      <button onClick={() => supa.auth.signOut()}>Sign out</button>
+      {!offline && !unreachable && <button onClick={() => supa.auth.signOut()}>Sign out</button>}
     </div></div>
   );
 }
