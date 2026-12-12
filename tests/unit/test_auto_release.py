@@ -16,6 +16,7 @@ auto_release.md; audit 3 O-2, T-2, T-3, #841).
 
 from __future__ import annotations
 
+import base64
 import fcntl
 import http.server
 import importlib.util
@@ -575,6 +576,16 @@ def routes(tmp, **over):
         f"GET repos/{R}/git/ref/tags/rel-20261130-1": {"object": {"type": "tag", "sha": "t" * 40}},
         f"GET repos/{R}/git/tags/{'t' * 40}": {"object": {"sha": OLD}},
         f"GET repos/{R}/compare/{OLD}...{SHA}": {"status": over.pop("newer", "ahead")},
+        f"GET repos/{R}/actions/workflows/fuzz.yml/runs": {"workflow_runs": [
+            {"id": 80, "conclusion": "failure", "created_at": (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"id": 81, "conclusion": over.pop("fuzz", "success"),
+             "created_at": (now - timedelta(hours=over.pop("fuzz_age_h", 8))).strftime("%Y-%m-%dT%H:%M:%SZ")}]},
+        f"GET repos/{R}/issues": [
+            {"number": 12, "title": "DST nightly soak found a failing seed"},
+            {"number": 13, "title": "Nightly fuzzing found an input: x", "pull_request": {"url": "u"}},
+            *({"number": n, "title": f"Nightly fuzzing found an input: t{n}"} for n in over.pop("findings", []))],
+        f"GET repos/{R}/contents/tests/fuzz/targets.py": {"content": base64.b64encode(over.pop(
+            "known_src", "KNOWN: dict[int, str] = {}  # #543 fixed\n").encode()).decode()},
         f"POST repos/{R}/git/tags": {"sha": "e" * 40},
         f"POST repos/{R}/git/refs": {},
     }
@@ -608,7 +619,7 @@ def test_the_workflow_shape():
     on = WF.get(True, WF.get("on"))
     assert set(on) == {"schedule", "workflow_dispatch"} and WF["permissions"] == {"contents": "read"}
     cand, tag = WF["jobs"]["candidate"], WF["jobs"]["tag"]
-    assert cand["permissions"] == {"contents": "read", "actions": "read", "checks": "read"}
+    assert cand["permissions"] == {"contents": "read", "actions": "read", "checks": "read", "issues": "read"}
     assert tag["permissions"] == {"contents": "write"} and tag["needs"] == "candidate"
     assert tag["if"] == "github.ref == 'refs/heads/main' && needs.candidate.outputs.go == 'true'"
     for j in (cand, tag):
@@ -630,7 +641,7 @@ def test_a_proven_commit_is_the_candidate(tmp_path):
     ({"conclusion": "cancelled"}, "is cancelled, not green"),
     ({"age_h": 60}, "is 60 hours old"),
     ({"soak": {"failed": 2}}, "the soak of run 60 failed 2 of 1302 seeds"),
-    ({"soak": {"seeds": 40}}, "ran 40 seeds, fewer than 100"),
+    ({"soak": {"seeds": 999}}, "ran 999 seeds, fewer than 1000"),
     ({"soak": {"commit": OLD}}, "names commit"),
     ({"soak": {"drills_ok": False}}, "a drill of the soak of run 60 did not pass"),
     ({"on_main": "diverged"}, "is not on main"),
@@ -639,12 +650,43 @@ def test_a_proven_commit_is_the_candidate(tmp_path):
     ({"ruleset_extra": [{"context": "replay"}]}, "the required check 'replay' is 'missing'"),
     ({"supply": "failure"}, "supply-chain.yml has not passed"),
     ({"today": [{"ref": "refs/tags/rel-x-1"}]}, "already has a release: at most one a day"),
+    # #1154: fuzzing
+    ({"fuzz": "failure"}, "the newest scheduled fuzz run (run 81) is failure and no open finding names why"),
+    ({"fuzz": "cancelled"}, "is cancelled and no open finding names why"),
+    ({"fuzz_age_h": 60}, "the newest scheduled fuzz run (run 81) is 60 hours old"),
+    ({"fuzz": "failure", "findings": [980]}, "open finding #980 is not in KNOWN (tests/fuzz/targets.py) at ccccccc"),
+    ({"fuzz": "failure", "findings": [980], "known_src": "KNOWN: dict[int, str] = {}  # #980 open\n"},
+     "open finding #980 is not in KNOWN"),
+    ({"fuzz": "failure", "findings": [980, 981], "known_src": "KNOWN: dict[int, str] = {980: 'x'}\n"},
+     "open finding #981 is not in KNOWN"),
     ({"newer": "behind"}, "is not newer than rel-20261130-1"),
 ])
 def test_an_unproven_commit_is_refused(tmp_path, over, why):
     r, o, summary, calls = play(tmp_path, "candidate", {}, **over)
     assert r.returncode == 0, r.stdout + r.stderr
     assert o == {"go": "false"} and "No release: " in summary and why in summary, summary
+
+
+@pytest.mark.parametrize("known_src", [
+    "KNOWN: dict[int, str] = {980: \"orders: a non-finite activity quantity\"}\n",
+    "X = 1\nKNOWN: dict[int, str] = {  # the open ones\n    545: 'a',  # #545\n    980: \"b: {x}\",\n}\nY = {7: 1}\n",
+])
+def test_a_red_fuzz_run_whose_every_open_finding_is_known_does_not_refuse(tmp_path, known_src):
+    """#1154: a red night is accepted only when every open finding is a KNOWN defect at the candidate (CI holds each
+    KNOWN key to a strict xfail naming its issue, tests/fuzz/test_fuzz_targets.py)."""
+    r, o, summary, calls = play(tmp_path, "candidate", {}, fuzz="failure", findings=[980], known_src=known_src)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o["go"] == "true", (o, r.stdout, summary)
+    assert "every open finding is a KNOWN defect: 980" in r.stdout
+    assert any(c["path"].startswith(f"repos/{R}/contents/tests/fuzz/targets.py?ref={SHA}") for c in calls)
+
+
+def test_a_green_fuzz_run_reads_no_issue(tmp_path):
+    r, o, summary, calls = play(tmp_path, "candidate", {})
+    assert o["go"] == "true" and "fuzz: run 81 green" in r.stdout
+    fz = [c["path"] for c in calls if "fuzz.yml" in c["path"]]
+    assert fz and all("branch=main&event=schedule&status=completed" in p for p in fz)
+    assert not [c for c in calls if "/issues" in c["path"]]
 
 
 # release run 47318747215 (4 Dec 2026): f672068 had two `seeds` check runs, success from the push run of dst.yml and
@@ -736,3 +778,69 @@ def test_a_push_never_cancels_the_soak_or_mains_dst():
     assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     g = c["group"]
     assert "format('dst-push-{0}', github.sha)" in g and "format('dst-soak-{0}', github.ref)" in g
+
+
+# ---------------------------------------------------------------- #1154: a dispatch of many fresh seeds
+DST = yaml.safe_load((ROOT / ".github/workflows/dst.yml").read_text())
+
+
+def _dst_step(job: str, name_has: str) -> dict:
+    return next(s for s in DST["jobs"][job]["steps"] if "run" in s and name_has in (s.get("name") or s.get("id", "")))
+
+
+@pytest.mark.parametrize("seeds, sizes", [("10000", [1000] * 10), ("2500", [1000, 1000, 500]), ("7", [7])])
+def test_the_fresh_seeds_are_split_into_shards_that_fit_the_job(tmp_path, seeds, sizes):
+    on = DST.get(True, DST.get("on"))
+    assert on["workflow_dispatch"]["inputs"]["seeds"]["default"] == "0"
+    step = _dst_step("fresh-plan", "plan")
+    out, summ = tmp_path / "out", tmp_path / "summ"
+    out.write_text("")
+    env = {**{k: v for k, v in step["env"].items() if "${{" not in str(v)}, "SEEDS": seeds,
+           "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summ), "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    o = dict(ln.split("=", 1) for ln in out.read_text().splitlines())
+    shards = json.loads(o["shards"])
+    first = int(o["first"])
+    assert [s["seeds"] for s in shards] == sizes and [s["i"] for s in shards] == list(range(1, len(sizes) + 1))
+    assert [s["first"] for s in shards] == [first + 1000 * k for k in range(len(sizes))]  # no seed twice
+    assert first >= 2_000_000_000  # above the nightly soak's range
+    assert DST["jobs"]["fresh-seeds"]["timeout-minutes"] <= 60 and "--minutes 35" in \
+        _dst_step("fresh-seeds", "shard")["run"]
+
+
+@pytest.mark.parametrize("seeds", ["0x", "-3", "40001", "0"])
+def test_a_bad_seed_count_is_refused(tmp_path, seeds):
+    step = _dst_step("fresh-plan", "plan")
+    env = {**{k: v for k, v in step["env"].items() if "${{" not in str(v)}, "SEEDS": seeds,
+           "GITHUB_OUTPUT": str(tmp_path / "o"), "GITHUB_STEP_SUMMARY": str(tmp_path / "s"),
+           "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 1
+
+
+@pytest.mark.parametrize("shards, ok", [
+    ([(1000, []), (1000, [])], True),
+    ([(1000, []), (1000, [2000000123])], False),  # a failing seed
+    ([(1000, []), (640, [])], False),  # a shard stopped at its time limit before its seeds
+    ([(1000, [])], False),  # a shard that never reported
+])
+def test_the_fresh_seed_total_is_green_only_when_every_seed_ran_and_passed(tmp_path, shards, ok):
+    if not shutil.which("jq"):
+        pytest.skip("needs jq (the runner has it)")
+    step = _dst_step("fresh-seeds-total", "added up")
+    (tmp_path / "shards").mkdir()
+    for i, (n, failed) in enumerate(shards, 1):
+        (tmp_path / "shards" / f"shard-{i}.json").write_text(json.dumps(
+            {"format": 1, "commit": SHA, "seeds": n, "failed": len(failed), "failed_seeds": failed,
+             "green": not failed}))
+        (tmp_path / "shards" / f"shard-{i}.md").write_text(f"{n} seeds")
+    plan = [{"i": 1, "first": 2_000_000_000, "seeds": 1000}, {"i": 2, "first": 2_000_001_000, "seeds": 1000}]
+    env = {"SEEDS": "2000", "SHARDS": json.dumps(plan), "GITHUB_SHA": SHA,
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "s"), "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    rec = json.loads((tmp_path / "fresh.json").read_text())
+    assert (r.returncode == 0) is ok and rec["green"] is ok, (r.stdout, r.stderr, rec)
+    assert "Fresh seeds on" in (tmp_path / "s").read_text()
+    if not ok and any(f for _, f in shards):
+        assert rec["failed_seeds"] == [2000000123] and "2000000123" in (tmp_path / "s").read_text()
