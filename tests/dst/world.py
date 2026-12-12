@@ -1846,6 +1846,9 @@ class Checker:
         self.targets: dict[str, int] = {}  # symbol -> the latest journalled target (summed over the sleeves)
         self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its latest journalled target
         self.target_session: dict[tuple[str, str], str] = {}  # (strategy, symbol) -> the session of that target
+        self.decided_send: dict[str, str] = {}  # strategy -> the session of its latest decision's send
+        self.sleeve_max: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
+        self.max_targets: dict[str, int] = {}  # symbol -> the largest journalled targets (summed over the sleeves)
         # finding 3: per session, (strategy, symbol) -> the journalled send's shares (12d's quantity check)
         self.send_sleeves: dict[str, dict[tuple[str, str], int]] = {}
         self.sleeve_booked: dict[str, set[str]] = {}  # #864: execution -> the sleeves its fill entries booked it to
@@ -1989,9 +1992,14 @@ class Checker:
                     sl = self.send_sleeves.setdefault(str(b.get("session")), {})
                     for sym, shares, *_ in b.get("targets") or []:
                         sl[(str(b.get("strategy")), str(sym))] = int(shares)
+                if b.get("decided"):  # finding 3: a name a decision's send leaves out keeps its shares (no resize)
+                    st = str(b.get("strategy"))
+                    self.decided_send[st] = max(self.decided_send.get(st, ""), str(b.get("session")))
                 for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
                     key = (str(b.get("strategy")), sym)
                     self.sleeve_targets[key] = int(shares)  # finding 3: the latest, not the largest
+                    self.sleeve_max[key] = max(self.sleeve_max.get(key, 0), int(shares))
+                    self.max_targets[sym] = sum(v for (_, s), v in self.sleeve_max.items() if s == sym)
                     self.target_session[key] = str(b.get("session"))
                     self.targets[sym] = sum(v for (_, s), v in self.sleeve_targets.items() if s == sym)
                 if w.s.book and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
@@ -2206,6 +2214,10 @@ class Checker:
         """Audit 2, 5.20: the venue split `symbol`: the targets journalled so far are in the old shares."""
         if symbol in self.targets:
             self.targets[symbol] = int(round(self.targets[symbol] * ratio))
+        if symbol in self.max_targets:
+            self.max_targets[symbol] = int(round(self.max_targets[symbol] * ratio))
+        for key in [k for k in self.sleeve_max if k[1] == symbol]:
+            self.sleeve_max[key] = int(round(self.sleeve_max[key] * ratio))
         for key in [k for k in self.sleeve_targets if k[1] == symbol]:
             self.sleeve_targets[key] = int(round(self.sleeve_targets[key] * ratio))
 
@@ -2567,13 +2579,17 @@ class Checker:
 
     def end_shares(self, mine: dict, wanted: tuple, excused: set[str]) -> None:
         """Final tests audit, finding 3: the end state in shares, not only names. Each held name the latest decision
-        wants holds what the latest journalled send targets of its sleeves add up to (split-adjusted, `split`).
+        wants holds what the latest journalled send targets of its sleeves add up to (split-adjusted, `split`), when
+        every sleeve's target is of its latest decision's send or later (a name a decision's send leaves out keeps
+        the shares it has, by the pre-registered rule outside resize weeks).
         Fewer shares are excused only where the engine said why: a buy withheld (`md_withheld`) or called lost after
         no answer (`lost_buys`) since that send."""
         w = self.w
         for sym in sorted(set(wanted) & set(mine)):
-            keys = [k for k in self.sleeve_targets if k[1] == sym]
-            if sym in excused or not keys:
+            # a sleeve whose latest decision's send left the name out keeps what it holds (not a resize week)
+            keys = [k for k in self.sleeve_targets if k[1] == sym
+                    and self.target_session[k] >= self.decided_send.get(k[0], "")]
+            if sym in excused or not keys or len(keys) < len([k for k in self.sleeve_targets if k[1] == sym]):
                 continue
             want = sum(self.sleeve_targets[k] for k in keys)
             have = float(mine[sym])
@@ -2661,9 +2677,14 @@ class Checker:
             have = float((sim.pos.get(s) or {}).get("qty") or 0.0)
             if have < -1e-9:
                 w.bad(f"the venue holds a short position in {s}: {have:g}")
-            if have + buying.get(s, 0.0) > self.targets.get(s, 0) + 1e-9:
-                w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying.get(s, 0.0):g} working, the "
-                      f"latest journalled target is {self.targets.get(s, 0)}")
+            # finding 3: a working buy is judged by the latest target (a sale due after a resize down is not a buy
+            # beyond it: the shares wait for it); shares held alone, as before, by the largest
+            if buying.get(s, 0.0) > 1e-9 and have + buying[s] > self.targets.get(s, 0) + 1e-9:
+                w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying[s]:g} working, the latest "
+                      f"journalled target is {self.targets.get(s, 0)}")
+            elif have > self.max_targets.get(s, 0) + 1e-9:
+                w.bad(f"a buy beyond the target in {s}: {have:g} held, the largest journalled target is "
+                      f"{self.max_targets.get(s, 0)}")
         if sim.cash is not None and sim.cash < -0.005:
             w.bad(f"the venue's cash is negative: {sim.cash:.2f}")
 
