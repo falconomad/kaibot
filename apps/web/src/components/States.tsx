@@ -10,6 +10,7 @@ import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
 
 export const Loading = Skeleton;
 
+const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i.test(message(e));
 const message = (e: unknown) => (e instanceof Error ? e.message : typeof e === "string" ? e : "unknown error");
 
 export function ErrorState({ what, error, retry, compact }: { what: string; error: unknown; retry?: () => void; compact?: boolean }) {
@@ -21,7 +22,9 @@ export function ErrorState({ what, error, retry, compact }: { what: string; erro
       <b>{db ? `${DB_DOWN}.` : `${what} couldn't load.`}</b>{" "}
       <span className="muted">{offline ? "You seem to be offline. Nothing in the engine changed." : db ? `${what} couldn't load. ${DB_DOWN_WHY}`
         : "The server didn't answer as expected. Nothing in the engine changed."}</span>
-      <span className="muted state-detail num">{message(error)}</span>
+      {/* W4-14 (#1267): offline, or a request that never reached a server, the browser's own words ("TypeError: Failed to
+          fetch") say nothing more than the line above */}
+      {!offline && !noConnection(error) && <span className="muted state-detail num">{message(error)}</span>}
       {retry && <span><button type="button" onClick={retry}>Try again</button></span>}
     </div>
   );

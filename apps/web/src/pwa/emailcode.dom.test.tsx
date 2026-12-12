@@ -140,7 +140,7 @@ describe("the sign-in page", () => {
     expect(lines(await auditNode(document.body))).toEqual([]);
   });
 
-  it("in a browser tab the emailed link stays the way in, and no code field is shown", async () => {
+  it("in a browser tab: the link, and the code field too, with a note that the link works only in this browser (M-3, #1230)", async () => {
     standalone(false);
     await mount(<SignIn />);
     expect(text(q("button.primary"))).toBe("Email me a link");
@@ -149,7 +149,13 @@ describe("the sign-in page", () => {
     expect(arg.options.emailRedirectTo).toBe(`${window.location.origin}/?from=signin`);
     expect(arg.options.shouldCreateUser).toBe(false);
     expect(text(q("h1"))).toBe("Check your email");
-    expect(q('input[autocomplete="one-time-code"]')).toBeNull();
+    expect(text(document.body)).toContain("Open the link in this same browser, or type the code from the email here.");
+    expect(codeInput()).not.toBeNull();
+    await fill(codeInput(), "12345678");
+    await activate(signInButton());
+    await settle();
+    expect(auth.verifyOtp).toHaveBeenCalledWith({ email: "owner@example.com", token: "12345678", type: "email" });
+    expect(lines(await auditNode(document.body))).toEqual([]);
   });
 });
 
