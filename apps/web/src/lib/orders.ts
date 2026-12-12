@@ -1,0 +1,91 @@
+// #1325 (UI-07, audit 5 section 5.4): Activity lists one row per order, not one per fill. A weekly send of up to about
+// 54 orders, many filled in parts, would otherwise be a wall of rows. Pure: unit-tested in orders.test.ts.
+//
+// - Fills are grouped by the order's client id (`coid`) when the row has one. Older multi-day rows have none: then by
+//   rule, stock, side and the session day in New York (the rule sends one order per stock and side a day). A day
+//   trade's fills are grouped by their trade and side. Anything else stays one fill, one order.
+// - A multi-day sale carries no result on its fills (0050); the closed holding does (kb_book_closed, lib/multiday
+//   parseSold): it is matched by rule, stock and the session the holding closed.
+// - A send day gets one summary: how many sold and bought, and whether every order of that day's plan filled.
+import type { Plan, Sold } from "./multiday";
+import { type Fill, fillTime } from "./tapesales";
+import { shares } from "./fmt";
+
+export interface Order {
+  key: string; side: "buy" | "sell"; symbol: string; strategy: string; source: "multi_day" | "day";
+  qty: number; avgPx: number; value: number; fills: Fill[];
+  /** the last fill's time (broker time when sent), for sorting and the row's clock */
+  ts: string; first: string;
+  /** the session day in New York, YYYY-MM-DD */
+  session: string;
+  why: string | null; coid: string | null; tradeId: number | null;
+  /** the result: a day trade's from its fills, a multi-day sale's from the closed holding; null when not known */
+  pnl: number | null;
+}
+
+const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+/** The session day of a time, in New York: YYYY-MM-DD. */
+export const sessionOf = (iso: string) => nyDay.format(new Date(iso));
+
+function keyOf(f: Fill): string {
+  if (f.coid) return `coid:${f.coid}`;
+  if (f.source === "multi_day") return `md:${f.strategy}:${f.symbol}:${f.side}:${sessionOf(fillTime(f).ts)}`;
+  if (f.trade_id != null) return `trade:${f.trade_id}:${f.side}`;
+  return `fill:${f.symbol}:${f.side}:${f.ts}:${f.qty}:${f.venue_px}`;
+}
+
+/** Fills grouped into orders, newest order first; the fills of an order oldest first. */
+export function groupOrders(fills: readonly Fill[], sold: readonly Sold[] = []): Order[] {
+  const by = new Map<string, Fill[]>();
+  for (const f of fills) {
+    const k = keyOf(f);
+    const g = by.get(k);
+    if (g) g.push(f); else by.set(k, [f]);
+  }
+  const out: Order[] = [];
+  for (const [key, g] of by) {
+    g.sort((a, b) => fillTime(a).ts.localeCompare(fillTime(b).ts));
+    const f0 = g[0], last = g[g.length - 1];
+    const qty = g.reduce((a, f) => a + f.qty, 0);
+    const value = g.reduce((a, f) => a + f.qty * f.venue_px, 0);
+    const ts = fillTime(last).ts, session = sessionOf(ts);
+    const md = f0.source === "multi_day";
+    let pnl: number | null = null;
+    if (f0.side === "sell") {
+      const known = g.filter((f) => f.pnl_usd != null);
+      if (known.length) pnl = known.reduce((a, f) => a + (f.pnl_usd ?? 0), 0);
+      else if (md) {
+        const s = sold.find((x) => x.symbol === f0.symbol && x.rule === f0.strategy && x.closed === session && x.pnl !== null);
+        pnl = s ? s.pnl : null;
+      }
+    }
+    out.push({ key, side: f0.side, symbol: f0.symbol, strategy: f0.strategy, source: md ? "multi_day" : "day", qty, avgPx: qty ? value / qty : f0.venue_px,
+      value, fills: g, ts, first: fillTime(f0).ts, session, why: g.find((f) => f.exit_reason)?.exit_reason ?? null, coid: f0.coid ?? null,
+      tradeId: f0.trade_id ?? null, pnl });
+  }
+  return out.sort((a, b) => b.ts.localeCompare(a.ts));
+}
+
+/** "9 shares", "1 share" (lib/fmt `shares`, #1328). */
+export const sharesText = shares;
+
+/** `weekly`: the day is the send day of a weekly plan (a fail-safe sale on another day is just "orders"). */
+export interface DaySummary { sold: number; bought: number; weekly: boolean; filled: "all" | "some" | null; notFilled: number }
+
+/** One day's orders in a line's worth of facts. `filled` is "all" only when that day's plan lists its orders and every
+ *  one of them is filled; `notFilled` counts the orders the venue let expire that day (lib/engineevents). */
+export function daySummary(orders: readonly Order[], plans: readonly Plan[], notFilled = 0): DaySummary {
+  const session = orders[0]?.session ?? null;
+  const plan = session ? plans.find((p) => p.fillsAt === session && p.orders.length) : undefined;
+  const filled = notFilled > 0 ? "some" : plan ? (plan.orders.every((o) => o.state === "filled") ? "all" : "some") : null;
+  return { sold: orders.filter((o) => o.side === "sell").length, bought: orders.filter((o) => o.side === "buy").length,
+    weekly: !!plan, filled, notFilled };
+}
+
+/** "weekly orders · 2 sold, 0 bought · all filled" */
+export function summaryText(s: DaySummary): string {
+  const parts = [s.weekly ? "weekly orders" : "orders", `${s.sold} sold, ${s.bought} bought`];
+  if (s.notFilled) parts.push(`${s.notFilled} not filled at the close`);
+  else if (s.filled === "all") parts.push("all filled");
+  return parts.join(" · ");
+}

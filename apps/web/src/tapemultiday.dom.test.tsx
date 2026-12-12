@@ -22,7 +22,8 @@ const md = (o: Partial<Extract<TapeItem, { kind: "fill" }>>): TapeItem => ({ kin
   coid: "kb128381296941-trend_momentum-XOM-20261125-sell-1", trade_id: null, exit_reason: "below_average", pnl_usd: null, ...o });
 const XOM = md({});
 const AAPL = md({ ts: "2026-11-24T20:50:00Z", side: "buy", qty: 3, venue_px: 231.4, symbol: "AAPL", exit_reason: null, coid: "kb1-trend_momentum-AAPL-20261124-buy-1" });
-const HAL = md({ ts: "2026-11-24T20:40:00Z", symbol: "HAL", qty: 4, venue_px: 50.25, shadow_px: 50.1, fees: 0.02, exit_reason: null });
+const HAL = md({ ts: "2026-11-24T20:40:00Z", symbol: "HAL", qty: 4, venue_px: 50.25, shadow_px: 50.1, fees: 0.02, exit_reason: null,
+  coid: "kb1-trend_momentum-HAL-20261124-sell-1" });
 const NVDA: TapeItem = { kind: "fill", ts: "2026-11-16T15:06:00Z", side: "sell", qty: 5, venue_px: 142.18, shadow_px: 142.1, fees: 0.02, tag: null,
   symbol: "NVDA", strategy: "trend_momentum", trade_id: 7, exit_reason: "target", pnl_usd: 38.2 };
 const SKIP: TapeItem = { kind: "signal", ts: "2026-11-25T15:00:00Z", mode: "live", strategy: "dip_reversal", symbol: "AMD", entry: 150, stop: 145,
@@ -42,15 +43,16 @@ beforeEach(() => { reducedMotionOn(); });
 afterEach(async () => { await unmount(); });
 
 describe("Activity: the multi-day rule's buys and sells (0050)", () => {
-  it("Buys & sells lists them with the same row as an intraday fill; the skipped signal is filtered out", async () => {
+  it("Orders lists them with the same row as an intraday fill; the skipped signal is filtered out", async () => {
     await start([XOM, SKIP, AAPL, HAL, NVDA]);
-    await activate(chip("Buys & sells"));
+    await activate(chip("Orders"));
     const r = rows();
     expect(r).toHaveLength(4);
-    expect(r[0]).toMatch(/^Sold XOM \| fell below its average · 20 at \$158\.86 · [^|]+ \| \$3,177\.24$/);
-    expect(r[1]).toMatch(/^Bought AAPL \| 3 at \$231\.40 · Trend momentum · [^|]+ \| \$694\.20$/);
-    expect(r[2]).toMatch(/^Sold HAL \| sold · 4 at \$50\.25 · [^|]+ \| \$201\.00$/); // no reason sent: "sold"
-    expect(r[3]).toMatch(/^Sold NVDA \| target reached · 5 at \$142\.18 · [^|]+ \| \+\$38\.20$/); // intraday: unchanged
+    // #1325: one row per order: shares, price, why, time
+    expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ ET\) \| \$3,177\.24$/);
+    expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 · [^|]+ ET\) \| \$694\.20$/);
+    expect(r[2]).toMatch(/^Sold HAL \| 4 shares at \$50\.25 · sold · [^|]+ \| \$201\.00$/); // no reason sent: "sold"
+    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| \+\$38\.20$/); // intraday: its result
     expect(r.join(" ")).not.toMatch(/AMD|—|null|undefined|NaN/);
     // the sale's value is its proceeds, not a gain or loss: no tint
     expect(row("XOM").querySelector(".row-end")!.className).not.toMatch(/gain|loss/);
@@ -91,7 +93,7 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
   it("a payload without the keys at all (not even null) is hidden the same way", async () => {
     const { shadow_px: _s, fees: _f, pnl_usd: _p, ...bare } = XOM as Extract<TapeItem, { kind: "fill" }>;
     await start([bare as TapeItem]);
-    expect(rows()[0]).toMatch(/^Sold XOM \| fell below its average · 20 at \$158\.86 · [^|]+ \| \$3,177\.24$/);
+    expect(rows()[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ \| \$3,177\.24$/);
     await activate(row("XOM"));
     expect(sheet()).not.toMatch(/Shadow price|Fees|Costs vs the shadow model|Result|—|NaN/);
   });
@@ -105,10 +107,10 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(t).not.toContain("Proceeds");
   });
 
-  it("before 0050 (no multi-day items) Buys & sells is empty in words, as before", async () => {
+  it("before 0050 (no multi-day items) there is no Orders filter: it could match nothing (#1325)", async () => {
     await start([SKIP]);
-    await activate(chip("Buys & sells"));
-    expect(rows()).toEqual([]);
-    expect(norm(document.body)).toContain("Nothing of this kind in the loaded part.");
+    expect(chip("Orders")).toBeUndefined();
+    expect(chip("Decisions")).toBeDefined();
+    expect(rows().map((t) => t.split(" | ")[0])).toEqual(["Skipped AMD"]);
   });
 });

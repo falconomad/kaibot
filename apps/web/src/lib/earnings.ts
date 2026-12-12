@@ -17,6 +17,7 @@
 // loaded by Home). A held stock with a later date is named as clear; one with no row is named as "no calendar data".
 // Worded as what this card was given, so it stays true if the table holds a date further out than the function returns.
 import { supa } from "./api";
+import { dateWord } from "./fmt";
 
 export interface UpcomingReport {
   symbol: string; reportDate: string; daysUntil: number;
@@ -94,7 +95,7 @@ export function coverage(d: Upcoming, held?: readonly string[] | null): Coverage
   return { held: mine, soon, later, unlisted: mine.filter((s) => !next.has(s)) };
 }
 
-const shortDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+const shortDate = (iso: string) => dateWord(iso); // #1328
 const listed = (xs: string[], max = 8) => (xs.length > max ? `${xs.slice(0, max).join(", ")} and ${xs.length - max} more` : xs.join(", "));
 
 /** What the calendar does say when nothing is due: "No report in the next 30 days for PFE (2 Feb)." Null when the
@@ -120,8 +121,7 @@ export function missingText(c: Coverage): string | null {
 export const untilText = (n: number) => (n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 
 /** "Thu 28 Jan" (the report date is a calendar day: no time zone shift). */
-export const dateText = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+export const dateText = (iso: string) => dateWord(iso); // #1328
 
 /** "Est. EPS $2.35" (other currencies by code); null without an estimate. */
 export function estimateText(r: UpcomingReport): string | null {
@@ -135,7 +135,7 @@ export function staleText(fetchedAt: string | null, now: number): string | null 
   if (!fetchedAt) return null;
   const age = now - Date.parse(fetchedAt);
   if (age <= STALE_MS) return null;
-  return `Last updated ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(fetchedAt))}`;
+  return `Last updated ${dateWord(fetchedAt)}`;
 }
 
 /** null before migration 0054 (the card shows nothing); any other error is thrown. */

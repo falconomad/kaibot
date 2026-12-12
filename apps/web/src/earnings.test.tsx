@@ -41,7 +41,7 @@ describe("parsing kb_upcoming_earnings", () => {
   it("a 'last updated' note only when the data is older than two days", () => {
     expect(staleText("2026-11-27T01:00:00Z", NOW)).toBeNull();
     expect(staleText(new Date(NOW - STALE_MS + 1000).toISOString(), NOW)).toBeNull();
-    expect(staleText("2026-11-24T01:00:00Z", NOW)).toBe("Last updated 24 Nov");
+    expect(staleText("2026-11-24T01:00:00Z", NOW)).toBe("Last updated Mon 23 Nov");
     expect(staleText(null, NOW)).toBeNull();
   });
 });
@@ -61,7 +61,7 @@ describe("the card", () => {
   });
   it("the muted note when the data is old", () => {
     const html = renderToStaticMarkup(<EarningsCard data={{ today: "2026-11-27", fetchedAt: "2026-11-20T01:00:00Z", items: [] }} held={[]} now={NOW} />);
-    expect(html).toContain("Last updated 20 Nov");
+    expect(html).toContain("Last updated Thu 19 Nov");
   });
   it("is in the lazy Lines chunk, for the owner only, behind its own error boundary, with the holdings Home has loaded", () => {
     expect(linesSrc).toContain('viewer === "owner" && headlines && <ErrorBoundary name="Upcoming earnings"><UpcomingEarnings held={held} />');
@@ -86,7 +86,7 @@ describe("W-6: no report in the next 30 days is not the same as no calendar data
     expect(c.soon).toEqual([]);
     expect(c.later.map((r) => r.symbol)).toEqual(["PFE"]);
     expect(c.unlisted).toEqual(["ABBV", "APA", "BBY", "BIIB", "TMO"]);
-    expect(clearText(c)).toBe("No report in the next 30 days for PFE (2 Feb).");
+    expect(clearText(c)).toBe("No report in the next 30 days for PFE (Tue 2 Feb 2027).");
     expect(missingText(c)).toBe("Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near.");
     const html = card(LIVE, HELD);
     expect(says(html)).toEqual([clearText(c), missingText(c)]);
@@ -109,7 +109,7 @@ describe("W-6: no report in the next 30 days is not the same as no calendar data
     expect(missingText(c)).toBeNull();
     expect(says(card(all, HELD))).toEqual(["No report in the next 30 days for your 6 holdings."]);
     const two = answer([row("PFE", "2027-02-02", 67), row("TMO", "2027-01-28", 62)]);
-    expect(says(card(two, ["PFE", "TMO"]))).toEqual(["No report in the next 30 days for PFE (2 Feb), TMO (28 Jan)."]);
+    expect(says(card(two, ["PFE", "TMO"]))).toEqual(["No report in the next 30 days for PFE (Tue 2 Feb 2027), TMO (Thu 28 Jan 2027)."]);
   });
   it("no holding has a row at all: no calendar data for any of them, and nothing reads as clear", () => {
     const c = coverage(answer([]), HELD);
