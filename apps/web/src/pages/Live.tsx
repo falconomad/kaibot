@@ -240,6 +240,8 @@ export function Live() {
       </div>
       </ErrorBoundary>
 
+      {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
+      <div className="home-cols">
       <ErrorBoundary name="Pot chart">
       <section aria-label="Pot over time" className="home-chart">
         <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
@@ -254,6 +256,7 @@ export function Live() {
       </ErrorBoundary>
 
       {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
+      </div>
       {note && <DailyNoteCard note={note} />}
       {run.kind === "replay" && (
         <section className="card" aria-labelledby="last-h">

@@ -900,3 +900,11 @@ table.pos-table tfoot td.r { text-align: right; }
 .hold-sub { margin: 2px 0 0; font-size: var(--t-cap); }
 .hold-all { margin: 8px 0 0; font-size: var(--t-sm); }
 .hold-all a { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* #1332 e: desktop Home in two columns from 1,100 px: the chart (it was 1,100 px wide for a few weeks of points) and,
+   beside it, the holdings with the day's movers. The wrapper adds no box below that width. */
+.home-cols { display: contents; }
+@media (min-width: 1100px) {
+  .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 24px; align-items: start; }
+  .home-cols > .home-holdings { margin-top: 0; }
+}
