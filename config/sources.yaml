@@ -16,7 +16,9 @@ market_data:
   alpaca_first_bar: {use: new_listing_watch_shadow, auth: key, endpoint: "/v2/stocks/{symbol}/bars timeframe=1Day adjustment=raw feed=sip limit=10, end >= 20 min old",
                      note: "requests count against alpaca; at most 40 a night, one per symbol that looks like a new listing, until its first bar is stored (15 nights at most). History (#376): scripts/fetch_listings.py --first-bars, one per listing outside data/daily, paced at 40/min, each answer stored in data/listings and never asked again"}
   finnhub:          {use: fallback_quotes, auth: key, limit: "60/min, 30/s burst; WS 50 symbols; no candles on free", budget_per_min: 45}
-  massive:          {use: nightly_universe, auth: key, limit: "5/min, EOD grouped daily bars", budget_per_min: 4}
+  massive:          {use: second_source_crosscheck_report_only, auth: key, limit: "5/min, EOD grouped daily bars", budget_per_min: 4,
+                     endpoint: "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{date}?adjusted=false (key MASSIVE_API_KEY as a Bearer header)",
+                     note: "#1237 (D4-3): one request a night (scripts/fetch_crosscheck.py, run by fetch_daily.sh): the store's closes and volumes of the last session compared at 0.5%; report only (data/daily/check/second_source.json); never stored as prices, never shown to users, never in the decision path; free plan, personal use"}
   tiingo:           {use: third_fallback, auth: key, limit: "50/hr, 1000/day", budget_per_hour: 40}
   databento:        {use: validation_only, auth: key, billing: "one-time $125 historical credit (portal cap $1/month); credit-only",
                      max_cost_usd: 10, credit_usd: 125, cost_estimate_before_download: required, default_dataset: EQUS.MINI, default_schema: ohlcv-1m,

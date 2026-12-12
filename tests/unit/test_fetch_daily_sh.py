@@ -24,6 +24,9 @@ case "$*" in
   *fetch_index_holdings*) [ "${HOLDINGS_RC:-0}" = 0 ] && echo "WARN: 2026-12-07: NEWCO held, not ours" \
                      || echo "UNREADABLE: download failed"
                      exit "${HOLDINGS_RC:-0}" ;;
+  *fetch_crosscheck*) [ "${SECOND_RC:-0}" = 0 ] && echo "OK: 2 keys compared for 2026-12-07" \
+                     || echo "UNAVAILABLE: no MASSIVE_API_KEY"
+                     exit "${SECOND_RC:-0}" ;;
   *healthcheck*) echo "$*" >> pinged.txt; exit 0 ;;
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
@@ -50,9 +53,9 @@ def repo(tmp_path):
 
 
 def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0,
-       envelope: int = 0, holdings: int = 0) -> subprocess.CompletedProcess:
+       envelope: int = 0, holdings: int = 0, second: int = 0) -> subprocess.CompletedProcess:
     env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
-           "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings),
+           "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings), "SECOND_RC": str(second),
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -134,3 +137,13 @@ def test_the_holdings_comparison_is_logged_and_never_changes_the_exit_code(repo)
     assert "== index holdings check" in (repo / "logs" / "fetch_daily.log").read_text()
     p = sh(repo, rc=3, holdings=1)
     assert p.returncode == 3 and "UNREADABLE: download failed" in p.stdout
+
+
+def test_the_second_source_check_is_logged_and_never_changes_the_exit_code(repo):
+    """#1237 (D4-3): report only."""
+    (repo / "logs").mkdir()
+    p = sh(repo)
+    assert p.returncode == 0 and "OK: 2 keys compared" in p.stdout
+    assert "== second source check" in (repo / "logs" / "fetch_daily.log").read_text()
+    p = sh(repo, rc=3, second=1)
+    assert p.returncode == 3 and "UNAVAILABLE: no MASSIVE_API_KEY" in p.stdout
