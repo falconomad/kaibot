@@ -1,6 +1,6 @@
 # Pending production migrations
 
-Owner: backend-quant. Last checked against main on 5 Dec 2026 (0001-0059 and 0061-0063 applied; 0060 pending). Pending: 0060 (#892: its `drop policy` asks for Supabase's confirmation, so it waits for the owner). Checked against production too: every object of 0048-0055 is live (third audit's catalogue read, 28 Nov 2026; re-read by QA-Ops on 29 Nov 2026, #888). Only the stakeholder applies production migrations
+Owner: backend-quant. Last checked against main on 12 Dec 2026 (0001-0059 and 0061-0063 applied; 0060 and 0065 pending). Pending: 0060 (#892: its `drop policy` asks for Supabase's confirmation, so it waits for the owner) and 0065 (#1148). Checked against production too: every object of 0048-0055 is live (third audit's catalogue read, 28 Nov 2026; re-read by QA-Ops on 29 Nov 2026, #888). Only the stakeholder applies production migrations
 (or Product on his word).
 
 ## What production has now
