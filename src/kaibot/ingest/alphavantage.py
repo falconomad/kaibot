@@ -373,7 +373,7 @@ def fetch_calendar(universe: Iterable[str], root: Path, get: Callable[[dict], ob
 
 # ---------------------------------------------------------------- #1224: Finnhub fills what Alpha Vantage lacks
 
-FILL_SOURCE = "finnhub"  # migration 0070 lets kaibot.earnings_calendar hold it (source column, per row)
+FILL_SOURCE = "finnhub"  # migration 0073 lets kaibot.earnings_calendar hold it (source column, per row)
 _FH_TIME = {"bmo": "pre-market", "amc": "post-market"}
 
 

@@ -4,7 +4,7 @@ Found on 12 Dec 2026 (read-only database query): the calendar had 221 rows, 10 o
 reporting after the card's 30 days (26 Jan - 3 Feb 2027), so the card was empty for that reason; the other 14
 holdings (MA and TMO among them) had no row at all, and Alpha Vantage's calendar asked for MA alone answers only its
 header. Now the symbols Alpha Vantage lacks are filled from Finnhub's free calendar with source "finnhub", in a
-second write with the same fetched_at, and only once the database keeps a source per row (migration 0070)."""
+second write with the same fetched_at, and only once the database keeps a source per row (migration 0073)."""
 
 from __future__ import annotations
 
@@ -74,11 +74,11 @@ def test_the_fill_is_written_with_the_same_fetched_at_once_the_database_keeps_th
     assert {r["source"] for r in args["p_rows"]} == {"finnhub"}
 
 
-def test_no_finnhub_row_is_written_before_migration_0070(capsys):
+def test_no_finnhub_row_is_written_before_migration_0073(capsys):
     mod, helper = _script(), Rec(accepts=False)
     n = mod.fill_calendar(UNI, AV_ROWS, AT, None, lambda m, t, e: (FH, ""), helper_factory=lambda: (helper, ""),
                           accepts_source=False)
-    assert n == 0 and helper.calls == [] and "migration 0070 pending" in capsys.readouterr().out
+    assert n == 0 and helper.calls == [] and "migration 0073 pending" in capsys.readouterr().out
 
 
 def test_run_calendar_reads_accepts_source_from_the_first_write(tmp_path, monkeypatch, capsys):
@@ -106,8 +106,8 @@ def test_without_a_finnhub_key_nothing_is_asked(monkeypatch, capsys):
     assert mod.finnhub_rows(["MA"], TODAY, None) == (None, "no FINNHUB_API_KEY")
 
 
-def test_0070_widens_the_source_and_keeps_the_rest():
-    s = "\n".join(ln for ln in (ROOT / "migrations" / "0070_calendar_source_per_row.sql").read_text().splitlines()
+def test_0073_widens_the_source_and_keeps_the_rest():
+    s = "\n".join(ln for ln in (ROOT / "migrations" / "0073_calendar_source_per_row.sql").read_text().splitlines()
                   if not ln.lstrip().startswith("--")).lower()
     assert "check (source in ('alphavantage', 'finnhub'))" in s
     assert re.findall(r"delete from (kaibot\.\w+)", s) == ["kaibot.earnings_calendar"]

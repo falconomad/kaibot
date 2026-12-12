@@ -1,4 +1,4 @@
--- 0070: the upcoming-earnings calendar keeps a source per row, so Finnhub can fill what Alpha Vantage lacks (#1224,
+-- 0073: the upcoming-earnings calendar keeps a source per row, so Finnhub can fill what Alpha Vantage lacks (#1224,
 -- audit 4 W4-10). DISPLAY ONLY.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.

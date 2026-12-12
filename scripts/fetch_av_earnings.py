@@ -139,7 +139,7 @@ def fill_calendar(symbols: list[str], av_rows: list[dict], fetched_at, env_file,
                   store_factory=None, accepts_source: bool = False) -> int:
     """#1224 (audit 4, W4-10): the universe symbols Alpha Vantage's calendar lacks, from Finnhub, written with the
     same `fetched_at` (so the card's newest-fetch filter, 0063, shows both) and source "finnhub". Only when the
-    database keeps the source per row (migration 0070: the refresh answers `accepts_source`); before that nothing
+    database keeps the source per row (migration 0073: the refresh answers `accepts_source`); before that nothing
     is written, so no Finnhub row is ever labelled Alpha Vantage. Display only. Returns the rows written."""
     from zoneinfo import ZoneInfo
 
@@ -155,7 +155,7 @@ def fill_calendar(symbols: list[str], av_rows: list[dict], fetched_at, env_file,
     rows = av.finnhub_fill(av_rows, symbols, got, today)
     if not accepts_source:
         print(f"calendar fill (#1224): {len(rows)} Finnhub rows for {len(missing)} symbols Alpha Vantage lacks are "
-              "NOT written: the database does not keep a source per row yet (migration 0070 pending)")
+              "NOT written: the database does not keep a source per row yet (migration 0073 pending)")
         return 0
     if rows:
         out, how = write_calendar(rows, fetched_at, env_file, helper_factory, store_factory)
