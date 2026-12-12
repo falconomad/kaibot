@@ -267,7 +267,7 @@ def mac(tmp_path, pings, github):
     commit("c2")
     git(work, "tag", "-a", "rel-20261201-1", "-m", ci_message("rel-20261201-1", shas["c2"]))  # good
     commit("c3")
-    git(work, "tag", "-a", "rel-20261202-1", "-m", ci_message("rel-20261202-1", shas["c3"], run=777))  # good, newest good
+    git(work, "tag", "-a", "rel-20261202-1", "-m", ci_message("rel-20261202-1", shas["c3"], run=777))  # newest good
     commit("c4")
     git(work, "tag", "-a", "rel-20261203-1", "-m", "made by hand, no record")  # unverified
     commit("c5")
