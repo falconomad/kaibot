@@ -103,6 +103,19 @@ class Store:
         """Call a kaibot.* Postgres function (service role only)."""
         return self._call("POST", f"rpc/{fn}", body=args)
 
+    def schema_level(self) -> int | None:
+        """#1145: production's highest applied migration, `public.kb_schema_level()` (0064; schema `public`, not
+        `kaibot`). None: unknown (0064 not applied, or no numbered history row). Read-only, one quick try."""
+        q = self.quick(10.0)
+        q.h = {**self.h, "Accept-Profile": "public", "Content-Profile": "public"}
+        try:
+            v = q._call("POST", "rpc/kb_schema_level", body={})
+        except StoreError as e:
+            if "kb_schema_level" in str(e) or "PGRST202" in str(e):
+                return None  # the function does not exist yet
+            raise
+        return int(v) if v is not None else None
+
     # ---------- engine lease (issue #81, migration 0013) ----------
     # Short timeouts and one retry: a lease call must answer well inside the 90 s lease, not after 4 slow tries.
     def _lease_rpc(self, fn: str, args: dict) -> Any:

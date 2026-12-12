@@ -262,7 +262,8 @@ def mac(tmp_path, pings):
            "KAIBOT_RUNNER_CHECKOUT": str(tmp_path / "kaibot-runner"), "KAIBOT_FAKE_ET": "6 1200",
            "KAIBOT_AUTO_RELEASE_NOW": "2026-12-05T12:00:00-05:00",  # a Saturday
            "KAIBOT_AUTO_RELEASE_HEALTH_MIN": "0.05", "KAIBOT_AUTO_RELEASE_SETTLE_S": "0.3",
-           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1"}
+           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1",
+           "KAIBOT_SCHEMA_LEVEL": "64"}  # #1145: production's schema level, without a network read
     return {"eng": eng, "origin": origin, "work": work, "env": env, "fake": fake, "logs": logs, "shas": shas,
             "got": got, "tmp": tmp_path}
 
@@ -736,3 +737,46 @@ def test_a_push_never_cancels_the_soak_or_mains_dst():
     assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     g = c["group"]
     assert "format('dst-push-{0}', github.sha)" in g and "format('dst-soak-{0}', github.ref)" in g
+
+
+# ---------------------------------------------------------------------------------------------- #1145 (audit G1)
+def needs(name: str, sha: str, required: int) -> str:
+    return ci_message(name, sha) + f"required-migration: {required:04d}\n"
+
+
+def test_a_tag_that_needs_a_migration_production_lacks_is_skipped(mac):
+    """#1145: a release whose `required-migration` is above production's schema level is skipped, the next older
+    good one is chosen; an unknown level skips every tag that names a number (fail closed); a tag made before #1145
+    (no number) is judged as before."""
+    work, shas = mac["work"], mac["shas"]
+    git(work, "checkout", "-q", "main")
+    (work / "f.txt").write_text("c6\n")
+    git(work, "commit", "-qam", "c6")
+    c6 = git(work, "rev-parse", "HEAD")
+    git(work, "tag", "-a", "rel-20261206-1", "-m", needs("rel-20261206-1", c6, 65))
+    git(work, "push", "-q", str(mac["origin"]), "main", "--tags")
+    git(mac["eng"], "fetch", "-q", "--tags")
+    lo = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(64, "test"))}
+    assert not lo["rel-20261206-1"].ok and "needs migration 0065, production has 0064" in lo["rel-20261206-1"].why
+    assert lo["rel-20261202-1"].ok  # no number: a release from before #1145
+    hi = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(65, "test"))}
+    assert hi["rel-20261206-1"].ok and "needs migration 0065" in hi["rel-20261206-1"].why
+    unknown = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(None, "unknown (x)"))}
+    assert not unknown["rel-20261206-1"].ok and "unknown (x)" in unknown["rel-20261206-1"].why
+    assert shas  # (the fixture's commits are unchanged)
+    r = job(mac, "--dry-run", env={"KAIBOT_SCHEMA_LEVEL": "64"})
+    assert r.returncode == 0, r.stderr
+    assert "schema:   production at 0064" in r.stdout
+    assert "rel-20261206-1: skipped: it needs migration 0065, production has 0064" in r.stdout
+    assert "WOULD PIN rel-20261202-1" in r.stdout
+
+
+def test_the_schema_level_is_read_with_the_publishable_key_and_never_raises(monkeypatch, tmp_path):
+    monkeypatch.delenv("KAIBOT_SCHEMA_LEVEL", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:9")  # nothing listens: unknown, not an exception
+    s = ar.schema_level(None)
+    assert s.level is None and "0064" in s.why
+    monkeypatch.setenv("KAIBOT_SCHEMA_LEVEL", "63")
+    assert ar.schema_level(None).level == 63
+    assert ar.required_migration("commit: x\nrequired-migration: 0064\n") == 64
+    assert ar.required_migration("commit: x\n") is None

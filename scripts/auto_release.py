@@ -22,7 +22,11 @@ Then it fetches the tags (git fetch: refs only, the working tree is not touched)
   - named rel-YYYYMMDD-N and newer than the pinned release, a descendant of its commit;
   - annotated, with the release workflow's record in its message (commit, soak run, seeds, 0 failed);
   - accepted by ./scripts/release.sh --verify (annotated, on main);
-  - not refused before (data/auto_release/refused: a release that did not start healthy here).
+  - not refused before (data/auto_release/refused: a release that did not start healthy here);
+  - #1145 (final platforms audit G1): its `required-migration: NNNN` (the engine's REQUIRED_MIGRATION, written by
+    the release workflow) is at most production's schema level, read through `public.kb_schema_level()` (migration
+    0064) with the project's publishable key. When the level cannot be read, every tag that names a number is
+    skipped (fail closed); a tag made before #1145 names none and is judged as before.
 It pins it (./scripts/release.sh <tag>), restarts the engine (./scripts/service.sh restart) and waits up to
 KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes (default 10) for a healthy pinned start, read from the local log and files
 only: engine.log says `Release: <tag>@<sha>` (or release.sh's `Switched to release <tag> (<sha>).`), `engine up
@@ -37,7 +41,8 @@ After a healthy promotion, and at any later run that finds the engine steady on 
 installed copy with the running release's (refresh_install; `--refresh-install` does only that, for the daily job):
 re-running the installer is needed only when the launchd plist itself changes.
 
---dry-run prints the plan and changes nothing: no fetch (it lists origin's tags with git ls-remote), no lock file,
+--dry-run prints the plan and changes nothing: no fetch (it lists origin's tags with git ls-remote and reads
+the schema level), no lock file,
 no log line, no pin, no restart. Exit codes: 0 done or nothing to do; 1 a promotion failed (rolled back, alarm sent)
 or a step failed; 2 a setup error (the checkout).
 """
@@ -46,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import json
 import math
 import os
 import plistlib
@@ -53,6 +59,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
@@ -77,6 +84,9 @@ OFF_FILE = "data/AUTO_RELEASE_OFF"
 STATE = "data/auto_release"  # lock, refused, note (never linked into the runner: install_runner.sh PRIVATE)
 HISTORY = "data/release_history.log"
 FETCH_LOCK = "data/fetch_daily.lock"
+DEFAULT_SUPABASE_URL = "https://dosdkdlxejqynbgkjhup.supabase.co"  # public project URL (engine/config.py)
+DEFAULT_PUBLISHABLE_KEY = "sb_publishable_njVLIcSSKlgIluj4tqfdvA_SHGEquED"  # public: the dashboard ships it
+REQUIRED = re.compile(r"^required-migration: (\d{1,4})\s*$", re.M)
 
 
 def num(value: str | None, default: float) -> float:
@@ -314,6 +324,57 @@ def soak_text(message: str) -> str:
     return f"soak run {r.group(1) if r else '?'}, {s.group(1) if s else '?'} seeds, 0 failed"
 
 
+# ---------------------------------------------------------------------------------------------- the schema (#1145)
+@dataclass
+class Schema:
+    level: int | None  # production's highest applied migration; None: unknown
+    why: str
+
+
+def schema_level(env_file: str | None) -> Schema:
+    """Production's schema level: `public.kb_schema_level()` (0064), with the publishable key (public: no secret on
+    this job's path). KAIBOT_SCHEMA_LEVEL overrides it (tests: a number, or anything else for unknown). Never
+    raises: an unreadable level is None, and then every tag that names a required migration is skipped."""
+    fake = os.environ.get("KAIBOT_SCHEMA_LEVEL")
+    if fake is not None:
+        return Schema(int(fake), "KAIBOT_SCHEMA_LEVEL") if fake.strip().isdigit() else \
+            Schema(None, "unknown (KAIBOT_SCHEMA_LEVEL)")
+    base = (os.environ.get("SUPABASE_URL") or setting("SUPABASE_URL", env_file) or DEFAULT_SUPABASE_URL).rstrip("/")
+    key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or setting("SUPABASE_PUBLISHABLE_KEY", env_file) \
+        or DEFAULT_PUBLISHABLE_KEY
+    req = urllib.request.Request(f"{base}/rest/v1/rpc/kb_schema_level", data=b"{}", method="POST",
+                                 headers={"apikey": key, "Content-Type": "application/json",
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            v = json.loads(r.read().decode() or "null")
+    except Exception as e:  # the key and the URL are never printed
+        return Schema(None, f"unknown: kb_schema_level could not be read ({type(e).__name__}"
+                            f"{': ' + str(getattr(e, 'code', '')) if getattr(e, 'code', None) else ''}; "
+                            "is migration 0064 applied?)")
+    if isinstance(v, bool) or not isinstance(v, int):
+        return Schema(None, "unknown: kb_schema_level has no numbered history row")
+    return Schema(v, "kb_schema_level")
+
+
+def required_migration(message: str) -> int | None:
+    m = REQUIRED.search(message)
+    return int(m.group(1)) if m else None
+
+
+def schema_refusal(message: str, schema: Schema | None) -> str | None:
+    """None when production's schema has what the tag's code needs; else why the tag is skipped."""
+    need = required_migration(message)
+    if schema is None or need is None:  # not checked here, or a tag made before #1145
+        return None
+    if schema.level is None:
+        return f"it needs migration {need:04d} and production's schema level is {schema.why}"
+    if need > schema.level:
+        return (f"it needs migration {need:04d}, production has {schema.level:04d}: apply the pending migrations "
+                "first (docs/ops/migrations_pending.md)")
+    return None
+
+
 @dataclass
 class Verdict:
     tag: str
@@ -326,8 +387,9 @@ def refused_tags(repo: Path) -> set[str]:
     return {ln.split()[0] for ln in read(repo / STATE / "refused").splitlines() if ln.strip()}
 
 
-def candidates(repo: Path, pin: str) -> list[Verdict]:
-    """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen)."""
+def candidates(repo: Path, pin: str, schema: Schema | None = None) -> list[Verdict]:
+    """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen). `schema`:
+    production's level (#1145); None: not checked."""
     pk = key(pin)
     pin_commit = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{pin}^{{commit}}"))
     refused = refused_tags(repo)
@@ -343,7 +405,7 @@ def candidates(repo: Path, pin: str) -> list[Verdict]:
             found.append(Verdict(t, False, f"it did not start healthy here before ({STATE}/refused)", target))
             continue
         message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
-        why = ci_record(message, target)
+        why = ci_record(message, target) or schema_refusal(message, schema)
         if why:
             found.append(Verdict(t, False, why, target))
             continue
@@ -357,7 +419,9 @@ def candidates(repo: Path, pin: str) -> list[Verdict]:
         if target == pin_commit:
             found.append(Verdict(t, False, f"the same commit as the pinned {pin}", target))
             continue
-        found.append(Verdict(t, True, f"verified ({soak_text(message)})", target))
+        need = required_migration(message)
+        found.append(Verdict(t, True, f"verified ({soak_text(message)}"
+                             + (f"; needs migration {need:04d}" if need is not None else "") + ")", target))
     return found
 
 
@@ -564,7 +628,10 @@ class Job:
                                 and key(r.split("refs/tags/")[-1]) > key(pin)), key=key, reverse=True)
                 if newer:
                     self.show(f"            on GitHub, not fetched yet: {', '.join(newer)}")
-        found = candidates(self.repo, pin)
+        schema = schema_level(self.env_file)
+        self.show("  schema:   production at "
+                  + (f"{schema.level:04d} ({schema.why})" if schema.level is not None else schema.why))
+        found = candidates(self.repo, pin, schema)
         if not found:
             self.show(f"  newer:    none: {pin} is the newest release")
         for v in found:
