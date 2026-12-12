@@ -30,6 +30,18 @@ the runner moved to its own checkout (#733): the runner's trial rows and reports
 The folders the runner only links to (`daily/`, `bars_1m/`, ...) are the engine's and are not taken twice. Without a
 runner checkout the script prints a `WARNING` line and goes on.
 
+Since the runner is a macOS user of its own (#837), its files belong to that user. `install_runner.sh --daemon` makes
+its stores (`reports/`, `alarm/`, `fundamentals/`, `trials.jsonl`, `runner/done.json`, `runner/*.log`,
+`runner/logs/`) readable, never writable, by the group `kaibot-trials` (which the owner is in), with an inherited ACL
+entry so the files it writes later stay readable. A file the owner still cannot read is left out of the archive:
+the backup prints `backup: WARNING <n> path(s) of the runner's checkout ... cannot be read`, names them and the fix,
+keeps the rest of the archive and its off-box copy, and ends with exit 3 (a Healthchecks log entry, no alarm). The
+fix, once, from the engine's checkout, outside market hours (12 Dec 2026, `cp: ... done.json: Permission denied`):
+
+```bash
+sudo ./scripts/install_runner.sh --fix-perms --user kaibot-runner
+```
+
 Some things are left out on purpose. The price-history caches (`data/live/history`, `data/daily`) download again. The
 runner's `healthchecks_url` is left out, and so is every file in `~/Projects/kaibot-secrets`: **a backup never holds a
 secret** (see [Secrets](#secrets-a-second-copy-off-the-mac)). Results, trades and the ledger are in Supabase, and
