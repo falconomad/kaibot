@@ -92,7 +92,7 @@ there, once the web lanes settle (issue in M33, with the list of which modules a
 - **iPhone: through the installed web app.** Remote push to a native iPhone app needs an Apple Push Notification
   service key, which only a paid Apple Developer Program membership gives, and Expo Go cannot receive remote push.
   Without a paid account the iPhone gets its notifications from the web app added to the home screen (Web Push, iOS
-  16.4 and later; `docs/decisions/27_web_push_transport.md`, renumbered 28 in #1379). The native app can show local notifications only.
+  16.4 and later; decision 28, `28_web_push_transport.md`). The native app can show local notifications only.
 - **Android:** remote push needs a development build (Expo Go on Android has had no remote push since SDK 53) and a
   free Firebase project's FCM credentials. That is free; it works on her Android device if she has one.
 - **E-mail alarms stay the fallback** for everything that matters: no safety rule depends on a notification arriving.
@@ -126,4 +126,4 @@ Go" (13 May 2026), SDK 57 (30 Jun 2026), SDK 58 (15 Oct 2026); Expo docs, Notifi
 "unavailable in Expo Go on Android from SDK 53", "a development build is required"); Expo blog "Apple Developer
 Program explained: free vs paid" (free provisioning: own devices, 7-day expiry, 3 apps; remote push needs the paid
 membership). All read on 12 Dec 2026. Page map v5, content guide, charts v1, type and shape scale (`docs/design/`).
-Decisions 26, 27 (multi-user; web push, renumbered 28 in #1379).
+Decisions 26, 27 (multi-user), 28 (web push).
