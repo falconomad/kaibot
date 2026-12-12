@@ -173,7 +173,7 @@ decoration and the end label carries the value, so nothing depends on it alone.
 
 - **H3 to Backend-quant and Data (read-only):** `kb_price_history(p_symbol text, p_sessions int default 90)` returning
   daily closes and the 100-day average for one stock from the daily store the engine already reads, point-in-time,
-  owner-only. Issue opened by Design after this spec merges.
+  owner-only. Issue #1354.
 - The level's limits as data: H2 in #1349.
 - Order days: from `kb_tape` today; `kb_results` (#1349) will carry them per week.
 
