@@ -10,6 +10,7 @@ import { JournalSteps, TradingLine, tradingState } from "../components/TradingSt
 import { api, type Heartbeat } from "../lib/api";
 import { ageS, haltResolved, haltText, scanSummary, sessionTime } from "../lib/derive";
 import { engineVersion } from "../lib/engine";
+import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
 import { commandText, ruleName } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
 import { poll } from "../lib/poll";
@@ -168,6 +169,7 @@ function VersionCard({ h }: { h: HealthData }) {
         ))}
       </div>
       {fp?.unknown && <p className="loss" style={{ fontSize: 14 }}>The engine couldn't compute its fingerprint at start, so no trade from this start counts toward a verdict.</p>}
+      <ReleaseBehind code={v.running} />
       {v.mismatch && <p className="muted" style={{ fontSize: 14 }}>The running code differs from the code at the last logged start; the start may be older than this log.</p>}
       <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Evidence for a rule only counts while its part of the fingerprint (shared core plus the rule's own files) stays the same.
         Changing one rule doesn't restart another rule's count.</p>
@@ -176,6 +178,21 @@ function VersionCard({ h }: { h: HealthData }) {
 }
 
 type HealthData = Awaited<ReturnType<typeof api.health>>;
+
+/** #1255 (O-6): how far main is ahead of the running release (lib/release.ts; GitHub's public API, kept 30 minutes). */
+function ReleaseBehind({ code }: { code: string | null }) {
+  const run = parseRunning(code);
+  const ref = run?.sha ?? run?.label ?? null;
+  const q = useQuery({ queryKey: ["release-behind", ref], queryFn: () => releaseBehind(ref!), enabled: !!ref, staleTime: KEEP_MS, gcTime: KEEP_MS, retry: false });
+  if (!run || !ref) return null;
+  return (
+    <div className="release-behind">
+      <p style={{ fontSize: 14, margin: "8px 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
+        {q.data?.newest && q.data.newest !== run.label && <> Newest release: <span className="num">{q.data.newest}</span>.</>}</p>
+      {!!q.data?.behind && <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{WHY_BEHIND}</p>}
+    </div>
+  );
+}
 
 const LINE_DOT = { ok: "var(--up)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" } as const;
 
