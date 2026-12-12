@@ -74,3 +74,45 @@ def test_a_short_book_without_a_reason_is_still_found(monkeypatch):
     _carry_top_up_dropped(monkeypatch)
     res = run_scenario(quiet({D1: ("B",)}, forced=(Forced("partial_fill", f"-B-{D1.replace('-', '')}-buy-", 0.5),)))
     assert any("shares of B; the latest journalled targets want" in v for v in res.violations), res.report()
+
+
+def _late_send_keeps_old_target(mp) -> None:
+    """The plant for the T-12 excuse's narrowness: no decision is ever journalled as decided, so a late send cannot
+    stand for one; the part-filled buy's short book must then be reported again."""
+    from world import Checker
+
+    real = Checker.journal_tail
+
+    def planted(self):
+        real(self)
+        self.decided_send.clear()
+
+    mp.setattr(Checker, "journal_tail", planted)
+
+
+def test_the_late_send_excuse_is_narrow(monkeypatch):
+    """T-12 (#1218): seed 2797085753 passes because 08-05's late send of 08-04's decision replaced the plan. Without
+    a decision's send to point at, the same book (11 of 23) is a violation: the excuse needs that send."""
+    assert run_seed(2797085753, week=SUMMER, book_loop=True).ok
+    _late_send_keeps_old_target(monkeypatch)
+    res = run_seed(2797085753, week=SUMMER, book_loop=True)
+    assert any("holds 11 shares of B; the latest journalled targets want 23" in v for v in res.violations), \
+        res.report()
+
+
+def test_the_split_excuse_is_narrow(monkeypatch):
+    """T-13 (#1219): only a split of THAT name booked after its latest target excuses a short book. With the carry
+    planted away, a split of another name, or of B before its target, excuses nothing."""
+    from world import Checker
+
+    _carry_top_up_dropped(monkeypatch)
+    real = Checker.journal_tail
+
+    def planted(self):
+        real(self)
+        self.split_ex.setdefault("C", set()).add("2099-01-01")  # another name, after everything
+        self.split_ex.setdefault("B", set()).add("2000-01-01")  # this name, before its target
+
+    monkeypatch.setattr(Checker, "journal_tail", planted)
+    res = run_scenario(quiet({D1: ("B",)}, forced=(Forced("partial_fill", f"-B-{D1.replace('-', '')}-buy-", 0.5),)))
+    assert any("shares of B; the latest journalled targets want" in v for v in res.violations), res.report()

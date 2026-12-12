@@ -58,3 +58,6 @@
 2797081114 christmas book_loop      # #1183 (10,000-seed dispatch, same run): killed after journal.om_state; C's single partial execution (9 of 36) booked at the restart
 2797087236 summer book_loop liveness # #1183: C's 39 fills 29, a kill in the send minute, the rest (10) sent after the restart: 39 in all (test_1183_12d_baseline)
 2797090265 summer book_loop         # #1183: two names part-filled in two executions each, a 5-minute kill, both rests sent and part-filled again
+293 new_year book_loop             # #1183: B's buy of 24 part-filled (6 in 3), killed after journal.om_state at 15:50; 2 booked before 12d's baseline ("due 22, sent 24"): one order of the target, not a resend
+2797085753 summer book_loop         # T-12 ruling (#1218): B 23 fills 11; the 08-04 send is missed and goes out late (late_of) without B: the newer decision's send replaces the plan; the book keeps 11
+2797083314 thanksgiving book_loop   # T-13 ruling (#1219): C 40 fills 20, a 3-for-1 split before the next session: no carry on the old basis; the book keeps 60
