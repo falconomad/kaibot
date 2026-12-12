@@ -21,10 +21,10 @@ describe("StockSummary", () => {
     const t = text(at(card));
     expect(t).toContain("Apple Inc is a US technology company listed on NASDAQ.");
     expect(t).toContain("<b>Apple</b> raises dividend"); // server text as text, never markup
-    expect(t).toContain("benzinga · Nov 17, 2026");
-    expect(t).toContain("Next earnings: Jan 29, 2027, after the close");
+    expect(t).toContain("benzinga · Tue 17 Nov");
+    expect(t).toContain("Next earnings: Fri 29 Jan 2027, after the close");
     expect(t).toContain("No corporate action announced");
-    expect(t).toContain("Written by AI from Finnhub profile and Alpaca news, Nov 18, 2026.");
+    expect(t).toContain("Written by AI from Finnhub profile and Alpaca news, Wed 18 Nov.");
   });
   it("works before there is any summary", () => {
     const t = text(at(null));

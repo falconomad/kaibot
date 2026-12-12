@@ -14,7 +14,7 @@ import { commandText, ruleName } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
 import { poll } from "../lib/poll";
 import { budgetText } from "../lib/roomview";
-import { dateEt, day, timeBoth, timeEt } from "../lib/fmt";
+import { clock, dateEt, day, timeBoth } from "../lib/fmt";
 import { Skeleton } from "../components/Skeleton";
 import { ExperimentSheetBody, HaltTag, engineDetail, experimentsOf } from "../components/Experiment";
 import { experimentTag, findExperiment, multiDayFrom } from "../lib/experiment";
@@ -29,6 +29,8 @@ import { reconLine, reconcileFrom } from "../lib/reconcile";
 import { ReconcileAccept } from "../components/ReconcileAccept";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
+import { safetyLine } from "../lib/safetyline";
+import { Controls } from "./Controls";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -152,7 +154,7 @@ function VersionCard({ h }: { h: HealthData }) {
       <h2 id="ver-h">Engine version</h2>
       <div className="kv">
         <span>Code version running now</span><span /><span className="v num">{v.running ?? "not reported"}</span>
-        <span>Last start</span><span /><span className="v num">{v.start ? `${dateEt(v.start.ts)} ${timeEt(v.start.ts)} ET${v.start.codeSha ? ` · code ${v.start.codeSha}` : ""}` : "not in the recent log"}</span>
+        <span>Last start</span><span /><span className="v num">{v.start ? `${dateEt(v.start.ts)} ${clock(v.start.ts)}${v.start.codeSha ? ` · code ${v.start.codeSha}` : ""}` : "not in the recent log"}</span>
         {fp && !fp.unknown && fp.all && (<><span>Strategy fingerprint</span><span /><span className="v num">{fp.all}</span></>)}
         {fp?.core && (<><span>Shared core</span><span /><span className="v num" title="code: core">{fp.core}</span></>)}
         {fp?.rules.map((p) => (
@@ -169,6 +171,8 @@ function VersionCard({ h }: { h: HealthData }) {
 
 type HealthData = Awaited<ReturnType<typeof api.health>>;
 
+const LINE_DOT = { ok: "var(--up)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" } as const;
+
 /** v4 Engine (docs/design/mobile_first_v4.md, "Engine"): is it running, and is it safe. The status, a halt, four
  *  safety checks and today first; the technical detail (version, fingerprints, LLM budget, processes, halts, the
  *  operations log) behind one "Technical details" row. */
@@ -178,12 +182,25 @@ export const shortHost = (h: unknown) => { const s = String(h ?? ""); return s.l
 
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
-  const { run, overview, risk, stops = UNKNOWN_STOPS } = useRunCtx();
+  const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
   // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
   const [books, setBooks] = useState(false);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setBooks(true); };
-  if (q.isPending) return <Skeleton />;
-  if (q.isError) return <ErrorState what="Engine health" error={q.error} retry={() => q.refetch()} />;
+  // The run's controls (pages/Controls.tsx), moved from Run & settings: the first block under the status, and shown
+  // also while the engine's health is loading or failed, so stopping never waits on it. They need the overview: say so
+  // while it loads or if it failed, rather than leaving them out without a word.
+  const live = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
+  const controls = live && (overview ? <Controls run={run} overview={overview} />
+    : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
+    : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><p className="skeleton" role="status">Loading…</p></section>);
+  if (q.isPending || q.isError) return (
+    <>
+      <h1 className="page-title">Safety</h1>
+      {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
+      {controls}
+      {q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}
+    </>
+  );
   const h = q.data;
   const procs = h.heartbeat.filter((b) => b.process in PROC);
   const lastDead = h.deadman.runs[0];
@@ -202,12 +219,18 @@ export function Health() {
   const scan = scanSummary(engine?.detail?.scan, engine?.detail?.entries_today ?? 0);
   const recon = reconcileFrom(engine?.detail);
   const shadow = shadowReviews(md, h.events.filter((e) => e.run_id === null || e.run_id === run.id));
+  // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
+  const line = safetyLine({ run, chip, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [],
+    warn: risk?.severity === "warn" ? risk.items : [] });
   return (
     <>
-      <h1 className="page-title">Engine</h1>
-      <div className="headline">
-        <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: chip.journal ? "var(--fail)" : chip.live ? "var(--up)" : "var(--text-3)" }} aria-hidden="true" />
-        <span><b>{chip.text}</b>{beatTs ? chip.fresh?.text && <><br /><FreshNote f={chip.fresh} what="Engine" inline /></> : <><br /><span className="muted">Has not checked in yet</span></>}</span>
+      {/* page_map_v5.md section 2 (#1322): Engine is now Safety: one status sentence, the two controls moved here from
+          Run & settings, then the checks, today and the technical details */}
+      <h1 className="page-title">Safety</h1>
+      <div className={`headline safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
+        <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: LINE_DOT[line.tone] }} aria-hidden="true" />
+        <span><b>{line.state}</b> {line.next}
+          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what="Engine" inline /></> : <> · has not checked in yet</>}</span></span>
       </div>
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
@@ -235,6 +258,8 @@ export function Health() {
         {noDecisionRows(md, chip.live ? null : h.events, stops)}
       </div>
 
+      {controls}
+
       <h2 className="section-h">Safety checks</h2>
       <ul className="rows">
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
@@ -249,12 +274,12 @@ export function Health() {
         <CheckRow ok={wdOk} name="Watchdog" line={watchdog ? `${String(wd.state ?? "watching")} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
           <p>{WATCHDOG_TEXT}</p>
         </CheckRow>
-        <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${timeEt(lastDead.start)} ET` : "15:56 ET"}` : "Not armed"}>
+        <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not armed"}>
           <p>{SAFETY_NET_TEXT}</p>
           <div className="kv">
             <span>Armed (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
             <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>
-            <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${timeEt(lastDead.start)} ET · ${lastDead.status}` : "not run yet"}</span>
+            <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
         </CheckRow>
         <CheckRow ok={d.account_clean !== false} name="Paper account" line={d.account_clean === false ? `Has positions or orders ${NAME} didn't place` : "Clean"}>
@@ -280,7 +305,7 @@ export function Health() {
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
-        <li><Link to="/gate" className="row"><span className="row-mid"><b>Go / no-go</b><span className="muted">The ten-year test and the bar for real money</span></span>
+        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the bar for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>
       {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for the engine: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
@@ -299,9 +324,9 @@ export function Health() {
           <h2 id="halt-h">Recent halts</h2>
           {h.halts.length ? (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>{h.halts.slice(0, 12).map((x, i) => (
-              <li key={i}><span className="num">{dateEt(x.ts)} {timeEt(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
+              <li key={i}><span className="num">{dateEt(x.ts)} {clock(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
                 {haltResolved(x, beatTs, recovered) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}
-                {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {timeEt(clearedAt(x, cleared)!)} ET</span></>}
+                {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {clock(clearedAt(x, cleared)!)}</span></>}
                 {x.reason && <div className="muted" style={{ fontSize: 13 }}>{engineWords(x.reason)}</div>}</li>))}</ul>
           ) : <Empty>No halts recorded.</Empty>}
         </section>
@@ -311,7 +336,7 @@ export function Health() {
             <thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead>
             <tbody>{!h.events.length && <tr><td colSpan={3} className="muted">Nothing logged yet.</td></tr>}{h.events.map((e, i) => (
               <tr key={i}>
-                <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {timeEt(e.ts)}</td>
+                <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
                 <td title={`code: ${e.type}`}>{eventText(e)}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the books</a></>}</td>
                 <td className="muted num" style={{ fontSize: 13, maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

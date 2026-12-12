@@ -72,7 +72,7 @@ describe("Home: the new run's start state (no 'waits for the engine' while it is
   it("applied with the engine online: accepted and scheduled for the next open, ET (CET)", () => {
     const s = t(<StartBanner state={{ kind: "scheduled", online: true, nextOpen: "2026-11-17T09:30:00-05:00", marketOpen: false }} />);
     expect(s).toContain("The engine has accepted it.");
-    expect(s).toContain("Scheduled: starts at the next open, Tue, Nov 17, 09:30 ET (15:30 CET).");
+    expect(s).toContain("Scheduled: starts at the next open, Tue 17 Nov, 15:30 (09:30 ET).");
     expect(s).not.toMatch(/waits for the engine|comes online/);
   });
   it("queued with the engine online: picked up shortly", () => {

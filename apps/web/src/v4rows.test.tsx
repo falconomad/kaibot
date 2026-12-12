@@ -35,7 +35,9 @@ describe("Positions (v4, Holdings folded in)", () => {
     expect(t).toContain("AAPL Trend momentum · 4 shares · 51 days");
     expect(t).toContain("Trend momentum is an experiment: it failed the ten-year test");
     expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
-    expect(html).not.toContain("<table");
+    // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
+    expect(html).toContain('<ul class="rows pos-rows" aria-label="Open now">');
+    expect(html).toContain('<table class="list pos-table" aria-label="Open positions">');
     expect((html.match(/class="row"/g) ?? []).length).toBe(5);
     expect(glitches(html)).toEqual([]);
   });
@@ -64,7 +66,7 @@ describe("Activity (v4)", () => {
   it("rows with one sentence and one number, today's halts as alerts, test-only rows off by default", () => {
     const html = render(<Tape />, { ctx, seeds: [{ key: ["tape", 1], data: items, infinite: true }] });
     const t = text(html);
-    expect(t).toContain("Sold NVDA target reached · 5 at $142.18");
+    expect(t).toContain("Sold NVDA 5 shares at $142.18 · target reached");
     expect(t).toContain("Experiment: failed the ten-year test");
     expect(t).toContain("+$38.20");
     expect(t).toContain("Skipped AMD the company had news in the last 24 hours");

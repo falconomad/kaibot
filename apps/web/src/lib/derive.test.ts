@@ -69,7 +69,7 @@ describe("riskStatus (S28: red on breach)", () => {
   it("shows the experiment's retirement as amber, with the reason and date, never red", () => {
     const s = riskStatus(run(), ov({ halts_today: [book, retired] }), 0, 0);
     expect(s.severity).toBe("warn");
-    expect(s.items.join(" | ")).toMatch(/Experiment ended: Trend momentum retired: its book fell 21.3% from its peak on Nov 20, 2026/);
+    expect(s.items.join(" | ")).toMatch(/Experiment ended: Trend momentum retired: its book fell 21.3% from its peak on Fri 20 Nov/);
     expect(s.items.join(" | ")).toMatch(/stop line 21%/);
   });
   it("a re-enabling is not a halt and undoes the retirement", () => {

@@ -1,47 +1,31 @@
-// v4 "More" tab (docs/design/mobile_first_v4.md, "Navigation"): every page that is not one of the four main tabs, the
-// run picker, the day and run limits, and sign out. Phones reach it from the tab bar; desktop has it in the top bar.
+// Page map v5 "More" (docs/design/page_map_v5.md section 5, #1322): on phones, every destination that is not a tab:
+// Results, Rule, Settings and Help, then Sign out. The run picker lives in Settings › Runs, Start over in Settings ›
+// Runs (#1319), the two limit meters on Home's chart and on Safety.
 import { Link } from "react-router-dom";
-import { useRunCtx } from "../components/Shell";
-import { LimitMeters } from "../components/LimitMeters";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
+import { DEST } from "../routes";
 
 const ITEMS: { to: string; label: string; line: string }[] = [
-  { to: "/report", label: "Report", line: "One day in detail, and what worked" },
-  { to: "/gate", label: "Go / no-go", line: "The ten-year test and the bar for real money" },
-  { to: "/strategy", label: "Strategy", line: "Starting point, focus and settings" },
-  { to: "/settings", label: "Run & settings", line: "This run, its level, pause or stop" },
-  { to: "/how", label: `How ${NAME} decides`, line: "The whole picture, in plain words" },
-  { to: "/start", label: "New run", line: "Start again with a new amount or level" },
+  { to: DEST.results, label: "Results", line: "How it has done, week by week" },
+  { to: DEST.rule, label: "Rule", line: `What ${NAME} follows, how it tested, your level` },
+  { to: "/settings", label: "Settings", line: "Appearance, people, sign-in, runs" },
+  { to: "/how", label: "Help", line: `How ${NAME} decides, and the words` },
 ];
 
 export function More() {
-  const { run, runs, meters, pickRun } = useRunCtx();
   return (
     <>
       <h1 className="page-title">More</h1>
-      {meters?.limits && (
-        <section className="card more-meters" aria-label="Limits">
-          <LimitMeters meters={meters} />
-        </section>
-      )}
-      {runs.length > 1 && pickRun && (
-        <section className="card" aria-labelledby="run-h">
-          <h2 id="run-h" style={{ margin: "0 0 8px" }}>Run</h2>
-          <select aria-label="Run" value={run.id} onChange={(e) => pickRun(Number(e.target.value))} style={{ width: "100%" }}>
-            {runs.map((r) => <option key={r.id} value={r.id}>{r.label ?? `Run ${r.id}`}</option>)}
-          </select>
-        </section>
-      )}
       <nav aria-label="More pages" className="card more-list">
         {ITEMS.map((i) => (
-          <Link key={i.to} to={i.to} className="more-row">
+          <Link key={i.label} to={i.to} className="more-row">
             <span><b>{i.label}</b><span className="muted">{i.line}</span></span>
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
           </Link>
         ))}
       </nav>
-      <p className="muted" style={{ fontSize: 14, margin: 0 }}>Paper trading only · simulated money · times ET (CET in brackets)</p>
+      <p className="muted" style={{ fontSize: 14, margin: 0 }}>Paper trading only · simulated money</p>
       <button type="button" className="more-signout" onClick={() => { void supa.auth.signOut(); }}>Sign out</button>
     </>
   );

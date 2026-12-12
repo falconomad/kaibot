@@ -38,7 +38,7 @@ describe("the chart says the SPY line is price only", () => {
   it("with 18 Dec in view, a footnote says that day's drop is the dividend", () => {
     const html = renderToStaticMarkup(<PotChart data={series(["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"])} start={100000} />);
     expect(html).toContain('data-note="spy-dividend"');
-    expect(strip(html)).toMatch(/SPY went ex-dividend on [^:]*Dec[^:]*18[^:]*: its line drops by the dividend that day/);
+    expect(strip(html)).toMatch(/SPY went ex-dividend on [^:]*(?:Dec[^:]*18|18 Dec)[^:]*: its line drops by the dividend that day/);
   });
   it("not when the ex-dividend day is the range's first point (no drop is drawn into it)", () => {
     const html = renderToStaticMarkup(<PotChart data={series(["2026-12-18", "2026-12-21"])} start={100000} />);

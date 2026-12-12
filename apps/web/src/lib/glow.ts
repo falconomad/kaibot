@@ -18,7 +18,7 @@ export type Anchor = keyof typeof ANCHORS;
 
 export const anchorFor = (path: string): Anchor =>
   path === "/" ? "home" : path.startsWith("/positions") ? "positions" : path.startsWith("/activity") ? "activity"
-    : path.startsWith("/health") || path.startsWith("/gate") ? "engine" : path.startsWith("/start") ? "start" : "more";
+    : path.startsWith("/safety") || path.startsWith("/health") || path.startsWith("/gate") ? "engine" : path.startsWith("/start") ? "start" : "more";
 
 /** Put the glow at `anchor`. The first place shown sets it without motion (or with sign-in's entrance, `arrive`, see
  *  primeGlowArrival); leaving sign-in is the long drift. */
