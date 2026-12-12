@@ -170,3 +170,27 @@ Run the same thing locally: `uv sync`, then `uv run pytest -q -n auto --dist wor
 `KAIBOT_TEST_SHARD=1/2 uv run pytest -q -n auto`. Plain `pytest -q` still works and runs everything serially.
 Every CI log ends with the 30 slowest tests (`--durations=30`) and the job summary shows peak memory and CPU model.
 If the repo turns private (2 vCPU, 7 GB runners), use `-n 2`.
+
+### Only what a pull request needs (audit 4 T-8, #1216)
+
+12 Dec 2026: 61 pull-request `ci` runs, median 47 minutes, 30 of them cancelled by hand. Since #1216:
+
+- **Concurrency.** `ci`, `replay`, `stateful` and `supply-chain` (like `dst`) cancel an older run of the same pull
+  request when a newer push arrives. On main every commit is its own group (its sha): never cancelled, never queued
+  behind another, so each commit of main finishes its own tests.
+- **Changes job.** `changes` reads the files of the merge commit (`git diff HEAD^1 HEAD`) and
+  `.github/scripts/ci_changes.py` decides; the job summary says what it chose. A push to main, a merge group, a run by
+  hand and any change outside `docs/` and `apps/web/` run everything. A docs-only change runs no `web` and no
+  `image`, and only the test files that read docs (they name `docs` or a changed file's base name); a web-only change
+  runs `web` and the test files that read `apps/` (vercel.json, the CSP, ci.yml's web steps). `web` also runs when a
+  file the web code or its tests read changes (docs/design/brand, src/kaibot/engine/config.py, config/...).
+- **Required checks still report success.** `python`, `python-tests (1/2)`, `python-tests (2/2)` and `web` always
+  run; what a change does not need is skipped step by step inside them, never by a job-level `if` (a skipped job
+  reports `skipped`, which km2.sh and the ruleset do not take as success). `tests/unit/test_ci_changes.py` holds
+  ci.yml to this.
+- Any miss of the rules above is caught on main, which always runs everything.
+
+Owner or Product steps, not done here: a merge queue on main (ruleset setting; `ci` already listens to
+`merge_group`, `dst` does not yet, and km2.sh merges by REST and would have to enqueue instead); four test shards
+(the required check names `python-tests (k/2)` are in the ruleset and in km2.sh, so both change in the same step);
+DST `seeds` as a required check.

@@ -11,9 +11,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: stateful-${{ github.ref }}
-  cancel-in-progress: true
+concurrency:  # audit 4 T-8 (#1216): a newer push cancels an older run of the same pull request; never on main
+  group: >-
+    ${{ github.event_name == 'pull_request' && format('stateful-pr-{0}', github.event.pull_request.number)
+    || format('stateful-{0}-{1}', github.event_name, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   orders-and-ledger:  # pull requests and main: derandomised, so one pull request never gets a draw another did not
     if: github.event_name == 'push' || github.event_name == 'pull_request'
