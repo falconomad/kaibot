@@ -11,7 +11,7 @@ kill made only of failed venue calls clears after one clean tick.
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -112,8 +112,10 @@ def _errors(eng, *errs):
         eng.on_tick_error(e)
 
 
-def test_a_halt_of_failed_venue_calls_clears_after_one_clean_tick(tmp_path, monkeypatch):
+def test_a_halt_of_failed_venue_calls_clears_after_one_clean_tick_in_the_window(tmp_path, monkeypatch):
     a = DailyAccount(tmp_path, monkeypatch)
+    a.clock.t = a.open2 + timedelta(minutes=SEND, seconds=67)  # 15:50:07 ET on DAY2
+    assert a.eng._in_send_window()
     _errors(a.eng, BrokerError(0, "giving up"), BrokerError(401, "x"), TimeoutError("read"))
     assert a.eng.kill == "engine_errors"
     (h,) = [e for e in _events(a, "halt") if e["kind"] == "engine_errors"]
@@ -122,6 +124,33 @@ def test_a_halt_of_failed_venue_calls_clears_after_one_clean_tick(tmp_path, monk
     assert a.eng.kill is None
     (c,) = _events(a, "halt_cleared")
     assert c["clean_ticks"] == core.READ_ERRORS_CLEAN_TICKS == 1 and "broker" in c["why"]
+
+
+def test_outside_the_window_the_same_halt_keeps_the_five_clean_ticks(tmp_path, monkeypatch):
+    a = DailyAccount(tmp_path, monkeypatch)
+    a.clock.t = a.open2 + timedelta(minutes=60)  # 10:31 ET
+    assert not a.eng._in_send_window()
+    _errors(a.eng, *(BrokerError(0, "x"),) * 3)
+    for _ in range(core.CLEAN_TICKS_TO_CLEAR - 1):
+        a.eng.on_tick_ok()
+    assert a.eng.kill == "engine_errors"
+    a.eng.on_tick_ok()
+    assert a.eng.kill is None
+
+
+def test_a_full_outage_is_no_clock_fallback(tmp_path, monkeypatch):
+    """The clock and the account both fail (the host's network or the whole venue is down): the tick raises the
+    clock's error as before and three such ticks set `engine_errors`."""
+    a = _decided(tmp_path, monkeypatch)
+    clock_down(a, 0)
+
+    def account():
+        raise ConnectionError("network down")
+
+    a.broker.open_orders = account
+    errors = a.ticks(a.open2, SEND, SEND + 3, catch=True)
+    assert len(errors) == 3 and all(isinstance(e, BrokerError) for e in errors)
+    assert a.md_orders() == [] and a.eng.kill == "engine_errors" and a.eng.clock_local is None
 
 
 @pytest.mark.parametrize("errs", [
@@ -141,6 +170,7 @@ def test_any_other_error_in_the_streak_keeps_the_five_clean_ticks(tmp_path, monk
 
 def test_a_bug_after_a_read_only_halt_takes_its_fast_recovery_away(tmp_path, monkeypatch):
     a = DailyAccount(tmp_path, monkeypatch)
+    a.clock.t = a.open2 + timedelta(minutes=SEND, seconds=67)
     _errors(a.eng, *(BrokerError(0, "x"),) * 3)
     a.eng.on_tick_error(RuntimeError("bug"))
     a.eng.on_tick_ok()

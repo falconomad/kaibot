@@ -172,8 +172,8 @@ def code_sha() -> str:
 # #694: the methods of each mixin are in its own module (see the module's docstring)
 
 # Audit 4, E-3: an `engine_errors` kill whose every error was a failed call to the venue (`read_failure`) clears after
-# this many clean ticks, not CLEAN_TICKS_TO_CLEAR: the venue answering again is the recovery, and five minutes of
-# waiting cost most of the seven-minute send window
+# this many clean ticks inside the send window, not CLEAN_TICKS_TO_CLEAR: five minutes of waiting there cost most of
+# the seven-minute window. Outside the window the five-tick rule is unchanged
 READ_ERRORS_CLEAN_TICKS = 1
 
 
@@ -588,7 +588,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         Audit 4, E-3: a clock read the local calendar answered never gets here (the tick went on). The streak also
         notes whether every failure in it was a failed call to the venue (`read_failure`); the halt says so
         (`read_failures_only`), and such a kill clears after READ_ERRORS_CLEAN_TICKS clean tick instead of
-        CLEAN_TICKS_TO_CLEAR, so a burst of failed reads at 15:49 no longer holds the buys through the window."""
+        CLEAN_TICKS_TO_CLEAR when that tick is inside the send window (`_in_send_window`), so a burst of failed reads
+        at 15:49 no longer holds the buys through the window. Outside it the five-tick rule holds as before."""
         read = read_failure(err)
         self._streak_reads = read if self.error_streak == 0 else (self._streak_reads and read)
         self.error_streak += 1
@@ -612,7 +613,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self.clean_ticks = 0
             return
         self.clean_ticks += 1
-        need = READ_ERRORS_CLEAN_TICKS if self._kill_reads else CLEAN_TICKS_TO_CLEAR
+        need = READ_ERRORS_CLEAN_TICKS if self._kill_reads and self._in_send_window() else CLEAN_TICKS_TO_CLEAR
         if self.clean_ticks < need:
             return
         self.kill, self.clean_ticks, self._kill_reads = None, 0, False
@@ -622,6 +623,14 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                           "why": f"{need} clean tick{'s' if need > 1 else ''} in a row" + (
                                               " (the errors were failed calls to the broker)"
                                               if need == READ_ERRORS_CLEAN_TICKS else "")}, self._rid())
+
+    def _in_send_window(self) -> bool:
+        """Audit 4, E-3: is now inside the daily path's send window (15:50-15:57 ET, early closes too)? False without
+        the daily path or when it cannot say. Never raises."""
+        try:
+            return self.daily is not None and bool(self.daily.in_window(self.now()))
+        except Exception:  # noqa: BLE001 - a question for the recovery rule only: unknown is "no" (the 5-tick rule)
+            return False
 
     def lease_ok(self) -> bool:
         """Issue #81: no lease object means the lease is not enforced; otherwise it must be verified and fresh."""
@@ -1313,10 +1322,18 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         `calendar_local` event per session (step `clock`). A tick that went on this way did not fail, so the
         error streak behind `engine_errors` never counts it.
 
-        None (the caller raises the broker's error, as before) outside the local calendar's years, or when no
-        session follows within ten days."""
+        None (the caller raises the broker's error, as before) when the open orders cannot be read either (not the clock
+        alone: the whole venue or the network is down), outside the local calendar's years, or when no session
+        follows within ten days."""
         from kaibot.engine.live_daily import local_hours, local_session
 
+        # Only while the rest of the venue answers: one read of the open orders. When that fails too (the host's network
+        # is down, the venue is out), the tick raises the clock's error as before and counts toward `engine_errors`
+        # (the outage drills: a full outage halts exactly as it always did)
+        try:
+            self.broker.open_orders()
+        except Exception:
+            return None
         now = self.now()
         ny = _et()
         today = now.astimezone(ny).date()
