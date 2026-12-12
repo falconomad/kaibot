@@ -53,7 +53,7 @@ describe("Results page", () => {
     expect(t).toContain("Sold BIIB ▲ +$446.69, PFE ▼ −$17.40.");
     expect(t).toContain("Bought BIIB, PFE, PG.");
     expect(t).toContain("No orders this week.");
-    expect(html).toContain('aria-label="Week of 7 to 11 December, pot down');
+    expect(html).toContain('aria-label="7–11 Dec: Week of 7 to 11 December, pot down');
     expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Retired day-rule pages/);
     // retired concepts stay below the fold: nothing of the day pages before Week by week
     const before = t.slice(0, t.indexOf("Week by week"));

@@ -200,7 +200,8 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
       <ul className="rows res-weekrows" aria-label="Weeks, newest first">
         {rows.map((w) => (
           <li key={w.monday}>
-            <button type="button" className="row res-week" aria-label={w.said} onClick={() => onOpen(w)}>
+            {/* axe label-content-name-mismatch: the spoken name starts with the words on the button (lane web8) */}
+            <button type="button" className="row res-week" aria-label={`${span(w.fig.from, w.fig.to)}${w.soFar ? " · so far" : ""}: ${w.said}`} onClick={() => onOpen(w)}>
               <span className="row-mid">
                 <b>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : w.fig.sessions < 5 ? ` · ${w.fig.sessions} session${w.fig.sessions === 1 ? "" : "s"}` : ""}</b>
                 <span className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "Orders loading…" : w.sentence}</span>
@@ -218,7 +219,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
         <thead><tr><th>Week</th><th className="r">Pot</th><th className="r">SPY</th><th className="r">Same in SPY</th><th className="r">Below peak</th><th>Orders</th></tr></thead>
         <tbody>{rows.map((w) => (
           <tr key={w.monday}>
-            <td><button type="button" className="res-weeklink" aria-label={w.said} onClick={() => onOpen(w)}>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : ""}</button></td>
+            <td><button type="button" className="res-weeklink" aria-label={`${span(w.fig.from, w.fig.to)}${w.soFar ? " · so far" : ""}: ${w.said}`} onClick={() => onOpen(w)}>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : ""}</button></td>
             <td className={`r num ${tp(w.fig.potPct)}`}>{sp(w.fig.potPct)}</td>
             <td className={`r num ${tp(w.fig.spyPct)}`}>{sp(w.fig.spyPct)}</td>
             <td className={`r num ${tp(w.fig.samePct)}`}>{w.fig.samePct === null ? "—" : sp(w.fig.samePct)}</td>
