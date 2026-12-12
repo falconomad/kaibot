@@ -1,4 +1,4 @@
-# Decision 27: web push goes over standard Web Push with VAPID keys, sent by one Supabase Edge Function
+# Decision 28: web push goes over standard Web Push with VAPID keys, sent by one Supabase Edge Function
 
 - **Status:** **proposed** by Frontend for Product, 12 Dec 2026 (audit 4, M-7, #1233). Product and the owner confirm
   it; nothing is built until they do and the owner's steps in section 5 are done. It replaces the two transports that
