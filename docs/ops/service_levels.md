@@ -2,7 +2,7 @@
 
 Fine for one user on paper; written down so that the numbers exist before a second user or real money. **A proposal
 by QA-Ops (12 Dec 2026) until the owner confirms it** (the owner's box below). Recovery objectives (what may be lost,
-how long a part may be away): [recovery.md](recovery.md) once its PR is merged; channels: [monitoring.md](monitoring.md).
+how long a part may be away): [recovery.md](recovery.md); channels: [monitoring.md](monitoring.md).
 
 ## Service levels (measured, not promised)
 
