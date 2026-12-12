@@ -356,7 +356,8 @@ def test_a_buy_needs_the_cash_and_the_account_follows_the_book():
     b.advance(bar(30))
     a = b.account()
     assert float(a["cash"]) == 1_000.0 and float(a["buying_power"]) == 1_000.0 and float(a["equity"]) == 5_000.0
-    assert SimBroker(BarHistory({}), clock, cash=None).account() == {"status": "ACTIVE"}
+    assert SimBroker(BarHistory({}), clock, cash=None).account() == {"status": "ACTIVE", "trading_blocked": False,
+                                                                     "account_blocked": False}
 
 
 @pytest.mark.parametrize("kind", ["market", "limit"])
