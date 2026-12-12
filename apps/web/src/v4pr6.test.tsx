@@ -73,7 +73,7 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
   it("the old cards and tables, the inline Flatten-and-stop confirm, and the run picker in the Run line", () => {
     const other = paperRun({ id: 2, label: "Paper · Steady · $5,000" });
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
-    expect(html.match(/<table class="list"/g)).toHaveLength(2);
+    expect(html.match(/<table class="list"/g)).toHaveLength(3); // W4-05 (#1188): the levels, the retired day rules (accordion), all runs
     expect(html).not.toContain("level-card");
     expect(html).toMatch(/<button class="danger full-sm">Flatten and stop<\/button>/);
     expect(html).not.toContain('role="dialog"');
