@@ -114,4 +114,12 @@ if [ "$erc" = 1 ] && [ -f scripts/healthcheck.py ]; then
   .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily bars: $EVERDICT" >/dev/null 2>&1 \
     || echo "The session envelope check failed and its ping could not be sent."
 fi
+# #1237 (audit 4, D4-3): the last session's closes and volumes against a second free source (Massive grouped daily,
+# one request). Report only: the verdict (OK / WARN / UNAVAILABLE) goes into the log, never into this exit code.
+echo "Comparing the last session with a second source…"
+.venv/bin/python scripts/fetch_crosscheck.py --data data --env "$ENV_FILE" 2>&1 | tee logs/second_source.log || true
+SVERDICT="$(tail -n 1 logs/second_source.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== second source check $(date '+%Y-%m-%d %H:%M:%S %Z'): $SVERDICT" >>"$LOG"
+fi
 exit "$rc"
