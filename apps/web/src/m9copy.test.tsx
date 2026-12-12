@@ -55,9 +55,9 @@ describe("Flatten and stop from the click to the run's end (#525)", () => {
     const now = Date.now(), o = { ...ov([{ process: "engine", ts: new Date(now - 4000).toISOString(), detail: { state: "trading" } }]),
       pending_commands: [{ kind: "flatten_and_stop", ts: new Date(now - 120_000).toISOString(), payload: {} }] };
     const h = html(o), t = text(h);
-    expect(t).toContain("Flatten and stop is waiting: the sale is not complete yet, buys are blocked.");
+    expect(t).toContain("Sell everything is waiting: the sale is not complete yet, buys are blocked.");
     expect(t).toContain("The run ends when everything is sold.");
-    expect(h).not.toMatch(/<button class="danger full-sm">Flatten and stop<\/button>/);
+    expect(h).not.toMatch(/<button class="danger full-sm" aria-haspopup="dialog">Sell everything and end the run…<\/button>/);
     expect(t).not.toContain("Waiting for the engine");
     expect(h).toContain('role="status"');
     expect(glitches(h)).toEqual([]);
@@ -66,14 +66,14 @@ describe("Flatten and stop from the click to the run's end (#525)", () => {
     const now = Date.now(), fresh: Heartbeat[] = [{ process: "engine", ts: new Date(now - 4000).toISOString(), detail: { state: "trading" } }];
     const sent = text(html({ ...ov(fresh), pending_commands: [{ kind: "flatten_and_stop", ts: new Date(now - 6000).toISOString(), payload: {} },
       { kind: "set_level", ts: new Date(now - 6000).toISOString(), payload: {} }] }));
-    expect(sent).toContain("Flatten and stop is sent. The engine picks it up within about 10 seconds.");
+    expect(sent).toContain("Sell everything is sent. The engine picks it up within about 10 seconds.");
     expect(sent).toContain("Waiting for the engine: change the level");
     expect(sent).not.toContain("the sale is not complete");
     const off = text(html({ ...ov([]), pending_commands: [{ kind: "flatten_and_stop", ts: new Date(now - 600_000).toISOString(), payload: {} }] }));
-    expect(off).toContain("Flatten and stop waits for the engine: its last heartbeat is more than 90 seconds old.");
+    expect(off).toContain("Sell everything waits for the engine: its last heartbeat is more than 90 seconds old.");
   });
   it("Controls: nothing pending keeps the button", () => {
-    expect(html(ov(beat(5)))).toMatch(/<button class="danger full-sm">Flatten and stop<\/button>/);
+    expect(html(ov(beat(5)))).toMatch(/<button class="danger full-sm" aria-haspopup="dialog">Sell everything and end the run…<\/button>/);
   });
 });
 
