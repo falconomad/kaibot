@@ -104,6 +104,9 @@ export function parseSold(raw: unknown): Sold[] {
         days: num(o.days_held), reason: str(o.reason, 40) }] : [];
   });
 }
+/** W4-03 (#1186): a closed holding's share count. Before migration 0067 a sale during the session came back with 0
+ *  shares: never print "0 sh" for a holding that was sold. */
+export const soldQtyText = (qty: number) => (qty > 0 ? `${Number(qty.toFixed(4))} sh` : "shares not booked");
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the book reached its stop line",
   run_drawdown: "the run reached its stop line", flatten_and_stop: "you flattened and stopped", flatten: "flattened",
