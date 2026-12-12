@@ -412,6 +412,8 @@ class Scenario:
     # drawn per seed until Alpaca answers owner step B5, and whether the corporate actions draw reverse splits too
     split_orders: str = SPLIT_ORDERS_DEFAULT
     reverse_splits: bool = False
+    # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
+    audit_v1_venue: bool = True
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -1184,6 +1186,7 @@ class World:
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
         self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
         self.broker.reverse_splits = scenario.reverse_splits
+        self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
         for what, x in scenario.keep:  # audit 3, T-5: the liveness mode's kept faults, switched on at the heal
             if what == "cancel":
                 self.faulty.cancel_of = x

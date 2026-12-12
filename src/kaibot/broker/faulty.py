@@ -300,6 +300,9 @@ class FaultyBroker(BrokerBase):
         self._ca_day: str | None = None  # the last session the corporate actions were drawn for
         self.split_orders = SPLIT_ORDERS_DEFAULT  # #868: the resting orders at a split (SPLIT_ORDER_RULES)
         self.reverse_splits = False  # final tests audit, finding 6: the draw includes 1-for-2 splits (the DST world's)
+        # final tests audit, findings 5 and 6 (False: the draws as before, for a seed pinned to its old world)
+        self.rate_limit_account = True  # a drawn 429 minute hits every kind of call (else one kind)
+        self.partial_executions = True  # a drawn partial fill comes in one to three executions (else one)
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -338,7 +341,8 @@ class FaultyBroker(BrokerBase):
             raise BrokerError(0, "faulty: no network (the host's connection is down)")
         minute = _minute(self._now())
         if self.armed and (self._forced("rate_limit", call, minute) is not None
-                           or self.dice.hit(self.profile.rate_limit, "rate_limit", "account", minute)):
+                           or self.dice.hit(self.profile.rate_limit, "rate_limit",
+                                            "account" if self.rate_limit_account else call, minute)):
             self._note("rate_limit", call)
             raise BrokerError(429, '{"code":42910000,"message":"rate limit exceeded"}')
         if call in DOWN_ENDPOINTS and self.armed and (
@@ -389,7 +393,8 @@ class FaultyBroker(BrokerBase):
                     part = max(1.0, float(int(float(order.qty) * share)))
                     if part < float(order.qty):
                         forced = self._forced("partial_fill", key, *also) is not None  # (a scenario's: one)
-                        n = 1 if forced else int(min(self.dice.pick(PARTIAL_EXECUTIONS, "partial_n", key), part))
+                        n = 1 if forced or not self.partial_executions \
+                            else int(min(self.dice.pick(PARTIAL_EXECUTIONS, "partial_n", key), part))
                         parts = [float(int(part) // n + (1 if i < int(part) % n else 0)) for i in range(n)]
                         self._note("partial_fill", f"{coid} {part:g} of {order.qty:g} in {n}")
                         self.sim.script.fills(order.symbol, parts)
