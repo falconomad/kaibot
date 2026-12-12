@@ -799,6 +799,13 @@ def main() -> None:
             return row and {k: row[k] for k in ("host", "started_at", "expires_at")} or "free"
 
         step("engine_lease", lease_state)
+
+        def schema_level():  # #1145: read-only; production's highest migration against REQUIRED_MIGRATION
+            from kaibot.engine.schema import schema_state
+
+            return schema_state(remote.schema_level())
+
+        step("schema", schema_level)
         def journal_state():
             rep = Replicator(eng.journal, remote)
             rep.detect()  # "schema": "0018", or "pre-0018" (the dashboard still updates; apply 0018, then restart)

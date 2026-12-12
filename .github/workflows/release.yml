@@ -12,7 +12,10 @@ name: release
 #     finding is a KNOWN defect of tests/fuzz/targets.py at that commit, held by a strict xfail (#1154);
 #   - it is on main and newer than (a descendant of) the newest release.
 # At most one release a UTC day: when a rel-<today>-* tag exists, nothing is made. The tag's message records the
-# commit, the soak run, its seed count and this run. Made twice a day after the soak (the cron below; a day whose
+# commit, the soak run, its seed count, this run and (#1145, final platforms audit G1) `required-migration: NNNN`, the
+# commit's REQUIRED_MIGRATION (src/kaibot/engine/schema.py, read through the REST API: no checkout); a commit
+# without a readable number gets no release. The Mac's auto-release job skips a tag whose number is above
+# production's schema level. Made twice a day after the soak (the cron below; a day whose
 # soak was not green has no release) or on demand: Actions > release > Run workflow (main), `gh workflow run
 # release.yml --ref main`. Nothing here deploys: the Mac's auto-release job (docs/ops/auto_release.md) or
 # `./scripts/release.sh --latest` pins a tag, and `release.sh --verify` checks it again (annotated, on main).
@@ -45,6 +48,7 @@ jobs:
       sha: ${{ steps.pick.outputs.sha }}
       soak_run: ${{ steps.pick.outputs.soak_run }}
       seeds: ${{ steps.pick.outputs.seeds }}
+      required: ${{ steps.pick.outputs.required }}
     steps:
       - name: the commit of the newest green soak, when every required check passed on it
         id: pick
@@ -159,7 +163,14 @@ jobs:
             rel=$(gh api "repos/$REPO/compare/$at...$sha" --jq .status)
             [ "$rel" = ahead ] || no "${sha:0:7} is not newer than $newest (${at:0:7}; compare: $rel)"
           fi
-          { echo "go=true"; echo "sha=$sha"; echo "soak_run=$run"; echo "seeds=$seeds"; } >> "$GITHUB_OUTPUT"
+          # 6. #1145: the highest migration the commit's code needs (engine/schema.py), for the tag's message
+          required=$(gh api -H "Accept: application/vnd.github.raw" \
+                       "repos/$REPO/contents/src/kaibot/engine/schema.py?ref=$sha" 2>/dev/null \
+                     | sed -n 's/^REQUIRED_MIGRATION = \([0-9]\{1,4\}\)[[:space:]]*$/\1/p' | head -n 1)
+          case "$required" in ""|*[!0-9]*) no "${sha:0:7} has no readable REQUIRED_MIGRATION (src/kaibot/engine/schema.py)" ;; esac
+          echo "required migration: $required"
+          { echo "go=true"; echo "sha=$sha"; echo "soak_run=$run"; echo "seeds=$seeds"; echo "required=$required"; } \
+            >> "$GITHUB_OUTPUT"
           echo "Candidate: \`$sha\` (soak run $run, $seeds seeds, 0 failed)." | tee -a "$GITHUB_STEP_SUMMARY"
   tag:
     needs: candidate
@@ -176,12 +187,15 @@ jobs:
           SHA: ${{ needs.candidate.outputs.sha }}
           SOAK_RUN: ${{ needs.candidate.outputs.soak_run }}
           SEEDS: ${{ needs.candidate.outputs.seeds }}
+          REQUIRED: ${{ needs.candidate.outputs.required }}
           SERVER: ${{ github.server_url }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           case "$SHA" in *[!0-9a-f]*|"") echo "::error::bad commit '$SHA'"; exit 1 ;; esac
           case "$SOAK_RUN$SEEDS" in *[!0-9]*|"") echo "::error::bad soak record"; exit 1 ;; esac
+          case "$REQUIRED" in *[!0-9]*|"") echo "::error::bad required migration '$REQUIRED'"; exit 1 ;; esac
+          required=$(printf '%04d' "$((10#$REQUIRED))")
           [ "${#SHA}" = 40 ] || { echo "::error::not a full commit: $SHA"; exit 1; }
           day=$(date -u +%Y%m%d)
           n=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/rel-$day-" --jq '.[].ref' \
@@ -194,6 +208,7 @@ jobs:
           soak-run: $SOAK_RUN ($SERVER/$REPO/actions/runs/$SOAK_RUN)
           soak-seeds: $SEEDS (0 failed)
           checks: every required check of main and DST seeds passed; ci and supply-chain passed
+          required-migration: $required
           made-by: release workflow run $RUN_ID ($SERVER/$REPO/actions/runs/$RUN_ID)"
           tag=$(gh api --method POST "repos/$REPO/git/tags" -f tag="$name" -f message="$message" -f object="$SHA" \
                   -f type=commit --jq .sha)
