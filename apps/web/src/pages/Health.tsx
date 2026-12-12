@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Accordion } from "../components/Accordion";
@@ -323,7 +324,7 @@ export function Health() {
               <li key={i}><span className="num">{dateEt(x.ts)} {timeEt(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
                 {haltResolved(x, beatTs, recovered) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}
                 {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {timeEt(clearedAt(x, cleared)!)} ET</span></>}
-                {x.reason && <div className="muted" style={{ fontSize: 13 }}>{x.reason}</div>}</li>))}</ul>
+                {x.reason && <div className="muted" style={{ fontSize: 13 }}>{engineWords(x.reason)}</div>}</li>))}</ul>
           ) : <Empty>No halts recorded.</Empty>}
         </section>
         <section className="card" aria-labelledby="ev-h">

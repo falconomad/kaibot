@@ -484,6 +484,8 @@ describe("the browser tab, the home-screen label and the manifest read the same 
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ]);
+    // M-14 (#1268): shortcuts to the pages the owner opens most, all inside the app's scope
+    expect(m.shortcuts.map((x) => [x.name, x.url])).toEqual([["Positions", "/positions"], ["Activity", "/activity"], ["Engine", "/health"]]);
     expect(JSON.parse(manifestJson())).toEqual(m);
     expect(manifestJson()).not.toMatch(/kaibot/i);
   });

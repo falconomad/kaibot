@@ -102,13 +102,20 @@ const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = f
 /** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
  *  connection (navigator.onLine); without one every figure on screen is the last answer, so the line says so first. */
 export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
-  events?: HealthEvent[], now = serverNow(), online = true): TradingState {
+  events?: HealthEvent[], now = serverNow(), online = true, dbDownSince: number | null = null): TradingState {
   const beat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const d = (beat?.detail ?? {}) as Record<string, unknown>;
   // rule 0 (W-12, #886): this device is offline. Nothing on screen updates, so no state of the engine is claimed.
   if (!online) {
     const seen = t(beat?.ts), mins = Number.isFinite(seen) ? Math.max(0, Math.round((now - seen) / 60_000)) : null;
     return make("offline", `this device has no connection${mins === null ? "" : ` · engine last heard from ${mins < 1 ? "under a minute" : `${mins} min`} ago`}`, "warn");
+  }
+  // rule 0b (M-2, #1279): the database did not answer this page. A heartbeat held past its limit is the page's last
+  // answer ageing, not the engine stopping: say the connection is lost and since when, never "off" or "needs you".
+  // `dbDownSince`: the last good answer (ms; NaN when unknown), null while the database answers.
+  if (dbDownSince !== null && (!beat || !((now - t(beat.ts)) / 1000 <= FRESH_S))) {
+    const at = Number.isFinite(dbDownSince) ? ` since ${new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(dbDownSince)}` : "";
+    return make("offline", `connection lost: no answer from ${NAME}'s database${at} · the engine's state is unknown here, not off`, "warn");
   }
   if (journalDamaged(events, beat)) return { ...make("stopped", JOURNAL_REASON, "red", true), journal: true };
 
