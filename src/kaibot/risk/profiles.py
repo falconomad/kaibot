@@ -168,7 +168,9 @@ def experiments(names_on, level: str, path: Path = DEFAULT_PATH) -> list[dict]:
         out.append({"strategy": n, "evidence": e.status, "experiment": e.experiment, "label": e.label,
                     "real_money": e.real_money, "decided": e.decided, "decision": e.decision, "level": level,
                     "max_exposure_pct": r.max_exposure_pct.get(level) if r else 0.0,
-                    "retire_drawdown_pct": r.retire_drawdown_pct.get(level) if r else None})
+                    "retire_drawdown_pct": r.retire_drawdown_pct.get(level) if r else None,
+                    # #1289: the owner's review date (experiment_ends_on), a record only: nothing acts on it
+                    "ends_on": str(r.experiment_ends_on) if r and r.experiment_ends_on else None})
     return out
 
 
