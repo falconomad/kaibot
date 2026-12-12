@@ -2754,6 +2754,9 @@ class Checker:
             # beyond it: the shares wait for it); shares held alone, as before, by the largest. Audit v1 #1: a fraction
             # of a share comes only from a split the venue kept it at (no buy is fractional); the engine sells it, so
             # it is not a buy beyond the target
+            pend = (getattr(w.faulty, "split_pending", {}) or {}).get(s)
+            if pend is not None:  # #1179/#1181: the paper venue's count waits for support: judged as the split's count
+                have = have * float(pend[0])
             whole = math.floor(have + 1e-9)
             if buying.get(s, 0.0) > 1e-9 and whole + buying[s] > self.targets.get(s, 0) + 1e-9:
                 w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying[s]:g} working, the latest "
