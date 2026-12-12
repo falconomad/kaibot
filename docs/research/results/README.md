@@ -1,8 +1,8 @@
 # Research results on record
 
-Written 2026-11-30T10:26:44+00:00 by `scripts/export_results.py` from 60 reports under `data/reports` on the research Mac. No rule was re-run. One page per pre-registration; the JSON beside each page holds every number.
+Written 2026-12-09T14:56:54+00:00 by `scripts/export_results.py` from 62 reports under `data/reports` on the research Mac. No rule was re-run. One page per pre-registration; the JSON beside each page holds every number.
 
-Trial registry: 9,876 configurations in 883 rows (283 runs replaced by their re-run count 0, decision 21). Research window: 2017-05-01 to 2024-12-31. Gate v3 marks: [`gate_v3_rescore.md`](gate_v3_rescore.md).
+Trial registry: 10,890 configurations in 526 rows. Research window: 2017-05-01 to 2024-12-31. Gate v3 marks: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 
 | Rule | Pre-registered | Family | Runs on record | Newest report | Headline run: CAGR / max drawdown / mean exposure / alpha (t), research window |
 |---|---|---|---|---|---|
@@ -31,7 +31,7 @@ Trial registry: 9,876 configurations in 883 rows (283 runs replaced by their re-
 | [spy_noise_band_carry](spy_noise_band_carry.md) | no | spy_intraday_momentum | 4 | `spy_balanced_spy_noise_band_carry_20261113T084929.json` | spy, point_in_time, 0.5 bp: 5.56% / 9.85% / 17% / 3.96% (2.41) |
 | [spy_trend_filter](spy_trend_filter.md) | yes | index_trend_timing | 2 | `spy_trend_20261113T112924.json` | spy_trend, point_in_time, costs v2: 8.24% / 27.51% / 82% / 1.24% (0.34) |
 | [trend_highs](trend_highs.md) | yes | new_highs_breakout | 1 | `walkforward_balanced_md_trend_highs_20261112T141956.json` | multiday, today: 0.49% / 17.60% / 29% / -1.83% (-1.06) |
-| [trend_momentum](trend_momentum.md) | yes | cross_sectional_momentum | 6 | `near_close_1550_trend_momentum_balanced_pit_20261129T220939.json` | engine_core, point_in_time, costs v2: 8.01% / 20.15% / 82% / 0.53% (0.13) |
+| [trend_momentum](trend_momentum.md) | yes | cross_sectional_momentum | 7 | `near_close_1550_trend_momentum_balanced_pit_20261129T220939.json` | engine_core, point_in_time, costs v2: 8.01% / 20.15% / 82% / 0.53% (0.13) |
 | [trend_momentum_band](trend_momentum_band.md) | yes | cross_sectional_momentum | 0 | - | no report on this machine |
 | [trend_momentum_gbm](trend_momentum_gbm.md) | yes | cross_sectional_momentum | 1 | `trend_momentum_gbm_balanced_pit_20261127T205734.json` | engine_core, point_in_time, costs v1: 9.08% / 16.36% / 82% / 1.93% (0.50) |
 | [trend_momentum_sleeve](trend_momentum_sleeve.md) | yes | cross_sectional_momentum | 0 | - | no report on this machine |
@@ -39,7 +39,7 @@ Trial registry: 9,876 configurations in 883 rows (283 runs replaced by their re-
 | [wide_stop](wide_stop.md) | no | - | 2 | `walkforward_balanced_wf_A_exp-wide_stop_20261126T151738.json` | walkforward, today: -4.53% / 30.62% / n/a / -5.67% (-4.63) |
 | [winners_run](winners_run.md) | yes | intraday_dip_reversal | 1 | `walkforward_balanced_md_winners_run_20261112T143008.json` | multiday, today: -12.59% / 65.26% / 11% / -15.46% (-7.02) |
 
-Every run, one small summary per report (60 reports): [`runs/`](runs/). Marks on the research window only; the control and the gate v2 marks as the run stored them.
+Every run, one small summary per report (62 reports): [`runs/`](runs/). Marks on the research window only; the control and the gate v2 marks as the run stored them.
 
 Pages the run scripts wrote themselves are copied unchanged into [`as_reported/`](as_reported/): `experiments_core_pit_summary.md`, `experiments_core_summary.md`, `experiments_multiday_summary.md`, `experiments_oneshots_summary.md`, `experiments_spy_cost_rerun.md`, `experiments_spy_engine.md`, `experiments_spy_summary.md`, `experiments_spy_trend_summary.md`, `experiments_summary.md`, `filing_flags_study.md`, `index_cost_calibration.md`, `market_alarm_backfill.md`.
 

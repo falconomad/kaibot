@@ -483,7 +483,11 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     # is kept and the run ends non-zero). A deliberate repair passes allow_shorter (fetch_daily.py --allow-shorter)
     if p.exists() and not allow_shorter:
         old = read_meta(p)
-        if int(old.get("rows") or 0) > table.num_rows:
+        answered = table.num_rows
+        if old.get("joined"):  # #851: a joined file is measured by its own rows, the answer by its days after the join
+            lim = date.fromisoformat(old["joined"]["until"])
+            answered = sum(d > lim for d in days)
+        if own_rows(old) > answered:
             return Outcome(req.key, "shorter", int(old.get("rows") or 0), old.get("first", ""), old.get("last", ""),
                            n_req, ref_path(root, req.key).exists(),
                            f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
@@ -499,6 +503,60 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     write_table(table, p, {**meta, "adjustment": "raw"})  # last: a bar file means the key is complete
     marker.unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok")
+
+
+# ---------------------------------------------------------------- #851 (D-8): a rename the vendor does not carry
+
+
+def _join(new: pa.Table, old: pa.Table, until: date) -> tuple[pa.Table, int]:
+    """Rows of `old` dated <= until, then rows of `new` dated after it (sorted, one per session)."""
+    import pyarrow.compute as pc
+
+    lim = pa.scalar(until, pa.date32())
+    pre = old.select(new.schema.names).cast(new.schema).filter(pc.less_equal(old.column("date"), lim))
+    own = new.filter(pc.greater(new.column("date"), lim))
+    return pa.concat_tables([pre, own]), pre.num_rows
+
+
+def join_predecessor(root: Path, key: str, old_key: str, until: date) -> dict | None:
+    """#851 (audit 3, D-8): make the stored series of `key` the company's whole history across a rename the vendor
+    does not carry: for sessions <= `until` (the old ticker's last day) the bars of `old_key` (a key asked as of a
+    date in the old ticker's life), after it the key's own bars. The key's own bars dated <= until (WBD's
+    when-issued days beside DISCA's last week) are left out; each bar keeps its own `available_ts`. The adjusted
+    reference (`ref_all`) is joined the same way when both keys have one. Idempotent: an already joined file is not
+    written again. The footer records the join (`joined`: old key, until, rows) so a later download of `key` is
+    measured by its own rows (`fetch_key`'s shorter check) and joined again by the same run.
+    Returns None when either key has no bar file or the old key has no bar dated <= until; else
+    {"key", "old_key", "until", "rows", "joined_rows", "first", "last", "written"}."""
+    root = Path(root)
+    p, q = bars_path(root, key), bars_path(root, old_key)
+    if not (p.exists() and q.exists()):
+        return None
+    meta = read_meta(p)
+    table, n_pre = _join(pq.read_table(p, schema=BARS_SCHEMA), pq.read_table(q, schema=BARS_SCHEMA), until)
+    if not n_pre:
+        return None
+    days = table.column("date").to_pylist()
+    info = {"key": old_key, "until": until.isoformat(), "rows": n_pre}
+    out = {"key": key, "old_key": old_key, "until": until.isoformat(), "rows": table.num_rows,
+           "joined_rows": n_pre, "first": days[0].isoformat(), "last": days[-1].isoformat(), "written": False}
+    if meta.get("joined") == info and meta.get("rows") == table.num_rows and meta.get("first") == out["first"]:
+        return out
+    rp, rq = ref_path(root, key), ref_path(root, old_key)
+    if rp.exists() and rq.exists():
+        rmeta = read_meta(rp)
+        ref, n_ref = _join(pq.read_table(rp, schema=REF_SCHEMA), pq.read_table(rq, schema=REF_SCHEMA), until)
+        write_table(ref, rp, {**rmeta, "rows": ref.num_rows, "joined": {**info, "rows": n_ref}})
+    write_table(table, p, {**meta, "first": out["first"], "last": out["last"], "rows": table.num_rows,
+                           "joined": info})
+    out["written"] = True
+    return out
+
+
+def own_rows(meta: dict) -> int:
+    """#851: the rows of a stored file that came with its own key's answer (a joined file's old-key rows left out)."""
+    joined = meta.get("joined") or {}
+    return int(meta.get("rows") or 0) - int(joined.get("rows") or 0)
 
 
 def write_holes(root: Path) -> int:

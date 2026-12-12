@@ -58,15 +58,15 @@
  ],
  "run_at": "2026-11-23T13:00:25+00:00",
  "set": "engine_core",
- "summaries_as_of": "2026-11-30T10:26:44+00:00",
+ "summaries_as_of": "2026-12-09T14:56:54+00:00",
  "superseded": {
-  "job": null,
+  "job": "engine-trend-momentum-pit-726-c5-2026-12-09",
   "keys": 489,
   "mark": "Superseded by #812",
   "replacement": "replaced by the re-run on the 726-key view, job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637)",
   "report": "engine_balanced_trend_momentum_pit_20261123T130025.json",
   "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the 726-key view, job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637).",
-  "url": null
+  "url": "https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637"
  },
  "universe_keys": 489,
  "universe_mode": "point_in_time"
