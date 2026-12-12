@@ -156,6 +156,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        "runner's own (requirements-ml.txt) instead of linking the engine's", scope="script"),
     _s("KAIBOT_RUNNER_PYTHON", "path", "qa-ops", "#837: the base Python for the runner's own .venv (default python3)",
        scope="script"),
+    _s("KAIBOT_RUNNER_GROUP", "text", "qa-ops", "#1149: the group install_runner.sh --daemon / --fix-perms makes the "
+       "runner's stores readable by (default kaibot-trials), for tests", scope="script"),
     _s("KAIBOT_RUNNER_DAEMON_PLIST", "path", "qa-ops", "#837: the runner's daemon plist that backup_local.sh reads "
        "its checkout from (default /Library/LaunchDaemons/com.kaibot.research-runner.plist)", scope="script"),
     _s("KAIBOT_LOG_DIR", "path", "qa-ops", "the service's log folder (default ~/Library/Logs/kaibot)", scope="script",
