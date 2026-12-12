@@ -121,7 +121,9 @@ export function nextWeekly(now: number, sessions: string[]): { decide: string; s
     const first = sessions.find((s) => monday(s) === wk && wd(s) >= 3) ?? d;
     if (first !== d || !open(d)) continue;
     let before = addDays(d, -1);
-    for (let i = 0; i < 14 && !isTradingDay(before); i++) before = addDays(before, -1);
+    // a day the calendar covers counts only if it lists it; before the calendar's first day, NYSE days
+    const closed = (x: string) => !isTradingDay(x) || (x >= sessions[0] && !sessions.includes(x));
+    for (let i = 0; i < 14 && closed(before); i++) before = addDays(before, -1);
     return { decide: before, send: d };
   }
   return null;

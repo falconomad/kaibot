@@ -183,12 +183,15 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
   });
   const pending = overview.pending_commands.some((p) => p.kind === "set_level");
   // the receipt: sent -> applied once the engine has taken the command off the queue
+  // applied: the engine took it off the queue and the run's segments show it (not merely "no answer yet" before the
+  // overview is read again)
+  const shows = sent !== null && (plan.next?.level ?? plan.current ?? run.level) === sent.level;
   useEffect(() => {
-    if (sent && sent.doneAt === null && !pending && !cmd.isPending) {
+    if (sent && sent.doneAt === null && !pending && !cmd.isPending && shows) {
       const t = setTimeout(() => setSent((s) => (s && s.doneAt === null ? { ...s, doneAt: Date.now() } : s)), 0);
       return () => clearTimeout(t);
     }
-  }, [sent, pending, cmd.isPending]);
+  }, [sent, pending, cmd.isPending, shows]);
   const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : offline ? "offline" : "sent";
   const lines = levelCardLines(current, pot, endPct);
   const scheduled = plan.next ? scheduledText(current, plan.next) : null;

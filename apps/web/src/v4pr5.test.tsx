@@ -31,7 +31,7 @@ describe("Engine: status first", () => {
     expect(t).toContain("Safety checks Engine Running · mac OK Watchdog watching");
     expect(t).toContain("Safety net Armed");
     expect(t).toContain("Paper account Clean");
-    expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: ten-year test being re-run Go / no-go");
+    expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: ten-year test being re-run Rule");
     expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Technical details<\/span>/);
   });
 });
