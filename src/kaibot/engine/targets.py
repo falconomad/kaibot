@@ -26,7 +26,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 from kaibot.engine.execution import ExecutionPolicy, ExecutionRefused
 from kaibot.engine.orders import UNCONFIRMED, OrderManager, OrderRecord
@@ -64,6 +65,8 @@ def targets_from_plan(plan, purposes: Mapping[Key, str] | None = None) -> list[T
 
 
 SESSION_TIFS = frozenset({"day", "cls", "opg"})  # the times in force that end with their session's close
+CLS_CUTOFF = time(15, 50)  # #1014: a closing-auction order sent at or after this (ET) joins the NEXT auction
+_NY = ZoneInfo("America/New_York")
 
 
 def ended_with_session(r: OrderRecord, session: str | None) -> bool:
@@ -77,7 +80,21 @@ def ended_with_session(r: OrderRecord, session: str | None) -> bool:
     guarded as before: a fill the order reported (`unbooked`, #333/#507) and shares the venue holds beyond the
     ledger (the reconciliation's difference refuses the buy)."""
     return bool(session) and bool(r.session) and r.session < str(session) and r.tif in SESSION_TIFS \
-        and r.state not in UNCONFIRMED
+        and r.state not in UNCONFIRMED and not _next_auction(r)
+
+
+def _next_auction(r: OrderRecord) -> bool:
+    """#1014 (weekly stateful seed 650006997): a closing-auction order sent in its session's evening (after the
+    auction's cutoff) is for the NEXT session's auction: it is still working there. Counted as ended, the next
+    session's send bought the sleeve's shares a second time beside it. (An early close's earlier cutoff is not
+    known here: such an order is judged as before.)"""
+    if r.tif != "cls" or not r.created:
+        return False
+    try:
+        t = datetime.fromisoformat(str(r.created).replace("Z", "+00:00")).astimezone(_NY)
+    except ValueError:
+        return False
+    return t.date().isoformat() == r.session and t.time() >= CLS_CUTOFF
 
 
 def _working(om: OrderManager, key: Key, session: str | None = None) -> list[OrderRecord]:
