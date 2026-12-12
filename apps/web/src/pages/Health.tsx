@@ -29,6 +29,8 @@ import { reconLine, reconcileFrom } from "../lib/reconcile";
 import { ReconcileAccept } from "../components/ReconcileAccept";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
+import { safetyLine } from "../lib/safetyline";
+import { Controls } from "./Controls";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -169,6 +171,8 @@ function VersionCard({ h }: { h: HealthData }) {
 
 type HealthData = Awaited<ReturnType<typeof api.health>>;
 
+const LINE_DOT = { ok: "var(--up)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" } as const;
+
 /** v4 Engine (docs/design/mobile_first_v4.md, "Engine"): is it running, and is it safe. The status, a halt, four
  *  safety checks and today first; the technical detail (version, fingerprints, LLM budget, processes, halts, the
  *  operations log) behind one "Technical details" row. */
@@ -178,12 +182,25 @@ export const shortHost = (h: unknown) => { const s = String(h ?? ""); return s.l
 
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
-  const { run, overview, risk, stops = UNKNOWN_STOPS } = useRunCtx();
+  const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
   // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
   const [books, setBooks] = useState(false);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setBooks(true); };
-  if (q.isPending) return <Skeleton />;
-  if (q.isError) return <ErrorState what="Engine health" error={q.error} retry={() => q.refetch()} />;
+  // The run's controls (pages/Controls.tsx), moved from Run & settings: the first block under the status, and shown
+  // also while the engine's health is loading or failed, so stopping never waits on it. They need the overview: say so
+  // while it loads or if it failed, rather than leaving them out without a word.
+  const live = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
+  const controls = live && (overview ? <Controls run={run} overview={overview} />
+    : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
+    : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><p className="skeleton" role="status">Loading…</p></section>);
+  if (q.isPending || q.isError) return (
+    <>
+      <h1 className="page-title">Safety</h1>
+      {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
+      {controls}
+      {q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}
+    </>
+  );
   const h = q.data;
   const procs = h.heartbeat.filter((b) => b.process in PROC);
   const lastDead = h.deadman.runs[0];
@@ -202,12 +219,18 @@ export function Health() {
   const scan = scanSummary(engine?.detail?.scan, engine?.detail?.entries_today ?? 0);
   const recon = reconcileFrom(engine?.detail);
   const shadow = shadowReviews(md, h.events.filter((e) => e.run_id === null || e.run_id === run.id));
+  // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
+  const line = safetyLine({ run, chip, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [],
+    warn: risk?.severity === "warn" ? risk.items : [] });
   return (
     <>
-      <h1 className="page-title">Engine</h1>
-      <div className="headline">
-        <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: chip.journal ? "var(--fail)" : chip.live ? "var(--up)" : "var(--text-3)" }} aria-hidden="true" />
-        <span><b>{chip.text}</b>{beatTs ? chip.fresh?.text && <><br /><FreshNote f={chip.fresh} what="Engine" inline /></> : <><br /><span className="muted">Has not checked in yet</span></>}</span>
+      {/* page_map_v5.md section 2 (#1322): Engine is now Safety: one status sentence, the two controls moved here from
+          Run & settings, then the checks, today and the technical details */}
+      <h1 className="page-title">Safety</h1>
+      <div className={`headline safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
+        <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: LINE_DOT[line.tone] }} aria-hidden="true" />
+        <span><b>{line.state}</b> {line.next}
+          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what="Engine" inline /></> : <> · has not checked in yet</>}</span></span>
       </div>
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
@@ -234,6 +257,8 @@ export function Health() {
         )}
         {noDecisionRows(md, chip.live ? null : h.events, stops)}
       </div>
+
+      {controls}
 
       <h2 className="section-h">Safety checks</h2>
       <ul className="rows">

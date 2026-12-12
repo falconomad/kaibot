@@ -21,7 +21,7 @@ import { startTheme } from "./lib/theme";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
-const Health = lazy(() => load["/health"]().then((m) => ({ default: m.Health })));
+const Health = lazy(() => load["/safety"]().then((m) => ({ default: m.Health })));
 const Tape = lazy(() => load["/activity"]().then((m) => ({ default: m.Tape })));
 const Report = lazy(() => load["/report"]().then((m) => ({ default: m.Report })));
 const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
@@ -119,7 +119,9 @@ function Gate() {
         <Route path="tape" element={<Navigate to="/activity" replace />} />
         <Route path="holdings" element={<Navigate to="/positions" replace />} />
         <Route path="report" element={page("Report", <Report />)} />
-        <Route path="health" element={page("Engine", <Health />)} />
+        {/* page_map_v5.md section 8: Engine is now Safety (with the controls from Run & settings) */}
+        <Route path="safety" element={page("Safety", <Health />)} />
+        <Route path="health" element={<Moved to="/safety" />} />
         {/* #1339 (page_map_v5 section 8): Go / no-go and Strategy are the Rule page now; old links keep working */}
         <Route path="rule" element={page("Rule", <Rule />)} />
         <Route path="rule/retired" element={page("Strategy", <Strategy />)}>

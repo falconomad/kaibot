@@ -125,7 +125,7 @@ describe("one freshness cue", () => {
     const budget = { day: "2026-11-25", day_usd: 0, month_usd: 0, state: "ok", alert: false, caps: { daily_soft: 1, monthly_alert: 15, monthly_hard: 20 },
       calls_today: 0, open_reserved_usd: 0, by_purpose: {} } as LlmBudget;
     const t = text(render(<Health />, { ctx: ctxFor(run, { overview: overview(hb) }), seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] }));
-    expect(t).toMatch(/^Engine Running Trading:/);
+    expect(t).toMatch(/^Safety All good\. kaibo is running\. Running Trading:/); // #1322: Engine is Safety, one status sentence first
     expect(t).not.toMatch(/Checked in/);
   });
 });

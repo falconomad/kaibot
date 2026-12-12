@@ -272,7 +272,9 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     return row
 
 
-REACH = ["/", "/positions", "/activity", "/health", "/more", "/report", "/gate", "/strategy", "/settings", "/start", "/how"]
+# Page map v5 (#1322): the seven destinations and Help, from the tab bar or More (Results and Rule lead to /report and
+# /strategy until their pages are on main, src/routes.ts DEST). Go / no-go and Start over are two steps (Results, Settings).
+REACH = ["/", "/positions", "/activity", "/safety", "/more", "/report", "/strategy", "/settings", "/how"]
 
 # The name and the logo as the browser has them (#254): the tab title, the header, the manifest, and every icon the page
 # and the manifest point to (each must load as an image of the size it claims).
@@ -479,7 +481,7 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append(f"PAPER is a tag on the logo's top right: its top on the letters' top, 4-6 px after them, text 12 px or more: {hdr}")
     if hdr["rows"] != 1 or abs(hdr["hug"]) > 0.5:
         fails.append(f"header: one row, and the logo's box must hug its letters: {hdr}")
-    if [t[0] for t in tabs] != ["Home", "Positions", "Activity", "Engine", "More"] or any(t[1] < 48 for t in tabs):
+    if [t[0] for t in tabs] != ["Home", "Positions", "Activity", "Safety", "More"] or any(t[1] < 48 for t in tabs):
         fails.append(f"tab bar: {tabs}")
     links = set(pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => a.getAttribute('href'))"))
     pg.click("nav.tabbar a[href='/more']")
@@ -798,7 +800,7 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
             pg.wait_for_timeout(1200)
             if not pg.locator("[role=dialog]").count() and "/activity" not in pg.url:
                 fails.append(f"#724 at {w} px: the first 'Since you last looked' row did not open Activity")
-        pg.goto(audit.APP + "/health", wait_until="load")
+        pg.goto(audit.APP + "/safety", wait_until="load")
         pg.wait_for_selector("main > *")
         pg.wait_for_timeout(1200)
         # the engine is offline here, so the trading line carries no halt: the chips are in "Recent halts"
@@ -857,6 +859,14 @@ STRIP_JS = ("(sel) => { const e = document.querySelector(sel); if (!e) return nu
             "return [e.innerText.split('\\n')[0].slice(0, 60), b.height > 0 && b.width > 0, b.right <= innerWidth + 1]; }")
 
 
+def switched(ok, failing, down: dict):
+    """The mock, or the failing one while down["on"]. One argument only: Playwright hands a handler that takes two the
+    request as well, which a lambda with defaults took as `down` (TypeError: 'Request' object is not subscriptable)."""
+    def handler(route):
+        return (failing if down["on"] else ok)(route)
+    return handler
+
+
 def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails: list[str]) -> None:
     widths = [(360, 640), *PHONES]
     for w, h in widths:
@@ -865,7 +875,7 @@ def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str,
         mock = mock_data.Mock("running", now)
         down = {"on": False}
         ok, failing = serve(mock, dist, now), serve_failing(DbDownMock("running", now), dist, now)
-        ctx.route("**/*", lambda route, down=down, ok=ok, failing=failing: (failing if down["on"] else ok)(route))
+        ctx.route("**/*", switched(ok, failing, down))
         pg = ctx.new_page()
         pg.goto(audit.APP + "/", wait_until="load")
         pg.wait_for_selector("main > *")
@@ -1054,7 +1064,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
     import stress_mock
     now, session = CLOSED, signed_in(CLOSED)
     for w, h in PHONES:
-        for name, path in [("home", "/"), ("positions", "/positions"), ("engine", "/health")]:
+        for name, path in [("home", "/"), ("positions", "/positions"), ("engine", "/safety")]:
             ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
             ctx.add_init_script(audit.INIT)
             ctx.add_init_script(session)
