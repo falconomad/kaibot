@@ -88,7 +88,8 @@ class CorporateActions:
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200]}, self._rid())
             return
         for a in acts:
-            if self.corporate_actions is None and self._split_after_buy(b, a, today):
+            if self.corporate_actions is None and (self._split_after_buy(b, a, today)
+                                                   or self._split_before_late_fill(b, a, today)):
                 continue
             self._book_action(b, self._whole_split(b, a, bpos, rows) if self.corporate_actions is None else a)
         if self.corporate_actions is None:
@@ -165,6 +166,36 @@ class CorporateActions:
                                                               "day": on, "why": why,
                                                               "action": "entries in the stock stay blocked: check "
                                                                         "the paper account"}, self._rid())
+        return True
+
+    def _split_before_late_fill(self, b, a: Action, today: date) -> bool:
+        """DST seed 796779001 (march_gap): a buy of the stock filled at the venue before the ex-date, part of its
+        fill not booked yet (its account activity is late: `LiveDaily.unbooked_shares`). Booked now, the split
+        would divide only the shares booked so far, and the late activity would then add its pre-split count
+        unadjusted (the ledger held 6 shares of B where the venue held 4: 4 booked, split to 2, then the late 4).
+        The split waits until the fill is booked (the drift and share checks keep entries in the stock blocked
+        meanwhile); said once a session. A sale's late fill waits the same way."""
+        if a.kind != "split" or not b.holders(a.symbol) or (a.ref and a.ref in b.booked) \
+                or (a.row_ref and a.row_ref in b.booked) or self.daily is None:
+            return False
+        try:
+            late = abs(float(self.daily.unbooked_shares().get(a.symbol, 0.0)))
+        except Exception:
+            log.exception("split of %s: the unbooked fills are unreadable: not booked now", a.symbol)
+            late = math.inf
+        if late <= 1e-9:
+            return False
+        said = getattr(self, "_split_not_said", set())
+        if (str(today), a.symbol, "late_fill") not in said:
+            self._split_not_said = said | {(str(today), a.symbol, "late_fill")}
+            why = (f"{late:g} shares of {a.symbol} filled at the venue are not booked yet (their account activity "
+                   "is late): the split is booked once they are")
+            log.error("split of %s: %s", a.symbol, why)
+            self.store.event("corporate_action_not_adopted", {"kind": "split", "symbol": a.symbol, "new_symbol": "",
+                                                              "day": str(today), "why": why,
+                                                              "action": "entries in the stock stay blocked until the "
+                                                                        "fill is booked and the split with it"},
+                             self._rid())
         return True
 
     def _say_split_not_booked(self, today: date, unbooked: list) -> None:
