@@ -1907,6 +1907,10 @@ class Checker:
         self.bought: dict[str, list[tuple[str, datetime]]] = {}
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.withheld: set[tuple[str, str]] = set()
+        # #1183 (audit 4 T-1): (session, symbol) -> the shares the journal booked on that session's own market buys.
+        # 12d's "held" baseline is the book BEFORE the window's buys: a kill in the send minute lets the restarted
+        # engine book the first execution of the day's own buy before the checker's first look at the window
+        self.own_buys_booked: dict[tuple[str, str], float] = {}
         self.sized: list[tuple[str, int]] = []  # (session, buys) the size check judged (15, #862)
         self.ruled: list[tuple[str, tuple, bool]] = []  # #862: (fill session, names wanted, market on) 15e judged
         self.resized: list[tuple] = []  # #862: (session, symbol, held, target) resize trades 15f saw
@@ -2020,6 +2024,10 @@ class Checker:
                 if aid is not None:
                     self.booked.add(aid)
                 sign = 1.0 if b["side"] == "buy" else -1.0
+                own = str(b.get("coid") or "").split("-")
+                if b["side"] == "buy" and len(own) >= 4 and own[-2] in MARKET_PURPOSES and own[-4] == b["symbol"]:
+                    key = (f"{own[-3][:4]}-{own[-3][4:6]}-{own[-3][6:8]}", str(b["symbol"]))
+                    self.own_buys_booked[key] = self.own_buys_booked.get(key, 0.0) + float(b["qty"])
                 self.fills_cash += -sign * float(b["qty"]) * float(b["px"]) - float(b.get("fees") or 0.0)
                 self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * float(b["qty"])
             elif kind == "md_send":
@@ -2437,8 +2445,11 @@ class Checker:
         if start <= now < end:
             if day not in self.held_at:
                 book = eng.ledger.book(self.rid)
-                self.held_qty[day] = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
-                self.held_at[day] = set(self.held_qty[day])
+                held = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
+                self.held_at[day] = set(held)
+                # #1183: less what this window's own buys have already booked (a kill in the send minute books them
+                # at the restart, before this first look): the baseline is the book the send was sized from
+                self.held_qty[day] = {s: q - self.own_buys_booked.get((day, s), 0.0) for s, q in held.items()}
             blocked = self._buy_blocked(now, day)
             if blocked is not None:
                 self.buy_chances.setdefault(day, []).append((now, blocked))
