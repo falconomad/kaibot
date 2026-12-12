@@ -3,7 +3,8 @@
 The second engine audit found three gaps. The backups sat on the same disk as what they protect. They left out the
 research stores and the runner's `done.json`. And nobody had ever restored one. This page covers what is backed up, the
 encrypted copy that leaves the Mac, the drill that proves a backup restores, and the secrets, which are never in a
-backup and need a second copy of their own.
+backup and need a second copy of their own. How much may be lost and how long each part may be away (the recovery
+objectives, audit 4 O-8): [recovery.md](recovery.md).
 
 ## What is backed up
 
