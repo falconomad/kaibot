@@ -456,7 +456,7 @@ def test_split_rows_with_the_record_take_its_ratio_and_other_rows_are_not_splits
     unbooked: list = []
     got = actions_from_activities(rows, {"A": 10.0, "B": 5.0}, {"A": 15.0, "B": 5.0},
                                   announced={"A": [("2026-12-01", 2.0)]}, unbooked=unbooked)
-    assert got == [Action("A", "2026-12-01", "split", ratio=2.0, ref="alpaca:1")]
+    assert got == [Action("A", "2026-12-01", "split", ratio=2.0, ref="split:A:2026-12-01:2", row_ref="alpaca:1")]
     assert unbooked == []
 
 
@@ -546,7 +546,7 @@ def test_a_split_row_named_by_the_record_is_booked_only_for_shares_the_ledger_ho
     ann = {s: [("2026-12-01", r)] for s, r in (("A", 1.0), ("B", 2.0), ("C", 2.0), ("D", 2.0))}
     got = actions_from_activities([split_row(s) for s in "ABCD"], {"A": 10.0, "B": 0.5, "D": 0.0}, {},
                                   announced=ann)
-    assert got == [Action("B", "2026-12-01", "split", ratio=2.0, ref="alpaca:B")]
+    assert got == [Action("B", "2026-12-01", "split", ratio=2.0, ref="split:B:2026-12-01:2", row_ref="alpaca:B")]
 
 
 def test_the_announced_split_is_the_nearest_record_within_five_days_with_a_real_ratio():

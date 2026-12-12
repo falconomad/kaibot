@@ -91,7 +91,8 @@ ROW = {"activity_type": "SPLIT", "id": "20261110::c", "date": "2026-11-10", "sym
 def test_a_split_is_booked_at_the_announced_ratio_whatever_the_share_counts_say():
     # the venue holds 15 after a stop sold part: the counts would say 5, the record says 10
     (a,) = actions_from_activities([ROW], {"NVDA": 3}, {"NVDA": 15}, announced={"NVDA": [("2026-11-10", 10.0)]})
-    assert (a.kind, a.symbol, a.ratio, a.ref) == ("split", "NVDA", 10.0, "alpaca:20261110::c")
+    assert (a.kind, a.symbol, a.ratio, a.ref, a.row_ref) == ("split", "NVDA", 10.0, "split:NVDA:2026-11-10:10",
+                                                             "alpaca:20261110::c")  # audit v1 #2: keyed by the split
 
 
 def test_a_split_the_record_does_not_name_is_not_booked_and_said():

@@ -1,8 +1,8 @@
 # spy_noise_band: results of every run on record
 
-Written 2026-11-30T10:26:44+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/spy_noise_band.md`. Family in gate v3: spy_intraday_momentum.
+Written 2026-12-09T14:56:54+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/spy_noise_band.md`. Family in gate v3: spy_intraday_momentum.
 
-- Trials logged: 13 configurations for this rule, 15 for its family, 9,876 in the whole registry.
+- Trials logged: 13 configurations for this rule, 15 for its family, 10,890 in the whole registry.
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_spy_cost_rerun.md`](as_reported/experiments_spy_cost_rerun.md), [`experiments_spy_engine.md`](as_reported/experiments_spy_engine.md), [`experiments_spy_summary.md`](as_reported/experiments_spy_summary.md).
@@ -74,9 +74,9 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 | check15 | checks every 15 minutes from 10:00 to 15:45 | -0.02% | -0.09 points | 1.94% | -0.05 | n/a | n/a (n/a) | -0.10% (-0.68) | 0.01 |
 | exit1555 | the close exit becomes a sale at the open of the 15:55 bar (checks unchanged) | 0.09% | +0.02 points | 0.92% | 0.20 | n/a | n/a (n/a) | 0.01% (0.07) | 0.01 |
 
-## spy_cost_rerun, today, costs v2_index, v2idx
+## spy_cost_rerun, point_in_time, costs v2_index, v2idx
 
-Report `spy_cost_rerun_balanced_20261126T153719.json`, run 2026-11-26T15:37:19+00:00 at code `2744cf6`. Account `spy_noise_band|v2idx`. Engine: simbroker. Universe: today. Cost model: v2_index. SPY series: spy_total_return.
+Report `spy_cost_rerun_balanced_20261205T223538.json`, run 2026-12-05T22:35:38+00:00 at code `4be5fea5`. Account `spy_noise_band|v2idx`. Engine: simbroker. Universe: point_in_time. Cost model: v2_index. SPY series: spy_total_return.
 
 Status as the report states it: cost re-run of the configuration of issue #202; not a verdict
 

@@ -34,13 +34,22 @@ empty results file, so no score was posted. Since then:
 A survivor is a line the tests do not notice changing. Each one becomes a test (the issue names the mutant) or is
 documented as equivalent (it cannot change behaviour) in tests/mutation/equivalent.toml (or a file of
 tests/mutation/equivalent/) with the reason, after which
-it is not reported again.
+it is not reported again. #1155 (final v1 tests audit, finding 4): mutmut numbers mutants by their order among the
+covered lines, so a name can come to mean another mutant. An entry carries `diff`, the hash of its mutant's changed
+lines (`diff_hash` of `mutmut show`); a survivor counts as equivalent only when its own diff has that hash. One that
+does not is reported as a survivor and its entry is listed as stale. An entry without `diff` still counts by name
+(warn-only, counted in the report) until `hashes` / `apply-hashes` fill it in:
+
+    python scripts/mutation_run.py hashes TARGET --out DIR   generate TARGET's mutants (no test of a mutant runs)
+                                                             and write the hash of every entry's mutant
+    python scripts/mutation_run.py apply-hashes DIR          write those hashes into the entries (diff = "...")
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -328,6 +337,115 @@ def diff_of(work: Path, mutant: str) -> str:
         return f"(no diff: {e})"
 
 
+def diff_hash(diff: str) -> str | None:
+    """#1155: what a mutant changes, independent of its number, its line numbers and the file header: the hash of
+    its changed lines (`-`/`+`, stripped). None when the text has no changed line (no diff could be read)."""
+    changed = [f"{ln[0]}{ln[1:].strip()}" for ln in diff.splitlines()
+               if ln[:1] in "-+" and not ln.startswith(("---", "+++"))]
+    if not changed:
+        return None
+    return hashlib.sha256("\n".join(changed).encode()).hexdigest()[:12]
+
+
+def classify(res: dict[str, str], equivalent: list[dict], diff) -> tuple[list[dict], dict]:
+    """#1155: the survivors of `res` (mutant -> status) after the documented equivalent mutants, and what the
+    entries said: `equivalent` (counted), `stale` (an entry whose `diff` hash is not the survivor's: the survivor
+    is reported), `unhashed` (counted by name only: warn-only). `diff(mutant)` gives a mutant's diff text."""
+    by = {e["mutant"]: e for e in equivalent}
+    survivors, stale, eq, unhashed = [], [], 0, 0
+    for k, s in res.items():
+        if s not in SURVIVING:
+            continue
+        pat = next((p for p in by if fnmatchcase(k, p)), None)
+        if pat is not None:
+            want = by[pat].get("diff")
+            if not want:
+                eq += 1
+                unhashed += 1
+                continue
+            d = diff(k)
+            got = diff_hash(d)
+            if got == want:
+                eq += 1
+                continue
+            stale.append({"entry": pat, "mutant": k, "want": want, "got": got})
+            survivors.append({"mutant": k, "diff": d})
+            continue
+        survivors.append({"mutant": k, "diff": diff(k) if len(survivors) < SURVIVORS_SHOWN else ""})
+    return survivors, {"equivalent": eq, "stale": stale, "unhashed": unhashed}
+
+
+def hashes(name: str, out: Path, minutes: float = 30, jobs: int = 4, work: Path | None = None) -> dict:
+    """#1155: generate the target's mutants at this commit (mutmut's clean run and coverage, then no mutant's test:
+    the name pattern matches none) and write the diff hash of every [[equivalent]] entry's mutant to
+    `out/<target>-hashes.json` (mutant -> {"hash", "diff"}, or null when no such mutant exists any more)."""
+    targets = load_targets()
+    if name not in targets:
+        raise SystemExit(f"unknown target {name}: {', '.join(targets)}")
+    target = targets[name]
+    own = work is None
+    work = Path(tempfile.mkdtemp(prefix=f"kb-mut-hash-{name}-")) if own else work
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        prepare(name, target, work)
+        meta = work / "mutants" / (target["source"] + ".meta")
+        with open(out / f"{name}-hashes.log", "w") as log:
+            run_mutmut(work, minutes, jobs, log, meta, ["__kb_no_such_mutant__*"])
+        have = set(results(work, target["source"]))
+        if not have:
+            tail = (out / f"{name}-hashes.log").read_text()[-3000:]
+            raise SystemExit(f"mutmut generated no mutants for {name}:\n{tail}")
+        mod = module_of(target["source"]) + "."
+        got: dict[str, dict | None] = {}
+        for e in load_equivalent():
+            m = e["mutant"]
+            if not m.startswith(mod) or any(c in m for c in "*?["):
+                continue
+            if m not in have:
+                got[m] = None
+                continue
+            d = diff_of(work, m)
+            h = diff_hash(d)
+            got[m] = None if h is None else {"hash": h, "diff": "\n".join(d.splitlines()[-12:])}
+        (out / f"{name}-hashes.json").write_text(json.dumps(got, indent=1, sort_keys=True))
+        return got
+    finally:
+        if own:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def apply_hashes(dirs: list[str], files: list[Path] | None = None) -> dict[str, int]:
+    """#1155: write each hash of `hashes`' files into its entry: `diff = "<hash>"` on the line after `mutant`
+    (replacing an older one). Returns counts: written, missing (no such mutant at HEAD: the entry stays unhashed)."""
+    found: dict[str, dict | None] = {}
+    for d in dirs:
+        for p in sorted(Path(d).rglob("*-hashes.json")):
+            found.update(json.loads(p.read_text()))
+    if files is None:
+        files = ([EQUIVALENT] if EQUIVALENT.exists() else []) + sorted(EQUIVALENT_DIR.glob("*.toml"))
+    written = 0
+    for f in files:
+        lines = f.read_text().splitlines(keepends=True)
+        out, i = [], 0
+        while i < len(lines):
+            ln = lines[i]
+            out.append(ln)
+            i += 1
+            st = ln.strip()
+            if st.startswith("mutant = "):
+                m = tomllib.loads(st)["mutant"]
+                if i < len(lines) and lines[i].strip().startswith("diff = "):
+                    if found.get(m):
+                        i += 1  # replaced below
+                    else:
+                        continue
+                if found.get(m):
+                    out.append(f'diff = "{found[m]["hash"]}"\n')
+                    written += 1
+        f.write_text("".join(out))
+    return {"written": written, "missing": sum(1 for v in found.values() if not v)}
+
+
 def units(weights: dict[str, int], n: int) -> dict[str, float]:
     """What the parts are made of: a function, or, for a function larger than half a part's share, ten pieces of it
     by the last digit of its mutants' numbers (`f|d`). One function's mutants can take a whole budget (reconcile's
@@ -385,15 +503,7 @@ def run(name: str, minutes: float, jobs: int, out: Path, work: Path | None = Non
         if not res or all(v == "not checked" for v in res.values()) and took < minutes * 60 - 5 and not stopped:
             tail = (out / f"{rid}.log").read_text()[-3000:]
             raise SystemExit(f"mutmut tried nothing for {rid} (its clean test run failed?):\n{tail}")
-        equivalent = {e["mutant"]: e["reason"] for e in load_equivalent()}
-        survivors = []
-        for k, s in res.items():
-            if s not in SURVIVING:
-                continue
-            why = next((r for pat, r in equivalent.items() if fnmatchcase(k, pat)), None)
-            if why is not None:
-                continue
-            survivors.append({"mutant": k, "diff": diff_of(work, k) if len(survivors) < SURVIVORS_SHOWN else ""})
+        survivors, eq = classify(res, load_equivalent(), lambda k: diff_of(work, k))
         counts: dict[str, int] = {}
         for s in res.values():
             counts[s] = counts.get(s, 0) + 1
@@ -402,8 +512,7 @@ def run(name: str, minutes: float, jobs: int, out: Path, work: Path | None = Non
                   "stopped": stopped.get("why"), "minutes": round(took / 60, 1),
                   "mutants": len(res), "counts": counts, "tried": tried,
                   "score": round(counts.get("killed", 0) / tried, 3) if tried else None,
-                  "equivalent": sum(1 for k, s in res.items() if s in SURVIVING
-                                    and any(fnmatchcase(k, p) for p in equivalent)),
+                  "equivalent": eq["equivalent"], "stale": eq["stale"], "unhashed": eq["unhashed"],
                   "survivors": survivors}
         (out / f"{rid}.json").write_text(json.dumps(report, indent=1))
         (out / f"{rid}.md").write_text(summary([report], expected={}))
@@ -435,6 +544,8 @@ def fold(reports: list[dict]) -> list[dict]:
                     "counts": counts, "tried": tried,
                     "score": round(counts.get("killed", 0) / tried, 3) if tried else None,
                     "equivalent": sum(r.get("equivalent", 0) for r in rs),
+                    "stale": [x for r in rs for x in r.get("stale", [])],
+                    "unhashed": sum(r.get("unhashed", 0) for r in rs),
                     "survivors": [s for r in sorted(rs, key=lambda r: (r.get("shard") or [1, 1])[0])
                                   for s in r["survivors"]]})
     return out
@@ -484,6 +595,16 @@ def summary(reports: list[dict], shown: int = 25, expected: dict[str, int] | Non
     if why:
         lines += ["**Not finished** (the workflow fails until every target finishes, #866):", "",
                   *[f"- {w}" for w in why], ""]
+    stale = [(r["target"], x) for r in folded for x in r.get("stale", [])]
+    if stale:
+        lines += [f"**Stale equivalent entries** ({len(stale)}; #1155): the mutant of this name is no longer the one "
+                  "the entry describes (its diff hash differs), so it is reported as a survivor below. Read it "
+                  "again and fix the entry (name, reason, `diff`) or kill it with a test.", "",
+                  *[f"- {t}: `{x['entry']}` (entry {x['want']}, now {x['got']})" for t, x in stale], ""]
+    unhashed = sum(r.get("unhashed", 0) for r in folded)
+    if unhashed:
+        lines += [f"Warning: {unhashed} survivors were counted equivalent by name only: their entries have no `diff` "
+                  "hash yet (`mutation_run.py hashes` / `apply-hashes`, #1155).", ""]
     lines += ["Survivors: each becomes a test, or an `[[equivalent]]` entry in tests/mutation/equivalent.toml "
               "with the reason. Diffs of all survivors are in the run's artifact."]
     for r in folded:
@@ -532,7 +653,22 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out")
     s.add_argument("--strict", action="store_true", help="exit 1 when a target or part is missing or unfinished")
     s.add_argument("--only", default="", help="comma-separated targets a trial run ran (default: all are expected)")
+    h = sub.add_parser("hashes", help="#1155: the diff hash of every equivalent entry's mutant at this commit")
+    h.add_argument("target")
+    h.add_argument("--out", default="mutation-results")
+    h.add_argument("--minutes", type=float, default=30)
+    h.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
+    ah = sub.add_parser("apply-hashes", help="#1155: write the hashes of `hashes` into the entries")
+    ah.add_argument("dirs", nargs="+")
     a = ap.parse_args(argv)
+    if a.cmd == "hashes":
+        got = hashes(a.target, Path(a.out), a.minutes, a.jobs)
+        print(f"{a.target}: {sum(1 for v in got.values() if v)} entries hashed, "
+              f"{sum(1 for v in got.values() if not v)} name no mutant at this commit")
+        return 0
+    if a.cmd == "apply-hashes":
+        print(json.dumps(apply_hashes(a.dirs)))
+        return 0
     if a.cmd == "run":
         rep = run(a.target, a.minutes, a.jobs, Path(a.out), Path(a.work) if a.work else None, a.shard)
         print(summary([rep], shown=5, expected={}))

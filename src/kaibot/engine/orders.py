@@ -278,6 +278,9 @@ class OrderManager:
             for k in ("stop", "limit", "qty"):
                 if r is not None and b.get(k) is not None:
                     setattr(r, k, float(b[k]))
+            if r is not None and b.get("type") is not None:  # #1014: a new style; its prices as given (None too)
+                r.type, r.tif = str(b["type"]), str(b["tif"])
+                r.limit, r.stop = (None if b.get(k) is None else float(b[k]) for k in ("limit", "stop"))
         elif kind == "om_state":
             r = self.orders.get(b["coid"])
             if r is None:
@@ -494,6 +497,11 @@ class OrderManager:
                                          "refuses a duplicate)", misses=0, last_miss=None)
         terms = {k: v for k, v in (("qty", req.qty), ("limit", req.limit_price), ("stop", req.stop_price))
                  if v is not None and float(v) != float(getattr(r, k) or 0.0)}
+        if (req.type, req.time_in_force) != (r.type, r.tif):
+            # #1014 (stateful seed 650006997): a near-close market buy called lost at 15:52 was sent again at 19:54
+            # on its OLD terms (market, day) when the caller asked for a closing-auction order: the order left
+            # outside its window. The caller's policy built `req` for now: its style is the order's style
+            terms |= {"type": req.type, "tif": req.time_in_force, "limit": req.limit_price, "stop": req.stop_price}
         if terms:
             self._append("om_terms", {"coid": r.coid, **terms})
         try:
