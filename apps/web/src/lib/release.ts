@@ -63,7 +63,7 @@ export function behindText(run: Running, b: Behind | null | undefined): string {
   const name = run.label ?? (run.sha ? `code ${run.sha.slice(0, 8)}` : "the running code");
   if (!b || b.behind === null) return `How far main is ahead of ${name} is not known right now (GitHub did not answer).`;
   if (b.behind === 0) return `The engine runs ${name}, which is everything on main.`;
-  return `Main is ${b.behind} commit${b.behind === 1 ? "" : "s"} ahead of ${name}, the release the engine runs.`;
+  return `Main is ${b.behind} commit${b.behind === 1 ? "" : "s"} ahead of ${name}, the ${run.label ? "release" : "code"} the engine runs.`;
 }
 
 /** Why main waits: the release path (docs/ops; audit 4, O-6). Said once, under the line, only when main is ahead. */
