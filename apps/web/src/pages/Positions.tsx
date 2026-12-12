@@ -375,8 +375,9 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
         {live ? <><span>Price now</span><span /><span className="v num"><Tick value={v.price}>{px(v.price)}</Tick></span>
           {v.day !== null && v.dayPct !== null && <><span>Today</span><span /><span className={`v num ${tone(v.day)}`}><Tick value={v.day}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></span></>}</>
           : <><span>Price at the close</span><span /><span className="v">{px(p.mark)}{p.priced ? "" : " (last known)"}</span></>}
-        <span>Size, of the pot</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}%` : "—"}</span>
-        <span>Sector</span><span /><span className="v">{sectorText(p.sector) ?? sectorOf(p.symbol) ?? "not known"}</span>
+        {/* #1333 b, c: the same words as the table ("Weight"), and a sector's name, not its fund's ticker */}
+        <span>Weight</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}% of the pot` : "—"}</span>
+        <span>Sector</span><span /><span className="v">{sectorName(sectorText(p.sector)) ?? sectorOf(p.symbol) ?? "not known"}</span>
         <span>Safety stop at the broker</span><span /><span className={`v ${p.stop || byList ? "" : "loss"}`}>{p.stop
           ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${v.stopBelowPct !== null ? ` · ${v.stopBelowPct.toFixed(1)}% below` : ""}`
           : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
@@ -436,7 +437,7 @@ function NextClose({ orders, extra = [], today }: { orders: (ReturnType<typeof p
 }
 
 /** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). */
-function SoldList({ sold }: { sold: Sold[] }) {
+export function SoldList({ sold }: { sold: Sold[] }) {
   return (
     <ul className="rows" aria-label="Sold from the multi-day book">
       <li><h2 className="day-head">Sold from the multi-day book</h2></li>
@@ -444,8 +445,10 @@ function SoldList({ sold }: { sold: Sold[] }) {
         <li key={`${x.rule}-${x.symbol}-${x.closed}`}><div className="row">
           <StockBadge symbol={x.symbol} size={44} />
           <span className="row-mid"><b>{x.symbol}</b>
-            <span className="muted">{reasonText(x.reason)} · {day(x.closed)}{x.days !== null ? ` · held ${x.days} days` : ""}</span></span>
-          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b><span className="muted">{soldQtyText(x.qty)}</span></span>
+            {/* #1333 a: the date, then the reason; the result in $ and % on the right */}
+            <span className="muted">{day(x.closed)} · {reasonText(x.reason)}{x.days !== null ? ` · held ${x.days} days` : ""} · {soldQtyText(x.qty)}</span></span>
+          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b>
+            {x.pnl !== null && x.qty > 0 && x.avgCost > 0 && <span className={`muted`}>{pct((x.pnl / (x.qty * x.avgCost)) * 100, 1)}</span>}</span>
         </div></li>
       ))}
     </ul>

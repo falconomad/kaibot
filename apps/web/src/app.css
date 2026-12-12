@@ -202,6 +202,8 @@ button, .btn { font: inherit; font-size: 16px; font-weight: 600; min-height: 44p
 button:hover:not(:disabled), .btn:hover { filter: brightness(1.12); }
 button:active:not(:disabled), .btn:active { transform: scale(.97); }
 button.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
+a.btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 button.danger { background: transparent; border-color: var(--loss-line); color: var(--loss); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -344,7 +346,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 table.list tr.expand td { background: var(--paper); white-space: normal; }
 .room-line { margin-top: 4px; font-size: 13px; }
 .expand-inner { max-width: 980px; }
-@media (max-width: 720px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
+@media (max-width: 760px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
 .grid.trade-grid { grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.4fr); align-items: start; }
 @media (max-width: 760px) { .grid.trade-grid { grid-template-columns: minmax(0, 1fr); } }
 .kv .bar-row { grid-column: 1 / -1; margin: -2px 0 4px; }
@@ -401,7 +403,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .chip-btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
 /* a selected filter is ink, not blue: blue is the one action on the screen */
 .chip-btn[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-@media (max-width: 720px) {
+@media (max-width: 760px) { /* #1336 g: one phone breakpoint, 760 px */
   .book-strip { flex-direction: column; }
 }
 

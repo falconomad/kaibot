@@ -286,7 +286,8 @@ export function Shell() {
   if (!run) return (
     <div className="center"><div className="card">
       <b>No runs yet</b><span className="muted">Start a paper run to give {NAME} an amount and a level.</span>
-      <Link to="/start"><button className="primary">Start a run</button></Link>
+      {/* #1336 e: a link styled as a button, not a button inside a link (one tab stop, valid markup) */}
+      <Link to="/start" className="btn primary">Start a run</Link>
     </div></div>
   );
 
