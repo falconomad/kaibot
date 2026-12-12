@@ -212,6 +212,9 @@ def test_the_next_session_refreshes_live_series_but_not_ended_ones(tmp_path, alp
     assert run(tmp_path, "--symbols", "AAA", "--symbols-file", f) == 0  # Wednesday 11 Nov, 22:00 New York
     assert len(alpaca.bar_requests()) == 6
     friday_night = datetime(2026, 11, 14, 3, 0, tzinfo=UTC)  # Thursday's and Friday's sessions are new
+    two_more = sessions(START, last=date(2026, 11, 13))  # the vendor has them (#1235: a key lacking one is re-asked)
+    for sym, px in (("SPY", 600.0), ("AAA", 50.0)):
+        alpaca.add(sym, bars(two_more, [px + i * 0.1 for i in range(len(two_more))]))
     assert run(tmp_path, "--symbols", "AAA", "--symbols-file", f, now=friday_night) == 0
     asked = [s for s, _ in alpaca.bar_requests()[6:]]
     assert asked == ["SPY", "SPY", "AAA", "AAA"], "a delisted series is never downloaded again"
