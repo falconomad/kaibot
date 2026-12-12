@@ -276,11 +276,15 @@ def test_a_sale_never_waits_for_the_quote_read(data, tmp_path):
     h = Quoted(data, s, ld.live_builder(s, momentum_limits(s, POL, 100.0)), tmp_path)
     (rule,) = h.live.active()
     day = data.day(I0)
-    check = h.live._gate_check(rule, day, [Target(rule.name, "AAA", 0, "sell"), Target(rule.name, "BBB", 10, "buy")])
+    b = sorted(s_ for s_ in data.symbols if s_ > "AAA")[0]  # a stock of the view: it has a prior close
+    check = h.live._gate_check(rule, day, [Target(rule.name, "AAA", 0, "sell"), Target(rule.name, b, 10, "buy")])
     assert check(Target(rule.name, "AAA", 0, "sell"), "sell", 5) is None and h.asked == []
     h.down = True
-    assert check(Target(rule.name, "BBB", 10, "buy"), "buy", 10) is None  # the feed is down: the prior close
-    assert h.asked == [["AAA", "BBB"]]
+    assert check(Target(rule.name, b, 10, "buy"), "buy", 10) is None  # the feed is down: the prior close
+    assert h.asked == [sorted(["AAA", b])]
+    # audit 4, S-1: a buy with neither a quote nor a prior close cannot be valued against the cash: withheld
+    check = h.live._gate_check(rule, day, [Target(rule.name, "BBB", 10, "buy")])
+    assert "cash" in str(check(Target(rule.name, "BBB", 10, "buy"), "buy", 10))
 
 
 def test_without_quotes_the_orders_go_out_at_the_prior_close_exactly_as_before(data, tmp_path):
