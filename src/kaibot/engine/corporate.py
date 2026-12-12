@@ -267,6 +267,26 @@ class CorporateActions:
             self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day),
                                               "why": "a late corporate action was adopted"}, self._rid())
 
+    def _late_actions_closed(self, now: datetime) -> None:
+        """#822 (soak, seed 797355336; Product's decision of 12 Dec 2026): the late corporate actions are also read
+        after the close, so the books converge in the evening and do not wait for the next open. There, a spin-off
+        whose parent's fill was booked late, with the venue's positions read kept down for the whole session, was
+        never booked: `_late_actions` ran only from the open-market tick. It runs here once the session's close is
+        booked (after the official closes), at most every `LATE_RETRY_MIN` minutes, with the same rules: only what
+        the venue's positions and its record show now is booked (point-in-time), each action once by its ref.
+        An action booked here is applied as of its ex-date: the session's `ledger_position` rows are written again
+        from the ledger (`_write_positions`), the parent's mark adjusted for the distribution (its value split with
+        the new shares, engine/ledger.py `_spinoff`), so they agree with the corporate-action-adjusted close."""
+        d = self.day
+        if d is None or not d.finalized:
+            return
+        last = getattr(self, "_late_closed_at", None)
+        if last is not None and last[0] == d.day and timedelta(0) <= now - last[1] \
+                < timedelta(minutes=self.LATE_RETRY_MIN):
+            return
+        self._late_closed_at = (d.day, now)
+        self._late_actions(int((now - d.open_utc).total_seconds() // 60))
+
     def _adopt_actions(self, b, today: date) -> None:
         """#266: what Alpaca did before the open to a held multi-day position, adopted from the venue's positions and
         a sourced record (Alpaca's corporate actions of the last days), never guessed:

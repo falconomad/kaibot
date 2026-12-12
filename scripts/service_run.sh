@@ -345,6 +345,69 @@ stream_end() {  # $1 = the loop's pid: give it 15 s to stop the relay, then end 
 # release checkout, the pip install or the image build before it, in its own process group. Not a Mac (no
 # caffeinate): said once per run, nothing else changes.
 KEEP_AWAKE_PID=""
+# ---- the watchdog keeper (v1 platforms audit G2, #1147). run_engine.sh starts the watchdog once per engine start and
+# leaves it running; nothing restarted one that died. While the engine runs, this loop looks once a minute
+# (KAIBOT_WD_KEEP_S) after a first wait (KAIBOT_WD_KEEP_START_DELAY, 120 s, so run_engine.sh's own stop-and-start of
+# the watchdog is over): when no live kaibot watchdog holds data/live/watchdog.lock and the pid in
+# data/live/watchdog.pid is gone, it starts one the way run_engine.sh does. It never starts, stops or signals an
+# engine; the watchdog's own lock (#613) still refuses a second watchdog. Python mode only (Docker: the container
+# kaibot-watchdog, started by run_engine.sh --docker, is started again the same way). Stopped with the engine; the
+# watchdog it started is left running, as run_engine.sh leaves its own (a TERM to the loop alone, not its group).
+WD_PIDFILE=data/live/watchdog.pid
+WD_LOCK=data/live/watchdog.lock
+
+wd_is_watchdog() { [ -n "${1:-}" ] && grep -q kaibot.engine.watchdog <<<"$(ps -p "$1" -o command= 2>/dev/null)"; }
+
+wd_running() {  # 0 when a live kaibot watchdog of this machine is known (lock or pid file); the lock's pid wins
+  local held
+  held="$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$WD_LOCK" 2>/dev/null | head -1)"
+  if wd_is_watchdog "$held"; then
+    [ "$(cat "$WD_PIDFILE" 2>/dev/null)" = "$held" ] || echo "$held" > "$WD_PIDFILE"
+    return 0
+  fi
+  wd_is_watchdog "$(cat "$WD_PIDFILE" 2>/dev/null)"
+}
+
+wd_start() {  # as run_engine.sh starts it (Python mode)
+  local py="$REPO/.venv/bin/python" cert
+  [ -x "$py" ] || { say "watchdog keeper: no .venv: cannot start the watchdog"; return 1; }
+  cert="${SSL_CERT_FILE:-$("$py" -m certifi 2>/dev/null)}"
+  KAIBOT_ENV_FILE="$ENV_FILE" KAIBOT_DATA_DIR="$REPO/data/live" PYTHONPATH="$REPO/src" ${cert:+SSL_CERT_FILE="$cert"} \
+    nohup "$py" -m kaibot.engine.watchdog </dev/null >> "$LOG_DIR/watchdog.log" 2>&1 &
+  echo $! > "$WD_PIDFILE"
+}
+
+wd_docker() {  # 0 when the engine runs in Docker (its container kaibot-engine is up)
+  command -v docker >/dev/null 2>&1 && grep -q . <<<"$(docker ps -q -f name=^kaibot-engine$ 2>/dev/null)"
+}
+
+watchdog_keep() {  # watchdog_keep ENGINE_PID WRAPPER_PID: in the background, while the engine runs
+  local engine="$1" parent="$2" every="${KAIBOT_WD_KEEP_S:-60}"
+  alive() { kill -0 "$engine" 2>/dev/null && kill -0 "$parent" 2>/dev/null; }
+  nap() { local i; for ((i = 0; i < $1; i++)); do alive || return 1; sleep 1; done; }
+  trap 'exit 0' TERM INT HUP
+  nap "${KAIBOT_WD_KEEP_START_DELAY:-120}" || exit 0
+  while alive; do
+    if wd_docker; then
+      if ! grep -q . <<<"$(docker ps -q -f name=^kaibot-watchdog$ 2>/dev/null)"; then
+        say "watchdog keeper: the watchdog container is gone while the engine runs: starting it again"
+        hc log "kaibot watchdog was gone on $(hostname -s) while the engine ran: started again (Docker)"
+        docker run -d --rm --name kaibot-watchdog -e KAIBOT_ENV_FILE=/secrets/.env -v "$ENV_FILE:/secrets/.env:ro" \
+          -v "$REPO/data/live:/data" kaibot-engine python -m kaibot.engine.watchdog >/dev/null 2>&1 ||
+          say "watchdog keeper: docker run failed (retrying in $every s)"
+      fi
+    elif [ -f "$WD_PIDFILE" ] && ! wd_running; then
+      say "watchdog keeper: the watchdog (pid $(cat "$WD_PIDFILE" 2>/dev/null)) is gone while the engine runs: starting it again"
+      if wd_start; then
+        say "watchdog keeper: watchdog started again (pid $(cat "$WD_PIDFILE"), log $LOG_DIR/watchdog.log)"
+        hc log "kaibot watchdog was gone on $(hostname -s) while the engine ran: started again (pid $(cat "$WD_PIDFILE"))"
+      fi
+    fi
+    nap "$every" || break
+  done
+  exit 0
+}
+
 keep_awake() {  # keep_awake PID
   if ! command -v caffeinate >/dev/null 2>&1; then
     say "no caffeinate on this machine (not a Mac?): nothing holds it awake while the engine runs"; return 0
@@ -420,9 +483,10 @@ run_engine() {
   trap 'stopping=1' INT TERM HUP
   echo $$ > "$lock"; rm -f "$NOTE" "$ENGINE_COMMIT"  # #682: run_engine.sh writes the commit of this start
   rotate "$LOG_DIR/engine.log" 10000000; rotate "$LOG_DIR/watchdog.log" 10000000
+  rotate "$LOG_DIR/watchdog_keeper.log" 10000000
   rotate "$CHECKS_LOG" 10000000; rotate "$STREAM_LOG" 10000000
 
-  local flag=() child pinger="" checks="" streamer="" code
+  local flag=() child pinger="" checks="" streamer="" keeper="" code
   case "$MODE" in docker) flag=(--docker);; python) flag=(--python);; esac
   if [ "$stopping" = 1 ]; then rm -f "$lock"; say "engine stopped (on request, before its start)"; exit 0; fi
   say "starting the engine (mode $MODE)"
@@ -443,6 +507,8 @@ run_engine() {
     checks=$!
     say "ticker-check worker on (log $CHECKS_LOG)"
   fi
+  watchdog_keep "$child" "$$" </dev/null >>"$LOG_DIR/watchdog_keeper.log" 2>&1 &  # #1147
+  keeper=$!
   if stream_on; then  # its own process group too; off by default
     stream_reap
     stream_loop "$child" "$$" </dev/null >>"$STREAM_LOG" 2>&1 &
@@ -472,6 +538,7 @@ run_engine() {
   keep_awake_end  # the engine has exited: the Mac may sleep again (the -w would end it within a second anyway)
   [ -n "$checks" ] && checks_end "$checks"
   [ -n "$streamer" ] && stream_end "$streamer"
+  [ -n "$keeper" ] && kill -TERM "$keeper" 2>/dev/null  # #1147: the loop only; a watchdog it started keeps running
   [ -n "$pinger" ] && { sleep 2; kill "$pinger" 2>/dev/null; }
   if [ "$code" = 5 ] && [ "$stopping" = 0 ]; then refused_backoff; fi  # keeps the pid lock while it waits
   rm -f "$lock"
