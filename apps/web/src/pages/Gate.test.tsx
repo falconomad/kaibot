@@ -85,7 +85,7 @@ describe("#1220 (W4-06): the count across releases", () => {
       { id: 9, ts: "2026-11-27T21:00:00Z", session: "2026-11-27", overall: "keep collecting", fingerprint: "0ld0ld0ld0ld0ld0", status: {}, n_trades: {} }];
     const t = text(render(<Gate />, { seeds: [{ key, data: g }] }));
     expect(t).toContain("Sessions on the current code 4 (since");
-    expect(t).toContain("Sessions in this run, all releases 2 since Nov 27, 2026 · 2 code versions");
+    expect(t).toContain("Sessions in this run, all releases 2 since Fri 27 Nov · 2 code versions");
   });
   it("acrossReleases: none without a report; distinct sessions and versions", () => {
     expect(acrossReleases([], [], null)).toBeNull();
