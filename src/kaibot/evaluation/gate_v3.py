@@ -821,9 +821,11 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None) ->
     met = bool(d.dsr >= lim)
     if floor is not None:
         limit["variance_floor"] = "1/(T-1)"
-    power = mtm.dsr_power(mtm.POWER_IR, d.hurdle, math.sqrt(gate.stats_kw["periods"] / (t - 1)), lim) if t > 1 \
+    se = math.sqrt(gate.stats_kw["periods"] / (t - 1)) if t > 1 else None
+    power = mtm.dsr_power(mtm.POWER_IR, d.hurdle, se, lim) if t > 1 \
         else None  # #875: a true information ratio of 0.5, the same N and hurdle (printed, never judged)
     return _mark(met, {**asdict(d), "power": power, "power_ir": mtm.POWER_IR,
+                       "power_grid": mtm.dsr_power_grid(d.hurdle, se, lim) if t > 1 else None,  # #1270
                        "family": fam, "configurations": n, "trial_sharpes_used": len(sharpes) if var
                        else 0, "trial_sharpe_series": "active_return",
                        "trial_sharpes_absolute_only_flagged": flagged,
@@ -1046,8 +1048,10 @@ def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int 
     nums.update(hurdle=sr0 * math.sqrt(per), dsr=float(dsr),
                 psr=float(d > 1e-12) if tiny else float(norm_cdf(d / math.sqrt(v))),
                 # #875: a true Sharpe gain over SPY of 0.5 a year, the same N and V (printed, never judged)
-                power=None if tiny else mtm.dsr_power(mtm.POWER_IR, sr0 * math.sqrt(per), math.sqrt(v * per), lim),
-                power_ir=mtm.POWER_IR)
+                power=None if tiny else mtm.dsr_power(mtm.POWER_SHARPE_GAIN, sr0 * math.sqrt(per),
+                                                      math.sqrt(v * per), lim),
+                power_sharpe_gain=mtm.POWER_SHARPE_GAIN,  # #1270 (R-13): a Sharpe gain over SPY, not an IR
+                power_grid=None if tiny else mtm.dsr_power_grid(sr0 * math.sqrt(per), math.sqrt(v * per), lim))
     return _mark(met, nums, limit, "" if met else
                  f"deflated Sharpe over SPY's {dsr:.3f} is below {lim:g} (N = {configurations} configurations)")
 
@@ -1444,11 +1448,15 @@ def power_line(numbers: Mapping, what: str) -> str:
     if p is None:
         return f"Power: not computed ({what} has no hurdle on record)."
     n = numbers.get("configurations") or numbers.get("n_trials")
-    return (f"Power: a true {what} of {numbers.get('power_ir', mtm.POWER_IR):g} a year would pass this test "
-            f"{p:.0%} of the time (N = {n:,} configurations, the same hurdle); printed, never judged."
+    ref = numbers.get("power_sharpe_gain", numbers.get("power_ir", mtm.POWER_IR))
+    grid = numbers.get("power_grid") or {}
+    at = "; at " + ", ".join(f"{k}: {v:.0%}" for k, v in grid.items() if v is not None and float(k) != ref) \
+        if any(v is not None for v in grid.values()) else ""
+    return (f"Power: a true {what} of {ref:g} a year would pass this test "
+            f"{p:.0%} of the time (N = {n:,} configurations, the same hurdle{at}); printed, never judged."
             if isinstance(n, int) else
-            f"Power: a true {what} of {numbers.get('power_ir', mtm.POWER_IR):g} a year would pass this test "
-            f"{p:.0%} of the time (the same hurdle); printed, never judged.")
+            f"Power: a true {what} of {ref:g} a year would pass this test "
+            f"{p:.0%} of the time (the same hurdle{at}); printed, never judged.")
 
 
 def render_sleeve(rep: dict) -> str:

@@ -374,9 +374,12 @@ def _iv(x, fmt="{:.2f}") -> str:
 def _power(res: dict) -> list[str]:
     """#875 (audit 3 S-5): every verdict's power line, sleeves (S4) and books (B2's chance test)."""
     out = ["", "## Power of each verdict (printed, never judged)", "",
-           f"How often the deflated-Sharpe test would pass a rule with real skill: a true information ratio (sleeves, "
-           f"S4) or Sharpe gain over SPY (books, B2's chance test) of {mtm.POWER_IR:g} a year, with the same N, "
-           "hurdle and sampling error as the verdict. A low number means a fail says little.", "",
+           f"How often the deflated-Sharpe test would pass a rule with real skill: for sleeves (S4) a true "
+           f"information ratio of the active return of {mtm.POWER_IR:g} a year; for books (B2's chance test) a "
+           f"true gain of the book's Sharpe over SPY's of {mtm.POWER_SHARPE_GAIN:g} a year: two different "
+           "quantities (#1270, R-13). Same N, hurdle and sampling error as the verdict; the JSON also holds the "
+           f"power at {', '.join(f'{x:g}' for x in mtm.POWER_GRID)} (`power_grid`). A low number means a fail says "
+           "little.", "",
            "| Rule or book | Run | N | Power |", "|---|---|---|---|"]
     for r in res["rows"]:
         n = (r["gate_v3"]["marks"].get("s4") or {}).get("numbers") or {}
