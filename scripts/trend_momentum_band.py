@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, daily_returns, run_daily, sessions_window  # noqa: E402
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import holdout  # noqa: E402
+from kaibot.evaluation import holdout, snapshot  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import tbill as tbill_mod  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
@@ -155,7 +155,9 @@ def main(argv: list[str] | None = None) -> dict:
                               cwd=ROOT).stdout.strip()
     tag = f"{RULE}_{LEVEL}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
-           "prereg_sha256": pre.sha256, "gate_sha": gate.sha, "holdout": holdout.stamp(None), "universe": universe,
+           "prereg_sha256": pre.sha256, "gate_sha": gate.sha, "holdout": holdout.stamp(None),
+           "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
+           "universe": universe,
            "data": info, "window": [str(data.dates[i0]), str(data.dates[i1])], "control_runs": runs_ctl,
            "source": source, "rows": [row for _, row in runs.values()], "control": control,
            "turnover_mark": turn, "gate_v3_sleeve": rep, "runtime_s": round(time.time() - t0, 1)}

@@ -51,7 +51,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, run_daily, sessions_window  # noqa: E402
-from kaibot.evaluation import holdout  # noqa: E402
+from kaibot.evaluation import holdout, snapshot  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
 from kaibot.replay import minute_1550 as m1550  # noqa: E402
@@ -218,7 +218,9 @@ def main(argv: list[str] | None = None) -> dict:
     run_at = datetime.now(UTC)
     tag = f"{SET}_{RULE}_{LEVEL}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
     out = {"set": SET, "run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
-           "prereg_sha256": pre.sha256, "holdout": holdout.stamp(None), "universe": universe,
+           "prereg_sha256": pre.sha256, "holdout": holdout.stamp(None),
+           "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
+           "universe": universe,
            "universe_mode": "point_in_time" if universe == "pit" else universe, "data": info, "costs": COST_MODEL,
            "window": [str(data.dates[i0]), str(data.dates[i1])], "sessions": int(i1 - i0 + 1), "level": LEVEL,
            "exposure_pct": CAP, "minutes": minutes, "at_1550": stats, "control_runs": n_control,
