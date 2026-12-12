@@ -157,13 +157,95 @@ def compare_targets(live: Mapping[str, Mapping | None], replay: Mapping[str, Map
     return out
 
 
+# ---------------------------------------------------------------- #1241 / #1251 (audit 4 R-1, R-12)
+
+STALE_DAYS = 8  # R-1: the page is an alarm once it is older than this many days
+CAUSES = ("before the first decision", "unfilled orders", "data timing", "different target lists",
+          "same targets: prices, fills and costs")
+
+
+def session_causes(dates: Sequence[str], targets: Sequence[Mapping], decisions: Mapping[str, Mapping],
+                   unfilled: Iterable[str] = ()) -> dict[str, str]:
+    """#1241: one likely cause per compared session, from what the journal records (a label per session, not a
+    decomposition of its basis points). The decision that governs session t is the newest journalled one whose fill
+    session is on or before t. In order:
+    - `unfilled orders`: an order of the rule expired unfilled (`md_unfilled`) from that fill session up to t, so
+      the live book is not the book the replay holds;
+    - `data timing`: that decision was the late catch-up, or the two sides ranked a different number of stocks
+      (a decision taken while the store refresh was still running);
+    - `different target lists`: the replay's decision on the journal's own holdings named other stocks (universe);
+    - otherwise the same targets: what is left is prices, fills and costs (the send minute, the closing print)."""
+    check = {str(t["session"]): t for t in targets}
+    gov: list[tuple[str, str]] = []  # (fill session, decision session)
+    for s, b in decisions.items():
+        f = str(b.get("fill_session") or "")[:10]
+        gov.append((f or s, s))
+    gov.sort()
+    miss = sorted(str(u)[:10] for u in unfilled)
+    out: dict[str, str] = {}
+    for d in dates:
+        live = [g for g in gov if g[0] <= d]
+        if not live:
+            out[d] = CAUSES[0]
+            continue
+        fill, s = live[-1]
+        t, b = check.get(s) or {}, decisions.get(s) or {}
+        ra, rb = t.get("ranked_live"), t.get("ranked_replay")
+        if any(fill <= u <= d for u in miss):
+            out[d] = CAUSES[1]
+        elif b.get("late") or (ra is not None and rb is not None and ra != rb):
+            out[d] = CAUSES[2]
+        elif t and not t.get("same", True):
+            out[d] = CAUSES[3]
+        else:
+            out[d] = CAUSES[4]
+    return out
+
+
+def cause_split(t: Mapping, causes: Mapping[str, str]) -> list[dict]:
+    """The sessions and sum of |live - replay| in bp per cause (`session_causes`), with each cause's share."""
+    tot: dict[str, list] = {}
+    for d, x in zip(t.get("dates") or [], t.get("daily_bp") or [], strict=True):
+        c = causes.get(d, CAUSES[-1])
+        e = tot.setdefault(c, [0, 0.0])
+        e[0] += 1
+        e[1] += abs(float(x))
+    whole = sum(v[1] for v in tot.values()) or 1.0
+    return [{"cause": c, "sessions": tot[c][0], "abs_bp": round(tot[c][1], 1), "share": round(tot[c][1] / whole, 3)}
+            for c in CAUSES if c in tot]
+
+
+def staleness(written: str | None, today: date) -> str | None:
+    """R-1: why the tracking page is an alarm because of its age, else None (older than STALE_DAYS days)."""
+    try:
+        w = date.fromisoformat(str(written)[:10])
+    except ValueError:
+        return "the tracking page has no date"
+    age = (today - w).days
+    return f"the tracking page is {age} days old (written {w}; alarm after {STALE_DAYS})" if age > STALE_DAYS else None
+
+
+def alarm(page: Mapping | None, today: date) -> str | None:
+    """#1251 (R-12): the live-against-replay drift alarm from the page's JSON: stop rule 2 fired on the pooled record,
+    or the page is stale. None when neither."""
+    if page is None:
+        return "no tracking page"
+    pooled = page.get("pooled") or {}
+    if pooled.get("stop_rule_2_fired"):
+        return (f"tracking stop rule 2 fired on the whole record: {pooled.get('longest_breach')} sessions in a row "
+                f"above {STOP_BP:g} bp (rolling {ROLLING}); decision 15 section 11")
+    return staleness(page.get("written") or page.get("as_of"), today)
+
+
 def _bp(x) -> str:
     return "n/a" if x is None else f"{x:+.1f} bp"
 
 
 def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dict], as_of: date | str,
-           notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None) -> str:
-    """The weekly page: one section per universe segment, the stop rule's state, the target-list check."""
+           notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None,
+           pooled: Mapping | None = None) -> str:
+    """The weekly page: the stop rule judged on the whole record (#1241), with the gap split by likely cause; then
+    one section per universe segment (information), the target-list check."""
     out = [f"# {rule}: the paper record against the SimBroker replay of the same sessions (Gate C tracking)", "",
            f"Written {as_of} by `scripts/tracking_report.py` (M26 12.5, #874). Run {run.get('id')}: "
            f"{run.get('label') or ''} level {run.get('level')}, pot ${float(run.get('amount_usd') or 0):,.0f}, "
@@ -174,6 +256,24 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
            f"(mean absolute difference over a rolling {ROLLING} sessions) for {BREACH_SESSIONS} sessions in a row. "
            "Before the 20th common session it is not judged. This is plumbing evidence, not Gate C of any rule.", ""]
     out += [f"- {n}" for n in notes]
+    if pooled is not None:
+        t = pooled["tracking"]
+        state = ("**fired**" if t["stop_rule_2_fired"] else "not fired") if t["judged"] else \
+            f"not judged yet ({t['sessions']} of {ROLLING} sessions)"
+        out += ["", "## Stop rule 2 on the whole record (every segment pooled, #1241)", "",
+                "The rule as decision 15 section 10 and `config/gate_v2.yaml` `gate_c.tracking` state it: rolling "
+                f"{ROLLING} sessions of the paper record, {STOP_BP:g} bp, {BREACH_SESSIONS} in a row. It is judged on "
+                "every compared session since the start, across universe changes: each replay session already "
+                "uses the universe that session had. The segments below are information.", "",
+                (f"Sessions compared: {t['sessions']}. Live {t['live_return']:+.2%}, replay {t['replay_return']:+.2%}. "
+                 if t["sessions"] else "No common session. ")
+                + f"Mean |difference| {_bp(t['mean_abs_bp'])}; latest rolling-{ROLLING} "
+                f"{_bp(next((x for x in reversed(t['rolling_bp']) if x is not None), None))}; longest run above "
+                f"{STOP_BP:g} bp: {t['longest_breach']} sessions; stop rule 2: {state}.", "",
+                "Where the gap comes from (one likely cause per session from the journal; a label, not a "
+                "decomposition):", "", "| Cause | Sessions | Sum of abs(live - replay) | Share |", "|---|---|---|---|"]
+        out += [f"| {c['cause']} | {c['sessions']} | {c['abs_bp']:.1f} bp | {c['share']:.0%} |"
+                for c in pooled.get("causes") or []] or ["| - | 0 | - | - |"]
     for p in parts:
         t = p["tracking"]
         state = ("**fired**" if t["stop_rule_2_fired"] else "not fired") if t["judged"] else \
