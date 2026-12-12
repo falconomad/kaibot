@@ -393,7 +393,8 @@ def test_corporate_actions_request_follows_the_documentation(tmp_path, alpaca):
     assert run(tmp_path, "--symbols", "AAA,BBB") == 0
     (q,) = alpaca.action_requests()
     assert q["symbols"] == "AAA,BBB,SPY" and q["limit"] == "1000"
-    assert q["types"] == "forward_split,reverse_split,stock_dividend,cash_dividend,spin_off,name_change"
+    assert q["types"] == ("forward_split,reverse_split,stock_dividend,cash_dividend,spin_off,name_change,"
+                          "cash_merger,stock_merger,stock_and_cash_merger,redemption,worthless_removal")  # #1240
     assert q["start"] == START and q["end"] == "2027-03-11", "announced actions of the next 120 days are included"
 
 
@@ -474,7 +475,10 @@ def test_the_response_shape_of_the_fixture_is_parsed_field_by_field():
     names = [r for r in rows if r["type"] == "name_change"]
     assert sorted(r["symbol"] for r in names) == ["ZZO", "ZZZ"] and names[0]["ex_date"] == date(2026, 10, 20)
     assert json.loads(d1["raw"])["id"] == "d-1", "the row is kept as Alpaca sent it"
-    assert not any("cash_merger" in r["type"] for r in rows), "types the store does not read are ignored"
+    # #1240: the merger and removal types are read too (the acquired company's row, the cash paid a share)
+    merger = by["m-1"]
+    assert (merger["type"], merger["symbol"], merger["ex_date"], merger["cash"]) == ("cash_merger", "ZZZ",
+                                                                                   date(2026, 11, 20), 110.0)
 
 
 def test_an_unexpected_response_shape_is_an_error_not_an_empty_table():

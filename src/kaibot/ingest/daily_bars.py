@@ -73,10 +73,16 @@ REF_SCHEMA = pa.schema([("date", pa.date32()), ("c", pa.float64()), ("v", pa.flo
 CA_PATH = "/v1/corporate-actions"
 CA_ARRAYS = {"forward_splits": "forward_split", "reverse_splits": "reverse_split",
              "stock_dividends": "stock_dividend", "cash_dividends": "cash_dividend",
-             "spin_offs": "spin_off", "name_changes": "name_change"}
+             "spin_offs": "spin_off", "name_changes": "name_change",
+             # #1240 (audit 4, D4-6): the end of a listed life; information, never a price adjustment
+             "cash_mergers": "cash_merger", "stock_mergers": "stock_merger",
+             "stock_and_cash_mergers": "stock_and_cash_merger", "redemptions": "redemption",
+             "worthless_removals": "worthless_removal"}
 CA_TYPES = tuple(CA_ARRAYS.values())
 SHARE_TYPES = ("forward_split", "reverse_split", "stock_dividend")  # change the share count: `ratio`
 ADJUSTING_TYPES = (*SHARE_TYPES, "cash_dividend")  # what the reader applies to prices
+END_TYPES = ("cash_merger", "stock_merger", "stock_and_cash_merger", "redemption", "worthless_removal")  # #1240
+END_SLACK_DAYS = 30  # #1240: an end action dated up to this long after an ended series' last bar is that series' end
 CA_CHUNK = 50  # symbols per request (the documented limit is on rows, 1000 a page; the URL stays short)
 CA_PAGE = 1000
 CA_FUTURE_DAYS = 120  # announced actions that are not processed yet (a dividend is processed on its pay date)
@@ -618,12 +624,25 @@ def normalise_action(kind: str, r: dict) -> list[dict]:
     elif kind == "name_change":
         symbols = [r.get("old_symbol"), r.get("new_symbol")]
         when = _day(r.get("process_date")) or when
+    elif kind in ("cash_merger", "stock_merger", "stock_and_cash_merger"):  # #1240: the acquired company's row
+        symbols = [r.get("acquiree_symbol")]
+        when = _day(r.get("effective_date")) or _day(r.get("process_date"))
+        if kind != "stock_merger":
+            cash = _num(r.get("rate"))
+            cash = cash if cash > 0 else math.nan
+        if kind != "cash_merger":
+            new, old = _num(r.get("acquirer_rate")), _num(r.get("acquiree_rate"))
+            ratio = new / old if new > 0 and old > 0 else math.nan
+    elif kind == "redemption":
+        cash = _num(r.get("rate"))
+        cash = cash if cash > 0 else math.nan
     if when is None or (kind in SHARE_TYPES and not ratio > 0) or (kind == "cash_dividend" and not cash > 0):
         return []
     base = {"type": kind, "ex_date": when, "ratio": ratio, "cash": cash, "special": _flag(r.get("special")),
             "foreign": _flag(r.get("foreign")), "process_date": _day(r.get("process_date")),
             "record_date": _day(r.get("record_date")), "payable_date": _day(r.get("payable_date")),
-            "cusip": str(r.get("cusip") or r.get("new_cusip") or r.get("source_cusip") or ""),
+            "cusip": str(r.get("cusip") or r.get("new_cusip") or r.get("source_cusip") or r.get("acquiree_cusip")
+                         or ""),
             "id": str(r.get("id") or ""), "raw": json.dumps(r, sort_keys=True)}
     return [{**base, "symbol": str(s).upper()} for s in dict.fromkeys(symbols) if s]
 
@@ -776,7 +795,9 @@ def attribute_actions(rows: Iterable[dict], spans: Iterable[Span],
             if periods.get(s.key) and not owns(periods[s.key], r["symbol"], e, r["type"]):
                 continue
             lo_ok = e > s.first if r["type"] in ADJUSTING_TYPES else e >= s.first
-            if lo_ok and (not s.ended or e <= s.last):
+            # #1240: an end action (merger, removal) comes on or just after the last bar of the series it ends
+            upto = s.last + timedelta(days=END_SLACK_DAYS) if r["type"] in END_TYPES else s.last
+            if lo_ok and (not s.ended or e <= upto):
                 out.append({**r, "key": s.key})
     out.sort(key=lambda r: (r["key"], r["ex_date"], r["type"], r["id"], r["cusip"], r["raw"]))
     seen: set[tuple] = set()
@@ -792,6 +813,68 @@ def attribute_actions(rows: Iterable[dict], spans: Iterable[Span],
         seen.add(ident)
         kept.append(r)
     return kept
+
+
+def _close_on_or_before(root: Path, key: str, day: date) -> float | None:
+    p = bars_path(root, key)
+    if not p.exists():
+        return None
+    t = pq.read_table(p, columns=["date", "c"])
+    best = None
+    for d, c in zip(t.column("date").to_pylist(), t.column("c").to_pylist(), strict=True):
+        if d <= day:
+            best = c
+    return best
+
+
+def end_outcomes(root: Path, now: datetime | None = None) -> list[dict]:
+    """#1240 (audit 4, D4-6): the outcome of each ended series (`Span.ended`) that has an end action in the stored
+    table: {"key", "type", "date", "last_bar", "last_close", "terminal_return", "outcome"}. The terminal return is
+    booked at the last bar (the hole policy): cash paid / last close - 1 for a cash merger or a redemption; the
+    acquirer's shares at its close on or before the action's date, plus any cash, / last close - 1 for a stock or
+    stock-and-cash merger (0.0, valued at the last price, when the acquirer is not in the store); -1 for a
+    worthless removal. The latest end action of a key counts. A live series is never given an outcome."""
+    root = Path(root)
+    ap = actions_path(root)
+    if not ap.exists():
+        return []
+    acts = [r for r in pq.read_table(ap).to_pylist() if r["type"] in END_TYPES]
+    ended = {s.key: s for s in store_spans(root) if s.ended}
+    latest: dict[str, dict] = {}
+    for r in sorted(acts, key=lambda r: (r["ex_date"], r["id"] or "")):
+        if r["key"] in ended:
+            latest[r["key"]] = r
+    out = []
+    for key, r in sorted(latest.items()):
+        s = ended[key]
+        last_close = _close_on_or_before(root, key, s.last)
+        if not last_close or last_close <= 0:
+            continue
+        kind, cash, ratio = r["type"], r["cash"], r["ratio"]
+        cash = 0.0 if cash is None or math.isnan(cash) else float(cash)
+        if kind == "worthless_removal":
+            tr, why = -1.0, "worthless removal"
+        elif kind in ("cash_merger", "redemption"):
+            if cash <= 0:
+                continue
+            tr, why = cash / last_close - 1.0, f"{kind.replace('_', ' ')}: {cash:g} a share in cash"
+        else:
+            try:
+                acquirer = str(json.loads(r["raw"] or "{}").get("acquirer_symbol") or "")
+            except ValueError:
+                acquirer = ""
+            px = _close_on_or_before(root, acquirer, r["ex_date"]) if acquirer else None
+            if ratio is None or math.isnan(ratio) or px is None:
+                tr = 0.0
+                why = (f"{kind.replace('_', ' ')} into {acquirer or 'an unnamed acquirer'}: valued at the last "
+                       "price (acquirer not in the store)")
+            else:
+                tr = (ratio * px + cash) / last_close - 1.0
+                why = (f"{kind.replace('_', ' ')}: {ratio:g} {acquirer} a share"
+                       + (f" plus {cash:g} in cash" if cash else ""))
+        out.append({"key": key, "type": kind, "date": r["ex_date"].isoformat(), "last_bar": s.last.isoformat(),
+                    "last_close": last_close, "terminal_return": max(-1.0, tr), "outcome": why})
+    return out
 
 
 def actions_table(rows: Sequence[dict]) -> pa.Table:

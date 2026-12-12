@@ -24,7 +24,10 @@ NOW = datetime(2026, 11, 12, 3, 0, tzinfo=UTC)  # 22:00 ET on Wed 11 Nov 2026: t
 THROUGH = date(2026, 11, 11)
 START = "2026-09-01"  # most tests download ten weeks, not ten years
 ARRAY_OF = {"forward_split": "forward_splits", "reverse_split": "reverse_splits", "stock_dividend": "stock_dividends",
-            "cash_dividend": "cash_dividends", "spin_off": "spin_offs", "name_change": "name_changes"}
+            "cash_dividend": "cash_dividends", "spin_off": "spin_offs", "name_change": "name_changes",
+            "cash_merger": "cash_mergers", "stock_merger": "stock_mergers",
+            "stock_and_cash_merger": "stock_and_cash_mergers", "redemption": "redemptions",
+            "worthless_removal": "worthless_removals"}
 
 
 def load_script(name: str = "fetch_daily"):
@@ -177,8 +180,8 @@ class FakeAlpaca:
         hits = []
         for kind in sorted(kinds):
             for r in self.actions.get(ARRAY_OF[kind], []):
-                names = {r.get(k) for k in ("symbol", "source_symbol", "old_symbol", "new_symbol")}
-                when = r.get("process_date") or r.get("ex_date") or ""
+                names = {r.get(k) for k in ("symbol", "source_symbol", "old_symbol", "new_symbol", "acquiree_symbol")}
+                when = r.get("process_date") or r.get("ex_date") or r.get("effective_date") or ""
                 if names & want and (not when or lo <= when <= hi):
                     hits.append((when, ARRAY_OF[kind], r))
         hits.sort(key=lambda h: (h[0], h[1], json.dumps(h[2], sort_keys=True)))

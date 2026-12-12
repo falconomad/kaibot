@@ -476,6 +476,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         if info["unusable_rows"]:
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
+        write_end_outcomes(root, now)
     print_status(root, reqs)
     if shorter:
         print(f"FAILED: {len(shorter)} key(s) answered with fewer sessions than their stored file, which was kept: "
@@ -486,6 +487,23 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         db.write_complete(root, through, now, len(reqs))
         print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
     return 0
+
+
+def write_end_outcomes(root: Path, now: datetime) -> int | None:
+    """#1240 (audit 4, D4-6): the outcome of every ended index company with a merger or removal action
+    (`sp500_pit.derive_outcomes`) into daily/outcomes_from_actions.csv, which `read_outcomes` reads after the
+    hand-kept outcomes.csv. A membership that cannot be read leaves the file as it was."""
+    from kaibot.ingest import sp500_pit as pit
+
+    try:
+        rows = pit.derive_outcomes(pit.Membership.load(today=now.astimezone(ET).date(), store=root), root, now)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"End outcomes (#1240): not derived ({type(e).__name__}: {str(e)[:200]})", flush=True)
+        return None
+    n = pit.write_derived_outcomes(rows, Path(root) / pit.DERIVED_OUTCOMES)
+    print(f"End outcomes (#1240): {n} ended companies have a merger or removal outcome "
+          f"({Path(root) / pit.DERIVED_OUTCOMES})", flush=True)
+    return n
 
 
 def apply_joins(root: Path) -> list[dict]:
