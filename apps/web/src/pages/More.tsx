@@ -8,9 +8,8 @@ import { NAME } from "../brand/brand";
 
 const ITEMS: { to: string; label: string; line: string }[] = [
   { to: "/report", label: "Report", line: "One day in detail, and what worked" },
-  { to: "/gate", label: "Go / no-go", line: "The ten-year test and the bar for real money" },
-  { to: "/strategy", label: "Strategy", line: "Starting point, focus and settings" },
-  { to: "/settings", label: "Run & settings", line: "This run, its level, pause or stop" },
+  { to: "/rule", label: "Rule", line: `What ${NAME} follows, how it tested, your level` },
+  { to: "/settings", label: "Run & settings", line: "This run, pause or stop" },
   { to: "/how", label: `How ${NAME} decides`, line: "The whole picture, in plain words" },
   { to: "/start", label: "New run", line: "Start again with a new amount or level" },
 ];
@@ -41,7 +40,7 @@ export function More() {
           </Link>
         ))}
       </nav>
-      <p className="muted" style={{ fontSize: 14, margin: 0 }}>Paper trading only · simulated money · times ET (CET in brackets)</p>
+      <p className="muted" style={{ fontSize: 14, margin: 0 }}>Paper trading only · simulated money · times in your time zone, New York (ET) in brackets</p>
       <button type="button" className="more-signout" onClick={() => { void supa.auth.signOut(); }}>Sign out</button>
     </>
   );

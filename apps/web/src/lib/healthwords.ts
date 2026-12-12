@@ -11,6 +11,7 @@
 // - `command_waiting` {command_id, kind, why, action} (#427) and `command_rejected` {command_id, kind, reason,
 //   payload} (#440) start with "command_" but are not "you asked to ...": kind is the command they are about.
 import { COMMAND_TEXT, commandText } from "./explain";
+import { dateWord } from "./fmt";
 
 type Payload = Record<string, unknown> | null | undefined;
 const str = (v: unknown, max = 40) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -81,6 +82,6 @@ export function dataLateText(type: string, p: Payload): string | null {
   if (type !== "multi_day_data_late") return null;
   const s = str(p?.session, 10);
   const day = s && /^\d{4}-\d{2}-\d{2}$/.test(s)
-    ? new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${s}T12:00:00Z`)) : null;
+    ? dateWord(s) : null;
   return `The daily prices${day ? ` for ${day}` : ""} missed their deadline: no multi-day decision until they arrive`;
 }

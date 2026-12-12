@@ -156,7 +156,7 @@ describe("Home's fallbacks: the engine's minute ledger for the pot, the close ma
     at(NOW);
     const html = home(null, overview({ ledger: null }));
     expect(text(html)).toContain("Paper pot $94,997.26");
-    expect(text(html)).toContain("−$2.74 on Wed, Nov 18");
+    expect(text(html)).toContain("−$2.74 on Wed 18 Nov");
     expect(text(html)).not.toMatch(AGE);
   });
 });
@@ -194,7 +194,7 @@ describe("Positions", () => {
     const html = positions(marks()), t = text(html);
     expect(t).toMatch(/Positions 7 open · \$15,101\.5\d invested · 16% of the pot/);
     expect(t).not.toMatch(AGE);
-    expect(rowOf(html, "XOM", "row")).toBe("XOM Trend momentum · 20 shares · 0 days $3,173.60 −$38.20 −1.18% today");
+    expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,173.60 −$38.20 −1.18% today");
     expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.27% today$/);
     expect([...html.matchAll(/class="row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB", "BBY", "PFE", "ABBV", "APA"]);
     expect(glitches(html)).toEqual([]);
@@ -206,7 +206,7 @@ describe("Positions", () => {
       expect(t).toMatch(/Positions 7 open · \$15,325\.4\d invested · 16% of the pot/);
       expect(t).not.toMatch(AGE);
       expect(html).not.toMatch(/class="fresh/);
-      expect(rowOf(html, "XOM", "row")).toBe("XOM Trend momentum · 20 shares · 0 days $3,212.40 +$0.60");
+      expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,212.40 +$0.60");
       expect(t).not.toMatch(/% today|3,173\.60/);
     }
     at(NOW);

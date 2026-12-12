@@ -50,10 +50,10 @@ describe("19 Nov 2026 replayed", () => {
     const t = text(html);
     expect(t).toContain("kaibo does not buy brand-new listings: they have no price history to judge, and on average they have done worse than the market in their first years.");
     expect(t).toContain("Its rules could first look at ANT in about 12 months.");
-    expect(t).toContain("Trend momentum, on paper Nov 19, 2027 at the earliest");
-    expect(t).toContain("Your own ticker list Feb 17, 2027");
+    expect(t).toContain("Trend momentum, on paper Fri 19 Nov 2027 at the earliest");
+    expect(t).toContain("Your own ticker list Wed 17 Feb 2027");
     expect(t).toContain("kaibo is also recording how the rest of the market moves today.");
-    expect(t).toContain("Tue, Nov 24 Example Bio (EXBI) is expected to start trading");
+    expect(t).toContain("Tue 24 Nov Example Bio (EXBI) is expected to start trading");
     expect(t).toContain("A notice only informs. kaibo changes nothing because of it.");
   });
 });
@@ -97,7 +97,7 @@ describe("which notices are on Home, and when they go", () => {
   });
   it("a major listing stays through its first week; an ordinary one is never a row", () => {
     const fri = day("2026-11-20", ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30"], [ANT, EXBI], "2026-11-16");
-    expect(homeNotices(fri).map((n) => noticeLine(n, fri))).toEqual(["Anthropic (ANT) started trading on Thu, Nov 19"]);
+    expect(homeNotices(fri).map((n) => noticeLine(n, fri))).toEqual(["Anthropic (ANT) started trading on Thu 19 Nov"]);
     const later = day("2026-11-27", ["2026-11-27", "2026-11-30"], [ANT], "2026-11-20");
     expect(homeNotices(later)).toEqual([]);  // the window starts after it: its fifth session has passed
   });

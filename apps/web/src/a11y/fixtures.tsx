@@ -16,6 +16,7 @@ import { More } from "../pages/More";
 import { Onboarding } from "../pages/Onboarding";
 import { Positions } from "../pages/Positions";
 import { Report } from "../pages/Report";
+import { Rule } from "../pages/Rule";
 import { Settings } from "../pages/Settings";
 import { NotOwner, SignIn } from "../pages/SignIn";
 import { Register } from "../pages/Register";
@@ -163,13 +164,17 @@ export const PAGES: Page[] = [
     empty: [{ key: ["health"], data: health0 }, { key: ["llm_budget"], data: budget0 }, { key: ["summary_spend"], data: null }],
     loaded: [{ key: ["health"], data: health1() }, { key: ["llm_budget"], data: budget1 }, { key: ["summary_spend"], data: null }] },
   { name: "Go / no-go", el: <Gate />, keys: [["gate", 1]], empty: [{ key: ["gate", 1], data: gate0 }], loaded: [{ key: ["gate", 1], data: gate1 }] },
-  { name: "Strategy (themes)", el: <Strategy />, path: "/strategy", route: "/strategy", children: strategyKids, keys: [["config", 1], ["chapters", 1], ["tickerLists"]],
+  { name: "Rule", el: <Rule />, path: "/rule", route: "/rule", keys: [["gate", 1], ["book", 1], ["equity_series", 1]],
+    empty: [{ key: ["gate", 1], data: gate0 }, book(RAW_EMPTY_BOOK), { key: ["equity_series", 1], data: [] }],
+    loaded: [{ key: ["gate", 1], data: gate1 }, book(RAW_BOOK), { key: ["equity_series", 1], data: [{ session: "2026-11-16", closeEquity: 10040, marked: true },
+      { session: "2026-11-17", closeEquity: 10065, marked: true }] }] },
+  { name: "Strategy (themes)", el: <Strategy />, path: "/rule/retired", route: "/rule/retired", children: strategyKids, keys: [["config", 1], ["chapters", 1], ["tickerLists"]],
     empty: [{ key: ["config", 1], data: config0 }, { key: ["chapters", 1], data: [] }],
     loaded: [{ key: ["config", 1], data: configThemes() }, { key: ["chapters", 1], data: chapters }] },
-  { name: "Strategy (My lists)", el: <Strategy />, path: "/strategy", route: "/strategy", children: strategyKids, keys: [["config", 1], ["chapters", 1], ["tickerLists"]],
+  { name: "Strategy (My lists)", el: <Strategy />, path: "/rule/retired", route: "/rule/retired", children: strategyKids, keys: [["config", 1], ["chapters", 1], ["tickerLists"]],
     empty: [{ key: ["config", 1], data: configLists() }, { key: ["tickerLists"], data: { lists: [] } }],
     loaded: [{ key: ["config", 1], data: configLists() }, { key: ["chapters", 1], data: chapters }, { key: ["tickerLists"], data: savedLists }] },
-  { name: "Fine-tune", el: <Strategy />, path: "/strategy/fine-tune", route: "/strategy", children: strategyKids, keys: [["config", 1], ["chapters", 1]],
+  { name: "Fine-tune", el: <Strategy />, path: "/rule/retired/fine-tune", route: "/rule/retired", children: strategyKids, keys: [["config", 1], ["chapters", 1]],
     empty: [{ key: ["config", 1], data: config0 }, { key: ["chapters", 1], data: [] }],
     loaded: [{ key: ["config", 1], data: configThemes() }, { key: ["chapters", 1], data: chapters }] },
   { name: "Settings", el: <Settings />, keys: [], empty: [], loaded: [] },

@@ -5,6 +5,7 @@ import { supa } from "./api";
 import { ruleName } from "./explain";
 import { type Freshness, freshness } from "./freshness";
 import { NAME } from "../brand/brand";
+import { dateWord } from "./fmt";
 
 export type NoticeKind = "new_listing" | "big_day";
 export type NoticeFlag = "ipo" | "direct_listing" | "fed_day" | "cpi_day" | "megacap_report" | "index_reshuffle" | "mega_listing";
@@ -99,8 +100,9 @@ export function homeNotices(n: Notices): Notice[] {
 }
 
 const asDate = (d: string) => new Date(`${d}T12:00:00Z`);
-export const dayName = (d: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(asDate(d));
-export const longDay = (d: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(asDate(d));
+// #1328: one date form everywhere (lib/fmt dateWord)
+export const dayName = (d: string) => dateWord(d);
+export const longDay = (d: string) => dateWord(d);
 /** A time in the viewer's own zone (the browser's, unless a test names one). */
 export const clock = (iso: string, tz?: string) =>
   new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }).format(new Date(iso));

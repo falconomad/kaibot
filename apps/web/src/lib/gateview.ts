@@ -27,19 +27,20 @@ export function gateRows(st: GateStrategy): { key: string; label: string; value:
   });
 }
 
+// #1339 (UI-15): the verdicts in plain words, never the test's own vocabulary ("can only kill", "Keep collecting")
 export function gateStatusText(s: GateStrategy["status"]): { label: string; tone: "pass" | "fail" | "warn" | "muted" } {
   switch (s) {
     case "pass": return { label: "Cleared the bar", tone: "pass" };
-    case "kill": return { label: "Kill", tone: "fail" };
+    case "kill": return { label: "Failed", tone: "fail" };
     case "fail": return { label: "Not yet", tone: "warn" };
-    default: return { label: "Provisional: can only kill", tone: "muted" };
+    default: return { label: "Too early: it can only fail for now", tone: "muted" };
   }
 }
 
 export function gateOverallText(o: GateOverall | undefined): string {
   if (o === "discuss") return "A strategy cleared the pre-registered bar. That opens a written go-live discussion. Nothing switches automatically.";
   if (o === "kill") return "Every live strategy met a kill criterion. Stop or redesign before collecting more data.";
-  return "Keep collecting. No strategy has cleared the bar yet.";
+  return "No rule has cleared the bar for real money yet.";
 }
 
 /** Audit 4, W4-06 (#1220): the gate counts on the current code only (`frozen_since`), so its session count starts again

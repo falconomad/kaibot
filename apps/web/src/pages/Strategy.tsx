@@ -6,7 +6,7 @@
 // Paper trading only: there is no live-trading control here, and server text is always rendered as plain text.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { livePot, useRunCtx } from "../components/Shell";
 import { PillSwitch, RadioGroup } from "../components/ConfigControls";
 import { StockBadge, StockCell } from "../components/StockBadge";
@@ -23,10 +23,12 @@ import {
 import { estShort, estimateTrades, paceText } from "../lib/estimator";
 import { applyBlockers, checkGate, dropCustomUnlessOnly, isMissingFunction, listWords, withoutCustom, POLL_MS, type TickerCheck } from "../lib/tickers";
 import { MyListsCard, ThisListCard, useListEditor, type ListInfo } from "./MyLists";
-import { DayBar, EST, LOCKED, NeverTraded, OffNote, StrategyProvider, useCtx, useStrategy, usd0, type Ctx, type StrategyState } from "./StrategyShared";
+import { DAY_RULES_ON, DayBar, EST, LOCKED, NeverTraded, OffNote, StrategyProvider, useCtx, useStrategy, usd0, type Ctx, type StrategyState } from "./StrategyShared";
 import { NAME } from "../brand/brand";
 
-export const FINE_TUNE = "/strategy/fine-tune";
+// #1320: the retired day rules' pages live under the Rule page, behind its "Retired day-rule settings" row.
+export const RETIRED_HOME = "/rule/retired";
+export const FINE_TUNE = "/rule/retired/fine-tune";
 
 export function Strategy() {
   const { run, overview } = useRunCtx();
@@ -47,8 +49,9 @@ export function Strategy() {
     return (
       <section className="card" role="alert">
         <h2>Strategy settings aren't available</h2>
-        <p className="muted" style={{ margin: 0 }}>The server couldn't load your settings: <span className="loss">{String((q.error as Error)?.message ?? "no data")}</span>.
-          {NAME} keeps trading on its level's defaults meanwhile.</p>
+        <p className="muted" style={{ margin: 0 }}>The server couldn't load your settings: <span className="loss">{String((q.error as Error)?.message ?? "no data")}</span>.{" "}
+          Nothing in the engine changed: these settings belong to the day rules, which are switched off.</p>
+        <button type="button" style={{ alignSelf: "flex-start", marginTop: 12 }} onClick={() => { void q.refetch(); }}>Try again</button>
       </section>
     );
   const pot = livePot(run, overview, book.data).pot;
@@ -199,17 +202,23 @@ function Editor({ runId, resp, pot }: { runId: number; resp: ConfigResp; pot: nu
     <StrategyProvider value={shared}>
     <div className="kb-strategy" ref={root}>
       <Suspense fallback={<Skeleton />}><Outlet /></Suspense>
-      {pending && (
+      {pending && (DAY_RULES_ON ? (
         <p className="banner warn" role="status" style={{ margin: 0 }}>
           <b>Version {pending.version} is scheduled.</b> It applies at the next open, {openLabel(pending.applies_from)}. Open trades keep the rules they were opened under.
         </p>
-      )}
+      ) : (
+        <p className="banner" role="status" style={{ margin: 0 }}>
+          Version {pending.version} of these day-rule settings was applied earlier. It does not change current trading.
+        </p>
+      ))}
+      {DAY_RULES_ON && <>
       <OutcomeBar est={estShort(est)} maxLoss={usd.maxLoss} changes={diff.length} save={save} pendingDate={pending?.applies_from ?? null}
         canApply={canApply} invalid={invalid} onReview={() => { setActionErr(null); setSheet(true); }} onUndo={diff.length ? undo : null} />
       <ReviewSheet open={sheet} onClose={() => setSheet(false)} fallbackFocus={() => focusHeading(root.current)} diff={diff} est={est} estBase={estBase.perMonth} maxLoss={usd.maxLoss}
         maxLossBase={dollars(baseline, pot).maxLoss} nextOpen={nextOpenEt()} nextVersion={nextVersion} canApply={canApply} busy={busy}
         error={actionErr ?? (save.kind === "error" ? save.text : null)} errors={errors} onApply={apply} onReset={reset} levelName={ctx.levelName}
         refused={body.focus.custom || body.focus.mode === "only" ? listInfo.refused : []} />
+      </>}
     </div>
     </StrategyProvider>
   );
@@ -219,7 +228,9 @@ function Editor({ runId, resp, pot }: { runId: number; resp: ConfigResp; pot: nu
 /** /strategy (index route): the one-screen tune page (boards 09 / 09m). */
 export function StrategyHome() {
   const { body, edit, ctx, est, usd, pot, reportList } = useStrategy();
-  const [source, setSource] = useState<"themes" | "lists">(body.focus.custom ? "lists" : "themes");
+  const [params] = useSearchParams();
+  // ?lists=1: the Rule page's "My lists" link opens the lists side
+  const [source, setSource] = useState<"themes" | "lists">(body.focus.custom || params.get("lists") === "1" ? "lists" : "themes");
   const ed = useListEditor(body, edit, ctx.universe, reportList, source === "lists");
   const navigate = useNavigate();
   const toFine = (hash = "") => navigate(FINE_TUNE + hash);
@@ -228,8 +239,10 @@ export function StrategyHome() {
   return (<>
     <div className="kb-head">
       <div style={{ flex: "1 1 360px", display: "flex", flexDirection: "column", gap: 6 }}>
+        <Link to="/rule#retired" className="kb-back">← Rule</Link>
         <h1 className="kb-h1" tabIndex={-1}>Strategy</h1>
-        <span className="muted">{NAME} trades on its own. Pick a starting point, nudge it, done. Settings can only make it pickier or smaller than {levelName}.</span>
+        <span className="muted">{DAY_RULES_ON ? `${NAME} trades on its own. Pick a starting point, nudge it, done. Settings can only make it pickier or smaller than ${levelName}.`
+          : `Settings for the day rules. They can only make those rules pickier or smaller than ${levelName}.`}</span>
         <OffNote />
       </div>
       <button type="button" className="kb-ghost" onClick={() => toFine()}>
@@ -246,15 +259,15 @@ export function StrategyHome() {
           const x = presetBody(p.key, b, themes, universe);
           const e = estimateTrades(x, EST, themes, b.entry);
           const blurb = p.blurb.replace("your level", levelName);
-          const stats = `≈ ${Math.round(e.perMonth)} trades/mo · ${usd0(dollars(x, pot).maxLoss)} max a trade`;
-          return { value: p.key, label: p.name, description: `${blurb} ${presetStatsSpoken(e.perMonth, usd0(dollars(x, pot).maxLoss))}`,
+          const stats = DAY_RULES_ON ? `≈ ${Math.round(e.perMonth)} trades/mo · ${usd0(dollars(x, pot).maxLoss)} max a trade` : "";
+          return { value: p.key, label: p.name, description: DAY_RULES_ON ? `${blurb} ${presetStatsSpoken(e.perMonth, usd0(dollars(x, pot).maxLoss))}` : blurb,
             content: <PresetCard icon={p.icon} name={p.name} blurb={blurb} stats={stats} /> };
         }), (() => {
           const blurb = preset === "custom" ? "Your own mix. Keep shaping it below." : "Change anything below and it lands here.";
           return { value: "custom" as const, label: "Custom", disabled: preset !== "custom",
-            description: preset === "custom" ? `${blurb} ${presetStatsSpoken(est.perMonth, usd0(usd.maxLoss))}` : blurb,
+            description: preset === "custom" && DAY_RULES_ON ? `${blurb} ${presetStatsSpoken(est.perMonth, usd0(usd.maxLoss))}` : blurb,
             content: <PresetCard icon="✎" name="Custom" blurb={blurb}
-              stats={preset === "custom" ? `≈ ${Math.round(est.perMonth)} trades/mo · ${usd0(usd.maxLoss)} max a trade` : "—"} /> };
+              stats={!DAY_RULES_ON ? "" : preset === "custom" ? `≈ ${Math.round(est.perMonth)} trades/mo · ${usd0(usd.maxLoss)} max a trade` : "—"} /> };
         })()]} />
     </section>
 
@@ -279,7 +292,7 @@ function PresetCard({ icon, name, blurb, stats }: { icon: string; name: string; 
   return (<>
     <span className="kb-preset-top"><span aria-hidden="true" style={{ fontSize: 20 }}>{icon}</span><span className="kb-preset-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
     <span className="kb-preset-blurb">{blurb}</span>
-    <span className="num kb-preset-stats">{stats}</span>
+    {stats && <span className="num kb-preset-stats">{stats}</span>}
   </>);
 }
 
@@ -324,7 +337,7 @@ function FocusCard({ body, edit, ctx, toFine, source, setSource, ed }: { body: C
               <button type="button" className="kb-tcard-open" aria-haspopup="dialog" aria-expanded={peek === (c.key ?? "_all")} onClick={() => setPeek(c.key ?? "_all")}>
                 <span aria-hidden="true" className="kb-faces">{(c.key ? c.syms : ["AAPL", "JPM", "XOM"]).slice(0, 3).map((s) => <StockBadge key={s} symbol={s} size={36} />)}</span>
                 <span className="kb-tname">{c.name}</span>
-                <span className="num kb-tmeta">{live} stocks · ≈ {Math.round(themeRate(c.syms, body, b) * 10) / 10}/mo</span>
+                <span className="num kb-tmeta">{live} stocks{DAY_RULES_ON ? ` · ≈ ${Math.round(themeRate(c.syms, body, b) * 10) / 10}/mo` : ""}</span>
                 <span className="sr-only">, see its stocks</span>
               </button>
               <button type="button" className="kb-tcheck" aria-pressed={c.on} aria-label={c.on ? `Remove ${c.name} from focus` : `Add ${c.name} to focus`} onClick={() => edit(toggleTheme(body, c.key))}>
@@ -393,12 +406,12 @@ function BoldCard({ body, edit, ctx, usd }: { body: ConfigBody; edit: (b: Config
         }))} />
       <div className="kb-row muted" style={{ justifyContent: "space-between", fontSize: 13 }}><span>Careful</span><span>Max for {levelName}</span></div>
       {lastOn < 4 && <span className="muted" style={{ fontSize: 13 }}>Steps above {steps[lastOn].name} would exceed {levelName}, so they're off.</span>}
-      <div className="num kb-stats">
+      {DAY_RULES_ON && <div className="num kb-stats">
         <Stat k="Max loss a trade" v={usd0(usd.maxLoss)} />
         <Stat k="Largest position" v={usd0(usd.position)} />
         <Stat k="Stops for the day at" v={"−" + usd0(usd.dailyStop)} />
         <Stat k="Open at once" v={`${body.risk.max_positions} trades`} />
-      </div>
+      </div>}
     </section>
   );
 }

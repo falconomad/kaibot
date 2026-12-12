@@ -40,7 +40,10 @@ function pwa(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), brand(), pwa()],
   // Tests read app.css as text (`?raw`) to check the focus and reduced-motion rules; by default vitest blanks CSS.
-  test: { css: { include: /(app|v4tokens|tokens|notices|strategy|since|haltchip)\.css/ } },
+  // #1328: clock times are written in the viewer's zone first ("21:50 (15:50 ET)"); the tests run as the owner's
+  // browser does, in Berlin, on every machine (CI's default is UTC).
+  test: { css: { include: /(app|v4tokens|tokens|notices|strategy|since|haltchip)\.css/ }, env: { TZ: "Europe/Berlin" },
+    setupFiles: ["src/test-setup.ts"] },
   build: {
     rollupOptions: {
       output: {

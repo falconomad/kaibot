@@ -403,14 +403,14 @@ describe("S53: exclusions, in every mode", () => {
 });
 
 describe("S52: Fine-tune is a real route that shares the Strategy draft", () => {
-  it("/strategy/fine-tune is a lazy child route of /strategy", () => {
-    expect(mainSrc).toMatch(/<Route path="strategy" element={page\("Strategy", <Strategy \/>\)}>[\s\S]*<Route path="fine-tune" element={<FineTune \/>} \/>/);
+  it("/rule/retired/fine-tune is a lazy child route of /rule/retired (#1320: the retired pages behind the Rule page)", () => {
+    expect(mainSrc).toMatch(/<Route path="rule\/retired" element={page\("Strategy", <Strategy \/>\)}>[\s\S]*<Route path="fine-tune" element={<FineTune \/>} \/>/);
     expect(mainSrc).toMatch(/const FineTune = lazy\(/);
   });
   it("Fine-tune reads the shared draft and calls no RPC itself", () => {
     expect(fineTuneSrc).toMatch(/useStrategy\(\)/);
     expect(fineTuneSrc).not.toMatch(/api\./);
-    expect(fineTuneSrc).toMatch(/to="\/strategy"/);
+    expect(fineTuneSrc).toMatch(/to="\/rule\/retired"/);
   });
   it("the accordion rows are buttons with aria-expanded and aria-controls", () => {
     expect(fineTuneSrc).toMatch(/aria-expanded={open} aria-controls={panel}/);

@@ -1,7 +1,7 @@
 // #130 / v4: the multi-day book's shared pieces (the Holdings page is folded into Positions): the book's safety strip
 // (stops in place, books against the broker) and the sector of a stock.
 import { type Book, bookChecks } from "../lib/book";
-import { dateEt, money, timeBoth } from "../lib/fmt";
+import { dateEt, money, timeBoth, shares } from "../lib/fmt";
 import sectors from "../data/symbols.json";
 export { useBook } from "./useBook";
 
@@ -32,7 +32,7 @@ export function BookChecks({ b, exits }: { b: Book; exits?: Record<string, strin
     </div>
   );
 }
-const fmtQty = (v: number | null) => (v === null ? "none" : `${v} sh`);
+const fmtQty = (v: number | null) => (v === null ? "none" : shares(v));
 function Check({ ok, label, text, title }: { ok: boolean; label: string; text: string; title?: string }) {
   return (
     <span className="book-check" title={title}>

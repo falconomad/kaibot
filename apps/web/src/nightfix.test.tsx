@@ -67,7 +67,7 @@ describe("1. the pot, all time and today come from the marked book", () => {
   it("the next morning, before the open: the last session's change, named by its day", () => {
     const p = potNow(run, overview(), book, SERIES, new Date("2026-11-19T12:00:00Z"));
     expect(p.pot).toBeCloseTo(94997.26, 2);
-    expect(p.dayLabel).toBe("on Wed, Nov 18");
+    expect(p.dayLabel).toBe("on Wed 18 Nov");
     expect(p.today).toBe(false);
   });
   it("during the next session: the live mark (the minute ledger, the whole run) less the last close", () => {
