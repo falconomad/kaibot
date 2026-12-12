@@ -369,6 +369,13 @@ secrets folder and token, for which the engine's files are read-only and the own
    checkout the runner can write. Everything else there is made not writable by group or others. The registry is
    appended to only through `kaibot.evaluation.trials` (allow-listed scripts), and the nightly backup keeps a copy of
    it (`trial_registry.py compare` shows any change to old rows).
+4. **The runner's stores, readable by the owner's backup** (12 Dec 2026). The owner's nightly backup copies the
+   runner's `reports/`, `alarm/`, `fundamentals/`, `trials.jsonl`, `runner/done.json` and its logs. At its end
+   `install_runner.sh --daemon` (or `sudo ./scripts/install_runner.sh --fix-perms --user <runner user>` alone) gives
+   them group `kaibot-trials`, group read (never write) and, on macOS, an inherited ACL entry so a file the runner
+   writes later (`done.json` is written 600) stays readable. In `data/runner` the group may enter and read the files
+   right in it, not list it or read its folders (`gh/`, the runner's gh config). Only the runner's files are opened
+   to the owner; nothing of the owner's becomes readable to the runner, and the isolation check below is unchanged.
 
 **The ticket's check** is `scripts/runner_isolation_check.py`, run as that user (it prints no secret, writes nothing
 that stays, and exits 0 only when every line is OK). `install_runner.sh --daemon` runs it before it loads the

@@ -15,6 +15,8 @@ It only tries: a probe file that could be created is removed at once (and the li
 opened for writing is closed without a byte written. It reads no secret: a file that opens is closed unread.
 `data/trials.jsonl` (the trial registry the runner's jobs append to, #873) is reported, not judged: whether the
 runner's user may append to it is the setup's decision (the runbook).
+The other direction is allowed and not checked here: the runner's own stores are group-readable by kaibot-trials so
+the owner's backup can copy them (install_runner.sh --fix-perms, 12 Dec 2026); that opens nothing of the owner's.
 """
 
 from __future__ import annotations

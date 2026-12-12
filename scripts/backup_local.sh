@@ -34,7 +34,9 @@
 #   3  the off-box copy or the database dump is NOT SET UP (no KAIBOT_BACKUP_OFFBOX_DIR, and no iCloud Drive or no
 #      key for it; no libpq service for the dump): the local archive is written, a WARNING line says so and the
 #      daily job pings Healthchecks /log, not /fail (#890 follow-up: an owner who has not set something up yet gets
-#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning);
+#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning). Also
+#      (#837) when a file of the runner's checkout cannot be read by this user: it is left out, the WARNING names
+#      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>);
 #   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
 #      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the dump is set up and
 #      failed (no pg_dump, cannot connect, a pg_dump older than the server), or the archive itself failed. The local
@@ -124,7 +126,7 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
 
 Now: off-box folder ${OFFBOX:-(not set up: ${NOT_SET_UP}; the nightly backup WARNS until it is)}${OFFBOX_DEFAULT:+ (iCloud Drive, the default)}; age recipients ${AGE_RCPT} ($( [ -f "$AGE_RCPT" ] && echo present || echo missing));
 passphrase file ${PASSFILE} ($( [ -f "$PASSFILE" ] && echo present || echo missing)); age $(command -v age >/dev/null 2>&1 && echo installed || echo "not installed");
-database dump ${PGSVC:+through libpq service $PGSVC}${PGSVC:-not set up}; pg_dump $(command -v pg_dump >/dev/null 2>&1 && echo installed || echo "not installed").
+database dump $( [ -n "$PGSVC" ] && echo "through libpq service $PGSVC" || echo "not set up"); pg_dump $(command -v pg_dump >/dev/null 2>&1 && echo installed || echo "not installed").
 EOF
   exit 0
 fi
@@ -167,23 +169,44 @@ done
 
 # the research runner's stores (audit 3 O-20, #890): what its jobs write, in its own checkout since #733
 # (docs/ops/research_runner.md, "data/"). -H: a store that is a link is followed once; nothing below it is.
+# #837: the runner is a macOS user of its own; install_runner.sh --daemon (or --fix-perms) makes these stores
+# readable by the group kaibot-trials, which this user is in. What this user still cannot read is left out with a
+# WARNING naming the fix (exit 3 at the end, a Healthchecks /log), never a failure: the rest of the archive is kept.
+RUNNER_SKIP="$STAGE/runner-unreadable"; : > "$RUNNER_SKIP"
+runner_cp() {  # runner_cp REL: $RUNNER/data/REL into runner/data/REL of the archive, or noted as unreadable
+  local rel="$1"
+  if [ -r "$RUNNER/data/$rel" ] && mkdir -p "$B/runner/data/$(dirname "$rel")" &&
+     cp -p "$RUNNER/data/$rel" "$B/runner/data/$rel" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$B/runner/data/$rel"; echo "data/$rel" >> "$RUNNER_SKIP"
+}
 if [ -d "$RUNNER/data" ]; then
   for d in fundamentals reports alarm; do
     [ -e "$RUNNER/data/$d" ] || continue
-    (cd "$RUNNER/data" && find -H "$d" -path "fundamentals/raw" -prune -o -type f -print) | while read -r f; do
-      mkdir -p "$B/runner/data/$(dirname "$f")"; cp -p "$RUNNER/data/$f" "$B/runner/data/$f"
-    done
+    if [ ! -r "$RUNNER/data/$d" ] || [ ! -x "$RUNNER/data/$d" ]; then echo "data/$d/" >> "$RUNNER_SKIP"; continue; fi
+    (cd "$RUNNER/data" && find -H "$d" -path "fundamentals/raw" -prune -o -type f -print 2>"$STAGE/find.err" || true) |
+      while read -r f; do runner_cp "$f"; done
+    # a folder below the store that cannot be listed: find says "Permission denied"
+    { grep 'Permission denied' "$STAGE/find.err" || true; } | sed -e 's/^find: //' -e 's/: Permission denied$//' |
+      sed -e "s/[\`'\"]//g" -e "s/$(printf '\342\200\230')//g" -e "s/$(printf '\342\200\231')//g" -e 's|^|data/|' -e 's|$|/|' >> "$RUNNER_SKIP"
   done
-  if [ -f "$RUNNER/data/trials.jsonl" ]; then
-    mkdir -p "$B/runner/data"; cp -p "$RUNNER/data/trials.jsonl" "$B/runner/data/trials.jsonl"
-  fi
+  [ ! -e "$RUNNER/data/trials.jsonl" ] || runner_cp trials.jsonl
 else
   echo "backup: WARNING no runner checkout at $RUNNER (KAIBOT_RUNNER_CHECKOUT): its research stores are not in this archive"
 fi
 
 # the research runner's state
-if [ -f "$RUNNER/data/runner/done.json" ]; then
-  mkdir -p "$B/runner/data/runner"; cp -p "$RUNNER/data/runner/done.json" "$B/runner/data/runner/done.json"
+if [ -d "$RUNNER/data/runner" ] && [ ! -x "$RUNNER/data/runner" ]; then echo "data/runner/" >> "$RUNNER_SKIP"
+elif [ -e "$RUNNER/data/runner/done.json" ]; then runner_cp runner/done.json; fi
+RUNNER_RC=0
+if [ -s "$RUNNER_SKIP" ]; then
+  RUNNER_RC=3
+  echo "backup: WARNING $(wc -l < "$RUNNER_SKIP" | tr -d ' ') path(s) of the runner's checkout $RUNNER cannot be" \
+       "read by $(id -un) and are NOT in this archive: $(head -n 5 "$RUNNER_SKIP" | tr '\n' ' ')" \
+       "$([ "$(wc -l < "$RUNNER_SKIP")" -le 5 ] || echo '... ')- fix (once, as the owner, outside market hours):" \
+       "sudo ./scripts/install_runner.sh --fix-perms --user $(ls -ld "$RUNNER" | awk '{print $3}')" \
+       "(or sudo ./scripts/install_runner.sh --daemon --user <runner user> again); the rest of the archive is kept"
 fi
 
 [ -d logs ] && cp -pR logs "$B/logs"
@@ -234,6 +257,7 @@ echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST
 DB_RC=0
 if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; fi
 if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
+[ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
 if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
   echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \

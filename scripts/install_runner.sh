@@ -14,6 +14,10 @@
 #                                                    owner's agent removed (docs/ops/research_runner.md, "Its own
 #                                                    macOS user"). --dry-run --daemon --user NAME --out DIR writes the
 #                                                    daemon's plist to DIR only.
+#   sudo ./scripts/install_runner.sh --fix-perms --user NAME
+#                                                    #837 follow-up (12 Dec 2026): only make the runner's stores
+#                                                    readable by the owner (group kaibot-trials), as --daemon does at
+#                                                    its end; nothing else is changed (the owner's backup reads them)
 #   ./scripts/install_runner.sh --runner-env SRC OUT write the runner's own .env to OUT from the secrets folder SRC
 #                                                    (what --daemon does; only the names its jobs need; works on Linux)
 # QA-Ops audit (25 Nov 2026): the runner never works in the engine's checkout. Its checkout is
@@ -33,7 +37,8 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1;; --out) OUT="$2"; shift;;
     --daemon) DAEMON=1;; --user) RUSER="$2"; shift;; --python) RPYTHON="$2"; shift;;
     --runner-env) ACTION=runner-env; ENV_SRC="$2"; ENV_OUT="$3"; shift 2;;
-    *) sed -n '2,19p' "$0"; exit 2;;
+    --fix-perms) ACTION=fix-perms;;
+    *) sed -n '2,23p' "$0"; exit 2;;
   esac; shift
 done
 home_of() {  # home_of USER: that user's home folder (Directory Services on macOS, else the passwd entry)
@@ -42,9 +47,10 @@ home_of() {  # home_of USER: that user's home folder (Directory Services on macO
 }
 # #837: with --daemon this runs as root (sudo) for the owner (SUDO_USER); the engine and the old agent are the owner's
 OWNER="$(id -un)"; OHOME="$HOME"
-if [ "$DAEMON" = 1 ]; then
-  [ -n "$RUSER" ] || { echo "install_runner: --daemon needs --user NAME (the runner's own macOS user)" >&2; exit 2; }
-  [ "$ACTION" = install ] || { echo "install_runner: --daemon installs; use --status or --uninstall alone" >&2; exit 2; }
+RUNNER_GIVEN="${KAIBOT_RUNNER_CHECKOUT:-}"
+if [ "$DAEMON" = 1 ] || [ "$ACTION" = fix-perms ]; then
+  [ -n "$RUSER" ] || { echo "install_runner: --$([ "$DAEMON" = 1 ] && echo daemon || echo fix-perms) needs --user NAME (the runner's own macOS user)" >&2; exit 2; }
+  [ "$DAEMON" = 0 ] || [ "$ACTION" = install ] || { echo "install_runner: --daemon installs; use --status or --uninstall alone" >&2; exit 2; }
   OWNER="${SUDO_USER:-$OWNER}"; [ "$OWNER" = root ] || OHOME="${KAIBOT_OWNER_HOME:-$(home_of "$OWNER")}"
   RHOME="${KAIBOT_RUNNER_HOME:-$(home_of "$RUSER")}"
   [ -n "$RHOME" ] || { echo "install_runner: no macOS user $RUSER (owner step: System Settings > Users & Groups > Add User > Standard)" >&2; exit 1; }
@@ -95,7 +101,8 @@ within() {  # within A B: A is B or inside it (by device and inode: macOS folder
 }
 within "$RUNNER" "$ENGINE" && die "the runner's checkout ($RUNNER) is or is inside the engine's ($ENGINE): set KAIBOT_RUNNER_CHECKOUT"
 within "$ENGINE" "$RUNNER" && die "the engine's checkout ($ENGINE) is inside the runner's ($RUNNER)"
-if [ "$DRY" = 0 ] && [ "$ACTION" != prepare ] && [ "$ACTION" != runner-env ] && [ "$(uname -s)" != Darwin ]; then
+if [ "$DRY" = 0 ] && [ "$ACTION" != prepare ] && [ "$ACTION" != runner-env ] && [ "$ACTION" != fix-perms ] &&
+   [ "$(uname -s)" != Darwin ]; then
   echo "launchd is macOS only (use --prepare, or --dry-run --out DIR)"; exit 1
 fi
 
@@ -311,7 +318,54 @@ write_plist() {
 # step fails); 4 the runner's checkout under its home, with the old install's state; 5 --prepare AS the runner's user
 # with a .venv of its own; 6 the checks as the runner's user (runner_isolation_check.py must pass; the journal read
 # of decision 2 and the token are reported); 7 the daemon, loaded. Never touches com.kaibot.engine or the engine.
-GROUP=kaibot-trials
+GROUP="${KAIBOT_RUNNER_GROUP:-kaibot-trials}"
+# #837 follow-up (12 Dec 2026): the owner's nightly backup (backup_local.sh, run as the owner) copies the runner's
+# stores. They belong to the runner's user and new files are often written 600 (done.json through mkstemp), so the
+# owner could not read them and the backup stopped. The stores below become readable (never writable) by the group
+# $GROUP (the owner and the runner's user): group and mode now, and on macOS an inherited ACL entry so a file the
+# runner writes later is readable too. Only the runner's own files are opened up; nothing of the owner's is (the
+# isolation check still runs as the runner's user). data/runner itself: the group may enter it (no listing) and read
+# the files right in it (done.json, runner.log*), never its folders (gh/, the runner's gh config).
+RO_FILE="read,readattr,readextattr,readsecurity"
+acl_set() {  # acl_set ENTRY PATH: one ACL entry on PATH, never twice (macOS only)
+  chmod -a "$1" "$2" 2>/dev/null || true
+  chmod +a "$1" "$2"
+}
+runner_perms() {
+  local d n p mac=0
+  [ "$(uname -s)" = Darwin ] && mac=1
+  [ -d "$RUNNER/data" ] || { echo "install_runner: no $RUNNER/data yet: nothing to make readable"; return 0; }
+  [ ! -L "$RUNNER/data" ] || die "$RUNNER/data is a link: not changed"
+  if [ "$mac" = 1 ]; then  # in, without listing: the checkout and its data/ (a clone is usually 755 already)
+    acl_set "group:$GROUP allow search" "$RUNNER"; acl_set "group:$GROUP allow search" "$RUNNER/data"
+  fi
+  for n in $OWN runner/logs; do
+    p="$RUNNER/data/$n"
+    { [ -d "$p" ] && [ ! -L "$p" ]; } || continue
+    find "$p" \( -type d -o -type f \) -exec chgrp "$GROUP" {} + -exec chmod g+rX {} +
+    if [ "$mac" = 1 ]; then
+      find "$p" -type d | while IFS= read -r d; do
+        acl_set "group:$GROUP allow list,search,readattr,readextattr,readsecurity,directory_inherit" "$d"
+        acl_set "group:$GROUP allow $RO_FILE,file_inherit,directory_inherit" "$d"
+      done
+    fi
+  done
+  if [ -f "$RUNNER/data/trials.jsonl" ] && [ ! -L "$RUNNER/data/trials.jsonl" ]; then
+    chgrp "$GROUP" "$RUNNER/data/trials.jsonl"; chmod g+r "$RUNNER/data/trials.jsonl"
+  fi
+  p="$RUNNER/data/runner"
+  if [ -d "$p" ] && [ ! -L "$p" ]; then
+    chgrp "$GROUP" "$p"; chmod g+x "$p"
+    find "$p" -maxdepth 1 -type f \( -name done.json -o -name '*.log' -o -name '*.log.[0-9]*' \) \
+      -exec chgrp "$GROUP" {} + -exec chmod g+r {} +
+    if [ "$mac" = 1 ]; then
+      acl_set "group:$GROUP allow search" "$p"
+      acl_set "group:$GROUP allow $RO_FILE,file_inherit,limit_inherit" "$p"
+    fi
+  fi
+  echo "install_runner: the runner's stores in $RUNNER/data (reports/, alarm/, fundamentals/, runner/logs/, trials.jsonl, runner/done.json," \
+       "runner/*.log) are readable by the group $GROUP$([ "$mac" = 1 ] && echo ', new files too (ACL)'); nothing writable"
+}
 as_runner() { sudo -u "$RUSER" -H "$@"; }
 AGENT_MOVED=""
 put_agent_back() {
@@ -423,6 +477,8 @@ with tempfile.TemporaryDirectory() as t:
   AGENT_MOVED=""
   say "installed the daemon $LABEL as $RUSER: every 15 minutes from $RUNNER (engine checkout $ENGINE, read only)"
   chown "$RUSER" "$LOG" 2>/dev/null || true
+  runner_perms || echo "install_runner: WARNING the runner's stores could not all be made readable by $GROUP" \
+                       "(the owner's backup warns about what it cannot read): sudo $0 --fix-perms --user $RUSER"
   as_runner "$RUNNER/.venv/bin/python" "$RUNNER/scripts/research_runner.py" --check --no-pull ||
     echo "install_runner: queue.yaml has jobs that will be rejected (see above)"
   exit 0
@@ -430,6 +486,19 @@ with tempfile.TemporaryDirectory() as t:
 
 if [ "$DRY" = 1 ]; then write_plist; echo "wrote $PLIST for $RUNNER (dry run, nothing loaded)"; exit 0; fi
 [ "$DAEMON" = 0 ] || daemon_install
+if [ "$ACTION" = fix-perms ]; then  # #837 follow-up: the stores readable by the owner's backup, nothing else
+  if [ "$(uname -s)" = Darwin ]; then
+    [ "$(id -u)" = 0 ] || die "--fix-perms changes the runner's files: run it with sudo"
+    dseditgroup -o read "$GROUP" >/dev/null 2>&1 || die "no group $GROUP: sudo $0 --daemon --user $RUSER first"
+  fi
+  if [ -z "$RUNNER_GIVEN" ] && [ -f "$DAEMON_PLIST" ]; then
+    RUNNER="$(canon "$(plist_value "$DAEMON_PLIST" WorkingDirectory)")"
+  fi
+  [ -d "$RUNNER" ] || die "no runner checkout at $RUNNER (KAIBOT_RUNNER_CHECKOUT)"
+  [ "$(ls -ld "$RUNNER" | awk '{print $3}')" = "$RUSER" ] || die "$RUNNER does not belong to $RUSER: nothing changed"
+  within "$RUNNER" "$ENGINE" && die "$RUNNER is the engine's checkout: nothing changed"
+  runner_perms; exit 0
+fi
 if [ "$ACTION" = prepare ]; then prepare; say "prepared $RUNNER (engine checkout $ENGINE; nothing loaded)"; exit 0; fi
 
 # install: stop the old job first (no tick starts while its state is copied), then set up, then load the new one
