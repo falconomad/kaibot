@@ -9,6 +9,7 @@
 //     skipped, note }] }   state: planned | working | filled | canceled | refused | deferred
 // - kb_book_closed(p_run, p_limit): [{ rule, symbol, opened_session, closed_session, qty, avg_cost, exit_px, pnl_usd,
 //     dividends, days_held, reason }]
+import { NAME } from "../brand/brand";
 import { shares } from "./fmt";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
@@ -28,10 +29,11 @@ export function bookLine(multiDay: unknown, runId: number): BookLine | null {
   return { equity, peak, drawdownPct: Math.max(0, dd), endPct: end, ended: b.ended === true, peakTs: str(b.peak_ts) };
 }
 const pctText = (v: number) => `${Number(v.toFixed(1))}%`;
-/** "2.2% below its peak · retires at 21%" (#229 item 1). */
+/** #1333 d (content guide, "below peak"): "The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below
+ *  its peak." (#229 item 1; was "Multi-day book: 2.2% below its peak · retires at 21%"). */
 export function lineText(l: BookLine): string {
-  if (l.ended) return `Stop line reached (${pctText(l.endPct)} below its peak): the book has closed`;
-  return `${l.drawdownPct < 0.05 ? "At its peak" : `${pctText(l.drawdownPct)} below its peak`} · retires at ${pctText(l.endPct)}`;
+  if (l.ended) return `The pot fell ${pctText(l.endPct)} below its peak: ${NAME} ended this rule.`;
+  return `${l.drawdownPct < 0.05 ? "The pot is at its peak." : `The pot is ${pctText(l.drawdownPct)} below its peak.`} ${NAME} ends this rule if it falls ${pctText(l.endPct)} below its peak.`;
 }
 
 // ---------------------------------------------------------------- 3. sells when
@@ -107,6 +109,8 @@ export function parseSold(raw: unknown): Sold[] {
 }
 /** W4-03 (#1186): a closed holding's share count. Before migration 0067 a sale during the session came back with 0
  *  shares: never print "0 sh" for a holding that was sold. */
+/** #1333 a: a closed holding's result as a share of what it cost; null when the cost or the shares are not booked. */
+export const soldPct = (x: Pick<Sold, "pnl" | "qty" | "avgCost">) => (x.pnl !== null && x.qty > 0 && x.avgCost > 0 ? (x.pnl / (x.qty * x.avgCost)) * 100 : null);
 export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the book reached its stop line",

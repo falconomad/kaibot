@@ -221,7 +221,7 @@ describe("Positions", () => {
     expect(t).toContain("$3,173.60 −$38.20 · −1.2%");
     expect(t).toContain("Price now $158.68");
     expect(t).toContain("Today −$38.00 · −1.18%");
-    expect(t).toContain("Size, of the pot 3.3%"); // 3,173.60 of the live pot
+    expect(t).toContain("Weight 3.3% of the pot"); // 3,173.60 of the live pot
     expect(t).toContain("Prices are live, from the paper account.");
     expect(t).not.toMatch(/Price at the close|at the last close/);
     expect(html).toMatch(/<span class="v num loss">/);

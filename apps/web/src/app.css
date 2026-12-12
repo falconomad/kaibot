@@ -466,6 +466,18 @@ main > * { min-width: 0; max-width: 100%; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
+/* #1333 g: the stock sheet as a side panel from 1,000 px: full height at the right edge, no grabber, a light scrim */
+@media (min-width: 1000px) {
+  .sheet-root.side { align-items: stretch; justify-content: flex-end; }
+  .sheet-root.side .sheet-scrim { background: transparent; }
+  .sheet-root.side .sheet { width: 440px; max-height: none; height: 100%; border-radius: 0; border: 0; border-left: 1px solid var(--line-strong);
+    animation-name: kb-side-in; }
+  .sheet-root.side.leaving .sheet { animation-name: kb-side-out; }
+  .sheet-root.side .sheet-grab { display: none; }
+  .sheet-root.side .sheet-head { cursor: auto; touch-action: auto; padding-top: 14px; }
+}
+@keyframes kb-side-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes kb-side-out { from { transform: none; } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .live-dot::after { display: none; } }
 .meters-home .meter .row { flex-direction: column; align-items: flex-start; gap: 2px; }
 /* #887 (nightly check:mobile red since 5 Dec, stress-home@375 "num sticks out"): the list rows' `.row` padding (16 px a
