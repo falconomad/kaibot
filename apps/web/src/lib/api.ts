@@ -385,8 +385,12 @@ export const api = {
     parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
   // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
   book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
+  /** #1321: the book at one session's close (kb_book's p_session), for what each stock added in a period. */
+  bookAt: async (run: number, session: string) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: session }), run),
   /** #229 (migration 0020): null while 0020 isn't applied (the function does not exist yet). */
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
+  /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
+  priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
   /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from
