@@ -680,10 +680,15 @@ class CorporateActions:
             if x.ref in known or not b.holders(x.symbol):
                 continue
             amount = x.per_share * b.qty_by_symbol().get(x.symbol, 0.0)
+            holders = b.holders(x.symbol)
+            tq = sum(s.qty for s in holders)
+            by: dict[str, float] = {}
+            for s in holders:  # #1307: the accrual's split, for the payment's difference
+                by[s.strategy] = by.get(s.strategy, 0.0) + s.qty / tq
             self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
             self.journal.append("div_accrual", {"ref": x.ref, "symbol": x.symbol, "ex_date": x.ex_date,
                                                 "pay_date": x.pay_date, "per_share": x.per_share,
-                                                "amount": round(amount, 6), "run_id": b.run_id})
+                                                "amount": round(amount, 6), "run_id": b.run_id, "by": by})
 
     def _match_dividend_payments(self, rows: list[dict]) -> list[dict]:
         """S78: a DIV payment that pays an accrual is not booked again (journalled as `div_paid`); every other row
@@ -709,12 +714,41 @@ class CorporateActions:
                 self._payload_refused(aid, f"dividend payment {aid} of {r.get('symbol')}: {e}")
                 continue  # the accrual stays a receivable; the row is not booked either
             accrued = float(acc[ref]["amount"])
+            booked = self._true_up_dividend(acc[ref], aid, net - accrued)
             self.journal.append("div_paid", {"ref": ref, "activity": aid, "net_amount": net, "accrued": accrued})
             acc.pop(ref)
             if abs(net - accrued) > 0.01:
                 self.store.event("dividend_difference", {"ref": ref, "accrued": round(accrued, 2),
-                                                         "paid": round(net, 2)}, self._rid())
+                                                         "paid": round(net, 2), "booked": round(booked, 2)},
+                                 self._rid())
         return out
+
+    def _true_up_dividend(self, accrual: Mapping, aid: str, diff: float) -> float:
+        """#1307: a payment at a different net amount than its accrual (a withholding, a correction): the difference
+        is booked once, under the payment's ref (`divpaid:<activity>`), to the strategies of the accrual in its split
+        (`by`), held or not, so the ledger's cash ends at what the venue paid. Booked before its `div_paid` (a crash
+        in between books it again under the same ref: skipped). An accrual journalled before its split was: the
+        run's cash and dividends only, no strategy. Returns what was booked (0.0: nothing)."""
+        if abs(diff) < 1e-9 or not math.isfinite(diff):
+            return 0.0
+        b = self.ledger.book(accrual.get("run_id") or self._rid())
+        if b is None:
+            return 0.0
+        ref = f"divpaid:{aid}"
+        if ref in b.booked:
+            return diff
+        by = accrual.get("by")
+        if not isinstance(by, Mapping):
+            by = {}
+            log.warning("dividend %s paid %+.2f off its accrual, which has no split: booked to the run only",
+                        accrual.get("ref"), diff)
+        div0 = b.dividends_total
+        self._book("dividend", {"run_id": b.run_id, "symbol": accrual.get("symbol"),
+                                "ex_date": accrual.get("ex_date"), "amount": round(diff, 6), "ref": ref,
+                                "by": dict(by)})
+        if self.day is not None:
+            self.day.adjust += b.dividends_total - div0
+        return diff
 
     def _whole_split(self, b, a: Action, bpos: Mapping[str, dict], rows: list[dict]) -> Action:
         """Audit v1 #1: a live split that leaves a fraction of a share in any sleeve is booked whole
