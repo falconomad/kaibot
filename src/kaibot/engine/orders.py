@@ -807,11 +807,20 @@ class OrderManager:
             # A row with no quantity at all is not a fill read_fills would book either: it is left out of the sum
             # (not counted) and the open orders and the remaining fills decide; only a quantity that is there but
             # cannot be used confirms nothing.
+            # #1345 (nightly fuzz): the sum too. Two finite quantities of 1e308 added up to inf ("filled", cum=inf),
+            # and no venue fills an order beyond its quantity: such a sum confirms nothing either (recorded once). A
+            # fill of the other side under the record (a bracket's leg, as read_fills books it) is not its quantity.
             filled = float(sum(payloads.number(a["qty"], "fill qty", positive=True) for a in fills.values()
-                               if a.get("qty") is not None))
+                               if a.get("qty") is not None and a.get("side") != _OTHER.get(r.side)))
+            if not math.isfinite(filled) or filled > r.qty + 1e-9:
+                why = "not finite" if not math.isfinite(filled) else f"above the order's quantity {r.qty:g}"
+                self._refused(f"order:{r.coid}", f"order {r.coid}: its fills add up to {filled:g}, {why}"[:200],
+                              "fill activities")
+                return False
             want = self.position(r.symbol) if self.position is not None and r.side == "sell" else None
-            if want is not None:
-                have = float((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0)
+            if want is not None:  # #1345: a position the venue gave as "nan" compared False and confirmed the cancel
+                have = payloads.number((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0,
+                                       "position qty")
                 late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
                            if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
                 late -= max(filled - r.booked, 0.0)  # this order's own fills the ledger has not booked yet
@@ -823,6 +832,7 @@ class OrderManager:
             log.warning("%s: cancel not confirmed: the order read failed (%s) and so did the open orders, the "
                         "activities or the position (%s)", r.coid, e.status, str(x)[:120])
             return False
+        self.invalid.pop(f"order:{r.coid}", None)
         cum = float(max(filled, r.cum))  # #980: a float always (an int 0 was journalled when nothing filled)
         state = St.FILLED if cum >= r.qty - 1e-9 else St.CANCELED
         self.cancel_asked.pop(r.coid, None)
@@ -885,7 +895,7 @@ class OrderManager:
             want = self.position(r.symbol) if self.position is not None and not over else None
             if want is not None:
                 p = self.broker.positions().get(r.symbol)
-                have = float((p or {}).get("qty") or 0.0)
+                have = payloads.number((p or {}).get("qty") or 0.0, "position qty")  # #1345: never a NaN
                 late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
                            if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
                 extra = have - float(want) - late  # shares the ledger and the known orders do not explain
@@ -986,6 +996,17 @@ class OrderManager:
                 self._append("om_covered", {"coid": r.coid, "activity": aid, "qty": float(a["qty"]),
                                             "px": float(a["price"])})
                 log.warning("%s: activity %s came after the owner's booking: not booked again", r.coid, aid)
+                continue
+            # #1345: each fill is checked (payloads.fill), their sum on one order was not: two 1e308 fills made its
+            # `booked` inf (the ledger's sleeve with it). No venue fills an order beyond its own quantity (a bracket's
+            # one exit leg books under the entry's record: twice it): such a fill is kept as one nobody can attribute
+            cap = r.qty * (2 if r.order_class in ("bracket", "oto") else 1)
+            booked, value = r.booked + float(a["qty"]), r.value + float(a["qty"]) * float(a["price"])
+            if not (math.isfinite(booked) and math.isfinite(value) and booked <= cap + 1e-9):
+                why = (f"activity {aid}: {a['qty']:g} more of {r.coid} ({r.booked:g} booked) is beyond the order's "
+                       f"quantity {cap:g}")
+                self._refused(aid, why[:200], "fill activity")
+                self.foreign[aid] = {**a, payloads.INVALID: why[:200]}
                 continue
             f = Fill(r.coid, aid, r.strategy, str(a["symbol"]), str(a["side"]), float(a["qty"]), float(a["price"]),
                      float(a.get("fees") or 0.0), a.get("transaction_time"), r.purpose)
@@ -1117,6 +1138,9 @@ class OrderManager:
 
     def snapshot(self) -> dict:
         return {c: {**asdict(r), "state": str(r.state)} for c, r in self.orders.items()}
+
+
+_OTHER = {"buy": "sell", "sell": "buy"}
 
 
 def _num(v) -> float | None:
