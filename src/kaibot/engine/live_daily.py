@@ -1324,7 +1324,10 @@ class LiveDaily:
         # looked up at every call: an unconfirmed order, or any order that can fill before the closing auction (a
         # protective or fail-safe stop): its fill must be in the ledger before the next drift check
         urgent = any(r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())
-        if not (force or urgent) and now.astimezone(NY).time() < AUCTION and self._synced is not None \
+        # soak 3 Dec (#822, seed 797259961): `settle` read every SETTLE_EVERY, not every POLL_EVERY. Held to 15 min
+        # here, a buy found filled by Flatten and stop's cancel at 15:52 was booked only at 15:59, and its sale
+        # missed the close: the flatten waited for the next session
+        if not (force or urgent or settle) and now.astimezone(NY).time() < AUCTION and self._synced is not None \
                 and now - self._synced < POLL_EVERY:
             return
         self._synced = now
