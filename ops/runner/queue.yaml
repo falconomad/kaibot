@@ -495,6 +495,24 @@ jobs:
     args: []
     needs: [daily-key-wbd-851-2026-12-09]
     posts_to_issue: 851
+  # #851 (D-8) again: the 9 Dec runs above found WBD@2026-09-28 with bars from 2022-04-04 only (WBD's when-issued
+  # days; Alpaca's as-of answer does not carry WBD back to DISCA), so WBD still started late. The store now joins a
+  # committed rename the vendor does not carry (src/kaibot/ingest/sp500/joins.csv: WBD@2026-09-28 <- DISCA@2022-04-01
+  # through 2022-04-10, the ticker_map.csv rename): every fetch_daily.py download writes DISCA's bars of 2016-01-04..
+  # 2022-04-08 into WBD@2026-09-28 for the sessions before the rename (daily_bars.join_predecessor). This job asks
+  # the one missing key, DISCA as of 2022-04-01 (inside DISCA's life; pit_keys names it from joins.csv), and its
+  # download applies the join. No other company's key or bars change: only the keys joins.csv names are touched.
+  # Then the read-only report again. Pass: "#851: OK: hole log pass, ANTM dividends pass" (exit 0), with
+  # "WBD WBD@2026-09-28: bars, bars 2016-01-04..2026-10-05" among the store keys.
+  - id: daily-key-disca-851-2026-12-12
+    script: scripts/fetch_daily.py
+    args: ["--key", "DISCA@2022-04-01", "--retry-holes", "--per-min", "40"]
+    posts_to_issue: 851
+  - id: report-851-rows-after-disca-join-2026-12-12
+    script: scripts/report_851_rows.py
+    args: []
+    needs: [daily-key-disca-851-2026-12-12]
+    posts_to_issue: 851
   # #870 (M26 12.1; #873, #710): owner step C5 as a runner job. The engine + SimBroker run of trend_momentum on the
   # 726-key point-in-time view, the configuration of the 23 Nov run on the 501-key view
   # (engine_balanced_trend_momentum_pit_20261123T130025.json): balanced, pit, --end the last research session,
