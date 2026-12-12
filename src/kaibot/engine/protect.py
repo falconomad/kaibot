@@ -26,6 +26,10 @@ off. Sent through the order manager like every other order.
   only once the venue confirmed it (a working stop holds the shares: Alpaca refuses the sale otherwise);
 - splits: `before_split` cancels the symbol's stops before the ex-date (bracket legs and stops are not adjusted
   reliably: DNR/DNC), `after_split` lets `ensure` re-create them at the new share count and the scaled price.
+  #868 follow-up (Alpaca support, 12 Dec 2026): a PAPER venue may keep the pre-split share count until support
+  corrects it. While it does (`venue_hold`, from the reconciliation), a stop covers at most the venue's count, at
+  the split-adjusted price; once the venue shows the post-split count the hold is cleared and `ensure` re-arms the
+  stop from the ledger (a resize up to the sleeve's shares);
 
 A fraction of a share (never held in v3.0: whole shares only) is not covered.
 
@@ -78,6 +82,10 @@ class ProtectiveStops:
         self.om, self.run = om, run
         self.confirm_polls, self.wait = confirm_polls, wait
         self.suspended: set[str] = set()  # symbols with a split under way: no stop is re-created yet
+        # #868 follow-up: symbol -> whole shares the venue holds while it has not applied a split the ledger booked
+        # (a paper account keeps the pre-split count until Alpaca support corrects it). Set by the engine from the
+        # reconciliation (`split_not_applied_at_venue`); cleared when the venue shows the post-split count
+        self.venue_hold: dict[str, int] = {}
         self._mine: dict[Key, list[str]] | None = None  # stop coids per sleeve (for `_unbooked`)
         self._pos: dict | None = None  # the venue's positions, read at most once per `ensure` call (#192)
         self._open: tuple[dict[str, tuple[str, float]], set[str]] | None = None  # venue open sells, per call
@@ -159,6 +167,8 @@ class ProtectiveStops:
             if symbol in self.suspended:
                 continue
             whole = _whole(sleeves.get(key))
+            if symbol in self.venue_hold:  # #868 follow-up: never a stop for more shares than the venue holds; the
+                whole = min(whole, max(int(self.venue_hold[symbol]), 0))  # ledger's count once it matches again
             px = prices.get(key)
             # one stop per sleeve: keep the largest (the engine's own and a fail-safe one may both rest)
             recs = sorted(self.stops_of(key), key=lambda r: (r.state is St.PENDING_CANCEL, -(r.qty - r.cum)))
