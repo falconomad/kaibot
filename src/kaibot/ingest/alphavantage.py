@@ -371,6 +371,46 @@ def fetch_calendar(universe: Iterable[str], root: Path, get: Callable[[dict], ob
     return CalendarResult("fetched", parse_calendar_csv(answer, universe)), state
 
 
+# ---------------------------------------------------------------- #1224: Finnhub fills what Alpha Vantage lacks
+
+FILL_SOURCE = "finnhub"  # migration 0070 lets kaibot.earnings_calendar hold it (source column, per row)
+_FH_TIME = {"bmo": "pre-market", "amc": "post-market"}
+
+
+def _quarter_end(year: int, quarter: int) -> date:
+    m = 3 * quarter
+    return (date(year + (m == 12), 1 if m == 12 else m + 1, 1)) - timedelta(days=1)
+
+
+def finnhub_fill(av_rows: Iterable[dict], universe: Iterable[str], fh_rows: Iterable[dict], today: date,
+                 horizon_days: int = 90) -> list[dict]:
+    """#1224 (audit 4, W4-10): Alpha Vantage's free EARNINGS_CALENDAR lists only part of the universe (on 12 Dec 2026
+    221 rows; 14 of the 24 holdings, MA and TMO among them, had none). For each universe symbol with no Alpha
+    Vantage row at all, the Finnhub calendar's rows (`earnings_calendar.parse`: symbol, date, hour, year, quarter,
+    eps_estimate) between today and today + horizon_days, in the push's row shape with source "finnhub". Finnhub
+    gives the fiscal year and quarter, not the period's end date: `fiscal_date_ending` is that calendar quarter's
+    end (the table's key; display only). One row per (symbol, fiscal_date_ending), the earliest date kept."""
+    have = {r["symbol"] for r in av_rows}
+    uni = {s.upper(): s for s in universe}
+    out: dict[tuple[str, str], dict] = {}
+    for r in fh_rows:
+        sym = uni.get(str(r.get("symbol") or "").upper())
+        d, y, q = r.get("date"), r.get("year"), r.get("quarter")
+        if not sym or sym in have or not isinstance(d, date) or not isinstance(y, int) or q not in (1, 2, 3, 4):
+            continue
+        if not today <= d <= today + timedelta(days=horizon_days):
+            continue
+        est = r.get("eps_estimate")
+        row = {"symbol": sym, "report_date": d.isoformat(), "fiscal_date_ending": _quarter_end(y, q).isoformat(),
+               "report_time": _FH_TIME.get(str(r.get("hour") or "").lower()),
+               "estimate": float(est) if isinstance(est, int | float) and est == est else None,
+               "currency": None, "source": FILL_SOURCE}
+        k = (sym, row["fiscal_date_ending"])
+        if k not in out or row["report_date"] < out[k]["report_date"]:
+            out[k] = row
+    return sorted(out.values(), key=lambda x: (x["report_date"], x["symbol"]))
+
+
 HELPER_FN = "kb_helper_calendar_refresh"   # the helper's narrow path (migration 0058, #838)
 SERVICE_FN = "earnings_calendar_refresh"   # 0054's function: the service key's path until the helper's works
 

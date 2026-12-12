@@ -110,8 +110,61 @@ def write_calendar(rows, fetched_at, env_file, helper_factory=None, store_factor
     return av.push_calendar(rows, fetched_at, store, getattr(store, "calendar_fn", av.SERVICE_FN)), "service key"
 
 
+def finnhub_rows(symbols: list[str], today, env_file: str | None):
+    """#1224: the Finnhub calendar (10 requests: 63 days in 7-day chunks, `finnhub` budget) for `symbols`, as
+    `earnings_calendar.parse` rows; (None, why) without a key or when Finnhub refuses. The key is never printed."""
+    import os
+    from datetime import UTC, datetime, timedelta
+
+    from kaibot.common.secret_files import read_names
+    from kaibot.ingest import earnings_calendar as cal
+
+    token = (read_names(env_file, ["FINNHUB_API_KEY"]) if env_file else {}).get("FINNHUB_API_KEY") \
+        or os.environ.get("FINNHUB_API_KEY", "")
+    if not token:
+        return None, "no FINNHUB_API_KEY"
+    get, now, rows = cal.finnhub_getter(token), datetime.now(UTC), []
+    d, end = today, today + timedelta(days=cal.HORIZON_DAYS)
+    try:
+        while d <= end:
+            hi = min(d + timedelta(days=cal.CHUNK_DAYS - 1), end)
+            rows += cal.parse(json.loads(get(cal.URL, {"from": d.isoformat(), "to": hi.isoformat()})), symbols, now)
+            d = hi + timedelta(days=1)
+    except (cal.Unavailable, ValueError) as e:
+        return None, str(e)[:200]
+    return rows, ""
+
+
+def fill_calendar(symbols: list[str], av_rows: list[dict], fetched_at, env_file, finnhub=None, helper_factory=None,
+                  store_factory=None, accepts_source: bool = False) -> int:
+    """#1224 (audit 4, W4-10): the universe symbols Alpha Vantage's calendar lacks, from Finnhub, written with the
+    same `fetched_at` (so the card's newest-fetch filter, 0063, shows both) and source "finnhub". Only when the
+    database keeps the source per row (migration 0070: the refresh answers `accepts_source`); before that nothing
+    is written, so no Finnhub row is ever labelled Alpha Vantage. Display only. Returns the rows written."""
+    from zoneinfo import ZoneInfo
+
+    missing = sorted(set(symbols) - {r["symbol"] for r in av_rows})
+    if not missing:
+        return 0
+    today = fetched_at.astimezone(ZoneInfo("America/New_York")).date()
+    got, why = (finnhub or finnhub_rows)(missing, today, env_file)
+    if got is None:
+        print(f"calendar fill (#1224): {len(missing)} universe symbols have no Alpha Vantage row; Finnhub not "
+              f"asked or refused ({why})")
+        return 0
+    rows = av.finnhub_fill(av_rows, symbols, got, today)
+    if not accepts_source:
+        print(f"calendar fill (#1224): {len(rows)} Finnhub rows for {len(missing)} symbols Alpha Vantage lacks are "
+              "NOT written: the database does not keep a source per row yet (migration 0070 pending)")
+        return 0
+    if rows:
+        out, how = write_calendar(rows, fetched_at, env_file, helper_factory, store_factory)
+        print(f"calendar fill (#1224): {len(rows)} rows from Finnhub for symbols Alpha Vantage lacks ({how}): {out}")
+    return len(rows)
+
+
 def run_calendar(symbols: list[str], data: Path, get, budget: int, env_file: str | None, store_factory=None,
-                 helper_factory=None) -> int:
+                 helper_factory=None, finnhub=None) -> int:
     from datetime import UTC, datetime
 
     res, st = av.fetch_calendar(symbols, data, get, budget=budget)
@@ -120,8 +173,9 @@ def run_calendar(symbols: list[str], data: Path, get, budget: int, env_file: str
         return res.exit_code
     if res.status == "cached" and st.calendar_pushed_day == st.day:
         return 0
+    fetched_at = datetime.now(UTC)
     try:
-        out, how = write_calendar(res.rows, datetime.now(UTC), env_file, helper_factory, store_factory)
+        out, how = write_calendar(res.rows, fetched_at, env_file, helper_factory, store_factory)
     except Exception as e:  # noqa: BLE001 - display data: never blocks the backfill
         msg = str(e)
         hint = (" (a calendar migration not applied yet: docs/ops/migrations_pending.md)"
@@ -130,6 +184,11 @@ def run_calendar(symbols: list[str], data: Path, get, budget: int, env_file: str
         return 0
     av.mark_pushed(data, st.day)
     print(f"calendar written ({how}): {out}")
+    try:
+        fill_calendar(symbols, res.rows, fetched_at, env_file, finnhub, helper_factory, store_factory,
+                      accepts_source=bool(isinstance(out, dict) and out.get("accepts_source")))
+    except Exception as e:  # noqa: BLE001 - display data: a failed fill never blocks the backfill
+        print(f"WARNING: calendar fill (#1224) not written: {str(e)[:200]}")
     return 0
 
 
