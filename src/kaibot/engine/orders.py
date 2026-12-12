@@ -88,6 +88,13 @@ LOST_LOOKUPS, LOST_AFTER_S = 2, 120.0
 _NY = ZoneInfo("America/New_York")  # the day an order belongs to (`_day_over`)
 LOOKUP_GAP_S = 30.0  # a miss counts only this long after the previous one (two lookups with real time between)
 REFUSED = (403, 422)
+# Audit 4, E-4: a submit the venue ANSWERED is never "no answer" (`refusal`). Before, 400, 401 and 404 were booked
+# `unknown`, called lost ("its submit had no answer") and the buy was held for its day (`lost_today`).
+# The order's own fault: a final rejection and an alarm (`OrderManager.refusals`; the engine's `order_refused`)
+FINAL_REFUSALS = (400, 404, 405, 422)
+# The call was refused before any order was made, for a reason that passes (credentials refused by the venue's front
+# end, the rate limit): rejected as not taken (`fence.unproved`), and the caller sends a new attempt at its next pass
+NOT_TAKEN_AUTH = "not taken (auth)"
 # The reason of an order called lost (`_miss`): two lookups by client id, the lag window, no trace at the venue.
 LOST = "lost: never reached the venue"
 # Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the same verdict on an order whose submit THIS process made
@@ -258,6 +265,9 @@ class OrderManager:
         # #491: coid -> this process's last cancel request and how many it made (not folded)
         self.cancel_asked: dict[str, tuple[datetime, int]] = {}
         self.errors: list[tuple[str, str]] = []  # (coid, what failed) of the last calls, for the caller's events
+        # audit 4, E-4: coid -> reason of each order the venue refused for its own fault (FINAL_REFUSALS) in this
+        # process, for the engine's alarm (`Engine._order_refusals`); not folded
+        self.refusals: dict[str, str] = {}
         # audit 3 E-7 (#855): a fail-safe sale's booking (`book_failsafe_sale`): activity id -> (its first entry,
         # every sleeve it books, the sleeves journalled so far). A kill between two sleeves' entries leaves the rest
         # here, and `finish_failsafe_sales` books it (folded)
@@ -470,10 +480,15 @@ class OrderManager:
         try:
             o = order_path.submit(self.broker, req, gate=self.gate)
         except BrokerError as e:
-            if e.status in REFUSED and "client_order_id" not in (e.body or ""):
+            kind = refusal(e)
+            if kind in ("refused", "final"):
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
+                if kind == "final":
+                    self.refusals[coid] = str(r.reason)
             elif e.status == 429:
                 self._state(r, St.REJECTED, reason=f"429: {NOT_TAKEN}: {_reason(e)}")
+            elif kind == "not_taken":  # audit 4, E-4: 401 (or the front end's 403): the venue made no order
+                self._state(r, St.REJECTED, reason=f"{e.status}: {NOT_TAKEN_AUTH}: {_reason(e)}")
             else:  # no answer, 5xx, or "client order id must be unique" without the order read back
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
@@ -507,10 +522,15 @@ class OrderManager:
         try:
             o = order_path.submit(self.broker, r.request(), gate=self.gate)
         except BrokerError as e:
-            if e.status in REFUSED and "client_order_id" not in (e.body or ""):
+            kind = refusal(e)
+            if kind in ("refused", "final"):
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
+                if kind == "final":
+                    self.refusals[r.coid] = str(r.reason)
             elif e.status == 429:  # the rate limit took nothing: still the venue's word that it is not there
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN} on the resend")
+            elif kind == "not_taken":  # audit 4, E-4: nor did a 401; it stays in the lost chain (its own id again)
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN_AUTH} on the resend")
             else:  # no answer, 5xx, or "client order id must be unique" without the order read back
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
@@ -546,10 +566,10 @@ class OrderManager:
         try:
             o = order_path.submit(self.broker, r.request(), gate=self.gate)
         except BrokerError as e:
-            if e.status in REFUSED and "client_order_id" not in (e.body or ""):
+            if refusal(e) in ("refused", "final"):  # audit 4, E-4: the request itself is refused (as it was then)
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
-            else:  # no answer, 5xx, a 429 (it says nothing of the dead process's own call), or "client order id
-                # must be unique" without the order read back
+            else:  # no answer, 5xx, a 429 or a 401 (they say nothing of the dead process's own call), or "client
+                # order id must be unique" without the order read back
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
         except Exception as e:  # anything else: the order may be at the venue
@@ -1116,6 +1136,30 @@ def _base(coid: str) -> str:
 def _attempt(coid: str) -> int:
     tail = coid.rsplit("-", 1)[-1]
     return int(tail) if tail.isdigit() else 0
+
+
+def refusal(e: BrokerError) -> str:
+    """Audit 4, E-4: what a submit's error says of the order.
+
+    - "unknown": no answer, a 5xx, or "client_order_id must be unique" without the order read back: the venue may
+      have the order (looked up by its client id, as before);
+    - "not_taken": the venue answered and made no order, for a reason that passes: 401 (credentials refused; the
+      12 Dec 08:57 UTC burst from Alpaca's front end), a 403 whose body is an HTML page (the front end's, not
+      the venue's JSON refusal of the order) and 429 (the rate limit, soak of 30 Nov). A new attempt may go at
+      the next pass;
+    - "refused": any other 403 (buying power, a wash trade, the lease's fence): rejected, as before;
+    - "final": 400, 404, 405, 422: the order itself is wrong (an asset not found or not active, a bad quantity):
+      rejected, and an alarm (`OrderManager.refusals`)."""
+    body = str(e.body or "")
+    if "client_order_id" in body and e.status in (*REFUSED, *FINAL_REFUSALS):
+        return "unknown"
+    if e.status in (401, 429):
+        return "not_taken"
+    if e.status == 403:
+        return "not_taken" if body.lstrip().startswith("<") else "refused"
+    if e.status in FINAL_REFUSALS:
+        return "final"
+    return "unknown"
 
 
 def _reason(e: BrokerError) -> str:

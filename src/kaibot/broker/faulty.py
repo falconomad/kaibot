@@ -37,6 +37,10 @@ venue (FaultyBroker)
                               attempt of the sale is drawn again (audit 2, 5.18; the seeded form of submit_refused)
     endpoint_down             a partial outage: one read endpoint (positions, activities, open orders, the account or
                               one order) answers 503 for a spell of minutes while every other call works (5.18)
+    auth_burst                every call named (or every call: `Forced("auth_burst", "<minute>")`) is refused 401 by
+                              the venue's front end, an HTML page and no order made (audit 4, E-4; 12 Dec 2026 08:57
+                              UTC). Only when a hand-written scenario names it (`Forced("auth_burst",
+                              "<call>|<minute>")`), never drawn: no seed's run changes
     network_down              the host's network is down for a spell of 1, 3 or 10 minutes: every call of the venue,
                               the market data and the store fails together (no answer), the engine stays alive
                               (final tests audit, finding 5; the same spell in all three wrappers, `network_down`)
@@ -355,6 +359,9 @@ class FaultyBroker(BrokerBase):
             self._note("network_down", call)
             raise BrokerError(0, "faulty: no network (the host's connection is down)")
         minute = _minute(self._now())
+        if self.armed and self._forced("auth_burst", call, minute) is not None:
+            self._note("auth_burst", call)
+            raise BrokerError(401, "<html><head><title>401 Authorization Required</title></head></html>")
         if self.armed and (self._forced("rate_limit", call, minute) is not None
                            or self.dice.hit(self.profile.rate_limit, "rate_limit",
                                             "account" if self.rate_limit_account else call, minute)):
