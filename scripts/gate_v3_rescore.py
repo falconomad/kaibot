@@ -226,6 +226,7 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
         stored = rep.get("gate_v3_book") if isinstance(rep.get("gate_v3_book"), dict) else {}
         out.append({"book": name, "index_cap": key[1], "universe": key[2], "report": f.name,
                     "run_at": rep.get("run_at"), "gate_v3": rep3, "spy": spy[1],
+                    "cash": gate.book_cash(rep.get("run_at")),  # #1248: the convention, per row
                     "universe_keys": results.universe_keys(rep),
                     "superseded": supersede.mark(report=f.name, run_at=rep.get("run_at"), universe_mode=key[2],
                                                  rule=name, keys=results.universe_keys(rep)),
@@ -446,22 +447,26 @@ def render(res: dict) -> str:
            "", "**This is a re-score, not a verdict.** Every rule below was pre-registered before decision 16, so "
            "none can pass gate v3; `provisional` means every mark that could be scored holds. Gate v2's verdicts "
            "stand as they were given.", "",
-           "Idle cash: " + ("Treasury bills on both sides" if res["tbill"] else
-                            "0% on both sides (no bill-rate file: run scripts/fetch_tbill.py)")
-           + f". Trial registry: {res['registry']['configurations']:,} configurations in all, from "
+           "Idle cash (#1248, one convention per test, printed on every row): sleeves "
+           + ("with Treasury bills on both sides (the bills cancel for a selection sleeve)" if res["tbill"] else
+              "at 0% on both sides (no bill-rate file: run scripts/fetch_tbill.py)")
+           + "; books judged at 0% on this table (`book.cash.judged` in config/gate_v3.yaml), the T-bill view "
+             "in the JSON. Decision 23: a book run made on or after 4 Dec 2026 is judged with T-bills on the "
+             "hold-out" + f". Trial registry: {res['registry']['configurations']:,} configurations in all, from "
            f"{res['registry'].get('runs', res['registry'].get('rows', 0)):,} runs"
            + (f"; {res['registry']['superseded_rows']:,} runs replaced by their re-run after a recorded defect "
               f"count 0 ({res['registry']['configurations_replaced_by_reruns']:,} configurations; decision 21)"
               if res["registry"].get("superseded_rows") else "") + ".", "",
-           "| Rule | Run | Exposure | Active return a year | 90% interval | t | At 2x costs | Control p | "
+           "| Rule | Run | Exposure | Idle cash | Active return a year | 90% interval | t | At 2x costs | Control p | "
            "Holm-adjusted | Deflated Sharpe (N) | S1 | S2 | S3 | S4 | S5 | S6 | Gate v3 |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in res["rows"]:
         g, m = r["gate_v3"], r["gate_v3"]["marks"]
         n1, n2, n3, n4 = (m[k]["numbers"] for k in ("s1", "s2", "s3", "s4"))
         out.append(
             f"| {r['rule']} | {r['run']}{_sup(r)} | {_num(g['statistics']['mean_exposure'], '{:.0%}')} | "
-            f"{_num(n1['annualised'])} | {_num(n1['interval'][0])} to {_num(n1['interval'][1])} | {n1['t']:.2f} | "
+            f"{g['statistics'].get('cash') or '?'} | {_num(n1['annualised'])} | "
+            f"{_num(n1['interval'][0])} to {_num(n1['interval'][1])} | {n1['t']:.2f} | "
             f"{_num((n2.get('active_return_at') or {}).get('2x'))} | {_pcell(r, n3)} | "
             f"{_hcell(r, n3)} | {_num(n4.get('dsr'), '{:.3f}')}"
             f"{' (' + format(n4['configurations'], ',') + ')' if n4.get('configurations') else ''} | "
@@ -502,14 +507,14 @@ def render(res: dict) -> str:
                 "logged for the book's idea. `hindsight` in the verdict: an amendment of the pre-registration was "
                 "committed after the first logged run.", "",
                 "Each book is re-scored from its own daily files (nothing re-run), judged at Hunter on the research "
-                "window, with idle cash at 0% (the T-bill view is in the JSON). A report that records no index cap "
+                "window, with idle cash as its `Idle cash` cell says (#1248). A report that records no index cap "
                 "ran at the config's 27% (#600). `At run` is the verdict the run itself gave. A book's sleeve test "
                 "is the one its script ran (`gate_v3_sleeve`); its rows are not "
                 "in the sleeve table or in the family correction above.", "",
-                "| Book | Index cap at Hunter | Universe | CAGR | SPY CAGR | Max drawdown | SPY max drawdown | "
-                "N (book idea) | B2 chance (deflated) | B1 | B2 | B3 | B4 | B5 | B6 | B7 | "
+                "| Book | Index cap at Hunter | Universe | Idle cash | CAGR | SPY CAGR | Max drawdown | "
+                "SPY max drawdown | N (book idea) | B2 chance (deflated) | B1 | B2 | B3 | B4 | B5 | B6 | B7 | "
                 "Book over control (median, range) | Sleeve test | Gate v3 | At run |",
-                "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+                "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for b in res["books"]:
             g, m = b["gate_v3"], b["gate_v3"]["marks"]
             n = m["b2"]["numbers"]
@@ -523,7 +528,8 @@ def render(res: dict) -> str:
             nb, ch = g.get("book_configurations") or {}, n.get("chance") or {}
             ncell = f"{nb['configurations']} ({nb['idea']})" if nb.get("configurations") is not None else \
                 f"? ({nb.get('idea', b['book'])})"
-            out.append(f"| {b['book']} | {b['index_cap']} | {b['universe']}{_sup(b)} | {_num(n.get('cagr'))} | "
+            out.append(f"| {b['book']} | {b['index_cap']} | {b['universe']}{_sup(b)} | "
+                       f"{(b.get('cash') or {}).get('text', '?')} | {_num(n.get('cagr'))} | "
                        f"{_num(n.get('spy_cagr'))} | {_num(n.get('max_drawdown'))} | "
                        f"{_num(n.get('spy_max_drawdown'))} | {ncell} | {_num(ch.get('dsr'), '{:.3f}')} | "
                        + " | ".join(_cell(m[k]) if k in m else "?" for k in ("b1", "b2", "b3", "b4", "b5", "b6", "b7"))
