@@ -3016,9 +3016,18 @@ class LiveDaily:
         now_held = {s: float(q) for s, (q, _) in held.items()}
         # the plan, and after it (M9 1.4) a late send's buys that its session's skip rules left out: still due
         plan = [x for x in st.plan() if x[0] not in busy]
-        if not any(p in ("buy", "resize") and q > now_held.get(s, 0.0) for s, q, p in plan):
-            return [], {}
         sent_on = plan_send["session"]  # the plan's own session: the decision's fill session, or its late send's
+        ratio = self._split_ratio_since(rid, sent_on, session)
+
+        def is_short(s: str, q) -> bool:
+            # #1308 (Amendment 12 item 6): short now, or short on the plan's own basis (a forward split since the
+            # send lifted the holding above the plan's old-basis target): such a buy is skipped below with its
+            # reason ("split today" / "split since the decision"), never carried
+            h = now_held.get(s, 0.0)
+            return q > h or q > h / ratio.get(s, 1.0) + 1e-9
+
+        if not any(p in ("buy", "resize") and is_short(s, q) for s, q, p in plan):
+            return [], {}
         note = {"of": sent_on, "carried": [], "skipped": {}, "risk_off": False}
         try:
             data = self._view(prev, self.now())
@@ -3026,7 +3035,7 @@ class LiveDaily:
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
                                              "why": ("no carry-over: " + str(e))[:200]})
             return [], {**note, "unread": str(e)[:200]}
-        short = {s for s, q, p in plan if p in ("buy", "resize") and q > now_held.get(s, 0.0)}
+        short = {s for s, q, p in plan if p in ("buy", "resize") and is_short(s, q)}
         early = {s: "daily prices failed the check" for s in short if s in data.dropped}
         splits = self.account.splits(session)
         early.update({s: "split today" for s in short if s in splits})
@@ -3045,6 +3054,22 @@ class LiveDaily:
                 early = {s: "market filter off" for s in early}
             note["skipped"] = {**note["skipped"], **early}
         return out, note
+
+    def _split_ratio_since(self, rid: int, sent_on: str, session: date) -> dict[str, float]:
+        """#1308: symbol -> new shares per old of the splits the ledger booked for this run after `sent_on` up to
+        `session` (its ex-dates), multiplied; a symbol without one is absent."""
+        out: dict[str, float] = {}
+        for b in self._entries("split"):
+            ex = str(b.get("ex_date"))[:10]
+            if b.get("run_id") != rid or not (sent_on < ex <= str(session)):
+                continue
+            try:
+                r = float(b.get("ratio"))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(r) and r > 0:
+                out[str(b["symbol"])] = out.get(str(b["symbol"]), 1.0) * r
+        return out
 
     def _watchdog_cancels(self) -> set[str]:
         """M9 1.6: the buys the watchdog cancelled (its local record, next to the journal file): carried like lost
