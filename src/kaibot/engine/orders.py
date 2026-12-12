@@ -773,7 +773,10 @@ class OrderManager:
             fills = {str(a.get("id")) if a.get("id") is not None else f"row{n}": a
                      for n, a in enumerate(self.broker.activities(after, types=("FILL",)))
                      if isinstance(a, dict) and str(a.get("order_id") or "") in ids}
-            filled = sum(float(a.get("qty") or 0) for a in fills.values())
+            # #980 (nightly fuzz): a fill's quantity the venue gave as "inf", a negative or not a number is an
+            # answer that cannot be used: the cancel is not confirmed on it (an "inf" read as "filled" before)
+            # (read through broker/payloads.number, as read_fills does: PayloadError is a ValueError, caught below)
+            filled = float(sum(payloads.number(a.get("qty"), "fill qty", positive=True) for a in fills.values()))
             want = self.position(r.symbol) if self.position is not None and r.side == "sell" else None
             if want is not None:
                 have = float((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0)
@@ -788,7 +791,7 @@ class OrderManager:
             log.warning("%s: cancel not confirmed: the order read failed (%s) and so did the open orders, the "
                         "activities or the position (%s)", r.coid, e.status, str(x)[:120])
             return False
-        cum = max(filled, r.cum)
+        cum = float(max(filled, r.cum))  # #980: a float always (an int 0 was journalled when nothing filled)
         state = St.FILLED if cum >= r.qty - 1e-9 else St.CANCELED
         self.cancel_asked.pop(r.coid, None)
         self._state(r, state, venue=str(state), cum=cum,

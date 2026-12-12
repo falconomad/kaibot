@@ -6,6 +6,8 @@ waited the whole send window for that one endpoint."""
 
 from __future__ import annotations
 
+import math
+
 import pytest
 from test_adopt_failsafe_stops import DAY, MD, failsafe_stop, setup
 
@@ -102,3 +104,27 @@ def test_two_fills_of_one_order_under_different_ids_still_add_up(monkeypatch):
     b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
     om.cancel(r.coid)
     assert r.state is St.FILLED and r.cum == 30
+
+
+@pytest.mark.parametrize("qty", ["inf", "-30", "NaN", None, "x"], ids=["inf", "negative", "NaN", "missing", "text"])
+def test_a_fill_activity_without_a_usable_quantity_confirms_nothing_980(monkeypatch, qty):
+    """#980 (nightly fuzz, broker_payloads): an activity whose quantity is "inf" journalled om_state filled with
+    cum=inf ("inf of 10 filled"). Read through broker/payloads.number as read_fills does, a bad row is an answer
+    that cannot be used: the cancel stays pending, nothing is confirmed on it."""
+    b, om, r = adopted_stop(monkeypatch, ledger=0.0)
+    row = {"id": "a1", "order_id": r.order_id, "symbol": "A", "side": "sell", "qty": qty, "price": "90",
+           "transaction_time": "2026-09-15T15:00:00Z", "activity_type": "FILL"}
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): [row])
+    b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
+    om.cancel(r.coid)
+    assert r.state not in (St.FILLED, St.CANCELED) and math.isfinite(r.cum)
+
+
+def test_nothing_filled_journals_a_float_cum_980(monkeypatch):
+    """#980: with no fill the confirmed cancel journalled cum as the int 0 (max(0, 0.0) keeps the int)."""
+    b, om, r = adopted_stop(monkeypatch, ledger=30.0)
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): [])
+    om.cancel(r.coid)
+    assert r.state is St.CANCELED and isinstance(r.cum, float)
