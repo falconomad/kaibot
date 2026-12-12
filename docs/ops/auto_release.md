@@ -92,7 +92,7 @@ of the checkout it moves. It **acts only when all of these hold**, and otherwise
 Then it fetches the tags (`git fetch --tags`: refs only, the working tree is not touched) and picks the **newest**
 tag that is: named `rel-YYYYMMDD-N` and newer than the pin, a descendant of its commit; annotated, with the
 workflow's record (above) for its own commit; accepted by `./scripts/release.sh --verify` (on main); not refused
-before. Lightweight, hand-made, older and off-main tags are skipped (the dry run says why for each).
+(below). Lightweight, hand-made, older and off-main tags are skipped (the dry run says why for each).
 
 **The promotion**: `./scripts/release.sh <tag>`, `./scripts/service.sh restart`, then up to 10 minutes
 (`KAIBOT_AUTO_RELEASE_HEALTH_MIN`) for a healthy pinned start, read from local files only: `engine.log` since the
@@ -117,9 +117,28 @@ writes `SOURCE` (`<tag> <commit> <time> self-update`); `data/release_history.log
 `install_auto_release.sh` is needed only if its launchd plist changes.
 
 **When it does not start healthy**: the job re-pins the previous release, restarts, waits for it the same way, adds
-the tag to `data/auto_release/refused` (never tried again; delete the line to allow it) and sends a **fail ping**
+the tag to `data/auto_release/refused` with its cause and sends a **fail ping**
 through the engine's Healthchecks.io check (`kaibot auto_release: rel-... did not start healthy (...); rolled back to
 rel-...: healthy`). A healthy promotion sends a `log` ping (shown on the check's page, no state change).
+
+**Outside causes are tried again (audit v1 safety, finding 3; QA-Ops 12 Dec 2026).** Each line of `refused` is
+`<tag> <UTC time> cause=<code|outside> <why>`. `cause=outside` when nothing says the new code is at fault: the
+engine exited with code 3 (the lease could not be checked: Supabase unreachable, or another engine held it), a
+degraded start (`Starting REDUCING ONLY`) whose lease was never confirmed in the wait, a restart that timed out
+(`Still running after 90 s`), or a pip or Docker failure before the engine ran. Such a tag is skipped for the rest of
+the window it failed in and tried again at the next window, at most **3 tries** in all; the third outside failure
+refuses it for good. `cause=code` (a traceback, any other exit code, a crash loop, a refused journal, a start that
+said nothing) and every line written before this change (no `cause=`) are refused for good, as before: delete the
+tag's lines to allow it. The roll-back is unchanged. An older installed copy reads only the first word of each line,
+so it keeps refusing every listed tag until the job updates itself.
+
+**Pre-check: the running engine's lease.** No promotion starts unless the running engine's own lease is confirmed
+now: the last lease line of `engine.log` (or, when the daily job has emptied it, of its rotated copies
+`engine.log.N.gz`, newest first) must be `engine lease confirmed and journal verified`, `engine lease taken (host`
+or `engine lease renewed again`, not `engine lease renewal failed`, a reducing-only start or a lost lease. While it is
+not, the job waits and says why once in `auto_release.log`. If no lease line is found at all (more than
+`KAIBOT_LOG_KEEP` days since the engine's last start and no lease change since), it waits too: a restart of the
+engine by hand outside market hours writes one.
 
 Every action is one line in `data/release_history.log` (`... auto-release: pinned rel-...`, `restart ...`,
 `... is healthy`, `... FAILED ...`, `rollback ...`) and in `~/Library/Logs/kaibot/auto_release.log`, which also says

@@ -17,12 +17,16 @@ in auto_release.log, again only when the reason changes):
   - no other auto-release run, no daily bar fetch (data/fetch_daily.lock), no hold (data/HOLD), and the engine
     service is running steadily on the pinned release (its start finished: data/live/running_commit is the
     checkout's HEAD and is at least 5 minutes old): no restart is in progress;
-  - the checkout is the engine's (com.kaibot.engine's WorkingDirectory) and not the research runner's, nor inside it.
+  - the checkout is the engine's (com.kaibot.engine's WorkingDirectory) and not the research runner's, nor inside it;
+  - the running engine's own lease is confirmed now (engine.log's last lease line, or its rotated copies': a
+    promotion started while Supabase cannot be reached could not be judged).
 Then it fetches the tags (git fetch: refs only, the working tree is not touched) and picks the newest tag that is
   - named rel-YYYYMMDD-N and newer than the pinned release, a descendant of its commit;
   - annotated, with the release workflow's record in its message (commit, soak run, seeds, 0 failed);
   - accepted by ./scripts/release.sh --verify (annotated, on main);
-  - not refused before (data/auto_release/refused: a release that did not start healthy here);
+  - not refused (data/auto_release/refused): a release whose own code did not start healthy here is never tried
+    again; one whose start failed for an outside cause (Supabase unreachable: a degraded start or exit code 3; a
+    restart that timed out; a pip or Docker failure) is tried again at the next window, at most MAX_TRIES times.
   - #1145 (final platforms audit G1): its `required-migration: NNNN` (the engine's REQUIRED_MIGRATION, written by
     the release workflow) is at most production's schema level, read through `public.kb_schema_level()` (migration
     0064) with the project's publishable key. When the level cannot be read, every tag that names a number is
@@ -33,9 +37,10 @@ only: engine.log says `Release: <tag>@<sha>` (or release.sh's `Switched to relea
 (code <tag>@<sha>)` and the lease taken (`engine lease confirmed and journal verified`, or `engine lease taken
 (host` from releases before 6 Dec 2026: health_evidence), data/live/running_commit is the tag's commit, and the
 service is still running a minute later with no `engine exited with code N` / refused-start line. If not, it
-re-pins the previous release, restarts, waits again, adds the tag to data/auto_release/refused and sends a
-Healthchecks.io fail ping (scripts/healthcheck.py, the engine's check). Every action is one line in
-data/release_history.log and in auto_release.log (~/Library/Logs/kaibot).
+re-pins the previous release, restarts, waits again, adds the tag to data/auto_release/refused with the cause
+(`cause=code` or `cause=outside`, see failure_cause) and sends a Healthchecks.io fail ping (scripts/healthcheck.py,
+the engine's check). Every action is one line in data/release_history.log and in auto_release.log
+(~/Library/Logs/kaibot).
 
 After a healthy promotion, and at any later run that finds the engine steady on its pin, the job replaces its own
 installed copy with the running release's (refresh_install; `--refresh-install` does only that, for the daily job):
@@ -87,6 +92,7 @@ FETCH_LOCK = "data/fetch_daily.lock"
 DEFAULT_SUPABASE_URL = "https://dosdkdlxejqynbgkjhup.supabase.co"  # public project URL (engine/config.py)
 DEFAULT_PUBLISHABLE_KEY = "sb_publishable_njVLIcSSKlgIluj4tqfdvA_SHGEquED"  # public: the dashboard ships it
 REQUIRED = re.compile(r"^required-migration: (\d{1,4})\s*$", re.M)
+MAX_TRIES = 3  # starts of one tag that failed for an outside cause; then it is refused for good
 
 
 def num(value: str | None, default: float) -> float:
@@ -383,16 +389,64 @@ class Verdict:
     commit: str = ""
 
 
-def refused_tags(repo: Path) -> set[str]:
-    return {ln.split()[0] for ln in read(repo / STATE / "refused").splitlines() if ln.strip()}
+# QA-Ops (audit v1 safety, finding 3): a line of data/auto_release/refused is `<tag> <UTC time> cause=<c> <why>`;
+# a line without `cause=` (every line before this change) is a refusal for good, as it was. Every installed copy
+# reads only the first word, so an older copy still refuses every tag in the file (it retries nothing).
+def refusals(repo: Path) -> dict[str, tuple[bool, list[datetime]]]:
+    """{tag: (refused for good, the times of its outside-cause failures)} from data/auto_release/refused."""
+    found: dict[str, tuple[bool, list[datetime]]] = {}
+    for ln in read(repo / STATE / "refused").splitlines():
+        w = ln.split()
+        if not w:
+            continue
+        hard, times = found.get(w[0], (False, []))
+        if len(w) >= 3 and w[2] == "cause=outside":
+            try:
+                times = [*times, datetime.strptime(w[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)]
+            except ValueError:
+                hard = True
+        else:
+            hard = True
+        found[w[0]] = (hard, times)
+    return found
 
 
-def candidates(repo: Path, pin: str, schema: Schema | None = None) -> list[Verdict]:
+def window_closed_between(start: datetime, end: datetime) -> bool:
+    """The job's window closed at some moment after `start` and before `end` (5-minute steps): `end` is in a
+    later window than `start`."""
+    if end - start > timedelta(days=9):
+        return True
+    t = start + STEP
+    while t < end:
+        if not window(t)[0]:
+            return True
+        t += STEP
+    return False
+
+
+def refused_tags(repo: Path, now: datetime | None = None) -> dict[str, str]:
+    """{tag: why it is not tried now}. For good: its own code failed, or MAX_TRIES outside-cause failures. For now:
+    its last start failed for an outside cause in the window that is still open (tried again at the next one)."""
+    now = now or datetime.now(UTC)
+    out_: dict[str, str] = {}
+    for tag, (hard, times) in refusals(repo).items():
+        if hard:
+            out_[tag] = f"it did not start healthy here before ({STATE}/refused)"
+        elif len(times) >= MAX_TRIES:
+            out_[tag] = (f"its start failed for an outside cause {len(times)} times ({STATE}/refused): refused for "
+                         "good; delete its lines to allow it")
+        elif not window_closed_between(max(times), now):
+            out_[tag] = (f"its start failed for an outside cause at {et_text(max(times))}: tried again at the next "
+                         f"window (try {len(times) + 1} of {MAX_TRIES})")
+    return out_
+
+
+def candidates(repo: Path, pin: str, schema: Schema | None = None, now: datetime | None = None) -> list[Verdict]:
     """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen). `schema`:
     production's level (#1145); None: not checked."""
     pk = key(pin)
     pin_commit = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{pin}^{{commit}}"))
-    refused = refused_tags(repo)
+    refused = refused_tags(repo, now)
     tags = [t for t in out(git(repo, "tag", "--list", "rel-*")).splitlines() if key(t)]
     tags = sorted((t for t in tags if pk is None or key(t) > pk), key=key, reverse=True)  # type: ignore[arg-type]
     found: list[Verdict] = []
@@ -402,7 +456,7 @@ def candidates(repo: Path, pin: str, schema: Schema | None = None) -> list[Verdi
             found.append(Verdict(t, False, "a lightweight tag (a release is annotated)", target))
             continue
         if t in refused:
-            found.append(Verdict(t, False, f"it did not start healthy here before ({STATE}/refused)", target))
+            found.append(Verdict(t, False, refused[t], target))
             continue
         message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
         why = ci_record(message, target) or schema_refusal(message, schema)
@@ -446,6 +500,75 @@ def health_evidence(text: str, tag: str, commit: str) -> dict[str, bool]:
             or names(rf"Switched to release {t} \(([0-9a-f]{{7,40}})\)"),
             "engine up": names(rf"engine up \(code {t}@([0-9a-f]{{7,40}})\)"),
             "lease taken": bool(LEASE_LINES.search(text))}
+
+
+# QA-Ops (audit v1 safety, finding 3): why a start failed. "outside": nothing says the new code is at fault, and
+# the same start may well pass when the outside cause is gone: Supabase unreachable (a degraded start says it is
+# reducing only, or the engine exits with code 3, EXIT_LEASE, when the lease cannot be checked or another engine
+# holds it), a restart that did not finish in time (service.sh's `Still running after`), or a pip or Docker failure
+# before the engine ran. "code": anything else (a traceback, another exit code, a crash loop, a refused journal,
+# a start that said nothing at all): refused for good, as before.
+DEGRADED_LINES = re.compile(r"Starting REDUCING ONLY|The engine lease could not be checked|still reducing only")
+INSTALL_FAIL = re.compile(r"^ERROR: |Could not fetch URL|Could not install packages|subprocess-exited-with-error|"
+                          r"Cannot connect to the Docker daemon|Error response from daemon|failed to solve|"
+                          r"Needs Python 3\.12\+ or Docker Desktop", re.M)
+
+
+def failure_cause(why: str, text: str, tag: str, commit: str) -> str:
+    """"outside" or "code" for a failed start of `tag`: `why` as wait_healthy/switch_to said it, `text` engine.log
+    since the restart."""
+    if "Still running after" in why:
+        return "outside"
+    exited = re.search(r"engine exited with code (\d+)", why)
+    ran = health_evidence(text, tag, commit)["engine up"] or "Traceback" in text
+    if exited:
+        if exited.group(1) == "3":
+            return "outside"
+        return "outside" if not ran and INSTALL_FAIL.search(text) else "code"
+    if why.startswith("no healthy start within"):
+        ev = health_evidence(text, tag, commit)
+        if not ev["lease taken"] and DEGRADED_LINES.search(text) and "Traceback" not in text:
+            return "outside"
+    return "code"
+
+
+# The running engine's lease, from engine.log (and its rotated copies, newest first: the daily job copy-truncates
+# it): the last line that says the lease is confirmed or that it is not. None: no such line anywhere.
+LEASE_OK_LINES = re.compile(LEASE_LINES.pattern + r"|engine lease renewed again")
+LEASE_BAD_LINES = re.compile(r"engine lease renewal failed|" + DEGRADED_LINES.pattern
+                             + r"|The engine lease is no longer ours")
+
+
+def lease_state(log_dir: Path) -> tuple[bool | None, str]:
+    """(confirmed now, the line that says so); (None, "") when no lease line is found."""
+    import gzip
+
+    texts = [log_dir / "engine.log"] + sorted(log_dir.glob("engine.log.*.gz"),
+                                              key=lambda p: int(p.name.split(".")[-2]) if p.name.split(".")[-2]
+                                              .isdigit() else 999)
+    for p in texts:
+        try:
+            raw = gzip.decompress(p.read_bytes()).decode("utf-8", "replace") if p.suffix == ".gz" else \
+                p.read_text(encoding="utf-8", errors="replace")
+        except (OSError, EOFError, gzip.BadGzipFile):
+            continue
+        for ln in reversed(raw.splitlines()):
+            if LEASE_BAD_LINES.search(ln):
+                return False, ln.strip()[:160]
+            if LEASE_OK_LINES.search(ln):
+                return True, ln.strip()[:160]
+    return None, ""
+
+
+def lease_unconfirmed(log_dir: Path) -> str | None:
+    """None when the running engine's lease is confirmed now; else why a promotion waits."""
+    ok, line = lease_state(log_dir)
+    if ok:
+        return None
+    if ok is None:
+        return ("the running engine's lease cannot be seen as confirmed (no lease line in engine.log or its rotated "
+                "copies): a promotion waits; a start of the engine by hand writes one")
+    return f"the running engine's lease is not confirmed now (Supabase unreachable?): engine.log says '{line}'"
 
 
 # ---------------------------------------------------------------------------------------------- self-update
@@ -525,6 +648,7 @@ class Job:
     lines: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)  # why nothing is done, without times (the note)
     steady: bool = False  # the engine runs steadily on the pinned release (plan)
+    start_text: str = ""  # engine.log since the last restart (wait_healthy), for failure_cause
 
     # -- output
     def show(self, text: str) -> None:
@@ -613,6 +737,10 @@ class Job:
         if unsteady:
             busy.append(unsteady)
         self.steady = unsteady is None
+        if not unsteady:  # audit v1 safety, finding 3: a promotion it could not judge is not started
+            lease = lease_unconfirmed(self.log_dir)
+            if lease:
+                busy.append(lease)
         self.reasons += busy
         if not self.dry and fit and not busy:  # refs only: the working tree is not touched
             f = git(self.repo, "fetch", "-q", "--tags", "origin", timeout=120)
@@ -631,7 +759,7 @@ class Job:
         schema = schema_level(self.env_file)
         self.show("  schema:   production at "
                   + (f"{schema.level:04d} ({schema.why})" if schema.level is not None else schema.why))
-        found = candidates(self.repo, pin, schema)
+        found = candidates(self.repo, pin, schema, self.now)
         if not found:
             self.show(f"  newer:    none: {pin} is the newest release")
         for v in found:
@@ -678,6 +806,7 @@ class Job:
                     text = f.read()
             except OSError:
                 text = ""
+            self.start_text = text
             m = bad.search(text)
             if m:
                 line = next(ln for ln in text.splitlines() if m.group(0) in ln)
@@ -723,16 +852,23 @@ class Job:
             self.self_update(None)  # the start was just seen healthy
             (self.repo / STATE / "note").unlink(missing_ok=True)
             return 0
+        cause = failure_cause(why, self.start_text, choice.tag, choice.commit) if restarted else "code"
+        tries = len(refusals(self.repo).get(choice.tag, (False, []))[1]) + 1
+        (self.repo / STATE).mkdir(parents=True, exist_ok=True)
         with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
-            f.write(f"{choice.tag} {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} {why[:160]}\n")
+            f.write(f"{choice.tag} {self.now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} cause={cause} "
+                    f"{why[:160]}\n")
+        then = ("an outside cause (not the new code): " + (f"tried again at the next window (try {tries + 1} of "
+                f"{MAX_TRIES})" if tries < MAX_TRIES else f"refused for good after {tries} tries")
+                if cause == "outside" else "refused for good")
         if not restarted:  # the pin was refused: nothing changed, the engine runs on
             self.action(f"{choice.tag} FAILED: {why}; nothing was changed, the engine stays on {previous}")
             self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")
             return 1
-        self.action(f"{choice.tag} FAILED: {why}; rolling back to {previous}")
+        self.action(f"{choice.tag} FAILED: {why}; {then}; rolling back to {previous}")
         back, bwhy, _ = self.switch_to(previous, prev_commit)
         self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}"))
-        self.alarm(f"{choice.tag} did not start healthy ({why}); rolled back to {previous}: "
+        self.alarm(f"{choice.tag} did not start healthy ({why}; {then}); rolled back to {previous}: "
                    + ("healthy" if back else f"ALSO FAILED ({bwhy}): look now, ./scripts/service.sh status"))
         return 1
 
