@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import mtm, prereg, results, supersede, tbill, trials  # noqa: E402
+from kaibot.evaluation import mtm, prereg, results, snapshot, supersede, tbill, trials  # noqa: E402
 
 EVIDENCE = {"engine_core": 0, "spy_engine": 0, "core": 1, "oneshots": 1, "spy_trend": 1, "spy": 2, "multiday": 3,
             "walkforward": 4}
@@ -226,6 +226,7 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
         stored = rep.get("gate_v3_book") if isinstance(rep.get("gate_v3_book"), dict) else {}
         out.append({"book": name, "index_cap": key[1], "universe": key[2], "report": f.name,
                     "run_at": rep.get("run_at"), "gate_v3": rep3, "spy": spy[1],
+                    "data_snapshot": rep.get("data_snapshot") if isinstance(rep.get("data_snapshot"), dict) else None,
                     "universe_keys": results.universe_keys(rep),
                     "superseded": supersede.mark(report=f.name, run_at=rep.get("run_at"), universe_mode=key[2],
                                                  rule=name, keys=results.universe_keys(rep)),
@@ -318,7 +319,8 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
                     "evidence_rank": list(evidence_rank(row))[:3], "gate_v2": v2 if isinstance(v2, list | dict)
                     else None, "gate_v3": rep3,
                     "holm_input": {"p": hp, "enters_holm": hp is not None and not hwhy, "why_not": hwhy},
-                    "universe_keys": row.meta.get("universe_keys"), "superseded": supersede.mark_row(row)})
+                    "universe_keys": row.meta.get("universe_keys"), "superseded": supersede.mark_row(row),
+                    "data_snapshot": row.meta.get("data_snapshot")})  # #1245
     return {"generated_at": (as_of or datetime.now(UTC)).isoformat(timespec="seconds"), "gate_sha": gate.sha,
             "window": [str(gate.window[0].date()), str(gate.window[1].date())], "level": gate.level,
             "families": {f: {"rules": list(b["rules"]), "p": fam_p[f], "greyed": fam_grey[f]}
@@ -467,6 +469,16 @@ def render(res: dict) -> str:
             f"{' (' + format(n4['configurations'], ',') + ')' if n4.get('configurations') else ''} | "
             + " | ".join(_cell(m[k]) for k in ("s1", "s2", "s3", "s4", "s5", "s6"))
             + f" | {g.get('verdict_text') or g['verdict']} |")
+    out += ["", "## The data each row read (#1245)", "",
+            "A rerun by anyone reads the same inputs only when its data snapshot (a manifest hash of the daily store "
+            "and the universe files, `kaibot.evaluation.snapshot`) is the same. Rows from runs made before #1245 "
+            "recorded none.", ""]
+    seen_snap: dict[str, dict | None] = {}
+    for r in [*res["rows"], *res.get("books", [])]:
+        seen_snap.setdefault(r["report"], r.get("data_snapshot"))
+    recorded = {k: v for k, v in seen_snap.items() if v and v.get("id")}
+    out += [f"- `{k}`: {snapshot.text(v)}" for k, v in sorted(recorded.items())]
+    out.append(f"- {len(seen_snap) - len(recorded)} of {len(seen_snap)} reports recorded no data snapshot.")
     out += ["", "## Why a mark is unknown or failed", ""]
     for r in res["rows"]:
         why = [f"{k.upper()}: {v['why']}" for k, v in r["gate_v3"]["marks"].items()
