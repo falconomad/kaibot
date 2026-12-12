@@ -31,6 +31,7 @@ import { ReconcileAccept } from "../components/ReconcileAccept";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { safetyLine } from "../lib/safetyline";
+import { nextAction } from "../lib/nextaction";
 import { Controls } from "./Controls";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
@@ -136,7 +137,7 @@ function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
   const near = d?.scan?.recent_near ?? [];
   return (
     <section className="card" aria-labelledby="scan-h">
-      <h2 id="scan-h">Today's scan</h2>
+      <h2 id="scan-h">Day scan (retired dip rule)</h2>
       <p style={{ fontWeight: 600, marginTop: 0 }}>{headline}</p>
       <ul style={{ fontSize: 14, margin: "0 0 8px", paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
       {near.length > 0 && (
@@ -239,7 +240,12 @@ export function Health() {
   const wdOk = !!watchdog && ageS(watchdog.ts) <= PROC.watchdog.staleS;
   const exps = experimentsOf(h.heartbeat).filter((e) => e.experiment);
   const md = multiDayFrom(engineDetail(h.heartbeat));
-  const scan = scanSummary(engine?.detail?.scan, engine?.detail?.entries_today ?? 0);
+  // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
+  const liveRule = md?.rules.find((r) => !r.retired) ?? null;
+  const nextLine = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: chip, events: h.events }) : null;
+  const decision = liveRule ? { rule: liveRule.rule, last: liveRule.lastDecision, next: nextLine,
+    rhythm: liveRule.rule === "trend_momentum" ? "once a week" : liveRule.rule === "mom_12_1_band" ? "once a month" : null,
+    line: nextLine ? nextLine.replace(/^Next: /, "Next: ") : liveRule.lastDecision ? `Last: after the close of ${day(liveRule.lastDecision)}` : "No decision yet" } : null;
   const recon = reconcileFrom(engine?.detail);
   const shadow = shadowReviews(md, h.events.filter((e) => e.run_id === null || e.run_id === run.id));
   // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
@@ -323,7 +329,15 @@ export function Health() {
 
       <h2 className="section-h">Today</h2>
       <ul className="rows">
-        <SheetRow head="Today's scan" line={scan.headline}><ScanCard beat={engine} /></SheetRow>
+        {/* #1334 b: the weekly rule's decision (its last one and what comes next), not the retired dip rule's day scan,
+            which moved into Technical details */}
+        {decision && <SheetRow head="Weekly decision" line={decision.line}>
+          <p>{ruleName(decision.rule)} decides after a close{decision.rhythm ? `, ${decision.rhythm}` : ""}, and its orders go out near the next close (15:50 ET).</p>
+          <div className="kv">
+            <span>Last decision</span><span /><span className="v">{decision.last ? `after the close of ${day(decision.last)}` : "none yet"}</span>
+            {decision.next && <><span>Next</span><span /><span className="v">{decision.next.replace(/^Next: /, "")}</span></>}
+          </div>
+        </SheetRow>}
         {shadow.length > 0 && <ShadowRow reviews={shadow} />}
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
@@ -335,6 +349,7 @@ export function Health() {
 
       <Accordion title="Technical details" hint="version, processes, LLM budget, halts, log">
         <VersionCard h={h} />
+        {engine?.detail?.scan ? <ScanCard beat={engine} /> : null}
         <section className="card" aria-labelledby="proc-h">
           <h2 id="proc-h">Processes</h2>
           <table className="list" tabIndex={0} aria-label="Processes">
