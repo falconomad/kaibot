@@ -136,6 +136,9 @@ class OM:
     def submit(self, req, **kw):
         self.sent.append((req, kw))
 
+    def working(self, **kw):  # #1203: no open split_fraction sale
+        return []
+
 
 class Eng(CorporateActions):
     def __init__(self, md=None):
@@ -149,6 +152,9 @@ class Eng(CorporateActions):
 
     def _md_om(self, rid):
         return self.om
+
+    def _fraction_session_open(self, today):  # #1203: inside the regular session (tested on its own)
+        return True
 
 
 def one_sleeve(q=15.0):
