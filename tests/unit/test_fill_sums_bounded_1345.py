@@ -106,3 +106,35 @@ def test_the_ledger_refuses_a_fill_that_takes_a_sleeve_beyond_a_number_1345():
     book = led.book(1)
     assert all(math.isfinite(s.qty) and math.isfinite(s.cost) for s in book.sleeves.values())
     assert math.isfinite(book.cash)
+
+
+def test_the_same_activity_read_again_is_booked_once_and_never_refused_1345(monkeypatch):
+    """Product on #1368: a good fill read again (a later page, a restart's look-back) is deduplicated by its id
+    BEFORE the quantity bound, so the bound never holds a legitimate fill as unattributed."""
+    b, om, r = adopted_stop(monkeypatch, ledger=30.0)
+    rows = [fill_row(r.order_id, 1, "30", price="90")]
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): rows)
+    assert [f.activity for f in om.read_fills()] == ["a1"]
+    assert om.read_fills() == [] and om.read_fills() == []  # the same id twice more
+    assert r.booked == 30.0 and om.invalid == {} and om.foreign == {}
+
+
+def test_the_same_activity_after_a_restart_is_booked_once_and_never_refused_1345(monkeypatch):
+    from kaibot.engine.orders import OrderManager
+
+    b, om, r = adopted_stop(monkeypatch, ledger=30.0)
+    rows = [fill_row(r.order_id, 1, "30", price="90")]
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): rows)
+    om.read_fills()
+    om2 = OrderManager(b, om.journal, om.now, run_id=om.run_id, position=om.position)  # folded from the journal
+    assert om2.read_fills() == [] and om2.orders[r.coid].booked == 30.0
+    assert om2.invalid == {} and om2.foreign == {}
+
+
+def test_a_second_activity_that_overfills_is_held_as_invalid_1345(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch, ledger=30.0)
+    rows = [fill_row(r.order_id, 1, "30", price="90"), fill_row(r.order_id, 2, "1", price="90")]
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): rows)
+    assert [f.activity for f in om.read_fills()] == ["a1"]
+    assert r.booked == 30.0 and list(om.foreign) == ["a2"] and om.foreign["a2"].get("_invalid")
+    assert "beyond the order's quantity 30" in om.invalid["a2"]
