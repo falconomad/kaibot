@@ -1,0 +1,21 @@
+# Audit 4 O-7 (#1256): the watchdog as its own container (compose.yaml `watchdog`; on the Mac run_engine.sh starts
+# it beside the engine). Always on: it cancels entries, keeps stops and flattens intraday positions when the engine
+# is gone, so it must not depend on the engine unit.
+[Unit]
+Description=Kaibot watchdog (paper)
+Requires=docker.service
+After=docker.service network-online.target data.mount
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/kaibot
+Environment=KAIBOT_ENV_FILE=/run/kaibot/watchdog.env
+ExecStart=/usr/bin/docker compose -f /opt/kaibot/compose.yaml up --no-build --no-deps watchdog
+ExecStop=/usr/bin/docker compose -f /opt/kaibot/compose.yaml stop -t 60 watchdog
+Restart=always
+RestartSec=60
+User=kaibot
+
+[Install]
+WantedBy=multi-user.target
