@@ -555,3 +555,14 @@ def test_sim_clock_only_moves_forward():
     assert c().tzinfo is UTC and c.advance(minutes=1) == datetime(2026, 9, 15, 13, 31, tzinfo=UTC)
     with pytest.raises(ValueError, match="cannot go back"):
         c.set(datetime(2026, 9, 15, 13, 30, tzinfo=UTC))
+
+
+def test_the_sim_reports_the_accounts_state_and_can_restrict_it():
+    """#1146 (audit G3): status, trading_blocked and account_blocked as Alpaca reports them; tests restrict it."""
+    from kaibot.broker.sim import SimBroker
+
+    b = SimBroker.__new__(SimBroker)
+    b.account_status, b.trading_blocked, b.account_blocked = "ACTIVE", False, False
+    assert b._state() == {"status": "ACTIVE", "trading_blocked": False, "account_blocked": False}
+    b.account_status, b.trading_blocked = "ACCOUNT_UPDATED", True
+    assert b._state() == {"status": "ACCOUNT_UPDATED", "trading_blocked": True, "account_blocked": False}
