@@ -27,24 +27,15 @@ from kaibot.engine.ledger import (
     Action,
     actions_from_activities,
     fees_from_activities,
+    fill_trade_day,
     split_key,
 )
 
 
 def _trade_day(body: Mapping) -> str:
-    """#1181: the New York day a journalled fill traded on: its venue time (`ts`) when it has one, else its order's
-    session. Point-in-time for a split: only shares traded before the ex-date were held over it."""
-    ts = body.get("ts")
-    if isinstance(ts, datetime):
-        t = ts
-    else:
-        try:
-            t = datetime.fromisoformat(str(ts).replace("Z", "+00:00")) if ts else None
-        except ValueError:
-            t = None
-    if t is not None:
-        return str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(_et()).date())
-    return str(body.get("session") or "")[:10]
+    """#1181: the New York day a journalled fill traded on (`ledger.fill_trade_day`). Point-in-time for a split: only
+    shares traded before the ex-date were held over it."""
+    return fill_trade_day(body)
 
 
 class CorporateActions:
