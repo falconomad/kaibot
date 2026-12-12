@@ -293,6 +293,9 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
     ap.add_argument("--no-reference", action="store_true", help="skip Alpaca's adjusted series (no adjustment check)")
     ap.add_argument("--no-actions", action="store_true", help="skip the corporate actions")
     ap.add_argument("--refresh", action="store_true", help="download every key again")
+    ap.add_argument("--incremental", action="store_true",
+                    help="#1269 D4-10: ask only for the last 10 stored sessions of a key (the overlap is checked for "
+                         "revisions, #1236) and download a key in full once a week; the night job passes it")
     ap.add_argument("--retry-holes", action="store_true", help="ask again for keys that returned nothing")
     ap.add_argument("--allow-shorter", action="store_true",
                     help="#848: a deliberate repair may replace a key's file with a shorter answer (never by default)")
@@ -409,7 +412,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     for i, r in enumerate(reqs, 1):
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
-                               retry_holes=a.retry_holes, allow_shorter=a.allow_shorter)
+                               retry_holes=a.retry_holes, allow_shorter=a.allow_shorter,
+                               incremental=getattr(a, "incremental", False))
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)

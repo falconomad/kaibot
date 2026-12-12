@@ -515,7 +515,8 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 
 
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
-              refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False) -> Outcome:
+              refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False,
+              incremental: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
@@ -534,6 +535,10 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
                                                     or meta.get("reference") == "none"):
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
+    if incremental and not refresh and p.exists():  # #1269 D4-10: the last sessions only, a full download weekly
+        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter)
+        if inc is not None:
+            return inc
     def unusable(reason: str, http: int = 0, first: str = "", last: str = "") -> Outcome:
         if p.exists():  # bars stored earlier are never replaced by a hole: Alpaca's answer today may be a hiccup
             old = read_meta(p)
@@ -589,7 +594,8 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
-            "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "feed": "sip", "reference": ref_state}
+            "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "feed": "sip", "reference": ref_state,
+            "full_at": now.astimezone(UTC).isoformat(timespec="seconds")}  # D4-10: the last full download
     if ref_state == "ok":
         write_table(ref_rows, ref_path(root, req.key), {**meta, "adjustment": "all", "rows": ref_rows.num_rows})
     else:
@@ -597,6 +603,67 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     write_table(table, p, {**meta, "adjustment": "raw"})  # last: a bar file means the key is complete
     marker.unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised)
+
+
+RECENT_SESSIONS = 10  # #1269 D4-10: an incremental fetch asks again for this many stored sessions (the overlap)
+FULL_EVERY = timedelta(days=7)  # #1269 D4-10: a key not fully downloaded for this long is downloaded in full
+
+
+def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, through: date, end: datetime,
+                  allow_shorter: bool) -> Outcome | None:
+    """#1269 (audit 4, D4-10): ask only from the RECENT_SESSIONS-th last stored session on, compare that overlap
+    with the stored bars (#1236: a changed value goes to revisions.csv) and append what is new; the adjusted
+    reference series is left as it is (its check compares steps, which a later fetch date does not move). None (the
+    caller downloads in full) for a file of another start, as-of date or schema, a joined file (#851), one with fewer
+    sessions than the overlap, or one not fully downloaded in FULL_EVERY. An answer that lacks a stored session of
+    the overlap is `shorter` (the file is kept), as for a full download."""
+    p = bars_path(root, req.key)
+    meta = read_meta(p)
+    if (meta.get("schema") != SCHEMA_VERSION or meta.get("start") != start.isoformat() or meta.get("joined")
+            or meta.get("asof") != (req.asof.isoformat() if req.asof else None)):
+        return None
+    try:
+        full_at = datetime.fromisoformat(str(meta.get("full_at")))
+    except ValueError:
+        return None
+    if now - full_at >= FULL_EVERY:
+        return None
+    old = pq.read_table(p)
+    old_days = old.column("date").to_pylist()
+    if len(old_days) <= RECENT_SESSIONS:
+        return None
+    since = old_days[-RECENT_SESSIONS]
+    try:
+        rows = fetch_daily(api, req.symbol, since, end, "raw", req.asof)
+    except HttpError as e:
+        if e.status not in SKIP_STATUSES:
+            raise
+        return Outcome(req.key, "kept", int(meta.get("rows") or 0), meta.get("first", ""), meta.get("last", ""), 1,
+                       ref_path(root, req.key).exists(), f"http_{e.status}")
+    new = bars_table(rows, through)
+    got = set(new.column("date").to_pylist())
+    lost = [d for d in old_days[-RECENT_SESSIONS:] if d not in got]
+    if not new.num_rows or (lost and not allow_shorter):
+        why = "no_bars" if not new.num_rows else (f"Alpaca's answer from {since} lacks {len(lost)} stored "
+                                                   f"session(s) ({lost[0]}..{lost[-1]})")
+        status = "kept" if not new.num_rows else "shorter"
+        return Outcome(req.key, status, int(meta.get("rows") or 0), meta.get("first", ""), meta.get("last", ""), 1,
+                       ref_path(root, req.key).exists(), why)
+    revised = append_revisions(root, bar_revisions(old, new, req.key, now))
+    import pyarrow.compute as pc
+
+    keep = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(
+        pc.less(old.column("date"), pa.scalar(since, pa.date32())))
+    table = pa.concat_tables([keep, new]).combine_chunks()
+    days = table.column("date").to_pylist()
+    first, last = days[0].isoformat(), days[-1].isoformat()
+    write_table(table, p, {**meta, "adjustment": "raw", "through": through.isoformat(), "first": first,
+                           "last": last, "rows": table.num_rows,
+                           "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "incremental_from":
+                           since.isoformat()})
+    p.with_suffix(".empty").unlink(missing_ok=True)
+    return Outcome(req.key, "fetched", table.num_rows, first, last, 1, ref_path(root, req.key).exists(),
+                   revised=revised)
 
 
 # ---------------------------------------------------------------- #1236 (D4-2): revisions and lineage
