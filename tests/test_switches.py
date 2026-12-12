@@ -49,10 +49,19 @@ def test_every_declared_switch_is_still_used():
     assert [n for n in sw.SWITCHES if n not in text] == []
 
 
-def test_every_switch_has_an_owner_a_reason_and_a_review_date_not_past():
+def test_every_switch_has_an_owner_a_reason_and_a_review_date():
     teams = {"backend-quant", "data", "agents-ai", "qa-ops", "frontend", "quant", "design", "product"}
     for s in sw.SWITCHES.values():
         assert s.owner in teams and s.what and s.scope in ("engine", "script"), s.name
+        assert isinstance(s.review, date), s.name
+
+
+@pytest.mark.skipif(os.environ.get("KAIBOT_SWITCH_REVIEW") != "1",
+                    reason="judged by the calendar: the weekly drills run (.github/workflows/drills.yml) only")
+def test_no_switch_is_past_its_review_date():
+    """Audit 4 T-10: a review date passing must not turn every unrelated pull request red on that day; the weekly
+    drills run judges it (KAIBOT_SWITCH_REVIEW=1) and opens an issue through its report job."""
+    for s in sw.SWITCHES.values():
         assert s.review >= date.today(), f"{s.name}: past its review date {s.review}: declare it again or remove it"
 
 

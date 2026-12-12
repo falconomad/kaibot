@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: read  # runs the repository's code: read-only; only the `report` job below writes (#549)
     outputs:
-      outcome: ${{ steps.drills.outcome }}
+      outcome: ${{ (steps.drills.outcome == 'failure' || steps.review.outcome == 'failure') && 'failure' || steps.drills.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -35,6 +35,13 @@ jobs:
       - name: play the drills
         id: drills
         run: uv run python scripts/run_drills.py --out drills.md --json drills.json
+      - name: switch review dates (audit 4 T-10; judged here, not on every pull request)
+        id: review
+        if: always()
+        env: {KAIBOT_SWITCH_REVIEW: "1"}
+        run: |
+          uv run pytest -q -p no:cacheprovider tests/test_switches.py -k past_its_review_date \
+            || { echo "- switch review dates: FAIL (a switch in src/kaibot/common/switches.py is past its review date; tests/test_switches.py)" >> drills.md; exit 1; }
       - name: summary
         if: always()
         run: |
