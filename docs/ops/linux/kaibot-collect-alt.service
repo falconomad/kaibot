@@ -1,0 +1,15 @@
+# Audit 4 O-7 (#1256): the Linux counterpart of launchd's com.kaibot.collect-alt (the new-listing watch, a shadow
+# collector the engine never reads; scripts/service_run.sh collect-alt collects once a day). Needs the host venv.
+[Unit]
+Description=Kaibot new-listing watch (shadow)
+After=network-online.target data.mount
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kaibot
+Environment=KAIBOT_ENV_FILE=/run/kaibot/engine.env
+Environment=KAIBOT_LOG_DIR=/data/logs
+ExecStart=/bin/bash /opt/kaibot/scripts/service_run.sh collect-alt
+TimeoutStartSec=1h
+User=kaibot

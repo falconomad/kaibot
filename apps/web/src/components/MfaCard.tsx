@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
-import { cleanCode, codeError, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
 import { dateWord } from "../lib/fmt";
 
 // Settings, "Two-factor sign-in" (owner steps Dec, step 18; #892). Supabase Auth's TOTP: add an authenticator app (QR
@@ -10,7 +10,7 @@ import { dateWord } from "../lib/fmt";
 // every new sign-in asks for a code (main.tsx Gate, lib/mfa.ts). Nothing here makes it compulsory for anyone.
 
 type Factor = { id: string; friendly_name?: string; factor_type: string; status: string; created_at: string };
-type Enrolling = { id: string; qr: string; secret: string };
+type Enrolling = { id: string; qr: string; secret: string; /** otpauth://totp/... (Supabase's `totp.uri`) */ uri?: string };
 
 export const FACTORS_KEY = ["mfa-factors"] as const;
 
@@ -54,6 +54,11 @@ export function MfaCard() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: FACTORS_KEY, queryFn: listFactors, staleTime: 30_000 });
   const [enrolling, setEnrolling] = useState<Enrolling | null>(null);
+  const [copied, setCopied] = useState("");
+  async function copyKey(secret: string) {
+    try { await navigator.clipboard.writeText(secret); setCopied("Key copied. Paste it into your authenticator app."); }
+    catch { setCopied("Couldn't copy: select the key and copy it."); }
+  }
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const [err, setErr] = useState("");
@@ -68,7 +73,7 @@ export function MfaCard() {
     const { data, error } = await supa.auth.mfa.enroll({ factorType: "totp",
       friendlyName: `Authenticator app ${new Date().toISOString().slice(0, 16).replace("T", " ")}` });
     if (error || !data) { setErr(error?.message ?? "Supabase didn't answer."); setState("error"); return; }
-    setEnrolling({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+    setEnrolling({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri });
     setCode(""); setState("idle");
   }
 
@@ -101,6 +106,8 @@ export function MfaCard() {
           : "Off. Add an authenticator app (1Password, Google Authenticator, Authy …) and sign-in will also ask for its 6-digit code."}
       </p>
 
+      {verified.length > 0 && <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>{LOST_AUTHENTICATOR}</p>}
+
       {list.isError && <p className="loss" role="alert">Couldn't load your authenticator apps: {(list.error as Error).message}{" "}
         <button type="button" onClick={() => { void list.refetch(); }}>Try again</button></p>}
 
@@ -124,6 +131,14 @@ export function MfaCard() {
             style={{ background: "#fff", padding: 8, borderRadius: 8 }} />
           <p style={{ margin: 0 }}>Or type this key into the app:</p>
           <code aria-label="Secret key" style={{ wordBreak: "break-all", userSelect: "all" }}>{enrolling.secret}</code>
+          {/* M-11 (audit 4, #1268): on the phone itself the QR code can't be scanned by the same phone. The otpauth link opens
+              the authenticator app with the key filled in; the key can be copied instead of typed. */}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {enrolling.uri?.startsWith("otpauth://") && <a className="btn" href={enrolling.uri}
+              style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Open in your authenticator app</a>}
+            <button type="button" onClick={() => { void copyKey(enrolling.secret); }}>Copy the key</button>
+          </div>
+          {copied && <p className="muted" role="status" style={{ margin: 0 }}>{copied}</p>}
           <label className="cap" htmlFor="mfa-new-code">2. The 6-digit code the app shows</label>
           <input id="mfa-new-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
             value={code} onChange={(e) => setCode(e.target.value)} />

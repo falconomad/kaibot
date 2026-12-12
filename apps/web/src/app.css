@@ -465,7 +465,7 @@ main > * { min-width: 0; max-width: 100%; }
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
-.sheet-body { padding: 4px 20px 24px; overflow-y: auto; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
+.sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
 @media (prefers-reduced-motion: reduce) { .live-dot::after { display: none; } }
@@ -619,6 +619,9 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @media (min-width: 761px) { .chips-scroll { margin: 0; padding: 0; flex-wrap: wrap; } }
 /* v4 rule: on phones a halt is a red row on Home and Engine and a red dot on the Engine tab; the strip is desktop-only */
 @media (max-width: 760px) { .riskstrip { display: none; } }
+/* M-1 (#1279): the device offline and the database out of reach are not halts: phones show those two strips, compact,
+   so the stale pot and positions on screen are dated (the halt strip stays desktop-only, as above) */
+@media (max-width: 760px) { .riskstrip.offline-strip, .riskstrip.db-down { display: block; padding: 8px 16px; font-size: 14px; line-height: 1.4; } }
 
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }
@@ -796,6 +799,14 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .ext-pot .ext-hint { font-size: var(--t-cap); }
 .row-mid .ext-row { font-size: var(--t-cap); }
 
+/* ---------- audit 4, area M polish (#1268) ---------- */
+/* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
+   175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
+@media (max-height: 500px) and (pointer: coarse) { header.top { position: static; } }
+/* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */
+@media (pointer: coarse) { select, select.chip { font-size: 16px; } }
+/* M-9: a flick at the end of a sheet no longer scrolls the page behind it */
+.sheet-root, dialog.kb-sheet { overscroll-behavior: contain; }
 /* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */
 .pos-table-wrap { display: none; }
 @media (min-width: 761px) {

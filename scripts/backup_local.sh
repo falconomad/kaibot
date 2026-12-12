@@ -36,7 +36,8 @@
 #      daily job pings Healthchecks /log, not /fail (#890 follow-up: an owner who has not set something up yet gets
 #      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning). Also
 #      (#837) when a file of the runner's checkout cannot be read by this user: it is left out, the WARNING names
-#      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>);
+#      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>), up to the third day in a
+#      row, which is exit 1 (audit 4 O-12, #1271);
 #   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
 #      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the dump is set up and
 #      failed (no pg_dump, cannot connect, a pg_dump older than the server), or the archive itself failed. The local
@@ -200,13 +201,29 @@ fi
 if [ -d "$RUNNER/data/runner" ] && [ ! -x "$RUNNER/data/runner" ]; then echo "data/runner/" >> "$RUNNER_SKIP"
 elif [ -e "$RUNNER/data/runner/done.json" ]; then runner_cp runner/done.json; fi
 RUNNER_RC=0
+# audit 4 O-12 (#1271): a warning every night for ever is no warning. The days with unreadable runner paths are kept
+# in $DEST/.runner-unreadable-days (one date a line; a clean run removes it); on the third day in a row the backup
+# fails (exit 1, a Healthchecks /fail) until the fix is made. The archive and its off-box copy are still written.
+RUNNER_DAYS_FILE="$DEST/.runner-unreadable-days"
+RUNNER_DAYS_MAX=3
 if [ -s "$RUNNER_SKIP" ]; then
   RUNNER_RC=3
+  mkdir -p "$DEST"
+  today="$(date +%F)"
+  [ "$(tail -n 1 "$RUNNER_DAYS_FILE" 2>/dev/null)" = "$today" ] || echo "$today" >> "$RUNNER_DAYS_FILE"
+  runner_days="$(grep -c . "$RUNNER_DAYS_FILE" 2>/dev/null || echo 1)"
   echo "backup: WARNING $(wc -l < "$RUNNER_SKIP" | tr -d ' ') path(s) of the runner's checkout $RUNNER cannot be" \
        "read by $(id -un) and are NOT in this archive: $(head -n 5 "$RUNNER_SKIP" | tr '\n' ' ')" \
        "$([ "$(wc -l < "$RUNNER_SKIP")" -le 5 ] || echo '... ')- fix (once, as the owner, outside market hours):" \
        "sudo ./scripts/install_runner.sh --fix-perms --user $(ls -ld "$RUNNER" | awk '{print $3}')" \
        "(or sudo ./scripts/install_runner.sh --daemon --user <runner user> again); the rest of the archive is kept"
+  if [ "$runner_days" -ge "$RUNNER_DAYS_MAX" ]; then
+    RUNNER_RC=1
+    echo "backup FAILED: the runner's checkout has had unreadable paths on $runner_days days in a row (since" \
+         "$(head -n 1 "$RUNNER_DAYS_FILE")): its research stores are missing from every archive since; make the fix above" >&2
+  fi
+elif [ -d "$RUNNER" ]; then
+  rm -f "$RUNNER_DAYS_FILE"
 fi
 
 [ -d logs ] && cp -pR logs "$B/logs"
@@ -258,6 +275,7 @@ DB_RC=0
 if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; fi
 if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 [ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
+[ "$RUNNER_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
 if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
   echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \

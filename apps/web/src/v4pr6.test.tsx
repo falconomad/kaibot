@@ -73,7 +73,7 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
   it("the old cards and tables, the inline Flatten-and-stop confirm, and the run picker in the Run line", () => {
     const other = paperRun({ id: 2, label: "Paper · Steady · $5,000" });
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
-    expect(html.match(/<table class="list"/g)).toHaveLength(2);
+    expect(html.match(/<table class="list"/g)).toHaveLength(3); // W4-05 (#1188): the levels, the retired day rules (accordion), all runs
     expect(html).not.toContain("level-card");
     expect(html).toMatch(/<button class="danger full-sm" aria-haspopup="dialog">Sell everything and end the run…<\/button>/);
     expect(html).not.toContain('role="dialog"');
@@ -93,7 +93,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const [e] = experimentsFrom({ experiments: [{ strategy: "trend_momentum", evidence: "failed_gate_b", experiment: true,
       label: "Experiment: failed the ten-year test", real_money: false, level: "balanced", max_exposure_pct: 60, retire_drawdown_pct: 21 }] });
     const t = text(renderToStaticMarkup(<ExperimentSheetBody e={e} />));
-    expect(t.match(/Experiment · ten-year test being re-run · paper only/g)).toHaveLength(1);
+    expect(t.match(/Experiment · failed the ten-year test · paper only/g)).toHaveLength(1);
     expect(t).toContain("Most it may hold up to 60% invested Stop line retires if it falls 21% from its peak");
     expect(t).not.toMatch(/Paper experiment|Trend momentum/);
   });

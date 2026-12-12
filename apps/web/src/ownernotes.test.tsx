@@ -51,6 +51,17 @@ describe("N6: last seen on <host>", () => {
     expect(c.host).toBe("kai-macbook.local");
     expect(c.note).toBe("Engine offline · no new trades until it is back · last seen on kai-macbook.local");
   });
+  it("M-2 (#1279): with the database or the device out of reach the chip says the connection is lost, never offline or off", () => {
+    const o = overview({ state: "trading", host: "kai-macbook.local" });
+    const db = engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: true, since: null });
+    expect([db.text, db.lost, db.live, db.sub]).toEqual(["Connection lost", true, false, "no answer from kaibo's database"]);
+    expect(db.note).toContain("The engine's state is unknown here, not off");
+    expect(engineChip(o, run, undefined, Date.now(), { offline: true, dbDown: false, since: null }).sub).toBe("this device is offline");
+    // the link answering: the engine's own silence, as before
+    expect(engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: false, since: null }).text).toBe("Engine offline");
+    // a fresh heartbeat in hand still tells the state
+    expect(engineChip(overview({ state: "trading" }, 5), run, undefined, Date.now(), { offline: false, dbDown: true, since: null }).live).toBe(true);
+  });
   it("no host field while live, asleep or never connected", () => {
     expect(engineChip(overview({ state: "trading", host: "mac" }, 5), run).host).toBeUndefined();
     vi.setSystemTime(new Date("2026-11-20T03:00:00Z")); // 22:00 in New York: asleep
