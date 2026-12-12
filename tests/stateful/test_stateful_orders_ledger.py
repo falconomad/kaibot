@@ -206,7 +206,9 @@ def _window_ignored(monkeypatch):
 
 
 PLANTED = {
-    "a duplicate fill is booked twice": (_no_dedupe, "booked twice|reconciliation finds differences|reference"),
+    # #1345: read_fills' quantity bound refuses the re-read duplicate before it is booked twice (held as invalid)
+    "a duplicate fill is booked twice": (_no_dedupe, "booked twice|reconciliation finds differences|reference"
+                                                     "|beyond the order.s quantity"),
     "a sale's fees are not booked": (_sell_fees_dropped, "reference|identity|venue"),
     "an unanswered order is sent again blind": (_blind_resend,
                                                 "fills never attributed|two working orders|above their cap"),

@@ -162,6 +162,7 @@ from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
     NY,
     REGULAR_CLOSE,
+    CashCut,
     ExecutionPolicy,
     PreSendGate,
     minus,
@@ -173,9 +174,18 @@ from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, 
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
-from kaibot.engine.targets import Target, reconcile_targets
-from kaibot.risk.gate import BOOK_FLOORS, BOOK_HARD_CEILINGS, BookLimits, RiskPolicy, validate_book
+from kaibot.engine.targets import CAP_REACHED, WINDOW_OVER, PassCap, Target, budget_presend, reconcile_targets
+from kaibot.risk import profiles
+from kaibot.risk.gate import (
+    BOOK_FLOORS,
+    BOOK_HARD_CEILINGS,
+    GAP_SCENARIO_PCT,
+    BookLimits,
+    RiskPolicy,
+    validate_book,
+)
 from kaibot.risk.portfolio import PortfolioBuilder
+from kaibot.risk.profiles import allow_leverage
 from kaibot.strategies.base import TargetList
 from kaibot.strategies.momentum import RESIZE_BUFFER
 
@@ -185,6 +195,7 @@ log = logging.getLogger("kaibot.engine.daily")
 # the venue to fill them (and to work a partial fill's remainder) before the close.
 SEND_FROM, SEND_UNTIL = minus(REGULAR_CLOSE, NEAR_CLOSE_MIN), minus(REGULAR_CLOSE, 3)  # 15:50 / 15:57 ET
 SEND_LAST_MIN = 3
+UNSENT_FROM = time(12, 57)  # E-11 (#1195): the earliest end of a send window (an early close's), for `_unsent_sales`
 # QA-Ops audit (25 Nov 2026): the send window's fallback when the broker's calendar cannot be read. NYSE's early
 # closes (13:00 ET) as NYSE Group announced them for 2026-2028 (23 Dec 2025), the same rows as the dead-man's table
 # (migrations/0017_deadman_early_close.sql; tests check the two agree and match kaibot.ingest.nyse_sessions). A day
@@ -325,6 +336,11 @@ class Account(Protocol):
 
 
 # ---------------------------------------------------------------- the live book's limits
+
+
+# Audit 4, S-5: the heartbeat's `multi_day.limits` block (LiveDaily.limits_block): its keys, stable for the dashboard
+LIMITS_KEYS = ("rule", "max_names", "name_cap_pct", "sector_cap_pct", "gross_cap_pct", "cash_floor_pct",
+               "cash_reserve_pct", "book_line_pct", "leverage", "gap_scenario", "daily_stop")
 
 
 def live_limits(strategy, pol: RiskPolicy, book: BookLimits) -> BookLimits:
@@ -988,6 +1004,10 @@ class LiveDaily:
         # M9 1.16 (#441): symbols -> Alpaca latest-quote rows, for the pre-send gate. None: no gate (research, replays)
         self.quotes = quotes
         self.presend_gate = PreSendGate()
+        self.allow_leverage = allow_leverage()  # audit 4, S-1: read (false only; true is refused, the engine stops)
+        self.pass_cap = profiles.pass_cap()  # E-9 (#1194): (orders, value as a multiple of equity) per send pass
+        self._window_said: set[tuple[str, str, str]] = set()  # E-2/E-9 (#1193/#1194): (rule, session, step) said
+        self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
         self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
 
     # ---------------------------------------------------------------- state
@@ -1312,6 +1332,10 @@ class LiveDaily:
         """
         self._shadow_collect()  # #310: an observer's finished records (never read back by this path)
         self._sync(force)
+        try:  # E-11 (#1195): also after the close, when the engine was down for the whole window (never raises)
+            self._unsent_sales(self.now().astimezone(NY).date())
+        except Exception:
+            log.exception("E-11: the unsent-sales check failed")
         # #311: the day's plain-words report, from 16:10 ET, after this tick's fills are booked (also after the early
         # returns). Not after a failed sync: its facts could miss fills, and a note is written once (never read back
         # by this path; never raises). A sync that keeps failing leaves the note to the engine's stop (note_final).
@@ -2145,6 +2169,7 @@ class LiveDaily:
         window = self.in_window(self.now())
         if not window:
             self._refused_sales(session)  # audit 2 5.9: the window is over with a sale still refused: the alarm
+            self._unsent_sales(session)  # E-11 (#1195): the window is over with a due sale never sent: the alarm
         if not window and self._caught_up == session:
             return []
         if self.account.book_ended():
@@ -2225,11 +2250,14 @@ class LiveDaily:
                 self.gate.opposite, self.gate.open_unread = {}, True
             self._note_open_unread(r.name, session)
             self._before_send(r.name, session, targets, held_now)
+            cap = self._pass_cap(r, session)
             res = reconcile_targets(om, self.policy_for(session), targets, held_now, now=self.now(),
                                     session=str(session), run=rid, reconciler=self.gate,
                                     stops=_KnownStops(self.stops) if self.gate.open_unread else self.stops,
                                     sells_first=False, presend=self._gate_check(r, session, targets),
-                                    resend=True)  # #775: a dead process's unanswered intent: sent again, or waited on
+                                    resend=True,  # #775: a dead process's unanswered intent: sent again, or waited on
+                                    clock=self.now, until=self._window_end(session), cap=cap)  # E-2, E-9
+            self._note_pass_end(r.name, session, res, cap)
             withheld = self._note_withheld(r.name, session, rid, res.withheld)
             sent = [{"coid": x.coid, "symbol": x.symbol, "side": x.side, "qty": x.qty, "state": str(x.state),
                      "reason": x.reason} for x in res.sent]
@@ -2271,6 +2299,105 @@ class LiveDaily:
                                                 "sent": [x["coid"] for x in sent], "skipped": skipped})
                 done.append(r.name)
         return done
+
+    def _window_end(self, session: date) -> datetime:
+        """E-2 (fourth audit, #1193): the instant the send window of `session` ends (`send_until`: 15:57 ET, or an
+        early close less three minutes). The target loop sends no order at or after it (it reads the clock before
+        every order): what is left is withheld and carried. Always before the session's close."""
+        return datetime.combine(session, self.send_until(session), tzinfo=NY)
+
+    def _pass_cap(self, r: Rule, session: date) -> PassCap:
+        """E-9 (#1194): this pass's cap (`profiles.pass_cap`). Its value limit is `max_turnover` times the equity
+        (unreadable: no value limit, the order count still holds); an order's value is its shares at the sizing
+        close (`_sizing_closes`, read once, only when a buy asks), else not counted."""
+        n, turnover = self.pass_cap
+        try:
+            limit = float(self.account.equity()) * turnover
+        except Exception:
+            log.exception("E-9: the pass cap has no value limit (the equity is unreadable); its order count holds")
+            limit = math.inf
+        closes: dict[str, float] | None = None
+
+        def price(symbol: str) -> float | None:
+            nonlocal closes
+            if closes is None:
+                plan = self._send_entry(r.name, session) or {}
+                closes = self._sizing_closes(r.name, session, sorted({str(x[0]) for x in plan.get("targets") or []}))
+            return closes.get(symbol)
+
+        return PassCap(n, limit if math.isfinite(limit) and limit > 0 else math.inf, price)
+
+    def _note_pass_end(self, rule: str, session: date, res, cap: PassCap) -> None:
+        """E-2 (#1193) and E-9 (#1194): one critical `multi_day_error` per rule, session and cause when this pass
+        withheld orders because the send window ended under it (`send_window_over`: how many sales and buys, the
+        first names; they stay due and follow the carry rules) or because the pass cap was reached (`pass_cap`)."""
+        for step, mark, action in (
+                ("send_window_over", WINDOW_OVER,
+                 "the send window ended while orders were still to go out (a slow venue or a late pass): they were "
+                 "not sent after it, so no order waits at the broker for the next open. Buys are carried to the next "
+                 "session; sales go out at the next session's window. Check why the pass was slow"),
+                ("pass_cap", CAP_REACHED,
+                 "this send pass reached its cap of orders or value (config/profiles.yaml multi_day.pass_cap): the "
+                 "remaining buys were withheld and are carried; sales still went out. Check the plan: a cap this "
+                 "generous should never bind")):
+            hit = [(k[1], side, why) for k, side, why in res.withheld if why.startswith(mark)]
+            if not hit or (rule, str(session), step) in self._window_said:
+                continue
+            self._window_said.add((rule, str(session), step))
+            body = {"step": step, "strategy": rule, "session": str(session),
+                    "withheld": len(hit), "sales": sum(1 for _, side, _ in hit if side == "sell"),
+                    "buys": sum(1 for _, side, _ in hit if side == "buy"),
+                    "symbols": [s for s, _, _ in hit][:NOT_TRADABLE_SHOWN], "error": hit[0][2][:200],
+                    "action": action}
+            if step == "pass_cap":
+                body |= {"sent": cap.sent, "value": round(cap.value, 2), "max_orders": cap.max_orders,
+                         "max_value": None if not math.isfinite(cap.max_value) else round(cap.max_value, 2)}
+            log.error("%s: %s, session %s: %d orders withheld (%s)", step, rule, session, len(hit), hit[0][2])
+            self.event("multi_day_error", body)
+
+    def _unsent_sales(self, session: date) -> None:
+        """E-11 (fourth audit, #1195): after the send window of `session`, a due SALE that never went out (no sale
+        order of the session for the stock, and the sleeve still holds more than its target): one critical
+        `multi_day_error` (step `sale_unsent`) per session and process. Due: the session's journalled plan, when its
+        send never completed (the window ended under it, E-2), or, with no plan journalled at all (the engine was
+        down for the whole window), the names the session's decision no longer wants. The sale stays due: it is sent
+        at the next session (`_pending`, `_pending_cuts`). Reads the journal and the ledger only."""
+        now = self.now()
+        if self._unsent_said == session or now.astimezone(NY) < datetime.combine(session, UNSENT_FROM, tzinfo=NY) \
+                or self._window_left(now) > 0:
+            return  # (before the earliest window end, not even the session's close is read: no extra calendar call)
+        self._unsent_said = session
+        out = []
+        for r in self.active():
+            try:
+                if self._send_entry(r.name, session, "md_sent") is not None:
+                    continue
+                held = {s: float(q) for s, (q, _) in self.account.held(r.name).items() if float(q) > 1e-9}
+                if not held:
+                    continue
+                plan = self._send_entry(r.name, session)
+                if plan is not None:
+                    due = {str(s): int(q) for s, q, _, _ in plan.get("targets") or []}
+                    due = {s: q for s, q in due.items() if s in held and held[s] > q + 1e-9}
+                else:
+                    dec = self._decision_for(r.name, session)
+                    if dec is None or not dec.get("target"):
+                        continue
+                    want = {str(s) for s, _ in (dec.get("target") or {}).get("weights") or []}
+                    due = {s: 0 for s in held if s not in want}
+                sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
+                out += [[r.name, s, held[s], q] for s, q in sorted(due.items()) if s not in sold]
+            except Exception:
+                log.exception("E-11: the unsent sales of %s on %s could not be checked", r.name, session)
+        if not out:
+            return
+        log.error("E-11: due sales not sent in the window of %s: %s", session, out)
+        self.event("multi_day_error", {
+            "step": "sale_unsent", "session": str(session), "sales": out[:NOT_TRADABLE_SHOWN], "count": len(out),
+            "error": f"{len(out)} due sale(s) did not go out in the send window",
+            "action": "these sales were due and not sent in the window (the engine was down or slow, or the "
+                      "window ended under the send): they are sent at the next session's window. Check the "
+                      "engine's heartbeat and the send's events of today"})
 
     def _refuse_non_tickers(self, rule: str, session: date, planned: dict) -> dict:
         """Audit 3, E-1, the guard before the send: a BUY (a target above the shares held) whose symbol is not a
@@ -2344,46 +2471,131 @@ class LiveDaily:
         return out
 
     def _gate_check(self, r: Rule, session: date, targets: Sequence[Target]):
-        """The target loop's `presend` for this tick, or None without a quote source. The quotes are read once,
-        only when the loop has a BUY to send (sales go out first and never wait for the read), for every stock of
-        the plan in one request (`read_quotes`). Audit 3, E-1: when the venue refuses that request because of one
-        name in it, each stock is read on its own, so the others keep their live-quote check. The stocks that
-        still have no quote are checked at their prior close, as before, and one `multi_day_error` event (step
-        `presend_quotes`) per session names them (`no_quote`); when the whole read failed, that is every stock."""
-        if self.quotes is None:
-            return None
+        """The target loop's `presend` for this tick. The quotes are read once, only when the loop has a BUY to
+        send (sales go out first and never wait for the read), for every stock of the plan in one request
+        (`read_quotes`). Audit 3, E-1: when the venue refuses that request because of one name in it, each stock is
+        read on its own, so the others keep their live-quote check. The stocks that still have no quote are checked
+        at their prior close, as before, and one `multi_day_error` event (step `presend_quotes`) per session names
+        them (`no_quote`); when the whole read failed, that is every stock. Without a quote source (replays) there
+        is no per-order gate and every price is the sizing close.
+
+        Audit 4, S-1: then the pass's cash budget (`targets.budget_presend`, execution.CashBudget; the research
+        runner calls the same, where its venue makes the cut at the print): each buy, in the plan's order, against
+        the run's cash, the session's working sales and buys, less the book's cash floor (`min_cash_pct` of equity),
+        priced at the live quote (a buy at the ask, a sale at the bid; else the sizing close). A buy that does not
+        fit is cut to the whole shares that do or, with room for none, withheld (Amendment 3's cut at the fill,
+        which the paper account does not make: it lends); each such buy is journalled once (`md_withheld`). This
+        is `all_levels.allow_leverage: false` (`risk.profiles.allow_leverage`, read at the start; true is
+        refused)."""
         symbols = sorted({t.symbol for t in targets})
         state: dict = {}
 
-        def check(t: Target, side: str, qty: float) -> str | None:
-            if side != "buy":
+        def load() -> None:
+            if state:
+                return
+            state["closes"] = self._sizing_closes(r.name, session, symbols)
+            state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
+            try:
+                lim, eq = r.builder.limits, float(self.account.equity())
+                state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
+                state["floor"] = eq * float(lim.min_cash_pct) / 100
+            except Exception:
+                log.exception("pre-send gate: no value cap (the book's limits or equity are unreadable)")
+            if self.quotes is None:
+                return
+            state["quotes"], unread, why = read_quotes(self.quotes, symbols)
+            if not unread:
+                self._said.pop(f"{r.name}:quotes", None)
+            elif self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
+                self._said[f"{r.name}:quotes"] = str(session)
+                every = len(unread) == len(symbols)
+                self.event("multi_day_error", {
+                    "step": "presend_quotes", "strategy": r.name, "session": str(session), "error": why,
+                    "no_quote": {x: w[:120] for x, w in sorted(unread.items())[:NOT_TRADABLE_SHOWN]},
+                    "action": "orders are checked at the prior close" if every else
+                              f"{len(unread)} of {len(symbols)} stocks are checked at the prior close (named "
+                              "in no_quote); the others at their live quotes"})
+
+        def gate(t: Target, side: str, qty: float) -> str | None:
+            if side != "buy" or self.quotes is None:
                 return None  # a sale is never withheld, and it never waits for the quote read either (QA-Ops, #490)
-            if not state:
-                state["closes"] = self._sizing_closes(r.name, session, symbols)
-                state["cap"] = None
-                try:
-                    lim = r.builder.limits
-                    state["cap"] = float(self.account.equity()) * float(lim.max_name_pct) / 100 \
-                        * (1 + self.presend_gate.collar)
-                except Exception:
-                    log.exception("pre-send gate: no value cap (the book's limits or equity are unreadable)")
-                state["quotes"], unread, why = read_quotes(self.quotes, symbols)
-                if not unread:
-                    self._said.pop(f"{r.name}:quotes", None)
-                elif self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
-                    self._said[f"{r.name}:quotes"] = str(session)
-                    every = len(unread) == len(symbols)
-                    self.event("multi_day_error", {
-                        "step": "presend_quotes", "strategy": r.name, "session": str(session), "error": why,
-                        "no_quote": {x: w[:120] for x, w in sorted(unread.items())[:NOT_TRADABLE_SHOWN]},
-                        "action": "orders are checked at the prior close" if every else
-                                  f"{len(unread)} of {len(symbols)} stocks are checked at the prior close (named "
-                                  "in no_quote); the others at their live quotes"})
+            load()
             return self.presend_gate.check(side, qty, close=state["closes"].get(t.symbol),
                                            quote=quote_from_alpaca(state["quotes"].get(t.symbol)), now=self.now(),
                                            max_value=state["cap"])
 
-        return check
+        def price(sym: str, side: str) -> float | None:
+            load()
+            q = quote_from_alpaca(state["quotes"].get(sym))
+            px = (q.ask if side == "buy" else q.bid) if q is not None else None
+            if px is not None and math.isfinite(px) and px > 0:
+                return float(px)
+            px = state["closes"].get(sym)
+            if px is None:  # a working order of a stock outside this plan: the ledger's mark
+                mark = self.account.held(r.name).get(sym, (0.0, None))[1]
+                px = float(mark) if mark is not None else None
+            return px
+
+        def floor() -> float:
+            load()
+            return state["floor"]
+
+        check = None
+
+        def presend(t: Target, side: str, qty: float):
+            nonlocal check
+            if side != "buy":
+                t.meta["presend"] = {"v": 1, "side": side, "qty": float(qty), "result": "pass",
+                                     "checks": {"sale": "a sale is never withheld"}}
+                return None
+            if check is None:
+                check = budget_presend(self.om, str(session), cash=self.account.cash, floor=floor(), price=price,
+                                       gate=gate)
+            why = check(t, side, qty)
+            t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
+            return why
+
+        return presend
+
+    def _verdict(self, sym: str, qty: float, why, state: dict, cash: dict | None) -> dict:
+        """Audit 4, S-2: a buy's pre-trade verdict, kept in its order's meta (journalled with its `om_intent`, so
+        every live multi-day order has one): which checks ran and their numbers. `quote`: the per-order gate
+        (execution.PreSendGate: halted or stale quote, the 10% collar from the sizing close, the value cap; absent
+        without a quote source); `cash`: the pass's cash budget (execution.CashBudget). The checks the target loop
+        made before (pause and kill, reconciliation, unconfirmed orders, data checks) passed, or no order would
+        follow. `result`: pass, cut (CashCut: fewer shares go out) or withheld (no order; `md_withheld`). Never
+        raises."""
+        try:
+            out: dict = {"v": 1, "side": "buy", "qty": float(qty),
+                         "result": "cut" if isinstance(why, CashCut) else "withheld" if why else "pass",
+                         "checks": {}}
+            if why:
+                out["why"] = str(getattr(why, "why", why))[:160]
+            close = (state.get("closes") or {}).get(sym)
+            if self.quotes is not None:
+                q = quote_from_alpaca((state.get("quotes") or {}).get(sym))
+                ref = None
+                qd: dict = {"close": close, "collar_pct": 100 * self.presend_gate.collar,
+                            "cap": None if state.get("cap") is None else round(float(state["cap"]), 2)}
+                if q is not None:
+                    qd.update(bid=q.bid, ask=q.ask, age_s=round((self.now() - q.ts).total_seconds(), 1))
+                    sides = q.sides()
+                    if sides:
+                        ref = min(sides, key=lambda x: abs(x - close)) if close else sum(sides) / len(sides)
+                else:
+                    qd["quote"] = "none: checked at the prior close"
+                ref = ref if ref is not None else close
+                if ref is not None and close:
+                    qd["move_pct"] = round(100 * (ref / close - 1), 3)
+                if ref is not None:
+                    qd["value"] = round(float(qty) * ref, 2)
+                out["checks"]["quote"] = qd
+            if cash is not None:
+                out["checks"]["cash"] = cash
+            return out
+        except Exception:
+            log.exception("pre-send verdict unreadable")
+            return {"v": 1, "side": "buy", "qty": float(qty), "result": "unknown"}
 
     def _note_withheld(self, rule: str, session: date, rid: int, withheld) -> list[list]:
         """Journal each withheld buy once per (rule, session, stock, side) (`md_withheld`: the record for the
@@ -3112,6 +3324,42 @@ class LiveDaily:
                 out.append((r.name, str(b.get("session"))))
         return out
 
+    def limits_block(self) -> dict | None:
+        """Audit 4, S-5: the limits that actually govern the live multi-day book, for the heartbeat
+        (`multi_day.limits`; the dashboard's Settings page shows these, not profiles.yaml's `levels`, which govern
+        only the retired intraday path). A stable block: its keys are `LIMITS_KEYS` (tests/unit/test_s5_live_limits.py
+        pins them). From the first rule that is not retired (None when every rule is; one live rule today):
+          rule              the rule whose book this is
+          max_names         most distinct names held
+          name_cap_pct      one name, % of equity (the level's max_position_pct)
+          sector_cap_pct    one sector, % of equity
+          gross_cap_pct     everything held, % of equity (the rule's exposure cap at the level; overnight cap too)
+          cash_floor_pct    cash always kept, % of equity (the pre-send cash budget keeps it at live prices)
+          cash_reserve_pct  cash the decision keeps aside when it sizes (on top of the floor)
+          book_line_pct     the book's run end: % below the book's peak at which the engine sells everything
+                            (a market sale after a one-minute confirmation: a gap can lose more)
+          leverage          false: never (all_levels.allow_leverage; the pre-send cash budget enforces it)
+          gap_scenario      {"cap_pct", "shock_pct"}: the per-name gap scenario's cap (% of equity) and the shock
+                            each name is assumed to gap (it treats names alone: audit 4, S-4)
+          daily_stop        null: the live book has no daily stop (its exits: `exits`, beside this block)
+        Never raises (a heartbeat must not fail on it): None on any error."""
+        try:
+            r = next((x for x in self.rules if self.retirement(x.name) is None), None)
+            if r is None:
+                return None
+            lim = r.builder.limits
+            return {"rule": r.name, "max_names": int(lim.max_names), "name_cap_pct": float(lim.max_name_pct),
+                    "sector_cap_pct": float(lim.max_sector_pct),
+                    "gross_cap_pct": float(min(lim.max_gross_pct, lim.max_overnight_pct)),
+                    "cash_floor_pct": float(lim.min_cash_pct),
+                    "cash_reserve_pct": round(float(getattr(r.builder, "cash_reserve", CASH_RESERVE)) * 100, 4),
+                    "book_line_pct": float(lim.run_drawdown_end_pct), "leverage": False,
+                    "gap_scenario": {"cap_pct": float(lim.max_gap_loss_pct), "shock_pct": float(GAP_SCENARIO_PCT)},
+                    "daily_stop": None}
+        except Exception:
+            log.exception("the live limits are unreadable (heartbeat)")
+            return None
+
     def status(self, today: date | None = None) -> dict:
         """The heartbeat's `multi_day` block: the book, each rule's last decision, and a plain note when today has no
         decision (for example "no decision today: daily store not refreshed")."""
@@ -3183,6 +3431,9 @@ class LiveDaily:
             rules[r.name] = row
         out: dict = {"book": "ended" if ended else "open", "rules": rules,
                      "exits": {name: row["exit"] for name, row in rules.items()}}  # rule -> exit kind (dashboard)
+        lim = self.limits_block()
+        if lim is not None:
+            out["limits"] = lim
         if self.review is not None:
             out["preopen_review"] = "on" if self.review.enabled else "off"
         if self.shadow is not None:
