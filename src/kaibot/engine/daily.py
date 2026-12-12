@@ -468,8 +468,21 @@ def carry_targets(strategy, name: str, plan: Sequence[tuple[str, int, str]], hel
       (trend_momentum's "Not buyable"). Its rank is not read again: that is the next decision's;
     - it split since the fill session (the plan's shares are on the old basis; the next decision sizes it again).
     Returns the carried targets and the note the send journals (`of`, `carried`, `skipped`, `risk_off`)."""
-    want = [(sym, int(q)) for sym, q, p in plan if p in ("buy", "resize", CARRY)
-            and int(q) > float(held.get(sym, 0.0)) + 1e-9]
+    def since(sym: str) -> float:  # #1308: the splits since the fill session (new shares per old), 1.0 when none
+        j = data._col.get(sym)
+        f = 1.0
+        if j is not None:
+            for t in range(fill_i + 1, k + 1):
+                f *= data.split_at(t, j)
+        return f
+
+    def short(sym: str, q: int) -> bool:
+        # short now, or (#1308) short on the plan's own basis: a forward split lifted the holding above the plan's
+        # old-basis target. Such a buy is skipped below ("split since the decision"), with its reason journalled
+        h = float(held.get(sym, 0.0))
+        return int(q) > h + 1e-9 or int(q) > h / since(sym) + 1e-9
+
+    want = [(sym, int(q)) for sym, q, p in plan if p in ("buy", "resize", CARRY) and short(sym, q)]
     if not want:
         return [], {}
     note: dict = {"of": str(data.day(fill_i)), "carried": [], "skipped": {}, "risk_off": False}
