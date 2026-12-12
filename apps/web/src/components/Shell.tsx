@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-rout
 import { api, supa, type Overview, type Run } from "../lib/api";
 import { LEVELS, curve } from "../lib/model";
 import { defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { endedByRestart } from "../lib/haltend";
 import { Skeleton } from "./Skeleton";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
@@ -302,7 +303,10 @@ export function Shell() {
   const dd = ((peak - nowPot) / peak) * 100;
   const dayPct = live ? (live.today ? live.dayPct : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
   const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
-  const risk = active ? riskStatus(run, o, dayPct, dd) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
+  // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
+  const engineBeat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
+  const oRisk = o && { ...o, halts_today: (o.halts_today ?? []).filter((h) => !endedByRestart(h, events, engineBeat)) };
+  const risk = active ? riskStatus(run, oRisk, dayPct, dd) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const md = multiDayFrom(engineDetail(o?.heartbeat));
   const kinds = exitKinds(md);
   const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
