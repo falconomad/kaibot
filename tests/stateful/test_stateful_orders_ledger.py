@@ -91,6 +91,21 @@ def test_a_lost_order_sent_again_takes_the_callers_style_1014(style):
     assert [o["time_in_force"] for o in m._roots()] == ["cls"]
 
 
+def test_an_evening_closing_auction_order_still_works_the_next_session_1014():
+    """#1014 (the same weekly seed, found once the first was fixed): a closing-auction buy sent at 19:44 is for the
+    next session's auction. The next session's send counted it as an order that ended with its session
+    (`ended_with_session`) and sent the 4 shares again: 8 working against a cap of 6."""
+    m = replay([
+        ("begin", {"start": "15:44", "shares": [0, 0, 0, 4], "warm": False}),
+        ("tick", {"minutes": 120, "then_sync": False}),
+        ("tick", {"minutes": 120, "then_sync": False}),
+        ("send", {"fault": "none", "fit": True, "part": 1, "style": "near_close"}),
+        ("to_next_session", {}),
+        ("send", {"fault": "none", "fit": True, "part": 1, "style": "near_close"}),
+    ])
+    assert len(m._roots()) == 1
+
+
 # ---------------------------------------------------------------- the reference ledger itself
 def test_the_reference_ledger_books_average_cost_fees_and_each_execution_once():
     ref = ReferenceLedger(1000)
