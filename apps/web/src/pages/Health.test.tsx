@@ -43,8 +43,10 @@ describe("Engine health page states", () => {
   it("error: a plain sentence with the server's message and a retry", () => {
     const html = render(<Health />, { seeds: [{ key: ["health"], error: boom() }] });
     expect(hasAlert(html)).toBe(true);
-    expect(text(html)).toContain("Engine health couldn't load.");
+    expect(text(html)).toContain("The engine's health couldn't load.");
     expect(text(html)).toContain("Try again");
+    // #1322: Safety keeps its controls while the engine's health is missing, so stopping never waits on it
+    expect(text(html)).toMatch(/^Safety Controls .*Pause entries/);
   });
 
   it("error: only the LLM budget failed; the rest of the page still shows", () => {

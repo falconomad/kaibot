@@ -301,8 +301,8 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(Math.max(...inline)).toBeLessThanOrEqual(page);
   });
 
-  it("from 1280 px the header is one row, the halt chip too: the chip gives way, never the logo or the nav (#673)", () => {
-    const wide = /@media \(min-width: 1280px\) \{([^@]*)\}\n/.exec(css)?.[1] ?? "";
+  it("from 1100 px the header is one row, the halt chip too: the chip gives way, never the logo or the nav (#673; page map v5)", () => {
+    const wide = /@media \(min-width: 1100px\) \{([^@]*)\}\n/.exec(css)?.[1] ?? "";
     expect(wide).toMatch(/header\.top \{ flex-wrap: nowrap; \}/);
     expect(wide).toMatch(/nav\.topnav \{ flex: none; \}/);
     expect(wide).toMatch(/header\.top \.engine-chip \{ min-width: 0; \}/);

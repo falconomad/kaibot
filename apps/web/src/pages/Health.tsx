@@ -218,7 +218,9 @@ export function Health() {
   const scan = scanSummary(engine?.detail?.scan, engine?.detail?.entries_today ?? 0);
   const recon = reconcileFrom(engine?.detail);
   const shadow = shadowReviews(md, h.events.filter((e) => e.run_id === null || e.run_id === run.id));
-  const line = safetyLine({ run, chip, red, warn: risk?.severity === "warn" ? risk.items : [] });
+  // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
+  const line = safetyLine({ run, chip, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [],
+    warn: risk?.severity === "warn" ? risk.items : [] });
   return (
     <>
       {/* page_map_v5.md section 2 (#1322): Engine is now Safety: one status sentence, the two controls moved here from
