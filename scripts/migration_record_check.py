@@ -25,6 +25,10 @@ Differences:
   - a numbered row whose version does not grow with its number (recorded out of order; the early unnumbered rows
     are exempt: production recorded 0003 before 0002 on 10 Nov 2026);
   - the record says a migration is applied and the history has no row, or says pending and the history has one.
+
+Gaps (#1253, audit 4 O-4) are printed too, after the differences: a file from 0022 on with no history row while a
+later number has one. `kb_schema_level()` (0069) stops below the first gap, so the release gate waits for it. A gap
+the record calls pending is no difference (exit code unchanged), but the line says what the level answers.
 """
 
 from __future__ import annotations
@@ -135,6 +139,38 @@ def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, 
     return out
 
 
+GAP_FLOOR = 22  # the first number after the history's last unnumbered row (ALIASES); 0069's generate_series(22, ...)
+
+
+def placed_numbers(history: list[tuple[str, str]]) -> set[int]:
+    """Numbers with a history row, in the two forms 0066/0069 read: `NNNN_<name>` or a bare-number version."""
+    out = set()
+    for version, name in history:
+        if m := NUMBERED_RE.match(name):
+            out.add(int(m[1]))
+        if re.fullmatch(r"\d{4}", version):
+            out.add(int(version))
+    return out
+
+
+def schema_level(history: list[tuple[str, str]]) -> int | None:
+    """What `public.kb_schema_level()` answers since 0069: the highest N with a row for every number 0022..N."""
+    nums = placed_numbers(history)
+    if not nums:
+        return None
+    top = max(nums)
+    missing = [n for n in range(GAP_FLOOR, top + 1) if n not in nums]
+    return missing[0] - 1 if missing else top
+
+
+def gaps(history: list[tuple[str, str]]) -> list[str]:
+    """Numbers from 0022 on with no row while a later number has one."""
+    nums = placed_numbers(history)
+    if not nums:
+        return []
+    return [f"{n:04d}" for n in range(GAP_FLOOR, max(nums)) if n not in nums]
+
+
 def history_from_json(text: str) -> list[tuple[str, str]]:
     data = json.loads(text)
     rows = data["migrations"] if isinstance(data, dict) else data
@@ -174,6 +210,13 @@ def main(argv: list[str] | None = None) -> int:
     for d in diffs:
         print(d)
     files = repo_numbers()
+    holes = gaps(history)
+    level = schema_level(history)
+    if holes:
+        print(f"gaps: {', '.join(holes)} have no history row while a later migration has one: "
+              f"kb_schema_level answers {level:04d} (0069), and a release needing more waits")
+    print(f"schema level: {'unknown' if level is None else f'{level:04d}'} (highest with no gap from "
+          f"{GAP_FLOOR:04d}; highest row {max(placed_numbers(history), default=0):04d})")
     print(f"migration record: {len(diffs)} differences ({len(files)} files, {len(history)} history rows, "
           f"last file {files[-1] if files else 'none'})")
     return 1 if diffs else 0
