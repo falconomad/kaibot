@@ -56,7 +56,7 @@ from kaibot.broker.payloads import PayloadError
 log = logging.getLogger(__name__)
 
 LEDGER_KINDS = ("run", "position", "fill", "dividend", "split", "spinoff", "symbol_change", "stock_merger", "mark",
-                "fee", "official_close")
+                "fee", "official_close", "split_credit")
 
 
 @dataclass
@@ -377,6 +377,30 @@ class Ledger:
             child.qty += qty * w
             child.cost += cost * w
             child.origin = f"spin_off:{e['symbol']}"
+
+    def _split_credit(self, b: Book, e: dict) -> None:
+        """#1181: Alpaca support's correction of a split the paper account did not apply, credited after the run
+        sold the stock (`CorporateActions._adopt_split_credits`). `sleeves` names the shares each rule held over
+        the ex-date; the credited whole shares go to them by largest remainder, at `cost` (0: the old shares' sale
+        realised their whole cost), with an origin that makes the daily path sell them at the next closing
+        auction. Booked once under the split's key (#1158), so no SPLIT row books the split again."""
+        held = {str(k): float(v) for k, v in dict(e.get("sleeves") or {}).items() if float(v) > 0}
+        total, qty = sum(held.values()), float(e["qty"])
+        if total <= 0 or not (qty > 0 and math.isfinite(qty)) or self._seen(b, e):
+            return
+        exact = {k: qty * v / total for k, v in held.items()}
+        alloc = {k: float(math.floor(x + 1e-9)) for k, x in exact.items()}
+        for k in sorted(exact, key=lambda k: (-(exact[k] - alloc[k]), k))[:max(int(round(qty - sum(alloc.values()))),
+                                                                              0)]:
+            alloc[k] += 1.0
+        cost = float(e.get("cost") or 0.0)
+        for strategy, q in sorted(alloc.items()):
+            if q <= 0:
+                continue
+            s = self._sleeve(b, strategy, str(e["symbol"]), e.get("ex_date"))
+            s.qty += q
+            s.cost += cost * q / qty
+            s.origin = f"split_credit:{e['symbol']}"
 
     def _symbol_change(self, b: Book, e: dict) -> None:
         old, new = str(e["symbol"]), str(e["new_symbol"])

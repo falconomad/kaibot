@@ -2409,6 +2409,10 @@ class Checker:
                 waiting |= frozenset(r.symbol for r in orders if r.state is St.PENDING_CANCEL and r.side == "sell"
                                      and r.purpose == "stop" and r.order_id is not None
                                      and (w.sim.orders.get(r.order_id) or {}).get("status") in WORKING)
+                # #1181: the paper venue has not applied a split the ledger booked (support corrects it later): the
+                # venue holds fewer shares than the ledger, so the full-position sale is held (`Difference.blocks`)
+                # until support's correction; the next decision's send sells them
+                waiting |= frozenset(getattr(w.faulty, "split_pending", {}) or {})
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:
