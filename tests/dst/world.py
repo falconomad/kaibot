@@ -1852,6 +1852,16 @@ class World:
 
 
 # ---------------------------------------------------------------- the invariants
+def _trade_day(body: dict) -> str:
+    """T-3 (#1293): the New York day a journalled fill traded on: its venue time (`ts`), else its order's session."""
+    ts = body.get("ts")
+    if ts:
+        with contextlib.suppress(ValueError):
+            t = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            return f"{(t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY):%Y-%m-%d}"
+    return str(body.get("session") or "")[:10]
+
+
 class Checker:
     """The nine invariants and the eleventh (the tenth, the trading state, is checked at the order seam:
     World._state_seam),
@@ -1913,6 +1923,9 @@ class Checker:
         self.own_buys_booked: dict[tuple[str, str], float] = {}
         # T-13 ruling (#1219): symbol -> the ex-dates of this run's booked splits (a carry is dropped after a split)
         self.split_ex: dict[str, set[str]] = {}
+        # T-3 (#1293): symbol -> the splits folded, in order: ex date, ratio, cash-in-lieu price (None: kept), and the
+        # exact count after it; a fill folded later that traded before the ex date is in post-split terms
+        self.split_recs: dict[str, list[dict]] = {}
         self.sized: list[tuple[str, int]] = []  # (session, buys) the size check judged (15, #862)
         self.ruled: list[tuple[str, tuple, bool]] = []  # #862: (fill session, names wanted, market on) 15e judged
         self.resized: list[tuple] = []  # #862: (session, symbol, held, target) resize trades 15f saw
@@ -1983,6 +1996,10 @@ class Checker:
                     if b.get("ex_date"):
                         self.split_ex.setdefault(str(sym), set()).add(str(b["ex_date"])[:10])
                     total = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                    whole_cash = b.get("whole") and not b.get("kept") and b.get("price") is not None
+                    self.split_recs.setdefault(str(sym), []).append({
+                        "on": str(b.get("ex_date") or "")[:10], "ratio": float(b["ratio"]),
+                        "cil": float(b["price"]) if whole_cash else None, "exact": total})
                     if b.get("whole") and not b.get("kept") and b.get("price") is not None:
                         # audit v1 #1: the account's fraction sold at the price (cash in lieu); sleeves end whole
                         whole = math.floor(total + 1e-9)
@@ -2028,12 +2045,29 @@ class Checker:
                 if aid is not None:
                     self.booked.add(aid)
                 sign = 1.0 if b["side"] == "buy" else -1.0
+                qty, px = float(b["qty"]), float(b["px"])
+                # T-3 (#1293): an execution that traded before a split folded already counts in post-split terms
+                # (the venue split it too): quantity x the ratios since, price / them, the cash unchanged; a whole
+                # split paid in cash in lieu ends at the venue's whole count, the difference at its price
+                recs = [r for r in self.split_recs.get(str(b["symbol"]), ())
+                        if _trade_day(b) and _trade_day(b) < r["on"]]
+                if recs:
+                    k = math.prod(r["ratio"] for r in recs)
+                    qty, px = qty * k, px / k
+                    for r in recs[:-1]:
+                        r["exact"] += sign * qty / math.prod(x["ratio"] for x in recs[recs.index(r) + 1:])
+                    r = recs[-1]
+                    old, r["exact"] = r["exact"], r["exact"] + sign * qty
+                    if r["cil"] is not None:
+                        d = (math.floor(r["exact"] + 1e-9) - math.floor(old + 1e-9)) - sign * qty
+                        self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + d
+                        self.fills_cash -= d * r["cil"]
                 own = str(b.get("coid") or "").split("-")
                 if b["side"] == "buy" and len(own) >= 4 and own[-2] in MARKET_PURPOSES and own[-4] == b["symbol"]:
                     key = (f"{own[-3][:4]}-{own[-3][4:6]}-{own[-3][6:8]}", str(b["symbol"]))
                     self.own_buys_booked[key] = self.own_buys_booked.get(key, 0.0) + float(b["qty"])
-                self.fills_cash += -sign * float(b["qty"]) * float(b["px"]) - float(b.get("fees") or 0.0)
-                self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * float(b["qty"])
+                self.fills_cash += -sign * qty * px - float(b.get("fees") or 0.0)
+                self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * qty
             elif kind == "md_send":
                 if b.get("run_id") == self.rid:
                     self.sends.add(str(b.get("session")))
