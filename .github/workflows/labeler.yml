@@ -1,12 +1,22 @@
 name: label PRs by team
-# `pull_request_target` runs with the base repository's token so that a pull request from a fork can be labelled.
-# That is safe only as long as this workflow never checks out or runs the pull request's code: it does neither
-# (actions/labeler reads the list of changed files from the API). tests/unit/test_ci_supply_chain.py keeps it so.
-on: [pull_request_target]  # zizmor: ignore[dangerous-triggers] no checkout, no code from the pull request is run
+# Audit 4 T-9 (#1266): under `pull_request_target` every run since 4 Dec 2026 ended in `startup_failure` (63 on
+# 12 Dec), with no change to this file or to the pinned action (v7.0.0, the same commit that labelled on 30 Nov),
+# and GitHub names no reason through REST. Pull requests here come from branches of this repository, never from
+# forks, so the plain `pull_request` trigger gives this job its write token too, and its own runs show on the pull
+# request that changes it. A fork's pull request gets a read-only token and is simply not labelled.
+# The job never checks out or runs code (actions/labeler reads the changed files and .github/labeler.yml over the
+# API); tests/unit/test_ci_supply_chain.py keeps it so.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
 permissions: {}
+concurrency:
+  group: labeler-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   label:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write  # to set the labels (the write permissions of CI are listed in test_ci_supply_chain.py)

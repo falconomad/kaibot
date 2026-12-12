@@ -1,4 +1,5 @@
 // v4 PR 3 (docs/design/mobile_first_v4.md, "Home"): status rows, the pot, top holdings, Details.
+import { runLimits } from "./lib/derive";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -53,7 +54,7 @@ describe("Home holdings and page", () => {
     expect(html).toContain('role="img" aria-label="Price $207.00 between stop $190.00 and target $220.00"');
   });
   it("Home: the pot, all-time and today, the chart, Details; no latest-trades table and no shell strip on Home", () => {
-    const html = render(<Live />, { ctx: { ...ctxFor(run, { overview: ov() }), meters: { dayPct: -0.4, dd: 1, replay: false } },
+    const html = render(<Live />, { ctx: { ...ctxFor(run, { overview: ov() }), meters: { dayPct: -0.4, dd: 1, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1) } },
       seeds: [{ key: ["trades-all", 1], data: { total: 0, rows: [] } }] });
     const t = text(html);
     expect(t).toContain("Paper pot $10,000.00");

@@ -29,8 +29,20 @@ export const fmtR = (r: number | null | undefined) =>
 /** S28: one status for the risk strip. Red when any limit or safety halt is in force; amber when the paper experiment
  *  ended as planned (#210). */
 export type Severity = "ok" | "warn" | "breach";
-export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, ddPct: number, now = serverNow()):
-  { severity: Severity; items: string[]; red: string[] } {
+/** W4-02 (#1185): the limits the meters and the risk strip measure against. For the live multi-day book the run's
+ *  end is the engine's own book line (heartbeat multi_day.book_line: drawdown from the marked-to-market peak, the
+ *  book's end line); the level's run drawdown (12% at Hunter) is measured by the engine without the book's P&L
+ *  (core._risk_halts, intraday equity) and does not act on it. The daily stop does act: the day's marked-to-market
+ *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). */
+export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean }
+export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number } | null,
+  ddRealised: number): Limits | null {
+  if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true };
+  return lv ? { dayStop: lv.stop, runDd: lv.runDd, dd: ddRealised, book: false } : null;
+}
+
+export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, ddPct: number, now = serverNow(),
+  limits?: Limits | null): { severity: Severity; items: string[]; red: string[] } {
   const items: string[] = [];
   /** v4 (Product, 16 Nov 2026): the red kinds a phone shows on every page: a limit or safety halt in force, the run
    *  ended, the daily stop, the watchdog or dead-man acting. Amber and info states are not in it. */
@@ -57,10 +69,15 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
     if (t === "info") continue;
     add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || t === "note");
   }
-  if (lv && dayPct <= -lv.stop) add(`Daily stop reached (−${lv.stop}%)`, "breach");
-  else if (lv && dayPct < 0 && -dayPct >= 0.8 * lv.stop) add("Close to the daily stop", "warn");
-  if (lv && ddPct >= lv.runDd) add(`Run drawdown cap reached (${lv.runDd}%)`, "breach");
-  else if (lv && ddPct >= 0.8 * lv.runDd) add("Close to the run drawdown cap", "warn");
+  const lim = limits === undefined ? runLimits(lv, null, ddPct) : limits;
+  const stop = lim?.dayStop ?? null;
+  if (stop !== null && dayPct <= -stop) add(`Daily stop reached (−${stop}%)`, "breach");
+  else if (stop !== null && dayPct < 0 && -dayPct >= 0.8 * stop) add("Close to the daily stop", "warn");
+  // W4-02: the book's own end line is the engine's to act on (it closes the book and says so in a halt); the strip
+  // warns as it nears and does not claim a breach of a line the engine has not reported reached
+  if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the book's end line (${lim.runDd}% below its peak)`, "warn"); }
+  else if (lim && lim.dd >= lim.runDd) add(`Run drawdown cap reached (${lim.runDd}%)`, "breach");
+  else if (lim && lim.dd >= 0.8 * lim.runDd) add("Close to the run drawdown cap", "warn");
   return { severity, items: [...new Set(items)], red: [...new Set(red)] };
 }
 
@@ -123,10 +140,12 @@ export function levelPlan(run: Run, segments: { level: Level; from_session: stri
 }
 
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
-export function dayVsBenchmarks(r: Report) {
+/** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the
+ *  realised P&L over the start, as before. */
+export function dayVsBenchmarks(r: Report, potPctMarked?: number) {
   const start = r.start_equity ?? null;
   const pnl = r.day?.pnl ?? 0;
-  const potPct = start ? (pnl / start) * 100 : 0;
+  const potPct = potPctMarked ?? (start ? (pnl / start) * 100 : 0);
   const spyPct = (r.day?.spy_ret ?? 0) * 100;
   const cashPct = (r.day?.cash_ret ?? 0) * 100;
   return { potPct, spyPct, cashPct, beatSpy: potPct > spyPct, beatCash: potPct > cashPct };
