@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [broker_payloads, news_payloads, journal_entries, journal_file]
+        target: [broker_payloads, news_payloads, journal_entries, journal_file, submit_answers]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
