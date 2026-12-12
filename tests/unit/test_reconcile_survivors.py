@@ -76,11 +76,19 @@ def test_a_share_difference_blocks_buys_and_sales_above_the_smaller_count_in_its
 
 
 def test_a_fill_difference_blocks_buys_in_its_stock_and_no_sale():
-    for kind in R.SYMBOL_ONLY:
+    for kind in ("foreign_fill", "unbooked"):
         d = Difference(kind, "AAPL", {"ledger": 0, "broker": 0})
         assert d.blocks("AAPL", "buy", "target") is True
         assert d.blocks("AAPL", "sell", "target", 1000) is False
         assert d.blocks("MSFT", "buy", "target") is False
+
+
+def test_a_split_the_paper_venue_did_not_apply_blocks_buys_in_its_stock_and_caps_its_sales():
+    """#1179: symbol-only like the fill differences, and a share difference for the sales."""
+    assert R.SPLIT_UNAPPLIED in R.SYMBOL_ONLY
+    d = Difference(R.SPLIT_UNAPPLIED, "AAPL", {"ledger": 20.0, "broker": 10.0, "ratio": 2.0})
+    assert d.blocks("AAPL", "buy", "target") is True and d.blocks("MSFT", "buy", "target") is False
+    assert d.blocks("AAPL", "sell", "target", 10) is False and d.blocks("AAPL", "sell", "target", 11) is True
 
 
 def test_a_reconciliation_is_ok_without_differences_and_summarises_both_lists():
