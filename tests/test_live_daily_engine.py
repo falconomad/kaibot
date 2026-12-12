@@ -1189,3 +1189,38 @@ def test_the_close_forgets_the_planned_buys(tmp_path, monkeypatch):
     a.eng._md_rows(date.fromisoformat(DAY2), "a late fill booked")
     today = [r for r in a.store.tables["ledger_position"] if str(r["session"]) == DAY2 and r["symbol"] == "B"]
     assert [float(r["qty"]) for r in today] == [0.0] and "B" not in a.broker.pos
+
+
+def _session_ends(a) -> dict[str, dict]:
+    return {e["payload"]["day"]: e["payload"] for e in a.store.tables["event"] if e["type"] == "session_end"}
+
+
+def test_session_end_counts_the_daily_paths_filled_orders_as_trades(tmp_path, monkeypatch):
+    """#1140 (9 Dec 2026: two multi-day sells filled, `session_end` said `trades: 0`): the session's summary counts
+    the daily path's orders that filled that session. `daily_result.trades` stays the intraday round trips."""
+    a = DailyAccount(tmp_path, monkeypatch)
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, 390)
+    a.after_close(a.open2)
+    (o,) = a.md_orders()
+    assert o["status"] == "filled"
+    ends = _session_ends(a)
+    assert ends[DAY1]["trades"] == 0 and ends[DAY1]["multi_day_filled"] == 0  # the decision's evening: no order
+    assert ends[DAY2]["trades"] == 1 and ends[DAY2]["multi_day_filled"] == 1 and ends[DAY2]["intraday_trades"] == 0
+    rows = {r["session"]: r for r in a.store.tables["daily_result"]}
+    assert rows[DAY2]["trades"] == 0  # the intraday gate's count is unchanged
+
+
+def test_session_end_counts_a_fill_sent_before_a_restart(tmp_path, monkeypatch):
+    """#1140: the count is read from the order manager's records, folded from the journal, so an engine restarted
+    between the send and the fill still reports the session's filled order."""
+    a = DailyAccount(tmp_path, monkeypatch)
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND + 1)
+    a.restart()
+    a.ticks(a.open2, SEND + 1, 390)
+    a.after_close(a.open2)
+    assert _session_ends(a)[DAY2]["multi_day_filled"] == 1
+    assert a.eng.daily.filled_orders(DAY1) == 0 and a.eng.daily.filled_orders(DAY2) == 1

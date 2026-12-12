@@ -1063,6 +1063,15 @@ class LiveDaily:
         om = self.om
         return {r.symbol for r in om.working() if r.purpose != "stop"} if om is not None else set()
 
+    def filled_orders(self, session: date | str) -> int:
+        """#1140: this path's orders of `session` with a booked fill (protective stops included), for the session's
+        summary (`session_end.trades`). Read from the order manager's records, which are folded from the journal, so
+        a restart during the session counts them too. Reporting only: nothing decides on it."""
+        om = self.om
+        if om is None:
+            return 0
+        return sum(1 for r in list(om.orders.values()) if r.session == str(session) and r.booked > 0)
+
     def unbooked_shares(self) -> dict[str, float]:
         """Soak of 8 Dec 2026 (seed 797728575): per symbol, the shares finished orders of this path filled at the
         venue that the ledger has not booked yet (`OrderManager.settling`: the order's status showed the fill, its
