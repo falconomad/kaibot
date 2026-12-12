@@ -26,7 +26,7 @@ from scenarios import quiet
 from world import D1, D2, WEEKS, Outage, World, et, run_seed, share_defects
 
 from kaibot.engine.corporate import CorporateActions
-from kaibot.engine.live_daily import LiveDaily
+from kaibot.engine.live_daily import UNCONFIRMED, LiveDaily
 
 TG = next(w for w in WEEKS if w.name == "thanksgiving_no_calendar")
 OCT = next(w for w in WEEKS if w.name == "october_gap")
@@ -71,6 +71,10 @@ def test_one_defect_is_reported_once(monkeypatch):
     # and whose drift check read the engine's own lagging fill of D on 30 Oct as drift (#1126): the halt that put
     # the watchdog's stop under the split. With #1126's fix the seed books the inferred split without a stop's sale
     monkeypatch.setattr(LiveDaily, "unbooked_shares", lambda self: {})
+    # and whose settle read was held to POLL_EVERY before the auction (#822, seed 797259961): with that fix the
+    # engine books the fill in time and the seed meets no stop under the split
+    monkeypatch.setattr(LiveDaily, "_due_before_auction", staticmethod(lambda om, settle: any(
+        r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())))
     res = run_seed(796863339, week=OCT, book_loop=True)
     assert len(res.violations) == 1, res.report()
     assert "are not the venue's" in res.violations[0]
