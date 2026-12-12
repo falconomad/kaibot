@@ -226,7 +226,8 @@ def decided_note(body: dict) -> str:
 
 def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_targets: dict,
            breaks: list[pd.Timestamp], universe_of: dict[str, int | None], as_of: str, notes: list[str],
-           checked_targets: dict | None = None, decided: dict[str, str] | None = None) -> dict:
+           checked_targets: dict | None = None, decided: dict[str, str] | None = None,
+           gaps: list[dict] | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -241,10 +242,11 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
     free = tracking.compare_targets(live_targets, rep_targets)
     targets = tracking.compare_targets(live_targets, checked_targets) if checked_targets is not None else free
     return {"rule": RULE, "run": run, "as_of": as_of, "breaks": [b.date().isoformat() for b in breaks],
-            "segments": parts, "targets": targets,
+            "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
             "targets_free_run": free if checked_targets is not None else [], "notes": notes,
             "page": tracking.render(RULE, run, parts, targets, as_of, notes,
-                                    free_run=free if checked_targets is not None else (), decided=decided)}
+                                    free_run=free if checked_targets is not None else (), decided=decided,
+                                    gaps=gaps or ())}
 
 
 def main(argv: list[str] | None = None) -> dict:
@@ -270,6 +272,7 @@ def main(argv: list[str] | None = None) -> dict:
         live = rep0 + noise  # a record that tracks its replay to about 2 bp a day
         live_targets = dict(tg0)
         decisions = {}
+        gaps = []
     else:
         # #1104: everything the job needs from the paper account, read (and checked) BEFORE the hold-out read below
         rec = journal_record(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE, a.run_id)
@@ -277,7 +280,8 @@ def main(argv: list[str] | None = None) -> dict:
             sys.exit(f"the paper record cannot be read: {rec['problem']}. No hold-out read was spent; no page "
                      "was written")
         run, days, decisions = rec["run"], rec["days"], rec["decisions"]
-        live = tracking.live_returns(days)
+        live = tracking.live_returns(days)  # #1250: a session after a missing ledger row is NaN, never differenced
+        gaps = tracking.ledger_gaps(days)
         first, last = live.index[0].date().isoformat(), live.index[-1].date().isoformat()
         live_targets = {s: b["target"] for s, b in decisions.items()}
         if rec["source"].parent.name == SHARE.parent.name:
@@ -301,7 +305,7 @@ def main(argv: list[str] | None = None) -> dict:
     checked = decide_on_live_holdings(data, RULE, decisions) if decisions else None
     as_of = live.index[-1].date().isoformat()
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
-                 decided={s: decided_note(b) for s, b in decisions.items()})
+                 decided={s: decided_note(b) for s, b in decisions.items()}, gaps=gaps)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])
