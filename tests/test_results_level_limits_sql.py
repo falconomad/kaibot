@@ -1,4 +1,4 @@
-"""Migration 0070 (#1349, from the Results design #1321): kb_results (the pot per week and per stock) and the levels'
+"""Migration 0069 (#1349, from the Results design #1321): kb_results (the pot per week and per stock) and the levels'
 book limits as data (kaibot.book_level_limits, kb_level_limits).
 
 The file checks run everywhere (the limits are compared with what the live engine builds from config/profiles.yaml);
@@ -17,9 +17,9 @@ import pytest
 from test_tape_multiday_fills_sql import OWNER, PG, _ev, owner, psql  # noqa: F401  (owner: the autouse seed)
 
 ROOT = Path(__file__).resolve().parents[1]
-M70 = ROOT / "migrations" / "0070_results_and_level_limits.sql"
+M69 = ROOT / "migrations" / "0069_results_and_level_limits.sql"
 FNS = ["public.kb_level_limits(bigint)", "public.kb_results(bigint, date, date)"]
-needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0070 applied")
+needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0069 applied")
 
 
 def _code(path: Path) -> str:
@@ -27,7 +27,7 @@ def _code(path: Path) -> str:
 
 
 def _limits_in_file() -> list[dict]:
-    s = M70.read_text()
+    s = M69.read_text()
     i = s.index("select '[", s.index("function kaibot.book_level_limits()"))
     return json.loads(s[i + len("select '"):s.index("]'::jsonb", i) + 1])
 
@@ -35,8 +35,8 @@ def _limits_in_file() -> list[dict]:
 # ---------------------------------------------------------------- the file
 
 
-def test_0070_is_additive_owner_only_and_stable():
-    s = _code(M70)
+def test_0069_is_additive_owner_only_and_stable():
+    s = _code(M69)
     assert not re.search(r"\b(drop|truncate|alter|delete from|insert into|update|create table|create temp)\b", s)
     assert re.findall(r"create or replace function (\w+\.\w+)\(", s) == [
         "kaibot.book_level_limits", "public.kb_level_limits", "public.kb_results"]
@@ -49,7 +49,7 @@ def test_0070_is_additive_owner_only_and_stable():
 
 
 def test_the_levels_limits_are_what_the_live_engine_enforces():
-    """The copy in 0070 equals the live builder's limits per level (engine/live_daily.rules_for at each level's
+    """The copy in 0069 equals the live builder's limits per level (engine/live_daily.rules_for at each level's
     policy: profiles.yaml multi_day.levels tightened by the rule's exposure cap and retirement line)."""
     from kaibot.engine.live_daily import rules_for
     from kaibot.risk.profiles import load_multi_day_rules, load_profiles

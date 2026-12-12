@@ -1,6 +1,6 @@
--- 0072: one stock's daily closes for the stock sheet's price chart (#1354, from the charts design #1331,
+-- 0071: one stock's daily closes for the stock sheet's price chart (#1354, from the charts design #1331,
 -- docs/design/charts_v1.md section 4, hand-off H3). After 0018 (ledger_day, ledger_position); independent of
--- 0019-0071. Status (applied or pending): docs/ops/migrations_pending.md.
+-- 0019-0070. Status (applied or pending): docs/ops/migrations_pending.md.
 --
 -- What the database holds. The only daily closes in Supabase are the ledger's marks (`ledger_position.mark`, the
 -- close of a session, `priced = true`): one per held (rule, symbol, session). The daily bar store the engine decides

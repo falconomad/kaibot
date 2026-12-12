@@ -1,6 +1,6 @@
--- 0070: the Results page's week and stock answers, and the levels' book limits as data (#1349, from #1321's design,
+-- 0069: the Results page's week and stock answers, and the levels' book limits as data (#1349, from #1321's design,
 -- docs/design/results_page.md section 8 hand-offs H1 and H2). After 0018 (ledger_day, ledger_position) and 0020
--- (the multi-day events); independent of 0021-0069. Status (applied or pending): docs/ops/migrations_pending.md.
+-- (the multi-day events); independent of 0021-0068. Status (applied or pending): docs/ops/migrations_pending.md.
 --
 -- Why. The Results page is built around the week (the rule decides once a week). Today the phone would page through
 -- every fill of the run (kb_tape) and do the fill arithmetic itself. And the levels' limits (money in stocks, the

@@ -1,6 +1,6 @@
 # Read-only answers for Results, the Rule page and the stock chart (#1349, #1353, #1354)
 
-Owner: backend-quant. Migrations 0070 (`kb_results`, `kb_level_limits`), 0071 (`kb_rule_card`) and 0072
+Owner: backend-quant. Migrations 0069 (`kb_results`, `kb_level_limits`), 0070 (`kb_rule_card`) and 0071
 (`kb_price_history`). Every function is owner-only (`kaibot.is_owner()`, else error 42501 "not authorised"),
 `security definer`, empty `search_path`, STABLE, callable by `authenticated` only. Nothing here changes trading.
 Until Product applies a migration the call fails with "function ... does not exist" (PostgREST 404 / PGRST202):
@@ -9,7 +9,7 @@ the page shows its "not available yet" state, never invented figures. Status: [m
 Conventions: money in dollars (numbers, 2 decimals), `*_ret` are fractions (0.012 = +1.2%), `*_pct` are percent,
 dates are `YYYY-MM-DD` (ET sessions). Point in time: only sessions with a closed `ledger_day` row.
 
-## `kb_results(p_run bigint, p_from date default null, p_to date default null)` (0070, #1349)
+## `kb_results(p_run bigint, p_from date default null, p_to date default null)` (0069, #1349)
 
 The range is the run's closed sessions between `p_from` and `p_to` (both optional, inclusive). The range starts from
 the close before its first session (or the run's amount when it starts with the run). `null` for an unknown run.
@@ -57,11 +57,11 @@ the close before its first session (or the run's amount when it starts with the 
   are not in the fill events (they land in `other_usd`). The sale's `pnl_usd` is against the average cost of the
   last close that held the shares (buy fees included), dividends excluded, as `kb_book_closed`.
 
-## `kb_level_limits(p_run bigint default null)` (0070, #1349 H2, #1353 item 4)
+## `kb_level_limits(p_run bigint default null)` (0069, #1349 H2, #1353 item 4)
 
 The one source for Settings, the Rule page, the Change level sheet and the wizard: the multi-day book's limits per
 level, as the live engine enforces them (a test compares them with `engine/live_daily.rules_for` on
-`config/profiles.yaml`). A frontend constant (`BOOK_LEVELS`, #1362) may stay as the fallback before 0070 is applied.
+`config/profiles.yaml`). A frontend constant (`BOOK_LEVELS`, #1362) may stay as the fallback before 0069 is applied.
 
 ```jsonc
 {
@@ -83,7 +83,7 @@ level, as the live engine enforces them (a test compares them with `engine/live_
 `max_exposure_pct`: money in stocks (gross and overnight cap); `max_name_pct`: one stock; `retire_drawdown_pct`: the
 end line below the pot's peak; `cash_reserve_pct`: what each decision's buys leave in cash (Amendment 3).
 
-## `kb_rule_card(p_run bigint default null)` (0071, #1353)
+## `kb_rule_card(p_run bigint default null)` (0070, #1353)
 
 ```jsonc
 {
@@ -105,7 +105,7 @@ end line below the pot's peak; `cash_reserve_pct`: what each decision's buys lea
 `ideas_tested.count`: distinct rules in `kaibot.trial_registry` (a neighbour `rule~x` counts as its rule);
 `configurations`: the sum of `n_trials` (what the gate deflates by).
 
-## `kb_price_history(p_symbol text, p_sessions int default 90)` (0072, #1354)
+## `kb_price_history(p_symbol text, p_sessions int default 90)` (0071, #1354)
 
 ```jsonc
 {
