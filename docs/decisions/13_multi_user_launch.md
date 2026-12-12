@@ -1,6 +1,8 @@
 # Decision 13: Multi-user launch readiness (M6) — DRAFT
 
-- **Status:** draft requested by the stakeholder on 2026-11-11. Not approved, not scheduled.
+- **Status:** draft requested by the stakeholder on 2026-11-11. Not approved, not scheduled. **Superseded by
+  [decision 27](27_multi_user.md)** (12 Dec 2026, proposed; audit 4 P-2, #1260): its precondition below is restated
+  there, M6 is closed into M13, and the table of what other users need stays valid as a checklist.
 - **Precondition:** the engine passes the go/no-go bar (M4) on paper. Nothing here starts before that, except the legal question in S63, which can be asked early.
 - **Not legal advice.** Offering automated trading to other people may be a regulated activity (EU/Germany and the US both have rules for investment advice, portfolio management and order routing). S63 gets proper advice before any other story is built.
 
