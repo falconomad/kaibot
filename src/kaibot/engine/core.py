@@ -47,7 +47,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 
-from kaibot.broker.protocol import Broker
+from kaibot.broker.protocol import Broker, BrokerError
 from kaibot.engine import book_loop
 from kaibot.engine.book_risk import BookRisk
 from kaibot.engine.bookkeeping import Bookkeeping
@@ -170,6 +170,19 @@ def code_sha() -> str:
 
 
 # #694: the methods of each mixin are in its own module (see the module's docstring)
+
+# Audit 4, E-3: an `engine_errors` kill whose every error was a failed call to the venue (`read_failure`) clears after
+# this many clean ticks inside the send window, not CLEAN_TICKS_TO_CLEAR: five minutes of waiting there cost most of
+# the seven-minute window. Outside the window the five-tick rule is unchanged
+READ_ERRORS_CLEAN_TICKS = 1
+
+
+def read_failure(err: BaseException) -> bool:
+    """Audit 4, E-3: a tick error that is a failed call to the venue (BrokerError: no answer, 401, 5xx) or the
+    network (OSError: a timeout, a refused connection). An order's own submit never raises out of a tick (the order
+    manager books its answer), so such an error is a read, or a cancel the next tick asks for again."""
+    return isinstance(err, BrokerError | OSError)
+
 class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     intraday = False  # M10 1.19: True on engine/intraday_legacy.IntradayEngine only
     CONTAIN_DRIFT_READ = True  # audit 2 5.10: a failed positions read of the drift check holds buys, not the minute
@@ -234,6 +247,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # machine's clock moved and the monotonic clock confirms the broker's (`_broker_clock`)
         self.clock_offset: dict | None = None
         self._venue_mono: float | None = None  # #994: the broker's time less the monotonic clock, at the last read
+        # audit 4, E-3: set while the broker's clock is unreadable and the local calendar answers it (`_local_clock`)
+        self.clock_local: dict | None = None
+        # audit 4, E-3: the failures of the current error streak, and of the `engine_errors` kill, were all reads
+        # of the venue (`read_failure`): such a kill clears after READ_ERRORS_CLEAN_TICKS clean ticks
+        self._streak_reads = self._kill_reads = False
         self.events = events if events is not None else from_fomc_dates(fomc)  # {day: [(event, minute)]}
         self.strategies = strategies or {}  # {level: [live strategies]}; missing level -> registry.DEFAULT_LIVE
         for names in self.strategies.values():  # #161: a multi-day rule never loads on the live path
@@ -565,11 +583,25 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.store.event("halt", {"kind": kind, "reason": reason, **(detail or {})}, self._rid())
 
     def on_tick_error(self, err: Exception) -> None:
-        """Called by the main loop when an iteration raises. Repeated failures trip the kill switch."""
+        """Called by the main loop when an iteration raises. Repeated failures trip the kill switch.
+
+        Audit 4, E-3: a clock read the local calendar answered never gets here (the tick went on). The streak also
+        notes whether every failure in it was a failed call to the venue (`read_failure`); the halt says so
+        (`read_failures_only`), and such a kill clears after READ_ERRORS_CLEAN_TICKS clean tick instead of
+        CLEAN_TICKS_TO_CLEAR when that tick is inside the send window (`_in_send_window`), so a burst of failed reads
+        at 15:49 no longer holds the buys through the window. Outside it the five-tick rule holds as before."""
+        read = read_failure(err)
+        self._streak_reads = read if self.error_streak == 0 else (self._streak_reads and read)
         self.error_streak += 1
         self.clean_ticks = 0
+        if self.kill == "engine_errors":
+            self._kill_reads = self._kill_reads and read
         if self.error_streak >= MAX_ERROR_STREAK:
-            self._halt_entries("engine_errors", f"{self.error_streak} loop errors in a row: {str(err)[:120]}")
+            was = self.kill
+            self._halt_entries("engine_errors", f"{self.error_streak} loop errors in a row: {str(err)[:120]}",
+                               {"read_failures_only": self._streak_reads})
+            if self.kill == "engine_errors" and was != "engine_errors":
+                self._kill_reads = self._streak_reads
 
     def on_tick_ok(self) -> None:
         """Called by the main loop after a tick that did not raise (one a minute). M9 1.7 (audit M5): the
@@ -581,13 +613,24 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self.clean_ticks = 0
             return
         self.clean_ticks += 1
-        if self.clean_ticks < CLEAN_TICKS_TO_CLEAR:
+        need = READ_ERRORS_CLEAN_TICKS if self._kill_reads and self._in_send_window() else CLEAN_TICKS_TO_CLEAR
+        if self.clean_ticks < need:
             return
-        self.kill, self.clean_ticks = None, 0
-        log.warning("halt engine_errors cleared after %d clean ticks in a row", CLEAN_TICKS_TO_CLEAR)
-        self.store.event("halt_cleared", {"kind": "engine_errors", "clean_ticks": CLEAN_TICKS_TO_CLEAR,
+        self.kill, self.clean_ticks, self._kill_reads = None, 0, False
+        log.warning("halt engine_errors cleared after %d clean ticks in a row", need)
+        self.store.event("halt_cleared", {"kind": "engine_errors", "clean_ticks": need,
                                           "day": str(self.day.day) if self.day else None,
-                                          "why": f"{CLEAN_TICKS_TO_CLEAR} clean ticks in a row"}, self._rid())
+                                          "why": f"{need} clean tick{'s' if need > 1 else ''} in a row" + (
+                                              " (the errors were failed calls to the broker)"
+                                              if need == READ_ERRORS_CLEAN_TICKS else "")}, self._rid())
+
+    def _in_send_window(self) -> bool:
+        """Audit 4, E-3: is now inside the daily path's send window (15:50-15:57 ET, early closes too)? False without
+        the daily path or when it cannot say. Never raises."""
+        try:
+            return self.daily is not None and bool(self.daily.in_window(self.now()))
+        except Exception:  # noqa: BLE001 - a question for the recovery rule only: unknown is "no" (the 5-tick rule)
+            return False
 
     def lease_ok(self) -> bool:
         """Issue #81: no lease object means the lease is not enforced; otherwise it must be verified and fresh."""
@@ -1200,7 +1243,17 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         clocks agree again or a skew starts."""
         host = self._host_now
         t0, m0 = host(), self.monotonic()
-        clk = self.broker.clock()
+        try:
+            clk = self.broker.clock()
+        except Exception as e:  # audit 4, E-3: answered by the local calendar for this tick, when it can
+            local = self._local_clock(e)
+            if local is None:
+                raise
+            return local
+        if self.__dict__.get("clock_local") is not None:
+            log.warning("broker clock readable again after %s: the engine keeps time by it",
+                        self.clock_local.get("since"))
+            self.clock_local = None
         t1, m1 = host(), self.monotonic()
         ts = _clock_ts(clk.get("timestamp"))
         offset = had = self.clock_offset  # a skew keeps the engine's time where it was (no order goes out then)
@@ -1253,6 +1306,58 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self.store.event("clock_skew", {"state": "ok", "host": t1.isoformat(), "limit_s": CLOCK_SKEW_MAX_S},
                              self._rid())
         return clk
+
+    def _local_clock(self, err: Exception) -> dict | None:
+        """Audit 4, E-3: the broker's clock could not be read (a 20 s deadline, a burst of 401s from the venue's
+        front end). Before, the tick raised: no sync, no send and no sale that minute, and three such minutes set
+        the `engine_errors` halt, which five clean ticks cleared: most of the seven-minute send window.
+
+        Now the tick goes on with the clock answered by the engine's local NYSE calendar, the table the engine
+        already uses when the broker's calendar is unreadable (#746: live_daily.local_session / local_hours, the
+        local early closes): open or closed now, the next open and close, in Alpaca's shape, with no timestamp
+        (`source: local`). The engine's own time stays as the last good read left it (`clock_offset`; a skew set
+        by an earlier read stays: no new order while it lasts, `_clock_block`), so the windows are read off the
+        same clock as before. Sales go out as always; buys under the rules they always had (data, lease, the
+        pre-send gate). The tick is marked: `clock_local` (the heartbeat says "clock from local table") and one
+        `calendar_local` event per session (step `clock`). A tick that went on this way did not fail, so the
+        error streak behind `engine_errors` never counts it.
+
+        None (the caller raises the broker's error, as before) when the open orders cannot be read either (not the clock
+        alone: the whole venue or the network is down), outside the local calendar's years, or when no session
+        follows within ten days."""
+        from kaibot.engine.live_daily import local_hours, local_session
+
+        # Only while the rest of the venue answers: one read of the open orders. When that fails too (the host's network
+        # is down, the venue is out), the tick raises the clock's error as before and counts toward `engine_errors`
+        # (the outage drills: a full outage halts exactly as it always did)
+        try:
+            self.broker.open_orders()
+        except Exception:
+            return None
+        now = self.now()
+        ny = _et()
+        today = now.astimezone(ny).date()
+        if local_session(today) is None:
+            return None
+        cur = local_hours(today)
+        is_open = cur is not None and cur[0] <= now < cur[0] + timedelta(minutes=cur[1])
+        nxt, d = (cur if cur is not None and now < cur[0] else None), today
+        while nxt is None and d < today + timedelta(days=10):
+            d += timedelta(days=1)
+            nxt = local_hours(d)
+        if nxt is None:
+            return None
+        close = cur if is_open else nxt
+        why = f"{type(err).__name__}: {err}"[:160]
+        if self.__dict__.get("clock_local") is None:
+            log.error("broker clock unreadable (%s): the tick goes on with the clock from the local NYSE calendar "
+                      "(market %s)", why, "open" if is_open else "closed")
+            self.clock_local = {"since": now.isoformat(), "error": why}
+        self.clock_local["error"] = why
+        self.calendar_local(today, why, step="clock")  # one `calendar_local` event per session; never raises
+        return {"timestamp": None, "is_open": bool(is_open), "source": "local",
+                "next_open": nxt[0].astimezone(ny).isoformat(),
+                "next_close": (close[0] + timedelta(minutes=close[1])).astimezone(ny).isoformat()}
 
     def _clock_block(self) -> str | None:
         s = self.clock_skew
@@ -1338,6 +1443,29 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
             self._daily_step("preopen", lambda: self.daily.preopen())  # 09:30: the review before the send window
         self._daily_step("send", lambda: self.daily.send(d.day))  # #206, #333: near-close orders, 15:50-15:57 ET
+        self._order_refusals()
+
+    def _order_refusals(self) -> None:
+        """Audit 4, E-4: an order the venue refused for its own fault (400, 404, 405, 422: an asset not found or not
+        active, a bad quantity; `OrderManager.refusals`) is final, never "lost": one ERROR line and one
+        `multi_day_error` event (step `order_refused`, critical: the alarm) per order and process. Never raises."""
+        om = getattr(self.daily, "om", None) if self.daily is not None else None
+        got = getattr(om, "refusals", None)
+        if not got:
+            return
+        said = self.__dict__.setdefault("_refusals_said", set())
+        for coid, why in sorted(got.items()):
+            if coid in said:
+                continue
+            said.add(coid)
+            r = om.orders.get(coid)
+            log.error("order refused by the venue for its own fault: %s %s", coid, why)
+            with contextlib.suppress(Exception):  # an alarm never stops the path
+                self.store.event("multi_day_error", {
+                    "step": "order_refused", "coid": coid, "error": why[:200],
+                    **({"symbol": r.symbol, "side": r.side} if r is not None else {}),
+                    "action": "the venue refused this order itself (not a lost order): it is not sent again "
+                              "today; check the symbol at the broker"}, self._rid())
 
     def data_block(self, symbol: str, index: bool = True) -> str | None:
         """M12 3.11 (#473): why the minute-bar data checks block a new position in `symbol` now (None: they do
@@ -1355,6 +1483,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     def _data_status(self, st: dict, fresh: bool) -> dict:
         """QA-Ops (#484): a failed market-data read is no loop error any more, so the heartbeat says it itself
         (`market_data`), every minute it lasts."""
+        cl = self.__dict__.get("clock_local")
+        if cl is not None:  # audit 4, E-3: this tick's clock came from the local calendar
+            st = {**st, "clock": f"clock from local table (broker clock unreadable: {cl['error']})"[:200]}
         return st if fresh else {**st, "market_data": f"read failed: {getattr(self, '_market_error', None)}"[:160]}
 
     def _market_update(self, now: datetime) -> bool:

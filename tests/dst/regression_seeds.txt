@@ -53,3 +53,12 @@
 797355336 new_year book_loop liveness # soak (#822, analysis 7649984898): D's fill booked late past its spin-off of DW; positions kept down all last session; late corporate actions ran only while open. Now also after the close, as of the ex-date (test_late_actions_after_close_822)
 797259961 march_gap book_loop        # soak 3 Dec (run of 5b20286): Flatten and stop at 15:52 found the buy of D filled by its cancel; the settle read was held to POLL_EVERY, the fill booked at 15:59 and the sale missed the close (invariant 14; test_settle_sync_822)
 88 march_gap book_loop                # audit v1 #1: a 3-for-2 split of B after a buy filled late; the ledger must end whole and equal to the venue (test_dst_corporate_actions.py; its 3-for-2 split leaves a fraction, so the paper venue applies it: #1179 is test_868_paper_split_unapplied)
+798081161 summer book_loop          # #1183 (audit 4 T-1; nightly soak run 48978052893, main f3c6770): killed after journal.om_intent at 15:50; the restart booked 3 of B's 23 before 12d's baseline, which read one order of the target as oversized (checker)
+798081142 thanksgiving_no_calendar book_loop # #1183: the same with the kill before journal.om_state on an early-close day (D: 4 of 15 booked before the baseline)
+2797081114 christmas book_loop      # #1183 (10,000-seed dispatch, same run): killed after journal.om_state; C's single partial execution (9 of 36) booked at the restart
+2797087236 summer book_loop liveness # #1183: C's 39 fills 29, a kill in the send minute, the rest (10) sent after the restart: 39 in all (test_1183_12d_baseline)
+2797090265 summer book_loop         # #1183: two names part-filled in two executions each, a 5-minute kill, both rests sent and part-filled again
+293 new_year book_loop             # #1183: B's buy of 24 part-filled (6 in 3), killed after journal.om_state at 15:50; 2 booked before 12d's baseline ("due 22, sent 24"): one order of the target, not a resend
+2797085753 summer book_loop         # T-12 ruling (#1218): B 23 fills 11; the 08-04 send is missed and goes out late (late_of) without B: the newer decision's send replaces the plan; the book keeps 11
+2797083314 thanksgiving book_loop   # T-13 ruling (#1219): C 40 fills 20, a 3-for-1 split before the next session: no carry on the old basis; the book keeps 60
+2797083388 october_gap book_loop liveness # T-3 (#1293, engine fix #1318): a late execution of a part-filled buy after a 3-for-1 split, booked in post-split terms by the ledger and by the checker's fold (was 25 vs the venue's 33)
