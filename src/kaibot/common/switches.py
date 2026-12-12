@@ -196,6 +196,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_MIGRATIONS_WEEKDAY", "qa-ops", "#888: the ISO weekday of that check (default 6, Saturday)"),
         ("KAIBOT_REEXEC", "qa-ops", "run_engine.sh's re-exec guard after a release switch"),
         ("KAIBOT_SERVICE_RUN", "qa-ops", "#613: the service run's pid, so run_engine.sh lets the service start it"),
+        ("KAIBOT_WD_KEEP_S", "qa-ops", "#1147: how often the service checks the watchdog (60 s)"),
+        ("KAIBOT_WD_KEEP_START_DELAY", "qa-ops", "#1147: the first wait before that check (120 s)"),
         ("KAIBOT_FAKE_ET", "qa-ops", "release.sh's test clock"),
         ("KAIBOT_AUTO_RELEASE_EVERY_S", "qa-ops", "the auto-release job's interval (1800 s)"),
         ("KAIBOT_SERVICE_MODE", "qa-ops", "the always-on service's mode (install_service.sh)"),
