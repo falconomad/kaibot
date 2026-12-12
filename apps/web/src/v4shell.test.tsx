@@ -23,14 +23,14 @@ const shell = (run: Run, o: Partial<Overview>, path = "/") => render(<Shell />, 
 const tabbar = (html: string) => html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>", html.indexOf('<nav class="tabbar"')));
 
 describe("v4 shell", () => {
-  it("five tabs: Home, Positions, Activity, Engine, More", () => {
+  it("five tabs: Home, Positions, Activity, Safety, More (page map v5, #1322)", () => {
     const t = text(tabbar(shell(paperRun(), {})));
-    expect(t).toBe("Home Positions Activity Engine More");
+    expect(t).toBe("Home Positions Activity Safety More");
   });
-  it("the Engine tab carries a red dot while a halt is in force, amber while the engine is offline, none otherwise", () => {
+  it("the Safety tab carries a red dot while a halt is in force, amber while the engine is offline, none otherwise", () => {
     const halt = tabbar(shell(paperRun(), { halts_today: [{ kind: "drift", reason: "x", ts: fresh() }] }));
     expect(halt).toContain('class="tab-dot breach"');
-    expect(halt).toContain('aria-label="Engine: a halt is in force"');
+    expect(halt).toContain('aria-label="Safety, halted"');
     const dead = { heartbeat: [{ process: "engine", ts: "2026-01-01T00:00:00Z", detail: { state: "trading" } }] };
     vi.useFakeTimers({ now: new Date("2026-11-19T15:00:00Z"), toFake: ["Date"] }); // Thu 10:00 ET: market hours
     try { expect(tabbar(shell(paperRun(), dead))).toContain('class="tab-dot offline"'); } finally { vi.useRealTimers(); }
@@ -45,12 +45,12 @@ describe("v4 shell", () => {
     const two = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun(), paperRun({ id: 9, label: "Replay" })] }] });
     expect(two).toMatch(/<select aria-label="Run" class="chip hide-sm"/);
   });
-  it("More lists every page that is not a tab, the run picker and sign out", () => {
+  it("More lists every destination that is not a tab (Results, Rule, Settings, Help) and sign out (page map v5)", () => {
     const run = paperRun();
     const t = text(render(<More />, { ctx: { ...ctxFor(run, { runs: [run, paperRun({ id: 9, label: "Replay A" })] }),
       meters: { dayPct: -0.4, dd: 1.2, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1.2) }, pickRun: () => {} } }));
-    for (const w of ["Results", "Rule", "Run & settings", "New run", "Sign out", "Day vs stop", "Run drawdown", "Replay A"])
-      expect(t, w).toContain(w);
+    for (const w of ["Results", "Rule", "Settings", "Help", "Sign out"]) expect(t, w).toContain(w);
+    for (const w of ["Run & settings", "New run", "Day vs stop", "Replay A"]) expect(t, w).not.toContain(w);
   });
   it("old routes redirect: /trades -> /positions (with the id), /tape -> /activity", () => {
     expect(mainSrc).toContain('<Route path="trades" element={<Navigate to="/positions" replace />} />');

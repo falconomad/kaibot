@@ -6,7 +6,7 @@ export const ROUTE_LOADERS = {
   "/activity": () => import("./pages/Tape"),
   "/more": () => import("./pages/More"),
   "/results": () => import("./pages/Results"),
-  "/health": () => import("./pages/Health"),
+  "/safety": () => import("./pages/Health"),
   "/rule": () => import("./pages/Rule"),
   "/rule/retired": () => import("./pages/Strategy"),
   "/rule/retired/fine-tune": () => import("./pages/FineTune"),
@@ -25,3 +25,8 @@ export function preloadRoute(to: string): boolean {
   void ROUTE_LOADERS[to]().catch(() => undefined);
   return true;
 }
+
+/** Page map v5 (#1322): where the Results and Rule names lead. Lanes web4 (#1321, `/results`) and web5 (#1338, `/rule`)
+ *  build those pages; until their routes are on main the names lead to the pages they replace, and the old addresses
+ *  keep working. When a target lands: point it here, add its loader, and redirect the old address in main.tsx. */
+export const DEST = { results: "/results", rule: "/rule" } as const;

@@ -64,7 +64,7 @@ export function Rule() {
       <h1 className="page-title">Rule</h1>
       {halted && (
         <p className="banner rule-halt" role="alert"><b>{halted}.</b> The level cannot be changed until this is cleared.{" "}
-          <Link to="/health">Engine and safety ›</Link></p>
+          <Link to="/safety">Safety ›</Link></p>
       )}
       <div className="rule-cols">
         <div className="rule-col">

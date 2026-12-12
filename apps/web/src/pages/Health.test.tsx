@@ -43,8 +43,10 @@ describe("Engine health page states", () => {
   it("error: a plain sentence with the server's message and a retry", () => {
     const html = render(<Health />, { seeds: [{ key: ["health"], error: boom() }] });
     expect(hasAlert(html)).toBe(true);
-    expect(text(html)).toContain("Engine health couldn't load.");
+    expect(text(html)).toContain("The engine's health couldn't load.");
     expect(text(html)).toContain("Try again");
+    // #1322: Safety keeps its controls while the engine's health is missing, so stopping never waits on it
+    expect(text(html)).toMatch(/^Safety Controls .*Pause entries/);
   });
 
   it("error: only the LLM budget failed; the rest of the page still shows", () => {
@@ -100,5 +102,16 @@ describe("Engine health page states", () => {
     expect(t).toContain("The dashboard's copy lacks a record it refused: trading goes on");
     expect(t).not.toContain("replica poison");
     expect(glitches(html)).toEqual([]);
+  });
+});
+
+describe("Safety (#1322, #1340)", () => {
+  it("a scheduled level change shows on Safety until it applies", async () => {
+    const { ctxFor, emptyOverview, paperRun } = await import("./testkit");
+    const run = paperRun({ level: "balanced" });
+    const ov = { ...emptyOverview(run), segments: [{ level: "balanced" as const, from_session: "2020-01-01" }, { level: "aggressive" as const, from_session: "2099-01-05" }] };
+    const withControls = text(render(<Health />, { ctx: ctxFor(run, { overview: ov }), seeds: [{ key: ["health"], data: quiet }] }));
+    expect(withControls).toMatch(/Hunter from /);
+    expect(withControls).toMatch(/Balanced today; Hunter from /);
   });
 });
