@@ -266,7 +266,7 @@ How often the deflated-Sharpe test would pass a rule with real skill: a true inf
 
 1 rows above (marked **superseded by #812**) are scored from reports of point-in-time runs made before the fix of #817 (27 Nov 2026 18:22 UTC), on the 501-key view of #812. Their marks are not current. What replaces each:
 
-- **trend_momentum** (`engine_balanced_trend_momentum_pit_20261123T130025.json`): re-run pending: the engine + SimBroker run on the 726-key view is the owner's, by hand (the runner refuses engine targets), #870.
+- **trend_momentum** (`engine_balanced_trend_momentum_pit_20261123T130025.json`): replaced by the re-run on the 726-key view, job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637).
 
 ## Runs that could not be scored
 

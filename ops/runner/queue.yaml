@@ -515,6 +515,23 @@ jobs:
     needs: [engine-trend-momentum-pit-726-c5-2026-12-09]
     posts_to_issue: 870
     note: "re-score with the engine run of trend_momentum on 726 keys (#870)"
+  # #870 (M26 12.1; #873): the C5 run posted on #870 (9 Dec 2026, status ok). The alarm study's M2 reads the newest
+  # engine + SimBroker pit run of trend_momentum in the runner's data/reports, now the 726-key one, so its re-run goes
+  # here, as job market-alarm-amend1-2026-11-25 ran it; then the results pages are exported again, so the engine
+  # pages and the copied alarm page show their replacements. TRIALS: the study logs one row per comparison through
+  # trials.guard (a comparison with a row already is reported again, not logged twice; decision 21 for the re-run).
+  # The export runs no rule and logs nothing.
+  - id: market-alarm-726-c5-2026-12-12
+    script: scripts/market_alarm_report.py
+    args: ["--start", "2016-01-01", "--end", "2024-12-31"]
+    posts_to_issue: 870
+    note: "alarm study re-run after #812: M2 on the 726-key engine run (C5)"
+  - id: results-export-870-c5-2026-12-12
+    script: scripts/export_results.py
+    args: []
+    needs: [market-alarm-726-c5-2026-12-12]
+    posts_to_issue: 870
+    note: "results pages re-exported with the C5 engine run and the alarm study re-run (#870)"
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so

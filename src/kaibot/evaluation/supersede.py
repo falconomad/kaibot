@@ -31,6 +31,8 @@ FIX_PR = 817
 FIX_MERGED = datetime(2026, 11, 27, 18, 22, tzinfo=UTC)
 MARK = "Superseded by #812"
 _C = "https://github.com/falconomad/kaibot/issues/812#issuecomment-"
+# #870: the engine + SimBroker run of trend_momentum on the 726-key view (owner step C5 as a runner job), posted there
+C5_POST = "https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637"
 QUEUE_URL = "https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml"
 # Sets that hold SPY only: no stock list, so the shrunken view cannot touch them (results._meta treats them so too)
 SPY_ONLY_SETS = frozenset({"spy", "spy_engine", "spy_trend", "spy_cost_rerun"})
@@ -74,8 +76,8 @@ REPLACEMENTS: tuple[tuple[str, Replacement], ...] = (
     ("index_core_trend_momentum_aggressive_pit_",
      Replacement("index-core-book-after812-2026-11-27", _C + "7228469422")),
     ("near_close_1550_", Replacement("near-close-1550-after812-2026-11-27", _C + "7263452341")),
-    ("engine_", Replacement(None, None, "re-run pending: the engine + SimBroker run on the 726-key view is the "
-                                        "owner's, by hand (the runner refuses engine targets), #870")),
+    # #870 (owner step C5, run on the runner since #1136): posted on #870, 9 Dec 2026, status ok
+    ("engine_", Replacement("engine-trend-momentum-pit-726-c5-2026-12-09", C5_POST)),
     *((f"oneshots_{r}_", Replacement(f"oneshots-{r.replace('_', '-')}-after812-2026-11-30", _C + ONESHOT_POSTS[r]))
       for r in ONESHOT_RULES),
 )
@@ -86,11 +88,12 @@ STUDY_PAGES: dict[str, Replacement] = {
     "filing_flags_study.md": Replacement(None, None, "not re-run: the study reads to the newest bar (no `--end`) "
                                          "and its pre-registration judges the years 2017 to 2026, so it cannot be "
                                          "re-run unchanged inside the research window; invalid, do not cite (#870)"),
-    "market_alarm_backfill.md": Replacement(None, None, "re-run pending: its second measure (M2) reads the newest "
-                                            "engine + SimBroker point-in-time run of trend_momentum in the runner's "
-                                            "reports, so it will be queued (`market_alarm_report.py --start 2016-01-01 "
-                                            "--end 2024-12-31`, as job market-alarm-amend1-2026-11-25) once the "
-                                            "owner's engine run on 726 keys is copied there (#870)"),
+    "market_alarm_backfill.md": Replacement("market-alarm-726-c5-2026-12-12", None,
+                                            "re-run queued: its second measure (M2) reads the newest engine + "
+                                            "SimBroker point-in-time run of trend_momentum in the runner's reports, "
+                                            "the 726-key run of 9 Dec 2026 (owner step C5); job "
+                                            "market-alarm-726-c5-2026-12-12 (`market_alarm_report.py --start "
+                                            "2016-01-01 --end 2024-12-31`), pending (#870)"),
 }
 # The pit summary pages: affected while they list a report of a pit run made before the fix
 PIT_SUMMARY_PAGES = ("experiments_core_pit_summary.md", "experiments_oneshots_summary.md")
