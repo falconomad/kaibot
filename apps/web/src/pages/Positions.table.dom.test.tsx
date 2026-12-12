@@ -36,7 +36,7 @@ describe("Positions table (desktop and tablet)", () => {
     await activate(th("Stock").querySelector("button")!);
     expect(symbols()).toEqual(["ZZZQ", "MSFT", "COST", "AAPL"]);
   });
-  it("a total row equal to the invested amount in the header, and a cash row; sectors only when the book says them", async () => {
+  it("a total row equal to the invested amount in the header, and a cash row; no sector line under the table", async () => {
     await mount(<Positions />, { path: "/positions", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
     const head = q(".pos-head p.num")!.textContent!.replace(/\s+/g, " ");
     const invested = head.match(/\$[\d,]+\.\d\d/)![0];
@@ -44,7 +44,7 @@ describe("Positions table (desktop and tablet)", () => {
     expect(total).toContain(`Total`);
     expect(total).toContain(invested);
     expect(q("table.pos-table tfoot tr:nth-child(2)")!.textContent).toMatch(/^Cash/);
-    expect(q(".pos-sectors")).toBeNull(); // RAW_BOOK sends no sector
+    expect(q(".pos-sectors")).toBeNull(); // the sector weights are web4's bars above the table, not a line under it
     expect(all("table.pos-table th[scope=col]").length).toBe(7);
   });
 });

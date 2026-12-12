@@ -110,6 +110,8 @@ export function Tape() {
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<Filter>(() => showParam(params.get("show")));
   const [at, setAt] = useState(() => params.get("at"));
+  // #1333 e: ?symbol=PG (the stock sheet's "Orders for PG") shows that stock's rows only, until cleared
+  const [symbol, setSymbol] = useState(() => params.get("symbol")?.trim().toUpperCase().slice(0, 12) || null);
   const [testOnly, setTestOnly] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
   const q = useInfiniteQuery({
@@ -155,7 +157,7 @@ export function Tape() {
     : r.kind === "ca" ? (r.c.type === "spin_off_adopted" ? "orders" : r.c.type === "multi_day_ca_skip" ? "decisions" : r.c.tone !== "note" ? "alerts" : "all")
     : "all";
   const everyRow = [...halts, ...caRows, ...unfRows, ...orderRows, ...signalRows, ...planRows].sort((a, b) => b.ts.localeCompare(a.ts));
-  const rows = everyRow.filter((r) => filter === "all" || kindOf(r) === filter);
+  const rows = everyRow.filter((r) => (filter === "all" || kindOf(r) === filter) && (!symbol || rowHas(r, symbol)));
   const shownFilters = FILTERS.filter(([k]) => k === "all" || k === filter || everyRow.some((r) => kindOf(r) === k));
   // #1325: a send day under one header with its summary
   const daySummaries = new Map<string, string>();
@@ -182,6 +184,7 @@ export function Tape() {
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>
         <div className="chips chips-scroll" role="group" aria-label="Show">
           {shownFilters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+          {symbol && <button type="button" className="chip-btn" aria-pressed="true" onClick={() => setSymbol(null)} aria-label={`Only ${symbol}: show every stock`}>{symbol} <span aria-hidden="true">×</span></button>}
           {(shadowN > 0 || testOnly) && <button type="button" className="chip-btn" aria-pressed={testOnly} onClick={() => setTestOnly(!testOnly)}
             title="Rules that are only measured, never traded">Test only{shadowN ? ` · ${shadowN}` : ""}</button>}
         </div>
@@ -194,14 +197,15 @@ export function Tape() {
       )}
       {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
+          : symbol && all.length ? `Nothing for ${symbol} in the loaded part. Load older entries, or show every stock.`
           : all.length ? "Nothing of this kind in the loaded part. Choose All, or load older entries."
           : `Nothing yet. ${NAME}'s buys and sells are listed here as the broker fills them.`}</Empty>
       ) : (
-        <ul className="rows act-rows" aria-label="Activity">
+        <ul className="rows act-rows" aria-label={expShown ? `Activity · ${ruleName(expShown.strategy)}: ${experimentTag(expShown)}` : "Activity"}>
           {rows.map((r, i) => {
             const d = dateEt(r.ts), head = d !== lastDay;
             lastDay = d;
-            const sum = head ? daySummaries.get(sessionOf(r.ts)) : undefined;
+            const sum = head && !symbol ? daySummaries.get(sessionOf(r.ts)) : undefined; // a day's summary counts every stock
             const v = r.kind === "halt"
               ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${clock(r.ts)}`, value: "", valueTone: "" }
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
@@ -236,6 +240,18 @@ export function Tape() {
       </Sheet>
     </>
   );
+}
+
+/** #1333 e: whether a row is about the stock (a decision: when it buys or sells it). */
+function rowHas(r: Row, sym: string) {
+  switch (r.kind) {
+    case "item": return r.it.symbol === sym;
+    case "order": return r.o.symbol === sym;
+    case "ca": return r.c.symbol === sym;
+    case "unf": return r.u.symbol === sym;
+    case "plan": return r.p.orders.some((o) => o.symbol === sym) || r.p.sellSoon.includes(sym);
+    default: return false;
+  }
 }
 
 /** A corporate-action event as a row: its words come from lib/corpactions. */

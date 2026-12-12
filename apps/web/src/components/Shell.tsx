@@ -206,7 +206,9 @@ export interface EngineChip { dot: string; text: string; sub: string; live: bool
   /** N6 (#724): the machine it was last seen on, while it is offline in market hours (the owner's screens only). */
   host?: string;
   /** #886 (W-11): not seen since the Mac's wake time, before the open (amber). */
-  late?: boolean }
+  late?: boolean;
+  /** #1326 (UI-08): the first answer has not come yet: neutral "Checking…", never "offline" or "Off". */
+  checking?: boolean }
 
 /** `events`: kb_health's events when the page has them (a damaged-journal stop is only visible there). `nowMs`: the
  *  server's clock (lib/serverclock.ts, #886 W-12), so a device clock set wrong never makes a live engine "offline". */
@@ -226,6 +228,8 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
       note: `Stopped — ${JOURNAL_REASON}`, journal: true };
   const offline = "Engine offline · no new trades until it is back";
   if (!beat) {
+    // #1326 (UI-08): no answer yet: nothing is known about the engine, so the chip says so, neutral, with no dot on the tab
+    if (!o) return { dot: "var(--text-3)", text: "Checking…", sub: "waiting for the first answer", live: false, asleep: true, note: "", checking: true };
     const c = engineClock(new Date(nowMs), null);
     if (c.kind === "late") return { dot: "var(--stale)", text: "Engine late", sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
     return { dot: "var(--stale)", text: "Engine offline", sub: "never connected", live: false, asleep: false, note: offline };
@@ -354,7 +358,8 @@ export function Shell() {
   if (!run) return (
     <div className="center"><div className="card">
       <b>No runs yet</b><span className="muted">Start a paper run to give {NAME} an amount and a level.</span>
-      <Link to="/start"><button className="primary">Start a run</button></Link>
+      {/* #1336 e: a link styled as a button, not a button inside a link (one tab stop, valid markup) */}
+      <Link to="/start" className="btn primary">Start a run</Link>
     </div></div>
   );
 
@@ -364,8 +369,12 @@ export function Shell() {
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
   const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
-  const chip = engineChip(o, run, events, serverNow(), link);
-  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
+  // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
+  const chip: EngineChip = !o && overview.isError && online
+    ? { dot: "var(--stale)", text: "State unknown", sub: "the dashboard got no answer", live: false, asleep: true, note: "" }
+    : engineChip(o, run, events, serverNow(), link);
+  // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
+  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
