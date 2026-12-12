@@ -629,8 +629,7 @@ class CorporateActions:
                 om.submit(OrderRequest(sym, "sell", round(part, 9), "market", "day", coid), strategy=strategy,
                           purpose="split_fraction", session=session, meta={"reason": "split_fraction"},
                           override_block=True)
-                self.store.event("split_fraction_sale", {"symbol": sym, "strategy": strategy,
-                                                         "qty": round(part, 9), "coid": coid}, rid)
+                log.info("split fraction of %s (%s): %g sold at the venue under %s", sym, strategy, part, coid)
             except Exception as e:
                 log.exception("split fraction of %s not sold", sym)
                 self.store.event("corporate_actions_error", {"day": session, "symbol": sym,
