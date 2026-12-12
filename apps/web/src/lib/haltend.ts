@@ -1,0 +1,25 @@
+// W4-04 (#1187): a halt the engine no longer holds after a restart. The engine keeps a kill such as `engine_errors`
+// in its process memory and writes `halt_cleared` only after clean ticks in the same process; a restart drops the kill
+// and (until the backend fix, #1190) writes nothing. Without this the header said "Selling only — halt: Repeated
+// engine errors (needs you)" all day while the restarted engine reported `trading_state: active` and bought.
+// Pure, first-load safe (no page modules).
+import type { Halt, Heartbeat } from "./api";
+import type { HealthEvent } from "./journalstop";
+import { engineBlock } from "./entryblock";
+import { haltTone } from "./experiment";
+
+const t = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : NaN);
+
+/** True when the engine started again after the halt and its heartbeat since that start says it is active with no
+ *  entry block: the engine's own word that nothing stops it, newer than the halt. A planned end (book line, retired
+ *  rule) and the watchdog / dead-man notes are not halts a restart ends. */
+export function endedByRestart(h: Pick<Halt, "kind" | "ts">, events: Pick<HealthEvent, "type" | "ts">[] | undefined,
+  beat: Pick<Heartbeat, "ts" | "detail"> | null | undefined): boolean {
+  if (!beat || haltTone(h.kind) !== "breach") return false;
+  const halted = t(h.ts);
+  if (!Number.isFinite(halted)) return false;
+  const start = Math.max(-Infinity, ...(events ?? []).filter((e) => e.type === "engine_start").map((e) => t(e.ts)).filter(Number.isFinite));
+  if (!(start > halted) || !(t(beat.ts) > start)) return false;
+  const eb = engineBlock(beat.detail);
+  return eb.state === "active" && eb.reported && eb.code === null;
+}
