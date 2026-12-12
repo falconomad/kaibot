@@ -265,7 +265,8 @@ def mac(tmp_path, pings):
            "KAIBOT_RUNNER_CHECKOUT": str(tmp_path / "kaibot-runner"), "KAIBOT_FAKE_ET": "6 1200",
            "KAIBOT_AUTO_RELEASE_NOW": "2026-12-05T12:00:00-05:00",  # a Saturday
            "KAIBOT_AUTO_RELEASE_HEALTH_MIN": "0.05", "KAIBOT_AUTO_RELEASE_SETTLE_S": "0.3",
-           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1"}
+           "KAIBOT_AUTO_RELEASE_POLL_S": "0.1",
+           "KAIBOT_SCHEMA_LEVEL": "64"}  # #1145: production's schema level, without a network read
     return {"eng": eng, "origin": origin, "work": work, "env": env, "fake": fake, "logs": logs, "shas": shas,
             "got": got, "tmp": tmp_path}
 
@@ -513,6 +514,7 @@ while i < len(args):
     if a == "--jq": jq = args[i + 1]; i += 2; continue
     if a == "--method": method = args[i + 1]; i += 2; continue
     if a == "-f": k, v = args[i + 1].split("=", 1); fields[k] = v; i += 2; continue
+    if a == "-H": i += 2; continue
     if a in ("--paginate", "--silent"): i += 1; continue
     path = a; i += 1
 with open(os.environ["FAKE_GH_LOG"], "a") as f:
@@ -529,6 +531,7 @@ if jq:
     sys.stdout.write(r.stdout); sys.exit(r.returncode)
 sys.stdout.write(text)
 '''
+REQ = str(__import__("kaibot.engine.schema", fromlist=["x"]).REQUIRED_MIGRATION)  # #1145
 WF = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
 R = "falconomad/kaibot"
 SHA = "c" * 40
@@ -578,6 +581,8 @@ def routes(tmp, **over):
         f"GET repos/{R}/git/ref/tags/rel-20261130-1": {"object": {"type": "tag", "sha": "t" * 40}},
         f"GET repos/{R}/git/tags/{'t' * 40}": {"object": {"sha": OLD}},
         f"GET repos/{R}/compare/{OLD}...{SHA}": {"status": over.pop("newer", "ahead")},
+        f"GET repos/{R}/contents/src/kaibot/engine/schema.py": {  # #1145: read at the commit, no checkout
+            "__file__": over.pop("schema_file", str(ROOT / "src/kaibot/engine/schema.py"))},
         f"POST repos/{R}/git/tags": {"sha": "e" * 40},
         f"POST repos/{R}/git/refs": {},
     }
@@ -623,7 +628,7 @@ def test_the_workflow_shape():
 def test_a_proven_commit_is_the_candidate(tmp_path):
     r, o, summary, calls = play(tmp_path, "candidate", {})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
     assert f"Candidate: `{SHA}` (soak run 60, 1302 seeds, 0 failed)." in summary
     assert not [c for c in calls if c["method"] != "GET"]  # the candidate job writes nothing
 
@@ -657,7 +662,7 @@ def test_an_unproven_commit_is_refused(tmp_path, over, why):
 def test_a_skipped_or_neutral_duplicate_of_a_passed_check_is_ignored(tmp_path, where, dup):
     r, o, summary, _ = play(tmp_path, "candidate", {}, **{where: [("seeds", *dup), ("web", *dup)]})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302"}, (o, r.stdout, summary)
+    assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
 
 
 @pytest.mark.parametrize("where", ["runs_before", "runs_after"])
@@ -679,7 +684,8 @@ def test_a_check_with_only_skipped_or_neutral_runs_still_refuses(tmp_path, only)
 
 
 def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
-    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99",
+           "REQUIRED": REQ}
     r, _, summary, calls = play(tmp_path, "tag", env)
     assert r.returncode == 0, r.stdout + r.stderr
     posts = [c for c in calls if c["method"] == "POST"]
@@ -690,6 +696,7 @@ def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
     msg = f["message"]
     assert f"commit: {SHA}" in msg and "soak-run: 60 (https://github.com/falconomad/kaibot/actions/runs/60)" in msg
     assert "soak-seeds: 1302 (0 failed)" in msg and "made-by: release workflow run 99" in msg
+    assert f"required-migration: {int(REQ):04d}" in msg and ar.required_migration(msg) == int(REQ)  # #1145
     assert posts[1]["fields"] == {"ref": f"refs/tags/rel-{day}-1", "sha": "e" * 40}
     # the same message on a real tag: release.sh --verify accepts it, and so does the Mac's job
     repo = tmp_path / "r"
@@ -705,14 +712,16 @@ def test_the_tag_job_makes_one_annotated_tag_that_the_mac_accepts(tmp_path):
 
 
 def test_the_tag_job_makes_no_second_release_on_one_day(tmp_path):
-    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99"}
+    env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99",
+           "REQUIRED": REQ}
     day = datetime.now(UTC).strftime("%Y%m%d")
     r, _, summary, calls = play(tmp_path, "tag", env, today=[{"ref": f"refs/tags/rel-{day}-1"}])
     assert r.returncode == 0 and "at most one release a day" in summary
     assert not [c for c in calls if c["method"] == "POST"]
 
 
-@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}])
+@pytest.mark.parametrize("bad", [{"SHA": "zz"}, {"SEEDS": "1x"}, {"SHA": "c" * 7}, {"REQUIRED": "6x"},
+                                 {"REQUIRED": ""}])
 def test_the_tag_job_refuses_a_bad_record(tmp_path, bad):
     env = {"SHA": SHA, "SOAK_RUN": "60", "SEEDS": "1302", "SERVER": "https://github.com", "RUN_ID": "99", **bad}
     r, _, _, calls = play(tmp_path, "tag", env)
@@ -739,6 +748,58 @@ def test_a_push_never_cancels_the_soak_or_mains_dst():
     assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     g = c["group"]
     assert "format('dst-push-{0}', github.sha)" in g and "format('dst-soak-{0}', github.ref)" in g
+
+
+# ---------------------------------------------------------------------------------------------- #1145 (audit G1)
+def needs(name: str, sha: str, required: int) -> str:
+    return ci_message(name, sha) + f"required-migration: {required:04d}\n"
+
+
+def test_a_tag_that_needs_a_migration_production_lacks_is_skipped(mac):
+    """#1145: a release whose `required-migration` is above production's schema level is skipped, the next older
+    good one is chosen; an unknown level skips every tag that names a number (fail closed); a tag made before #1145
+    (no number) is judged as before."""
+    work, shas = mac["work"], mac["shas"]
+    git(work, "checkout", "-q", "main")
+    (work / "f.txt").write_text("c6\n")
+    git(work, "commit", "-qam", "c6")
+    c6 = git(work, "rev-parse", "HEAD")
+    git(work, "tag", "-a", "rel-20261206-1", "-m", needs("rel-20261206-1", c6, 65))
+    git(work, "push", "-q", str(mac["origin"]), "main", "--tags")
+    git(mac["eng"], "fetch", "-q", "--tags")
+    lo = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(64, "test"))}
+    assert not lo["rel-20261206-1"].ok and "needs migration 0065, production has 0064" in lo["rel-20261206-1"].why
+    assert lo["rel-20261202-1"].ok  # no number: a release from before #1145
+    hi = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(65, "test"))}
+    assert hi["rel-20261206-1"].ok and "needs migration 0065" in hi["rel-20261206-1"].why
+    unknown = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", ar.Schema(None, "unknown (x)"))}
+    assert not unknown["rel-20261206-1"].ok and "unknown (x)" in unknown["rel-20261206-1"].why
+    assert shas  # (the fixture's commits are unchanged)
+    r = job(mac, "--dry-run", env={"KAIBOT_SCHEMA_LEVEL": "64"})
+    assert r.returncode == 0, r.stderr
+    assert "schema:   production at 0064" in r.stdout
+    assert "rel-20261206-1: skipped: it needs migration 0065, production has 0064" in r.stdout
+    assert "WOULD PIN rel-20261202-1" in r.stdout
+
+
+def test_the_schema_level_is_read_with_the_publishable_key_and_never_raises(monkeypatch, tmp_path):
+    monkeypatch.delenv("KAIBOT_SCHEMA_LEVEL", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:9")  # nothing listens: unknown, not an exception
+    s = ar.schema_level(None)
+    assert s.level is None and "0066" in s.why
+    monkeypatch.setenv("KAIBOT_SCHEMA_LEVEL", "63")
+    assert ar.schema_level(None).level == 63
+    assert ar.required_migration("commit: x\nrequired-migration: 0064\n") == 64
+    assert ar.required_migration("commit: x\n") is None
+
+
+def test_a_commit_without_a_readable_required_migration_gets_no_release(tmp_path):
+    """#1145: the candidate job reads REQUIRED_MIGRATION at the commit; none readable, no release."""
+    bad = tmp_path / "schema.py"
+    bad.write_text("REQUIRED_MIGRATION = int('63')\n")
+    r, o, summary, _ = play(tmp_path, "candidate", {}, schema_file=str(bad))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert o == {"go": "false"} and "has no readable REQUIRED_MIGRATION" in summary, summary
 
 
 # ---------------------------------------------------------------- audit v1 safety, finding 3
@@ -811,11 +872,11 @@ def test_an_outside_failure_waits_for_the_next_window_then_is_tried_again(mac):
     # the same weekend window (Saturday 12:00 ET failure, Sunday afternoon): not yet
     r = ar.refused_tags(mac["eng"], at("2026-12-06T15:00:00-05:00"))
     assert "tried again at the next window (try 2 of 3)" in r["rel-20261202-1"]
-    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", at("2026-12-06T15:00:00-05:00"))}
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", now=at("2026-12-06T15:00:00-05:00"))}
     assert not found["rel-20261202-1"].ok and found["rel-20261201-1"].ok
     # Monday evening: the window closed on Monday 00:00 New York and opened again at 16:30
     assert ar.refused_tags(mac["eng"], at("2026-12-07T17:00:00-05:00")) == {}
-    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", at("2026-12-07T17:00:00-05:00"))}
+    found = {v.tag: v for v in ar.candidates(mac["eng"], "rel-20261130-1", now=at("2026-12-07T17:00:00-05:00"))}
     assert found["rel-20261202-1"].ok
 
 
@@ -872,7 +933,7 @@ def test_a_degraded_start_is_rolled_back_and_retried_at_the_next_window(mac):
     fails = [b for p, b in mac["got"] if p == "/check/fail"]
     assert len(fails) == 1 and "try 2 of 3" in fails[0]
     # later in the same window the tag is not tried again (an older verified release would be)
-    found = {v.tag: v for v in ar.candidates(eng, "rel-20261130-1", at("2026-12-05T12:30:00-05:00"))}
+    found = {v.tag: v for v in ar.candidates(eng, "rel-20261130-1", now=at("2026-12-05T12:30:00-05:00"))}
     assert not found["rel-20261202-1"].ok and "try 2 of 3" in found["rel-20261202-1"].why
     # the next window (Monday evening), Supabase back: promoted
     (fake / "degraded").unlink()
