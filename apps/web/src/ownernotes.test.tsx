@@ -160,14 +160,14 @@ describe("N10: since you last looked", () => {
     expect(d.lines.length).toBe(MAX_LINES);
     expect(d.more).toBe(3); // decided, passed on, carried
     expect(d.lines[0]).toMatchObject({ tone: "red", to: `/activity?show=alerts&at=${encodeURIComponent(at(20))}` });
-    expect(d.lines[4].to).toBe(`/activity?show=fills&at=${encodeURIComponent(at(41))}`);
+    expect(d.lines[4].to).toBe(`/activity?show=orders&at=${encodeURIComponent(at(41))}`);
     expect(d.lines[2].tone).toBe("calm");
     expect(d.lines[1].to).toBe("/health");
   });
   it("decisions: buys decided, setups passed on, carries", () => {
     const d = digest(T0, [ev(33, "multi_day_carry", { carried: [["AAPL", 4, 0]] })], [sig(43, "COST", true), sig(44, "CAT", false), sig(45, "AMD", false)], 1);
     expect(d.lines.map((l) => l.text)).toEqual(["Passed on 2 setups (CAT, AMD)", "Decided to buy COST", "kaibo carried 1 unfilled buy to the next session"]);
-    expect(d.lines[0].to).toBe(`/activity?show=skipped&at=${encodeURIComponent(at(45))}`);
+    expect(d.lines[0].to).toBe(`/activity?show=decisions&at=${encodeURIComponent(at(45))}`);
   });
   it("nothing since: no lines", () => {
     expect(digest(T0, [ev(-1, "halt", { kind: "daily_stop" })], [fill(-2, "buy", "X")], 1)).toEqual({ lines: [], more: 0 });
@@ -190,7 +190,7 @@ describe("N10: since you last looked", () => {
       expect(t).toContain("Since you last looked");
       expect(t).toContain("Halt: Daily stop: flattened and halted for today");
       expect(t).toContain("Sold NVDA");
-      expect(html).toContain('href="/activity?show=fills&amp;at=');
+      expect(html).toContain('href="/activity?show=orders&amp;at=');
       expect(html).toContain('class="since-row red"');
     });
     it("the first visit ever records it and shows nothing", () => {
@@ -207,7 +207,7 @@ describe("N10: since you last looked", () => {
 
   it("Activity opens the row the card names: ?show picks the chip", () => {
     const html = render(<Tape />, { path: "/activity?show=fills", route: "/activity", seeds: [{ key: ["tape", 1], data: [], infinite: true }] });
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Buys &amp; sells</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Orders</); // an older link's ?show=fills opens Orders (#1325)
   });
 });
 

@@ -64,7 +64,7 @@ describe("Activity (v4)", () => {
   it("rows with one sentence and one number, today's halts as alerts, test-only rows off by default", () => {
     const html = render(<Tape />, { ctx, seeds: [{ key: ["tape", 1], data: items, infinite: true }] });
     const t = text(html);
-    expect(t).toContain("Sold NVDA target reached · 5 at $142.18");
+    expect(t).toContain("Sold NVDA 5 shares at $142.18 · target reached");
     expect(t).toContain("Experiment: ten-year test being re-run");
     expect(t).toContain("+$38.20");
     expect(t).toContain("Skipped AMD the company had news in the last 24 hours");
