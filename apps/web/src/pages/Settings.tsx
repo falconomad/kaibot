@@ -15,8 +15,7 @@ import { InviteCard } from "../components/InviteCard";
 import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
-// Push notifications (migration 0073, #1233): lazy, nothing of it in the first load
-const NotificationsCard = lazy(() => import("../components/NotificationsCard").then((m) => ({ default: m.NotificationsCard })));
+const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
 
 const STATUS: Record<string, string> = {
   scheduled: "starts at the next open", running: "running", paused: "paused (no new entries)", stopped: "stopped by you",
@@ -55,7 +54,8 @@ export function Settings() {
 
       <h2 className="section-h" id="set-device">This device</h2>
       <InstallApp />
-      <Suspense fallback={null}><NotificationsCard /></Suspense>
+      {/* Web push (decision 28, #1233): lazy, nothing of it in the first load */}
+      <Suspense fallback={null}><PushCard /></Suspense>
 
       {/* 0045: the owner invites people (stakeholder, 24 Nov 2026) */}
       <h2 className="section-h" id="set-people">People</h2>

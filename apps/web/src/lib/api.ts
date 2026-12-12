@@ -297,7 +297,12 @@ export const api = {
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
   // Push notifications (migration 0073, #1233). Each is null until the migration is applied.
-  notifyStatus: (endpoint?: string | null) => optional(() => rpc<NotifyStatus>("kb_notify_status", { p_endpoint: endpoint ?? null })),
+  notifyStatus: async (endpoint?: string | null) => {
+    const s = await optional(() => rpc<Partial<NotifyStatus> | null>("kb_notify_status", { p_endpoint: endpoint ?? null }));
+    if (!s || typeof s !== "object") return null;
+    return { vapid_public: typeof s.vapid_public === "string" && s.vapid_public ? s.vapid_public : null, dry_run: s.dry_run === true,
+      sender_seen: s.sender_seen ?? null, devices: Array.isArray(s.devices) ? s.devices : [], recent: Array.isArray(s.recent) ? s.recent : [] } as NotifyStatus;
+  },
   notifySubscribe: (s: NotifySubscribe) => optional(() => rpc<{ ok: boolean }>("kb_notify_subscribe", {
     p_channel: s.channel, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_device: s.device, p_categories: s.categories,
     p_quiet_from: s.quietFrom, p_quiet_until: s.quietUntil, p_tz: s.tz })),

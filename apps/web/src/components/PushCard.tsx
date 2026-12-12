@@ -1,7 +1,8 @@
 // Settings > This device > Notifications (migration 0073, #1233; docs/ops/notifications.md). Push notifications for
 // the plan, the reminder, every order, the summary and safety, on this device. Off until the owner turns them on here,
 // from a tap (the browser asks for permission only then; on an iPhone only in the Home Screen app, iOS 16.4 or later).
-// Lazy: nothing of it is in the first load.
+// Lazy: nothing of it is in the first load. Lane web2 built the first card here (#1379); lane notify (#1400) rebuilt it
+// on the database and sender of migration 0073.
 import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
@@ -26,11 +27,11 @@ function when(iso: string): string {
   return `${dateWord(iso)}, ${clock(iso)}`;
 }
 
-export function NotificationsCard() {
+export function PushCard() {
   const qc = useQueryClient();
   const support = pushSupport();
   const [mine, setMine] = useState<string | null | undefined>(undefined);  // this device's endpoint; null: not subscribed
-  const status = useQuery({ queryKey: ["notify-status", mine ?? null], queryFn: () => api.notifyStatus(mine ?? null), enabled: support === "ok", retry: false });
+  const status = useQuery({ queryKey: ["notify-status", mine ?? null], queryFn: () => api.notifyStatus(mine ?? null), enabled: support !== "add-to-home-screen", retry: false });
   const [cats, setCats] = useState<string[]>(DEFAULT_CATEGORIES);
   const [quiet, setQuiet] = useState(false);
   const [from, setFrom] = useState("22:00");
@@ -40,7 +41,7 @@ export function NotificationsCard() {
   const id = useId();
 
   useEffect(() => {
-    if (support !== "ok") return;
+    if (support !== "ok") { setMine(null); return; }
     let live = true;
     void registration().then((r) => r?.pushManager.getSubscription()).then((s) => { if (live) setMine(s?.endpoint ?? null); }, () => { if (live) setMine(null); });
     return () => { live = false; };
@@ -55,7 +56,7 @@ export function NotificationsCard() {
   }, [row?.endpoint]);
 
   const section = (body: React.ReactNode) => (
-    <section className="card" aria-labelledby={`${id}-h`} data-state="notifications">
+    <section className="card" aria-labelledby={`${id}-h`} data-state="push">
       <h2 id={`${id}-h`} style={{ marginBottom: 4 }}>Notifications</h2>
       {body}
     </section>
@@ -67,12 +68,13 @@ export function NotificationsCard() {
     <p style={{ marginTop: 0 }}>{PUSH_HOME_SCREEN}</p>
     <ol className="sheet-list">{installSteps("ios").map((s) => <li key={s}>{s}</li>)}</ol>
   </>);
-  if (support === "unsupported") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_UNSUPPORTED}</p>);
   if (status.isLoading || mine === undefined) return section(<p className="muted" style={{ marginBottom: 0 }}>Checking…</p>);
   if (status.isError) return section(<p className="loss" role="alert" style={{ marginBottom: 0 }}>Couldn't read the notification settings: {(status.error as Error).message}</p>);
   if (status.data === null || status.data === undefined) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-not-set-up">{PUSH_NOT_SET_UP}</p>);
   const key = status.data.vapid_public;
   if (!key) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-no-sender">{PUSH_NO_SENDER}</p>);
+  // the database's state first (as lane web2's card): until it is set up no device can get a notification
+  if (support === "unsupported") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_UNSUPPORTED}</p>);
   const denied = typeof Notification !== "undefined" && Notification.permission === "denied";
   const settings = () => ({ categories: cats, quietFrom: quiet ? from : null, quietUntil: quiet ? until : null, tz: deviceZone() });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["notify-status"] });

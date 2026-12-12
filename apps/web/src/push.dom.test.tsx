@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, doing, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { auditNode, lines } from "./a11y/axe";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pushSupport, subscriptionParts } from "./lib/push";
-import { NotificationsCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_NOT_SET_UP, PUSH_OLD_IOS } from "./components/NotificationsCard";
+import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_NOT_SET_UP, PUSH_OLD_IOS } from "./components/PushCard";
 
 const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
 vi.mock("./lib/api", async () => {
@@ -71,13 +71,13 @@ describe("the Settings card", () => {
 
   it("before the database update: says so, offers no switch; before the sender's first run: almost ready", async () => {
     rec.status.mockResolvedValue(null);
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     await settle();
     expect(text()).toContain(PUSH_NOT_SET_UP);
     expect(document.querySelector("button")).toBeNull();
     await unmount();
     rec.status.mockResolvedValue({ ...STATUS, vapid_public: null });
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     await settle();
     expect(text()).toContain(PUSH_NO_SENDER);
     expect(document.querySelector("button")).toBeNull();
@@ -86,17 +86,17 @@ describe("the Settings card", () => {
   it("an iPhone in Safari: Home Screen first, with the steps; an old iPhone: update iOS", async () => {
     Object.defineProperty(navigator, "userAgent", { value: IPHONE, configurable: true });
     Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     expect(text()).toContain(PUSH_HOME_SCREEN);
     expect(text()).toContain("Add to Home Screen");
     await unmount();
     Object.defineProperty(navigator, "userAgent", { value: OLD_IPHONE, configurable: true });
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     expect(text()).toContain(PUSH_OLD_IOS);
   });
 
   it("off: a tap asks for permission, subscribes and saves every category; then test and off", async () => {
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     await settle();
     expect(text()).toContain(MANY_ORDERS);
     await activate(button("Turn on for this device"));
@@ -109,7 +109,7 @@ describe("the Settings card", () => {
     rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: DEFAULT_CATEGORIES,
       quiet_from: null, quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
     await unmount();
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     await settle();
     expect(lines(await auditNode(document.body))).toEqual([]);
     await activate(button("Send test notification"));
@@ -124,7 +124,7 @@ describe("the Settings card", () => {
   });
 
   it("categories and quiet hours are saved as set", async () => {
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     await settle();
     const box = (label: string) => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes(label))!.querySelector("input")!;
     await doing(() => { box("Each order").click(); });
@@ -138,7 +138,7 @@ describe("the Settings card", () => {
 
   it("permission refused: says how to allow it, nothing is saved", async () => {
     (Notification as unknown as { requestPermission: () => Promise<string> }).requestPermission = vi.fn(async () => { permission = "denied"; return "denied"; });
-    await mount(<NotificationsCard />);
+    await mount(<PushCard />);
     await settle();
     await activate(button("Turn on for this device"));
     await settle();

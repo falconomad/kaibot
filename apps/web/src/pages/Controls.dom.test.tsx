@@ -34,9 +34,9 @@ describe("Controls: level change and command keys", () => {
 
   it("pause: one intent one key; the next pause after an answer is a new intent", async () => {
     await mount(<Controls run={run} overview={emptyOverview(run)} />);
-    await act(async () => { button("Pause entries").click(); });
+    await act(async () => { button("Pause buying").click(); });
     await settle();
-    await act(async () => { button("Pause entries").click(); });
+    await act(async () => { button("Pause buying").click(); });
     await settle();
     expect(sent.calls).toHaveLength(2);
     expect(sent.calls[0].idem).not.toBe(sent.calls[1].idem);

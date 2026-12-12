@@ -15,7 +15,9 @@ The pre-send gate (M9 1.16, issue #441): `presend(target, side, shares)` is aske
 passed, before a sale's protective stop is released, and its reason withholds the order (`LoopResult.withheld`):
 nothing is journalled or sent for it and no attempt number is used, so the next run of the loop (the next tick, or
 the next session's carry-over) asks again. The live gate (execution.PreSendGate) gives a reason for buys only: a
-sale is never withheld.
+sale is never withheld. Audit 4, S-1: the gate's cash budget (execution.CashBudget) may answer a `CashCut` instead:
+the shares that fit are sent (the order's meta says `cash_cut`) and the rest is withheld; while that order works,
+the sleeve's missing shares are reported withheld again, not a moved book (the order is not cancelled).
 
 The clock (fourth audit, E-2, #1193): the loop reads `clock()` before EVERY order, never one `now` for the pass.
 `until` (the send window's end, 15:57 ET or the early close less three minutes) ends the pass: from then on every
@@ -41,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from kaibot.engine.execution import NY, ExecutionPolicy, ExecutionRefused
+from kaibot.engine.execution import NY, CashBudget, CashCut, ExecutionPolicy, ExecutionRefused
 from kaibot.engine.orders import UNCONFIRMED, OrderManager, OrderRecord
 
 Key = tuple[str, str]
@@ -177,7 +179,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                       held: Mapping[Key, float], *, now: datetime, session: str, run="0", reconciler=None,
                       stops=None, quotes: Mapping[str, tuple[float, float]] | None = None,
                       sells_first: bool = True,
-                      presend: Callable[[Target, str, float], str | None] | None = None,
+                      presend: Callable[[Target, str, float], str | CashCut | None] | None = None,
                       resend: bool = False, clock: Callable[[], datetime] | None = None,
                       until: datetime | None = None, cap: PassCap | None = None) -> LoopResult:
     """`held`: broker-confirmed shares per sleeve (the ledger after the manager booked the venue's fills).
@@ -245,6 +247,10 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         if any(r.state in UNCONFIRMED for r in working):  # never cancel or add to an order nobody has confirmed
             res.skipped.append((t.key, om.blocked(t.symbol) or "unconfirmed order"))
             continue
+        cut = [r.meta.get("cash_cut") for r in working if r.side == "buy" and (r.meta or {}).get("cash_cut")]
+        if diff > 0 and working and len(cut) == len(working):  # audit 4, S-1: the cash budget's cut buy works on;
+            res.withheld.append((t.key, "buy", str(cut[-1])))  # the rest is withheld, it is no moved book
+            continue
         if working:  # the book moved under a working order: cancel, decide again next time
             for r in working:
                 om.cancel(r.coid)
@@ -265,6 +271,9 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             res.skipped.append((t.key, why))
             continue
         why = presend(t, side, abs(diff)) if presend is not None else None
+        meta, cut = t.meta, None
+        if isinstance(why, CashCut):  # audit 4, S-1: the cash budget cut a buy: the shares that fit go out, the
+            cut, diff, why = why, float(why.shares), None  # rest is withheld (below, once the cap and clock allow it)
         why = why or (cap.allows(t.symbol, side, abs(diff)) if cap is not None else None)
         why = why or _late(clock, until)  # E-2: the gate's read may have taken time
         if why:  # before the stop release: a withheld sale leaves its protective stop where it is
@@ -277,6 +286,9 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         if late:
             res.withheld.append((t.key, side, late))
             continue
+        if cut is not None:  # the cut buy goes out (cap and clock allowed it); its missing shares are withheld
+            res.withheld.append((t.key, side, cut.why))
+            meta = {**t.meta, "cash_cut": cut.why}
         coid = om.next_coid(run, t.strategy, t.symbol, session, t.purpose, side)
         bid, ask = (quotes or {}).get(t.symbol, (None, None))
         try:
@@ -284,7 +296,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         except ExecutionRefused as e:
             res.skipped.append((t.key, str(e)))
             continue
-        res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=t.meta))
+        res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
         if cap is not None:
             cap.took(t.symbol, abs(diff))
     return res
@@ -315,6 +327,8 @@ def _resend(om: OrderManager, policy: ExecutionPolicy, t: Target, diff: float, r
     if why:
         return ("skipped", why)
     why = presend(t, side, abs(diff)) if presend is not None else None
+    if isinstance(why, CashCut):  # audit 4, S-1: the orphan's exact shares do not fit the cash: nothing is sent
+        return ("withheld", side, why.why)
     why = why or (cap.allows(t.symbol, side, abs(diff)) if cap is not None else None)
     why = why or _late(clock or (lambda: now), until)
     if why:
@@ -333,3 +347,45 @@ def _resend(om: OrderManager, policy: ExecutionPolicy, t: Target, diff: float, r
     if late:
         return ("withheld", side, late)
     return None
+
+
+def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float], floor: float,
+                   price: Callable[[str, str], float | None],
+                   gate: Callable[[Target, str, float], str | None] | None = None,
+                   venue_cuts_at_print: bool = False
+                   ) -> Callable[[Target, str, float], str | CashCut | None]:
+    """Audit 4, S-1: the target loop's `presend` for one pass, shared by the live daily path and the research runner
+    (one decision core): `gate` first (the live per-order checks, execution.PreSendGate; None in research), then the
+    pass's cash budget (execution.CashBudget) for a buy. `cash()`: the run's cash now (read at every buy, so a fill
+    booked during the pass is neither counted twice nor missed). `floor`: the $ the book keeps (its cash floor).
+    `price(symbol, side)`: the live price of a buy (the ask) or a sale (the bid), else the sizing close; None when
+    unknown. The working orders are this manager's open, non-protective orders that can still trade in `session`
+    (`_working`'s rule), each at its limit when it has one (the most a buy pays), else at `price`. A sale is never
+    withheld and never waits for a price.
+
+    `venue_cuts_at_print` (the venue's truth, given by the caller that built the venue): True when the venue keeps
+    this run's own cash book and makes Amendment 3's cut itself, at the fill price: the research runner's
+    `SimBroker(cash_at="fill")`, whose cash is the run's cash (engine/daily.run_daily). Then a buy goes out whole and
+    the venue cuts it at the print, which is the written rule and what the independent harness does; cutting it
+    here as well, at a price before the print, would be a second, different cut. False on the live path: the paper
+    account lends and its cash is the account's, not the run's, so nothing cuts at the fill and the budget makes the
+    same cut before the send, at the live quote (the residual difference: the quote is not the print; the cash
+    floor absorbs that move)."""
+    budget = CashBudget(cash=0.0, floor=float(floor))
+
+    def check(t: Target, side: str, qty: float):
+        budget.last = None
+        why = gate(t, side, qty) if gate is not None else None
+        if why or side != "buy" or venue_cuts_at_print:
+            return why
+        working = []
+        for r in om.working():
+            if r.purpose == "stop" or ended_with_session(r, session) or r.left <= 1e-9:
+                continue
+            px = r.limit if r.limit is not None and r.limit > 0 else price(r.symbol, r.side)
+            working.append((r.side, r.left, px))
+        budget.cash = float(cash())
+        return budget.check(t.symbol, qty, price(t.symbol, "buy"), working=working)
+
+    check.budget = budget  # audit 4, S-2: the caller reads `budget.last` for the order's verdict
+    return check

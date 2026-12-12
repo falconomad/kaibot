@@ -1,11 +1,11 @@
 # Push notifications on the owner's phone
 
 Owner's request, 12 Dec 2026: a push notification for every buy and sale, and the plan before the orders go out.
-Built by lane notify (#1233 M-7, #1376) on decision 27 (standard Web Push with VAPID, one Supabase Edge Function as
-sender; lane web2's PR renumbers it 28). Free only, no app store, no paid account. Changes no trading behaviour.
+Built by lane notify (#1233 M-7, #1376) on decision 28 (`docs/decisions/28_web_push_transport.md`: standard Web Push
+with VAPID, one Supabase Edge Function as sender) and lane web2's first card (#1379). Free only, no app store, no paid account. Changes no trading behaviour.
 
-What changed against decision 27: the owner asked for every order with its ticker and price, so tickers and amounts
-are shown on the lock screen (decision 27 proposed none); every kind is on by default; there is a test button.
+What changed against decision 28: the owner asked for every order with its ticker and price, so tickers and amounts
+are shown on the lock screen (decision 28 proposed none); the VAPID key pair is made by the sender itself, so the owner has no key step and nothing is set in Vercel (decision 28 section 5 had the owner make it); every kind is on by default; there is a test button.
 
 ## What she gets
 
