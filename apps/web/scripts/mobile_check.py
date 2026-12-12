@@ -842,7 +842,7 @@ def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str,
         mock = mock_data.Mock("running", now)
         down = {"on": False}
         ok, failing = serve(mock, dist, now), serve_failing(DbDownMock("running", now), dist, now)
-        ctx.route("**/*", lambda route: (failing if down["on"] else ok)(route))
+        ctx.route("**/*", lambda route, down=down, ok=ok, failing=failing: (failing if down["on"] else ok)(route))
         pg = ctx.new_page()
         pg.goto(audit.APP + "/", wait_until="load")
         pg.wait_for_selector("main > *")
@@ -850,10 +850,8 @@ def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str,
         before = pg.evaluate(LOST_HEADER)
         down["on"] = True
         ctx.clock.set_fixed_time(now + dt.timedelta(minutes=3))
-        try:
+        with contextlib.suppress(Exception):
             pg.wait_for_selector(".riskstrip.db-down", state="attached", timeout=40_000)
-        except Exception:
-            pass
         pg.wait_for_timeout(800)
         strip, head = pg.evaluate(STRIP_JS, ".riskstrip.db-down"), pg.evaluate(LOST_HEADER)
         print(f"connection lost {w}: header before {before!r} after {head!r} | db strip {strip}")
