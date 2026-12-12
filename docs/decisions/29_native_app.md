@@ -3,7 +3,7 @@
 - **Status:** **Accepted** by the owner, 12 Dec 2026, 20:34 Berlin (in chat with Product), and amended by her at 20:36:
   "the app will never be published to the App Store or Play Store; it is for testing on her own devices only".
   Recorded by Frontend (lane mobile-lead).
-- **Number:** 29, because 28 is taken by the web-push transport record (lane web2, #1379, renumbered from 27).
+- **Number:** 29, the next free number on main on 12 Dec 2026 (28 is the web-push record, `28_web_push_transport.md`).
 - **What it changes:** a second client, `apps/mobile/`, beside the web app. Nothing in the engine, the database, the
   limits or the order path. **Paper only**, as everywhere: the app reads the same owner-checked `kb_*` answers as the
   web and sends nothing the web cannot send. No broker key, no live URL, no order path.
