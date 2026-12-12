@@ -101,9 +101,9 @@ describe("Settings: On your phone", () => {
 });
 
 describe("sign-in inside the installed app", () => {
-  it("in a browser tab the code field is not there: the emailed link works", async () => {
+  it("in a browser tab the code field is there too (M-3, #1230): a mail app may open the link in another browser", async () => {
     await mount(<CodeEntry email="owner@example.com" />);
-    expect(q("input")).toBeNull();
+    expect(q("input")?.getAttribute("autocomplete")).toBe("one-time-code");
   });
 
   it("from the home screen: the code from the email signs in (6 to 10 digits, pwa/emailcode.dom.test.tsx); fewer cannot be sent", async () => {

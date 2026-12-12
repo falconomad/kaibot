@@ -9,190 +9,237 @@
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.x_holder_id__mutmut_2"
+diff = "1b22cdc16dfe"
 reason = "the random part of the holder id is one hex digit longer: any unique id works (the holder file keeps it)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.x_holder_id__mutmut_18"
+diff = "02f3471e2349"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.x_holder_id__mutmut_19"
+diff = "6502acda1b6e"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.x_holder_id__mutmut_20"
+diff = "296ccbccd1fe"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.x_holder_id__mutmut_21"
+diff = "da006651ba58"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_10"
+diff = "59815ff7cd73"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_11"
+diff = "0f162b717d3e"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_12"
+diff = "c91cd8d8c315"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_15"
+diff = "67431fd59cd3"
 reason = "None instead of False: `held` and `lost` are only ever read for their truth value (ok, status, renew, release, fence, __main__)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_17"
+diff = "d7cbdc15752b"
 reason = "last_ok and last_ok_wall are only ever set together (_mark_ok): age_s is inf while either is None, so one of them alone starting as an empty string (or `or` -> `and`) changes nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_18"
+diff = "ad164556e4e2"
 reason = "last_ok and last_ok_wall are only ever set together (_mark_ok): age_s is inf while either is None, so one of them alone starting as an empty string (or `or` -> `and`) changes nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_19"
+diff = "c26c09a96266"
 reason = "last_try starts as an empty string instead of None: renew returns before reading it unless the lease is held, and acquire, the only way to hold it, sets it first"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁ__init____mutmut_21"
+diff = "ca57307db57a"
 reason = "EngineLease.info is written and never read (nothing in src/ or the engine reads it)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁage_s__mutmut_1"
+diff = "76a1b52efd49"
 reason = "last_ok and last_ok_wall are only ever set together (_mark_ok): age_s is inf while either is None, so one of them alone starting as an empty string (or `or` -> `and`) changes nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_11"
+diff = "10003bd2af73"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_12"
+diff = "6ae09a602885"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_13"
+diff = "95b8fe954b9b"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_14"
+diff = "29fd3b5b9547"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_15"
+diff = "4cac19b7ba8e"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_21"
+diff = "e97b3a1e26c3"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_22"
+diff = "d32be7d3d055"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_23"
+diff = "2682f55bf3ef"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁacquire__mutmut_90"
+diff = "d7c51546acd0"
 reason = "EngineLease.info is written and never read (nothing in src/ or the engine reads it)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_23"
+diff = "840de5daa8a8"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_25"
+diff = "0db92bc794a0"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_26"
+diff = "816e0ba40833"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_27"
+diff = "32a66b9b31e3"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_28"
+diff = "f424a2e02cbb"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_30"
+diff = "c1b0b64fac8e"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_31"
+diff = "0d23e0ea92e5"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_33"
+diff = "f52eb0c054cd"
 reason = "the text kept in last_error: only `last_error is None` is ever read (ok, the log condition)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_34"
+diff = "cafbd1730205"
 reason = "the text kept in last_error: only `last_error is None` is ever read (ok, the log condition)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_45"
+diff = "846eb260b9d1"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_46"
+diff = "a0ff556d0e77"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_48"
+diff = "ec80e9201e0d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_49"
+diff = "943f65670d92"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_50"
+diff = "0fc4f0e1cb23"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrenew__mutmut_51"
+diff = "a686dfb16a20"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_1"
+diff = "0f24715d6eff"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_2"
+diff = "c5071f41f63c"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_3"
+diff = "adc27eb09bf3"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_4"
+diff = "558e20fbf205"
 reason = "the wording of an error message (ValueError, LeaseUnavailable, LeaseLost): the exception type and when it is raised are what the engine acts on"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁfence__mutmut_10"
+diff = "0a6b53058799"
 reason = "the wording of fence()'s refusal reason: the order seam (engine/fence.py) acts on None vs a reason, and logs the text"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrelease__mutmut_4"
+diff = "644bb3df119b"
 reason = "None instead of False: `held` and `lost` are only ever read for their truth value (ok, status, renew, release, fence, __main__)"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrelease__mutmut_19"
+diff = "2c3630ecd361"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrelease__mutmut_20"
+diff = "a536c0cabed1"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.lease.xǁEngineLeaseǁrelease__mutmut_21"
+diff = "2f01741b8b8b"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 # ---- risk/gate.py (#546; 25 Nov 2026 against main @ 2c7ec53: 707 mutants, all tried locally, 231 survived; 228 are
@@ -200,14 +247,17 @@ reason = "a log line only (its text, its arguments, or whether the line is writt
 
 [[equivalent]]
 mutant = "kaibot.risk.gate.x_drawdown_pct__mutmut_5"
+diff = "7f7ad00e3eec"
 reason = "`equity >= peak` -> `equity > peak`: at equity == peak the formula below gives (peak - equity) / peak * 100 = 0.0 too"
 
 [[equivalent]]
 mutant = "kaibot.risk.gate.x_evaluate__mutmut_346"
+diff = "ff80533309a9"
 reason = "`val > lim + 1e-9` -> `>=` in the position/open-risk caps: differs only when val is exactly lim + 1e-9, which the tolerance exists to sit beside; no sizing lands there (qty is an integer number of shares)"
 
 [[equivalent]]
 mutant = "kaibot.risk.gate.x_evaluate__mutmut_382"
+diff = "ff80533309a9"
 reason = "`val > lim + 1e-9` -> `>=` in the book caps: differs only when val is exactly lim + 1e-9 (the same argument as x_evaluate__mutmut_346)"
 
 # (26 Nov 2026 against main @ 2a05008: 723 mutants, all tried; 5 survived, the 3 above and these two. x_size_position
@@ -215,6 +265,7 @@ reason = "`val > lim + 1e-9` -> `>=` in the book caps: differs only when val is 
 
 [[equivalent]]
 mutant = "kaibot.risk.gate.x_validate_policy__mutmut_30"
+diff = "b265869e1e3e"
 reason = "the wording of the ValueError for a profile that allows shorts: the exception type and when it is raised (any profile with allow_short while the ceiling forbids it) are what loading a profile acts on; test_validate_policy_refuses_shorts_and_loosened_ceilings pins both"
 
 # ---- engine/journal.py (#546; 25 Nov 2026 against main @ 2c7ec53: only the pure helpers _cmp, _s, _json,
@@ -223,82 +274,102 @@ reason = "the wording of the ValueError for a profile that allows shorts: the ex
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__json__mutmut_8"
+diff = "6bf0af80ac95"
 reason = "the message of the TypeError for a value JSON cannot hold: only the exception type is acted on (json.dumps re-raises it)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__json__mutmut_9"
+diff = "615e3297dfe6"
 reason = "the message of the TypeError for a value JSON cannot hold: only the exception type is acted on (json.dumps re-raises it)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_5"
+diff = "6cf3076eddae"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_6"
+diff = "1f22b94c89f1"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_7"
+diff = "ead40448a00b"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_8"
+diff = "c54534842097"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_9"
+diff = "eaae4fa21db8"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_10"
+diff = "a0e7ad4ca5b0"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_11"
+diff = "59436a1ebe78"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_12"
+diff = "68bad30f6989"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_13"
+diff = "6e9ae80d6b06"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_14"
+diff = "0dc8f9d6798c"
 reason = "a reserved key (order, limit, select, offset, and) read as a filter too: its value never starts with a filter operator (col.dir, a number, a column list, a parenthesised group), so it would match no branch and filter nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_22"
+diff = "88d3eac077bf"
 reason = "the default for a missing `and` parameter: any text without a dot is one part with an empty operator, which filters nothing, like the empty string"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_23"
+diff = "e7f0fecaa3a3"
 reason = "str.strip takes a set of characters: adding X to the parentheses strips an X only at the ends of the group, and no filter the engine sends begins or ends with X"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_35"
+diff = "7fa97dfa8d3d"
 reason = "`and` -> `or` in the not.is.null test: the engine sends `not` only as not.is.null and `is.null` only after `not`, so both forms take the same branch"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_76"
+diff = "f42dd7f60b65"
 reason = "`and` -> `or` in the is.null test: reached only for an operator none of the branches above took; the engine uses `is` only with null and `null` only after `is`"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_93"
+diff = "a9a7a507a4e1"
 reason = "str.strip takes a set of characters: adding X to the parentheses strips an X only at the ends of the group, and no filter the engine sends begins or ends with X"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_106"
+diff = "95a96d3d17b5"
 reason = "the default for a missing `order` parameter: a column name no row has sorts every row equal, and Python's sort is stable, so nothing moves"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_120"
+diff = "5e20d74fd88f"
 reason = "the second element of the sort key for a row without the column: rows without it are already apart by the first element, and among them the second is equal either way (None == None, 0 == 0, 1 == 1)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_124"
+diff = "c4600079ac0b"
 reason = "the second element of the sort key for a row without the column: rows without it are already apart by the first element, and among them the second is equal either way (None == None, 0 == 0, 1 == 1)"
 
 # (26 Nov 2026 against main @ 2a05008: the weekly target run locally, 50 min, about 1,300 of 2,862 mutants tried, 423 survived.
@@ -307,106 +378,132 @@ reason = "the second element of the sort key for a row without the column: rows 
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_21"
+diff = "f23abd7b915d"
 reason = "`<=` -> `<` at the float tolerance: differs only when |x - y| equals 0.005 + 1e-9 x max(|x|, |y|) to the last bit, which no price or amount rounded to the cent lands on"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_60"
+diff = "d532551479fd"
 reason = "zip's `strict` flag: `len(a) == len(b)` is checked first, so zip never sees two lists of different lengths"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_63"
+diff = "df3f0d2d7d83"
 reason = "zip's `strict` flag: `len(a) == len(b)` is checked first, so zip never sees two lists of different lengths"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_64"
+diff = "90ca11276c28"
 reason = "zip's `strict` flag: `len(a) == len(b)` is checked first, so zip never sees two lists of different lengths"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__clash_columns__mutmut_14"
+diff = "7466ba84848a"
 reason = "str.strip takes a set of characters: adding X strips an X only at the ends of a column name, and the column names Postgres reports here are lower-case"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁheartbeat__mutmut_17"
+diff = "34f52e43797f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁpending_commands__mutmut_17"
+diff = "c3eb09703b72"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁheartbeat__mutmut_18"
+diff = "622dce53d05a"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁpending_commands__mutmut_18"
+diff = "8d9ee5db5405"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁheartbeat__mutmut_19"
+diff = "4a4c143ac41f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁpending_commands__mutmut_19"
+diff = "316990fa4d91"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁheartbeat__mutmut_20"
+diff = "a864b5689ad6"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁpending_commands__mutmut_20"
+diff = "8e9aaa61289c"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁheartbeat__mutmut_22"
+diff = "c64b1b661fa5"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁpending_commands__mutmut_22"
+diff = "6a47c3c6afb2"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁheartbeat__mutmut_23"
+diff = "23e257d80da4"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁpending_commands__mutmut_23"
+diff = "3546638a31cf"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁmark_applied__mutmut_4"
+diff = "a0102189f29b"
 reason = "datetime.now() without UTC is the local wall time, and _json's astimezone(UTC) reads a naive datetime as local time: the same instant is journalled"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁmark_applied__mutmut_6"
+diff = "528a6b75bb28"
 reason = "the _write just after folds the same update through _apply, which adds str(match id) to `applied` (command is always kept in memory: keep() is False only for MINUTE_TABLES); test_mark_applied_writes_the_payload_only_when_given checks the set"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁmark_applied__mutmut_7"
+diff = "fc44ce26ab86"
 reason = "the _write just after folds the same update through _apply, which adds str(match id) to `applied` (command is always kept in memory: keep() is False only for MINUTE_TABLES); test_mark_applied_writes_the_payload_only_when_given checks the set"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_remote__mutmut_3"
+diff = "d4ba9e856485"
 reason = "the wording of an error message: the exception type and when it is raised are what the caller acts on (StoreError; the text still says breaker open)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁrebuild__mutmut_3"
+diff = "b253e100f721"
 reason = "the wording of an error message: the exception type and when it is raised are what the caller acts on (RuntimeError before any row is sent)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁrebuild__mutmut_4"
+diff = "935fcfe8303b"
 reason = "the wording of an error message: the exception type and when it is raised are what the caller acts on (RuntimeError before any row is sent)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁreseal__mutmut_7"
+diff = "0dd537a6482c"
 reason = "SQL keywords and identifiers in SQLite are case-insensitive (the mutant upper-cases no string literal): the same statement"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁmap_id__mutmut_6"
+diff = "c059f47864d3"
 reason = "SQL keywords and identifiers in SQLite are case-insensitive (the mutant upper-cases no string literal): the same statement"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁskip_to__mutmut_1"
+diff = "bd9c5d3b8866"
 reason = "`>` -> `>=`: at seq == last_seq the update's `seq < ?` changes nothing and the insert-or-ignore adds only the row a first append would add"
 
 # ---- risk/portfolio.py, target `sizing` (#546; written 7 Dec 2026 against main @ 1b3a0a7 after #1063: 1,906
@@ -415,206 +512,257 @@ reason = "`>` -> `>=`: at seq == last_seq the update's `seq < ?` changes nothing
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_204"
+diff = "51474325bd49"
 reason = "`cut` is called with keys of `want` only (`want` itself, or a list comprehension over it): the default of `want.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_206"
+diff = "d7fc3286e8f0"
 reason = "`cut` is called with keys of `want` only (`want` itself, or a list comprehension over it): the default of `want.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_207"
+diff = "0f8a9b3f3b32"
 reason = "`cut` is called with keys of `want` only (`want` itself, or a list comprehension over it): the default of `want.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_225"
+diff = "26d9baedb758"
 reason = "the line is reached only when `total > room + 1e-12` with `room >= 0`, so `total > 0` there: the condition, its `>= 0` form and its else value never decide"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_227"
+diff = "304d26bbe804"
 reason = "the line is reached only when `total > room + 1e-12` with `room >= 0`, so `total > 0` there: the condition, its `>= 0` form and its else value never decide"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_229"
+diff = "33066dcd4ab6"
 reason = "the line is reached only when `total > room + 1e-12` with `room >= 0`, so `total > 0` there: the condition, its `>= 0` form and its else value never decide"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_259"
+diff = "cf8e8d4c7c2f"
 reason = "`fixed` holds positive whole shares only (`cur` drops zeros; a no-data key copies `cur`), so `q >= 0` and `q > 0` select the same names"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_286"
+diff = "c8b6532c7bf9"
 reason = "the first field of the sort key only orders held names before the others: 0 and 2 order them as 0 and 1 do"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_290"
+diff = "d1317efbc9d2"
 reason = "every key of `want` was given a `weight` first (an exit key by `setdefault`): the default of `weight.get` in `rank` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_292"
+diff = "8eb42dff78b6"
 reason = "every key of `want` was given a `weight` first (an exit key by `setdefault`): the default of `weight.get` in `rank` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_293"
+diff = "ac8c8525c907"
 reason = "every key of `want` was given a `weight` first (an exit key by `setdefault`): the default of `weight.get` in `rank` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_496"
+diff = "deb585370f93"
 reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_500"
+diff = "49f3ad648d67"
 reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_501"
+diff = "7e81b0b9748c"
 reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_502"
+diff = "b95ce46f1ecb"
 reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_503"
+diff = "4c86081f805d"
 reason = "the band keeps a held position c only when `0 < |q - c| < band * q` with whole shares and band < 1: c = 0, c = 1, q = 0 and q = 1 can never meet it, so these edges of `c > 0` and `q > 0` change nothing"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_527"
+diff = "1a0cf48acb4b"
 reason = "a banded key keeps `tgt = c` with `c != q`, so `tgt >= q` and `tgt > q` are the same test"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_531"
+diff = "54e32bbb77bb"
 reason = "a key reaches the band loop's bookkeeping only if it was banded, which needs `c > 0`, i.e. the key is in `cur`: the default of `cur.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_533"
+diff = "44d4b7e342db"
 reason = "a key reaches the band loop's bookkeeping only if it was banded, which needs `c > 0`, i.e. the key is in `cur`: the default of `cur.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_534"
+diff = "1b00347ba121"
 reason = "a key reaches the band loop's bookkeeping only if it was banded, which needs `c > 0`, i.e. the key is in `cur`: the default of `cur.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_544"
+diff = "c9d598701b15"
 reason = "evaluated only after `w > 0`, and every key with a positive weight was given a `want`, so it is in `tgt`: the default of `tgt.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_546"
+diff = "33506abd03a8"
 reason = "evaluated only after `w > 0`, and every key with a positive weight was given a `want`, so it is in `tgt`: the default of `tgt.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_547"
+diff = "010e7dd957dc"
 reason = "evaluated only after `w > 0`, and every key with a positive weight was given a `want`, so it is in `tgt`: the default of `tgt.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_562"
+diff = "a6254be6e9a1"
 reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_564"
+diff = "76ffe8d98ec5"
 reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_565"
+diff = "deeb16f71127"
 reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_566"
+diff = "4b4adea71236"
 reason = "every key with a positive weight got a binding (`vol` at the latest) before this loop: the default of `binding.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_608"
+diff = "d1ff4e33647d"
 reason = "`orders` holds only non-zero whole-share differences (target and current are both int): `q < 0`, `q <= 0` and `q < 1` pick the same sales, and `q > 0` and `q >= 0` the same purchases"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_609"
+diff = "9b4fc4ed5b1e"
 reason = "`orders` holds only non-zero whole-share differences (target and current are both int): `q < 0`, `q <= 0` and `q < 1` pick the same sales, and `q > 0` and `q >= 0` the same purchases"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_610"
+diff = "3f69f60d5c8f"
 reason = "`orders` holds only non-zero whole-share differences (target and current are both int): `q < 0`, `q <= 0` and `q < 1` pick the same sales, and `q > 0` and `q >= 0` the same purchases"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_34"
+diff = "4ad634e50af2"
 reason = "`ihold` is read only when an index key is set, and then it is first reassigned (`cur.pop(ikey, 0)`): its initial value is never read"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_97"
+diff = "e18e4de732a2"
 reason = "`fixed` against the symbol instead of the strategy: every active sleeve's key is also in `tgt`, which overrides it wherever `fixed` is read (`{**fixed, **tgt}`), and no symbol is named like a strategy"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_114"
+diff = "ce3906003e17"
 reason = "`weight(t, s)` is called only for `s` in `t.weights`: the default of `weights.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_116"
+diff = "06e4216d043e"
 reason = "`weight(t, s)` is called only for `s` in `t.weights`: the default of `weights.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_117"
+diff = "85015f4ac728"
 reason = "`weight(t, s)` is called only for `s` in `t.weights`: the default of `weights.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_212"
+diff = "515a6198d851"
 reason = "adding an intraday exposure of 0 changes nothing: `other_exposure >= 0` and `> 0` give the same exposure"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_398"
+diff = "3e1d8ccac394"
 reason = "a held name is queued for a resize only when `|q - t| > band * t`, so `t != q` there: `t >= q` and `t > q` are the same test"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_454"
+diff = "8f0801706cba"
 reason = "a resized key is held, and every held sector is in `used` before the resizes: the default of `used.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_456"
+diff = "3f66c6051134"
 reason = "a resized key is held, and every held sector is in `used` before the resizes: the default of `used.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_457"
+diff = "2cef646d6eb1"
 reason = "a resized key is held, and every held sector is in `used` before the resizes: the default of `used.get` is never used"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_655"
+diff = "2a4968983c8b"
 reason = "an index position of 0 shares added to `cur` changes nothing: `cur.get(k, 0)` reads 0 either way in the orders and in `_guards`"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_687"
+diff = "299946561d01"
 reason = "a key of `sequence` not in `cur` is a new purchase of at least one share (a buy, or the index when it grows): `tgt != None` and `tgt != 0` pick the same keys"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_ranked__mutmut_689"
+diff = "7fb03c873c35"
 reason = "a key of `sequence` not in `cur` is a new purchase of at least one share (a buy, or the index when it grows): `tgt != None` and `tgt != 0` pick the same keys"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_61"
+diff = "a20e1b8dc80b"
 reason = "a position of 0 shares adds 0 to the gap loss, and the index key is not yet in `tgt` here: `q >= 0`, and `q > 0 or k != ikey`, sum the same"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_62"
+diff = "1bdf23c036c5"
 reason = "a position of 0 shares adds 0 to the gap loss, and the index key is not yet in `tgt` here: `q >= 0`, and `q > 0 or k != ikey`, sum the same"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_127"
+diff = "9df01ca66956"
 reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_128"
+diff = "28184bdc869b"
 reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_129"
+diff = "258c777951d2"
 reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_130"
+diff = "30b2d83387de"
 reason = "the band keeps the index only when `|ihold - t| <= band * t` with whole shares, band < 1 and `t > 0`: ihold = 0 never meets it, and ihold = 1 or t = 1 meet it only when ihold = t, which gives the same target either way"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_173"
+diff = "b07cd8f60b3a"
 reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_178"
+diff = "b6bb4148c55c"
 reason = "an index order with new == ihold is no order: `Plan.sequence` keeps only keys in `orders`, and `_guards` skips a key that does not grow"
 
 # ---- risk/portfolio.py, target `sizing` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1077: 85
@@ -623,22 +771,27 @@ reason = "an index order with new == ihold is no order: `Plan.sequence` keeps on
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_fits__mutmut_56"
+diff = "0f604f7916f1"
 reason = "`ex.gap_loss <= cap + tol` -> `<` in the band's re-check: differs only when the book's gap loss is exactly the cap plus 1e-9 x equity to the last bit (the tolerance exists to sit beside such ties; the same argument as the book caps' entries above)"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_136"
+diff = "8e169339b9f1"
 reason = "`ihold * p <= fits + 1e-9 * eq` -> `<` in the index band: differs only when the held index's value is exactly the room plus 1e-9 x equity to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁ_index__mutmut_141"
+diff = "16a73cbf6fa9"
 reason = "`ihold * p <= max_index + 1e-9 * eq` -> `<` in the index band: differs only when the held index's value is exactly the index cap plus 1e-9 x equity to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_220"
+diff = "1a38efa87701"
 reason = "`total <= room + 1e-12` -> `<` in `cut`: differs only when the wanted dollars are exactly the room plus 1e-12 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.risk.portfolio.xǁPortfolioBuilderǁbuild__mutmut_237"
+diff = "1847cf836950"
 reason = "`want > held + 1e-9` -> `>=` in the trend filter: differs only when a filtered rule's want is exactly its held dollars plus 1e-9 to the last bit"
 
 # ---- engine/targets.py, target `targets` (#546, third pass; 7 Dec 2026 against main @ e369c82 after #1075: 461
@@ -647,52 +800,65 @@ reason = "`want > held + 1e-9` -> `>=` in the trend filter: differs only when a 
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x__resend__mutmut_6"
+diff = "c1ce5fad40cf"
 reason = "`diff > 0` -> `diff >= 0` for the side: _resend is called only for a target in the loop's to-do list, which drops every |diff| < 1e-9, so diff is never 0"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_163"
+diff = "c1ce5fad40cf"
 reason = "`diff > 0` -> `diff >= 0` for the side: the first pass drops every |diff| < 1e-9 from the to-do list, so diff is never 0 here"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_45"
+diff = "cc8126896764"
 reason = "the sales-first sort key `diff > 0` -> `diff >= 0`: the to-do list holds no diff of 0 (dropped when |diff| < 1e-9), so every key is the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_62"
+diff = "0e1c9cad5b63"
 reason = "`diff < 0` -> `diff <= 0` before asking for the unbooked sales: diff is never 0 in the to-do list (dropped when |diff| < 1e-9)"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_71"
+diff = "4806da0331cb"
 reason = "`min(diff + gone, 0.0)` -> `min(diff + gone, 1.0)`: they differ only when diff + gone > 0, and then both results are above -1e-9, so the next line skips the sale with the same reason either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x__resend__mutmut_101"
+diff = "754dad54f3ea"
 reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale with the key not held needs diff = target - working < 0 with the orphan counted back in, i.e. negative target shares; the portfolio builder's and the carry's targets are never below 0"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_229"
+diff = "267d638dbba5"
 reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_231"
+diff = "f1ed913e7d9c"
 reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_232"
+diff = "754dad54f3ea"
 reason = "the default of `held.get(t.key, ...)` for a sale's stop release: a sale is reached only with no working order (those are cancelled first), so with the key not held it needs negative target shares, which no target has"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_targets_from_plan__mutmut_27"
+diff = "112878da3336"
 reason = "the default of `plan.orders.get(t.key, ...)` 0 -> 1 in the sort key `>= 0`: a key without an order is True under both, so the order of the targets is the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_38"
+diff = "c9e06b9b590b"
 reason = "`abs(diff) < 1e-9` -> `<=` at the float tolerance: differs only when target - held - working is 1e-9 shares to the last bit; whole-share targets less the ledger's and the venue's share counts do not land there (the tolerance exists to sit beside such ties)"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x_reconcile_targets__mutmut_74"
+diff = "92305a1b43f0"
 reason = "`diff > -1e-9` -> `>=` at the float tolerance: differs only when the shares left to sell after the unbooked sales are -1e-9 to the last bit, which no share count lands on"
 
 [[equivalent]]
 mutant = "kaibot.engine.targets.x__resend__mutmut_20"
+diff = "b4054baf4f7e"
 reason = "`> 1e-9` -> `>= 1e-9` when the orphan's shares are compared with the target's: differs only when they differ by 1e-9 shares to the last bit, which no share count lands on"

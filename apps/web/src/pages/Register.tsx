@@ -65,7 +65,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
         {state === "sent" ? (
           <>
             <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
-            <p className="muted" style={{ margin: 0 }}>We sent a link to {email}. Open it on this device to finish registering.
+            <p className="muted" style={{ margin: 0 }}>We sent a link to {email}. Open it in this same browser to finish registering.
               After that, sign in any time with your email on the sign-in page.</p>
             <a href="/">Go to sign-in</a>
           </>
