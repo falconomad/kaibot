@@ -31,7 +31,7 @@ cases"), in the form this engine gives them:
     2 every execution is booked at most once, and none is booked that the venue does not have
     3 at most one working venue order per decision (client order id without its attempt), across restarts
     4 an order's state never leaves a final state; its filled quantity never falls
-    5 no buy beyond the target: shares held plus working buys never exceed the largest journalled target
+    5 no buy beyond the target: shares held plus working buys never exceed the latest journalled target (per sleeve)
     6 no short position, no negative cash
     7 at quiescence the ledger equals the venue, no order is unconfirmed, the replica has every row
     8 journal sequence numbers are gapless; every order at the venue had its intent journalled first
@@ -92,6 +92,9 @@ from kaibot.broker.faulty import (
     DEFAULT_FAULTS,
     DOWN_ENDPOINTS,
     DOWN_MINUTES,
+    NETWORK_FAULTS,
+    SPLIT_ORDER_RULES,
+    SPLIT_ORDERS_DEFAULT,
     FaultProfile,
     FaultyBroker,
     FaultyData,
@@ -132,6 +135,7 @@ SESSIONS = (D1, D2, D3)
 EVENINGS = (D0, D1, D2, D3)
 REGULAR_CLOSE = "16:00"
 FOCUS = {"lease_renew_fail": 6.0, "sale_refused": 2.5, "endpoint_down": 10.0}  # see Scenario.from_seed
+NETWORK_FOCUS_SHARE, NETWORK_FOCUS = 0.25, 15.0  # final tests audit, finding 5: see Scenario.from_seed
 # the liveness mode keeps one of them down: due sales go out all the same (#737). Not the open-orders list: without
 # it the engine cannot learn of a stop the watchdog placed (it has no order id for it), so it can neither cancel it nor
 # sell the shares it holds; that is the stop's design, not a lost send (the sale is refused and tried every minute).
@@ -404,6 +408,12 @@ class Scenario:
     # pre-market, after-hours and overnight prints (`with_extended_prints`), at prices far from the session's, so a
     # reader that takes one for a regular print books a wrong close (invariant 13) or trades on it (invariant 9)
     overnight: bool = False
+    # final tests audit, finding 6: the venue's rule for resting GTC orders at a split (faulty.SPLIT_ORDER_RULES),
+    # drawn per seed until Alpaca answers owner step B5, and whether the corporate actions draw reverse splits too
+    split_orders: str = SPLIT_ORDERS_DEFAULT
+    reverse_splits: bool = False
+    # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
+    audit_v1_venue: bool = True
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -507,10 +517,17 @@ class Scenario:
         if liveness:  # audit 3, T-5: its own stream (nothing else moves)
             keep = (("cancel", "stop"), ("endpoint", random.Random(f"kaibot-dst-keep-{seed}").choice(KEEP_ENDPOINTS)))
         book_stop = "fixed"
+        split_orders, reverse_splits = SPLIT_ORDERS_DEFAULT, False
         if week is SUMMER:  # audit 2 5.18's and 5.20's fault kinds only in the new weeks: a summer seed runs as it did
-            profile = profile.without(*AUDIT2_FAULTS, *CA_FAULTS)
-        elif random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
-            book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
+            profile = profile.without(*AUDIT2_FAULTS, *CA_FAULTS, *NETWORK_FAULTS)
+        else:  # final tests audit, findings 5 and 6: their own stream (nothing else the seed draws moves)
+            rn = random.Random(f"kaibot-dst-v1audit-{seed}")
+            if rn.random() < NETWORK_FOCUS_SHARE:  # a share of the seeds lean on the network outage
+                profile = replace(profile, network_down=min(profile.network_down * NETWORK_FOCUS, 1.0))
+            split_orders = rn.choice(SPLIT_ORDER_RULES)
+            reverse_splits = True
+            if random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
+                book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
         profile = profile.scaled(scale)
         rule = rule or ("real" if book and not wide else "scripted")
         if book:
@@ -534,7 +551,8 @@ class Scenario:
             outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule)
+                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
+                   split_orders=split_orders, reverse_splits=reverse_splits)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -1166,6 +1184,9 @@ class World:
         self.broker = KeptBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
+        self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
+        self.broker.reverse_splits = scenario.reverse_splits
+        self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
         for what, x in scenario.keep:  # audit 3, T-5: the liveness mode's kept faults, switched on at the heal
             if what == "cancel":
                 self.faulty.cancel_of = x
@@ -1840,8 +1861,17 @@ class Checker:
         # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
         # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
         self.lost_buys: set[tuple[str, str]] = set()
-        self.targets: dict[str, int] = {}  # symbol -> the largest journalled target (summed over the sleeves)
-        self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
+        # final tests audit, finding 3: invariant 5 and the end state's share check judge the LATEST journalled
+        # target of each sleeve (split-adjusted, `split`), not the largest ever: after a resize down, a buy up to an
+        # older, larger target is beyond the target in force
+        self.targets: dict[str, int] = {}  # symbol -> the latest journalled target (summed over the sleeves)
+        self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its latest journalled target
+        self.target_session: dict[tuple[str, str], str] = {}  # (strategy, symbol) -> the session of that target
+        self.decided_send: dict[str, str] = {}  # strategy -> the session of its latest decision's send
+        self.sleeve_max: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
+        self.max_targets: dict[str, int] = {}  # symbol -> the largest journalled targets (summed over the sleeves)
+        # finding 3: per session, (strategy, symbol) -> the journalled send's shares (12d's quantity check)
+        self.send_sleeves: dict[str, dict[tuple[str, str], int]] = {}
         self.sleeve_booked: dict[str, set[str]] = {}  # #864: execution -> the sleeves its fill entries booked it to
         self.sleeve_qty: dict[str, float] = {}  # #864: execution -> the shares its per-sleeve entries booked
         self.fills_cash = 0.0  # the cash the journalled fills moved
@@ -1989,9 +2019,19 @@ class Checker:
                     got = self.send_targets.setdefault(str(b.get("session")), {})
                     for sym, shares, *_ in b.get("targets") or []:
                         got[str(sym)] = max(got.get(str(sym), 0), int(shares))
+                    sl = self.send_sleeves.setdefault(str(b.get("session")), {})
+                    for sym, shares, *_ in b.get("targets") or []:
+                        sl[(str(b.get("strategy")), str(sym))] = int(shares)
+                # finding 3: a name a decision's send leaves out keeps its shares (no resize week)
+                if b.get("decided") and str(b.get("session")) in self.decided:
+                    st = str(b.get("strategy"))
+                    self.decided_send[st] = max(self.decided_send.get(st, ""), str(b.get("session")))
                 for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
                     key = (str(b.get("strategy")), sym)
-                    self.sleeve_targets[key] = max(self.sleeve_targets.get(key, 0), int(shares))
+                    self.sleeve_targets[key] = int(shares)  # finding 3: the latest, not the largest
+                    self.sleeve_max[key] = max(self.sleeve_max.get(key, 0), int(shares))
+                    self.max_targets[sym] = sum(v for (_, s), v in self.sleeve_max.items() if s == sym)
+                    self.target_session[key] = str(b.get("session"))
                     self.targets[sym] = sum(v for (_, s), v in self.sleeve_targets.items() if s == sym)
                 if w.s.book and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
                     self.size_side(b)
@@ -2205,6 +2245,10 @@ class Checker:
         """Audit 2, 5.20: the venue split `symbol`: the targets journalled so far are in the old shares."""
         if symbol in self.targets:
             self.targets[symbol] = int(round(self.targets[symbol] * ratio))
+        if symbol in self.max_targets:
+            self.max_targets[symbol] = int(round(self.max_targets[symbol] * ratio))
+        for key in [k for k in self.sleeve_max if k[1] == symbol]:
+            self.sleeve_max[key] = int(round(self.sleeve_max[key] * ratio))
         for key in [k for k in self.sleeve_targets if k[1] == symbol]:
             self.sleeve_targets[key] = int(round(self.sleeve_targets[key] * ratio))
 
@@ -2225,7 +2269,8 @@ class Checker:
         minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
         last = w.broker.log[-1] if w.broker.log else None
         unanswered = last is not None and last[0] == minute and (
-            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("submit_timeout_lost", coid)))
+            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("network_down", "submit"),
+                         ("submit_timeout_lost", coid)))
         if not unanswered:  # the venue took it, or refused it (a fault's refusal or its own, e.g. a merged stock)
             # (12d, audit 3 T-5: a buy the same way: a 429'd or lost submit is no buy that reached the venue)
             (self.sold if side == "sell" else self.bought).setdefault(
@@ -2341,7 +2386,8 @@ class Checker:
                 return False
         lo = f"{(faults_from or start).astimezone(UTC):%Y%m%dT%H%M}"
         hi = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
-        return not any(lo <= m <= hi and f != "calendar_down" for m, f, _ in w.broker.log)
+        return not any(lo <= m <= hi and f != "calendar_down" for m, f, _ in w.broker.log) \
+            and not any(lo <= m <= hi and f == "network_down" for m, f, _ in (*w.data.log, *w.remote.log))
 
     def _held_back(self, now: datetime) -> bool:
         """Does the venue still hold back an account activity (a `fill_dropped` whose minutes are not over)?"""
@@ -2408,11 +2454,18 @@ class Checker:
             return False
         if w.broker._skew is not None and w.broker.armed:
             return False
+        if self._net_down(now):
+            return False  # final tests audit, finding 5: no call of the minute had an answer, made or not
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
         # a minute in which the venue answered nothing but what 12 is about (the positions read down, a refused sale)
         return all(m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] == "positions")
                    or (what.endswith(" kept") and f in (*CANCEL_FAULTS, "endpoint_down"))  # T-5: a kept cancel
                    for m, f, what in w.broker.log)  # holds its own stock only; a kept read holds no sale (#737)
+
+    def _net_down(self, now: datetime) -> bool:
+        """Final tests audit, finding 5: is the host's network down in this minute (its drawn spell)?"""
+        b = self.w.faulty
+        return b.armed and faulty.network_down(b.dice, b.profile, now)
 
     def _down(self, now: datetime) -> set[str]:
         """The venue's read endpoints that are down in this minute: in a drawn spell (whether the engine called them
@@ -2451,7 +2504,7 @@ class Checker:
         except Exception:
             return None
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
-        if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail"):
+        if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail") or self._net_down(now):
             return None
         if self._down(now) - set(BUYS_WITHOUT):
             return None  # a read a buy needs is down this minute, called or not (its spell, or the kept one)
@@ -2522,6 +2575,7 @@ class Checker:
                 w.bad(f"invariant 12d: the due buy of {sym} on {day} ({target} shares, "
                       f"{self.held_qty.get(day, {}).get(sym, 0.0):g} held) did not reach the venue in its window, "
                       f"with {n} passes that could have sent it")
+        self._judge_buy_sizes(day)
         renew_down = {m for m, f, _ in w.remote.log if f == "lease_renew_fail"}
         for coid, at in self.fenced:
             parts = coid.split("-")
@@ -2534,6 +2588,72 @@ class Checker:
             if later and not again:
                 w.bad(f"invariant 12c: the buy {coid} the lease's fence refused at {at.astimezone(NY):%H:%M} (a failed "
                       f"renewal) was not sent again on {day}, with {len(later)} passes of the window left")
+
+    def _judge_buy_sizes(self, day: str) -> None:
+        """12d's quantity (final tests audit, finding 3): the buys of `day`'s window for a stock one sleeve's send wants
+        more of never total more shares than that send's target less the shares the ledger held at the window's
+        first pass. An order the venue ended counts with what it filled; a working or filled one with its quantity.
+        A stock two sleeves send on the same day is left to invariant 5 (the ledger's shares are summed)."""
+        w = self.w
+        sleeves = self.send_sleeves.get(day, {})
+        stamp = day.replace("-", "")
+        for (_strategy, sym), target in sorted(sleeves.items()):
+            if sum(1 for k in sleeves if k[1] == sym) > 1:
+                continue
+            held = self.held_qty.get(day, {}).get(sym, 0.0)
+            due = target - held
+            if due <= 1e-9:
+                continue
+            sent = 0.0
+            for o in w.sim.orders.values():
+                coid = str(o.get("client_order_id") or "")
+                parts = coid.split("-")
+                if not coid.startswith("kb") or o.get("side") != "buy" or len(parts) < 4 or parts[-4] != sym \
+                        or parts[-3] != stamp or parts[-2] not in MARKET_PURPOSES:
+                    continue
+                sent += float(o["qty"]) if o["status"] in WORKING or o["status"] == "filled" \
+                    else float(o.get("filled_qty") or 0.0)
+            if sent > due + 1e-6:
+                w.bad(f"invariant 12d: the due buy of {sym} on {day} is {due:g} shares ({target} wanted, {held:g} "
+                      f"held), the venue was sent buys of {sent:g}", {("buy_size", day, sym)})
+
+    def end_shares(self, mine: dict, wanted: tuple, excused: set[str], failsafe_sold: frozenset[str] = frozenset(),
+                   venue: dict | None = None) -> None:
+        """Final tests audit, finding 3: the end state in shares, not only names. Each held name the latest decision
+        wants holds what the latest journalled send targets of its sleeves add up to (split-adjusted, `split`), when
+        every sleeve's target is of its latest decision's send or later (a name a decision's send leaves out keeps
+        the shares it has, by the pre-registered rule outside resize weeks).
+        Fewer shares are excused only where the engine said why: a buy withheld (`md_withheld`) or called lost after
+        no answer (`lost_buys`) since that send, or where a fail-safe (the watchdog's close, a `kbdm-`/`kbwd-` stop)
+        sold some of the name since the latest decision (`failsafe_sold`: by the pre-registered rule it is not bought
+        back before the next decision; a stop that sold part of the position leaves the rest held).
+        A ledger count that is not the venue's (`venue`) is the share defect 7b and quiescence report: the end
+        state's count off by it is that defect seen again (T-17), not a new one."""
+        w = self.w
+        for sym in sorted(set(wanted) & set(mine)):
+            # a sleeve whose latest decision's send left the name out keeps what it holds (not a resize week)
+            keys = [k for k in self.sleeve_targets if k[1] == sym
+                    and self.target_session[k] >= self.decided_send.get(k[0], "")]
+            if sym in excused or not keys or len(keys) < len([k for k in self.sleeve_targets if k[1] == sym]):
+                continue
+            want = sum(self.sleeve_targets[k] for k in keys)
+            have = float(mine[sym])
+            if abs(have - want) <= 1e-6:
+                continue
+            since = min(self.target_session[k] for k in keys)
+            if have < want and any(s >= since and x == sym for s, x in self.withheld | self.lost_buys):
+                continue
+            if have < want and sym in failsafe_sold:
+                continue
+            # more shares than the target with no buy of the name since it was journalled: not a buy of the excess (a
+            # decision taken while an earlier fill was not booked yet, its buy held back by the double-buy guard,
+            # #507; the rule keeps a held name's shares outside resize weeks)
+            if have > want and not any(x == sym and side == "buy" and f"{t.astimezone(NY):%Y-%m-%d}" >= since
+                                       for x, side, t in self.intent_at):
+                continue
+            off = share_defects({sym: have}, {sym: (venue or {}).get(sym, have)}) if venue is not None else set()
+            w.bad(f"at the end the book holds {have:g} shares of {sym}; the latest journalled targets want {want}",
+                  off or {("end_shares", sym)})
 
     def _failsafe_sold_since_decision(self, day: str, until: datetime) -> set[str]:
         """12d's side of #822 class 4 (`failsafe_sold`): the names a fail-safe sold at the venue (the watchdog's
@@ -2611,11 +2731,17 @@ class Checker:
             have = float((sim.pos.get(s) or {}).get("qty") or 0.0)
             if have < -1e-9:
                 w.bad(f"the venue holds a short position in {s}: {have:g}")
-            # audit v1 #1: a fraction of a share comes only from a split the venue kept it at (no buy is fractional);
-            # the engine sells it, so it is not a buy beyond the target
-            if math.floor(have + 1e-9) + buying.get(s, 0.0) > self.targets.get(s, 0) + 1e-9:
-                w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying.get(s, 0.0):g} working, the "
-                      f"largest journalled target is {self.targets.get(s, 0)}")
+            # finding 3: a working buy is judged by the latest target (a sale due after a resize down is not a buy
+            # beyond it: the shares wait for it); shares held alone, as before, by the largest. Audit v1 #1: a fraction
+            # of a share comes only from a split the venue kept it at (no buy is fractional); the engine sells it, so
+            # it is not a buy beyond the target
+            whole = math.floor(have + 1e-9)
+            if buying.get(s, 0.0) > 1e-9 and whole + buying[s] > self.targets.get(s, 0) + 1e-9:
+                w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying[s]:g} working, the latest "
+                      f"journalled target is {self.targets.get(s, 0)}")
+            elif whole > self.max_targets.get(s, 0) + 1e-9:
+                w.bad(f"a buy beyond the target in {s}: {have:g} held, the largest journalled target is "
+                      f"{self.max_targets.get(s, 0)}")
         if sim.cash is not None and sim.cash < -0.005:
             w.bad(f"the venue's cash is negative: {sim.cash:.2f}")
 
@@ -2774,6 +2900,9 @@ class Checker:
             wanted = tuple(s for s in wanted if s in held) or wanted[:1]
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
+        if w.s.flatten is None and not w.s.book and not no_buys:  # (the big book's sizes are invariant 15's)
+            theirs = {s: float((p or {}).get("qty") or 0.0) for s, p in w.sim.positions().items()}
+            self.end_shares(mine, wanted, flat | kept, frozenset(stopped), theirs)
         if w.s.flatten is not None and eng.run is not None:
             # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
             # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30

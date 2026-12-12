@@ -172,3 +172,37 @@ def test_a_non_finite_dividend_is_not_booked_545():
     acts = actions_from_activities([{"activity_type": "DIV", "symbol": "B", "net_amount": "NaN", "id": "d1",
                                      "date": "2026-08-03"}], {"B": 10.0}, {"B": 10.0})
     assert acts == [] or all(a.amount == a.amount for a in acts)  # NaN != NaN
+
+
+# ---------------------------------------------------------------- #1154: the release gate trusts KNOWN
+def _strict_xfails(src: str) -> list[str]:
+    """The reasons of every `pytest.mark.xfail(..., strict=True, reason=...)` decorator in `src`."""
+    import ast
+
+    out = []
+    for node in ast.walk(ast.parse(src)):
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        for d in node.decorator_list:
+            if isinstance(d, ast.Call) and ast.unparse(d.func).endswith("mark.xfail"):
+                kw = {k.arg: k.value for k in d.keywords}
+                strict = isinstance(kw.get("strict"), ast.Constant) and kw["strict"].value is True
+                if strict and "reason" in kw:
+                    out.append(ast.unparse(kw["reason"]))
+    return out
+
+
+def test_every_known_defect_has_a_strict_xfail_naming_its_issue():
+    """The release workflow (#1154) accepts a red nightly fuzz run only when every open finding is a key of KNOWN at
+    the candidate commit; this holds each key to a strict xfail here whose reason names `#<issue>`, so a KNOWN entry
+    is never a bare waiver, and the xfail turns red the day the defect is fixed (then the entry goes)."""
+    reasons = _strict_xfails(Path(__file__).read_text())
+    for n in targets.KNOWN:
+        assert isinstance(n, int) and n > 0, n
+        assert any(f"#{n}" in r for r in reasons), f"KNOWN #{n} has no strict xfail naming #{n} in {__file__}"
+
+
+def test_the_strict_xfail_reader_sees_one():
+    src = ('import pytest\n@pytest.mark.xfail(strict=True, reason="#980: inf")\ndef t():\n    pass\n'
+           '@pytest.mark.xfail(reason="#981 not strict")\ndef u():\n    pass\n')
+    assert _strict_xfails(src) == ["'#980: inf'"]

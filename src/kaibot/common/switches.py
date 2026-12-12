@@ -156,6 +156,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        "runner's own (requirements-ml.txt) instead of linking the engine's", scope="script"),
     _s("KAIBOT_RUNNER_PYTHON", "path", "qa-ops", "#837: the base Python for the runner's own .venv (default python3)",
        scope="script"),
+    _s("KAIBOT_RUNNER_GROUP", "text", "qa-ops", "#1149: the group install_runner.sh --daemon / --fix-perms makes the "
+       "runner's stores readable by (default kaibot-trials), for tests", scope="script"),
     _s("KAIBOT_RUNNER_DAEMON_PLIST", "path", "qa-ops", "#837: the runner's daemon plist that backup_local.sh reads "
        "its checkout from (default /Library/LaunchDaemons/com.kaibot.research-runner.plist)", scope="script"),
     _s("KAIBOT_LOG_DIR", "path", "qa-ops", "the service's log folder (default ~/Library/Logs/kaibot)", scope="script",
@@ -178,6 +180,12 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        readers=("scripts/auto_release.py",)),
     _s("KAIBOT_ENGINE_PLIST", "path", "qa-ops", "com.kaibot.engine's plist, whose WorkingDirectory the auto-release "
        "job must run in (tests)", scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_SCHEMA_LEVEL", "text", "backend-quant", "#1145: production's schema level for the auto-release "
+       "gate without the network read of public.kb_schema_level() (tests: a number; anything else means unknown)",
+       scope="script", readers=("scripts/auto_release.py",)),
+    _s("KAIBOT_LEASE_STATE_MAX_AGE_MIN", "text", "backend-quant", "#1175: minutes after which the engine's "
+       "data/live/lease_state.json is too old for the auto-release lease pre-check (default in auto_release.py)",
+       scope="script", readers=("scripts/auto_release.py",)),
     # ---- read only by scripts under scripts/ (declared with their owner; not parsed here)
     *(_s(n, "text", owner, what, scope="script") for n, owner, what in (
         ("KAIBOT_RELEASE", "qa-ops", "the pinned release (scripts/release.sh)"),

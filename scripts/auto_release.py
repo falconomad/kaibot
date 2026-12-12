@@ -18,8 +18,9 @@ in auto_release.log, again only when the reason changes):
     service is running steadily on the pinned release (its start finished: data/live/running_commit is the
     checkout's HEAD and is at least 5 minutes old): no restart is in progress;
   - the checkout is the engine's (com.kaibot.engine's WorkingDirectory) and not the research runner's, nor inside it;
-  - the running engine's own lease is confirmed now (engine.log's last lease line, or its rotated copies': a
-    promotion started while Supabase cannot be reached could not be judged).
+  - the running engine's own lease is confirmed now (data/live/lease_state.json, which the engine rewrites at least
+    once a minute, when it is fresh; else engine.log's last lease line, or its rotated copies': a promotion started
+    while Supabase cannot be reached could not be judged).
 Then it fetches the tags (git fetch: refs only, the working tree is not touched) and picks the newest tag that is
   - named rel-YYYYMMDD-N and newer than the pinned release, a descendant of its commit;
   - annotated, with the release workflow's record in its message (commit, soak run, seeds, 0 failed);
@@ -27,6 +28,10 @@ Then it fetches the tags (git fetch: refs only, the working tree is not touched)
   - not refused (data/auto_release/refused): a release whose own code did not start healthy here is never tried
     again; one whose start failed for an outside cause (Supabase unreachable: a degraded start or exit code 3; a
     restart that timed out; a pip or Docker failure) is tried again at the next window, at most MAX_TRIES times.
+  - #1145 (final platforms audit G1): its `required-migration: NNNN` (the engine's REQUIRED_MIGRATION, written by
+    the release workflow) is at most production's schema level, read through `public.kb_schema_level()` (migration
+    0066) with the project's publishable key. When the level cannot be read, every tag that names a number is
+    skipped (fail closed); a tag made before #1145 names none and is judged as before.
 It pins it (./scripts/release.sh <tag>), restarts the engine (./scripts/service.sh restart) and waits up to
 KAIBOT_AUTO_RELEASE_HEALTH_MIN minutes (default 10) for a healthy pinned start, read from the local log and files
 only: engine.log says `Release: <tag>@<sha>` (or release.sh's `Switched to release <tag> (<sha>).`), `engine up
@@ -42,7 +47,8 @@ After a healthy promotion, and at any later run that finds the engine steady on 
 installed copy with the running release's (refresh_install; `--refresh-install` does only that, for the daily job):
 re-running the installer is needed only when the launchd plist itself changes.
 
---dry-run prints the plan and changes nothing: no fetch (it lists origin's tags with git ls-remote), no lock file,
+--dry-run prints the plan and changes nothing: no fetch (it lists origin's tags with git ls-remote and reads
+the schema level), no lock file,
 no log line, no pin, no restart. Exit codes: 0 done or nothing to do; 1 a promotion failed (rolled back, alarm sent)
 or a step failed; 2 a setup error (the checkout).
 """
@@ -51,6 +57,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import json
 import math
 import os
 import plistlib
@@ -58,6 +65,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
@@ -82,6 +90,9 @@ OFF_FILE = "data/AUTO_RELEASE_OFF"
 STATE = "data/auto_release"  # lock, refused, note (never linked into the runner: install_runner.sh PRIVATE)
 HISTORY = "data/release_history.log"
 FETCH_LOCK = "data/fetch_daily.lock"
+DEFAULT_SUPABASE_URL = "https://dosdkdlxejqynbgkjhup.supabase.co"  # public project URL (engine/config.py)
+DEFAULT_PUBLISHABLE_KEY = "sb_publishable_njVLIcSSKlgIluj4tqfdvA_SHGEquED"  # public: the dashboard ships it
+REQUIRED = re.compile(r"^required-migration: (\d{1,4})\s*$", re.M)
 MAX_TRIES = 3  # starts of one tag that failed for an outside cause; then it is refused for good
 
 
@@ -320,6 +331,57 @@ def soak_text(message: str) -> str:
     return f"soak run {r.group(1) if r else '?'}, {s.group(1) if s else '?'} seeds, 0 failed"
 
 
+# ---------------------------------------------------------------------------------------------- the schema (#1145)
+@dataclass
+class Schema:
+    level: int | None  # production's highest applied migration; None: unknown
+    why: str
+
+
+def schema_level(env_file: str | None) -> Schema:
+    """Production's schema level: `public.kb_schema_level()` (0066), with the publishable key (public: no secret on
+    this job's path). KAIBOT_SCHEMA_LEVEL overrides it (tests: a number, or anything else for unknown). Never
+    raises: an unreadable level is None, and then every tag that names a required migration is skipped."""
+    fake = os.environ.get("KAIBOT_SCHEMA_LEVEL")
+    if fake is not None:
+        return Schema(int(fake), "KAIBOT_SCHEMA_LEVEL") if fake.strip().isdigit() else \
+            Schema(None, "unknown (KAIBOT_SCHEMA_LEVEL)")
+    base = (os.environ.get("SUPABASE_URL") or setting("SUPABASE_URL", env_file) or DEFAULT_SUPABASE_URL).rstrip("/")
+    key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or setting("SUPABASE_PUBLISHABLE_KEY", env_file) \
+        or DEFAULT_PUBLISHABLE_KEY
+    req = urllib.request.Request(f"{base}/rest/v1/rpc/kb_schema_level", data=b"{}", method="POST",
+                                 headers={"apikey": key, "Content-Type": "application/json",
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            v = json.loads(r.read().decode() or "null")
+    except Exception as e:  # the key and the URL are never printed
+        return Schema(None, f"unknown: kb_schema_level could not be read ({type(e).__name__}"
+                            f"{': ' + str(getattr(e, 'code', '')) if getattr(e, 'code', None) else ''}; "
+                            "is migration 0066 applied?)")
+    if isinstance(v, bool) or not isinstance(v, int):
+        return Schema(None, "unknown: kb_schema_level has no numbered history row")
+    return Schema(v, "kb_schema_level")
+
+
+def required_migration(message: str) -> int | None:
+    m = REQUIRED.search(message)
+    return int(m.group(1)) if m else None
+
+
+def schema_refusal(message: str, schema: Schema | None) -> str | None:
+    """None when production's schema has what the tag's code needs; else why the tag is skipped."""
+    need = required_migration(message)
+    if schema is None or need is None:  # not checked here, or a tag made before #1145
+        return None
+    if schema.level is None:
+        return f"it needs migration {need:04d} and production's schema level is {schema.why}"
+    if need > schema.level:
+        return (f"it needs migration {need:04d}, production has {schema.level:04d}: apply the pending migrations "
+                "first (docs/ops/migrations_pending.md)")
+    return None
+
+
 @dataclass
 class Verdict:
     tag: str
@@ -380,8 +442,9 @@ def refused_tags(repo: Path, now: datetime | None = None) -> dict[str, str]:
     return out_
 
 
-def candidates(repo: Path, pin: str, now: datetime | None = None) -> list[Verdict]:
-    """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen)."""
+def candidates(repo: Path, pin: str, schema: Schema | None = None, now: datetime | None = None) -> list[Verdict]:
+    """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen). `schema`:
+    production's level (#1145); None: not checked."""
     pk = key(pin)
     pin_commit = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{pin}^{{commit}}"))
     refused = refused_tags(repo, now)
@@ -397,7 +460,7 @@ def candidates(repo: Path, pin: str, now: datetime | None = None) -> list[Verdic
             found.append(Verdict(t, False, refused[t], target))
             continue
         message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
-        why = ci_record(message, target)
+        why = ci_record(message, target) or schema_refusal(message, schema)
         if why:
             found.append(Verdict(t, False, why, target))
             continue
@@ -411,7 +474,9 @@ def candidates(repo: Path, pin: str, now: datetime | None = None) -> list[Verdic
         if target == pin_commit:
             found.append(Verdict(t, False, f"the same commit as the pinned {pin}", target))
             continue
-        found.append(Verdict(t, True, f"verified ({soak_text(message)})", target))
+        need = required_migration(message)
+        found.append(Verdict(t, True, f"verified ({soak_text(message)}"
+                             + (f"; needs migration {need:04d}" if need is not None else "") + ")", target))
     return found
 
 
@@ -496,14 +561,56 @@ def lease_state(log_dir: Path) -> tuple[bool | None, str]:
     return None, ""
 
 
-def lease_unconfirmed(log_dir: Path) -> str | None:
-    """None when the running engine's lease is confirmed now; else why a promotion waits."""
+# #1175: engine.log has a lease line only at a start or a change; an engine that ran longer than KAIBOT_LOG_KEEP
+# days (14) without one left none, and every promotion waited for ever. The engine (src/kaibot/engine/lease.py
+# `EngineLease.publish`, releases after #1175) writes its lease's state to data/live/lease_state.json at every change
+# and at least once a minute while it renews: {"state": confirmed|failing|reducing_only|lost|released, "epoch",
+# "ts", "host", "pid"}. Read first: fresh (ts within KAIBOT_LEASE_STATE_MAX_AGE_MIN minutes, default 10) and
+# confirmed: OK; fresh and anything else: wait. Missing, unreadable or stale (a release before #1175, a crash, the
+# Mac asleep): engine.log's lines, as before.
+LEASE_STATE_FILE = "data/live/lease_state.json"
+LEASE_STATE_MAX_AGE_MIN = 10.0
+FUTURE_SLACK_S = 120  # a ts this far ahead of the job's clock is not trusted
+
+
+def lease_file_state(repo: Path | None, now: datetime | None = None) -> tuple[bool | None, str]:
+    """(confirmed now, what the file says) from a fresh data/live/lease_state.json; (None, why not) otherwise."""
+    if repo is None:
+        return None, "no checkout"
+    p = Path(repo) / LEASE_STATE_FILE
+    try:
+        got = json.loads(p.read_text(encoding="utf-8"))
+        state, ts = str(got["state"]), datetime.fromisoformat(str(got["ts"]))
+    except FileNotFoundError:
+        return None, f"no {LEASE_STATE_FILE}"
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return None, f"{LEASE_STATE_FILE} unreadable ({type(e).__name__})"
+    if ts.tzinfo is None:
+        return None, f"{LEASE_STATE_FILE} has a ts without a time zone"
+    try:
+        max_min = float(os.environ.get("KAIBOT_LEASE_STATE_MAX_AGE_MIN") or LEASE_STATE_MAX_AGE_MIN)
+    except ValueError:
+        max_min = LEASE_STATE_MAX_AGE_MIN
+    age_s = ((now or datetime.now(UTC)) - ts).total_seconds()
+    if age_s > max_min * 60 or age_s < -FUTURE_SLACK_S:
+        return None, f"{LEASE_STATE_FILE} is stale ({state} at {got['ts']})"
+    return state == "confirmed", f"{LEASE_STATE_FILE} says {state} (epoch {got.get('epoch')}, {got['ts']})"
+
+
+def lease_unconfirmed(log_dir: Path, repo: Path | None = None, now: datetime | None = None) -> str | None:
+    """None when the running engine's lease is confirmed now; else why a promotion waits. The engine's state file
+    in `repo` first (#1175), engine.log's lease lines when it is missing or stale."""
+    ok, said = lease_file_state(repo, now)
+    if ok:
+        return None
+    if ok is False:
+        return f"the running engine's lease is not confirmed now (Supabase unreachable?): {said}"
     ok, line = lease_state(log_dir)
     if ok:
         return None
     if ok is None:
-        return ("the running engine's lease cannot be seen as confirmed (no lease line in engine.log or its rotated "
-                "copies): a promotion waits; a start of the engine by hand writes one")
+        return (f"the running engine's lease cannot be seen as confirmed ({said}; no lease line in engine.log or its "
+                "rotated copies): a promotion waits; a start of the engine by hand writes one")
     return f"the running engine's lease is not confirmed now (Supabase unreachable?): engine.log says '{line}'"
 
 
@@ -674,7 +781,7 @@ class Job:
             busy.append(unsteady)
         self.steady = unsteady is None
         if not unsteady:  # audit v1 safety, finding 3: a promotion it could not judge is not started
-            lease = lease_unconfirmed(self.log_dir)
+            lease = lease_unconfirmed(self.log_dir, self.repo)
             if lease:
                 busy.append(lease)
         self.reasons += busy
@@ -692,7 +799,10 @@ class Job:
                                 and key(r.split("refs/tags/")[-1]) > key(pin)), key=key, reverse=True)
                 if newer:
                     self.show(f"            on GitHub, not fetched yet: {', '.join(newer)}")
-        found = candidates(self.repo, pin, self.now)
+        schema = schema_level(self.env_file)
+        self.show("  schema:   production at "
+                  + (f"{schema.level:04d} ({schema.why})" if schema.level is not None else schema.why))
+        found = candidates(self.repo, pin, schema, self.now)
         if not found:
             self.show(f"  newer:    none: {pin} is the newest release")
         for v in found:

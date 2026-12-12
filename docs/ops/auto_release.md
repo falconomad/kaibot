@@ -18,8 +18,9 @@ on demand (Actions > release > Run workflow on `main`). A `rel-YYYYMMDD-N` annot
 | Gate | Read from |
 |---|---|
 | The newest completed nightly soak on `main` (dst.yml, a schedule or dispatch run) is green, at most 48 hours old | the Actions API: the run and its `nightly-soak` job |
-| Its `soak.json` names the same commit, at least 100 seeds, **0 failed**, every drill passed | the run's `dst-soak` artifact (`tests/dst/soak.py --json`) |
+| Its `soak.json` names the same commit, at least 1,000 seeds (#1154), **0 failed**, every drill passed | the run's `dst-soak` artifact (`tests/dst/soak.py --json`) |
 | The commit is on `main` | the compare API |
+| The newest completed scheduled `fuzz` run on `main` is green and at most 48 hours old, or every open "Nightly fuzzing found an input" issue is a key of `KNOWN` in `tests/fuzz/targets.py` at the commit (CI holds each to a strict xfail naming its issue; #1154) | the Actions, issues and contents APIs |
 | Every required check passed on it: main's ruleset's list (today `python`, `python-tests (1/2)`, `python-tests (2/2)`, `web`), the same fixed list, and DST's `seeds`; and the `ci` and `supply-chain` runs of its push to main | the check-runs and workflow-runs APIs |
 | No release yet today (UTC), and the commit is newer than (a descendant of) the newest release | the tags |
 
@@ -139,6 +140,14 @@ or `engine lease renewed again`, not `engine lease renewal failed`, a reducing-o
 not, the job waits and says why once in `auto_release.log`. If no lease line is found at all (more than
 `KAIBOT_LOG_KEEP` days since the engine's last start and no lease change since), it waits too: a restart of the
 engine by hand outside market hours writes one.
+
+**#1175: the lease state file comes first.** The engine (releases after #1175) writes its lease's state to
+`data/live/lease_state.json` at every change and at least once a minute while it renews:
+`{"state": "confirmed"|"failing"|"reducing_only"|"lost"|"released", "epoch", "ts", "host", "pid"}`, written atomically.
+The job reads it before `engine.log`: fresh (`ts` within `KAIBOT_LEASE_STATE_MAX_AGE_MIN` minutes, default 10) and
+`confirmed` is enough, so an engine that ran longer than `KAIBOT_LOG_KEEP` days without a lease change no longer
+blocks every promotion; fresh and any other state waits. A missing, unreadable or stale file (a release before
+#1175, a crash, the Mac asleep) falls back to the log lines above.
 
 Every action is one line in `data/release_history.log` (`... auto-release: pinned rel-...`, `restart ...`,
 `... is healthy`, `... FAILED ...`, `rollback ...`) and in `~/Library/Logs/kaibot/auto_release.log`, which also says

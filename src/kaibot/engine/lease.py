@@ -27,17 +27,26 @@ machine are `scripts/engine_guard.sh`'s job. Never copy the holder file to anoth
 operating system's machine id, hashed, read once at start and never from the data folder). A data folder copied to
 another machine carries the holder id but not the machine: that machine's start is refused while the lease is live
 (`LeaseHeld`, exit code 3), and it can never renew or release this machine's lease.
+
+#1175: the lease's state is also written to `<data_dir>/lease_state.json` (`STATE_FILE`; `{"state", "epoch", "ts",
+"host", "pid"}`, state one of `STATES`) at every change of state and at least every `STATE_EVERY_S` while renewals go
+on, atomically (a temporary file renamed over it). The Mac's auto-release job (scripts/auto_release.py
+`lease_unconfirmed`) reads it before it promotes a release: engine.log has a lease line only at a start or a change,
+and an engine that ran longer than KAIBOT_LOG_KEEP days without one left none. Local only, never fatal.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import os
 import platform
 import re
 import subprocess
 import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 log = logging.getLogger("kaibot.engine")
@@ -54,6 +63,10 @@ MACHINE_ID_FILES = ("/etc/machine-id", "/var/lib/dbus/machine-id")  # Linux (sys
 FENCE_RETRY_WITHIN_S = 5.0
 # The fence's answer when the lease could not be proved for an entry: nothing reached the venue (engine/fence.py)
 NOT_PROVED = "lease not proved (renewal failed): no new entry"
+# #1175: the lease's state for the Mac's auto-release job (scripts/auto_release.py reads these names)
+STATE_FILE = "lease_state.json"
+STATES = ("confirmed", "failing", "reducing_only", "lost", "released")
+STATE_EVERY_S = 60.0  # an unchanged state is written again at most this often (its `ts` says it is still true)
 
 
 class LeaseError(RuntimeError):
@@ -121,9 +134,10 @@ def machine_key(host: str, os_id: str | None = None) -> str:
 
 class EngineLease:
     def __init__(self, store, holder: str, host: str, ttl_s: int = TTL_S, mono=time.monotonic, wall=time.time,
-                 journal=None, machine: str | None = None):
+                 journal=None, machine: str | None = None, state_dir: Path | str | None = None):
         """`journal`: the engine's local journal (append, entries); None: the lease is not recorded and a degraded
-        start is never allowed. `machine`: `machine_key(host)` when None, computed ONCE here (#562): a host name
+        start is never allowed. `state_dir`: where `STATE_FILE` is written (#1175; the engine's data folder); None:
+        not written. `machine`: `machine_key(host)` when None, computed ONCE here (#562): a host name
         that changes while the engine runs does not take its lease away (the next start then waits out the old
         lease, fail closed)."""
         self.store, self.holder, self.host, self.ttl_s, self.mono, self.wall = store, holder, host, ttl_s, mono, wall
@@ -142,6 +156,9 @@ class EngineLease:
         self.last_error: str | None = None
         self.info: dict = {}
         self.epoch: int | None = None  # M13 4.3 (#477): this tenure's fencing token (migration 0042)
+        self.state_path = Path(state_dir) / STATE_FILE if state_dir else None
+        self._published: tuple[str, float] | None = None  # (state, monotonic time) of the last write
+        self._publish_failed = False
 
     # ---------- state ----------
     @property
@@ -172,6 +189,42 @@ class EngineLease:
         if not self.held:
             return "none"
         return "ok" if self.ok else "unverified"
+
+    # ---------- the state file for the auto-release job (#1175) ----------
+    def state(self) -> str:
+        """One of `STATES`: reducing_only (a degraded start, not confirmed yet), lost, confirmed (`ok`), failing
+        (held, the last renewal failed or is too old) or released (not held: given back, or never taken)."""
+        if self.degraded is not None:
+            return "reducing_only"
+        if self.lost:
+            return "lost"
+        if self.held:
+            return "confirmed" if self.ok else "failing"
+        return "released"
+
+    def publish(self, force: bool = False) -> None:
+        """Write `STATE_FILE` when the state changed, or `STATE_EVERY_S` after the last write, or `force`. Never
+        raises: the auto-release job then falls back to engine.log's lease lines."""
+        if self.state_path is None:
+            return
+        state, now = self.state(), self.mono()
+        if not force and self._published is not None and self._published[0] == state \
+                and now - self._published[1] < STATE_EVERY_S:
+            return
+        body = {"state": state, "epoch": self.epoch, "host": self.host, "pid": os.getpid(),
+                "ts": datetime.fromtimestamp(self.wall(), UTC).isoformat(timespec="seconds")}
+        tmp = self.state_path.with_name(f".{STATE_FILE}.{os.getpid()}.tmp")
+        try:
+            tmp.write_text(json.dumps(body) + "\n", encoding="utf-8")
+            os.replace(tmp, self.state_path)
+        except OSError as e:
+            if not self._publish_failed:
+                log.warning("the lease state file %s is not written (%s): the auto-release job reads engine.log",
+                            self.state_path, e)
+            self._publish_failed = True
+            return
+        self._publish_failed = False
+        self._published = (state, now)
 
     # ---------- start-up ----------
     def acquire(self) -> dict:
@@ -209,6 +262,7 @@ class EngineLease:
         self.last_try = self.last_ok
         self.info = out
         self._record("acquired", taken_over=bool(out.get("taken_over")), previous_host=out.get("previous_host"))
+        self.publish()
         return out
 
     # ---------- the local record and the degraded start (M10 1.25) ----------
@@ -265,10 +319,12 @@ class EngineLease:
     def start_degraded(self, why: str) -> None:
         self.held, self.lost, self.degraded = False, False, why
         self._record("degraded_start", why=why[:200])
+        self.publish()
 
     def activate(self) -> None:
         """The lease is taken AND the journal's identity is verified: fully active from here on."""
         self.degraded = None
+        self.publish()
 
     # ---------- every heartbeat ----------
     def renew(self, force: bool = False) -> bool:
@@ -286,10 +342,12 @@ class EngineLease:
             if self.last_error is None:
                 log.error("engine lease renewal failed (%s): no new entries until it works again", str(e)[:200])
             self.last_error = str(e)[:200]
+            self.publish()
             return False
         if ours is not True:  # False, None or anything odd: not provably ours
             self.lost, self.held = True, False
             self._record("lost")
+            self.publish()
             raise LeaseLost(
                 "The engine lease is no longer ours: another engine took it over after ours expired, or it was "
                 "released by hand, or it is this holder id's on another machine. Stopping so that two engines "
@@ -298,6 +356,7 @@ class EngineLease:
         if self.last_error is not None:
             log.info("engine lease renewed again: entries allowed")
         self._mark_ok()
+        self.publish()
         return True
 
     # ---------- before every order (M13 4.3, #477) ----------
@@ -345,6 +404,7 @@ class EngineLease:
             return False
         self.held = False
         self._record("released")
+        self.publish()
         try:
             return self.store.lease_release(self.holder, self.machine, self.epoch) is True
         except Exception:
