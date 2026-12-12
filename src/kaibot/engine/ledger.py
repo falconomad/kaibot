@@ -48,7 +48,8 @@ import logging
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
@@ -117,6 +118,10 @@ class Book:
     # #206: realised P&L and dividends since the run began, per strategy (the multi-day book's own P&L)
     realized_by: dict[str, float] = field(default_factory=dict)
     dividends_by: dict[str, float] = field(default_factory=dict)
+    # T-3 (fourth audit): symbol -> the splits booked, in journal order: {"on": ex date, "ratio", "cil": the price of
+    # a whole split's fraction paid in cash (None: kept, or not a whole split), "exact": the account's exact count
+    # after it}. A fill folded later that traded before `on` is booked in post-split terms (`in_split_terms`)
+    splits: dict[str, list[dict]] = field(default_factory=dict)
 
     def strategy_pnl(self, strategies, prices: Mapping[tuple[str, str], float] | None = None) -> float:
         """P&L since the run began of these strategies' sleeves: realised, dividends, and the open sleeves at
@@ -200,6 +205,8 @@ class Ledger:
 
     def _fill(self, b: Book, e: dict) -> None:
         qty, px, fees = float(e["qty"]), float(e["px"]), float(e.get("fees") or 0.0)
+        if qty > 0 and px > 0 and math.isfinite(qty) and math.isfinite(px) and e.get("side") in ("buy", "sell"):
+            qty, px = in_split_terms(b, e)  # T-3: a late execution of a trade before a booked split's ex-date
         # #545: the order manager journals only checked fills (broker/payloads.fill); an entry that is not one (an
         # older release, a hand-written body) is never guessed at: anything but "buy" was booked as a sale
         # #1078: the research runner (engine/daily.py) closes a held company whose bars stop at its terminal return;
@@ -219,11 +226,24 @@ class Ledger:
                       e.get("activity") or e.get("coid"))
             return
         key = (e["strategy"], e["symbol"])
+        # #1345: nor one after which the sleeve (its shares, its cost) or a sale's result would be beyond a number
+        # (two buys of 1e308 shares at a tiny price: each value finite, the sleeve's shares inf)
+        held = b.sleeves.get(key)
+        hq, hc = (held.qty, held.cost) if held is not None else (0.0, 0.0)
+        after = (hq + qty, hc + qty * px + fees) if e["side"] == "buy" else \
+            ((held.avg_cost * qty if held is not None else qty * px),)
+        if e["side"] == "sell":
+            after = (*after, b.realized_venue + qty * px - fees - after[0])
+        if not all(math.isfinite(x) for x in after):
+            log.error("ledger: fill entry not booked (the sleeve or the sale's result would be beyond a number): %s",
+                      e.get("activity") or e.get("coid"))
+            return
         if e["side"] == "buy":
             s = self._sleeve(b, *key, e.get("session"))
             s.qty += qty
             s.cost += qty * px + fees
             b.cash -= qty * px + fees
+            self._retrue_split_fraction(b, e, qty)
             return
         s = b.sleeves.get(key)
         basis = s.avg_cost * qty if s is not None else qty * px
@@ -235,8 +255,48 @@ class Ledger:
             return
         s.cost -= basis
         s.qty -= qty
+        self._retrue_split_fraction(b, e, -qty)
         if s.qty <= 1e-9:
-            del b.sleeves[key]
+            b.sleeves.pop(key, None)
+
+    @staticmethod
+    def _retrue_split_fraction(b: Book, e: dict, signed: float) -> None:
+        """T-3: a whole split whose fraction the venue paid in cash (`_split_whole`, not kept) was booked on the
+        shares the ledger held then; the venue split the account's whole holding, this late execution included. The
+        sleeve moves to the venue's whole count, the difference at the split's cash-in-lieu price (as
+        `_split_whole` moves its parts), so the cash paid in lieu is the venue's. Only the latest such split of the
+        symbol that the fill traded before."""
+        day = fill_trade_day(e)
+        recs = [r for r in b.splits.get(e["symbol"], ()) if day and day < r["on"]]
+        if not recs:
+            return
+        for r in recs[:-1]:  # `signed` is in the latest split's terms: each record keeps its own
+            r["exact"] += signed / _ratio_after(recs, r)
+        if recs[-1]["cil"] is None:
+            recs[-1]["exact"] += signed
+            return
+        r = recs[-1]
+        old = r["exact"]
+        r["exact"] = old + signed
+        d = (math.floor(r["exact"] + 1e-9) - math.floor(old + 1e-9)) - signed  # venue's whole shares - booked
+        s = b.sleeves.get((e["strategy"], e["symbol"]))
+        if abs(d) <= 1e-9 or s is None:
+            return
+        px = float(r["cil"])
+        if d > 0:
+            s.qty += d
+            s.cost += d * px
+            b.cash -= d * px
+        else:
+            out = min(-d, s.qty)
+            cost_out = s.avg_cost * out
+            pnl = out * px - cost_out
+            s.qty -= out
+            s.cost -= cost_out
+            b.cash += out * px
+            b.realized_venue += pnl
+            b.day_realized += pnl
+            b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + pnl
 
     def _dividend(self, b: Book, e: dict) -> None:
         if self._seen(b, e):
@@ -273,6 +333,12 @@ class Ledger:
         ratio = float(e["ratio"])
         if not (ratio > 0 and math.isfinite(ratio)):
             return
+        ref = str(e.get("ref") or "")
+        on = ref.split(":")[2] if ref.startswith("split:") and ref.count(":") >= 3 else str(e.get("ex_date") or "")[:10]
+        whole_cash = e.get("whole") and not e.get("kept") and e.get("price") is not None
+        b.splits.setdefault(e["symbol"], []).append({
+            "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None,
+            "exact": sum(s.qty for s in b.holders(e["symbol"])) * ratio})
         if e.get("whole") and e.get("price") is not None:
             self._split_whole(b, e, ratio)
             return
@@ -531,6 +597,50 @@ class Ledger:
         b = self.book(run_id)
         return {"cash": b.cash, "sleeves": {f"{k[0]}|{k[1]}": asdict(s) for k, s in b.sleeves.items()},
                 "closes": [{**asdict(c), "change": c.change} for c in b.closes]}
+
+
+_NY = ZoneInfo("America/New_York")
+
+
+def fill_trade_day(body: Mapping) -> str:
+    """#1181, T-3: the New York day a journalled fill traded on: its venue time (`ts`) when it has one, else its
+    order's session ("" when neither is known)."""
+    ts = body.get("ts")
+    t = ts if isinstance(ts, datetime) else None
+    if t is None and ts:
+        try:
+            t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        except ValueError:
+            t = None
+    if t is not None:
+        return str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(_NY).date())
+    return str(body.get("session") or "")[:10]
+
+
+def _ratio_after(recs: list[dict], r: dict) -> float:
+    """The product of the ratios of `r` and the splits after it in `recs` (the shares one old share became)."""
+    out, seen = 1.0, False
+    for x in recs:
+        seen = seen or x is r
+        if seen and x is not r:
+            out *= x["ratio"]
+    return out
+
+
+def in_split_terms(b: Book, body: Mapping) -> tuple[float, float]:
+    """T-3 (fourth audit, seed 2797083388): (qty, px) of a fill entry as the ledger books it. A fill that traded
+    before the ex-date of a split this book has already folded (a late activity of an execution before the split)
+    is in pre-split terms at the venue: x the ratio of every such split, price / the same; the cash is unchanged.
+    A fill folded before the split is multiplied by the split itself, so it is adjusted exactly once."""
+    qty, px = float(body["qty"]), float(body["px"])
+    day = fill_trade_day(body)
+    if not day:
+        return qty, px
+    r = 1.0
+    for x in b.splits.get(str(body.get("symbol")), ()):
+        if day < x["on"]:
+            r *= x["ratio"]
+    return (qty * r, px / r) if r != 1.0 else (qty, px)
 
 
 def _key(k) -> tuple[str, str]:

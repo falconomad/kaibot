@@ -22,7 +22,8 @@ venue (FaultyBroker)
     fill_duplicate            an account activity is delivered twice (same id), at this read and at later ones
     fill_dropped              an activity is missing from the reads of the next minutes and appears on a later poll
     partial_fill              a market order fills in part (a quarter, half or three quarters), in one to three
-                              executions (one a bar, each its own activity id); the rest never fills
+                              executions (one a bar, each its own activity id); the rest never fills. A forced one
+                              comes in one execution unless the scenario also names `Forced("partial_n", key, n)`
     hold                      the venue does not trade the order for some bars (a slow or halted venue)
     rate_limit                every call is answered 429 for one minute: Alpaca's limit is per account, so a burst
                               hits submit and every read together (final tests audit, finding 5). A hand-written
@@ -36,9 +37,19 @@ venue (FaultyBroker)
                               attempt of the sale is drawn again (audit 2, 5.18; the seeded form of submit_refused)
     endpoint_down             a partial outage: one read endpoint (positions, activities, open orders, the account or
                               one order) answers 503 for a spell of minutes while every other call works (5.18)
+    auth_burst                every call named (or every call: `Forced("auth_burst", "<minute>")`) is refused 401 by
+                              the venue's front end, an HTML page and no order made (audit 4, E-4; 12 Dec 2026 08:57
+                              UTC). Only when a hand-written scenario names it (`Forced("auth_burst",
+                              "<call>|<minute>")`), never drawn: no seed's run changes
     network_down              the host's network is down for a spell of 1, 3 or 10 minutes: every call of the venue,
                               the market data and the store fails together (no answer), the engine stays alive
                               (final tests audit, finding 5; the same spell in all three wrappers, `network_down`)
+
+    slow_venue                every answer to a submit takes seconds of the simulated clock (drawn per try from
+                              `slow_venue`, e.g. 1 to 20 s), so one send pass can run past its window and past the
+                              close (fourth audit, E-2, #1193: 4 Dec took 4.9 s an order). Only when the test sets
+                              `slow_venue` and `on_slow` (the world moves its clock); never drawn by the dice' profile
+                              (no seed's other draws move: its own hash key)
 
 corporate actions (FaultyBroker.advance, before the first bar of a session; audit 2, 5.20). Drawn per (held symbol,
 session), at most one per symbol and session, applied to the account as Alpaca applies them before the open:
@@ -317,6 +328,10 @@ class FaultyBroker(BrokerBase):
         # final tests audit, findings 5 and 6 (False: the draws as before, for a seed pinned to its old world)
         self.rate_limit_account = True  # a drawn 429 minute hits every kind of call (else one kind)
         self.partial_executions = True  # a drawn partial fill comes in one to three executions (else one)
+        # E-2 (#1193): seconds a submit's answer takes, drawn per try (None: at once); `on_slow(seconds)` moves the
+        # test's clock (the venue's answer comes that much later)
+        self.slow_venue: tuple[float, ...] | None = None
+        self.on_slow: Callable[[float], None] | None = None
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -354,6 +369,9 @@ class FaultyBroker(BrokerBase):
             self._note("network_down", call)
             raise BrokerError(0, "faulty: no network (the host's connection is down)")
         minute = _minute(self._now())
+        if self.armed and self._forced("auth_burst", call, minute) is not None:
+            self._note("auth_burst", call)
+            raise BrokerError(401, "<html><head><title>401 Authorization Required</title></head></html>")
         if self.armed and (self._forced("rate_limit", call, minute) is not None
                            or self.dice.hit(self.profile.rate_limit, "rate_limit",
                                             "account" if self.rate_limit_account else call, minute)):
@@ -407,7 +425,9 @@ class FaultyBroker(BrokerBase):
                     part = max(1.0, float(int(float(order.qty) * share)))
                     if part < float(order.qty):
                         forced = self._forced("partial_fill", key, *also) is not None  # (a scenario's: one)
-                        n = 1 if forced or not self.partial_executions \
+                        n_named = self._forced("partial_n", key, *also)  # T-3: a scenario may name the count
+                        n = int(min(int(n_named.param), part)) if forced and n_named is not None \
+                            else 1 if forced or not self.partial_executions \
                             else int(min(self.dice.pick(PARTIAL_EXECUTIONS, "partial_n", key), part))
                         parts = [float(int(part) // n + (1 if i < int(part) % n else 0)) for i in range(n)]
                         self._note("partial_fill", f"{coid} {part:g} of {order.qty:g} in {n}")
@@ -432,7 +452,16 @@ class FaultyBroker(BrokerBase):
                 raise BrokerError(0, f"faulty: no answer to the order for {order.symbol}")
             return o
         finally:
+            self._slow_answer(coid)
             self.on_write("after", what)
+
+    def _slow_answer(self, coid: str) -> None:
+        """E-2 (#1193): the answer to this submit took a drawn number of seconds (`slow_venue`)."""
+        if not (self.armed and self.slow_venue and self.on_slow is not None):
+            return
+        s = float(self.dice.pick(self.slow_venue, "slow_venue", coid, self._tries.get(coid, 0)))
+        if s > 0:
+            self.on_slow(s)
 
     def cancel(self, order_id: str) -> None:
         what = f"venue.cancel {order_id}"

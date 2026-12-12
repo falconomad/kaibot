@@ -33,7 +33,7 @@ from kaibot.engine.core_common import (
 from kaibot.engine.dividends import receivable
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.journal import canon
-from kaibot.engine.ledger import price_key
+from kaibot.engine.ledger import in_split_terms, price_key
 from kaibot.evaluation import gate_report
 
 
@@ -71,7 +71,8 @@ class Bookkeeping:
         sl = b.sleeves.get(key) if b is not None else None
         if sl is None:
             return
-        qty, px, fees = float(body["qty"]), float(body["px"]), float(body.get("fees") or 0.0)
+        qty, px = in_split_terms(b, body)  # T-3: a late sale of shares held before a booked split
+        fees = float(body.get("fees") or 0.0)
         pnl = qty * px - fees - sl.avg_cost * qty
         d.realized_venue += pnl
         d.realized_shadow += pnl
