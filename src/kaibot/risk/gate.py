@@ -17,6 +17,7 @@ byte-identical for the intraday path.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
 
@@ -65,9 +66,10 @@ class BookLimits:
     max_sector_pct: float = 30.0
     max_names: int = 20  # distinct symbols in the multi-day book
     min_cash_pct: float = 2.0  # a FLOOR: cash kept aside (gross may not exceed 100 - this)
-    max_gap_loss_pct: float = 12.0  # loss of the overnight book in the gap scenario (gap_loss_ps)
+    max_gap_loss_pct: float = 12.0  # per-name gap scenario (gap_loss_ps); cannot bind for the momentum rule (S-4)
     # #206: the multi-day book's own run end, % below the book's peak equity (the run's pot plus the book's P&L).
     # Separate from RiskPolicy.run_drawdown_end_pct (the intraday run end, unchanged); see `book_run_ended`.
+    # The line at which the book is SOLD, not the most it can lose: a fall between two checks, or a gap, passes it.
     run_drawdown_end_pct: float = 13.0
     # #458 (M11 2.7; design.md 2.9; stakeholder, 21 Nov 2026: index funds get their own cap): the share of equity
     # the index fund (the universe's market symbol, SPY) may take in a book built with an index core
@@ -80,7 +82,10 @@ class BookLimits:
 BOOK_HARD_CEILINGS = BookLimits(atr_risk_pct=0.25, max_name_pct=HARD_CEILINGS.max_position_pct, max_gross_pct=100.0,
                                 max_overnight_pct=100.0, max_sector_pct=40.0, max_names=30, min_cash_pct=1.0,
                                 max_gap_loss_pct=15.0,
-                                # stakeholder, 13 Nov 2026: 1.5 x the ten-year test's max drawdown at the 100% cap
+                                # stakeholder, 13 Nov 2026: 1.5 x the ten-year test's max drawdown at the 100% cap.
+                                # A TRIGGER, not a bound on the loss (audit 4 S-3, #1207): reaching it starts the
+                                # book's sale at market (confirmed a minute apart); a gap opens past it (a 1987-style
+                                # day: about -24% in a day, 33% from the peak, in the audit's probe)
                                 run_drawdown_end_pct=27.0,
                                 # #458, #600 (stakeholder, 23 Nov 2026): the index fund's cap is 27% at every
                                 # level, and the ceiling is 27 too, so no config edit can raise it (was 97)
@@ -89,8 +94,17 @@ BOOK_FLOORS = ("min_cash_pct",)
 
 # The gap scenario: every overnight position opens this far below its last price; a resting stop does not help
 # (a stop gapped through fills at the open, decision 15 section 5).
+# What it is NOT (audit 4 S-4, #1208): a bound on a one-day loss. It takes each name's gap alone; for the
+# pre-registered rule (k = 0.1%, at most 30 names, 97% invested) it is at most ~9.7% of equity, so the 15% cap
+# never cuts anything, while a 1987-style day costs the same book ~24% (every name falls together). The book
+# scenario below (`book_gap_loss`) is the one that can bind; it is a guard only where a builder names
+# `book_gap_pct` (none does until the pre-registration's amendment is accepted).
 GAP_SCENARIO_PCT = 10.0
 GAP_SCENARIO_ATR = 3.0
+# The BOOK gap scenario (#1208): the index opens this much lower (the S&P 500 on 19 Oct 1987) and every overnight
+# name falls its beta times that, the beta floored here (a name is never assumed to fall less than the index).
+BOOK_GAP_INDEX_PCT = 20.5
+BOOK_GAP_BETA_FLOOR = 1.0
 
 
 def index_cap_dollars(equity: float, lim: BookLimits) -> float:
@@ -130,6 +144,36 @@ def gap_loss_ps(px: float, atr: float | None) -> float:
     `atr=None` gives the 10% floor only; `evaluate` refuses a multi-day buy without a usable ATR (`atr_known`), so
     that value is used only to measure positions already held, never to approve a new one."""
     return max(px * GAP_SCENARIO_PCT / 100, GAP_SCENARIO_ATR * (atr or 0.0))
+
+
+def book_gap_beta(beta: float | None) -> float:
+    """The beta the book scenario uses: the name's own when it is a finite number above the floor, else the floor
+    (missing, NaN, infinite, negative or low betas all count as 1: never "this name falls less")."""
+    if isinstance(beta, int | float) and not isinstance(beta, bool) and math.isfinite(beta):
+        return max(float(beta), BOOK_GAP_BETA_FLOOR)
+    return BOOK_GAP_BETA_FLOOR
+
+
+def book_gap_loss_ps(px: float, beta: float | None, index_gap_pct: float = BOOK_GAP_INDEX_PCT) -> float:
+    """$ lost per share in the book scenario: beta x the index gap, never more than the share's price."""
+    return px * min(book_gap_beta(beta) * index_gap_pct / 100, 1.0)
+
+
+def book_gap_loss(positions: Mapping[str, float], betas: Mapping[str, float | None],
+                  index_gap_pct: float = BOOK_GAP_INDEX_PCT) -> float:
+    """#1208 (audit 4 S-4): $ the overnight book loses when the index gaps `index_gap_pct` lower and every name
+    falls together, by its beta (`book_gap_beta`) times that, at most its whole value. `positions`: $ held per
+    symbol (a value <= 0 holds nothing). Pure; a non-finite value or gap is refused (ValueError), never skipped."""
+    if isinstance(index_gap_pct, bool) or not isinstance(index_gap_pct, int | float) \
+            or not math.isfinite(index_gap_pct) or index_gap_pct < 0:
+        raise ValueError(f"index_gap_pct={index_gap_pct!r} must be a finite number >= 0")
+    loss = 0.0
+    for sym, v in sorted(positions.items()):
+        if not isinstance(v, int | float) or isinstance(v, bool) or not math.isfinite(v):
+            raise ValueError(f"position {sym}={v!r} must be a finite number")
+        if v > 0:
+            loss += book_gap_loss_ps(float(v), betas.get(sym), index_gap_pct)
+    return loss
 
 
 def validate_book(lim: BookLimits, ceil: BookLimits = BOOK_HARD_CEILINGS) -> None:
