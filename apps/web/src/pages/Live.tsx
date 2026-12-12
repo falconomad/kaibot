@@ -44,6 +44,8 @@ const Lines = lazy(() => import("../components/Lines"));
  *  source (components/UpcomingEarnings.tsx), measured: 139 px under 360 px (its line takes three lines), 117 px from 360
  *  to 430 px, 94 px wider. More than the card is a gap under it on that one visit; less would move the page. */
 export const earningsBasePx = (width: number) => (width < 360 ? 139 : 117);
+// #1332 a: Home no longer holds that space on a first visit: the card shows only when it has a date (most days it has
+// none), so a held block was a blank 140 px above the pot. Reserve keeps the late lines' height from the last visit.
 // N10 (#724): "Since you last looked" is its own chunk with its CSS; nothing shows until it loads
 const SinceLastLook = lazy(() => import("../components/SinceLastLook"));
 
@@ -208,7 +210,7 @@ export function Live() {
       <StartBanner state={startState(run, overview)} />
       {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
           own height when it will show (a paper run that is not over) */}
-      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
+      {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
 
       {/* #738: each card has its own error boundary, so one broken card leaves the others on the page */}
       <ErrorBoundary name="Pot">
