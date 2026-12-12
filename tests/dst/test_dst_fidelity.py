@@ -21,9 +21,11 @@ takes what a violation is a symptom of; one seen again goes to the trace.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from scenarios import quiet
-from world import D1, D2, WEEKS, Outage, World, et, run_seed, share_defects
+from world import D1, D2, WEEKS, Outage, Scenario, World, et, run_scenario, run_seed, share_defects
 
 from kaibot.engine.corporate import CorporateActions
 from kaibot.engine.live_daily import LiveDaily
@@ -71,7 +73,11 @@ def test_one_defect_is_reported_once(monkeypatch):
     # and whose drift check read the engine's own lagging fill of D on 30 Oct as drift (#1126): the halt that put
     # the watchdog's stop under the split. With #1126's fix the seed books the inferred split without a stop's sale
     monkeypatch.setattr(LiveDaily, "unbooked_shares", lambda self: {})
-    res = run_seed(796863339, week=OCT, book_loop=True)
+    # the world the seed was found in, before the final tests audit's draws (findings 5, 6): no network spell, the
+    # unadjusted split rule, forward splits only, per-call 429 minutes, one-execution partial fills
+    sc = Scenario.from_seed(796863339, week=OCT, book_loop=True)
+    res = run_scenario(replace(sc, profile=replace(sc.profile, network_down=0.0), split_orders="unadjusted",
+                               reverse_splits=False, audit_v1_venue=False))
     assert len(res.violations) == 1, res.report()
     assert "are not the venue's" in res.violations[0]
     assert sum("(the same defect again)" in t for t in res.trace) >= 2, res.report()

@@ -92,6 +92,9 @@ from kaibot.broker.faulty import (
     DEFAULT_FAULTS,
     DOWN_ENDPOINTS,
     DOWN_MINUTES,
+    NETWORK_FAULTS,
+    SPLIT_ORDER_RULES,
+    SPLIT_ORDERS_DEFAULT,
     FaultProfile,
     FaultyBroker,
     FaultyData,
@@ -132,6 +135,7 @@ SESSIONS = (D1, D2, D3)
 EVENINGS = (D0, D1, D2, D3)
 REGULAR_CLOSE = "16:00"
 FOCUS = {"lease_renew_fail": 6.0, "sale_refused": 2.5, "endpoint_down": 10.0}  # see Scenario.from_seed
+NETWORK_FOCUS_SHARE, NETWORK_FOCUS = 0.25, 15.0  # final tests audit, finding 5: see Scenario.from_seed
 # the liveness mode keeps one of them down: due sales go out all the same (#737). Not the open-orders list: without
 # it the engine cannot learn of a stop the watchdog placed (it has no order id for it), so it can neither cancel it nor
 # sell the shares it holds; that is the stop's design, not a lost send (the sale is refused and tried every minute).
@@ -404,6 +408,12 @@ class Scenario:
     # pre-market, after-hours and overnight prints (`with_extended_prints`), at prices far from the session's, so a
     # reader that takes one for a regular print books a wrong close (invariant 13) or trades on it (invariant 9)
     overnight: bool = False
+    # final tests audit, finding 6: the venue's rule for resting GTC orders at a split (faulty.SPLIT_ORDER_RULES),
+    # drawn per seed until Alpaca answers owner step B5, and whether the corporate actions draw reverse splits too
+    split_orders: str = SPLIT_ORDERS_DEFAULT
+    reverse_splits: bool = False
+    # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
+    audit_v1_venue: bool = True
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -507,10 +517,17 @@ class Scenario:
         if liveness:  # audit 3, T-5: its own stream (nothing else moves)
             keep = (("cancel", "stop"), ("endpoint", random.Random(f"kaibot-dst-keep-{seed}").choice(KEEP_ENDPOINTS)))
         book_stop = "fixed"
+        split_orders, reverse_splits = SPLIT_ORDERS_DEFAULT, False
         if week is SUMMER:  # audit 2 5.18's and 5.20's fault kinds only in the new weeks: a summer seed runs as it did
-            profile = profile.without(*AUDIT2_FAULTS, *CA_FAULTS)
-        elif random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
-            book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
+            profile = profile.without(*AUDIT2_FAULTS, *CA_FAULTS, *NETWORK_FAULTS)
+        else:  # final tests audit, findings 5 and 6: their own stream (nothing else the seed draws moves)
+            rn = random.Random(f"kaibot-dst-v1audit-{seed}")
+            if rn.random() < NETWORK_FOCUS_SHARE:  # a share of the seeds lean on the network outage
+                profile = replace(profile, network_down=min(profile.network_down * NETWORK_FOCUS, 1.0))
+            split_orders = rn.choice(SPLIT_ORDER_RULES)
+            reverse_splits = True
+            if random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
+                book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
         profile = profile.scaled(scale)
         rule = rule or ("real" if book and not wide else "scripted")
         if book:
@@ -534,7 +551,8 @@ class Scenario:
             outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule)
+                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
+                   split_orders=split_orders, reverse_splits=reverse_splits)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -1166,6 +1184,9 @@ class World:
         self.broker = KeptBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
+        self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
+        self.broker.reverse_splits = scenario.reverse_splits
+        self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
         for what, x in scenario.keep:  # audit 3, T-5: the liveness mode's kept faults, switched on at the heal
             if what == "cancel":
                 self.faulty.cancel_of = x
@@ -2225,7 +2246,8 @@ class Checker:
         minute = f"{w.clock().astimezone(UTC):%Y%m%dT%H%M}"
         last = w.broker.log[-1] if w.broker.log else None
         unanswered = last is not None and last[0] == minute and (
-            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("submit_timeout_lost", coid)))
+            last[1:] in (("rate_limit", "submit"), ("endpoint_down", "submit"), ("network_down", "submit"),
+                         ("submit_timeout_lost", coid)))
         if not unanswered:  # the venue took it, or refused it (a fault's refusal or its own, e.g. a merged stock)
             # (12d, audit 3 T-5: a buy the same way: a 429'd or lost submit is no buy that reached the venue)
             (self.sold if side == "sell" else self.bought).setdefault(
@@ -2341,7 +2363,8 @@ class Checker:
                 return False
         lo = f"{(faults_from or start).astimezone(UTC):%Y%m%dT%H%M}"
         hi = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
-        return not any(lo <= m <= hi and f != "calendar_down" for m, f, _ in w.broker.log)
+        return not any(lo <= m <= hi and f != "calendar_down" for m, f, _ in w.broker.log) \
+            and not any(lo <= m <= hi and f == "network_down" for m, f, _ in (*w.data.log, *w.remote.log))
 
     def _held_back(self, now: datetime) -> bool:
         """Does the venue still hold back an account activity (a `fill_dropped` whose minutes are not over)?"""
@@ -2408,11 +2431,18 @@ class Checker:
             return False
         if w.broker._skew is not None and w.broker.armed:
             return False
+        if self._net_down(now):
+            return False  # final tests audit, finding 5: no call of the minute had an answer, made or not
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
         # a minute in which the venue answered nothing but what 12 is about (the positions read down, a refused sale)
         return all(m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] == "positions")
                    or (what.endswith(" kept") and f in (*CANCEL_FAULTS, "endpoint_down"))  # T-5: a kept cancel
                    for m, f, what in w.broker.log)  # holds its own stock only; a kept read holds no sale (#737)
+
+    def _net_down(self, now: datetime) -> bool:
+        """Final tests audit, finding 5: is the host's network down in this minute (its drawn spell)?"""
+        b = self.w.faulty
+        return b.armed and faulty.network_down(b.dice, b.profile, now)
 
     def _down(self, now: datetime) -> set[str]:
         """The venue's read endpoints that are down in this minute: in a drawn spell (whether the engine called them
@@ -2451,7 +2481,7 @@ class Checker:
         except Exception:
             return None
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
-        if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail"):
+        if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail") or self._net_down(now):
             return None
         if self._down(now) - set(BUYS_WITHOUT):
             return None  # a read a buy needs is down this minute, called or not (its spell, or the kept one)
