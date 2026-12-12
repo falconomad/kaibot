@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import { procState } from "./pages/Health";
+import { STRIP, steps } from "./pages/HowItDecides";
+import { UNKNOWN_STOPS } from "./lib/stopfacts";
+import motionSrc from "./components/MotionCard.tsx?raw";
 import { SoldList } from "./pages/Positions";
 import { render, text } from "./pages/testkit";
 import { parseSold } from "./lib/multiday";
@@ -22,6 +25,15 @@ describe("audit 5 P3", () => {
       exit_px: 301.11, pnl_usd: 446.69, dividends: 0, days_held: 21, reason: "gap" }]);
     const t = text(render(<SoldList sold={sold} />));
     expect(t).toContain("BIIB Wed 9 Dec · a big daily move · held 21 days · 9 shares +$446.69 +19.7%");
+  });
+  it("#1334 f g h: How kaibo decides opens with five boxes, and step 3 names the live rule's limits, not a daily stop", () => {
+    expect(STRIP).toHaveLength(5);
+    const s3 = steps(UNKNOWN_STOPS)[2].p.join(" ");
+    expect(s3).not.toMatch(/daily stop/);
+    expect(s3).toContain("how far the book may fall from its peak");
+  });
+  it("#1335 c: 'Reduce motion', not a second 'Pause' beside 'Pause buying'", () => {
+    expect(motionSrc).toContain(">Reduce motion</h2>");
   });
   it("#1336 e: no button inside a link on the shell's 'No runs yet'", () => {
     expect(shellSrc).not.toMatch(/<Link[^>]*><button/);
