@@ -1,0 +1,58 @@
+/* The Rule page (docs/design/rule_page.md): existing tokens only; no .kb- rule (UI-12). */
+.rule-cols { display: grid; gap: 20px; grid-template-columns: 1fr; align-items: start; }
+.rule-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+@media (min-width: 1100px) { .rule-cols { grid-template-columns: 7fr 5fr; } }
+@media (min-width: 761px) and (max-width: 1099px) { .rule-cols .card { padding: 24px; } }
+
+.rule-halt { background: var(--loss-tint); border-color: var(--loss-line); }
+.rule-name { margin: 0 0 6px; }
+.rule-tag { margin: 0 0 14px; }
+.rule-lines, .rule-ev, .rule-next { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.rule-lines dt, .rule-ev dt, .rule-cap { font-size: 13px; font-weight: 600; color: var(--slate); }
+.rule-lines dd, .rule-ev dd { margin: 2px 0 0; font-size: 17px; line-height: 1.45; }
+.rule-ev dd { font-size: 15px; }
+@media (min-width: 761px) {
+  .rule-lines > div, .rule-ev > div { display: grid; grid-template-columns: 150px 1fr; gap: 14px; }
+  .rule-lines dd, .rule-ev dd { margin: 0; }
+}
+.rule-card-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 0 0; }
+.rule-card-links a, .rule-ev a { color: var(--sea-text); }
+
+.rule-level-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.rule-level-name { font-size: 17px; }
+.rule-receipt { margin: 10px 0 0; font-size: 15px; }
+.rule-undo-btn { font-size: 15px; min-height: 44px; }
+.rule-undo { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; }
+.rule-undo-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.rule-meter { display: flex; align-items: center; gap: 12px; }
+.rule-meter .bar { flex: 1 1 auto; position: relative; height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.rule-meter .bar > i { position: absolute; inset: 0; transform-origin: left; background: var(--ink); }
+.rule-meter .num { font-size: 13px; white-space: nowrap; }
+
+.rule-locked { list-style: none; margin: 0; padding: 0; }
+.rule-locked li { display: flex; gap: 12px; align-items: flex-start; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.rule-locked li svg { flex: none; margin-top: 3px; color: var(--stale); }
+.rule-locked li > span { display: flex; flex-direction: column; gap: 2px; }
+.rule-locked-label { font-size: 17px; }
+
+.rule-next > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.rule-next dt { font-variant-numeric: tabular-nums; }
+.rule-next dd { margin: 0; color: var(--slate); }
+
+.rule-rows { display: flex; flex-direction: column; gap: 12px; }
+.rule-link { display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 14px 22px; color: inherit; text-decoration: none; font-weight: 600; }
+.rule-retired { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.rule-retired a { color: var(--sea-text); }
+
+.rule-levels { border: 0; margin: 0 0 14px; padding: 0; }
+.rule-levels [role="radiogroup"] { display: flex; flex-direction: column; gap: 10px; }
+.rule-level { display: flex; gap: 12px; align-items: flex-start; min-height: 64px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 16px; cursor: pointer; }
+.rule-level.on { border: 2px solid var(--ink); padding: 11px 13px; }
+.rule-level input { margin-top: 4px; accent-color: var(--ink); }
+.rule-level-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.rule-level-text b { font-size: 17px; font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
+.rule-level-title { display: flex; gap: 8px; align-items: center; }
+.rule-effect { border: 1px solid var(--rule); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 15px; }
+.rule-sheet-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-top: 16px; }
+.sk-card { display: block; height: 160px; border-radius: 20px; background: var(--surface-2); }
+.sk-line { display: inline-block; width: 60%; height: 16px; border-radius: 8px; background: var(--surface-2); }

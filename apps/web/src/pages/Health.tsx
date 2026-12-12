@@ -279,7 +279,7 @@ export function Health() {
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
-        <li><Link to="/gate" className="row"><span className="row-mid"><b>Go / no-go</b><span className="muted">The ten-year test and the bar for real money</span></span>
+        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the bar for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>
       {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for the engine: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}

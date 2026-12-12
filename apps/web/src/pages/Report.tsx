@@ -76,7 +76,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
         <ul className="rows" aria-label="Buys and sells that day">{fills.map((f, i) => (
           <li key={`${f.coid ?? f.activity ?? ""}-${f.ts}-${i}`}><div className="row">
             <StockBadge symbol={f.symbol} size={36} />
-            <span className="row-mid"><b>{f.side === "buy" ? "Bought" : "Sold"} {f.symbol}</b><span className="muted">{f.qty} share{f.qty === 1 ? "" : "s"} at {money(f.venue_px)}{f.side === "sell" ? ` · ${reasonText(failsafeCoid(f.coid) ? FAILSAFE_STOP : f.exit_reason)}` : ""} · {timeEt(f.filled_at ?? f.ts)}</span></span>
+            <span className="row-mid"><b>{f.side === "buy" ? "Bought" : "Sold"} {f.symbol}</b><span className="muted">{f.qty} share{f.qty === 1 ? "" : "s"} at {money(f.venue_px)}{f.side === "sell" ? ` · ${reasonText(failsafeCoid(f.coid) ? FAILSAFE_STOP : f.exit_reason)}` : ""} · {clock(f.filled_at ?? f.ts)}</span></span>
           </div></li>))}</ul>
       </>)}
       {fillsQ.isError && <ErrorState compact what="The day's buys and sells" error={fillsQ.error} retry={() => fillsQ.refetch()} />}
@@ -136,7 +136,7 @@ function EvidenceCard({ runId }: { runId: number }) {
       <h2 id="ev-h">Day-trade evidence counter</h2>
       {/* W-8 (#885): kb_evidence counts closed day trades (kaibot.trade) of the retired day rules only */}
       <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>Closed day trades of the retired day rules. The rule that trades now holds stocks for
-        weeks and is not counted here; whether any rule may trade real money is on <Link to="/gate">Go / no-go</Link>.</p>
+        weeks and is not counted here; whether any rule may trade real money is on <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
       {q.isError && <ErrorState compact what="The evidence counter" error={q.error} retry={() => q.refetch()} />}
       {q.isPending && <p className="skeleton" role="status">Loading…</p>}
       {/* Only real numbers: while loading or after an error the counter would read "0 / 900" and "No closed trades yet". */}
@@ -321,7 +321,7 @@ export function Report() {
       <Accordion title="How to read this">
         <p style={{ fontSize: 15, margin: 0 }}>The report is ready after each session closes (16:00 ET, 22:00 CET). Every number is after costs and uses the
           worse of the broker's fills and {NAME}'s shadow cost model. Expect 4–5 losing days in 10. Whether a rule may ever trade real money is
-          decided by the go / no-go test of its live paper record (<Link to="/gate">Go / no-go</Link>), not by one good day. Pot start {money(run.amount_usd)}.</p>
+          decided by the go / no-go test of its live paper record (<Link to="/rule#evidence">Rule › Evidence</Link>), not by one good day. Pot start {money(run.amount_usd)}.</p>
       </Accordion>
     </>
   );

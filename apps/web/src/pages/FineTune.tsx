@@ -69,7 +69,7 @@ export function FineTune() {
   const setWin = (ns: number, ne: number) => edit({ ...body, timing: { ...body.timing, entry_start: toHhmm(ns), entry_end: toHhmm(ne) } });
   return (<>
     <div className="kb-fine-head">
-      <Link to="/strategy" className="kb-back">← Strategy</Link>
+      <Link to="/rule/retired" className="kb-back">← Strategy</Link>
       <h1 className="kb-h1" tabIndex={-1}>Fine-tune</h1>
       <span className="muted">Every setting, one row each. Pickier or smaller, never riskier than {levelName}.</span>
       <OffNote />

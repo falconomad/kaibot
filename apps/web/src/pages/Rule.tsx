@@ -1,0 +1,339 @@
+// The Rule page (R1, #1339) and the Change level sheet (R2, #1340): docs/design/rule_page.md, epic #1337 stage 1.
+// "What does kaibo follow, how good is it, what happens next, and what can I change?" on one page, read-only except
+// for the level. The level is sent with the existing `set_level` command only, after a confirmation, with one
+// idempotency key per intent (lib/intentkey.ts, W4-09). Nothing here can loosen a hard limit: the three levels are
+// the profiles' own, which only tighten HARD_CEILINGS. Paper only: there is no live-trading control anywhere.
+// Go / no-go's content lives here now (UI-15): the ten-year verdict in Evidence, the other rules and the closed-trade
+// report under "Other rules tested". Strategy, Fine-tune and My lists (the retired day rules, #1320) sit behind one
+// closed row at the end; nothing of them is deleted.
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { engineChip, livePot, useRunCtx } from "../components/Shell";
+import { engineDetail, experimentsOf, Whole } from "../components/Experiment";
+import { Sheet } from "../components/Sheet";
+import { Accordion } from "../components/Accordion";
+import { useBook } from "../components/useBook";
+import { api, type Level, type Overview, type Run } from "../lib/api";
+import { levelPlan } from "../lib/derive";
+import { experimentView, findExperiment, multiDayFrom, retesting, type Experiment } from "../lib/experiment";
+import { bookLine } from "../lib/multiday";
+import { mtmCurve } from "../lib/book";
+import { dateWord, clock, pct } from "../lib/fmt";
+import { intentKeys } from "../lib/intentkey";
+import { nextAction, sessionsFrom, etAt } from "../lib/nextaction";
+import { serverNow } from "../lib/serverclock";
+import { commandText } from "../lib/explain";
+import {
+  HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
+  nextWeekly, pct1, receiptText, ruleLines, scheduledText, sendClock, type ReceiptStep,
+} from "../lib/rule";
+import { Gate as OtherRulesReport } from "./Gate";
+import { NAME, REPO_DIR } from "../brand/brand";
+import "./rule.css";
+
+const RULE = "trend_momentum";
+/** The rule's written test plan (its pre-registration) in the public repository. */
+const PREREG_URL = `https://github.com/falconomad/${REPO_DIR}/blob/main/docs/prereg/trend_momentum.md`;
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
+const ACTIVE = ["scheduled", "running", "paused"];
+
+/** The retired day rules' pages (#1320): reachable from one closed row only, out of the navigation. */
+export const RETIRED = "/rule/retired";
+export const RETIRED_FINE_TUNE = "/rule/retired/fine-tune";
+
+export function Rule() {
+  const { run, overview, red, link } = useRunCtx();
+  const now = serverNow();
+  const detail = engineDetail(overview?.heartbeat);
+  const md = multiDayFrom(detail);
+  const line = bookLine(obj(detail)?.multi_day, run.id);
+  const exp = findExperiment(RULE, experimentsOf(overview?.heartbeat));
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const sessions = sessionsFrom(etAt(now).day, calendar.data?.sessions, obj(detail)?.next_open);
+  const weekly = nextWeekly(now, sessions);
+  const paper = run.kind === "paper";
+  const runEnded = paper && !ACTIVE.includes(run.status);
+  const bookEnded = paper && (line?.ended === true || md?.bookEnded === true);
+  const ended = runEnded || bookEnded;
+  const chip = overview ? engineChip(overview, run, undefined, now, link) : null;
+  const halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
+
+  return (
+    <>
+      <h1 className="page-title">Rule</h1>
+      {halted && (
+        <p className="banner rule-halt" role="alert"><b>{halted}.</b> The level cannot be changed until this is cleared.{" "}
+          <Link to="/health">Engine and safety ›</Link></p>
+      )}
+      <div className="rule-cols">
+        <div className="rule-col">
+          <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
+          <section className="card" aria-labelledby="ev-h" id="evidence">
+            <h2 id="ev-h">Evidence</h2>
+            <Evidence run={run} overview={overview} exp={exp} />
+          </section>
+          <section aria-labelledby="other-h" className="rule-rows">
+            <h2 id="other-h" className="sr-only">More about this rule and the others</h2>
+            <Accordion title="Other rules tested" hint="go / no-go" id="other-rules">
+              <OtherRulesReport embedded />
+            </Accordion>
+            <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
+            <Accordion title="Retired day-rule settings (do not affect trading)" id="retired">
+              <p className="muted" style={{ marginTop: 0 }}>These pages set up the two day rules, which are switched off. Nothing on them reaches the rule above.</p>
+              <ul className="rule-retired">
+                <li><Link to={RETIRED}>Strategy: starting point and focus</Link></li>
+                <li><Link to={RETIRED_FINE_TUNE}>Fine-tune</Link></li>
+                <li><Link to={`${RETIRED}?lists=1`}>My lists</Link></li>
+              </ul>
+            </Accordion>
+          </section>
+        </div>
+        <div className="rule-col">
+          {paper && !ended && (
+            <section className="card" aria-labelledby="lv-h">
+              <h2 id="lv-h">What you can change</h2>
+              {overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={line?.endPct ?? null}
+                halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
+                : <span className="sk sk-card" role="status" aria-label="Loading the level" />}
+            </section>
+          )}
+          {paper && runEnded && (
+            <section className="card"><h2>What you can change</h2>
+              <p className="muted" style={{ margin: 0 }}>This run has ended. Start over is in <Link to="/settings">Run &amp; settings</Link>.</p></section>
+          )}
+          {paper && !ended && (
+            <section className="card" aria-labelledby="nx-h">
+              <h2 id="nx-h">What happens next</h2>
+              <NextBlock run={run} overview={overview} weekly={weekly} live={chip?.live ?? false} asleep={chip?.asleep ?? false}
+                journal={chip?.journal === true} now={now} calendar={calendar.data?.sessions} />
+            </section>
+          )}
+          <section className="card" aria-labelledby="lk-h">
+            <h2 id="lk-h">What {NAME} decides, not you</h2>
+            <ul className="rule-locked">
+              {LOCKED_ROWS.map((r) => (
+                <li key={r.label}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11" /></svg>
+                  <span><span className="rule-locked-label">{r.label}</span><span className="muted">{r.value}</span></span>
+                </li>
+              ))}
+            </ul>
+            <p className="muted" style={{ marginBottom: 0, fontSize: 14 }}>{LOCKED_WHY}</p>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- 1. the rule card
+
+function RuleCard({ exp, sendDay, ended, runEnded }: { exp: Experiment | null; sendDay: string | null;
+  ended: ReturnType<typeof bookLine>; runEnded: Run | null }) {
+  // the weekly orders' time on the viewer's clock and New York's; a day is needed for summer and winter time
+  const orderClock = sendDay ? sendClock(sendDay) : "15:50 ET";
+  const tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak`
+    : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}`
+    : exp ? experimentView(exp).text : "Experiment · paper only";
+  return (
+    <section className="card rule-card" aria-labelledby="rc-h">
+      <h2 id="rc-h" className="rule-name">Trend momentum</h2>
+      <p className="rule-tag"><span className="tag exp-tag"><Whole text={tag} /></span></p>
+      <dl className="rule-lines">
+        {ruleLines(orderClock).map((l) => (
+          <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>
+        ))}
+      </dl>
+      <p className="rule-card-links">
+        <a href={PREREG_URL} target="_blank" rel="noopener">
+          The written test plan ›<span className="sr-only"> (opens in a new tab)</span></a>
+        <Link to="/how">How {NAME} decides ›</Link>
+      </p>
+      {ended && <p className="muted" style={{ marginBottom: 0 }}>Start over is in <Link to="/settings">Run &amp; settings</Link>.</p>}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- 2. what you can change, and the sheet (R2)
+
+type Sent = { level: Level; at: number; doneAt: number | null };
+
+function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null;
+  endPct: number | null; halted: string | null; offline: boolean; nextOpen: unknown }) {
+  const qc = useQueryClient();
+  const plan = levelPlan(run, overview.segments);
+  const current: Level = plan.current ?? run.level ?? "balanced";
+  const book = useBook(run);
+  const potRaw = livePot(run, overview, book.book.data, book.series.data).pot;
+  const pot = Number.isFinite(potRaw) && potRaw > 0 ? potRaw : null;
+  const [open, setOpen] = useState(false);
+  const [undo, setUndo] = useState(false);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const keys = useRef(intentKeys()).current;
+  const cmd = useMutation({
+    mutationFn: (level: Level) => api.command("set_level", { level }, keys.key("set_level", { level })),
+    onSuccess: (_r, level) => {
+      keys.done("set_level", { level });
+      setSent({ level, at: Date.now(), doneAt: null });
+      setOpen(false); setUndo(false);
+      void qc.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+  const pending = overview.pending_commands.some((p) => p.kind === "set_level");
+  // the receipt: sent -> applied once the engine has taken the command off the queue
+  useEffect(() => {
+    if (sent && sent.doneAt === null && !pending && !cmd.isPending) {
+      const t = setTimeout(() => setSent((s) => (s && s.doneAt === null ? { ...s, doneAt: Date.now() } : s)), 0);
+      return () => clearTimeout(t);
+    }
+  }, [sent, pending, cmd.isPending]);
+  const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : offline ? "offline" : "sent";
+  const lines = levelCardLines(current, pot, endPct);
+  const scheduled = plan.next ? scheduledText(current, plan.next) : null;
+  const end = endPct ?? null;
+  const shownFall = fall ?? null;
+  return (
+    <>
+      <div className="rule-level-head">
+        <span><span className="rule-cap">Level</span> <b className="rule-level-name">{levelName(current)}</b></span>
+        <button type="button" className="primary" disabled={!!halted || cmd.isPending} onClick={() => { cmd.reset(); setOpen(true); }}
+          aria-haspopup="dialog">Change level</button>
+      </div>
+      {halted && <p className="muted" style={{ fontSize: 14 }}>Change level waits until the problem above is cleared.</p>}
+      {step ? (
+        <p role="status" className="rule-receipt">{receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled)}
+          {step === "applied" && plan.next && <> <UndoButton onAsk={() => setUndo(true)} /></>}</p>
+      ) : scheduled ? (
+        <p role="status" className="rule-receipt">{scheduled}. <UndoButton onAsk={() => setUndo(true)} /></p>
+      ) : null}
+      {undo && plan.next && (
+        <p className="banner rule-undo" role="alertdialog" aria-label="Undo the level change">
+          Keep {levelName(current)} after all? The change to {levelName(plan.next.level)} is not made.
+          <span className="rule-undo-actions">
+            <button type="button" onClick={() => setUndo(false)}>No, keep the change</button>
+            <button type="button" className="primary" disabled={cmd.isPending} onClick={() => cmd.mutate(current)}>Yes, keep {levelName(current)}</button>
+          </span>
+        </p>
+      )}
+      {cmd.isError && !open && <p className="loss" role="alert">Not sent: {errWords(cmd.error)}. Try again.</p>}
+      <p style={{ marginBottom: 4 }}>{lines.invested}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{lines.caps}</p>
+      <p style={{ marginBottom: 6 }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
+      {shownFall !== null && end !== null && (
+        <div className="rule-meter">
+          <div className="bar" role="meter" aria-label="Below the peak" aria-valuenow={Number(shownFall.toFixed(1))} aria-valuemin={0} aria-valuemax={end}
+            aria-valuetext={`${pct1(shownFall)} of ${pct1(end)}`}>
+            <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, shownFall / end))})` }} />
+          </div>
+          <span className="num muted">{pct1(shownFall)} of {pct1(end)}</span>
+        </div>
+      )}
+      {offline && !step && <p className="muted" style={{ fontSize: 14 }}>{NAME} is not running now; a change is picked up when it is back.</p>}
+      {pending && !sent && <p className="muted" style={{ fontSize: 13 }}>Waiting for the engine: {commandText("set_level")}</p>}
+      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall}
+        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? errWords(cmd.error) : null}
+        onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
+    </>
+  );
+}
+
+const errWords = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function UndoButton({ onAsk }: { onAsk: () => void }) {
+  return <button type="button" className="linkbtn rule-undo-btn" onClick={onAsk}>Undo</button>;
+}
+
+/** R2: three levels, the current one marked; the confirm button stays off until another level is chosen and names the
+ *  change and its date. An arrow key only moves the choice: nothing is sent without the button. */
+export function LevelSheet({ open, onClose, current, pot, fall, from, sending, error, onConfirm }: { open: boolean; onClose: () => void;
+  current: Level; pot: number | null; fall: number | null; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
+  const [choice, setChoice] = useState<Level>(current);
+  useEffect(() => { if (open) setChoice(current); }, [open, current]);
+  const changed = choice !== current;
+  const note = changed ? endLineNote(fall, choice) : null;
+  const when = dateWord(from);
+  return (
+    <Sheet open={open} onClose={onClose} title={`How much room should ${NAME} have?`}>
+      <p className="muted" style={{ marginTop: 0 }}>Applies from the next session, {when}.</p>
+      <fieldset className="rule-levels">
+        <legend className="sr-only">Level</legend>
+        <div role="radiogroup" aria-label="Level">
+          {LEVEL_ORDER.map((lv) => {
+            const [a, b] = levelOptionLines(lv, pot);
+            return (
+              <label key={lv} className={`rule-level${choice === lv ? " on" : ""}`}>
+                <input type="radio" name="level" value={lv} checked={choice === lv} onChange={() => setChoice(lv)}
+                  data-autofocus={lv === current ? "" : undefined} />
+                <span className="rule-level-text">
+                  <span className="rule-level-title"><b>{levelName(lv)}</b>{lv === current && <span className="tag info">Current</span>}</span>
+                  <span className="muted">{a}</span><span className="muted">{b}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "4px 0 0" }}>{HOLDINGS_EFFECT}</p></div>
+      {note && <p className="muted">{note}</p>}
+      {error && <p className="loss" role="alert">Not sent: {error}. Try again.</p>}
+      <div className="rule-sheet-actions">
+        <button type="button" onClick={onClose}>Keep {levelName(current)}</button>
+        <button type="button" className="primary" disabled={!changed || sending} onClick={() => onConfirm(choice)}>
+          {changed ? `Change to ${levelName(choice)} from ${when}` : "Choose another level"}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- 4. what happens next
+
+function NextBlock({ run, overview, weekly, live, asleep, journal, now, calendar }: { run: Run; overview: Overview | undefined;
+  weekly: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; now: number; calendar?: string[] }) {
+  if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
+  if (!weekly) return <p className="muted" style={{ margin: 0 }}>The next decision day is {NOT_YET}.</p>;
+  const beat = overview.heartbeat.find((h) => h.process === "engine");
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal }, now, calendar });
+  const off = !live && !asleep;
+  // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
+  const extra = sentence && !/^Next: weekly orders/.test(sentence) ? sentence.replace(/^Next: /, "") : null;
+  return (
+    <>
+      {off && <p style={{ marginTop: 0 }}>When {NAME} is back: next decision {dateWord(weekly.decide)}.</p>}
+      <dl className="rule-next">
+        <div><dt>{dateWord(weekly.decide)} after the close</dt><dd>{NAME} decides</dd></div>
+        <div><dt>{dateWord(weekly.send)} {sendClock(weekly.send)}</dt><dd>orders go out</dd></div>
+      </dl>
+      {extra && <p className="muted" style={{ marginBottom: 0, fontSize: 14 }}>{extra.charAt(0).toUpperCase() + extra.slice(1)}.</p>}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- 5. evidence
+
+function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undefined; exp: Experiment | null }) {
+  const paper = run.kind === "paper";
+  const { series } = useBook(run);
+  const pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [];
+  const last = pts.at(-1);
+  const verdict = !exp ? `${NOT_YET} (the engine sends it while it runs)`
+    : exp.evidence === "failed_gate_b"
+      ? retesting(exp)
+        ? `Being re-run on the full stock list${exp.decided ? `; the first test (${dateWord(exp.decided)}) did not pass` : ""}. Until a new result is in, it counts as not passed.`
+        : `Did not pass${exp.decided ? ` (${dateWord(exp.decided)})` : ""}: on ten years of past prices, after costs, it did not clear the bar set before the test.`
+      : experimentView(exp).text;
+  return (
+    <dl className="rule-ev">
+      <div><dt>Ten-year test</dt><dd>{verdict}</dd></div>
+      <div><dt>Why it runs anyway</dt><dd>A paper experiment, to check that live trading matches the test. It never trades real money.
+        Review date: {NOT_YET}.</dd></div>
+      <div><dt>On paper so far</dt><dd>{!paper ? "A replay on past data: no paper record."
+        : series.isError ? <>The record couldn't load. {NAME} keeps trading. <button type="button" className="linkbtn" onClick={() => { void series.refetch(); }}>Try again</button></>
+        : !last ? (series.isPending ? <span className="sk sk-line" role="status" aria-label="Loading" /> : "No closed session yet.")
+        : <>{pts.length} session{pts.length === 1 ? "" : "s"} · pot {pct(((last.pot - run.amount_usd) / run.amount_usd) * 100, 1)} · same amount in SPY{" "}
+          {pct(((last.spy - run.amount_usd) / run.amount_usd) * 100, 1)} <Link to="/report">Report ›</Link></>}</dd></div>
+      <div><dt>Ideas tested</dt><dd>{NOT_YET}. Every test raises the pass mark.</dd></div>
+    </dl>
+  );
+}
