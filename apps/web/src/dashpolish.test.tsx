@@ -25,7 +25,7 @@ describe("trading days and the missing ones", () => {
     const data: Curve[] = ["2026-11-30", "2026-12-01", "2026-12-03", "2026-12-04"].map((s, i) => ({ session: s, pot: 100000 + i, spy: 100000 - i }));
     const html = renderToStaticMarkup(<PotChart data={data} start={100000} />);
     expect(html).toContain('data-note="missing-session"');
-    expect(html.replace(/<[^>]+>/g, " ")).toMatch(/No close in the record for [^:]*(2 Dec|Dec[^:]*2)[^:]*: the line joins the days either side\./);
+    expect(html.replace(/<[^>]+>/g, " ")).toMatch(/No close in the record for [^:]*(?:Dec[^:]*2|2 Dec)[^:]*: the line joins the days either side\./);
     const whole = renderToStaticMarkup(<PotChart data={data.filter((d) => d.session !== "2026-12-03").concat()} start={100000} />);
     expect(whole).toContain('data-note="missing-session"'); // 2 and 3 Dec now both missing
   });

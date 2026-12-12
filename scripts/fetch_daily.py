@@ -293,6 +293,9 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
     ap.add_argument("--no-reference", action="store_true", help="skip Alpaca's adjusted series (no adjustment check)")
     ap.add_argument("--no-actions", action="store_true", help="skip the corporate actions")
     ap.add_argument("--refresh", action="store_true", help="download every key again")
+    ap.add_argument("--incremental", action="store_true",
+                    help="#1269 D4-10: ask only for the last 10 stored sessions of a key (the overlap is checked for "
+                         "revisions, #1236) and download a key in full once a week; the night job passes it")
     ap.add_argument("--retry-holes", action="store_true", help="ask again for keys that returned nothing")
     ap.add_argument("--allow-shorter", action="store_true",
                     help="#848: a deliberate repair may replace a key's file with a shorter answer (never by default)")
@@ -404,10 +407,13 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
     shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
+    asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
+    revised: dict[str, int] = {}  # #1236: key -> stored values the vendor changed in this run (revisions.csv)
     for i, r in enumerate(reqs, 1):
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
-                               retry_holes=a.retry_holes, allow_shorter=a.allow_shorter)
+                               retry_holes=a.retry_holes, allow_shorter=a.allow_shorter,
+                               incremental=getattr(a, "incremental", False))
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)
@@ -421,6 +427,10 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                   "was stored for it. Tell the Data team.", flush=True)
             return 1
         counts[out.status] += 1
+        if out.status in ("fetched", "kept", "shorter"):
+            asked.append(r.key)
+        if out.revised:
+            revised[r.key] = out.revised
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
                   + (" + adjusted reference" if out.reference else ""), flush=True)
@@ -448,6 +458,11 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                       "Tell the Data team.", flush=True)
                 return 1
     apply_joins(root)
+    rep = db.write_revisions_report(root, now, revised)
+    if rep["values"]:
+        print(("WARNING: " if rep["verdict"] == "ALARM" else "")
+              + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
+              f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236)", flush=True)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
@@ -476,16 +491,50 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         if info["unusable_rows"]:
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
+        write_end_outcomes(root, now)
     print_status(root, reqs)
+    # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
+    # is recorded (asked MAX_ASKS times for k, few of them) with a reason
+    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now)
+    if cov["lagging"]:
+        print(f"{len(cov['lagging'])} live key(s) lack session {cov['session']}: "
+              + ", ".join(f"{k} (asked {cov['asks'][k]}x)" for k in cov["lagging"][:20])
+              + (" ..." if len(cov["lagging"]) > 20 else ""), flush=True)
     if shorter:
         print(f"FAILED: {len(shorter)} key(s) answered with fewer sessions than their stored file, which was kept: "
               f"{', '.join(shorter[:10])}. Not marked complete. Tell the Data team; a deliberate repair: "
               "--refresh --allow-shorter --symbols KEY", flush=True)
         return 1
+    if full_run(a) and not cov["complete"]:
+        print(f"NOT COMPLETE through {through}: {len(cov['pending'])} live key(s) have no bar of {cov['session']} "
+              f"yet ({', '.join(cov['pending'][:10])}). The marker is not written; run the same command again "
+              "later: it asks only for what is missing"
+              + ("" if cov["few"] else " (too many to record as halted: the vendor is late; nothing is recorded)")
+              + ".", flush=True)
+        return 1
     if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
-        db.write_complete(root, through, now, len(reqs))
-        print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
+        db.write_complete(root, through, now, len(reqs), cov, db.store_fingerprint(root)["sha256"])
+        print(f"Fetch complete through {through} ({db.complete_path(root)}): {cov['holding']} of {cov['live']} live "
+              f"keys hold {cov['session']}" + ("; recorded without it: " + ", ".join(
+                  f"{m['key']} ({m['reason']})" for m in cov["missing"]) if cov["missing"] else "") + ".", flush=True)
     return 0
+
+
+def write_end_outcomes(root: Path, now: datetime) -> int | None:
+    """#1240 (audit 4, D4-6): the outcome of every ended index company with a merger or removal action
+    (`sp500_pit.derive_outcomes`) into daily/outcomes_from_actions.csv, which `read_outcomes` reads after the
+    hand-kept outcomes.csv. A membership that cannot be read leaves the file as it was."""
+    from kaibot.ingest import sp500_pit as pit
+
+    try:
+        rows = pit.derive_outcomes(pit.Membership.load(today=now.astimezone(ET).date(), store=root), root, now)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"End outcomes (#1240): not derived ({type(e).__name__}: {str(e)[:200]})", flush=True)
+        return None
+    n = pit.write_derived_outcomes(rows, Path(root) / pit.DERIVED_OUTCOMES)
+    print(f"End outcomes (#1240): {n} ended companies have a merger or removal outcome "
+          f"({Path(root) / pit.DERIVED_OUTCOMES})", flush=True)
+    return n
 
 
 def apply_joins(root: Path) -> list[dict]:

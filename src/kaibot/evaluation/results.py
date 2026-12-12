@@ -223,7 +223,9 @@ def _meta(f: Path, rep: dict) -> dict:
             "window": rep.get("oos_window") or rep.get("window") or (rep.get("summary") or {}).get("oos_window"),
             "start": rep.get("start"), "end": rep.get("end"), "bars": rep.get("bars"),
             "report_rule": rep.get("rule") or rep.get("version") or rep.get("experiment"),
-            "universe_keys": universe_keys(rep)}
+            "universe_keys": universe_keys(rep),
+            # #1245 (audit 4 R-6): the store manifest hash the run read (evaluation.snapshot), when it recorded one
+            "data_snapshot": rep.get("data_snapshot") if isinstance(rep.get("data_snapshot"), dict) else None}
 
 
 def universe_keys(rep: dict) -> int | None:

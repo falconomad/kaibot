@@ -271,7 +271,7 @@ export function Live() {
           <section aria-labelledby="bar-h">
             <h3 id="bar-h">Go / no-go</h3>
             <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test on its live paper record,
-              which the engine works out after each close. Where it stands: <Link to="/gate">Go / no-go</Link>.</p>
+              which the engine works out after each close. Where it stands: <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
           </section>
           {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
             <section aria-labelledby="rules-h">

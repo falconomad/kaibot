@@ -211,8 +211,58 @@ def read_ticker_map(path: Path = TICKER_MAP) -> dict[str, list[Alias]]:
     return out
 
 
-def read_outcomes(path: Path = OUTCOMES) -> dict[str, tuple[float, str]]:
-    return {r["company"].strip().upper(): (float(r["terminal_return"]), r["outcome"].strip()) for r in _rows(path)}
+DERIVED_OUTCOMES = "outcomes_from_actions.csv"  # #1240: under the daily store, written by scripts/fetch_daily.py
+DERIVED_COLUMNS = ["company", "key", "terminal_return", "outcome", "source"]
+
+
+def _default_store() -> Path:
+    from kaibot.common import switches
+
+    return Path(switches.get("KAIBOT_DAILY_DATA") or ROOT / "data") / "daily"
+
+
+def read_outcomes(path: Path = OUTCOMES, store: Path | None = None) -> dict[str, tuple[float, str]]:
+    """Known ends of listed life: company -> (terminal return, outcome). #1240 (audit 4, D4-6): the outcomes the
+    fetch derived from Alpaca's merger and removal actions (`<store>/outcomes_from_actions.csv`; store: the daily
+    store the engine reads, KAIBOT_DAILY_DATA) are read too; a row of the hand-kept file always wins."""
+    out: dict[str, tuple[float, str]] = {}
+    derived = Path(store if store is not None else _default_store()) / DERIVED_OUTCOMES
+    if derived.is_file():
+        for r in _rows(derived):
+            try:
+                out[r["company"].strip().upper()] = (float(r["terminal_return"]), r["outcome"].strip())
+            except (KeyError, TypeError, ValueError):
+                continue
+    out |= {r["company"].strip().upper(): (float(r["terminal_return"]), r["outcome"].strip()) for r in _rows(path)}
+    return out
+
+
+def derive_outcomes(m: Membership, store: Path, now=None) -> list[dict]:
+    """#1240: `daily_bars.end_outcomes` by company: each ended key with a merger or removal action that denotes an
+    index company (`company_of_store_key` at its last bar). Rows: DERIVED_COLUMNS."""
+    from kaibot.ingest.daily_bars import end_outcomes
+
+    rows = []
+    for o in end_outcomes(store, now):
+        c = m.company_of_store_key(o["key"], date.fromisoformat(o["last_bar"]))
+        if c is None:
+            continue
+        rows.append({"company": c, "key": o["key"], "terminal_return": round(o["terminal_return"], 6),
+                     "outcome": o["outcome"],
+                     "source": f"Alpaca corporate actions: {o['type']} dated {o['date']}, last bar {o['last_bar']}"})
+    return rows
+
+
+def write_derived_outcomes(rows: Sequence[dict], path: Path) -> int:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".csv.tmp")
+    with tmp.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, DERIVED_COLUMNS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(p)
+    return len(rows)
 
 
 def read_sectors(path: Path = SECTORS) -> dict[str, str]:

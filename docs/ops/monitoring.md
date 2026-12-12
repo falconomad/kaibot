@@ -61,6 +61,13 @@ If `service.sh` cannot record the stop (no key, no network) it says so and stops
   repository. So the watcher is a twice-a-day check, and its Healthchecks check must not expect a ping every 5
   minutes (it would page "late" all day). A `/fail` still pages at once, whatever the period. The minute-by-minute
   alarm is the dead-man's (`kaibot_deadman_watch`, pg_cron `* * * * *`), which does not depend on GitHub.
+- **Measured again 12 Dec 2026 (audit 4 O-5, #1254).** Scheduled runs on 9-12 Dec came at 00:08, 11:16, 01:35,
+  15:58, 07:59 and 01:24 UTC: gaps of 10 to 17.5 hours, widening. Since #1254 the schedule asks for one run an hour
+  (`17 * * * *`), which is the most GitHub delivers here; asking for 288 a day bought nothing. **Real cadence: one
+  run every 10-18 hours.** The check's period 1 day and grace 1 day (Setup below) cover gaps up to 48 hours, so the
+  watcher pages "late" only when GitHub skips it for two days; "Mac and Supabase both gone" outside a session is
+  alarmed by the Mac's own missed pings first. The move to a clocked trigger (Cloud Scheduler with the January cloud
+  move, [cloud_move.md](cloud_move.md) section 5) is what makes it a 5-minute check.
 - **The weekly synthetic alert** is scheduled for Sundays 10:07 UTC with `HEARTBEAT_STALE_S=1`, so a `/fail` must
   reach the phone; the next run turns the check green. GitHub may drop that scheduled run too (see above), so the
   check that the path works is a run by hand: Actions > heartbeat-watch > Run workflow, tick "synthetic".

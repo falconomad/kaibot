@@ -14,7 +14,7 @@ const key = ["config", 1];
 const fresh = { level: "balanced", bounds: {}, themes: {}, universe: [], applied: null, pending: null, draft: null, versions: [] } as unknown as ConfigResp;
 
 const at = (path: string, seeds: Seed[] = [], ctx = ctxFor(paperRun())) => render(<Strategy />, {
-  path, route: "/strategy", seeds, ctx,
+  path, route: "/rule/retired", seeds, ctx,
   children: <><Route index element={<StrategyHome />} /><Route path="fine-tune" element={<FineTune />} /></>,
 });
 
