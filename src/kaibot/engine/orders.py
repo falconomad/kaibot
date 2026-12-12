@@ -775,8 +775,12 @@ class OrderManager:
                      if isinstance(a, dict) and str(a.get("order_id") or "") in ids}
             # #980 (nightly fuzz): a fill's quantity the venue gave as "inf", a negative or not a number is an
             # answer that cannot be used: the cancel is not confirmed on it (an "inf" read as "filled" before)
-            # (read through broker/payloads.number, as read_fills does: PayloadError is a ValueError, caught below)
-            filled = float(sum(payloads.number(a.get("qty"), "fill qty", positive=True) for a in fills.values()))
+            # (read through broker/payloads.number, as read_fills does: PayloadError is a ValueError, caught below).
+            # A row with no quantity at all is not a fill read_fills would book either: it is left out of the sum
+            # (not counted) and the open orders and the remaining fills decide; only a quantity that is there but
+            # cannot be used confirms nothing.
+            filled = float(sum(payloads.number(a["qty"], "fill qty", positive=True) for a in fills.values()
+                               if a.get("qty") is not None))
             want = self.position(r.symbol) if self.position is not None and r.side == "sell" else None
             if want is not None:
                 have = float((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0)

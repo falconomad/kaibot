@@ -106,7 +106,7 @@ def test_two_fills_of_one_order_under_different_ids_still_add_up(monkeypatch):
     assert r.state is St.FILLED and r.cum == 30
 
 
-@pytest.mark.parametrize("qty", ["inf", "-30", "NaN", None, "x"], ids=["inf", "negative", "NaN", "missing", "text"])
+@pytest.mark.parametrize("qty", ["inf", "-30", "NaN", "x"], ids=["inf", "negative", "NaN", "text"])
 def test_a_fill_activity_without_a_usable_quantity_confirms_nothing_980(monkeypatch, qty):
     """#980 (nightly fuzz, broker_payloads): an activity whose quantity is "inf" journalled om_state filled with
     cum=inf ("inf of 10 filled"). Read through broker/payloads.number as read_fills does, a bad row is an answer
@@ -119,6 +119,21 @@ def test_a_fill_activity_without_a_usable_quantity_confirms_nothing_980(monkeypa
     b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
     om.cancel(r.coid)
     assert r.state not in (St.FILLED, St.CANCELED) and math.isfinite(r.cum)
+
+
+def test_a_fill_activity_with_no_quantity_is_left_out_and_does_not_block_the_cancel_980(monkeypatch):
+    """#980: a row with no quantity at all is not counted (read_fills would not book it either); the open orders
+    and the remaining fills still confirm the cancel."""
+    b, om, r = adopted_stop(monkeypatch, ledger=0.0)
+    rows = [{"id": "a1", "order_id": r.order_id, "symbol": "A", "side": "sell", "qty": None, "price": "90",
+             "transaction_time": "2026-09-15T15:00:00Z", "activity_type": "FILL"},
+            {"id": "a2", "order_id": r.order_id, "symbol": "A", "side": "sell", "price": "90",
+             "transaction_time": "2026-09-15T15:00:01Z", "activity_type": "FILL"}]
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): rows)
+    b.pos["A"] = {"qty": 0, "avg_entry_price": 100.0}
+    om.cancel(r.coid)
+    assert r.state is St.CANCELED and r.cum == 0.0 and isinstance(r.cum, float)
 
 
 def test_nothing_filled_journals_a_float_cum_980(monkeypatch):
