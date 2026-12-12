@@ -6,6 +6,7 @@
 //   removing `memo` from either (or HomeStatus' comparator letting the engine chip's `sub` through) fails here.
 // - HomeStatus still draws again when what it reads of the engine chip changes (`asleep`, `note`), and only then.
 // Home is mounted in jsdom with api.marks and api.prices replaced by recorders (no network, no keys).
+import { runLimits } from "./lib/derive";
 import { act, memo, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, unmount } from "./a11y/dom";
@@ -61,7 +62,7 @@ const overview: Overview = { ...emptyOverview(run),
   ledger: { ts: "2026-11-19T17:39:21Z", cash: 94960, positions: {}, equity_venue: 94960, equity_shadow: 94960 }, today: { trades: 0, pnl: 0 } };
 const seeds = [{ key: ["trades-all", 7], data: { total: 0, rows: [] } }, { key: ["book", 7], data: BOOK }, { key: ["equity_series", 7], data: SERIES }];
 const OPEN = "2026-11-19T17:40:00Z"; // Thursday 12:40 in New York
-const meters = { dayPct: -0.4, dd: 1.2, replay: false };
+const meters = { dayPct: -0.4, dd: 1.2, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1.2) };
 
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");

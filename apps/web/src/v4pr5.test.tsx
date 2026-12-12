@@ -60,9 +60,12 @@ describe("Report: the day in one line", () => {
     trades: [{ id: 7, strategy: "dip_reversal", symbol: "AMD", entry_ts: "2026-11-13T15:00:00Z", exit_ts: "2026-11-13T19:00:00Z", qty: 2, entry_px: 150,
       exit_px: 162.5, pnl_usd: 25, risk_usd: 10, exit_reason: "target" }] };
   it("P&L against the S&P 500 and cash, the trades as rows, the rest in accordions", () => {
-    const html = render(<Report />, { ctx, seeds: [{ key: ["report", 1, undefined], data: report }] });
+    const html = render(<Report />, { ctx, seeds: [{ key: ["report", 1, undefined], data: report },
+      // W4-01 (#1184): the ledger's closes; this retired day-rule session ended flat, so its close is the start plus the trade
+      { key: ["equity_series", 1], data: [{ session: "2026-11-13", closeEquity: 10025, marked: true }] }, { key: ["report-fills", 1, "2026-11-13"], data: [] }] });
     const t = text(html);
-    expect(t).toContain("+$25.00 · +0.25% , ahead of cash, behind the S&P 500. S&P 500 +0.30% · cash +0.016%");
+    expect(t).toContain("+$25.00 · +0.25% , ahead of cash, behind the S&P 500.");
+    expect(t).toContain("S&P 500 +0.30% · cash +0.016%");
     expect(t).toContain("AMD Dip rule · target reached");
     for (const a of ["More about this day", "Day-trade evidence counter", "What worked, and what did not", "Agent room", "Chapters", "How to read this"])
       expect(html, a).toContain(`<span class="acc-title">${a}</span>`);
