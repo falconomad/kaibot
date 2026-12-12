@@ -3,6 +3,7 @@ import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { SPY_PRICE_ONLY, lastSpyExDividend, spyDividendNote } from "../lib/spydividend";
+import { missingNote, missingSessions } from "../lib/sessions";
 import { useDrawOnView } from "../lib/motion";
 
 // Pot vs SPY scaled to the same start. One y-axis (both are dollars). Brand system v1 (#265): the pot's line is the
@@ -91,6 +92,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   const from = base ?? { pot: start, spy: start };
   const h = hover !== null ? data[hover] : null;
   const exDiv = lastSpyExDividend(data.slice(1).map((d) => d.session));
+  const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day);
 
   function move(e: React.PointerEvent) {
     const r = ref.current!.getBoundingClientRect();
@@ -113,6 +115,8 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
       {caption && <p className="chart-caption">{caption}</p>}
       {/* W4-12 (#1226): the SPY line is price only; its ex-dividend day in view gets a footnote (lib/spydividend.ts) */}
       {exDiv && <p className="chart-caption" data-note="spy-dividend">{spyDividendNote(exDiv, day)}</p>}
+      {/* W4-14 (#1267): a trading day in view with no close is said, not drawn through silently (lib/sessions.ts) */}
+      {gap && <p className="chart-caption" data-note="missing-session">{gap}</p>}
       {table ? (
         <div style={{ maxHeight: 260, overflow: "auto" }}>
           <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">SPY price, same start</th></tr></thead>

@@ -9,16 +9,9 @@
 
 export const SPY_PRICE_ONLY = "SPY's price only: its dividends, paid four times a year, are not added to this line. The pot's own dividends are in the pot.";
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+import { easter } from "./sessions";
 
-/** Easter Sunday of `y` (Gregorian, anonymous algorithm), as a UTC date. */
-function easter(y: number): Date {
-  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(Date.UTC(y, month - 1, day));
-}
+const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** SPY's ex-dividend day in quarter-month `month` (3, 6, 9, 12) of `y`, "YYYY-MM-DD". */
 export function spyExDividend(y: number, month: number): string {
