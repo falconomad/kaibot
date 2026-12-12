@@ -140,6 +140,14 @@ not, the job waits and says why once in `auto_release.log`. If no lease line is 
 `KAIBOT_LOG_KEEP` days since the engine's last start and no lease change since), it waits too: a restart of the
 engine by hand outside market hours writes one.
 
+**#1175: the lease state file comes first.** The engine (releases after #1175) writes its lease's state to
+`data/live/lease_state.json` at every change and at least once a minute while it renews:
+`{"state": "confirmed"|"failing"|"reducing_only"|"lost"|"released", "epoch", "ts", "host", "pid"}`, written atomically.
+The job reads it before `engine.log`: fresh (`ts` within `KAIBOT_LEASE_STATE_MAX_AGE_MIN` minutes, default 10) and
+`confirmed` is enough, so an engine that ran longer than `KAIBOT_LOG_KEEP` days without a lease change no longer
+blocks every promotion; fresh and any other state waits. A missing, unreadable or stale file (a release before
+#1175, a crash, the Mac asleep) falls back to the log lines above.
+
 Every action is one line in `data/release_history.log` (`... auto-release: pinned rel-...`, `restart ...`,
 `... is healthy`, `... FAILED ...`, `rollback ...`) and in `~/Library/Logs/kaibot/auto_release.log`, which also says
 once why the job is waiting (again only when the reason changes).
