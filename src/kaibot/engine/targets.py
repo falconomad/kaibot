@@ -260,7 +260,8 @@ def _resend(om: OrderManager, policy: ExecutionPolicy, t: Target, diff: float, r
 
 def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float], floor: float,
                    price: Callable[[str, str], float | None],
-                   gate: Callable[[Target, str, float], str | None] | None = None
+                   gate: Callable[[Target, str, float], str | None] | None = None,
+                   venue_cuts_at_print: bool = False
                    ) -> Callable[[Target, str, float], str | CashCut | None]:
     """Audit 4, S-1: the target loop's `presend` for one pass, shared by the live daily path and the research runner
     (one decision core): `gate` first (the live per-order checks, execution.PreSendGate; None in research), then the
@@ -269,13 +270,22 @@ def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float],
     `price(symbol, side)`: the live price of a buy (the ask) or a sale (the bid), else the sizing close; None when
     unknown. The working orders are this manager's open, non-protective orders that can still trade in `session`
     (`_working`'s rule), each at its limit when it has one (the most a buy pays), else at `price`. A sale is never
-    withheld and never waits for a price."""
+    withheld and never waits for a price.
+
+    `venue_cuts_at_print` (the venue's truth, given by the caller that built the venue): True when the venue keeps
+    this run's own cash book and makes Amendment 3's cut itself, at the fill price: the research runner's
+    `SimBroker(cash_at="fill")`, whose cash is the run's cash (engine/daily.run_daily). Then a buy goes out whole and
+    the venue cuts it at the print, which is the written rule and what the independent harness does; cutting it
+    here as well, at a price before the print, would be a second, different cut. False on the live path: the paper
+    account lends and its cash is the account's, not the run's, so nothing cuts at the fill and the budget makes the
+    same cut before the send, at the live quote (the residual difference: the quote is not the print; the cash
+    floor absorbs that move)."""
     budget = CashBudget(cash=0.0, floor=float(floor))
 
     def check(t: Target, side: str, qty: float):
         budget.last = None
         why = gate(t, side, qty) if gate is not None else None
-        if why or side != "buy":
+        if why or side != "buy" or venue_cuts_at_print:
             return why
         working = []
         for r in om.working():

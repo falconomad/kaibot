@@ -5,8 +5,11 @@ and nothing added a decision's buys up against the cash; the paper account lends
 send spent more than the pot (the audit's probe: buys 4.7% above their sizing close, gross 101.5%, cash -$1,429), and
 `all_levels.allow_leverage: false` was read by no code. Now the gate keeps a budget: the run's cash, plus what the
 session's working sales will bring, less what its working buys will cost, less the book's cash floor; buys are walked
-in the plan's order (sales, resizes, buys best first), the first that does not fit is cut to the whole shares that
-do (or withheld), and every buy after it waits. `allow_leverage` is now read, and true is refused."""
+in the plan's order (sales, resizes, buys best first), and each one that does not fit is cut to the whole shares that
+do (or withheld): Amendment 3's cut at the fill price, the arithmetic `SimBroker(cash_at="fill")` uses at the print,
+made before the send because the paper account lends. No later buy waits because an earlier one was cut (the venue
+does not stop either). On the research venue the budget leaves the cut to the venue (`venue_cuts_at_print`), so no
+research number moves. `allow_leverage` is now read, and true is refused."""
 
 from __future__ import annotations
 
@@ -26,17 +29,64 @@ NOW = datetime(2026, 12, 16, 20, 51, tzinfo=UTC)
 def test_a_buy_that_fits_goes_out_whole():
     b = CashBudget(cash=10_000.0, floor=100.0)
     assert b.check("A", 50, 100.0, working=()) is None
-    assert b.stopped is None
 
 
-def test_the_first_buy_that_does_not_fit_is_cut_to_whole_shares_and_every_later_one_waits():
+def test_a_buy_that_does_not_fit_is_cut_to_whole_shares_and_a_later_one_that_fits_still_goes():
+    """Amendment 3: "cut to whole shares that fit", per buy, as the venue cuts at the print; no rank-order stop."""
     b = CashBudget(cash=10_000.0, floor=100.0)  # room 9,900
     assert b.check("A", 60, 100.0, working=()) is None  # 6,000
     cut = b.check("B", 50, 100.0, working=[("buy", 60, 100.0)])  # room 3,900: 39 of 50
     assert isinstance(cut, CashCut) and cut.shares == 39 and "39 of 50" in cut.why
-    # a cheaper, lower-ranked buy that would still fit is NOT bought ahead of the cut one: rank order
-    why = b.check("C", 1, 1.0, working=[("buy", 60, 100.0), ("buy", 39, 100.0)])
-    assert isinstance(why, str) and why.startswith(WITHHELD) and "B" in why
+    # room left 0 after the cut ... nothing more
+    assert isinstance(b.check("C", 1, 1.0, working=[("buy", 60, 100.0), ("buy", 39, 100.0)]), str)
+    # ... but with $50 left, a later, cheaper buy fits whole, as SimBroker fills it at the print
+    b = CashBudget(cash=10_050.0, floor=100.0)
+    assert isinstance(b.check("B", 100, 100.0, working=()), CashCut)
+    assert b.check("C", 2, 20.0, working=[("buy", 99, 100.0)]) is None
+
+
+@pytest.mark.parametrize("cash,orders", [
+    (10_000.0, [("A", 60, 100.0), ("B", 50, 100.0), ("C", 7, 33.3), ("D", 3, 5.0)]),
+    (5_000.0, [("A", 10, 501.0), ("B", 40, 17.25), ("C", 1, 4_999.0)]),
+    (1_234.5, [("A", 3, 400.0), ("B", 30, 11.0), ("C", 9, 0.9)]),
+])
+def test_the_budget_cuts_exactly_as_the_research_venue_cuts_at_the_print(cash, orders):
+    """The written cut (Amendment 3) is SimBroker's at the print: each buy in arrival order, `floor(cash / price)`
+    whole shares when it does not fit, the rest cancelled, the next buy against what is left. With the venue's cash
+    and the print's price, the budget (floor 0) sends the very shares the venue would fill."""
+    venue_cash, venue = cash, []
+    for _, q, px in orders:  # broker/sim.py, the auction fill's `cut`
+        left = float(q)
+        if px * left > venue_cash:
+            left = float(math.floor(venue_cash / px))
+        if left >= 1:
+            venue_cash -= left * px
+            venue.append(left)
+        else:
+            venue.append(0.0)
+    b, working, mine = CashBudget(cash=cash, floor=0.0), [], []
+    for s, q, px in orders:
+        got = b.check(s, q, px, working=working)
+        n = float(q) if got is None else float(got.shares) if isinstance(got, CashCut) else 0.0
+        mine.append(n)
+        if n:
+            working.append(("buy", n, px))
+    assert mine == venue
+
+
+def test_the_research_venue_makes_the_cut_itself():
+    """`venue_cuts_at_print`: the research runner's SimBroker keeps the run's cash and cuts at the print, so the
+    budget sends every buy whole (a second cut before the print would be a new rule); a sale is never asked."""
+    from types import SimpleNamespace
+
+    from kaibot.engine.targets import Target, budget_presend
+
+    om = SimpleNamespace(working=lambda: [])
+    check = budget_presend(om, "2026-12-16", cash=lambda: 0.0, floor=0.0, price=lambda s, side: 100.0,
+                           venue_cuts_at_print=True)
+    assert check(Target("r", "A", 1_000, "buy"), "buy", 1_000) is None
+    live = budget_presend(om, "2026-12-16", cash=lambda: 0.0, floor=0.0, price=lambda s, side: 100.0)
+    assert isinstance(live(Target("r", "A", 1_000, "buy"), "buy", 1_000), str)
 
 
 def test_a_buy_with_no_room_for_one_share_is_withheld():

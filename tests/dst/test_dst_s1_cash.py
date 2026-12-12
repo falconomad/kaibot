@@ -4,8 +4,8 @@ The big book at the aggressive level (the rule's exposure cap 100%, so the run's
 decision day, with every name the rule buys 4.7% above its sizing close from the open on (SPY rose 4.7% on
 23 Nov 2026). The venue's cash book holds $100,000 (as the paper account lends): it would refuse nothing. Before the
 pre-send gate's cash budget (engine/execution.CashBudget) the send spent the sizing plan in full at the higher prices
-and the run's cash went to -$349 ("the ledger's cash is negative", checked after every pass). Now the first buy
-that does not fit is cut to what does, the buys after it wait (`md_withheld`), and the cash stays at or above zero.
+and the run's cash went to -$349 ("the ledger's cash is negative", checked after every pass). Now each buy that
+does not fit is cut to what does or withheld (`md_withheld`), and the cash stays at or above zero.
 A planted bug (the budget lets every buy through) breaks the invariant again."""
 
 from __future__ import annotations

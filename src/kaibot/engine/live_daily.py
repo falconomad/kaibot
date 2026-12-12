@@ -2368,11 +2368,13 @@ class LiveDaily:
         is no per-order gate and every price is the sizing close.
 
         Audit 4, S-1: then the pass's cash budget (`targets.budget_presend`, execution.CashBudget; the research
-        runner uses the same): each buy, in the plan's order, against the run's cash, the session's working sales
-        and buys, less the book's cash floor (`min_cash_pct` of equity), priced at the live quote (a buy at the ask,
-        a sale at the bid; else the sizing close). The first buy that does not fit is cut to the whole shares that
-        do or withheld, and every buy after it waits; each such buy is journalled once (`md_withheld`). This is
-        `all_levels.allow_leverage: false` (`risk.profiles.allow_leverage`, read at the start; true is refused)."""
+        runner calls the same, where its venue makes the cut at the print): each buy, in the plan's order, against
+        the run's cash, the session's working sales and buys, less the book's cash floor (`min_cash_pct` of equity),
+        priced at the live quote (a buy at the ask, a sale at the bid; else the sizing close). A buy that does not
+        fit is cut to the whole shares that do or, with room for none, withheld (Amendment 3's cut at the fill,
+        which the paper account does not make: it lends); each such buy is journalled once (`md_withheld`). This
+        is `all_levels.allow_leverage: false` (`risk.profiles.allow_leverage`, read at the start; true is
+        refused)."""
         symbols = sorted({t.symbol for t in targets})
         state: dict = {}
 

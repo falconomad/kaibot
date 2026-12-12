@@ -874,17 +874,11 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     def send(i: int, targets: list[Target], pol_: ExecutionPolicy) -> None:
         """The target loop, in the plan's order (the venue fills a print in the order the orders arrived)."""
         held_now = {(strategy.name, s): q for s, (q, _) in led.held().items()}
-
-        def price(sym: str, side: str) -> float | None:  # the last print before the send, else the sizing close
-            px = broker.mark(sym, clock()) if sym in data._col else None
-            if px is None or not (math.isfinite(px) and px > 0):
-                px = float(data.raw_c[i - 1, data.col(sym)]) if i > 0 and sym in data._col else None
-            return px if px is not None and math.isfinite(px) and px > 0 else None
-
-        lim = getattr(builder, "limits", None)
-        floor = float(led.equity) * float(getattr(lim, "min_cash_pct", 0.0) or 0.0) / 100
-        # audit 4, S-1: the live path's cash budget, the same function (one decision core); no per-order quote gate
-        presend = budget_presend(om, str(data.dates[i]), cash=lambda: float(led.cash), floor=floor, price=price)
+        # audit 4, S-1: the live path's cash budget, the same function (one decision core). This venue keeps the
+        # run's own cash book and makes Amendment 3's cut itself, at the print (`SimBroker(cash_at="fill")` above):
+        # the budget leaves every buy whole for it, so research is the written rule and the harness's, unchanged.
+        presend = budget_presend(om, str(data.dates[i]), cash=lambda: float(led.cash), floor=0.0,
+                                 price=lambda sym, side: None, venue_cuts_at_print=True)
         res = reconcile_targets(om, pol_, targets, held_now, now=clock(), session=str(data.dates[i]),
                                 reconciler=recon, stops=stops, sells_first=False, presend=presend)
         for (_, sym), _side, why in res.withheld:
