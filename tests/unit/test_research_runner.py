@@ -1262,3 +1262,71 @@ def test_no_engine_data_links_nothing(tmp_path):
     assert rr.link_engine_data(root, [tmp_path / "missing"]) == []
     assert rr.link_engine_data(root, []) == []
     assert list((root / "data").iterdir()) == []
+
+
+# ---------------------------------------------------------------- #1246 (audit 4 R-7): the registry's database copy
+
+
+class MirrorRun(FakeRun):
+    """FakeRun whose `scripts/trial_registry.py mirror` answers `mirror` (a dict, or raw text)."""
+
+    def __init__(self, mirror, **kw):
+        super().__init__(**kw)
+        self.mirror, self.mirror_calls = mirror, []
+
+    def __call__(self, cmd, **kw):
+        if any(str(c).endswith("trial_registry.py") for c in cmd):
+            self.calls.append(list(cmd))
+            self.mirror_calls.append((list(cmd), kw))
+            out = self.mirror if isinstance(self.mirror, str) else json.dumps(self.mirror)
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+        return super().__call__(cmd, **kw)
+
+
+MATCH = {"status": "match", "file_trials": 3, "database_rows": 3, "added": 3, "file_ids_sha256": "ab" * 32}
+
+
+def test_after_every_job_the_registry_is_mirrored_and_a_matching_pr_is_an_ordinary_one(tmp_path):
+    run = MirrorRun(MATCH, gh_ok=True, job_changes={RESULTS + "a.md": "??"})
+    res, run, _ = tick_in(tmp_path, [export_job()], run, files={RESULTS + "a.md": "x\n"})
+    assert res == {"results-export-2026-11-25": "ok"}
+    ((cmd, kw),) = run.mirror_calls
+    assert cmd[2:4] == ["mirror", "--data"] and kw["env"].get("PYTHONPATH") == "src"
+    assert not any(k in kw["env"] for k in ("GH_TOKEN", "SUPABASE_SERVICE_KEY"))
+    (pr,) = run.prs
+    assert "draft" not in pr and not pr["title"].startswith("[draft")
+    assert "Trial registry mirror (kaibot.trial_registry, #1246): match, 3 trials" in pr["body"]
+    assert "match, 3 trials" in run.commits[0]["message"]
+    (_, body), = run.posted
+    assert "match, 3 trials" in body
+
+
+@pytest.mark.parametrize("answer, word", [
+    ({"status": "mismatch", "file_trials": 3, "database_rows": 5, "only_in_database": 2, "added": 0}, "**MISMATCH**"),
+    ({"status": "unverified", "why": "no helper.env (docs/ops/helper_role.md)"}, "**not verified**"),
+    ("Traceback: boom", "**not verified**"),
+])
+def test_a_pr_whose_registry_copy_does_not_match_is_a_draft(tmp_path, answer, word):
+    run = MirrorRun(answer, gh_ok=True, job_changes={RESULTS + "a.md": "??"})
+    tick_in(tmp_path, [export_job()], run, files={RESULTS + "a.md": "x\n"})
+    (pr,) = run.prs
+    assert pr["draft"] is True and pr["title"].startswith("[draft: trial registry not mirrored] ")
+    assert word in pr["body"] and "stays a draft" in pr["body"]
+
+
+def test_a_job_without_results_still_mirrors_and_says_so_on_its_issue(tmp_path):
+    run = MirrorRun({"status": "unverified", "why": "no helper.env"}, gh_ok=True)
+    tick_in(tmp_path, [export_job()], run)
+    assert len(run.mirror_calls) == 1 and not run.prs
+    (_, body), = run.posted
+    assert "**not verified** (no helper.env)" in body
+
+
+def test_mirror_registry_turns_no_answer_into_unverified(tmp_path):
+    def boom(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, 1)
+
+    assert rr.mirror_registry("py", tmp_path, boom) == {"status": "unverified",
+                                                         "why": "the mirror did not run (TimeoutExpired)"}
+    assert rr.mirror_registry("py", tmp_path, MirrorRun({"status": "weird"}))["status"] == "unverified"
+    assert rr.mirror_registry("py", tmp_path, MirrorRun(MATCH)) == MATCH

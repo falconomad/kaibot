@@ -31,7 +31,7 @@ describe("Engine: status first", () => {
     expect(t).toContain("Safety checks Engine Running · mac OK Watchdog watching");
     expect(t).toContain("Safety net Armed");
     expect(t).toContain("Paper account Clean");
-    expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: ten-year test being re-run Rule");
+    expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: failed the ten-year test Rule");
     expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Technical details<\/span>/);
   });
 });
@@ -81,7 +81,7 @@ describe("Trade detail: the result first, detail in accordions", () => {
     const html = render(<TradeDetailPage />, at);
     const t = text(html);
     expect(t).toContain("Why it closed stop hit");
-    expect(t).toContain("Rule Trend momentum Experiment · ten-year test being re-run · paper only");
+    expect(t).toContain("Rule Trend momentum Experiment · failed the ten-year test · paper only");
     expect(t).toContain("Stop · target $140.00 · $170.00");
     expect(html).toContain('<details class="acc" open="" id="trade-gate">');
     expect(html).toMatch(/<details class="acc" id="trade-room">/);
@@ -93,9 +93,9 @@ describe("Activity: the label once in full, no tag on every row (#1325)", () => 
     strategy: "trend_momentum", trade_id: 7, exit_reason: "target", pnl_usd: 38.2 }];
   it("banner row with the full label; no 'Experiment' tag repeated on the rows; chips on one line", () => {
     const html = render(<Tape />, { ctx, seeds: [{ key: ["tape", 1], data: items, infinite: true }] });
-    expect(html).toMatch(/class="status-row exp"[^>]*><span class="status-text">Experiment: ten-year test being re-run<\/span>/);
+    expect(html).toMatch(/class="status-row exp"[^>]*><span class="status-text">Experiment: failed the ten-year test<\/span>/);
     expect(html).not.toContain('class="row-tag"');
-    expect(text(html).split("Experiment: ten-year test being re-run").length - 1).toBe(1);
+    expect(text(html).split("Experiment: failed the ten-year test").length - 1).toBe(1);
     expect(html).toContain('class="chips chips-scroll"');
   });
 });

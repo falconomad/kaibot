@@ -1,0 +1,18 @@
+# Audit 4 O-7 (#1256): the Linux counterpart of launchd's com.kaibot.daily (scripts/service_run.sh daily): rotate
+# logs, back up local files, refresh the daily bar store, the earnings calendars (scripts/fetch_earnings_dates.sh,
+# scripts/fetch_av_earnings.sh are steps of this job) and the auto-release refresh. Needs the host venv
+# (`./scripts/run_engine.sh --prepare` once in /opt/kaibot). service_run.sh's Mac-only parts (caffeinate, the
+# launchd re-install of collect-alt) skip themselves on Linux.
+[Unit]
+Description=Kaibot daily job (logs, backup, daily bars)
+After=network-online.target data.mount
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kaibot
+Environment=KAIBOT_ENV_FILE=/run/kaibot/engine.env
+Environment=KAIBOT_LOG_DIR=/data/logs
+ExecStart=/bin/bash /opt/kaibot/scripts/service_run.sh daily
+TimeoutStartSec=3h
+User=kaibot

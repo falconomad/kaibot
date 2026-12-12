@@ -23,6 +23,10 @@ How to use this template (decision 15, sections 5 and 7, Gate A):
   a threshold, a choice between versions) come from data on or after 2025-01-01, the hold-out? An audit's or a
   paper's sums over 2017-2026 count as true. True, or a missing line, labels the final check on the hold-out a
   consistency check, never an out-of-sample test (gate v3.1, decision 18 section 9)>>
+- **Primary hypothesis:** <<true or false. True: this rule is its family's ONE primary hypothesis (decision 23 row 3),
+  and gate v3 judges its S4 at N = 1 with Holm across families. Only when this line is committed before the rule's
+  first logged run, and no other rule of the family says true; otherwise the run is exploratory and is deflated by
+  the family's configurations (#1242)>>
 
 ## Hypothesis
 

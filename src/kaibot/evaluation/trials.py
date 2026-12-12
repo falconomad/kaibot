@@ -612,3 +612,47 @@ def push(store, rows: Iterable[Mapping[str, Any]]) -> int:
     for i in range(0, len(new), 200):
         store.insert(TABLE, new[i:i + 200], returning=False)
     return len(new)
+
+
+# ---------------------------------------------------------------- #1246 (audit 4 R-7): the helper's mirror (0068)
+
+MIRROR_BATCH = 200  # rows a call (0068 takes at most 500); a row is a few kB of metrics
+MIRROR_IDS = 20000  # ids a call to kb_helper_trial_registry_missing
+
+
+def ids_sha256(ids: Iterable[str]) -> str:
+    """The sha256 of a set of trial ids, sorted by code point and joined by a newline: what 0068's
+    `kb_helper_trial_registry_digest` computes over the table (`collate "C"`), so equal hashes mean equal sets."""
+    return hashlib.sha256("\n".join(sorted(set(ids))).encode()).hexdigest()
+
+
+def mirror(session, rows: Iterable[Mapping[str, Any]], *, send: bool = True) -> dict:
+    """#1246: copy the trials the table lacks into `kaibot.trial_registry` through the helper's functions of
+    migration 0068 (`session.rpc`, common/helper_session.py), then compare the table with the file.
+
+    Insert only (the table refuses updates). `match` is true when the table holds exactly the file's trial ids
+    (`ids_sha256` on both sides); a trial id the table has and the file lacks (a run logged on another machine) also
+    makes it false, and is said in `only_in_database`. Without `send` nothing is written (a dry run)."""
+    merged = merge(rows)
+    by_id = {r["trial_id"]: r for r in merged}
+    ids = sorted(by_id)
+    missing: list[str] = []
+    for i in range(0, len(ids), MIRROR_IDS):
+        missing += list(session.rpc("kb_helper_trial_registry_missing", {"p_ids": ids[i:i + MIRROR_IDS]}) or [])
+    added = 0
+    if send:
+        new = [db_row(by_id[t]) for t in missing if t in by_id]
+        for i in range(0, len(new), MIRROR_BATCH):
+            ans = session.rpc("kb_helper_trial_registry_append", {"p_rows": new[i:i + MIRROR_BATCH]}) or {}
+            added += int(ans.get("added") or 0)
+    digest = session.rpc("kb_helper_trial_registry_digest", {}) or {}
+    file_hash = ids_sha256(ids)
+    db_rows = int(digest.get("rows") or 0)
+    out = {"file_trials": len(ids), "file_configurations_logged": sum(configurations_of(r) for r in merged),
+           "missing_before": len(missing), "added": added, "database_rows": db_rows,
+           "database_configurations_logged": int(digest.get("configurations_logged") or 0),
+           "file_ids_sha256": file_hash, "database_ids_sha256": digest.get("ids_sha256"),
+           "match": digest.get("ids_sha256") == file_hash}
+    # rows in the table and not in the file: the table's count minus what the file and the table share
+    out["only_in_database"] = max(db_rows - (len(ids) - (len(missing) - added)), 0)
+    return out

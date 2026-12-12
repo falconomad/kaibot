@@ -6,7 +6,13 @@ or holds a key is **the owner's step**. Claude creates no cloud resource and han
 "never without the stakeholder" item ([teams.md](../teams.md)).
 
 Owner decisions still open: the Google plan and billing account, the region (`us-east4`, `europe-west3` or
-`us-east1`; `us-east4` is next to Alpaca's and Supabase's US regions), and the machine size below.
+`us-east1`), and the machine size below. **Region fact (corrected, audit 4 O-7, #1256):** the Supabase project is in
+`eu-central-1` (Frankfurt), not in a US region. The engine renews its lease in Supabase before every buy, so that
+round trip is on every order's path: `europe-west3` (Frankfurt) is next to Supabase, `us-east4` (Virginia) is next to
+Alpaca. Choose with both round trips in mind, or move the Supabase project first (a separate, owner-approved step).
+
+Linux service and timer files for every launchd job, and the position on releases on the VM (by hand until
+`auto_release.py` has a systemd back end): [linux/](linux/README.md).
 
 ## Ready now (in the repository, provider-agnostic)
 
@@ -139,7 +145,8 @@ a copied stale journal is refused at start (exit 4).
    watchdog's records (`watchdog_cancels.jsonl`, `watchdog_closes.jsonl`) and the daily store. Copy them to the VM's
    `/data/live` and `/data/daily` (`gcloud compute scp --tunnel-through-iap`). **Do not copy `engine_holder_id`**: the
    VM makes its own. Owner uid 1000, journal mode 600.
-5. **Start the VM** (`sudo systemctl start kaibot-engine kaibot-watchdog`). Its log says `engine lease taken (host
+5. **Start the VM** (`sudo systemctl start kaibot-engine kaibot-watchdog`; the unit files are in
+   [linux/](linux/README.md)). Its log says `engine lease taken (host
    <vm>, ...)`, and the journal is verified as the newest. The dashboard's heartbeat shows the VM's host and the
    promoted `code_sha`. `./scripts/run_engine.sh --check` (on the VM: the `--check` entry) shows the lease on the VM.
 6. **Watch one session.** The next send window's orders come from the VM only (the dashboard's orders, the VM's log).
@@ -166,5 +173,7 @@ a copied stale journal is refused at start (exit 4).
   (section 5); receive the first synthetic alert.
 - [ ] Create the release, promote it and build it on the VM (section 4); run the deploy and roll-back drill once on
   the VM.
+- [ ] Rehearse on a throwaway VM first (audit 3 15.1, audit 4 O-7): the units of [linux/](linux/README.md), one paper
+  session completed with the Mac's engine on hold, record in `docs/ops/drill_records/`, then delete the VM.
 - [ ] Do the cut-over (section 6), including the side-by-side check; watch one session.
 - [ ] Move the research jobs (section 3); 10 green nightly runs; retire the Mac runner.
