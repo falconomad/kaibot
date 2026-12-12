@@ -97,12 +97,13 @@ describe("Home while the market is open and the account holds exactly the book",
   it("each holding: shares times the price now, its gain against the average cost, today against the previous close", () => {
     at(NOW);
     const html = home(marks());
-    // biggest first by the booked close (XOM 3,212.40, TMO 2,769.96, BIIB 2,766.28), so rows do not swap as prices move
-    expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB"]);
-    expect(rowOf(html, "XOM")).toBe("XOM Trend momentum · 0 d $3,173.60 −$38.20 −1.18% today");
-    expect(rowOf(html, "TMO")).toMatch(/\$2,745\.44 −\$26\.36 −0\.92% today$/);
+    // #1332 b: with live prices, the day's biggest moves (every stock fell here: the three largest falls), up to down
+    expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["PFE", "BIIB", "APA"]);
+    expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.76% today");
+    expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.91% today$/);
+    expect(text(html)).toMatch(/Today's biggest moves .* See all \d+ ›/);
     // gains and losses keep their colours (and so their arrows, which the stylesheet adds to .gain and .loss in .num)
-    expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$38\.20<\/span><span class="day"><span class="tk loss">−1\.18%<\/span> today<\/span>/s);
+    expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.76%<\/span> today<\/span>/s);
   });
 
   it("the chart's last point follows the live pot; the earlier points stay the booked closes", () => {

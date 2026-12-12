@@ -895,3 +895,8 @@ table.pos-table tfoot td.r { text-align: right; }
   table.invite-table td[data-label]::before { content: attr(data-label) " "; color: var(--text-3); }
   table.invite-table td:last-child:not([data-label]) { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
 }
+
+/* #1332 b: Home's holdings: the day's biggest movers under a quiet line, then "See all N" */
+.hold-sub { margin: 2px 0 0; font-size: var(--t-cap); }
+.hold-all { margin: 8px 0 0; font-size: var(--t-sm); }
+.hold-all a { display: inline-flex; align-items: center; min-height: var(--tap); }
