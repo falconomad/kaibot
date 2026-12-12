@@ -1,0 +1,9 @@
+# #851 (audit 3, D-8): a company whose store key, asked as of a date in its life, holds only its newest ticker's bars
+# because the vendor does not carry the history across a rename. For dates <= `until` (the old ticker's last day,
+# the `rename` row of ticker_map.csv) the store joins the bars of `old_key`, a key asked as of a date in the old
+# ticker's life, into `key` (daily_bars.join_predecessor, run by every scripts/fetch_daily.py download). Only the
+# keys listed here are touched: no other company's key or bars change. Both keys must denote `company`
+# (sp500_pit.Membership.joins checks it). A rename is the same listed shares under a new ticker (1 for 1), so the
+# raw prices continue; each joined bar keeps its own available_ts (point in time).
+company,key,old_key,until,note
+WBD,WBD@2026-09-28,DISCA@2022-04-01,2022-04-10,"Alpaca's WBD as of 2026-09-28 begins 2022-04-04 (when-issued); DISCA as of 2022-04-01 holds Discovery 2016-01-04..2022-04-08 (checked 12 Dec 2026)"
