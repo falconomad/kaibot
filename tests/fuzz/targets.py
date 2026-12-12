@@ -20,6 +20,12 @@ The targets (the decoders the engine trusts):
     journal_entries  the checksum chain of #496/#515: a journal whose entries were changed after they were written
                      (a body, a time, a kind, a checksum; an entry removed from the middle) fails Journal.verify()
                      with JournalCorrupt. Removing the LAST entry is not detectable by a chain and is not counted.
+    submit_answers   audit 4, E-4: any error a submit gets (a status and a body) through the order manager: a
+                     definite answer of the venue (400, 401, 403, 404, 405, 422 without "client_order_id", 429) is
+                     never "no answer" (`unknown`) and never ends "lost: ... (its submit had no answer)"; a
+                     transient one (401, the front end's 403 page, 429) is "not taken" (`fence.unproved`) and leaves
+                     the symbol free for a new attempt; anything else (no answer, 5xx, a duplicate id) stays unknown
+                     and blocks the symbol (never two orders)
     journal_file     one damaged byte anywhere in a journal file: opening it raises (JournalCorrupt or SQLite's own
                      DatabaseError: the engine does not start), or every read gives what was written (the
                      identity in `meta` is checked at start against Supabase by JournalStore.verify_identity)
@@ -372,5 +378,71 @@ def journal_file(raw: bytes) -> None:
             j.close()
 
 
+# ---------------------------------------------------------------- submit answers (audit 4, E-4)
+SUBMIT_STATUSES = [0, 200, 400, 401, 403, 404, 405, 409, 422, 429, 500, 502, 503, 504]
+SUBMIT_BODIES = ["", "<html>401 Authorization Required</html>", "<html><title>403 Forbidden</title></html>",
+                 '{"code":40110000,"message":"request is not authorized"}', '{"code":40310000,"message":"forbidden"}',
+                 '{"code":42210000,"message":"asset B is not active"}', "insufficient buying power",
+                 '{"code":40010001,"message":"client_order_id must be unique"}', "giving up on POST", "fenced: x",
+                 '{"code":42910000,"message":"rate limit exceeded"}', "  "]
+
+
+def submit_answers(raw: bytes) -> None:
+    from kaibot.broker.protocol import BrokerError, OrderRequest
+    from kaibot.engine.fence import unproved
+    from kaibot.engine.journal import Journal
+    from kaibot.engine.orders import LOST_UNANSWERED, OrderManager, St
+
+    d = Data(raw)
+    status = d.pick(SUBMIT_STATUSES) if d.byte() % 4 else d.int(1000)
+    body = d.pick(SUBMIT_BODIES) if d.byte() % 4 else d.text(60)
+    t = [datetime(2026, 12, 16, 20, 50, 10, tzinfo=UTC)]
+
+    class Venue:
+        def submit(self, req):
+            raise BrokerError(status, body)
+
+        def order_by_client_id(self, coid):
+            return None
+
+        def open_orders(self):
+            return []
+
+        def activities(self, after=None, types=("FILL",)):
+            return []
+
+        def positions(self):
+            return {}
+
+        def order(self, oid):
+            return None
+
+    journal = Journal(":memory:", now=lambda: t[0])
+    om = OrderManager(Venue(), journal, lambda: t[0], run_id=None)
+    coid = om.next_coid(1, "s", "B", "2026-12-16", "buy")
+    r = om.submit(OrderRequest("B", "buy", 10, client_order_id=coid), strategy="s", purpose="buy",
+                  session="2026-12-16")
+    text = str(body or "")
+    duplicate = "client_order_id" in text
+    definite = status in (400, 401, 403, 404, 405, 422, 429) and not duplicate
+    transient = status in (401, 429) or (status == 403 and (not text.strip() or text.lstrip().startswith("<")))
+    if definite and r.state is not St.REJECTED:
+        raise Violation(f"{status} {text[:40]!r}: a definite answer booked {r.state}")
+    if definite and transient and not unproved(r.reason):
+        raise Violation(f"{status}: a transient refusal is not 'not taken': {r.reason}")
+    if not definite and r.state is not St.UNKNOWN:
+        raise Violation(f"{status} {text[:40]!r}: no definite answer, booked {r.state} ({r.reason})")
+    if r.state is St.UNKNOWN and not om.blocked("B"):
+        raise Violation("an order the venue may have does not block its symbol")
+    for dt in (130, 170, 200):
+        t[0] += timedelta(seconds=dt - (0 if dt == 130 else 40 if dt == 170 else 30))
+        om.recover()
+    if definite and (r.reason == LOST_UNANSWERED or om.lost_today("B", "s", "buy", t[0]) is not None):
+        raise Violation(f"{status}: a definite answer ended lost and held the buy for the day")
+    if definite and transient and om.next_coid(1, "s", "B", "2026-12-16", "buy") == coid:
+        raise Violation("a not-taken refusal is not followed by a new attempt")
+    journal.close()
+
+
 TARGETS = {"broker_payloads": broker_payloads, "news_payloads": news_payloads, "journal_entries": journal_entries,
-           "journal_file": journal_file}
+           "journal_file": journal_file, "submit_answers": submit_answers}
