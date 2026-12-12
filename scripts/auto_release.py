@@ -25,6 +25,9 @@ Then it fetches the tags (git fetch: refs only, the working tree is not touched)
   - named rel-YYYYMMDD-N and newer than the pinned release, a descendant of its commit;
   - annotated, with the release workflow's record in its message (commit, soak run, seeds, 0 failed);
   - accepted by ./scripts/release.sh --verify (annotated, on main);
+  - #1252 (audit 4 O-1): confirmed over GitHub's REST API, not only by its message: its `made-by` run is a green
+    release.yml run on main whose `tag` job succeeded, its `soak-run` a green nightly soak of exactly its commit,
+    at least 1,000 seeds, tagged by GitHub Actions (provenance()). GitHub unreachable: skipped this time;
   - not refused (data/auto_release/refused): a release whose own code did not start healthy here is never tried
     again; one whose start failed for an outside cause (Supabase unreachable: a degraded start or exit code 3; a
     restart that timed out; a pip or Docker failure) is tried again at the next window, at most MAX_TRIES times.
@@ -331,6 +334,85 @@ def soak_text(message: str) -> str:
     return f"soak run {r.group(1) if r else '?'}, {s.group(1) if s else '?'} seeds, 0 failed"
 
 
+# ---------------------------------------------------------------------------------------------- provenance (#1252)
+# Audit 4 O-1 (#1252): the tag's message alone is not proof. Anyone with "Contents: write" can push an annotated tag
+# on a commit of main with `soak-run: 1` and `soak-seeds: 1 (0 failed)`, and ci_record() accepts it. Before a tag is
+# promoted, this job asks GitHub (REST, the public repository, no token) whether the runs the message names are real:
+#   - `made-by`: a run of .github/workflows/release.yml on main (a schedule or a dispatch), completed, green, whose
+#     `tag` job succeeded, started on the tag's date (or the day before: a run that starts before midnight UTC);
+#   - `soak-run`: a run of .github/workflows/dst.yml on main (a schedule or a dispatch), green, on exactly the tag's
+#     commit, started before the release run;
+#   - `soak-seeds` at least MIN_SOAK_SEEDS (release.yml's MIN_SEEDS, #1154), and the tag object's tagger is GitHub
+#     Actions' bot (what the workflow's `gh api git/tags` writes).
+# The 1,000-seed floor, the fuzz condition and "one a day" are judged by release.yml itself; a green `tag` job of a
+# release.yml run on main is what says they held. GitHub unreachable or a run unreadable: the tag is skipped this
+# time (fail closed, not refused for good). A hand-made tag fails here and in `release.sh --verify-origin`.
+GITHUB_REPO = "falconomad/kaibot"
+MIN_SOAK_SEEDS = 1000  # .github/workflows/release.yml MIN_SEEDS (#1154)
+ACTIONS_BOT = "41898282+github-actions[bot]@users.noreply.github.com"
+LOOP_EVENTS = ("schedule", "workflow_dispatch")
+
+
+def github_json(path: str) -> dict | None:
+    """GET <api>/repos/<repo>/<path>; None when it cannot be read. GITHUB_API_URL (GitHub's own name for it in
+    Actions) points the tests at a local stand-in; nothing secret is sent."""
+    base = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
+    req = urllib.request.Request(f"{base}/repos/{GITHUB_REPO}/{path}",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "kaibot-auto-release"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            v = json.loads(r.read().decode() or "null")
+    except Exception:
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def provenance(tag: str, message: str, target: str, tagger: str, api=github_json) -> str | None:
+    """None when GitHub confirms that the release workflow made `tag` from a green soak of `target`; else why not."""
+    made = re.search(r"^made-by: release workflow run (\d+)", message, re.M)
+    soak = re.search(r"^soak-run: (\d+)", message, re.M)
+    seeds = re.search(r"^soak-seeds: (\d+) \(0 failed\)\s*$", message, re.M)
+    if not made or not soak:
+        return "its record names no release-workflow run or no soak run (made by hand?)"
+    if not seeds or int(seeds.group(1)) < MIN_SOAK_SEEDS:
+        return f"its soak ran {seeds.group(1) if seeds else 'no'} seeds, fewer than {MIN_SOAK_SEEDS}"
+    if tagger.strip().strip("<>") != ACTIONS_BOT:
+        return f"its tagger is not GitHub Actions ({tagger.strip() or 'none'}): made by hand?"
+    k = key(tag)
+    run = api(f"actions/runs/{made.group(1)}")
+    if run is None:
+        return f"could not read release run {made.group(1)} from GitHub (tried again at the next run)"
+    if run.get("path") != ".github/workflows/release.yml" or run.get("head_branch") != "main" \
+            or run.get("event") not in LOOP_EVENTS:
+        return f"run {made.group(1)} is not a release.yml run on main ({run.get('path')}, {run.get('event')})"
+    if (run.get("status"), run.get("conclusion")) != ("completed", "success"):
+        return f"release run {made.group(1)} is {run.get('status')}/{run.get('conclusion')}, not green"
+    try:
+        started = datetime.fromisoformat(str(run.get("created_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return f"release run {made.group(1)} has no readable start"
+    day = datetime.strptime(str(k[0]), "%Y%m%d").date() if k else None
+    if day is None or not (started.date() == day or started.date() + timedelta(days=1) == day):
+        return f"release run {made.group(1)} started {started.date()}, not on the tag's date"
+    jobs = api(f"actions/runs/{made.group(1)}/jobs")
+    tag_job = next((j for j in (jobs or {}).get("jobs", []) if j.get("name") == "tag"), None)
+    if not tag_job or (tag_job.get("status"), tag_job.get("conclusion")) != ("completed", "success"):
+        return f"release run {made.group(1)}'s tag job did not run green: that run made no release"
+    s = api(f"actions/runs/{soak.group(1)}")
+    if s is None:
+        return f"could not read soak run {soak.group(1)} from GitHub (tried again at the next run)"
+    if s.get("path") != ".github/workflows/dst.yml" or s.get("head_branch") != "main" \
+            or s.get("event") not in LOOP_EVENTS:
+        return f"run {soak.group(1)} is not a nightly soak on main ({s.get('path')}, {s.get('event')})"
+    if s.get("head_sha") != target:
+        return f"soak run {soak.group(1)} tested {str(s.get('head_sha'))[:7]}, the tag points at {target[:7]}"
+    if (s.get("status"), s.get("conclusion")) != ("completed", "success"):
+        return f"soak run {soak.group(1)} is {s.get('status')}/{s.get('conclusion')}, not green"
+    if str(s.get("created_at")) > str(run.get("created_at")):
+        return f"soak run {soak.group(1)} started after release run {made.group(1)}"
+    return None
+
+
 # ---------------------------------------------------------------------------------------------- the schema (#1145)
 @dataclass
 class Schema:
@@ -442,9 +524,11 @@ def refused_tags(repo: Path, now: datetime | None = None) -> dict[str, str]:
     return out_
 
 
-def candidates(repo: Path, pin: str, schema: Schema | None = None, now: datetime | None = None) -> list[Verdict]:
+def candidates(repo: Path, pin: str, schema: Schema | None = None, now: datetime | None = None,
+               origin=None) -> list[Verdict]:
     """Every tag newer than `pin`, newest first, with its verdict (the first ok one is chosen). `schema`:
-    production's level (#1145); None: not checked."""
+    production's level (#1145); None: not checked. `origin`: provenance's GitHub reader (#1252); the job always
+    passes it, None (only in a unit test of the other rules) skips that check."""
     pk = key(pin)
     pin_commit = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{pin}^{{commit}}"))
     refused = refused_tags(repo, now)
@@ -461,6 +545,9 @@ def candidates(repo: Path, pin: str, schema: Schema | None = None, now: datetime
             continue
         message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
         why = ci_record(message, target) or schema_refusal(message, schema)
+        if not why and origin is not None:
+            tagger = out(git(repo, "for-each-ref", "--format=%(taggeremail)", f"refs/tags/{t}"))
+            why = provenance(t, message, target, tagger, origin)
         if why:
             found.append(Verdict(t, False, why, target))
             continue
@@ -802,7 +889,7 @@ class Job:
         schema = schema_level(self.env_file)
         self.show("  schema:   production at "
                   + (f"{schema.level:04d} ({schema.why})" if schema.level is not None else schema.why))
-        found = candidates(self.repo, pin, schema, self.now)
+        found = candidates(self.repo, pin, schema, self.now, origin=github_json)
         if not found:
             self.show(f"  newer:    none: {pin} is the newest release")
         for v in found:
@@ -922,11 +1009,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing")
     ap.add_argument("--refresh-install", action="store_true",
                     help="only update the installed job from the release the engine runs steadily (the daily job)")
+    ap.add_argument("--verify-origin", metavar="TAG",
+                    help="only ask GitHub whether the release workflow made TAG (#1252); exit 0, or 1 and why")
     a = ap.parse_args(argv)
     repo = a.repo.expanduser().resolve()
     if not (repo / "scripts/release.sh").exists():
         print(f"auto-release: {repo} is not a kaibot checkout (no scripts/release.sh)", file=sys.stderr)
         return 2
+    if a.verify_origin:
+        t = a.verify_origin
+        target = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{t}^{{commit}}"))
+        message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
+        tagger = out(git(repo, "for-each-ref", "--format=%(taggeremail)", f"refs/tags/{t}"))
+        why = ("no such tag" if not target else ci_record(message, target)
+               or provenance(t, message, target, tagger))
+        print(f"'{t}' {'was made by the release workflow from a green soak' if not why else 'refused: ' + why}")
+        return 0 if not why else 1
     fake = os.environ.get("KAIBOT_AUTO_RELEASE_NOW")  # tests: an ISO time with its offset
     now = datetime.fromisoformat(fake) if fake else datetime.now(UTC)
     env_file = os.environ.get("KAIBOT_ENV_FILE") or str(Path.home() / "Projects/kaibot-secrets/.env")

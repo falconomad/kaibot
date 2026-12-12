@@ -10,6 +10,9 @@
 #                                             record and the pin
 #   ./scripts/release.sh --apply              used by run_engine.sh: check out the pin, print its label
 #   ./scripts/release.sh --verify <tag>       is <tag> a release (annotated, on main, CI's record)? exit 0, or 1 and why
+#   ./scripts/release.sh --verify-origin <tag>  the same, and GitHub confirms the release workflow made it from a green
+#                                             soak of its commit (#1252, audit 4 O-1; needs the network: a pin by hand
+#                                             should use it; the Mac's auto-release job checks the same before it pins)
 # --show, --status and --verify only read what is on disk (#832): they fetch, check out and write nothing.
 # The pin lives in data/RELEASE (not tracked by git); KAIBOT_RELEASE=<tag|main> overrides it for one start.
 # A tag is accepted only when it is annotated (or signed), its commit is on main (origin/main when there is one), and
@@ -238,10 +241,14 @@ status() {  # --status (#832, audit 3 O-4): read-only. What is checked out again
 
 # #832, #904: --show, --status and --verify are look-only: no git call of theirs may start git's automatic
 # maintenance or gc (it writes .git/objects), as with `git -c maintenance.auto=false -c gc.auto=0`
-case "${1:-}" in --show|--status|--verify) export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'maintenance.auto'='false' 'gc.auto'='0'" ;; esac
+case "${1:-}" in --show|--status|--verify|--verify-origin) export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'maintenance.auto'='false' 'gc.auto'='0'" ;; esac
 case "${1:-}" in
   --apply) apply; exit ;;
   --status) export GIT_OPTIONAL_LOCKS=0; status; exit 0 ;;
+  --verify-origin)  # #1252: --verify, then GitHub's record of the runs the tag names (auto_release.py provenance)
+    [ -n "${2:-}" ] || { echo "usage: release.sh --verify-origin <tag>"; exit 2; }
+    check_tag "$2" || exit 1
+    exec python3 scripts/auto_release.py --repo "$PWD" --verify-origin "$2" ;;
   --verify)  # #832: a question only. A tag that is not here yet is fetched by the caller that needs it
     [ -n "${2:-}" ] || { echo "usage: release.sh --verify <tag>"; exit 2; }
     check_tag "$2"; exit ;;

@@ -38,7 +38,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
-G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+# #1252: tags are made as the release workflow makes them (the tagger is the committer here: GitHub Actions' bot)
+G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "github-actions[bot]",
+     "GIT_COMMITTER_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com"}
 
 
 def load_ar():
@@ -170,9 +172,45 @@ exit 0
 """
 
 
-def ci_message(name: str, sha: str, run: int = 777, seeds: int = 1302) -> str:
-    return (f"kaibot release {name}\n\ncommit: {sha}\nsoak-run: {run} (https://x/runs/{run})\n"
-            f"soak-seeds: {seeds} (0 failed)\nchecks: every required check passed\nmade-by: release workflow run 1\n")
+# #1252: what GitHub's REST API answers about the runs a release tag names (served by the `github` fixture)
+RUNS: dict = {}
+_RUN_IDS = iter(range(1000, 10**6))
+
+
+def ci_message(name: str, sha: str, run: int | None = None, seeds: int = 1302) -> str:
+    """The release workflow's tag message, and GitHub's record of its two runs: a green release.yml run on main
+    that made a tag on the tag's date, and a green nightly soak of `sha` before it."""
+    soak, made = run or next(_RUN_IDS), next(_RUN_IDS)
+    day = f"{name[4:8]}-{name[8:10]}-{name[10:12]}"
+    RUNS[f"actions/runs/{made}"] = {"path": ".github/workflows/release.yml", "head_branch": "main",
+                                    "event": "schedule", "status": "completed", "conclusion": "success",
+                                    "created_at": f"{day}T13:47:00Z"}
+    RUNS[f"actions/runs/{made}/jobs"] = {"jobs": [{"name": "tag", "status": "completed", "conclusion": "success"}]}
+    RUNS[f"actions/runs/{soak}"] = {"path": ".github/workflows/dst.yml", "head_branch": "main", "event": "schedule",
+                                    "status": "completed", "conclusion": "success", "head_sha": sha,
+                                    "created_at": f"{day}T02:41:00Z"}
+    return (f"kaibot release {name}\n\ncommit: {sha}\nsoak-run: {soak} (https://x/runs/{soak})\n"
+            f"soak-seeds: {seeds} (0 failed)\nchecks: every required check passed\n"
+            f"made-by: release workflow run {made}\n")
+
+
+class GitHubApi(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        body = RUNS.get(self.path.split("/repos/falconomad/kaibot/", 1)[-1])
+        self.send_response(200 if body is not None else 404)
+        self.end_headers()
+        self.wfile.write(json.dumps(body if body is not None else {"message": "Not Found"}).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture
+def github():
+    srv = http.server.HTTPServer(("127.0.0.1", 0), GitHubApi)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
 
 
 class Pings(http.server.BaseHTTPRequestHandler):
@@ -198,7 +236,7 @@ def pings():
 
 
 @pytest.fixture
-def mac(tmp_path, pings):
+def mac(tmp_path, pings, github):
     """origin (bare, as GitHub), the engine's checkout cloned from it and pinned to rel-20261130-1 (a hand-made tag,
     as today), CI-made tags on origin, a fake launchctl and an engine that started on the pin 10 minutes ago."""
     origin, work, eng = tmp_path / "origin.git", tmp_path / "work", tmp_path / "kaibot"
@@ -229,7 +267,7 @@ def mac(tmp_path, pings):
     commit("c2")
     git(work, "tag", "-a", "rel-20261201-1", "-m", ci_message("rel-20261201-1", shas["c2"]))  # good
     commit("c3")
-    git(work, "tag", "-a", "rel-20261202-1", "-m", ci_message("rel-20261202-1", shas["c3"]))  # good, newest good
+    git(work, "tag", "-a", "rel-20261202-1", "-m", ci_message("rel-20261202-1", shas["c3"], run=777))  # good, newest good
     commit("c4")
     git(work, "tag", "-a", "rel-20261203-1", "-m", "made by hand, no record")  # unverified
     commit("c5")
@@ -267,7 +305,8 @@ def mac(tmp_path, pings):
            "KAIBOT_AUTO_RELEASE_NOW": "2026-12-05T12:00:00-05:00",  # a Saturday
            "KAIBOT_AUTO_RELEASE_HEALTH_MIN": "0.05", "KAIBOT_AUTO_RELEASE_SETTLE_S": "0.3",
            "KAIBOT_AUTO_RELEASE_POLL_S": "0.1",
-           "KAIBOT_SCHEMA_LEVEL": "64"}  # #1145: production's schema level, without a network read
+           "KAIBOT_SCHEMA_LEVEL": "64",  # #1145: production's schema level, without a network read
+           "GITHUB_API_URL": github}  # #1252: GitHub's record of the release and soak runs, a local stand-in
     return {"eng": eng, "origin": origin, "work": work, "env": env, "fake": fake, "logs": logs, "shas": shas,
             "got": got, "tmp": tmp_path}
 
