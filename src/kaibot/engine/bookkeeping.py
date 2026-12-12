@@ -285,12 +285,22 @@ class Bookkeeping:
             except Exception:  # the day's trading result is written; the close is recomputable from the journal
                 log.exception("ledger close failed")
             self._book_line_marked()  # Product, 19 Nov 2026: the book line at the close's marks
+        multi_day = 0
+        if self.daily is not None:  # #1140: the daily path's orders filled this session count as trades too
+            try:
+                multi_day = self.daily.filled_orders(d.day)
+            except Exception:  # the summary is a report: an unreadable order book must not stop the close
+                log.exception("multi-day fills of the session unreadable (session_end)")
         self.store.event(
             "session_end",
             {
                 "day": str(d.day),
                 "pnl_reported": round(d.realized_reported, 2),
-                "trades": d.trades_closed,
+                # #1140: intraday round trips closed + multi-day orders filled; `daily_result.trades` (the
+                # intraday gate's count) stays the intraday round trips alone
+                "trades": d.trades_closed + multi_day,
+                "intraday_trades": d.trades_closed,
+                "multi_day_filled": multi_day,
                 "halted": d.halted,
             },
             rid,
