@@ -16,7 +16,7 @@ export const PUSH_NO_SENDER = "Almost ready: the notification sender has not run
 export const PUSH_HOME_SCREEN = `On an iPhone, notifications work only in the ${NAME} app on the Home Screen (iOS 16.4 or later), not in Safari. Add it to the Home Screen, open it from the icon, sign in, and turn them on here.`;
 export const PUSH_OLD_IOS = "This iPhone needs iOS 16.4 or later for notifications (Settings > General > Software Update).";
 export const PUSH_UNSUPPORTED = "This browser can't receive notifications.";
-export const PUSH_DENIED = "Notifications are blocked for this app. On an iPhone: Settings > Notifications > kaibo > Allow Notifications. In a browser: the site's settings. Then come back here.";
+export const PUSH_DENIED = `Notifications are blocked for this app. On an iPhone: Settings > Notifications > ${NAME} > Allow Notifications. In a browser: the site's settings. Then come back here.`;
 export const PUSH_NOTE = "A notification only tells you what happened and opens the right page; nothing is decided from it, and no safety rule depends on one arriving. Amounts and tickers show on the lock screen.";
 
 type Reg = { pushManager: { getSubscription(): Promise<PushSubscription | null>; subscribe(o: PushSubscriptionOptionsInit): Promise<PushSubscription> } };
