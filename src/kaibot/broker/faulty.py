@@ -22,7 +22,8 @@ venue (FaultyBroker)
     fill_duplicate            an account activity is delivered twice (same id), at this read and at later ones
     fill_dropped              an activity is missing from the reads of the next minutes and appears on a later poll
     partial_fill              a market order fills in part (a quarter, half or three quarters), in one to three
-                              executions (one a bar, each its own activity id); the rest never fills
+                              executions (one a bar, each its own activity id); the rest never fills. A forced one
+                              comes in one execution unless the scenario also names `Forced("partial_n", key, n)`
     hold                      the venue does not trade the order for some bars (a slow or halted venue)
     rate_limit                every call is answered 429 for one minute: Alpaca's limit is per account, so a burst
                               hits submit and every read together (final tests audit, finding 5). A hand-written
@@ -407,7 +408,9 @@ class FaultyBroker(BrokerBase):
                     part = max(1.0, float(int(float(order.qty) * share)))
                     if part < float(order.qty):
                         forced = self._forced("partial_fill", key, *also) is not None  # (a scenario's: one)
-                        n = 1 if forced or not self.partial_executions \
+                        n_named = self._forced("partial_n", key, *also)  # T-3: a scenario may name the count
+                        n = int(min(int(n_named.param), part)) if forced and n_named is not None \
+                            else 1 if forced or not self.partial_executions \
                             else int(min(self.dice.pick(PARTIAL_EXECUTIONS, "partial_n", key), part))
                         parts = [float(int(part) // n + (1 if i < int(part) % n else 0)) for i in range(n)]
                         self._note("partial_fill", f"{coid} {part:g} of {order.qty:g} in {n}")
