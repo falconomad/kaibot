@@ -41,7 +41,7 @@ describe("#1332 a: the earnings card only with a date", () => {
 
 describe("#1332 c d e: Home's first screen and Details", () => {
   it("no raw S&P 500 lead on the first screen; the rule's limits and How kaibo decides are rows; two columns", () => {
-    expect(liveSrc).not.toMatch(/<span className="muted desk-only">\{vsSpyText/);
+    expect(liveSrc).toContain('{vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>}');
     expect(liveSrc).not.toContain('id="rules-h"');
     expect(liveSrc).toMatch(/<ul className="rows home-detail-rows">/);
     expect(liveSrc).toContain('<div className="home-cols">');

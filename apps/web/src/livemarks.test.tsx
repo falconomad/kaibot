@@ -285,8 +285,9 @@ describe("W-4: Home says how much of the pot is invested and how much is cash, n
     // no rule whose selector ends in one of these (the element itself, at any width) takes it off the screen
     for (const sel of [".home-chart", ".chart-caption", ".potchart.compact", ".chart-legend"])
       expect(css, sel).not.toMatch(new RegExp(`${sel.replace(/\./g, "\\.")}\\s*(,[^{}]*)?\\{[^}]*(display: none|visibility: hidden)`));
-    // the two comparison sentences in the hero are still desktop only: on a phone this line is what says it
-    expect(html).toMatch(/<span class="muted desk-only">Ahead of the S&amp;P 500 by/);
+    // #1332 c: with the invested share known the hero says the same amount in SPY at every width; the S&P 500 lead is in Details
+    expect(html).not.toMatch(/<span class="muted desk-only">Ahead of the S&amp;P 500 by/);
+    expect(html).toMatch(/<span class="muted home-same"[^>]*>(Ahead of|Behind) the same amount in SPY/);
   });
   it("in a session with live prices the share is the live one, and nothing says 'last close'", () => {
     at("2026-11-30T17:40:04Z"); // Mon 30 Nov 2026, 12:40 in New York

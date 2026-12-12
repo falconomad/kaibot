@@ -223,7 +223,9 @@ export function Live() {
           <div className="num home-change">
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
             {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
-            {/* #1332 c: the raw S&P 500 lead (fully invested) is in Details; the first screen keeps the same amount in SPY */}
+            {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
+                Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
+            {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>}
             {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}

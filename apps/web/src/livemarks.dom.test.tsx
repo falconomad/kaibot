@@ -205,17 +205,17 @@ describe("#719: the same amount in SPY beside the fully invested S&P 500", () =>
   // SPY over the two sessions: fully invested, and at the invested share of the close before (Tuesday: 0, the start)
   const SAME_CLOSE = 95000 * (1 + GROSS[0] * -0.009749);
 
+  // #1332 c: with the invested share known, the hero keeps only the same amount in SPY; the S&P 500 lead is in Details
   it("live (SPY now): both lines move with SPY, the matched one by the last close's invested share", async () => {
     asked.marks.mockImplementation(withSpy(662.1));
     await start(OPEN, overview(), withSeries);
     const k = 662.1 / 659.3, pot = 94958.46, same = SAME_CLOSE * (1 + GROSS[1] * (k - 1));
     expect(both()).toMatchInlineSnapshot(`
       [
-        "Ahead of the S&P 500 by $1,646.55",
         "Behind the same amount in SPY by $36.66",
       ]
     `);
-    expect(both()[1]).toBe(`Behind the same amount in SPY by $${Math.abs(pot - same).toFixed(2)}`);
+    expect(both()[0]).toBe(`Behind the same amount in SPY by $${Math.abs(pot - same).toFixed(2)}`);
     expect(details()).toMatchInlineSnapshot(`"S&P 500 (SPY), same start−1.78%Ahead of the S&P 500$1,646.55The same amount in SPY (at the pot's invested share)−0.01%Behind the same amount in SPY$36.66"`);
     expect(document.querySelector(".home-details-body")!.textContent).toContain("The same amount in SPY: SPY held at the pot's own invested share each day, the rest in cash.");
   });
@@ -225,11 +225,10 @@ describe("#719: the same amount in SPY beside the fully invested S&P 500", () =>
     await start(OPEN, overview(), withSeries);
     expect(both()).toMatchInlineSnapshot(`
       [
-        "Ahead of the S&P 500 at last close by $2,041.16",
         "Behind the same amount in SPY at last close by $23.02",
       ]
     `);
-    expect(both()[1]).toBe(`Behind the same amount in SPY at last close by $${Math.abs(94958.46 - SAME_CLOSE).toFixed(2)}`);
+    expect(both()[0]).toBe(`Behind the same amount in SPY at last close by $${Math.abs(94958.46 - SAME_CLOSE).toFixed(2)}`);
   });
 
   it("the market closed: closes on both sides, no note", async () => {
@@ -237,11 +236,10 @@ describe("#719: the same amount in SPY beside the fully invested S&P 500", () =>
     await start("2026-11-19T12:00:00Z", overview({ ledger: null, heartbeat: [] }), withSeries);
     expect(both()).toMatchInlineSnapshot(`
       [
-        "Ahead of the S&P 500 by $2,079.96",
         "Ahead of the same amount in SPY by $15.78",
       ]
     `);
-    expect(both()[1]).toBe(`Ahead of the same amount in SPY by $${(94997.26 - SAME_CLOSE).toFixed(2)}`);
+    expect(both()[0]).toBe(`Ahead of the same amount in SPY by $${(94997.26 - SAME_CLOSE).toFixed(2)}`);
   });
 
   it("a series without exposure (before the ledger sent it): only the fully invested line, as before", async () => {
