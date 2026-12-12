@@ -45,6 +45,8 @@ export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
   meters?: { dayPct: number; dd: number; replay: boolean };
+  /** M-2 (#1279): the page's own connection, for engineChip on Home. */
+  link?: PageLink;
   /** v4: the risk strip's state; Home shows it as its own status row instead of the strip. */
   risk?: { severity: "ok" | "warn" | "breach"; items: string[]; red?: string[] };
   /** v4: the red kinds in force (halts, the run ended, the daily stop, watchdog or dead-man, book problems). */
@@ -134,7 +136,12 @@ const STATE_TEXT: Record<string, string> = {
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
 };
 
+/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed at the
+ *  connection. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
+  /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
+  lost?: boolean;
   /** Not live, but on purpose: outside market hours (the Mac's night, lib/engineclock.ts). A calm, neutral state. */
   asleep: boolean;
   /** The Home row's words for an engine that is not live. */
@@ -151,9 +158,17 @@ export interface EngineChip { dot: string; text: string; sub: string; live: bool
 
 /** `events`: kb_health's events when the page has them (a damaged-journal stop is only visible there). `nowMs`: the
  *  server's clock (lib/serverclock.ts, #886 W-12), so a device clock set wrong never makes a live engine "offline". */
-export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[], nowMs = serverNow()): EngineChip {
+export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[], nowMs = serverNow(), link?: PageLink): EngineChip {
   const beat = o?.heartbeat.find((h) => h.process === "engine");
   if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
+  // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
+  // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
+  if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
+    const since = link.since !== null ? ` since ${hm(link.since)}` : "";
+    const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
+    return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
+      note: `Connection lost: ${what}${since}. The engine's state is unknown here, not off; it does not depend on this device.` };
+  }
   if (journalDamaged(events, beat))
     return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,
       note: `Stopped — ${JOURNAL_REASON}`, journal: true };
@@ -293,8 +308,11 @@ export function Shell() {
   const lv = run.level ? LEVELS[run.level] : null;
   const o = overview.data;
   const events = healthQ.data?.events;
-  const chip = engineChip(o, run, events);
-  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events, serverNow(), online) : null;
+  // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
+  const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
+  const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
+  const chip = engineChip(o, run, events, serverNow(), link);
+  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
@@ -317,7 +335,7 @@ export function Shell() {
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
     ...(chip.journal ? [chip.note] : [])];
-  const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep ? "offline" : null;
+  const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep && !chip.lost ? "offline" : null;
 
   return (
     <div className="shell">
@@ -386,7 +404,7 @@ export function Shell() {
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
             <RouteVisit>
               <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
-                retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
+                retryOverview: () => { void overview.refetch(); }, link, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
             </RouteVisit>
           </main>
         </div>
