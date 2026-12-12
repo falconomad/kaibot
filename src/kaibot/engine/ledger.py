@@ -10,6 +10,9 @@ Entries (kind, body), every body carries `run_id`:
     fill      {strategy, symbol, side, qty, px, fees, pnl_venue?, pnl_shadow?}
     dividend  {symbol, ex_date, per_share | amount, ref}        cash to every sleeve holding the symbol
     split     {symbol, ex_date, ratio, price?, ref}             new shares per old share; a fraction is paid in cash
+              live (audit v1): `ref` split:<symbol>:<announced ex date>:<ratio>, `row_ref` the SPLIT row's id (either
+              booked: skipped); `whole` with `price`: every sleeve ends whole (`_split_whole`), `kept` the venue kept
+              the account's fraction
     spinoff   {symbol, new_symbol, ex_date, qty, cost, ref}     #266: `qty` new shares credited by the venue, `cost`
               the basis it moved from the parent to them (Alpaca's cost basis), both split over the parent's holders
               by shares; cash and the parent's shares do not change
@@ -260,10 +263,18 @@ class Ledger:
         b.fees_total += amount
 
     def _split(self, b: Book, e: dict) -> None:
+        row = e.get("row_ref")  # audit v1 #2: the SPLIT row's own id, booked under the split's key (`ref`) too
+        if row and row in b.booked:
+            return
         if self._seen(b, e):
             return
+        if row:
+            b.booked.add(row)
         ratio = float(e["ratio"])
         if not (ratio > 0 and math.isfinite(ratio)):
+            return
+        if e.get("whole") and e.get("price") is not None:
+            self._split_whole(b, e, ratio)
             return
         for s in b.holders(e["symbol"]):
             exact = s.qty * ratio
@@ -281,6 +292,50 @@ class Ledger:
                 s.qty = exact
             if s.mark is not None:
                 s.mark /= ratio
+
+    def _split_whole(self, b: Book, e: dict, ratio: float) -> None:
+        """Audit v1 #1: a live split that leaves fractions. The venue holds whole shares of the account's total
+        (cash in lieu of its fraction) or the total with its fraction (`kept`). Every sleeve ends whole: the
+        account's whole shares go to the sleeves by largest remainder (ties: sleeve order), so the sum equals the
+        venue's; a sleeve's part above or below its exact count moves at `price` (Alpaca's cash in lieu per share,
+        else the first price after the split). Without `kept` the account's fraction is sold for cash at `price`
+        (cash in lieu); with `kept` it stays in one sleeve (the first by largest remainder not rounded up), whose
+        engine sells it at the venue as a fractional order (`CorporateActions._sell_split_fractions`)."""
+        px = float(e["price"])
+        holders = sorted(b.holders(e["symbol"]), key=lambda s: (s.strategy, s.symbol))
+        exact = {id(s): s.qty * ratio for s in holders}
+        total = sum(exact.values())
+        target = math.floor(total + 1e-9)
+        alloc = {id(s): float(math.floor(exact[id(s)] + 1e-9)) for s in holders}
+        order = sorted(holders, key=lambda s: -(exact[id(s)] - alloc[id(s)]))
+        extra = int(round(target - sum(alloc.values())))
+        for s in order[:max(extra, 0)]:
+            alloc[id(s)] += 1.0
+        rest = total - target
+        if e.get("kept") and rest > 1e-9 and holders:
+            keeper = order[max(extra, 0)] if extra < len(order) else order[0]
+            alloc[id(keeper)] += rest
+        for s in holders:
+            x, a = exact[id(s)], alloc[id(s)]
+            d = a - x  # shares in (+) or out (-) at the price
+            if d < -1e-9:
+                out = -d
+                cost_out = s.cost * out / x if x > 0 else 0.0
+                s.cost -= cost_out
+                pnl = out * px - cost_out
+                b.cash += out * px
+                b.realized_venue += pnl
+                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + pnl
+                b.day_realized += pnl
+            elif d > 1e-9:
+                s.cost += d * px
+                b.cash -= d * px
+            s.qty = a
+            if s.mark is not None:
+                s.mark /= ratio
+        for s in holders:
+            if s.qty <= 1e-9:
+                del b.sleeves[(s.strategy, s.symbol)]
 
     def _spinoff(self, b: Book, e: dict) -> None:
         holders = b.holders(e["symbol"])
@@ -477,12 +532,20 @@ class Action:
     amount: float | None = None  # dividend in dollars for the whole account (live: Alpaca's net amount)
     price: float | None = None  # split: price for cash in lieu of a fraction
     ref: str = ""
+    row_ref: str = ""  # live split: the SPLIT row's id (`ref` is the split's own key, audit v1 #2)
+    whole: bool = False  # live split (audit v1 #1): every sleeve ends whole, by `Ledger._split_whole`, at `price`
+    kept: bool = False  # live split: the venue kept the account's fraction (sold by the engine as an order)
 
     def entry(self, run_id) -> tuple[str, dict]:
         body = {"run_id": run_id, "symbol": self.symbol, "ex_date": self.ex_date, "ref": self.ref}
         for k in ("ratio", "per_share", "amount", "price"):
             if getattr(self, k) is not None:
                 body[k] = getattr(self, k)
+        if self.row_ref:
+            body["row_ref"] = self.row_ref
+        if self.whole:
+            body["whole"] = True
+            body["kept"] = bool(self.kept)
         return self.kind, body
 
 
@@ -554,6 +617,18 @@ SPLIT_MATCH_DAYS = 5  # audit 3 (#822): a SPLIT row and the announced record of 
 
 
 def announced_split(announced: Mapping[str, Sequence[tuple[str, float]]], symbol: str, day: str) -> float | None:
+    """The announced ratio of `symbol`'s split nearest `day` (see `announced_split_on`); None when none."""
+    hit = announced_split_on(announced, symbol, day)
+    return None if hit is None else hit[1]
+
+
+def split_key(symbol: str, on: str, ratio: float) -> str:
+    """Audit v1 #2: the booking key of one announced split. Any number of SPLIT rows of it book once."""
+    return f"split:{symbol}:{str(on)[:10]}:{float(ratio):g}"
+
+
+def announced_split_on(announced: Mapping[str, Sequence[tuple[str, float]]], symbol: str,
+                       day: str) -> tuple[str, float] | None:
     """The announced ratio (new shares per old share) of `symbol`'s split nearest the SPLIT row's `day`, within
     SPLIT_MATCH_DAYS; None when the record names none."""
     best = None
@@ -563,8 +638,8 @@ def announced_split(announced: Mapping[str, Sequence[tuple[str, float]]], symbol
         except ValueError:
             continue
         if gap <= SPLIT_MATCH_DAYS and ratio > 0 and math.isfinite(ratio) and (best is None or gap < best[0]):
-            best = (gap, float(ratio))
-    return None if best is None else best[1]
+            best = (gap, float(ratio), str(on)[:10])
+    return None if best is None else (best[2], best[1])
 
 
 def actions_from_activities(rows: Iterable[dict], ledger_qty: Mapping[str, float],
@@ -596,13 +671,14 @@ def actions_from_activities(rows: Iterable[dict], ledger_qty: Mapping[str, float
                 continue
             out.append(Action(sym, day, "dividend", amount=amount, ref=ref))
         elif t in SPLIT_ROW_TYPES and announced is not None:
-            ratio = announced_split(announced, sym, day)
-            if ratio is None:
+            hit = announced_split_on(announced, sym, day)
+            if hit is None:
                 if unbooked is not None:
                     unbooked.append((sym, day, "Alpaca's corporate-actions record names no split of this symbol "
                                                f"within {SPLIT_MATCH_DAYS} days"))
-            elif float(ledger_qty.get(sym) or 0) > 0 and ratio != 1.0:
-                out.append(Action(sym, day, "split", ratio=ratio, ref=ref))
+            elif float(ledger_qty.get(sym) or 0) > 0 and hit[1] != 1.0:
+                # audit v1 #2: keyed by the split, not the row: two rows of one split book it once
+                out.append(Action(sym, day, "split", ratio=hit[1], ref=split_key(sym, *hit), row_ref=ref))
         elif t in SPLIT_ROW_TYPES:
             before, after = float(ledger_qty.get(sym) or 0), float(broker_qty.get(sym) or 0)
             if before > 0 and after > 0 and after != before:

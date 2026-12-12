@@ -337,3 +337,75 @@ def test_equivalent_entries_are_read_from_the_file_and_the_folder(tmp_path, monk
 def test_no_mutant_is_documented_twice():
     names = [e["mutant"] for e in mr.load_equivalent()]
     assert len(names) == len(set(names)), sorted({n for n in names if names.count(n) > 1})
+
+
+# ---- #1155: an equivalent entry names its mutant by number and by what it changes
+
+DIFF_A = ("# m: survived\n--- a.py\n+++ a.py\n@@ -3,4 +3,4 @@\n     x = 1\n-    return room / total\n"
+          "+    return room * total\n")
+DIFF_B = "# m: survived\n--- a.py\n+++ a.py\n@@ -9,4 +9,4 @@\n     x = 1\n-    if total > 0:\n+    if total >= 0:\n"
+
+
+def test_the_diff_hash_reads_only_the_changed_lines():
+    h = mr.diff_hash(DIFF_A)
+    assert h and len(h) == 12 and int(h, 16) >= 0
+    moved = DIFF_A.replace("@@ -3,4 +3,4 @@", "@@ -30,4 +30,4 @@").replace("# m:", "# other_name:")
+    assert mr.diff_hash(moved) == h  # line numbers, header and name do not count
+    assert mr.diff_hash(DIFF_B) != h
+    assert mr.diff_hash("(no diff: timeout)") is None and mr.diff_hash("") is None
+
+
+def test_an_entry_counts_only_when_its_diff_hash_is_the_survivors():
+    res = {"k.m.x_f__mutmut_1": "survived", "k.m.x_f__mutmut_2": "survived", "k.m.x_f__mutmut_3": "survived",
+           "k.m.x_f__mutmut_4": "killed", "k.m.x_g__mutmut_1": "survived"}
+    diffs = {"k.m.x_f__mutmut_1": DIFF_A, "k.m.x_f__mutmut_2": DIFF_B, "k.m.x_f__mutmut_3": DIFF_A,
+             "k.m.x_g__mutmut_1": DIFF_B}
+    eq = [{"mutant": "k.m.x_f__mutmut_1", "reason": "r", "diff": mr.diff_hash(DIFF_A)},  # matches
+          {"mutant": "k.m.x_f__mutmut_2", "reason": "r", "diff": mr.diff_hash(DIFF_A)},  # renumbered: stale
+          {"mutant": "k.m.x_f__mutmut_3", "reason": "r"},  # no hash yet: counted, warn-only
+          {"mutant": "k.m.x_f__mutmut_4", "reason": "r", "diff": "0" * 12}]  # killed now: nothing to say
+    survivors, got = mr.classify(res, eq, diffs.__getitem__)
+    assert [s["mutant"] for s in survivors] == ["k.m.x_f__mutmut_2", "k.m.x_g__mutmut_1"]
+    assert survivors[0]["diff"] == DIFF_B
+    assert got["equivalent"] == 2 and got["unhashed"] == 1
+    assert got["stale"] == [{"entry": "k.m.x_f__mutmut_2", "mutant": "k.m.x_f__mutmut_2",
+                             "want": mr.diff_hash(DIFF_A), "got": mr.diff_hash(DIFF_B)}]
+
+
+def test_the_weekly_report_lists_stale_entries_and_unhashed_ones():
+    a = _rep("orders", shard=(1, 2), survivors=["kaibot.engine.orders.x_f__mutmut_2"])
+    a["stale"] = [{"entry": "kaibot.engine.orders.x_f__mutmut_2", "mutant": "kaibot.engine.orders.x_f__mutmut_2",
+                   "want": "aaaaaaaaaaaa", "got": "bbbbbbbbbbbb"}]
+    a["unhashed"] = 3
+    b = _rep("orders", shard=(2, 2))
+    b["unhashed"] = 4
+    folded = mr.fold([a, b])[0]
+    assert len(folded["stale"]) == 1 and folded["unhashed"] == 7
+    text = mr.summary([a, b], expected={"orders": 2})
+    assert "**Stale equivalent entries** (1; #1155)" in text
+    assert "orders: `kaibot.engine.orders.x_f__mutmut_2` (entry aaaaaaaaaaaa, now bbbbbbbbbbbb)" in text
+    assert "Warning: 7 survivors were counted equivalent by name only" in text
+    assert "Stale" not in mr.summary([_rep("lease")], expected={"lease": 1})  # old reports read as none
+
+
+def test_apply_hashes_writes_each_hash_beside_its_mutant(tmp_path):
+    f = tmp_path / "x.toml"
+    f.write_text('# c\n\n[[equivalent]]\nmutant = "k.m.a__mutmut_1"\nreason = "ra ra ra ra ra ra ra ra ra"\n\n'
+                 '[[equivalent]]\nmutant = "k.m.b__mutmut_2"\ndiff = "000000000000"\nreason = "rb"\n\n'
+                 '[[equivalent]]\nmutant = "k.m.c__mutmut_3"\nreason = "rc"\n')
+    d = tmp_path / "res"
+    d.mkdir()
+    (d / "m-hashes.json").write_text(json.dumps({"k.m.a__mutmut_1": {"hash": "abcdefabcdef", "diff": ""},
+                                                 "k.m.b__mutmut_2": {"hash": "123456123456", "diff": ""},
+                                                 "k.m.c__mutmut_3": None}))
+    got = mr.apply_hashes([str(d)], [f])
+    assert got == {"written": 2, "missing": 1}
+    es = tomllib.loads(f.read_text())["equivalent"]
+    assert [e.get("diff") for e in es] == ["abcdefabcdef", "123456123456", None]
+    assert [e["reason"] for e in es][1:] == ["rb", "rc"] and f.read_text().startswith("# c\n")
+
+
+def test_every_diff_hash_in_the_entries_is_twelve_hex_digits():
+    for e in mr.load_equivalent():
+        if "diff" in e:
+            assert isinstance(e["diff"], str) and len(e["diff"]) == 12 and int(e["diff"], 16) >= 0, e
