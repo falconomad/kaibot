@@ -36,6 +36,9 @@ offline in market hours and the dashboard's copy behind: "last seen on <host>" (
 "Since you last looked" with its rows (N10), the price-source line in Home's details (N12), the halt reason as a chip
 on Engine that opens a sheet with the engine's words, "How kaibo decides" from More, and with kb_overview failing at
 the connection, "Can't reach kaibo's database" (N9).
+--interact also loses the connection after Home has loaded (fourth audit M-1, M-2; #1279), at 360, 375, 390 and 430 px:
+the database stops answering and the clock moves on 3 minutes, then the device goes offline. The strip that dates the
+figures is on screen each time, and the header says the connection is lost, never "Not running", "Off" or "needs you".
 
 --interact also checks the honest texts of the third audit (W-2, W-3, W-4, W-6), at 360, 375, 390 and 430 px, with a
 book like the live one (six stocks without a stop order by design, 13% invested) and the engine blocking buys while
@@ -821,6 +824,55 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         ctx.close()
 
 
+# Fourth audit M-1 / M-2 (#1279): the connection lost AFTER the page loaded, at phone widths. Home loads with every answer,
+# then the database stops answering (kb_overview: PostgREST's 503) and the clock moves on 3 minutes, so the heartbeat
+# the page holds is past its 90 s limit; then the device goes offline. The strip that dates the figures must be on
+# screen (M-1: it was display:none at <= 760 px), and the header must say the connection is lost, never that the
+# engine is off or needs the owner (M-2).
+LOST_HEADER = "(() => { const e = document.querySelector('header.top .engine-chip'); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; })()"
+STRIP_JS = ("(sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); "
+            "return [e.innerText.split('\\n')[0].slice(0, 60), b.height > 0 && b.width > 0, b.right <= innerWidth + 1]; }")
+
+
+def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails: list[str]) -> None:
+    widths = [(360, 640), *PHONES]
+    for w, h in widths:
+        ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(session)
+        mock = mock_data.Mock("running", now)
+        down = {"on": False}
+        ok, failing = serve(mock, dist, now), serve_failing(DbDownMock("running", now), dist, now)
+        ctx.route("**/*", lambda route: (failing if down["on"] else ok)(route))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        pg.wait_for_timeout(1500)
+        before = pg.evaluate(LOST_HEADER)
+        down["on"] = True
+        ctx.clock.set_fixed_time(now + dt.timedelta(minutes=3))
+        try:
+            pg.wait_for_selector(".riskstrip.db-down", state="attached", timeout=40_000)
+        except Exception:
+            pass
+        pg.wait_for_timeout(800)
+        strip, head = pg.evaluate(STRIP_JS, ".riskstrip.db-down"), pg.evaluate(LOST_HEADER)
+        print(f"connection lost {w}: header before {before!r} after {head!r} | db strip {strip}")
+        if not strip or not strip[1] or not strip[2] or not strip[0].startswith("Can't reach kaibo's database"):
+            fails.append(f"M-1 at {w} px: the database-unreachable strip after load is not on screen: {strip}")
+        if re.search(r"Not running|\bOff\b|needs you", head) or not re.search(r"Offline|Connection lost", head):
+            fails.append(f"M-2 at {w} px: with the database out of reach the header reads {head!r}")
+        ctx.set_offline(True)
+        pg.evaluate("window.dispatchEvent(new Event('offline'))")
+        pg.wait_for_timeout(800)
+        off, head = pg.evaluate(STRIP_JS, ".riskstrip.offline-strip"), pg.evaluate(LOST_HEADER)
+        print(f"device offline {w}: header {head!r} | offline strip {off}")
+        if not off or not off[1] or not off[2] or not off[0].startswith("This device is offline"):
+            fails.append(f"M-1 at {w} px: the offline strip is not on screen: {off}")
+        if re.search(r"Not running|\bOff\b|needs you", head):
+            fails.append(f"M-2 at {w} px: with the device offline the header reads {head!r}")
+        ctx.close()
+
+
 # Rows whose parts overlap or stick out: the name and the number of a row must sit side by side, inside the row.
 MISALIGN = r"""() => {
   const out = [];
@@ -1102,6 +1154,7 @@ def main(a) -> int:
             interact(browser, dist, now, session, fails)
             theme_choice(browser, dist, now, session, fails)
             owner_notes(browser, dist, now, session, fails)
+            connection_lost(browser, dist, now, session, fails)
             honest_texts(browser, dist, now, session, fails)
         if a.stress:
             stress(browser, dist, metrics, fails)
