@@ -10,7 +10,8 @@ production data, account or key is used.
     cd apps/web && VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock npm run build
     python scripts/mobile_check.py --dist dist [--routes home,tape] [--widths 390] [--json out.json] [--interact]
 
---interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440); the tab bar has five 48 px items; every page
+--interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440; one row of at most 72 px with a
+More menu at 820 and 1024, #1347); the tab bar has five 48 px items; every page
 is reachable from the tab bar or More; the experiment sheet opens as a dialog with focus inside, closes on Escape and
 returns focus; and with reduced motion on, nothing animates.
 
@@ -543,6 +544,28 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         print(f"{w} px: header", wide[0], "px, wordmark", wide[1], "px, halt chip", wide[2])
         if wide != [80, 40, True]:
             fails.append(f"at {w} px the header is {wide[0]} px and the wordmark {wide[1]} px, halt chip {wide[2]} (want 80, 40 and the chip)")
+        ctx.close()
+    # #1347 (page_map_v5.md section 4): at 820 and 1024 px the header is one row of at most 72 px, the links after the
+    # fourth are in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
+    for w in (820, 1024):
+        ctx = context(browser, now, viewport={"width": w, "height": 1000})
+        ctx.add_init_script(session)
+        ctx.route("**/*", serve(mock_data.Mock("running", now), dist, now))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        pg.wait_for_timeout(800)
+        tab = pg.evaluate("""(() => { const hd = document.querySelector('header.top'); const kids = [...hd.children].filter((e) => e.getBoundingClientRect().height > 0);
+          const tops = new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top / 8)));
+          return [Math.round(hd.getBoundingClientRect().height), tops.size, hd.scrollWidth <= hd.clientWidth + 1,
+            !!document.querySelector('header.top .nav-more button[aria-haspopup=menu]')]; })()""")
+        pg.click("header.top .nav-more button")
+        opened = pg.evaluate("[document.activeElement?.getAttribute('role'), document.querySelectorAll('.navmenu-pop [role=menuitem]').length]")
+        pg.keyboard.press("Escape")
+        back = pg.evaluate("document.activeElement?.closest('.nav-more') !== null && !document.querySelector('.navmenu-pop')")
+        print(f"{w} px: header", tab[0], "px,", tab[1], "row(s), fits", tab[2], "| More menu", opened, "escape returns focus", back)
+        if tab[0] > 72 or tab[1] != 1 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] < 2 or not back:
+            fails.append(f"at {w} px the header is {tab[0]} px in {tab[1]} rows (want one row, at most 72), fits {tab[2]}; More menu {opened}, focus back {back}")
         ctx.close()
     # 360x640, the smallest phone (25 Nov 2026, the 37.5 and 50 px logos): the header is one 72 px row with nothing past
     # its edge, the halt chip in it, and sign-in's card, its button included, fits the screen with no scroll.
