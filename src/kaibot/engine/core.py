@@ -1251,6 +1251,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         elif self.day is None:
             self._finalize_missed(now)  # S77 (audit D8): a restart after the close still closes the day
         self._official_closes(now)  # W-1 / W-5: the provisional close marked again at the official closes
+        self._late_actions_closed(now)  # #822: a late split or spin-off is booked after the close too
         self._daily_step("after_close", lambda: self._daily_after_close(now))  # #206: decide for the next session
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
             self._daily_step("preopen", lambda: self.daily.preopen())  # the pre-open review, from 08:30 ET
