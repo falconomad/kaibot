@@ -1,10 +1,9 @@
 // v4 "More" tab (docs/design/mobile_first_v4.md, "Navigation"): every page that is not one of the four main tabs, the
 // run picker, the day and run limits, and sign out. Phones reach it from the tab bar; desktop has it in the top bar.
 import { Link } from "react-router-dom";
-import { Meter, useRunCtx } from "../components/Shell";
+import { useRunCtx } from "../components/Shell";
+import { LimitMeters } from "../components/LimitMeters";
 import { supa } from "../lib/api";
-import { LEVELS } from "../lib/model";
-import { pct } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 
 const ITEMS: { to: string; label: string; line: string }[] = [
@@ -18,15 +17,12 @@ const ITEMS: { to: string; label: string; line: string }[] = [
 
 export function More() {
   const { run, runs, meters, pickRun } = useRunCtx();
-  const lv = run.level ? LEVELS[run.level] : null;
   return (
     <>
       <h1 className="page-title">More</h1>
-      {lv && meters && (
+      {meters?.limits && (
         <section className="card more-meters" aria-label="Limits">
-          <Meter label={meters.replay ? "Last day vs stop" : "Day vs stop"} value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`}
-            frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-          <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+          <LimitMeters meters={meters} />
         </section>
       )}
       {runs.length > 1 && pickRun && (

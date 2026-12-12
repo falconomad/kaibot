@@ -4,15 +4,20 @@ import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NAME } from "../brand/brand";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
-import { cleanCode, codeError, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/install";
+import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
+import { useOnline } from "../components/Shell";
+import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
 
-// #481: the installed app signs in with the code from the email; on demand, and nothing in a browser tab.
+// #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
 /** Owner report, 5 Dec: from the home screen the emailed link opens the browser, never this app, so there the code is
  *  the way in and is asked for first. A browser tab keeps the link. */
 const APP_NOTE = "The link in the email opens your browser, not this app. Use the code instead.";
+/** M-3 (#1230): the link signs in only in the browser that asked for it (PKCE); a mail app may open it elsewhere. */
+const TAB_NOTE = "Open the link in this same browser, or type the code from the email here. A link opened in another browser or in your mail app can't sign you in.";
 
 export function SignIn() {
   useGlow("signin");
@@ -20,6 +25,11 @@ export function SignIn() {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  // A sign-in link that came back here without signing in (lib/signinlink.ts): said once, then taken off the address bar.
+  const [problem] = useState(() => typeof location === "undefined" ? null : linkProblem(location));
+  useEffect(() => {
+    if (problem) history.replaceState(history.state, "", withoutLinkParams(location));
+  }, [problem]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -49,7 +59,8 @@ export function SignIn() {
             ) : (
               <>
                 <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
-                <p className="muted" style={{ margin: 0 }}>We sent a sign-in link to {email}. Open it on this device. It expires in an hour.</p>
+                <p className="muted" style={{ margin: 0 }}>We sent a sign-in link and code to {email}. They work once and expire in an hour.</p>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{TAB_NOTE}</p>
               </>
             )}
             <Suspense><CodeEntry email={email} /></Suspense>
@@ -58,8 +69,9 @@ export function SignIn() {
         ) : (
           <>
             <h1 style={{ margin: 0, fontSize: 18 }}>Sign in</h1>
+            {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
             <p className="muted" style={{ margin: 0 }}>{app ? "Private dashboard. We'll email you a one-time code to type here; no password."
-              : "Private dashboard. We'll email you a one-time link; no password."}</p>
+              : "Private dashboard. We'll email you a one-time link and code; no password."}</p>
             <label className="cap" htmlFor="email">Email</label>
             <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
@@ -72,14 +84,36 @@ export function SignIn() {
   );
 }
 
-/** Signed in, but this dashboard belongs to another account (or the check failed): nothing of it is shown. */
-export function NotOwner({ failed, retry }: { failed: boolean; retry: () => void }) {
+/** Signed in, but this dashboard belongs to another account (or the check failed): nothing of it is shown.
+ *  Audit 4, M-4 (#1231): a check that failed for want of a connection is not about ownership. Offline (the device says
+ *  so, or the check never got an answer) it says "You seem to be offline", offers Try again only and tries again by
+ *  itself when the connection is back; Sign out is kept off that screen, as signing in again needs the email. */
+/** A request that never reached a server (the browser's own words for a failed fetch). */
+const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i
+  .test(e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : "");
+
+export function NotOwner({ failed, retry, error, paused }: { failed: boolean; retry: () => void; error?: unknown; paused?: boolean }) {
+  const online = useOnline();
+  // Offline: the device says so, the query is waiting for a connection, or the request never reached a server (a failed
+  // fetch: a dead spot often leaves navigator.onLine true). A server that answered 502-504 is the database out of reach.
+  const offline = failed && (!online || !!paused || noConnection(error));
+  const unreachable = failed && !offline && dbUnreachable(error);
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => retry();
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [failed, retry]);
+  const title = offline ? "You seem to be offline." : unreachable ? `${DB_DOWN}.` : failed ? "Couldn't check who owns this dashboard" : "Not your dashboard";
+  const why = offline ? "Nothing in the engine changed. This screen tries again when the connection is back."
+    : unreachable ? `${DB_DOWN_WHY} Nothing in the engine changed.`
+    : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you.`;
   return (
-    <div className="center"><div className="card">
-      <h1 style={{ margin: 0, fontSize: 18 }}>{failed ? "Couldn't check who owns this dashboard" : "Not your dashboard"}</h1>
-      <p className="muted">{failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you.`}</p>
+    <div className="center"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
+      <h1 style={{ margin: 0, fontSize: 18 }}>{title}</h1>
+      <p className="muted">{why}</p>
       {failed && <button onClick={retry}>Try again</button>}
-      <button onClick={() => supa.auth.signOut()}>Sign out</button>
+      {!offline && !unreachable && <button onClick={() => supa.auth.signOut()}>Sign out</button>}
     </div></div>
   );
 }
@@ -123,6 +157,8 @@ export function MfaCode({ session }: { session: Session }) {
         <button className="primary" disabled={state === "checking" || !factorId || !isCode(code)}>
           {state === "checking" ? "Checking…" : "Continue"}</button>
         <button type="button" onClick={() => supa.auth.signOut()}>Sign out</button>
+        {/* W4-13 (#1227): the written way back in without the app */}
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</p>
       </form>
     </div>
   );

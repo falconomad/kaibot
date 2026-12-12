@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fixInviteList, type InviteMade, type InviteRow } from "../lib/api";
+import { INVITE_EMAIL_HELP, inviteErrorText } from "../lib/invites";
 import { NAME } from "../brand/brand";
 import { dateWord } from "../lib/fmt";
 
@@ -80,7 +81,7 @@ export function InviteCard() {
       if (r === null) { setErr(NOT_APPLIED); setState("error"); return; }
       setMade(r); setEmail(""); setState("idle");
       void qc.invalidateQueries({ queryKey: ["invites"] });
-    } catch (x) { setErr((x as Error).message); setState("error"); }
+    } catch (x) { setErr(inviteErrorText(x)); setState("error"); }  // W4-13 (#1227): plain words, not the server's
   }
 
   async function copy(what: "link" | "code", value: string) {
@@ -129,6 +130,7 @@ export function InviteCard() {
             <a className="btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} href={mailto(made, link)}>Share by email</a>
           </div>
           {copied && <p className="muted" style={{ margin: 0 }}>{copied}</p>}
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{INVITE_EMAIL_HELP}</p>
         </div>
       )}
       {!!list.data?.invites.length && (

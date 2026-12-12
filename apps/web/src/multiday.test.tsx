@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { Positions } from "./pages/Positions";
-import { bookLine, lineText, parsePlan, parseSold, reasonText, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
+import { bookLine, lineText, parsePlan, parseSold, reasonText, readingsAsOf, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 import { etToday } from "./lib/derive";
 
@@ -36,6 +36,12 @@ describe("the shapes", () => {
       [true, "5.5% below its 100-day average: sells when below it"],
       [false, "Largest daily move 7.2% in 90 days: sells after one over 15%"]]);
     expect(sellWhen(undefined)).toEqual([]);
+  });
+  it("W4-08 (#1223): the readings carry the decision they were read at, said with its date", () => {
+    const r = sellWhen([{ code: "rank", reading: 10, threshold: 54, of: 268, met: false, as_of: "2026-12-08" }]);
+    expect(r[0].asOf).toBe("2026-12-08");
+    expect(readingsAsOf(r)).toBe("as of the decision after the close of Tue, Dec 8");
+    expect(readingsAsOf(sellWhen([{ code: "rank", reading: 10, threshold: 54, met: false }]))).toBeNull();
   });
   it("the plan: orders and their state; row tags; a bad order is dropped", () => {
     const plans = parsePlan(planRaw);

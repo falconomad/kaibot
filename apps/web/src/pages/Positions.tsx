@@ -28,7 +28,7 @@ import { type Experiment, experimentTag, experimentView, findExperiment, verdict
 import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
-import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, soldPct, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
+import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, readingsAsOf, soldPct, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
 import { poll } from "../lib/poll";
 import { type Unfilled, exitKinds, unfilledFrom, unfilledLine } from "../lib/engineevents";
 import { exitOf } from "../lib/exits";
@@ -53,6 +53,10 @@ const pctOf = (a: number, b: number) => (b ? `${a >= 0 ? "+" : "−"}${Math.abs(
 type Open =
   | { kind: "day"; symbol: string; p: IntradayPos; value: number; gain: number | null; rank: number }
   | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null };
+
+/** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
+ *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
+export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
 
 export function Positions() {
   const { run, overview } = useRunCtx();
@@ -169,7 +173,7 @@ export function Positions() {
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
                 const fx = o.kind === "book" ? findExperiment(o.p.rule, exps) : null, x = fx ? experimentTag(fx) : null, t = o.kind === "book" ? rowTag(current, o.p.rule, o.symbol) : null;
                 const sub = o.kind === "day"
-                  ? `${o.p.qty} shares · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
+                  ? `${shares(o.p.qty)} · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
                   : `${multiRule ? `${ruleName(o.p.rule)} · ` : ""}${shares(o.p.qty)}${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
                 const xr = o.kind === "book" ? extRow(ext, o.symbol, o.p.mark) : null;
                 // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
@@ -196,6 +200,9 @@ export function Positions() {
       {showClosed && (closed.isPending ? <Skeleton /> : closed.isError ? <ErrorState compact what="Trades" error={closed.error} retry={() => closed.refetch()} /> : (
         <>
           {sold.length > 0 && <SoldList sold={sold} />}
+          {/* W4-07 (#1221): the multi-day rule books no trade rows; with closed positions above and no trade rows, the
+              empty day-trade list and its "0 total" pager are not shown under them */}
+          {dayListHidden(closed.data.rows.length, closed.data.total, page, sold.length) ? null : <>
           {closed.data.rows.length ? (
             <ul className="rows" aria-label="Trades">
               {closed.data.rows.map((t) => (
@@ -216,6 +223,7 @@ export function Positions() {
             <span className="num muted" aria-live="polite">{closed.data.total} total · page {page + 1} of {Math.max(1, Math.ceil(closed.data.total / PAGE))}</span>
             <button disabled={(page + 1) * PAGE >= closed.data.total} onClick={() => setPage(page + 1)}>Older</button>
           </nav>
+          </>}
         </>
       ))}
 
@@ -338,7 +346,7 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
   const now = p.last ?? p.fill ?? p.stop;
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {p.qty} shares</p>
+      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {shares(p.qty)}</p>
       <Figure value={o.value} gain={o.gain} base={(p.fill ?? now) * p.qty} />
       <Bar stop={p.stop} now={now} target={p.target} />
       {rule && findExperiment(rule, exps) && <ExperimentInfo e={findExperiment(rule, exps)!} />}
@@ -366,7 +374,7 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
   const byList = !p.stop && exitOf(p, exits) === "target_list";
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {p.qty} shares · {ruleName(p.rule)}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {shares(p.qty)} · {ruleName(p.rule)}</p>
       <Figure value={v.value} gain={v.gain} base={p.qty * p.avgCost} from={live ? "live" : "close"} />
       {exp && <ExperimentInfo e={exp} />}
       <div className="kv">
@@ -388,6 +396,8 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
         return rs.length > 0 && (
           <>
             <h3 className="sheet-sub">Sells when</h3>
+            {/* W4-08 (#1223): these are the readings of one decision, dated, not of now */}
+            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: 14, margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
             <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}</ul>
           </>
         );
@@ -459,7 +469,7 @@ export function SoldList({ sold }: { sold: Sold[] }) {
 function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>{companyName(t.symbol)} · {t.qty} shares · {ruleName(t.strategy)}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{companyName(t.symbol)} · {shares(t.qty)} · {ruleName(t.strategy)}</p>
       <p className="sheet-figure num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b> <span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></p>
       {exp && <ExperimentInfo e={exp} />}
       <div className="kv">
