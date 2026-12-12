@@ -245,9 +245,10 @@ export const MARKET_SHORT: Record<MarketSession, string> = {
 };
 /** #1336 a (content_guide.md section 6): "closed" always says what is closed: "Holding · market closed", never
  *  "Holding · Closed" (it read as "holding is closed"). */
-/** The smallest phones (380 px and under, app.css): the session in one short word. */
+/** The smallest phones (380 px and under, app.css): the session in one short word; none for "closed" (#1336 a: "market
+ *  closed" does not fit beside the logo at 360 px, and a bare "Closed" read as "holding is closed"). */
 export const MARKET_TINY: Record<MarketSession, string> = {
-  pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "market closed", holiday: "Holiday",
+  pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "", holiday: "Holiday",
 };
 /** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
 export const LABEL_TINY: Record<TradingKind, string> = {
@@ -278,5 +279,6 @@ export function marketSession(now: number, beat?: { detail?: Record<string, unkn
  *  line stays the chip's accessible name and title. */
 export function shortLine(s: TradingState, m: MarketSession, size: "phone" | "tiny" | "tinier" = "phone"): string {
   const label = size === "phone" ? s.label : LABEL_TINY[s.kind];
-  return `${label} · ${(size === "tinier" ? MARKET_TINY : MARKET_SHORT)[m]}`;
+  const word = (size === "tinier" ? MARKET_TINY : MARKET_SHORT)[m];
+  return word ? `${label} · ${word}` : label;
 }
