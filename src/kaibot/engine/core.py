@@ -353,6 +353,33 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
              "positions": list(self.pos)},
             self._rid(),
         )
+        self._clear_superseded_halt()
+
+    def _clear_superseded_halt(self) -> None:
+        """#1190 (audit 4, W4-04): an `engine_errors` kill lives in the process's memory, and a new process starts
+        without it. Its halt row stays; without a `halt_cleared` of its kind after it, every reader of the event log
+        sees the halt open. One `halt_cleared` (reason restart) for the run's last `engine_errors` halt that no such
+        event followed. Only `engine_errors`: the one kill a restart drops by design (any other kill is decided
+        again by the new process, as before). Never raises: a start is never stopped by this record."""
+        rid = self._rid()
+        if rid is None:
+            return
+        try:
+            halts = self.store.select("halt", {"run_id": f"eq.{rid}", "kind": "eq.engine_errors"})
+            if not halts:
+                return
+            last = max(halts, key=_row_order)
+            done = [e for e in self.store.select("event", {"run_id": f"eq.{rid}", "type": "eq.halt_cleared"})
+                    if (e.get("payload") or {}).get("kind") == "engine_errors"]
+            if any(_row_order(e) > _row_order(last) for e in done):
+                return
+            self.store.event("halt_cleared", {"kind": "engine_errors", "reason": "restart",
+                                              "day": last.get("session"),
+                                              "why": "engine restart: the new process does not hold this halt"},
+                             rid)
+            log.warning("halt engine_errors of %s cleared by the restart", last.get("session"))
+        except Exception:
+            log.exception("halt_cleared at start not written")
 
     def recover(self) -> None:
         """M10 1.20 step 3 (#445): the engine's one start-up recovery routine. It runs once, from `startup`, after
@@ -1958,3 +1985,19 @@ def _split_ratios(eng) -> dict[str, float]:
     except Exception:  # noqa: BLE001 - a label only: the drift check goes on without it
         log.exception("split ratios unreadable")
         return {}
+
+
+def _row_order(r: Mapping) -> tuple:
+    """#1190: the order of a halt row and an event row of one run: by time when both carry one (the journal sets it
+    at the write), else by id (one counter per journal)."""
+    ts = r.get("ts")
+    if isinstance(ts, str):
+        try:
+            ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            ts = None
+    if isinstance(ts, datetime):
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        return (1, ts.timestamp(), int(r.get("id") or 0))
+    return (0, 0.0, int(r.get("id") or 0))
