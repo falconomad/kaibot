@@ -9,6 +9,7 @@
 //     skipped, note }] }   state: planned | working | filled | canceled | refused | deferred
 // - kb_book_closed(p_run, p_limit): [{ rule, symbol, opened_session, closed_session, qty, avg_cost, exit_px, pnl_usd,
 //     dividends, days_held, reason }]
+import { shares } from "./fmt";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -104,6 +105,9 @@ export function parseSold(raw: unknown): Sold[] {
         days: num(o.days_held), reason: str(o.reason, 40) }] : [];
   });
 }
+/** W4-03 (#1186): a closed holding's share count. Before migration 0067 a sale during the session came back with 0
+ *  shares: never print "0 sh" for a holding that was sold. */
+export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the book reached its stop line",
   run_drawdown: "the run reached its stop line", flatten_and_stop: "you flattened and stopped", flatten: "flattened",
