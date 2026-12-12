@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo } from "../components/Logo";
 import { useGlow } from "../lib/glow";
@@ -26,6 +26,8 @@ export function Onboarding() {
   // #1319 (UI-01): with a run in progress the wizard opens on step 0, which says what starting over sells. Kept apart
   // from `step` so the four steps stay as they were when there is no run.
   const [overSeen, setOverSeen] = useState(false);
+  // #1335 g: starting over, the amount starts from the current pot (rounded to $500), not $5,000
+  const [amountFromPot, setAmountFromPot] = useState(false);
   const nav = useNavigate();
   const qc = useQueryClient();
   const start = useMutation({
@@ -40,6 +42,11 @@ export function Onboarding() {
   const current = runInProgress(runs.data);
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
   const held = book.data ? holding(book.data) : null;
+  useEffect(() => {
+    if (amountFromPot || !held?.pot) return;
+    setAmountFromPot(true);
+    setAmount(Math.min(100000, Math.max(1000, Math.round(held.pot / 500) * 500)));
+  }, [held?.pot, amountFromPot]);
   const lv = LEVELS[level];
   const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
   const canNext = step !== 3 || agreed;
