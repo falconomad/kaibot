@@ -34,6 +34,7 @@ import { Reserve } from "../components/Reserve";
 import { bookFreshness, holdingsFreshness, newsFreshness } from "../lib/freshness";
 import { nextAction } from "../lib/nextaction";
 import { NAME } from "../brand/brand";
+import { DEST } from "../routes";
 import { PRICE_SOURCE, lagFreshness } from "../lib/ownernotes";
 
 // #378: the market notices are their own chunk (the first load's budget is nearly full); nothing shows until it loads.
@@ -99,6 +100,10 @@ export function StartBanner({ state: s }: { state: StartState }) {
 }
 
 
+
+const Chevron = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
+);
 
 export function Live() {
   const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
@@ -216,7 +221,7 @@ export function Live() {
           <div className="num home-change">
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
             {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
-            <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>
+            {/* #1332 c: the raw S&P 500 lead (fully invested) is in Details; the first screen keeps the same amount in SPY */}
             {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
@@ -258,7 +263,7 @@ export function Live() {
       )}
 
       <details className="home-details">
-        <summary><span>Details</span><span className="muted">vs S&amp;P 500, limits, go / no-go</span></summary>
+        <summary><span>Details</span><span className="muted">vs S&amp;P 500, go / no-go, the rule</span></summary>
         <div className="home-details-body">
           <div className="kv">
             <span>S&amp;P 500 (SPY), same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
@@ -283,22 +288,20 @@ export function Live() {
             <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test on its live paper record,
               which the engine works out after each close. Where it stands: <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
           </section>
-          {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
-            <section aria-labelledby="rules-h">
-              <h3 id="rules-h">Limits of {ruleName(runRule.strategy)}{lv ? ` at ${lv.name}` : ""}</h3>
-              <div className="kv">
-                {runRule.capPct !== null && <><span>Most it may hold</span><span /><span className="v">{runRule.capPct}% of the pot invested</span></>}
-                {runRule.retirePct !== null && <><span>Ends the rule</span><span /><span className="v">at a fall of {runRule.retirePct}% from the book&apos;s peak</span></>}
-              </div>
-            </section>
-          )}
           {run.kind === "paper" && <p className="muted price-source" style={{ fontSize: 14, margin: 0 }}>{PRICE_SOURCE}</p>}
           {/* Third audit, W-19 (#887): the pot is not the broker's account total */}
           {run.kind === "paper" && <p className="muted pot-inside" style={{ fontSize: 14, margin: 0 }}>The pot is the {money(run.amount_usd).replace(/\.00$/, "")} this run
             started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
-          <p className="muted" style={{ fontSize: 14, margin: 0 }}><Link to="/how">How {NAME} decides</Link>, in plain words.</p>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
             {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
+          {/* #1332 d: the rule's limits live on the Rule page; the two places a new reader needs are rows, not links in text */}
+          <ul className="rows home-detail-rows">
+            <li><Link to={DEST.rule} className="row"><span className="row-mid"><b>Rule and its limits</b><span className="muted">
+              {runRule && (runRule.capPct !== null || runRule.retirePct !== null) ? [runRule.capPct !== null ? `up to ${runRule.capPct}% invested` : null,
+                runRule.retirePct !== null ? `ends at ${runRule.retirePct}% below its peak` : null].filter(Boolean).join(" · ")
+                : `what ${NAME} follows, and what you can change`}</span></span><Chevron /></Link></li>
+            <li><Link to="/how" className="row"><span className="row-mid"><b>How {NAME} decides</b><span className="muted">The five steps, in plain words</span></span><Chevron /></Link></li>
+          </ul>
         </div>
       </details>
     </>
