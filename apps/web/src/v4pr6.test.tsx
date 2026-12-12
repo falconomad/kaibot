@@ -75,7 +75,7 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
     expect(html.match(/<table class="list"/g)).toHaveLength(2);
     expect(html).not.toContain("level-card");
-    expect(html).toMatch(/<button class="danger full-sm">Flatten and stop<\/button>/);
+    expect(html).toMatch(/<button class="danger full-sm" aria-haspopup="dialog">Sell everything and end the run…<\/button>/);
     expect(html).not.toContain('role="dialog"');
     expect(html).toMatch(/<select aria-label="Run shown"/);
     const t = text(html);

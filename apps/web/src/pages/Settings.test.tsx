@@ -12,7 +12,7 @@ describe("Run & settings page states", () => {
     const html = render(<Settings />, { ctx: ctxFor(run, { overview: undefined }) });
     expect(hasStatus(html)).toBe(true);
     expect(text(html)).toContain("This run");
-    expect(text(html)).not.toContain("Pause entries");
+    expect(text(html)).not.toContain("Pause buying");
   });
 
   it("empty: a fresh run with no level change and no other runs", () => {
@@ -20,7 +20,7 @@ describe("Run & settings page states", () => {
     const t = text(html);
     expect(t).toContain("Scheduled change none");
     expect(t).toContain("Started / ended — / —");
-    expect(t).toContain("Pause entries");
+    expect(t).toContain("Pause buying");
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
   });
@@ -29,7 +29,7 @@ describe("Run & settings page states", () => {
     const r = replayRun();
     const html = render(<Settings />, { ctx: ctxFor(r) });
     expect(text(html)).toContain("read-only");
-    expect(text(html)).not.toContain("Pause entries");
+    expect(text(html)).not.toContain("Pause buying");
     expect(hasStatus(html)).toBe(false);
   });
 
