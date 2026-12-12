@@ -344,7 +344,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 table.list tr.expand td { background: var(--paper); white-space: normal; }
 .room-line { margin-top: 4px; font-size: 13px; }
 .expand-inner { max-width: 980px; }
-@media (max-width: 720px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
+@media (max-width: 760px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
 .grid.trade-grid { grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.4fr); align-items: start; }
 @media (max-width: 760px) { .grid.trade-grid { grid-template-columns: minmax(0, 1fr); } }
 .kv .bar-row { grid-column: 1 / -1; margin: -2px 0 4px; }
@@ -401,7 +401,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .chip-btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
 /* a selected filter is ink, not blue: blue is the one action on the screen */
 .chip-btn[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .book-strip { flex-direction: column; }
 }
 
@@ -807,4 +807,38 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .home-notices { display: contents; }
 @media (max-width: 760px) {
   .home-notices .status-row .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+/* #1347 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1279 px: 64 px tall, the
+   first four links and a More ▾ menu for the rest, the chip's dot and first word. 1280 px and up: 80 px, every link.
+   The menu is the design system's "menu": the sheet's surface, corner 16, hairline, --elev-sheet. */
+.navmenu { position: relative; display: none; }
+.navmenu-btn { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; height: auto; padding: 0 8px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--slate); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.navmenu-btn:hover:not(:disabled) { color: var(--ink); filter: none; } .navmenu-btn:active:not(:disabled) { transform: none; }
+.navmenu-btn.active, .navmenu-btn[aria-expanded=true] { color: var(--ink); background: var(--surface-2); }
+.navmenu-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: flex; flex-direction: column; min-width: 210px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--elev-sheet); animation: kb-fade var(--d-base) var(--ease) both; }
+.navmenu.end .navmenu-pop { left: auto; right: 0; }
+.navmenu-pop [role=menuitem] { display: flex; align-items: center; gap: 6px; min-height: 44px; height: auto; padding: 0 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--slate); font: inherit; font-size: 15px; font-weight: 500; text-align: left; justify-content: flex-start; cursor: pointer; }
+.navmenu-pop [role=menuitem]:hover, .navmenu-pop [role=menuitem]:focus-visible { background: var(--surface-2); color: var(--ink); filter: none; }
+.navmenu-pop [role=menuitem].active { color: var(--ink); }
+.navmenu-pop [role=menuitem].active::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--live); margin-left: -8px; margin-right: 2px; }
+.nav-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 999px; flex: none; }
+.nav-dot.breach { background: var(--down); } .nav-dot.offline { background: var(--amber); }
+@media (min-width: 761px) {
+  header.top { flex-wrap: nowrap; }
+  nav.topnav { flex-wrap: nowrap; flex: none; }
+  header.top .engine-chip { min-width: 0; flex: 0 1 auto; }
+}
+@media (min-width: 761px) and (max-width: 1279px) {
+  header.top { min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
+  nav.topnav a.nav-fold { display: none; }
+  .navmenu.nav-more { display: block; }
+  header.top select.chip { display: none; } /* the run picker is in Run & settings */
+  /* the chip: its dot and first word; the whole line stays its title and what a screen reader hears */
+  header.top .ts-chip { padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
+  header.top .ts-chip .trading-line > b, header.top .ts-chip .trading-reason, header.top .ts-chip .fresh, header.top .ts-chip .chip-host {
+    position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header.top .ts-chip .trading-tl { display: inline; }
 }
