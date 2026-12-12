@@ -71,7 +71,7 @@ FAULT_KINDS = ("submit_timeout_accepted", "submit_timeout_lost", "lookup_lag", "
                "cancel_late", "fill_duplicate", "fill_dropped", "partial_fill", "hold", "rate_limit", "clock_skew",
                "mark_bad", "quote_stale", "quote_missing", "quote_zero", "quote_crossed", "write_fail",
                "write_timeout", "write_twice", "read_fail", "sale_refused", "endpoint_down", "lease_renew_fail",
-               "ca_split", "ca_spinoff", "ca_merger")
+               "ca_split", "ca_spinoff", "ca_merger", "network_down")
 # the rows the per-PR budget must reach (all of them but those a run of the budget meets too rarely to require;
 # they are still counted in the table)
 REQUIRED = (*ROWS, *(f"fault {k}" for k in FAULT_KINDS))
