@@ -128,8 +128,8 @@ def _num(x, nd: int = 4):
 
 # The rules' plain names, as the dashboard shows them (apps/web/src/lib/explain.ts RULES; content guide 2.1).
 RULE_NAMES = {
+    # The noise-band rules are research only and may not be named outside replay/strategies (#202).
     "trend_momentum": "Trend momentum", "mom_12_1_band": "12-month momentum", "spy_trend_filter": "SPY trend filter",
-    "spy_noise_band": "SPY noise band", "spy_noise_band_carry": "SPY noise band, held overnight",
     "dip_reversal": "Dip rule", "spy_late_momentum": "SPY late-day rule", "orb_stocks_in_play": "Opening-breakout rule",
     "news_continuation": "News rule",
 }
