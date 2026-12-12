@@ -18,7 +18,7 @@ describe("lazy routes (#80)", () => {
 
   it("has a loader for every nav link except Home, so hover and focus can warm it", () => {
     const navTargets = [...shellSrc.matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]);
-    expect(navTargets.length).toBeGreaterThanOrEqual(8);
+    expect(navTargets.length).toBeGreaterThanOrEqual(7); // #1339: Go / no-go and Strategy are one page, Rule
     for (const to of navTargets) expect(isLazyRoute(to)).toBe(to !== "/");
     expect(shellSrc.match(/\{\.\.\.warm\((n\.)?to\)\}/g)).toHaveLength(2); // top nav and tab bar
   });

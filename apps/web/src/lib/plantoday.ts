@@ -15,6 +15,7 @@ import type { Book } from "./book";
 import type { Carry } from "./carry";
 import type { Unfilled } from "./engineevents";
 import type { Plan, PlanOrder } from "./multiday";
+import { dateWord } from "./fmt";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ET_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -32,7 +33,7 @@ export function isCurrentPlan(plan: Pick<Plan, "fillsAt">, today: string): boole
 export const currentPlans = <P extends Pick<Plan, "fillsAt">>(plans: P[], today: string): P[] => plans.filter((p) => isCurrentPlan(p, today));
 
 const isBuy = (o: PlanOrder) => (o.action === "buy" || o.action === "resize") && o.sharesTarget > o.sharesNow;
-const shortDay = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+const shortDay = (d: string) => dateWord(d); // #1328
 
 /** A past plan's buy carried into today's session: shown as a current order. */
 export interface CarriedBuy { rule: string; symbol: string; from: string; held: number; target: number; why: string | null }

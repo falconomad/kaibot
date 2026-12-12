@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+// #1324 (UI-06): the holdings table sorts by keyboard, says how it is sorted, and its total is the header's invested.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activate, all, mount, q, reducedMotionOn, unmount } from "../a11y/dom";
+import { Positions } from "./Positions";
+import { ctxFor, emptyOverview, paperRun } from "./testkit";
+import { RAW_BOOK } from "./testkit-book";
+import { parseBook } from "../lib/book";
+
+vi.mock("../lib/api", async () => {
+  const kit = await import("./testkit-api");
+  const never = () => new Promise<never>(() => {});
+  return { ...kit, api: new Proxy({}, { get: () => never }) };
+});
+vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+
+const run = paperRun();
+const symbols = () => all("table.pos-table tbody tr").map((tr) => tr.querySelector("b")?.textContent);
+const th = (label: string) => all<HTMLTableCellElement>("table.pos-table th").find((x) => x.textContent?.startsWith(label))!;
+
+beforeEach(() => { reducedMotionOn(); });
+afterEach(async () => { await unmount(); });
+
+describe("Positions table (desktop and tablet)", () => {
+  it("weight first, largest first; a press on a header sorts by it and says so in aria-sort", async () => {
+    await mount(<Positions />, { path: "/positions", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    expect(th("Weight").getAttribute("aria-sort")).toBe("descending");
+    expect(symbols()).toEqual(["AAPL", "COST", "MSFT", "ZZZQ"]); // $952.40, $921.50, $883.80, $294.00
+    await activate(th("Weight").querySelector("button")!);
+    expect(th("Weight").getAttribute("aria-sort")).toBe("ascending");
+    expect(symbols()).toEqual(["ZZZQ", "MSFT", "COST", "AAPL"]);
+    await activate(th("Stock").querySelector("button")!);
+    expect(th("Stock").getAttribute("aria-sort")).toBe("ascending");
+    expect(th("Weight").getAttribute("aria-sort")).toBeNull();
+    expect(symbols()).toEqual(["AAPL", "COST", "MSFT", "ZZZQ"]);
+    await activate(th("Stock").querySelector("button")!);
+    expect(symbols()).toEqual(["ZZZQ", "MSFT", "COST", "AAPL"]);
+  });
+  it("a total row equal to the invested amount in the header, and a cash row; sectors only when the book says them", async () => {
+    await mount(<Positions />, { path: "/positions", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    const head = q(".pos-head p.num")!.textContent!.replace(/\s+/g, " ");
+    const invested = head.match(/\$[\d,]+\.\d\d/)![0];
+    const total = q("table.pos-table tfoot tr")!.textContent!.replace(/\s+/g, " ");
+    expect(total).toContain(`Total`);
+    expect(total).toContain(invested);
+    expect(q("table.pos-table tfoot tr:nth-child(2)")!.textContent).toMatch(/^Cash/);
+    expect(q(".pos-sectors")).toBeNull(); // RAW_BOOK sends no sector
+    expect(all("table.pos-table th[scope=col]").length).toBe(7);
+  });
+});

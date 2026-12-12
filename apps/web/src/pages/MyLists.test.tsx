@@ -46,9 +46,10 @@ describe("My lists on the Strategy page", () => {
     expect(t).toContain("5 of 40");
     expect(html).toContain('aria-label="NBIS, accepted"');
     expect(t).toContain("This list");
-    expect(t).toContain("not measured yet");
-    expect(t).toMatch(/new to kaibo, so there is no measured trade rate/);
-    expect(t).toContain("trades/mo not measured yet");
+    // #1320: no estimate, no apply flow and nothing false for the pot while the day rules are off; the note is in the panel
+    expect(t).not.toMatch(/trades\/mo|Trades a month|When you apply|Starts at the next open|logged as a trial|nothing held overnight/);
+    const panel = t.slice(t.indexOf("My lists 5 of 40"));
+    expect(panel).toContain("Your own tickers for the day rules. Type any US stock and kaibo checks it. These settings do not change current trading.");
     expect(html).toContain('aria-label="Loading your lists"'); // the saved lists are still loading: skeleton cards
     expect(glitches(html)).toEqual([]);
   });
@@ -126,8 +127,8 @@ describe("the My lists card", () => {
     const d = levelDefaults(B);
     const est = estimateTrades({ ...d, focus: { ...d.focus, mode: "only", symbols: ["MSFT"], custom: { name: "x", tickers: [{ symbol: "NBIS", etf: "XLK" }] } } }, EST, {});
     const t = text(renderToStaticMarkup(<ThisListCard ed={ed} est={est} nextOpen="Mon 16 Nov 09:30 ET" />));
-    expect(t).toContain("Trades a month not measured yet");
-    expect(t).toContain("NBIS is new to kaibo");
+    expect(t).not.toMatch(/Trades a month|When you apply|next open|trial|nothing held overnight/);
+    expect(t).toContain("The rule that trades now holds stocks overnight and for weeks");
     expect(t).toMatch(/Accepted 2 Refused, never traded 1 New to kaibo 1 Room left 37 of 40/);
   });
 });

@@ -19,6 +19,7 @@ import { NAME } from "../brand/brand";
 import { needsStop } from "./exits";
 import { blockWords, engineBlock } from "./entryblock";
 import { OPEN_MIN as OPEN, addDays, closeMin, hm, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
+import { dateWord } from "./fmt";
 
 type Ev = { type: string; ts: string; payload: Record<string, unknown> | null; run_id?: number | null };
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -36,7 +37,7 @@ export function etAt(t: number): { day: string; min: number } {
 const noon = (d: string) => new Date(`${d}T12:00:00Z`);
 const wd = (d: string) => noon(d).getUTCDay(); // 0 Sunday .. 6 Saturday
 /** "Wed 25 Nov" */
-export const dayText = (d: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(noon(d));
+export const dayText = (d: string) => dateWord(d); // #1328
 
 /** The trading sessions from `today` on, as well as the page knows them: the calendar's list when it reaches past
  *  today, else NYSE days from the heartbeat's next open (a holiday it names is skipped), else NYSE days (lib/nyse.ts). */

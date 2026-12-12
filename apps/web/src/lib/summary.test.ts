@@ -47,15 +47,15 @@ describe("parseSummary", () => {
 describe("lines", () => {
   const s = parseSummary(row)!;
   it("credits the model, the sources and the day", () => {
-    expect(creditLine(s)).toBe("Written by AI from Finnhub profile and Alpaca news, Nov 18, 2026.");
-    expect(creditLine({ ...s, ai: false })).toBe("From Finnhub profile and Alpaca news, Nov 18, 2026. Not reworded by AI.");
-    expect(creditLine({ ...s, sources: [] })).toBe("Written by AI from the facts read on Nov 18, 2026.");
+    expect(creditLine(s)).toBe("Written by AI from Finnhub profile and Alpaca news, Wed 18 Nov.");
+    expect(creditLine({ ...s, ai: false })).toBe("From Finnhub profile and Alpaca news, Wed 18 Nov. Not reworded by AI.");
+    expect(creditLine({ ...s, sources: [] })).toBe("Written by AI from the facts read on Wed 18 Nov.");
   });
   it("says earnings, actions and no news plainly", () => {
-    expect(earningsLine(s)).toBe("Next earnings: Jan 29, 2027, after the close");
+    expect(earningsLine(s)).toBe("Next earnings: Fri 29 Jan 2027, after the close");
     expect(earningsLine({ ...s, earnings: null })).toBe("No earnings date announced yet");
     expect(earningsLine({ ...s, earnings: null, earningsStatus: "unread" })).toBe("Earnings date: could not be read");
-    expect(actionsLine(s)).toBe("Announced: split on Dec 1, 2026");
+    expect(actionsLine(s)).toBe("Announced: split on Tue 1 Dec");
     expect(actionsLine({ ...s, actions: [] })).toBe("No corporate action announced");
     expect(newsNote({ ...s, news: [], newsStatus: "none" })).toBe("No news about AAPL in the last 7 days.");
     expect(newsNote({ ...s, news: [], newsStatus: "unread" })).toBe("News could not be read that day.");

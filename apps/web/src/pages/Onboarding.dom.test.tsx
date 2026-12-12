@@ -43,7 +43,7 @@ describe("Start over with a run in progress", () => {
     await settle();
     const t = page();
     expect(t).toContain("You have a run in progress");
-    expect(t).toContain("Paper 1: 4 stocks worth $3,051.70, pot $4,500.40, started Nov 16, 2026.");
+    expect(t).toContain("Paper 1: 4 stocks worth $3,051.70, pot $4,500.40, started Mon 16 Nov.");
     expect(t).toContain("Starting over sells all 4 stocks as soon as the market is open, and ends this run for good.");
     expect(t).not.toContain("How much paper money");
     expect(button("Keep my run")!.className).toBe("primary");
