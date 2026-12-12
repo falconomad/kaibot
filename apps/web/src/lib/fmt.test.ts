@@ -1,8 +1,6 @@
 // #1328 (UI-10, audit 5 section 5.14): one date form, one clock form, shares spelled out, on every page.
 import { describe, expect, it } from "vitest";
 import { clock, dateWord, day, dateEt, shares, timeBoth } from "./fmt";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 
 const now = new Date("2026-12-12T12:00:00Z");
 describe("dates", () => {
@@ -49,14 +47,9 @@ describe("shares", () => {
 
 describe("no page formats a date by the browser's locale", () => {
   // en-GB and en-US browsers wrote "18/12/2026" and "12/18/2026" for the same day (the invite table)
-  const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
-    const p = join(dir, f);
-    return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) && !/\.test\./.test(f) ? [p] : [];
-  });
+  const src = import.meta.glob(["../pages/**/*.tsx", "../components/**/*.tsx", "!**/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   it("no toLocaleDateString / toLocaleTimeString in pages and components", () => {
-    const root = join(__dirname, "..");
-    const bad = [...files(join(root, "pages")), ...files(join(root, "components"))]
-      .filter((p) => /toLocale(Date|Time)String\(/.test(readFileSync(p, "utf8")));
-    expect(bad).toEqual([]);
+    expect(Object.keys(src).length).toBeGreaterThan(20);
+    expect(Object.entries(src).filter(([, t]) => /toLocale(Date|Time)String\(/.test(t)).map(([p]) => p)).toEqual([]);
   });
 });
