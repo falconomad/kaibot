@@ -21,8 +21,9 @@ export type RuleStatus = "retired" | "shadow" | "candidate" | "experiment" | "fa
 // W-8 (#885): the day rules are off the live loop (config/profiles.yaml intraday.enabled: false), not a systems test
 export const RETIRED_TEXT = "retired, switched off";
 /** The experiment badge's words when the engine heartbeat has no label row (market closed, older engine). */
-// W-8 (#885): the ten-year verdicts of 13 Nov are being re-run on the full stock list (lib/experiment.ts RETEST_BEFORE)
-export const EXPERIMENT_LABEL = "Experiment: ten-year test being re-run";
+// W4-11 (#1225): the engine's verdict as it stands (the re-run on the full stock list reproduced the fail); no date of
+// the web's own softens it (lib/experiment.ts retesting)
+export const EXPERIMENT_LABEL = "Experiment: failed the ten-year test";
 export const RULES: Record<string, { name: string; status: RuleStatus; what: string }> = {
   dip_reversal: { name: "Dip rule", status: "retired", what: "buys a sharp stock-specific fall with no company news, after a 5-minute higher low" },
   spy_late_momentum: { name: "SPY late-day rule", status: "retired", what: "buys SPY in the last 30 minutes when the day is already strong" },
@@ -37,7 +38,7 @@ export const RULES: Record<string, { name: string; status: RuleStatus; what: str
 /** The Engine v3 rules, in the order the Gate page lists their ten-year verdicts. */
 export const V3_RULES = ["trend_momentum", "mom_12_1_band", "spy_trend_filter", "spy_noise_band", "spy_noise_band_carry"] as const;
 const STATUS_TEXT: Record<RuleStatus, string> = { retired: RETIRED_TEXT, shadow: "test only, never traded", candidate: "Engine v3 candidate, research only",
-  experiment: "Experiment · ten-year test being re-run · paper only", failed: "failed the ten-year test · being re-run",
+  experiment: "Experiment · failed the ten-year test · paper only", failed: "failed the ten-year test",
   pending: "ten-year test: waiting for the engine run", waiting: "waiting: tested after the noise band" };
 /** The tag class of each status: failed is the red of a failed gate, pending the info blue, the rest neutral or amber. */
 export const STATUS_TAG: Record<RuleStatus, string> = { retired: "retired", shadow: "", candidate: "", experiment: "info",

@@ -56,7 +56,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, daily_returns, run_daily, sessions_window  # noqa: E402
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import holdout  # noqa: E402
+from kaibot.evaluation import holdout, snapshot  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import tbill as tbill_mod  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
@@ -192,6 +192,7 @@ def main(argv: list[str] | None = None) -> dict:
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
            "index_cap_pct": index_cap, "prereg_sha256": pre.sha256, "gate_sha": gate.sha,
            "holdout": holdout.stamp(None),
+           "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "index_core_config": str(cfg.path.relative_to(ROOT)) if cfg.path.is_relative_to(ROOT) else str(cfg.path),
            "universe": universe, "data": info, "window": [str(data.dates[i0]), str(data.dates[i1])],
            "sessions": int(i1 - i0 + 1), "source": source, "rows": [row for _, row in runs.values()],

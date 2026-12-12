@@ -187,3 +187,29 @@ def test_the_daemon_install_ends_with_the_store_permissions_and_its_acl_never_gr
     assert any("file_inherit" in a for a in acl) and any("directory_inherit" in a for a in acl)
     # data/runner: the files right in it only, never its folders (gh/)
     assert any("file_inherit,limit_inherit" in a and "directory_inherit" not in a for a in acl)
+
+
+# ---------------------------------------------------------------- O-12 (#1271): the third day in a row fails
+@pytest.mark.skipif(ROOT_USER, reason="root enters every folder; CI runs this as an ordinary user")
+def test_unreadable_runner_paths_fail_on_the_third_day_in_a_row_and_a_clean_run_resets(mac):
+    """A warning every night for ever is no warning: day 1 and 2 warn (exit 3), day 3 fails (exit 1)."""
+    r, env, home, rd = mac
+    days = home / "Projects" / "kaibot-backups" / ".runner-unreadable-days"
+    (rd / "runner").chmod(0o600)  # unenterable: the warning of test_an_unenterable_runner_state_folder_is_named
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    assert x.returncode == 3, x.stdout + x.stderr
+    assert len(days.read_text().split()) == 1
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)  # the same day again: still one day
+    assert x.returncode == 3 and len(days.read_text().split()) == 1, x.stdout + x.stderr
+    days.write_text("2026-12-01\n2026-12-02\n")  # two earlier nights with the same warning
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    assert x.returncode == 1, x.stdout + x.stderr
+    assert "unreadable paths on 3 days in a row (since 2026-12-01)" in x.stderr
+    assert list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))  # the archive is still written
+    (rd / "runner").chmod(0o755)
+    for f in rd.rglob("*"):
+        f.chmod(0o755 if f.is_dir() else 0o644)
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pass\n")
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(home / "offbox")})
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert not days.exists()

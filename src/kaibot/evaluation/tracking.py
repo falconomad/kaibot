@@ -32,15 +32,45 @@ BREACH_SESSIONS = 10    # gate_c.retirement.tracking_breach_sessions (breach_rul
 BREAK_JUMP = 0.10       # a change of more than 10% in the decision's universe size starts a new segment
 
 
-def live_returns(ledger_days: Iterable[Mapping]) -> pd.Series:
+def _nyse(start: date, end: date) -> list[date]:
+    from kaibot.ingest.nyse_sessions import sessions
+
+    return sessions(start, end)
+
+
+def ledger_gaps(ledger_days: Iterable[Mapping], calendar=_nyse) -> list[dict]:
+    """#1250 (audit 4 R-11): the sessions inside the record that have no ledger row (2 Dec 2026: the engine was
+    down), each with the session whose close-over-close return then spans it: [{"missing": [...], "carried_by"}]."""
+    have = sorted({date.fromisoformat(str(r["session"])[:10]) for r in ledger_days})
+    if len(have) < 2:
+        return []
+    out, held, missing = [], set(have), []
+    for d in calendar(have[0], have[-1]):
+        if d in held:
+            if missing:
+                out.append({"missing": [m.isoformat() for m in missing], "carried_by": d.isoformat()})
+            missing = []
+        else:
+            missing.append(d)
+    return out
+
+
+def live_returns(ledger_days: Iterable[Mapping], calendar=_nyse) -> pd.Series:
     """Daily returns of the paper record from `kaibot.ledger_day` rows (session, start_equity, close_equity): each
-    close over the previous close, the first over its start equity (the pot)."""
+    close over the previous close, the first over its start equity (the pot).
+
+    #1250 (audit 4 R-11): a session whose previous trading session (`calendar`, NYSE by default) has no ledger row
+    gets NaN, not a two-session return: it is never differenced against one replay session. `ledger_gaps` names
+    the missing session; `tracking` lists the NaN session as a gap. `calendar=None` keeps the old reading."""
+    days = list(ledger_days)
     rows = sorted(({"session": str(r["session"])[:10], "start": float(r["start_equity"]),
-                    "close": float(r["close_equity"])} for r in ledger_days), key=lambda r: r["session"])
+                    "close": float(r["close_equity"])} for r in days), key=lambda r: r["session"])
+    carried = {g["carried_by"] for g in ledger_gaps(days, calendar)} if calendar is not None else set()
     out, prev = {}, None
     for r in rows:
         base = prev if prev is not None else r["start"]
-        out[pd.Timestamp(r["session"])] = r["close"] / base - 1.0 if base > 0 else math.nan
+        out[pd.Timestamp(r["session"])] = (math.nan if r["session"] in carried else
+                                           r["close"] / base - 1.0 if base > 0 else math.nan)
         prev = r["close"]
     return pd.Series(out, dtype=float).sort_index()
 
@@ -77,6 +107,8 @@ def segments(index: pd.DatetimeIndex, breaks: Sequence[pd.Timestamp]) -> list[tu
 def tracking(live: pd.Series, replay: pd.Series) -> dict:
     """Gate C's tracking numbers on the common sessions: daily difference in bp, its rolling-20 mean absolute value,
     the longest run of sessions above the tolerance and whether decision 15's stop rule 2 has fired."""
+    gap = live.index[live.isna()]  # #1250: no ledger row before it, so its return spans two sessions: not compared
+    live = live.dropna()
     both = live.index.intersection(replay.index)
     d = (live.reindex(both) - replay.reindex(both)) * 1e4
     roll = d.abs().rolling(ROLLING, min_periods=ROLLING).mean()
@@ -87,6 +119,7 @@ def tracking(live: pd.Series, replay: pd.Series) -> dict:
         best = max(best, run)
     return {"sessions": int(both.size), "missing_in_replay": [x.date().isoformat() for x in
                                                                live.index.difference(replay.index)],
+            "gap_sessions": [x.date().isoformat() for x in gap],
             "daily_bp": [round(float(x), 2) for x in d], "dates": [x.date().isoformat() for x in both],
             "rolling_bp": [None if pd.isna(x) else round(float(x), 2) for x in roll],
             "mean_abs_bp": float(d.abs().mean()) if both.size else None,
@@ -162,8 +195,10 @@ def _bp(x) -> str:
 
 
 def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dict], as_of: date | str,
-           notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None) -> str:
-    """The weekly page: one section per universe segment, the stop rule's state, the target-list check."""
+           notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None,
+           gaps: Sequence[Mapping] = ()) -> str:
+    """The weekly page: one section per universe segment, the stop rule's state, the target-list check. #1250:
+    every session without a ledger row (`ledger_gaps`) is named at the top and the session after it is left out."""
     out = [f"# {rule}: the paper record against the SimBroker replay of the same sessions (Gate C tracking)", "",
            f"Written {as_of} by `scripts/tracking_report.py` (M26 12.5, #874). Run {run.get('id')}: "
            f"{run.get('label') or ''} level {run.get('level')}, pot ${float(run.get('amount_usd') or 0):,.0f}, "
@@ -174,6 +209,10 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
            f"(mean absolute difference over a rolling {ROLLING} sessions) for {BREACH_SESSIONS} sessions in a row. "
            "Before the 20th common session it is not judged. This is plumbing evidence, not Gate C of any rule.", ""]
     out += [f"- {n}" for n in notes]
+    for g in gaps:
+        out.append(f"- **Missing session{'s' if len(g['missing']) > 1 else ''}: {', '.join(g['missing'])}** has no "
+                   f"ledger row (`kaibot.ledger_day`), so the live return of {g['carried_by']} spans "
+                   f"{len(g['missing']) + 1} sessions. {g['carried_by']} is not compared with the replay (#1250).")
     for p in parts:
         t = p["tracking"]
         state = ("**fired**" if t["stop_rule_2_fired"] else "not fired") if t["judged"] else \
@@ -187,6 +226,8 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
                 "| Session | Live minus replay | Rolling-20 mean absolute |", "|---|---|---|"]
         out += [f"| {d} | {x:+.1f} bp | {'-' if r is None else f'{r:.1f} bp'} |"
                 for d, x, r in zip(t["dates"], t["daily_bp"], t["rolling_bp"], strict=True)]
+        if t.get("gap_sessions"):
+            out += ["", "Not compared (the session before has no ledger row): " + ", ".join(t["gap_sessions"])]
         if t["missing_in_replay"]:
             out += ["", "Sessions of the live record without a replay session: " + ", ".join(t["missing_in_replay"])]
     decided = decided or {}
