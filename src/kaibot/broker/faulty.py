@@ -613,29 +613,28 @@ class FaultyBroker(BrokerBase):
                 r = self._param("ca_split", SPLIT_RATIOS, s, day)
                 p = self.sim.pos[s]
                 before = float(p["qty"])
-                exact = before * r
-                # audit v1 #1: a fraction of a share is paid in cash (at the last close over the ratio, on the SPLIT
-                # row's net_amount) or kept by the venue; drawn per split, or named (`Forced("ca_split_fraction",
-                # "<symbol>|<session>", "kept")`)
-                mode = self._param("ca_split_fraction", SPLIT_FRACTION_MODES, s, day)
                 cil = 0.0
-                if mode == SPLIT_CASH_IN_LIEU and abs(exact - round(exact)) > 1e-9:
-                    whole = math.floor(exact + 1e-9)
-                    cil = round((exact - whole) * px / r, 2)
-                    exact = whole
-                if cil and self.sim.cash is not None:  # paid with the SPLIT row (paper mode too)
-                    self.sim.cash += cil
-                if self.paper_split_unapplied:  # #868 follow-up: the paper venue keeps the old count until support
-                    # corrects it: the new shares (and any cash in lieu) are credited then
-                    self.split_pending[s] = [r, day, int(self.paper_split_unapplied), _whole(exact) - before,
+                # the paper venue keeps the old count until support corrects it. Only a split that leaves whole shares:
+                # what support's correction does with a fraction of a share (cash in lieu at which price, or kept) is
+                # not known, so a split with a fraction goes the live way (audit v1 #1's fraction modes)
+                if self.paper_split_unapplied and abs(before * r - round(before * r)) <= 1e-9:
+                    self.split_pending[s] = [r, day, int(self.paper_split_unapplied), _whole(before * r) - before,
                                              float(p["avg_entry_price"]) / r]
                     self._note(PAPER_SPLIT_UNAPPLIED, f"{s} {r:g} {before:g} shares kept for "
                                                       f"{self.paper_split_unapplied} sessions")
                 else:
-                    p["qty"] = _whole(exact)
-                    p["avg_entry_price"] = float(p["avg_entry_price"]) / r
-                    if p.get("cost_basis") not in (None, ""):
-                        p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
+                    exact = before * r
+                    # audit v1 #1: a fraction of a share is paid in cash (at the last close over the ratio, on the SPLIT
+                    # row's net_amount) or kept by the venue; drawn per split, or named (`Forced("ca_split_fraction",
+                    # "<symbol>|<session>", "kept")`)
+                    mode = self._param("ca_split_fraction", SPLIT_FRACTION_MODES, s, day)
+                    if mode == SPLIT_CASH_IN_LIEU and abs(exact - round(exact)) > 1e-9:
+                        whole = math.floor(exact + 1e-9)
+                        cil = round((exact - whole) * px / r, 2)
+                        if self.sim.cash is not None:
+                            self.sim.cash += cil
+                        exact = whole
+                    self._apply_split(s, r, exact)
                 f = self.sim.bars.frames.get(s)
                 if f is not None:  # the feed and the venue are split-adjusted from here on (every bar)
                     self.sim.bars.frames[s] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")},
@@ -652,6 +651,17 @@ class FaultyBroker(BrokerBase):
                                                "id": f"{day}::split{len(self.sim.non_trade) + 1}"})
                 self.split_resting_orders(s, r)
                 self._action({"kind": "split", "symbol": s, "new_symbol": "", "on": day, "ratio": r})
+
+    def _apply_split(self, symbol: str, ratio: float, qty: float | None = None) -> None:
+        """The split applied to the venue's position: shares x ratio (or `qty`, the whole shares left after a fraction
+        paid in cash), cost per share / ratio, the same cost basis."""
+        p = self.sim.pos.get(symbol)
+        if p is None:
+            return
+        p["qty"] = _whole(float(p["qty"]) * ratio if qty is None else qty)
+        p["avg_entry_price"] = float(p["avg_entry_price"]) / ratio
+        if p.get("cost_basis") not in (None, ""):
+            p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
 
     def _support_corrections(self, day: str | None) -> None:
         """#868 follow-up: a new session (`day`) brings each pending paper split one session nearer to support's
