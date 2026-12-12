@@ -862,6 +862,16 @@ class _KnownStops:
         return self.stops.release(key, keep, unread_ok=True)
 
 
+def account_restriction(acct: dict) -> str | None:
+    """#1146 (audit G3): why an account read (Alpaca's GET /v2/account) is not open for trading, or None. Fails
+    closed: a status other than ACTIVE, also a missing one, and either blocked flag set (true or "true")."""
+    status = str(acct.get("status") or "").upper()
+    why = [] if status == "ACTIVE" else [f"status {acct.get('status') or 'not reported'}"]
+    why += [k for k in ("trading_blocked", "account_blocked")
+            if acct.get(k) is True or str(acct.get(k)).lower() == "true"]
+    return ", ".join(why) or None
+
+
 class _Gate:
     """The target loop's `reconciler`: the account's reconciliation, no buy while entries are blocked, and no order
     against an open opposite-side market or stop order in the symbol (Alpaca would refuse it)."""
@@ -873,6 +883,7 @@ class _Gate:
         # sales go out (their client order id is deterministic, `OrderManager.next_coid`, so none is ever doubled)
         self.open_unread = False
         self.shorting: bool | None = False  # set by LiveDaily from the account before each send
+        self.restricted: str | None = None  # #1146: set by LiveDaily: the account is not ACTIVE or is blocked
         # M12 3.11 (#473): symbol -> why the daily-data checks block a buy of it (LiveDaily.data_block); None: off
         self.data_block: Callable[[str], str | None] | None = None
 
@@ -882,6 +893,8 @@ class _Gate:
             return f"an open {other} market or stop order in {symbol} (Alpaca refuses a wash trade): waiting"
         if side == "buy" and self.open_unread:
             return OPEN_UNREAD
+        if side == "buy" and self.restricted:
+            return f"entries blocked: the paper account is restricted ({self.restricted})"
         if side == "buy" and self.shorting is not False:
             return "shorting is on at the paper account (or unread): run ./scripts/alpaca_no_shorting.sh"
         if side == "buy":
@@ -928,6 +941,7 @@ class LiveDaily:
         self._failsafe_ids: dict[str, str | None] = {}  # #855: venue order id -> its fail-safe sale id, or None
         self._failsafe_stops: dict[str, bool] = {}  # soak 30 Nov: venue order id -> is it a fail-safe stop
         self.shorting: bool | None = None  # the paper account's shorting_enabled, read at start-up and each session
+        self.restricted: str | None = None  # #1146: why the paper account is not open for trading (None: open)
         self._shorting_day: date | None = None  # the session whose read SUCCEEDED (#929: a failed one is tried again)
         self._shorting_tries: tuple[date | None, int, datetime | None] = (None, 0, None)  # (session, failed, last)
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
@@ -1303,6 +1317,16 @@ class LiveDaily:
         # by this path; never raises). A sync that keeps failing leaves the note to the engine's stop (note_final).
         self._note_step()
 
+    @staticmethod
+    def _due_before_auction(om, settle: bool) -> bool:
+        """Whether `_sync` reads the venue now although the closing auction is not reached and POLL_EVERY has not
+        passed. Looked up at every call: an unconfirmed order, or any order that can fill before the closing auction
+        (a protective or fail-safe stop): its fill must be in the ledger before the next drift check. And (soak 3 Dec,
+        #822, seed 797259961) `settle`, a finished order whose fill is not booked: read every SETTLE_EVERY, not every
+        POLL_EVERY. Held to 15 min here, a buy found filled by Flatten and stop's cancel at 15:52 was booked only at
+        15:59, and its sale missed the close: the flatten waited for the next session."""
+        return settle or any(r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())
+
     def _sync(self, force: bool) -> None:
         om = self._manager()
         if om is None:
@@ -1321,11 +1345,8 @@ class LiveDaily:
         if (watch or settle) and not force and self._synced is not None \
                 and now - self._synced < (SETTLE_EVERY if settle else POLL_EVERY):
             return
-        # looked up at every call: an unconfirmed order, or any order that can fill before the closing auction (a
-        # protective or fail-safe stop): its fill must be in the ledger before the next drift check
-        urgent = any(r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())
-        if not (force or urgent) and now.astimezone(NY).time() < AUCTION and self._synced is not None \
-                and now - self._synced < POLL_EVERY:
+        if not (force or LiveDaily._due_before_auction(om, settle)) and now.astimezone(NY).time() < AUCTION \
+                and self._synced is not None and now - self._synced < POLL_EVERY:
             return
         self._synced = now
         om.sync()
@@ -2069,10 +2090,13 @@ class LiveDaily:
         shorting on and is tried again at a later pass of the same window (`_shorting_due`): before, one failed read
         at 15:50 skipped every buy of the session. Returns whether the account was read."""
         try:
-            v = (self.broker.account() or {}).get("shorting_enabled")
+            acct = self.broker.account() or {}
+            v = acct.get("shorting_enabled")
             on, read = (True if v is None else (v is True or str(v).lower() == "true")), True
         except Exception:
-            on, read = True, False
+            acct, on, read = None, True, False
+        if acct is not None:
+            self._account_state(acct)
         if on and self.shorting is not True:
             self.event("multi_day_shorting_on", {"action": "multi-day buys refused until shorting is off at the "
                                                            "paper account: ./scripts/alpaca_no_shorting.sh",
@@ -2084,6 +2108,21 @@ class LiveDaily:
             was, n, _ = self._shorting_tries
             self._shorting_tries = (day, (n if was == day else 0) + 1, self.now())
         return read
+
+    def _account_state(self, acct: dict) -> None:
+        """#1146 (final platforms audit, G3): the account itself must be open for trading. Read with shorting, at
+        start-up and once a session. Restricted (status not ACTIVE, trading or account blocked): every buy waits
+        (sales go out, `_Gate.allows`) and one critical `account_restricted` event pages the owner; it is said again
+        only after the account was seen open in between."""
+        why = account_restriction(acct)
+        if why and self.restricted is None:
+            self.event("account_restricted", {"why": why, "status": acct.get("status"),
+                                              "trading_blocked": acct.get("trading_blocked"),
+                                              "account_blocked": acct.get("account_blocked"),
+                                              "action": "buys held back (sales still go out) until the paper "
+                                                        "account is ACTIVE and unblocked: Alpaca dashboard"})
+        self.restricted = why
+        self.gate.restricted = why
 
     def _shorting_due(self, session: date) -> bool:
         """#929: read the account's shorting now? Once a session after a read that worked; after a failed read

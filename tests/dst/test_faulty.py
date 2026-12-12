@@ -216,3 +216,97 @@ def test_a_profile_can_be_scaled_and_cut_down():
     with pytest.raises(ValueError, match="unknown faults"):
         DEFAULT_FAULTS.only("gremlins")
     assert DEFAULT_FAULTS.listing_lag > 0  # on since #535 was fixed (a lost order's late fill is adopted)
+
+
+# ---------------------------------------------------------------- final tests audit, findings 5 and 6
+def test_a_network_spell_fails_the_venue_the_market_data_and_the_store_together():
+    """`network_down`: one spell (hashed on the minute alone) for all three wrappers; outside it all three answer."""
+    from kaibot.broker import faulty
+
+    p = FaultProfile(network_down=0.05)
+    b, _sim, clock = venue(profile=p)
+    data = FaultyData(HistoricalData(FRAMES, clock), 1, p)
+    store = FaultyStore(Replica(clock), 1, p, now=clock)
+    down = up = 0
+    for _ in range(240):
+        net = faulty.network_down(b.dice, p, clock())
+        fails = []
+        for call in (b.positions, lambda: data.latest_quotes(["B"]), lambda: store.select("run", {})):
+            try:
+                call()
+                fails.append(False)
+            except (BrokerError, StoreError):
+                fails.append(True)
+        assert fails == [net] * 3, (clock(), fails)
+        down, up = down + net, up + (not net)
+        clock.advance(minutes=1)
+    assert down and up
+    assert {f for _, f, _ in b.log} == {"network_down"}
+
+
+def test_a_rate_limit_minute_answers_every_kind_of_call_429():
+    """Alpaca's limit is per account: a drawn 429 minute hits submit and every read together."""
+    p = FaultProfile(rate_limit=0.2)
+    b, _sim, clock = venue(profile=p)
+    seen = 0
+    for _ in range(60):
+        got = set()
+        for call in (b.positions, b.account, b.open_orders, lambda: b.submit(buy(f"kb1-s-B-x{clock():%H%M}-buy-1"))):
+            try:
+                call()
+                got.add(False)
+            except BrokerError as e:
+                assert e.status == 429
+                got.add(True)
+        assert len(got) == 1, clock()  # all four answered, or all four refused
+        seen += True in got
+        clock.advance(minutes=1)
+    assert seen
+
+
+def test_a_drawn_partial_fill_comes_in_one_to_three_executions_with_their_own_activity_ids():
+    counts = set()
+    for n in range(40):
+        b, sim, clock = venue(profile=FaultProfile(partial_fill=1.0))
+        b.dice = Dice(n)
+        b.submit(buy(qty=40))
+        step(b, clock, 5)
+        fills = [f for f in sim.fills if f["symbol"] == "B"]
+        assert len({f["id"] for f in fills}) == len(fills) and 0 < sum(float(f["qty"]) for f in fills) < 40
+        counts.add(len(fills))
+    assert counts == {1, 2, 3}
+
+
+def test_a_forced_partial_fill_stays_one_execution():
+    b, sim, clock = venue(Forced("partial_fill", "", 0.5))
+    b.submit(buy(qty=40))
+    step(b, clock, 5)
+    assert [float(f["qty"]) for f in sim.fills] == [20.0]
+
+
+def test_a_drawn_split_can_be_a_reverse_one_of_an_even_holding():
+    ratios = set()
+    for n in range(80):
+        b, sim, clock = venue(profile=FaultProfile(ca_split=1.0))
+        b.reverse_splits = True
+        b.dice = Dice(n)
+        sim.pos["B"] = {"symbol": "B", "qty": 10, "avg_entry_price": 100.0}
+        b._corporate_actions("2026-08-04", clock())
+        ratios |= {a["ratio"] for a in b.actions}
+        if b.actions and b.actions[0]["ratio"] == 0.5:
+            assert sim.pos["B"]["qty"] == 5 and sim.pos["B"]["avg_entry_price"] == 200.0
+    assert 0.5 in ratios and ratios & {2, 3}
+    b, sim, clock = venue(profile=FaultProfile(ca_split=1.0))  # off (the summer week, a hand-written scenario)
+    sim.pos["B"] = {"symbol": "B", "qty": 10, "avg_entry_price": 100.0}
+    b._corporate_actions("2026-08-04", clock())
+    assert b.actions[0]["ratio"] in (2, 3)
+
+
+def test_the_split_order_rule_is_drawn_per_seed_in_the_new_weeks():
+    from world import SUMMER, WEEKS, Scenario
+
+    weeks = [w for w in WEEKS if w is not SUMMER]
+    got = {Scenario.from_seed(s, week=weeks[s % len(weeks)]).split_orders for s in range(1, 30)}
+    assert got == {"unadjusted", "adjusted"}
+    assert Scenario.from_seed(3, week=SUMMER).split_orders == "unadjusted"
+    assert Scenario.from_seed(3, week=SUMMER).profile.network_down == 0.0

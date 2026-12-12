@@ -277,6 +277,10 @@ class SimBroker(BrokerBase):
         self.wash_check = False
         # the paper account's shorting setting as Alpaca reports it (`account()`); None: not reported
         self.shorting_enabled: bool | None = None
+        # #1146 (audit G3): the account's own state as Alpaca reports it; a test restricts the account with these
+        self.account_status = "ACTIVE"
+        self.trading_blocked = False
+        self.account_blocked = False
         self.down = False  # a network cut: every call raises BrokerError(0) until it is False again
         self.calls: list[str] = []  # every write the venue received (submit / cancel / replace), for drills
         self._dup: set[str] = set()
@@ -359,11 +363,11 @@ class SimBroker(BrokerBase):
     def account(self) -> dict:
         self._net()
         if self.cash is None:
-            return {"status": "ACTIVE", **self._shorting()}
+            return {**self._state(), **self._shorting()}
         now = _utc(self.clk())
         value = sum(float(p["qty"]) * (self.mark(s, now) or float(p["avg_entry_price"]))
                     for s, p in self.pos.items())
-        return {"status": "ACTIVE", "cash": str(self.cash), "equity": str(self.cash + value),
+        return {**self._state(), "cash": str(self.cash), "equity": str(self.cash + value),
                 "buying_power": str(max(self.cash, 0.0)), **self._shorting()}
 
     def mark(self, symbol: str, now: datetime) -> float | None:
@@ -372,6 +376,10 @@ class SimBroker(BrokerBase):
         prints never mark the account, so its value between two sessions is the last session's close."""
         closes = None if self._calendar is None else {d: h[1] for d, h in self._calendar.items() if h}
         return self.bars.last_regular_close(symbol, now, closes)
+
+    def _state(self) -> dict:
+        return {"status": self.account_status, "trading_blocked": self.trading_blocked,
+                "account_blocked": self.account_blocked}
 
     def _shorting(self) -> dict:
         return {} if self.shorting_enabled is None else {"shorting_enabled": self.shorting_enabled}

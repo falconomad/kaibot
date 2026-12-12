@@ -150,7 +150,8 @@ def test_the_critical_events_are_the_ones_that_stop_trading_or_need_the_owner():
     assert crit == {"halt", "account_not_clean", "watchdog_flatten", "multi_day_book_ended", "multi_day_error",
                     "ledger_mismatch", "reconcile_blocked", "engine_degraded_start",
                     "multi_day_sale_refused",  # audit 2 5.9: a due sale the venue refused all window: owner looks
-                    "daily_bars_off_session"}  # #1069: daily bars outside the regular session (the night job's /fail)
+                    "daily_bars_off_session",  # #1069: daily bars outside the regular session (the night job's /fail)
+                    "account_restricted"}  # #1146 (audit G3): the paper account is not ACTIVE or is blocked
     assert all(e.severity != "critical" for e in en.ROUTINE)  # routine flow is never critical
 
 

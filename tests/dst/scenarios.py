@@ -299,6 +299,26 @@ def market_filter_ignored(mp) -> None:
     mp.setattr(mom, "market_on", lambda spy: True)
 
 
+def carry_top_up_doubled(mp) -> None:
+    """Final tests audit, finding 3: a carried buy that tops up a part-filled holding sends twice the missing shares.
+    The plan is journalled right (the send's target is the decision's), only the order is too big: before the end
+    state compared share counts, a top-up within the largest target ever journalled passed."""
+    from dataclasses import replace
+
+    real = ld.reconcile_targets
+
+    def planted(om, policy, targets, held, **kw):
+        out = []
+        for t in targets:
+            have = float(held.get(t.key, 0.0))
+            if t.purpose == ld.CARRY and 0.0 < have < t.shares:
+                t = replace(t, shares=int(have + 2 * (t.shares - have)))
+            out.append(t)
+        return real(om, policy, out, held, **kw)
+
+    mp.setattr(ld, "reconcile_targets", planted)
+
+
 # ---------------------------------------------------------------- one scenario per finding
 FINDINGS: dict[str, tuple] = {
     # name: (the scenario, the planted bug, a word the violation must contain)
@@ -358,6 +378,11 @@ FINDINGS: dict[str, tuple] = {
         # audit 3, T-5 (#860): a quiet buy of B decided for D1; the plant keeps it from the venue until the last session
         quiet({D1: ("B",)}),
         buys_withheld_to_the_last_session, "invariant 12d: the due buy of"),
+    "carry top-up doubled": (
+        # final tests audit, finding 3: D1's buy of B fills half (the rest expires at the close); D2 carries the
+        # missing half, and the plant sends twice that
+        quiet({D1: ("B",)}, forced=(Forced("partial_fill", f"-B-{D1.replace('-', '')}-buy-", 0.5),)),
+        carry_top_up_doubled, "shares of B; the latest journalled targets want"),
     "flatten partial fill": (
         # the owner flattens on D2; half of the sale fills, the rest never does that day
         quiet({D1: ("B",)}, flatten=et(D2, "11:00"), forced=(Forced("partial_fill", "|B|sell", 0.5),)),

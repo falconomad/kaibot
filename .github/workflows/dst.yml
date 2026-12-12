@@ -12,6 +12,8 @@
 #                checks and alerts), the corporate actions (split, spin-off, merger) and plays the exit-code-5 drill.
 #                Its soak.json (commit, seeds, failed, drills) is what the release workflow reads: a release is made
 #                only from a commit whose night was green (docs/ops/auto_release.md)
+#   fresh-seeds  a dispatch with `seeds` N (#1154): N fresh seeds in shards of 1,000 (about 15-20 minutes each), then
+#                `fresh-seeds-total` adds them up (artifact `dst-fresh-seeds`: fresh.json, the failing seeds)
 # A seed that fails is added to tests/dst/regression_seeds.txt with its week and engine build and stays there (#859).
 name: dst
 on:
@@ -21,6 +23,13 @@ on:
   schedule:
     - cron: "41 2 * * *"  # every night 02:41 UTC (job `nightly-soak`)
   workflow_dispatch:
+    inputs:
+      seeds:
+        # #1154 (final v1 tests audit, finding 2): a one-off soak of many fresh seeds on the dispatched commit, for a
+        # release decision (about 10,000). Run in parallel shards of SHARD_SEEDS (each well inside its job's limit);
+        # `fresh-seeds-total` adds them up and is red when a seed failed or a shard did not run all of its seeds.
+        description: "fresh seeds on this commit besides the soak (e.g. 10000; 0: none)"
+        default: "0"
 permissions:
   contents: read
 # Audit 3, T-2/T-3: only a pull request's runs cancel each other (its newer push supersedes them). A push to main runs
@@ -159,3 +168,95 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md \
               --label bug --label team:qa-ops
           fi
+  fresh-plan:
+    # #1154: the shards of a dispatch's fresh seeds. Runs no repository code.
+    if: github.event_name == 'workflow_dispatch' && inputs.seeds != '0' && inputs.seeds != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      first: ${{ steps.plan.outputs.first }}
+    steps:
+      - id: plan
+        env: {SEEDS: "${{ inputs.seeds }}", SHARD_SEEDS: "1000", MAX_SEEDS: "40000"}
+        run: |
+          set -euo pipefail
+          case "$SEEDS" in ""|*[!0-9]*) echo "::error::seeds must be a whole number, not '$SEEDS'"; exit 1 ;; esac
+          [ "$SEEDS" -ge 1 ] && [ "$SEEDS" -le "$MAX_SEEDS" ] || { echo "::error::seeds: 1 to $MAX_SEEDS"; exit 1; }
+          # fresh: a start drawn from the clock above the nightly soak's range (1e6 + t % 1e9), never run before
+          first=$(( 2000000000 + $(date -u +%s) % 1000000000 ))
+          n=$(( (SEEDS + SHARD_SEEDS - 1) / SHARD_SEEDS ))
+          shards=$(jq -nc --argjson n "$n" --argjson f "$first" --argjson s "$SEEDS" --argjson k "$SHARD_SEEDS" \
+            '[range(0; $n) | {i: (. + 1), first: ($f + . * $k), seeds: ([$k, $s - . * $k] | min)}]')
+          echo "first=$first" >> "$GITHUB_OUTPUT"
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          echo "$SEEDS fresh seeds from $first in $n shards: $shards" | tee -a "$GITHUB_STEP_SUMMARY"
+  fresh-seeds:
+    needs: fresh-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45  # a shard of 1,000 seeds takes about 15-20 minutes; soak.py stops itself at 35
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.fresh-plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with: {version: "0.11.32", enable-cache: true}
+      - run: uv sync --locked
+      - name: this shard's fresh seeds
+        env: {PYTHONPATH: src, FIRST: "${{ matrix.shard.first }}", N: "${{ matrix.shard.seeds }}",
+              I: "${{ matrix.shard.i }}"}
+        run: |
+          set -o pipefail
+          uv run python tests/dst/soak.py --minutes 35 --jobs 4 --first "$FIRST" --max-seeds "$N" \
+            --out "shard-$I.md" --json "shard-$I.json" --commit "$GITHUB_SHA" 2>&1 | tee "shard-$I.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: dst-fresh-${{ matrix.shard.i }}
+          path: shard-*
+          if-no-files-found: ignore
+          retention-days: 30
+  fresh-seeds-total:
+    # adds the shards up. Runs no repository code: reads the shards' soak.json records.
+    needs: [fresh-plan, fresh-seeds]
+    if: always() && needs.fresh-plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {pattern: "dst-fresh-*", path: shards, merge-multiple: true}
+        continue-on-error: true
+      - name: the fresh seeds, added up
+        env: {SEEDS: "${{ inputs.seeds }}", SHARDS: "${{ needs.fresh-plan.outputs.shards }}"}
+        run: |
+          set -euo pipefail
+          mkdir -p shards
+          want=$(jq -n --argjson s "$SHARDS" '$s | length')
+          shopt -s nullglob
+          files=(shards/shard-*.json)
+          if [ "${#files[@]}" -gt 0 ]; then jq -s '.' "${files[@]}" > all.json; else echo '[]' > all.json; fi
+          jq --arg commit "$GITHUB_SHA" --argjson want "$SEEDS" --argjson shards "$want" '{
+              format: 1, commit: $commit, requested: $want, shards: $shards, shards_reported: length,
+              seeds: (map(.seeds) | add // 0), failed: (map(.failed) | add // 0),
+              failed_seeds: (map(.failed_seeds) | add // [] | sort | .[:200]),
+              commits_ok: (all(.commit == $commit))}
+            | .green = (.failed == 0 and .seeds >= .requested and .shards_reported == .shards and .commits_ok)' \
+            all.json > fresh.json
+          {
+            echo "### Fresh seeds on \`$GITHUB_SHA\` (#1154)"
+            jq -r '"\(.seeds) of \(.requested) seeds in \(.shards_reported) of \(.shards) shards: \(.failed) failed"
+                   + (if .failed > 0 then "; failing seeds: \(.failed_seeds | map(tostring) | join(", "))" else "" end)' fresh.json
+            echo
+            echo "Run a seed again: \`PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py <seed> --trace\`"
+            for f in shards/shard-*.md; do echo; cat "$f"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat fresh.json
+          [ "$(jq -r .green fresh.json)" = true ] || { echo "::error::the fresh seeds are not green (fresh.json)"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with: {name: dst-fresh-seeds, path: fresh.json, if-no-files-found: ignore, retention-days: 90}

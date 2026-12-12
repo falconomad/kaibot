@@ -4,6 +4,11 @@ Every secret lives in a file under `~/Projects/kaibot-secrets/` on the Mac (neve
 chat), except the dead-man's copy in Supabase Vault. Each file is mode 600. This page lists every process and what
 it reads. Keep it in step when a process or a key changes.
 
+No codes, keys, passwords or the addresses they belong to in issues, PRs or chats (v1 platforms audit G6,
+#1148). The repository is public: an invite code, a sign-in code, a key or a password goes to its holder outside
+GitHub, and the e-mail address it belongs to is never written next to it. One that was posted is revoked and
+replaced, and the post is edited.
+
 ## The files
 
 | File | Holds | Read by |

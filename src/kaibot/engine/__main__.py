@@ -799,6 +799,13 @@ def main() -> None:
             return row and {k: row[k] for k in ("host", "started_at", "expires_at")} or "free"
 
         step("engine_lease", lease_state)
+
+        def schema_level():  # #1145: read-only; production's highest migration against REQUIRED_MIGRATION
+            from kaibot.engine.schema import schema_state
+
+            return schema_state(remote.schema_level())
+
+        step("schema", schema_level)
         def journal_state():
             rep = Replicator(eng.journal, remote)
             rep.detect()  # "schema": "0018", or "pre-0018" (the dashboard still updates; apply 0018, then restart)
@@ -825,7 +832,9 @@ def main() -> None:
     signal.signal(signal.SIGINT, lambda *_: stop.update(now=True))
     signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
     host = socket.gethostname()
-    lease = EngineLease(eng.store, holder_id(settings.data_dir, host), host, journal=eng.journal)
+    # #1175: the lease's state in data/live/lease_state.json for the Mac's auto-release job
+    lease = EngineLease(eng.store, holder_id(settings.data_dir, host), host, journal=eng.journal,
+                        state_dir=settings.data_dir)
     # QA-Ops (24-25 Nov 2026 incident): the last heartbeat, read before this engine writes its own (engine/gap.py)
     gaps = GapWatch(eng.store, eng._rid, host, process=eng.process)
     with contextlib.suppress(Exception):  # a report only: never able to stop a start
