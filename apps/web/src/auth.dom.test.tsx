@@ -72,7 +72,7 @@ describe("sign-in: registered users only", () => {
     await type("#email", "owner@example.com");
     await submit();
     expect(rec.otp.mock.calls[0][0].options).toMatchObject({ shouldCreateUser: false });
-    expect(text(document.body)).toContain("We sent a sign-in link to owner@example.com.");
+    expect(text(document.body)).toContain("We sent a sign-in link and code to owner@example.com.");
   });
 
   it("other errors are shown as Supabase words them", async () => {

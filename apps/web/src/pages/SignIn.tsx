@@ -7,12 +7,15 @@ import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts"
 import { cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/install";
+import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
 
-// #481: the installed app signs in with the code from the email; on demand, and nothing in a browser tab.
+// #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
 /** Owner report, 5 Dec: from the home screen the emailed link opens the browser, never this app, so there the code is
  *  the way in and is asked for first. A browser tab keeps the link. */
 const APP_NOTE = "The link in the email opens your browser, not this app. Use the code instead.";
+/** M-3 (#1230): the link signs in only in the browser that asked for it (PKCE); a mail app may open it elsewhere. */
+const TAB_NOTE = "Open the link in this same browser, or type the code from the email here. A link opened in another browser or in your mail app can't sign you in.";
 
 export function SignIn() {
   useGlow("signin");
@@ -20,6 +23,11 @@ export function SignIn() {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  // A sign-in link that came back here without signing in (lib/signinlink.ts): said once, then taken off the address bar.
+  const [problem] = useState(() => typeof location === "undefined" ? null : linkProblem(location));
+  useEffect(() => {
+    if (problem) history.replaceState(history.state, "", withoutLinkParams(location));
+  }, [problem]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -49,7 +57,8 @@ export function SignIn() {
             ) : (
               <>
                 <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
-                <p className="muted" style={{ margin: 0 }}>We sent a sign-in link to {email}. Open it on this device. It expires in an hour.</p>
+                <p className="muted" style={{ margin: 0 }}>We sent a sign-in link and code to {email}. They work once and expire in an hour.</p>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{TAB_NOTE}</p>
               </>
             )}
             <Suspense><CodeEntry email={email} /></Suspense>
@@ -58,8 +67,9 @@ export function SignIn() {
         ) : (
           <>
             <h1 style={{ margin: 0, fontSize: 18 }}>Sign in</h1>
+            {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
             <p className="muted" style={{ margin: 0 }}>{app ? "Private dashboard. We'll email you a one-time code to type here; no password."
-              : "Private dashboard. We'll email you a one-time link; no password."}</p>
+              : "Private dashboard. We'll email you a one-time link and code; no password."}</p>
             <label className="cap" htmlFor="email">Email</label>
             <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
