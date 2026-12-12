@@ -1,3 +1,4 @@
+import { SPY_PRICE_ONLY } from "../lib/spydividend";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -255,7 +256,7 @@ export function Live() {
         <summary><span>Details</span><span className="muted">vs S&amp;P 500, limits, go / no-go</span></summary>
         <div className="home-details-body">
           <div className="kv">
-            <span>S&amp;P 500 (SPY), same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
+            <span title={SPY_PRICE_ONLY}>S&amp;P 500 (SPY) price, same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
             <span>{vsSpyText(vsSpy, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSpy))}</span>
             {vsSame !== null && samePct !== null && <>
               <span title={SAME_AMOUNT_NOTE}>The same amount in SPY (at the pot&apos;s invested share){spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{samePct >= 0 ? "+" : ""}{pct(samePct)}</span>
@@ -275,8 +276,11 @@ export function Live() {
               the limits shown are the running rule's own, from the heartbeat. */}
           <section aria-labelledby="bar-h">
             <h3 id="bar-h">Go / no-go</h3>
-            <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test on its live paper record,
-              which the engine works out after each close. Where it stands: <Link to="/gate">Go / no-go</Link>.</p>
+            {/* W4-06 (audit 4, #1220): the true state. The gate counts closed trades on the current code; the rule that trades
+                books none and the count starts again at each release, so the gate cannot judge it. */}
+            <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test. The test counts closed
+              trades on the current code; the rule that trades now books none, so it can neither pass nor fail there, and real money
+              stays barred for it. Its paper run is judged by how closely it tracks its replay instead. Details: <Link to="/gate">Go / no-go</Link>.</p>
           </section>
           {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
             <section aria-labelledby="rules-h">
