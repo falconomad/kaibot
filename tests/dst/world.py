@@ -145,6 +145,10 @@ KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "ac
 BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
 # (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
+# fourth audit, E-2 (#1193): the share of the new weeks' seeds whose venue answers each submit slowly (`slow_venue`),
+# and the seconds an answer takes, drawn per try: 4 Dec took 4.9 s an order; 20 s is the adapter's deadline
+SLOW_SHARE = 0.3
+SLOW_SECONDS = ((1.0, 2.0, 5.0), (2.0, 5.0, 10.0, 20.0))
 PAPER_SPLIT_SHARE = 0.5  # #868 follow-up: the share of the new weeks' seeds whose paper venue leaves a split unapplied
 # audit 3, T-9 (#865): the share of the seeds drawn into the watchdog's close of an unbooked buy (#807's path): the
 # first buy's activity hidden for DROP_MINUTES' longest delay (1500 minutes, past the next session's close), the
@@ -418,6 +422,9 @@ class Scenario:
     reverse_splits: bool = False
     # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
     audit_v1_venue: bool = True
+    # fourth audit, E-2 (#1193): the seconds each answer to a submit takes, drawn per try (None: at once). The world's
+    # clock moves with them inside the pass, so a send can run past its window and past the close (invariant 9)
+    slow_venue: tuple | None = None
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -536,6 +543,10 @@ class Scenario:
         rp = random.Random(f"kaibot-dst-paper-split-{seed}")  # #868 follow-up: its own stream (nothing else moves)
         if week is not SUMMER and not book and rp.random() < PAPER_SPLIT_SHARE:
             paper_split = rp.choice(faulty.SUPPORT_SESSIONS)
+        slow = None
+        rs = random.Random(f"kaibot-dst-slow-venue-{seed}")  # E-2 (#1193): its own stream (nothing else moves)
+        if week is not SUMMER and rs.random() < SLOW_SHARE:
+            slow = rs.choice(SLOW_SECONDS)
         profile = profile.scaled(scale)
         rule = rule or ("real" if book and not wide else "scripted")
         if book:
@@ -560,7 +571,8 @@ class Scenario:
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
-                   split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split)
+                   split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
+                   slow_venue=slow)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -1193,6 +1205,8 @@ class World:
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
         self.faulty.paper_split_unapplied = scenario.paper_split  # #868 follow-up
+        self.faulty.slow_venue = scenario.slow_venue  # E-2 (#1193): the answers take time of the world's clock
+        self.faulty.on_slow = self._slow
         self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
         self.broker.reverse_splits = scenario.reverse_splits
         self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
@@ -1285,6 +1299,13 @@ class World:
         self._first_due: dict[str, datetime] = {}
         self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": "balanced"},
                                         "idempotency_key": "dst-run", "applied_at": None})
+
+    def _slow(self, seconds: float) -> None:
+        """E-2 (#1193): the venue's answer to a submit came `seconds` later: the world's clock moves inside the pass
+        (the engine's, the venue's and Supabase's clock alike). Noted as a fault of the venue (the pass is not a
+        clean one for invariant 11)."""
+        self.clock.set(self.clock() + timedelta(seconds=seconds))
+        self.faulty._note("slow_venue", f"{seconds:g} s")
 
     # ------------------------------------------------------------ small things
     def say(self, what: str) -> None:
@@ -1700,6 +1721,8 @@ class World:
             self.say("the kept faults end")
         if self.mac_asleep is not None and t >= self.mac_asleep.wake:
             self._wake(self.mac_asleep.wake)
+        if t < self.clock():  # E-2 (#1193): a slow pass ran past `t`: the loop was busy then, no other pass ran
+            return
         self.clock.set(t)
         self.owner()
         if self.mac_asleep is not None:
@@ -2307,7 +2330,10 @@ class Checker:
         today = f"{now:%Y-%m-%d}"
         close = w.close_of(today) if w.sim.calendar(today) is not None else None
         if purpose in MARKET_PURPOSES:
-            if day != f"{now:%Y%m%d}" or close is None or not (close - timedelta(minutes=10) <= w.clock() < close):
+            # E-2 (#1193): its window ends at the close less three minutes (the last minutes are the venue's, to
+            # fill it); an order after that, or after the close (Alpaca queues a DAY order for the next open), is out
+            if day != f"{now:%Y%m%d}" or close is None or not (close - timedelta(minutes=10) <= w.clock()
+                                                                 < close - timedelta(minutes=3)):
                 w.bad(f"{coid} left outside its window, at {now:%Y-%m-%d %H:%M:%S} New York"
                       + ("" if close is None or close.astimezone(NY).hour == 16
                          else f" (the session closes at {close.astimezone(NY):%H:%M})"))

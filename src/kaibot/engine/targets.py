@@ -17,6 +17,18 @@ nothing is journalled or sent for it and no attempt number is used, so the next 
 the next session's carry-over) asks again. The live gate (execution.PreSendGate) gives a reason for buys only: a
 sale is never withheld.
 
+The clock (fourth audit, E-2, #1193): the loop reads `clock()` before EVERY order, never one `now` for the pass.
+`until` (the send window's end, 15:57 ET or the early close less three minutes) ends the pass: from then on every
+order still to send is WITHHELD with the reason `WINDOW_OVER` (no journal, no order, no attempt number used: the
+caller's carry rules take it, as for a buy the pre-send gate withheld). It is checked before a sale's protective
+stop is released (a withheld sale keeps its stop) and again right before the submit, after a slow release, so no
+order of the loop leaves at or after `until`. A slow venue (4.9 s an order on 4 Dec) or a late pass can no longer
+send DAY market orders after the window or after the close (Alpaca queues those for the next open).
+
+The pass cap (E-9, #1194): `cap` (`PassCap`) counts the orders this loop sends and their value at the caller's
+prices; once its order count or value is reached every further BUY is withheld (`CAP_REACHED`). A sale is never
+withheld by it (it only takes risk off), but it counts.
+
 The targets come from the portfolio builder (`risk/portfolio.PortfolioBuilder.build(...).targets`, which `targets_
 from_plan` turns into this loop's input) or, on the research path, from the frozen sizing of the pre-registrations
 (engine/daily.py). The loop itself never sizes anything.
@@ -29,7 +41,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from kaibot.engine.execution import ExecutionPolicy, ExecutionRefused
+from kaibot.engine.execution import NY, ExecutionPolicy, ExecutionRefused
 from kaibot.engine.orders import UNCONFIRMED, OrderManager, OrderRecord
 
 Key = tuple[str, str]
@@ -56,6 +68,58 @@ class LoopResult:
     deferred: list[Key] = field(default_factory=list)  # a sale waiting for its protective stop to free the shares
     withheld: list[tuple[Key, str, str]] = field(default_factory=list)  # (key, side, why): the pre-send gate (1.16)
     aged: list[tuple[Key, str]] = field(default_factory=list)  # a sale no longer waiting for an old unbooked fill
+
+
+WINDOW_OVER = "withheld: the send window is over"  # E-2 (#1193): the pass reached `until`; carried, never sent late
+CAP_REACHED = "withheld: the pass cap is reached"  # E-9 (#1194): this pass's order count or value
+
+
+@dataclass
+class PassCap:
+    """E-9 (#1194): the most one pass of the target loop sends: `max_orders` orders (sales and buys) and
+    `max_value` dollars of them at `price(symbol)` (None: the value of that order is not known and not counted).
+    Only BUYS are withheld once it is reached; `sent`, `value` and `hit` say what happened."""
+
+    max_orders: int
+    max_value: float
+    price: Callable[[str], float | None] = lambda symbol: None
+    sent: int = 0
+    value: float = 0.0
+    hit: list[str] = field(default_factory=list)  # symbols of the buys it withheld
+
+    def _value(self, symbol: str, qty: float) -> float:
+        try:
+            px = self.price(symbol)
+        except Exception:
+            px = None
+        return float(qty) * float(px) if px is not None and px == px and px > 0 else 0.0
+
+    def allows(self, symbol: str, side: str, qty: float) -> str | None:
+        if side != "buy":
+            return None
+        if self.sent >= self.max_orders:
+            why = f"{CAP_REACHED}: {self.sent} orders sent this pass (cap {self.max_orders})"
+        elif self.value + self._value(symbol, qty) > self.max_value:
+            why = (f"{CAP_REACHED}: ${self.value + self._value(symbol, qty):,.0f} of orders this pass "
+                   f"(cap ${self.max_value:,.0f})")
+        else:
+            return None
+        self.hit.append(symbol)
+        return why
+
+    def took(self, symbol: str, qty: float) -> None:
+        self.sent += 1
+        self.value += self._value(symbol, qty)
+
+
+def _late(clock: Callable[[], datetime], until: datetime | None) -> str | None:
+    """WINDOW_OVER with the time, when `clock()` is at or after `until`; else None."""
+    if until is None:
+        return None
+    t = clock()
+    if t < until:
+        return None
+    return f"{WINDOW_OVER} ({t.astimezone(NY):%H:%M:%S} ET, the window ended at {until.astimezone(NY):%H:%M:%S} ET)"
 
 
 def targets_from_plan(plan, purposes: Mapping[Key, str] | None = None) -> list[Target]:
@@ -114,7 +178,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                       stops=None, quotes: Mapping[str, tuple[float, float]] | None = None,
                       sells_first: bool = True,
                       presend: Callable[[Target, str, float], str | None] | None = None,
-                      resend: bool = False) -> LoopResult:
+                      resend: bool = False, clock: Callable[[], datetime] | None = None,
+                      until: datetime | None = None, cap: PassCap | None = None) -> LoopResult:
     """`held`: broker-confirmed shares per sleeve (the ledger after the manager booked the venue's fills).
     `quotes`: symbol -> (bid, ask) for marketable limits. `sells_first`: sales before purchases (they fund them);
     False keeps the caller's order (the research path matches the harness's order of the auction).
@@ -125,8 +190,12 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
     it is sent again under its own client order id (`OrderManager.resend`: the venue refuses a duplicate);
     otherwise it is skipped as an unconfirmed order, so the caller keeps its send open until the order is
     resolved (found, or called lost and a new attempt made). An orphan its lookup has not answered for yet is only
-    waited on. Off (research), nothing changes."""
+    waited on. Off (research), nothing changes.
+    `clock` (E-2, #1193): the time read before every order (None: `now` all along, the research path, whose
+    simulated time does not move inside a pass). `until`: no order at or after it (`WINDOW_OVER`, withheld).
+    `cap` (E-9, #1194): `PassCap`, the most this pass sends (buys withheld beyond it)."""
     res = LoopResult()
+    clock = clock or (lambda: now)
     todo = []
     for t in targets:
         diff = int(t.shares) - float(held.get(t.key, 0.0)) - working_shares(om, t.key, session)
@@ -138,6 +207,10 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
     if sells_first:
         todo.sort(key=lambda x: x[1] > 0)  # stable: the caller's order within sales and within purchases
     for t, diff in todo:
+        late = _late(clock, until)
+        if late:  # E-2 (#1193): the window is over: this and every order after it is withheld (carried)
+            res.withheld.append((t.key, "buy" if diff > 0 else "sell", late))
+            continue
         # #333 (QA-Ops): filled at the venue, not booked yet. #507: whatever session the finished order belongs to
         # (yesterday's fill still unbooked today is not in `held` either: the target would be bought, or sold, twice)
         if om.unbooked(t.symbol, t.strategy) > 1e-9:
@@ -156,9 +229,11 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         working = _working(om, t.key, session)  # not an earlier session's order that ended with it (5 Dec soak)
         orphans = _orphans(om, t, session) if resend else []
         if orphans and working == orphans and len(orphans) == 1:  # #775: the dead process's order, alone
-            why = _resend(om, policy, t, diff, orphans[0], held, now=now, reconciler=reconciler, stops=stops,
-                          presend=presend, quotes=quotes)
+            why = _resend(om, policy, t, diff, orphans[0], held, now=clock(), reconciler=reconciler, stops=stops,
+                          presend=presend, quotes=quotes, clock=clock, until=until, cap=cap)
             if why is None:
+                if cap is not None:
+                    cap.took(t.symbol, abs(diff))
                 res.sent.append(om.resend(orphans[0].coid))
             elif why[0] == "withheld":
                 res.withheld.append((t.key, why[1], why[2]))
@@ -190,20 +265,28 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             res.skipped.append((t.key, why))
             continue
         why = presend(t, side, abs(diff)) if presend is not None else None
+        why = why or (cap.allows(t.symbol, side, abs(diff)) if cap is not None else None)
+        why = why or _late(clock, until)  # E-2: the gate's read may have taken time
         if why:  # before the stop release: a withheld sale leaves its protective stop where it is
             res.withheld.append((t.key, side, why))
             continue
         if side == "sell" and stops is not None and not stops.release(t.key, float(held.get(t.key, 0.0)) + diff):
             res.deferred.append(t.key)
             continue
+        late = _late(clock, until)  # E-2: a slow release; the stop the release freed is placed again by protect.py
+        if late:
+            res.withheld.append((t.key, side, late))
+            continue
         coid = om.next_coid(run, t.strategy, t.symbol, session, t.purpose, side)
         bid, ask = (quotes or {}).get(t.symbol, (None, None))
         try:
-            req = policy.request(t.symbol, side, abs(diff), now, coid, bid=bid, ask=ask)
+            req = policy.request(t.symbol, side, abs(diff), clock(), coid, bid=bid, ask=ask)
         except ExecutionRefused as e:
             res.skipped.append((t.key, str(e)))
             continue
         res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=t.meta))
+        if cap is not None:
+            cap.took(t.symbol, abs(diff))
     return res
 
 
@@ -214,7 +297,8 @@ def _orphans(om: OrderManager, t: Target, session: str) -> list[OrderRecord]:
 
 def _resend(om: OrderManager, policy: ExecutionPolicy, t: Target, diff: float, r: OrderRecord,
             held: Mapping[Key, float], *, now: datetime, reconciler, stops, presend,
-            quotes) -> tuple[str, ...] | None:
+            quotes, clock: Callable[[], datetime] | None = None, until: datetime | None = None,
+            cap: PassCap | None = None) -> tuple[str, ...] | None:
     """#775: None when the orphan `r` may be sent again now under its own client id: its lookup by client id found
     nothing (`OrderManager.resendable`), the target still wants
     exactly its side and shares, nothing else blocks the symbol, the reconciliation and the pre-send gate let a new
@@ -231,6 +315,8 @@ def _resend(om: OrderManager, policy: ExecutionPolicy, t: Target, diff: float, r
     if why:
         return ("skipped", why)
     why = presend(t, side, abs(diff)) if presend is not None else None
+    why = why or (cap.allows(t.symbol, side, abs(diff)) if cap is not None else None)
+    why = why or _late(clock or (lambda: now), until)
     if why:
         return ("withheld", side, why)
     bid, ask = (quotes or {}).get(t.symbol, (None, None))
@@ -243,4 +329,7 @@ def _resend(om: OrderManager, policy: ExecutionPolicy, t: Target, diff: float, r
                            "its lookup")
     if side == "sell" and stops is not None and not stops.release(t.key, float(held.get(t.key, 0.0)) + diff):
         return ("deferred",)
+    late = _late(clock or (lambda: now), until)
+    if late:
+        return ("withheld", side, late)
     return None

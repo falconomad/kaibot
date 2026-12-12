@@ -75,6 +75,13 @@ multi_day:
   # for each (ingest/sp500/sectors.csv), and only on a store with the fetch-complete marker (#848). Read once at
   # the engine's start: it changes with a release, never mid-session (owner's decision of 4 Dec 2026 on #897).
   live_universe: full_index
+  # E-9 (fourth audit, #1194): the most one pass of the live send loop sends, a backstop beside the builder's limits:
+  # orders (sales and buys) and their value as a multiple of equity. Beyond it every further BUY is withheld (carried)
+  # and a critical multi_day_error (step pass_cap) is raised; a sale is never withheld. Generous on purpose: a full
+  # turnover of a 30-name book is 60 orders. Not a risk limit of the rule (no trial: nothing a replay sends changes).
+  pass_cap:
+    max_orders: 120
+    max_turnover: 1.5
   rules:
     trend_momentum:
       enabled: true

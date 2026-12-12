@@ -77,6 +77,18 @@ def no_late_send(mp) -> None:
     mp.setattr(ld.LiveDaily, "_unsent", lambda self, rule, session, rid: None)
 
 
+def one_clock_per_pass(mp) -> None:
+    """E-2 (#1193) taken away: the target loop builds every order with the pass's one `now` and no end (as before)."""
+    real = ld.reconcile_targets
+
+    def once(*a, **k):
+        k.pop("clock", None)
+        k.pop("until", None)
+        return real(*a, **k)
+
+    mp.setattr(ld, "reconcile_targets", once)
+
+
 def cancel_never_sent_again(mp) -> None:
     """#491 taken away: a cancel request is made once; one the venue never got is not repeated."""
     cancel, ask = OrderManager.cancel, OrderManager._ask_cancel
@@ -321,6 +333,11 @@ def carry_top_up_doubled(mp) -> None:
 
 # ---------------------------------------------------------------- one scenario per finding
 FINDINGS: dict[str, tuple] = {
+    "slow venue at the window's end": (
+        # fourth audit, E-2 (#1193): the engine is paused until 15:56, its first pass of the window sends the three
+        # buys of D1 and each answer takes 30 s (a slow venue): the third would leave at 15:57:07, after the window
+        quiet({D1: ("B", "C", "D")}, slow_venue=(30.0,), outages=(Outage(et(D1, "15:45"), 11, kill=False),)),
+        one_clock_per_pass, "left outside its window"),
     # name: (the scenario, the planted bug, a word the violation must contain)
     "late start": (
         # the run starts after D0's close: D1 opens without its decision record

@@ -40,6 +40,12 @@ venue (FaultyBroker)
                               the market data and the store fails together (no answer), the engine stays alive
                               (final tests audit, finding 5; the same spell in all three wrappers, `network_down`)
 
+    slow_venue                every answer to a submit takes seconds of the simulated clock (drawn per try from
+                              `slow_venue`, e.g. 1 to 20 s), so one send pass can run past its window and past the
+                              close (fourth audit, E-2, #1193: 4 Dec took 4.9 s an order). Only when the test sets
+                              `slow_venue` and `on_slow` (the world moves its clock); never drawn by the dice' profile
+                              (no seed's other draws move: its own hash key)
+
 corporate actions (FaultyBroker.advance, before the first bar of a session; audit 2, 5.20). Drawn per (held symbol,
 session), at most one per symbol and session, applied to the account as Alpaca applies them before the open:
     ca_split                  a forward split (2, 3 or 1.5 for 1) or a reverse one (1 for 2, only of an even holding:
@@ -317,6 +323,10 @@ class FaultyBroker(BrokerBase):
         # final tests audit, findings 5 and 6 (False: the draws as before, for a seed pinned to its old world)
         self.rate_limit_account = True  # a drawn 429 minute hits every kind of call (else one kind)
         self.partial_executions = True  # a drawn partial fill comes in one to three executions (else one)
+        # E-2 (#1193): seconds a submit's answer takes, drawn per try (None: at once); `on_slow(seconds)` moves the
+        # test's clock (the venue's answer comes that much later)
+        self.slow_venue: tuple[float, ...] | None = None
+        self.on_slow: Callable[[float], None] | None = None
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -432,7 +442,16 @@ class FaultyBroker(BrokerBase):
                 raise BrokerError(0, f"faulty: no answer to the order for {order.symbol}")
             return o
         finally:
+            self._slow_answer(coid)
             self.on_write("after", what)
+
+    def _slow_answer(self, coid: str) -> None:
+        """E-2 (#1193): the answer to this submit took a drawn number of seconds (`slow_venue`)."""
+        if not (self.armed and self.slow_venue and self.on_slow is not None):
+            return
+        s = float(self.dice.pick(self.slow_venue, "slow_venue", coid, self._tries.get(coid, 0)))
+        if s > 0:
+            self.on_slow(s)
 
     def cancel(self, order_id: str) -> None:
         what = f"venue.cancel {order_id}"

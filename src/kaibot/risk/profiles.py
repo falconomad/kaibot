@@ -210,3 +210,21 @@ def live_universe(path: Path = DEFAULT_PATH) -> str:
     if v not in LIVE_UNIVERSES:
         raise ValueError(f"multi_day.live_universe={v!r} must be one of {', '.join(LIVE_UNIVERSES)}")
     return str(v)
+
+
+PASS_CAP_DEFAULT = (120, 1.5)  # E-9 (#1194): orders per send pass, and their value as a multiple of equity
+
+
+def pass_cap(path: Path = DEFAULT_PATH) -> tuple[int, float]:
+    """E-9 (fourth audit, #1194): `multi_day.pass_cap` {max_orders, max_turnover}: the most one pass of the live
+    send loop sends, in orders (sales and buys) and in value as a multiple of the account's equity. A backstop
+    independent of the portfolio builder (which bounds the plan): generous, never binding on a normal day (a full
+    turnover of a 30-name book is 60 orders and 2x the invested value at most). Absent: PASS_CAP_DEFAULT. A value
+    that is not a positive number is refused (the engine does not start)."""
+    v = (yaml.safe_load(path.read_text()).get("multi_day") or {}).get("pass_cap") or {}
+    n = v.get("max_orders", PASS_CAP_DEFAULT[0])
+    x = v.get("max_turnover", PASS_CAP_DEFAULT[1])
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1 or isinstance(x, bool) \
+            or not isinstance(x, (int, float)) or not x > 0:
+        raise ValueError(f"multi_day.pass_cap={v!r}: max_orders a positive whole number, max_turnover above 0")
+    return int(n), float(x)
