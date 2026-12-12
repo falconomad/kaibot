@@ -79,7 +79,7 @@ export function Onboarding() {
                   <button key={k} aria-pressed={level === k} onClick={() => setLevel(k)}>
                     <b>{l.name}</b>
                     <span className="num muted">Up to {bl.capPct}% of the pot in stocks · no stock above {bl.namePct}%</span>
-                    <span>Ends the rule at <b className="num">{bl.endPct}%</b> below the peak <span className="muted">(about −{money(Math.round((amount * bl.endPct) / 100))})</span></span>
+                    <span>Ends the rule at <b className="num">{bl.endPct}%</b> below the peak <span className="muted">(about −${Math.round((amount * bl.endPct) / 100).toLocaleString("en-US")})</span></span>
                   </button>
                 );
               })}
