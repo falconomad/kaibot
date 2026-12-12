@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (state sentences and JavaScript in strings run past 120)
 """Decision 25, the rule-card builder (#1341 #1342): every screen and state of R3 to R8 at 393, 820 and 1440 px, on the
 mock. Two worlds: the storage functions missing (PGRST202, as on main until lane builder-store's migration is applied)
 and present (a small stateful store of kb_rule* answers, shaped as posted on #1341). Screenshots go to $SHOTS (default
@@ -167,7 +168,7 @@ def run(browser, dist, fails: list[str]) -> None:
         look(pg, "r3_nostore", w, fails, must=("Tests left this month: not available yet", "Rule storage is not ready yet", "Trend momentum", "No drafts yet"))
         ctx.close()
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/new")
-        body = look(pg, "r4_new_nostore", w, fails, must=("New rule", "Picks from"), never=NO_FUTURE)
+        look(pg, "r4_new_nostore", w, fails, must=("New rule", "Picks from"), never=NO_FUTURE)
         if w >= 761:
             pg.get_by_role("button", name="Strongest 12-month trend").click()
             pg.fill("#rule-why", "Leaders keep leading.")
@@ -231,7 +232,7 @@ def run(browser, dist, fails: list[str]) -> None:
                               ("3", "r6_passed", ("Passed the first test.", "Run as a paper experiment…")),
                               ("4", "r6_could_not", ("The test could not run.", "Missing: ten years of prices"))]:
             ctx, pg = page(browser, dist, m, w, h, f"/rule/rules/{rid}")
-            body = look(pg, nm, w, fails, must=must)
+            look(pg, nm, w, fails, must=must)
             if rid == "2" and pg.locator(".rules-figure").count() != 4:
                 fails.append(f"{nm} @{w}: {pg.locator('.rules-figure').count()} tiles, not four")
             ctx.close()

@@ -49,9 +49,8 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: 9
 [aria-checked=true] .rules-dot { border: 6px solid var(--ink); }
 .rules-mark.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rules-sk-tiles { display: block; height: 96px; border-radius: 16px; }
-.rules-stack { display: inline-flex; align-items: center; }
-.rules-stack > * + * { margin-left: -8px; }
-.rules-stack b { margin-left: 6px; font-size: 13px; color: var(--slate); }
+.rules-stack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rules-stack b { font-size: 13px; color: var(--slate); }
 .rules-check { margin-top: 14px; }
 .rules-tally { margin: 0 0 10px; font-size: 15px; color: var(--slate); }
 .rules-chip { cursor: default; font-size: 15px; }
