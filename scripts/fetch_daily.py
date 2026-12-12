@@ -404,6 +404,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
     shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
+    asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
     for i, r in enumerate(reqs, 1):
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
@@ -421,6 +422,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                   "was stored for it. Tell the Data team.", flush=True)
             return 1
         counts[out.status] += 1
+        if out.status in ("fetched", "kept", "shorter"):
+            asked.append(r.key)
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
                   + (" + adjusted reference" if out.reference else ""), flush=True)
@@ -477,14 +480,30 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
     print_status(root, reqs)
+    # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
+    # is recorded (asked MAX_ASKS times for k, few of them) with a reason
+    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now)
+    if cov["lagging"]:
+        print(f"{len(cov['lagging'])} live key(s) lack session {cov['session']}: "
+              + ", ".join(f"{k} (asked {cov['asks'][k]}x)" for k in cov["lagging"][:20])
+              + (" ..." if len(cov["lagging"]) > 20 else ""), flush=True)
     if shorter:
         print(f"FAILED: {len(shorter)} key(s) answered with fewer sessions than their stored file, which was kept: "
               f"{', '.join(shorter[:10])}. Not marked complete. Tell the Data team; a deliberate repair: "
               "--refresh --allow-shorter --symbols KEY", flush=True)
         return 1
+    if full_run(a) and not cov["complete"]:
+        print(f"NOT COMPLETE through {through}: {len(cov['pending'])} live key(s) have no bar of {cov['session']} "
+              f"yet ({', '.join(cov['pending'][:10])}). The marker is not written; run the same command again "
+              "later: it asks only for what is missing"
+              + ("" if cov["few"] else " (too many to record as halted: the vendor is late; nothing is recorded)")
+              + ".", flush=True)
+        return 1
     if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
-        db.write_complete(root, through, now, len(reqs))
-        print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
+        db.write_complete(root, through, now, len(reqs), cov)
+        print(f"Fetch complete through {through} ({db.complete_path(root)}): {cov['holding']} of {cov['live']} live "
+              f"keys hold {cov['session']}" + ("; recorded without it: " + ", ".join(
+                  f"{m['key']} ({m['reason']})" for m in cov["missing"]) if cov["missing"] else "") + ".", flush=True)
     return 0
 
 

@@ -47,7 +47,7 @@ import pyarrow.parquet as pq
 
 from kaibot.common.http import HttpError
 from kaibot.ingest.alpaca_history import ET, SIP_DELAY, parse_symbols
-from kaibot.ingest.nyse_sessions import not_a_session_bar
+from kaibot.ingest.nyse_sessions import not_a_session_bar, sessions
 
 STORE = "daily"
 START = date(2016, 1, 1)  # Alpaca's history begins in 2016
@@ -58,6 +58,9 @@ SKIP_STATUSES = (400, 404, 422)  # Alpaca's answers for a symbol it does not kno
 MAX_PAGES = 500  # ten years of one symbol are one page, all corporate actions a few dozen: more is a broken token
 ASOF_WINDOW_DAYS = 10  # an as-of request must return a bar this close to its date, or it is the wrong company
 DEAD_AFTER_DAYS = 10  # a series whose last bar is older than this has ended (delisted, acquired)
+MAX_ASKS = 3  # #1235: asks for one session before a live key still lacking its bar is recorded (halted or late)
+LAG_RECORD_SHARE = 0.01  # #1235: at most this share of the live keys (and at least LAG_RECORD_MIN) may be recorded
+LAG_RECORD_MIN = 5  # more lagging keys than that is a vendor late for the market, not halts: never recorded
 FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story S83 (#123): do not change
 
 BARS_SCHEMA = pa.schema([
@@ -153,6 +156,11 @@ def complete_through(now: datetime) -> date:
     return et.date() if et.time() >= COMPLETE_AT else et.date() - timedelta(days=1)
 
 
+def last_session(d: date) -> date:
+    """#1235: the last regular NYSE session on or before `d`."""
+    return sessions(d - timedelta(days=14), d)[-1]
+
+
 def _weekday_between(after: date, upto: date) -> bool:
     """Is there a Monday-Friday date d with after < d <= upto (a session that may be missing)?"""
     d = after + timedelta(days=1)
@@ -183,11 +191,68 @@ def complete_path(root: Path) -> Path:
     return Path(root) / "fetch_complete.json"
 
 
-def write_complete(root: Path, through: date, now: datetime, keys: int) -> None:
+def write_complete(root: Path, through: date, now: datetime, keys: int, coverage: Mapping | None = None) -> None:
     """#848 (audit 3 D-7): a full download of every key, its holes, manifest and corporate actions finished through
-    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available)."""
-    _write_json(complete_path(root), {"through": through.isoformat(), "keys": keys,
-                                      "finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available).
+    #1235: `coverage` (from `session_coverage`) adds `session`, `live`, `holding`, `ended` and `missing` (each key
+    recorded without the session's bar, with its last bar, asks and reason)."""
+    doc = {"through": through.isoformat(), "keys": keys}
+    if coverage is not None:
+        doc |= {k: coverage[k] for k in ("session", "live", "holding", "ended", "missing")}
+    _write_json(complete_path(root), doc | {"finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+
+
+def lagging_path(root: Path) -> Path:
+    """#1235: how often each live key lacking the session's bar has been asked for it (one session at a time)."""
+    return Path(root) / "lagging.json"
+
+
+def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iterable[str], now: datetime) -> dict:
+    """#1235 (audit 4, D4-1): which requested keys hold session k = last_session(through).
+
+    A key with bars is `ended` when its last bar is more than DEAD_AFTER_DAYS before `through`, else live; a live key
+    whose last bar is before k lacks it. Each run that asked such a key (`asked`) counts one ask in lagging.json
+    (reset when k changes). A lagging key is `recorded` (halted or late, with a reason) once asked MAX_ASKS times for
+    k, and only while the lagging keys are few (at most max(LAG_RECORD_MIN, LAG_RECORD_SHARE of the live keys)): more
+    is a vendor late for the market and is never recorded. `complete` is True when no lagging key is unrecorded.
+    Keys without bars (holes) are not counted: holes.csv names them with their reason."""
+    root, k = Path(root), last_session(through)
+    asked = set(asked)
+    prev = {}
+    p = lagging_path(root)
+    if p.exists():
+        try:
+            prev = json.loads(p.read_text())
+        except (OSError, ValueError):
+            prev = {}
+    counts = prev.get("asks", {}) if isinstance(prev, dict) and prev.get("session") == k.isoformat() else {}
+    live = ended = 0
+    lag: list[tuple[str, str]] = []
+    for key in dict.fromkeys(keys):
+        bp = bars_path(root, key)
+        if not bp.exists():
+            continue
+        try:
+            last = date.fromisoformat(read_meta(bp)["last"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _dead(last, through):
+            ended += 1
+            continue
+        live += 1
+        if last < k:
+            lag.append((key, last.isoformat()))
+    asks = {key: int(counts.get(key, 0)) + (key in asked) for key, _ in lag}
+    _write_json(p, {"session": k.isoformat(), "asks": asks,
+                    "updated_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+    few = len(lag) <= max(LAG_RECORD_MIN, int(live * LAG_RECORD_SHARE))
+    missing = [{"key": key, "last": last, "asks": asks[key],
+                "reason": f"no bar of {k} after {asks[key]} asks (halted or late)"}
+               for key, last in lag if few and asks[key] >= MAX_ASKS]
+    pending = [key for key, _ in lag if key not in {m["key"] for m in missing}]
+    return {"session": k.isoformat(), "live": live, "holding": live - len(lag), "ended": ended, "missing": missing,
+            "lagging": [key for key, _ in lag], "pending": pending, "asks": asks, "few": few,
+            "complete": not pending}
 
 
 def read_complete(root: Path) -> dict | None:
@@ -393,7 +458,8 @@ def is_dead(last: date, through: date) -> bool:
 
 def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
     """Does a stored file already hold everything a request made now would return? Raw bars never change after
-    the fact, so a file is fresh until a new session may exist; an ended series (delisted) stays fresh for good."""
+    the fact, so a file is fresh until a new session may exist; an ended series (delisted) stays fresh for good.
+    #1235: a live series whose last bar is before the last session on or before its `through` is not fresh."""
     if not meta or meta.get("schema") != SCHEMA_VERSION or meta.get("start") != start.isoformat():
         return False
     if meta.get("asof") != (req.asof.isoformat() if req.asof else None):
@@ -402,7 +468,13 @@ def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
         got, last = date.fromisoformat(meta["through"]), date.fromisoformat(meta["last"])
     except (KeyError, TypeError, ValueError):
         return False
-    return not _weekday_between(got, through) or (req.asof is not None and _dead(last, got))
+    if req.asof is not None and _dead(last, got):
+        return True
+    if _weekday_between(got, through):
+        return False
+    # #1235 (audit 4, D4-1): a live series must hold the last session on or before its `through`; a key the vendor
+    # had not published yet is asked again (an ended series is not asked to hold it)
+    return _dead(last, got) or last >= last_session(got)
 
 
 @dataclass
