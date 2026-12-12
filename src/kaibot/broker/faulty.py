@@ -115,6 +115,14 @@ SPLIT_RATIOS = (2, 3)
 SPLIT_UNADJUSTED, SPLIT_ADJUSTED = "unadjusted", "adjusted"
 SPLIT_ORDER_RULES = (SPLIT_UNADJUSTED, SPLIT_ADJUSTED)
 SPLIT_ORDERS_DEFAULT = SPLIT_UNADJUSTED
+# #868 follow-up (Alpaca support, 12 Dec 2026): a PAPER account does not apply a split to the position like live; the
+# position keeps its OLD share count until support corrects it by hand. Mode `paper_split_unapplied`
+# (`FaultyBroker.paper_split_unapplied` = N): at a `ca_split` the venue posts the SPLIT row and the record, the
+# market (the bars) is split-adjusted, but the position keeps its pre-split count and cost per share; N sessions
+# later a "support correction" applies the split to the position (`paper_split_corrected` in the log). `heal`
+# applies every pending correction (what was pending arrives).
+PAPER_SPLIT_UNAPPLIED = "paper_split_unapplied"
+SUPPORT_SESSIONS = (1, 2, 3)  # sessions from the split to support's correction (the DST world draws one)
 SPINOFF_RATIOS = (0.5, 1.0)  # new shares per parent share
 SPINOFF_BASIS = 0.1  # the part of the parent's cost basis (and price) the new shares get
 MERGER_PREMIUMS = (1.05, 1.2)
@@ -278,6 +286,8 @@ class FaultyBroker(BrokerBase):
         self.renamed: dict[str, str] = {}  # old ticker -> new (audit 3, E-2): the old one is no longer an asset
         self._ca_day: str | None = None  # the last session the corporate actions were drawn for
         self.split_orders = SPLIT_ORDERS_DEFAULT  # #868: the resting orders at a split (SPLIT_ORDER_RULES)
+        self.paper_split_unapplied: int | None = None  # #868 follow-up: sessions until support corrects (None: off)
+        self.split_pending: dict[str, list] = {}  # symbol -> [ratio, split day, sessions left] (paper mode)
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -519,6 +529,7 @@ class FaultyBroker(BrokerBase):
         day = str(pd.Timestamp(bar).tz_convert("America/New_York").date())
         if day != self._ca_day:
             self._ca_day = day
+            self._support_corrections(day)
             self._corporate_actions(day, bar)
         self.sim.advance(t)
         for oid, asked in list(self._late_cancels.items()):
@@ -594,14 +605,16 @@ class FaultyBroker(BrokerBase):
                     self.sim.bars.frames[new] = f.assign(**{c: f[c] * k for c in ("o", "h", "l", "c", "vw")})
                 self.sim.spin_off(s, new, ratio=ratio, basis_share=SPINOFF_BASIS, day=day)
                 self._action({"kind": "spin_off", "symbol": s, "new_symbol": new, "on": day, "ratio": ratio})
-            elif self._hit("ca_split", s, day):
+            elif s not in self.split_pending and self._hit("ca_split", s, day):
                 r = self._param("ca_split", SPLIT_RATIOS, s, day)
                 p = self.sim.pos[s]
                 before = float(p["qty"])
-                p["qty"] = _whole(before * r)
-                p["avg_entry_price"] = float(p["avg_entry_price"]) / r
-                if p.get("cost_basis") not in (None, ""):
-                    p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
+                if self.paper_split_unapplied:  # the paper venue keeps the old count until support corrects it
+                    self.split_pending[s] = [r, day, int(self.paper_split_unapplied)]
+                    self._note(PAPER_SPLIT_UNAPPLIED, f"{s} {r:g} {before:g} shares kept for "
+                                                      f"{self.paper_split_unapplied} sessions")
+                else:
+                    self._apply_split(s, r)
                 f = self.sim.bars.frames.get(s)
                 if f is not None:  # the feed and the venue are split-adjusted from here on (every bar)
                     self.sim.bars.frames[s] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")},
@@ -610,6 +623,32 @@ class FaultyBroker(BrokerBase):
                                            "date": day, "symbol": s, "qty": str(_whole(before * (r - 1)))})
                 self.split_resting_orders(s, r)
                 self._action({"kind": "split", "symbol": s, "new_symbol": "", "on": day, "ratio": r})
+
+    def _apply_split(self, symbol: str, ratio: float) -> None:
+        """The split applied to the venue's position: shares x ratio, cost per share / ratio, the same cost basis."""
+        p = self.sim.pos.get(symbol)
+        if p is None:
+            return
+        p["qty"] = _whole(float(p["qty"]) * ratio)
+        p["avg_entry_price"] = float(p["avg_entry_price"]) / ratio
+        if p.get("cost_basis") not in (None, ""):
+            p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
+
+    def _support_corrections(self, day: str | None) -> None:
+        """#868 follow-up: a new session (`day`) brings each pending paper split one session nearer to support's
+        correction; at 0 the split is applied to the position. `day` None (heal): every pending one now. A position
+        sold out meanwhile has nothing to correct."""
+        for s, x in sorted(self.split_pending.items()):
+            if day is not None:
+                if day <= x[1]:
+                    continue
+                x[2] -= 1
+                if x[2] > 0:
+                    continue
+            del self.split_pending[s]
+            self._apply_split(s, x[0])
+            q = float((self.sim.pos.get(s) or {}).get("qty") or 0)
+            self._note("paper_split_corrected", f"{s} {x[0]:g} now {q:g} shares")
 
     def split_resting_orders(self, symbol: str, ratio: float) -> list[str]:
         """#868: the symbol's resting plain GTC orders at a split of `ratio` new shares per old share, by
@@ -651,6 +690,7 @@ class FaultyBroker(BrokerBase):
     def heal(self) -> None:
         """Faults off, and what was pending arrives: late cancels take effect, lagging lookups answer."""
         self.armed = False
+        self._support_corrections(None)  # #868 follow-up: support's pending corrections arrive
         for oid in list(self._late_cancels):
             self.sim.cancel(oid)
         self._late_cancels.clear()
