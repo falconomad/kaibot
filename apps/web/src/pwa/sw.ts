@@ -13,6 +13,8 @@
 // A new build has a new list, so a new store name; the old store is deleted when the new worker takes over.
 // Used by vite.config.ts and the tests only: none of this ships in the app's JavaScript.
 
+import { BRAND } from "../brand/brand";
+
 export const SW_PATH = "sw.js";
 export const CACHE_PREFIX = "kb-shell-";
 /** The fonts index.html preloads (public/fonts). */
@@ -75,6 +77,31 @@ self.addEventListener("fetch", (event) => {
       await cache.put(url.pathname, res.clone());
     }
     return res;
+  })());
+});
+
+// Web push (decision 28, #1233): show what the sender sends, and open the app on the page it names. Nothing is stored.
+// A message is JSON { title, body, url, tag }; a missing or broken one still shows a plain notification (iOS requires
+// every push to show one). Only a path on this site is opened.
+self.addEventListener("push", (event) => {
+  let m = {};
+  try { m = event.data ? event.data.json() : {}; } catch (e) { m = {}; }
+  const title = typeof m.title === "string" && m.title ? m.title.slice(0, 80) : ${JSON.stringify(BRAND)};
+  const url = typeof m.url === "string" && m.url.startsWith("/") && !m.url.startsWith("//") ? m.url : "/";
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof m.body === "string" ? m.body.slice(0, 240) : ${JSON.stringify(`Open ${BRAND} to see what happened.`)},
+    tag: typeof m.tag === "string" ? m.tag.slice(0, 60) : undefined,
+    icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of open) if (new URL(c.url).origin === self.location.origin && "focus" in c) { await c.focus(); if ("navigate" in c) await c.navigate(url); return; }
+    await self.clients.openWindow(url);
   })());
 });
 `;

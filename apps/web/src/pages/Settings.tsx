@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { supa } from "../lib/api";
@@ -12,6 +13,7 @@ import { InviteCard } from "../components/InviteCard";
 import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
+const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
 
 const STATUS: Record<string, string> = {
   scheduled: "starts at the next open", running: "running", paused: "paused (no new entries)", stopped: "stopped by you",
@@ -91,6 +93,9 @@ export function Settings() {
       </section>
 
       <InstallApp />
+
+      {/* Web push (decision 28, #1233): lazy, nothing of it in the first load */}
+      <Suspense fallback={null}><PushCard /></Suspense>
 
       <ThemeCard />
 

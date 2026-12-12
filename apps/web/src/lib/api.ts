@@ -55,6 +55,8 @@ export interface Overview {
   segments?: { level: Level; from_session: string }[];
   halts_today?: Halt[];
 }
+/** kb_push_list (decision 28): one row per device that receives notifications. */
+export interface PushDevice { endpoint: string; device: string | null; kinds: string[]; created_at: string; last_ok: string | null; last_error: string | null }
 export interface Halt { kind: string; reason: string; ts: string; run_id?: number | null; session?: string | null }
 export interface Evidence {
   n: number; pnl: number; mean_r: number | null; sd_r: number | null; t: number | null; ci_lo: number | null; ci_hi: number | null;
@@ -288,6 +290,11 @@ export const api = {
   inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
+  // Web push (decision 28, #1233; Backend-quant's migration). Each is null until the migration is applied.
+  pushList: () => optional(() => rpc<PushDevice[]>("kb_push_list")),
+  pushSubscribe: (s: { endpoint: string; p256dh: string; auth: string; kinds: string[]; device: string }) =>
+    optional(() => rpc<{ ok: boolean }>("kb_push_subscribe", { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_kinds: s.kinds, p_device: s.device })),
+  pushUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_push_unsubscribe", { p_endpoint: endpoint })),
   runs: async () => (await rpc<Run[]>("kb_runs")).map(fixRun),
   overview: async (run: number) => {
     const o = await rpc<Overview>("kb_overview", { p_run: run });

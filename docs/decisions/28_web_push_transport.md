@@ -1,7 +1,9 @@
 # Decision 28: web push goes over standard Web Push with VAPID keys, sent by one Supabase Edge Function
 
-- **Status:** **proposed** by Frontend for Product, 12 Dec 2026 (audit 4, M-7, #1233). Product and the owner confirm
-  it; nothing is built until they do and the owner's steps in section 5 are done. It replaces the two transports that
+- **Status:** **proposed** by Frontend for Product, 12 Dec 2026 (audit 4, M-7, #1233). The owner's instruction of
+  12 Dec ("finish all the frontend tasks") covers building it: it needs no paid service and no new account. The
+  dashboard's part is built (section 4); the sender and the database part are Backend-quant's; nothing is sent until
+  the owner's steps in section 5 are done. It replaces the two transports that
   were written down without a decision: `docs/design/m13_push_notifications.md` (plain Web Push, VAPID) and
   `docs/ops/monitoring.md` / `docs/ops/cloud_move.md` ("Cloud Monitoring alerts ... with Firebase push").
 - **What it changes:** how a notification reaches the owner's phone, for later work. Nothing live: no order, size,
@@ -56,10 +58,14 @@ the engine (it would hold a push key and open connections to phones' push servic
   kinds switched on, device name, created, last success, last failure), owner-only `kb_push_subscribe`,
   `kb_push_unsubscribe`, `kb_push_list`; a `kaibot.push_sent` table (event id, kind, sent at) so nothing is sent twice;
   the `pg_cron` job. The Edge Function in `supabase/functions/push-send` (QA-Ops reviews the secret's handling).
-- **Frontend (`apps/web/`):** Settings, "On your phone" > Notifications: one switch per kind, all off; the first
-  switch asks for permission from that tap; on an iPhone the row shows only in the installed app ("Add kaibo to your
-  home screen first"). `push` and `notificationclick` in `src/pwa/sw.ts` (the worker still stores nothing but the
-  app shell). No amount, ticker or pot value on the lock screen unless the owner turns details on.
+- **Frontend (`apps/web/`), built (#1233):** Settings > Notifications (`components/PushCard.tsx`, `lib/push.ts`): the
+  kinds as checkboxes (halts, books differ, engine offline and missed send on by default; fills and the daily note
+  off), "Turn on for this device" asks for permission from that tap and subscribes with `VITE_VAPID_PUBLIC_KEY`; on an
+  iPhone it shows only in the home-screen app; without the key or the database update it says "Not set up yet".
+  `push` and `notificationclick` in `src/pwa/sw.ts` (the worker still stores nothing but the app shell; only a path
+  on this site is opened). It calls `kb_push_subscribe(p_endpoint, p_p256dh, p_auth, p_kinds text[], p_device)`,
+  `kb_push_unsubscribe(p_endpoint)` and `kb_push_list()` (#1376; rows: endpoint, device, kinds, created_at, last_ok,
+  last_error). No amount, ticker or pot value on the lock screen.
 - **QA-Ops:** the watcher's call, the weekly synthetic notification as the check, `docs/ops/monitoring.md` and
   `docs/ops/cloud_move.md` changed from "Firebase push" to this record.
 
