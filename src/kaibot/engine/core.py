@@ -1338,6 +1338,29 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
             self._daily_step("preopen", lambda: self.daily.preopen())  # 09:30: the review before the send window
         self._daily_step("send", lambda: self.daily.send(d.day))  # #206, #333: near-close orders, 15:50-15:57 ET
+        self._order_refusals()
+
+    def _order_refusals(self) -> None:
+        """Audit 4, E-4: an order the venue refused for its own fault (400, 404, 405, 422: an asset not found or not
+        active, a bad quantity; `OrderManager.refusals`) is final, never "lost": one ERROR line and one
+        `multi_day_error` event (step `order_refused`, critical: the alarm) per order and process. Never raises."""
+        om = getattr(self.daily, "om", None) if self.daily is not None else None
+        got = getattr(om, "refusals", None)
+        if not got:
+            return
+        said = self.__dict__.setdefault("_refusals_said", set())
+        for coid, why in sorted(got.items()):
+            if coid in said:
+                continue
+            said.add(coid)
+            r = om.orders.get(coid)
+            log.error("order refused by the venue for its own fault: %s %s", coid, why)
+            with contextlib.suppress(Exception):  # an alarm never stops the path
+                self.store.event("multi_day_error", {
+                    "step": "order_refused", "coid": coid, "error": why[:200],
+                    **({"symbol": r.symbol, "side": r.side} if r is not None else {}),
+                    "action": "the venue refused this order itself (not a lost order): it is not sent again "
+                              "today; check the symbol at the broker"}, self._rid())
 
     def data_block(self, symbol: str, index: bool = True) -> str | None:
         """M12 3.11 (#473): why the minute-bar data checks block a new position in `symbol` now (None: they do
