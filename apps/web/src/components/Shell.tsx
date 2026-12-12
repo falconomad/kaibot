@@ -3,7 +3,8 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router-dom";
 import { api, supa, type Overview, type Run } from "../lib/api";
 import { LEVELS, curve } from "../lib/model";
-import { defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
+import { bookLine } from "../lib/multiday";
 import { Skeleton } from "./Skeleton";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
@@ -43,7 +44,7 @@ const warm = (to: string) => ({ onPointerEnter: () => { preloadRoute(to); }, onF
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
-  meters?: { dayPct: number; dd: number; replay: boolean };
+  meters?: { dayPct: number; dd: number; replay: boolean; limits?: Limits | null };
   /** v4: the risk strip's state; Home shows it as its own status row instead of the strip. */
   risk?: { severity: "ok" | "warn" | "breach"; items: string[]; red?: string[] };
   /** v4: the red kinds in force (halts, the run ended, the daily stop, watchdog or dead-man, book problems). */
@@ -302,8 +303,11 @@ export function Shell() {
   const dd = ((peak - nowPot) / peak) * 100;
   const dayPct = live ? (live.today ? live.dayPct : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
   const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
-  const risk = active ? riskStatus(run, o, dayPct, dd) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const md = multiDayFrom(engineDetail(o?.heartbeat));
+  // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
+  // realised-only curve against the retired day profile's limits
+  const limits = runLimits(lv, run.kind === "paper" ? bookLine(md?.raw, run.id) : null, dd);
+  const risk = active ? riskStatus(run, o, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
@@ -382,7 +386,7 @@ export function Shell() {
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
             <RouteVisit>
               <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
-                retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
+                retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits }, pickRun, risk, red, stops } satisfies RunCtx} />
             </RouteVisit>
           </main>
         </div>

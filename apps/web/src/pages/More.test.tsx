@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ROUTE_LOADERS } from "../routes";
 import { More } from "./More";
+import { runLimits } from "../lib/derive";
 import { ctxFor, glitches, paperRun, render, replayRun, text } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
@@ -26,13 +27,22 @@ describe("More page", () => {
 
   it("with meters and more than one run: the limits and the run picker", () => {
     const a = paperRun(), b = replayRun();
-    const html = render(<More />, { ctx: ctxFor(a, { runs: [a, b], meters: { dayPct: -0.4, dd: 1.2, replay: false }, pickRun: () => {} }) });
+    const html = render(<More />, { ctx: ctxFor(a, { runs: [a, b], meters: { dayPct: -0.4, dd: 1.2, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1.2) }, pickRun: () => {} }) });
     const t = text(html);
     expect(t).toContain("Day vs stop");
     expect(t).toContain("Run drawdown");
     expect(html).toMatch(/<select[^>]*aria-label="Run"/);
     expect(t).toContain("Replay A");
     expect(glitches(html)).toEqual([]);
+  });
+
+  it("W4-02 (#1185): the multi-day book shows the engine's book line and no retired day stop", () => {
+    const a = paperRun();
+    const limits = runLimits({ stop: 3, runDd: 12 }, { drawdownPct: 3.23, endPct: 27 }, 2.2);
+    const t = text(render(<More />, { ctx: ctxFor(a, { meters: { dayPct: 0, dd: 3.23, replay: false, limits } }) }));
+    expect(t).toContain("3.2 / 27.0%");
+    expect(t).not.toContain("12.0%");
+    expect(t).not.toContain("Day vs stop");
   });
 
   it("a single run without meters: no picker and no limits card", () => {

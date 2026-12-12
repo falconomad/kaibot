@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Evidence, Overview, Report, RoomAB, RoomSession, Run } from "./api";
 import { coerce } from "./coerce";
-import { dayVsBenchmarks, evidenceVerdict, flagged, fmtR, haltResolved, haltText, levelPlan, riskStatus, scanSummary, sessionTime } from "./derive";
+import { dayVsBenchmarks, evidenceVerdict, flagged, fmtR, haltResolved, haltText, levelPlan, riskStatus, runLimits, scanSummary, sessionTime } from "./derive";
 import { budgetText, liftInterval, packIndex, resolveEvidence, roomAbVerdict, roomOutcome, roomView, safeUrl } from "./roomview";
 
 const run = (over: Partial<Run> = {}): Run => ({
@@ -35,6 +35,14 @@ describe("evidenceVerdict (S29)", () => {
 });
 
 describe("riskStatus (S28: red on breach)", () => {
+  it("W4-02 (#1185): with the engine's book line, the book's end line governs and the retired day stop does not", () => {
+    const lim = runLimits({ stop: 3, runDd: 12 }, { drawdownPct: 3.23, endPct: 27 }, 2.2)!;
+    expect(lim).toEqual({ dayStop: null, runDd: 27, dd: 3.23, book: true });
+    // a −3.5% day and 12.5% down are no breach of limits that do not act on the book
+    expect(riskStatus(run(), ov(), -3.5, 12.5, undefined, runLimits({ stop: 3, runDd: 12 }, { drawdownPct: 12.5, endPct: 27 }, 2))).toEqual({ severity: "ok", items: [], red: [] });
+    expect(riskStatus(run(), ov(), 0, 0, undefined, runLimits({ stop: 3, runDd: 12 }, { drawdownPct: 22, endPct: 27 }, 0)).severity).toBe("warn");
+    expect(runLimits({ stop: 3, runDd: 12 }, null, 2.2)).toEqual({ dayStop: 3, runDd: 12, dd: 2.2, book: false });
+  });
   it("is ok on a normal day", () => expect(riskStatus(run(), ov(), -0.5, 1).severity).toBe("ok"));
   it("warns near the daily stop", () => expect(riskStatus(run(), ov(), -2.5, 1).severity).toBe("warn"));
   it("is red at the daily stop", () => {
