@@ -72,6 +72,25 @@ def test_the_fixed_program_passes_on_the_engine_as_it_is_and_trades_both_ways():
     assert {"filled", "canceled"} <= states
 
 
+@pytest.mark.parametrize("style", ["marketable_limit", "near_close"])
+def test_a_lost_order_sent_again_takes_the_callers_style_1014(style):
+    """#1014 (weekly stateful seed 650006997): killed right after the intent at 15:50, the order was called lost
+    at 15:52; the send at 19:54 (a closing-auction style then) sent it again under its own client id on its OLD
+    terms, a market (or marketable limit) order outside its window. Sent again, it takes the caller's style."""
+    m = replay([
+        ("begin", {"start": "09:40", "shares": [0, 0, 0, 0], "warm": False}),
+        ("to_near_close", {"extra": 0}),
+        ("crash", {"n": 1, "phase": "after"}),
+        ("trade", {"fault": "none", "fit": True, "part": 1, "shares": 1, "strategy": "s1", "style": style,
+                   "symbol": "A"}),
+        ("settle", {}),
+        ("tick", {"minutes": 120, "then_sync": False}),
+        ("tick", {"minutes": 120, "then_sync": False}),
+        ("send", {"fault": "none", "fit": True, "part": 1, "style": "near_close"}),
+    ])
+    assert [o["time_in_force"] for o in m._roots()] == ["cls"]
+
+
 # ---------------------------------------------------------------- the reference ledger itself
 def test_the_reference_ledger_books_average_cost_fees_and_each_execution_once():
     ref = ReferenceLedger(1000)
