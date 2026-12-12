@@ -34,6 +34,7 @@ Every request runs under the shared `alpaca` budget of config/sources.yaml.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import os
@@ -58,6 +59,9 @@ SKIP_STATUSES = (400, 404, 422)  # Alpaca's answers for a symbol it does not kno
 MAX_PAGES = 500  # ten years of one symbol are one page, all corporate actions a few dozen: more is a broken token
 ASOF_WINDOW_DAYS = 10  # an as-of request must return a bar this close to its date, or it is the wrong company
 DEAD_AFTER_DAYS = 10  # a series whose last bar is older than this has ended (delisted, acquired)
+REVISION_FIELDS = ("o", "h", "l", "c", "v", "vw")  # #1236: the values of a stored bar a vendor may revise
+REVISION_ALARM = 20  # #1236: more changed values in one run than this is a WARNING (the report's verdict ALARM)
+REVISION_COLUMNS = ["key", "date", "field", "old", "new", "seen_at"]
 FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story S83 (#123): do not change
 
 BARS_SCHEMA = pa.schema([
@@ -183,11 +187,15 @@ def complete_path(root: Path) -> Path:
     return Path(root) / "fetch_complete.json"
 
 
-def write_complete(root: Path, through: date, now: datetime, keys: int) -> None:
+def write_complete(root: Path, through: date, now: datetime, keys: int, fingerprint: str | None = None) -> None:
     """#848 (audit 3 D-7): a full download of every key, its holes, manifest and corporate actions finished through
-    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available)."""
-    _write_json(complete_path(root), {"through": through.isoformat(), "keys": keys,
-                                      "finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available).
+    #1236: `fingerprint` (store_fingerprint's sha256) names the data the store holds at that moment, for each
+    decision taken on it to carry."""
+    doc = {"through": through.isoformat(), "keys": keys}
+    if fingerprint is not None:
+        doc["fingerprint"] = fingerprint
+    _write_json(complete_path(root), doc | {"finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
 
 
 def read_complete(root: Path) -> dict | None:
@@ -415,6 +423,7 @@ class Outcome:
     requests: int = 0
     reference: bool = False
     reason: str = ""
+    revised: int = 0  # #1236: stored values the new answer changed (each one is a row of revisions.csv)
 
 
 def _hole(root: Path, req: Request, reason: str, start: date, through: date, now: datetime, http: int = 0,
@@ -492,6 +501,12 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
                            n_req, ref_path(root, req.key).exists(),
                            f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
                            f"{old.get('rows')} ({old.get('first')}..{old.get('last')})")
+    revised = 0
+    if p.exists():  # #1236 (audit 4, D4-2): a vendor revision of a stored bar is recorded before the file is replaced
+        old = read_meta(p)
+        lim = date.fromisoformat(old["joined"]["until"]) if old.get("joined") else None
+        changes = bar_revisions(pq.read_table(p), table, req.key, now, after=lim)
+        revised = append_revisions(root, changes)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
@@ -502,7 +517,130 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         ref_path(root, req.key).unlink(missing_ok=True)
     write_table(table, p, {**meta, "adjustment": "raw"})  # last: a bar file means the key is complete
     marker.unlink(missing_ok=True)
-    return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok")
+    return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised)
+
+
+# ---------------------------------------------------------------- #1236 (D4-2): revisions and lineage
+
+
+def revisions_path(root: Path) -> Path:
+    """#1236: every stored bar value a later answer changed: key, date, field, old, new, seen_at (append only)."""
+    return Path(root) / "revisions.csv"
+
+
+def revisions_report_path(root: Path) -> Path:
+    """#1236: the last download's revision count and verdict (OK / ALARM), for the engine to read as an event."""
+    return Path(root) / "check" / "revisions.json"
+
+
+def _differs(a, b) -> bool:
+    if a is None or b is None:
+        return (a is None) != (b is None)
+    fa, fb = float(a), float(b)
+    if math.isnan(fa) or math.isnan(fb):
+        return math.isnan(fa) != math.isnan(fb)
+    return abs(fa - fb) > 1e-9 * max(1.0, abs(fa))
+
+
+def bar_revisions(old: pa.Table, new: pa.Table, key: str, now: datetime, after: date | None = None) -> list[dict]:
+    """Values of `old` (the stored bars) that `new` (the vendor's answer) changes, for the sessions both hold (and
+    after `after`, the join limit of a joined file). A session only in one of them is not a revision: a new session
+    is appended, a session the answer lacks is the `shorter` rule's business."""
+    seen = now.astimezone(UTC).isoformat(timespec="seconds")
+    have = {d: i for i, d in enumerate(old.column("date").to_pylist())}
+    cols_old = {f: old.column(f).to_pylist() for f in REVISION_FIELDS if f in old.column_names}
+    cols_new = {f: new.column(f).to_pylist() for f in cols_old}
+    out = []
+    for j, d in enumerate(new.column("date").to_pylist()):
+        i = have.get(d)
+        if i is None or (after is not None and d <= after):
+            continue
+        for f in cols_old:
+            if _differs(cols_old[f][i], cols_new[f][j]):
+                out.append({"key": key, "date": d.isoformat(), "field": f, "old": cols_old[f][i],
+                            "new": cols_new[f][j], "seen_at": seen})
+    return out
+
+
+def append_revisions(root: Path, rows: Sequence[Mapping]) -> int:
+    if not rows:
+        return 0
+    p = revisions_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    new = not p.exists()
+    with p.open("a", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=REVISION_COLUMNS)
+        if new:
+            w.writeheader()
+        w.writerows(rows)
+    return len(rows)
+
+
+def read_revisions(root: Path) -> list[dict]:
+    p = revisions_path(root)
+    if not p.exists():
+        return []
+    with p.open(newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int]) -> dict:
+    """#1236: the run's revisions in one small file; verdict ALARM above REVISION_ALARM changed values."""
+    n = sum(by_key.values())
+    doc = {"at": now.astimezone(UTC).isoformat(timespec="seconds"), "values": n,
+           "keys": sorted(k for k, v in by_key.items() if v), "alarm_above": REVISION_ALARM,
+           "verdict": "ALARM" if n > REVISION_ALARM else "OK"}
+    revisions_report_path(root).parent.mkdir(parents=True, exist_ok=True)
+    _write_json(revisions_report_path(root), doc)
+    return doc
+
+
+def content_sha(table: pa.Table, schema: pa.Schema | None = None) -> str:
+    """sha256 of a table's values (no file or schema metadata, no fetch times): the same rows give the same value."""
+    import pyarrow.ipc as ipc
+
+    t = table.replace_schema_metadata(None)
+    if schema is not None:
+        t = t.select(schema.names).cast(schema)
+    t = t.combine_chunks()
+    sink = pa.BufferOutputStream()
+    with ipc.new_stream(sink, t.schema) as w:
+        w.write_table(t)
+    return hashlib.sha256(sink.getvalue().to_pybytes()).hexdigest()
+
+
+def _file_sha(t: pa.Table, schema: pa.Schema) -> str:
+    return content_sha(t, schema)
+
+
+def store_fingerprint(root: Path, membership: Iterable[Path] | None = None) -> dict:
+    """#1236 (audit 4, D4-2): one sha256 over what a decision reads from the store: each key's bar values (by key
+    name), the action table's values and the membership files (sp500/*.csv and config/universe_history.yaml).
+    Fetch times do not enter it: two stores with the same data have the same fingerprint, a revised bar changes it.
+    {"sha256", "parts": {"bars", "actions", "membership"}}."""
+    root = Path(root)
+    h = hashlib.sha256()
+    for key in store_keys(root):
+        h.update(key.encode() + b"\0" + _file_sha(pq.read_table(bars_path(root, key)), BARS_SCHEMA).encode() + b"\n")
+    bars = h.hexdigest()
+    ap = actions_path(root)
+    actions = _file_sha(pq.read_table(ap), ACTIONS_SCHEMA) if ap.exists() else ""
+    if membership is None:
+        pkg = Path(__file__).with_name("sp500")
+        membership = [*sorted(pkg.glob("*.csv")), Path(__file__).resolve().parents[3] / "config" /
+                      "universe_history.yaml"]
+    m = hashlib.sha256()
+    for f in membership:
+        f = Path(f)
+        m.update(f.name.encode() + b"\0" + (f.read_bytes() if f.exists() else b"") + b"\n")
+    parts = {"bars": bars, "actions": actions, "membership": m.hexdigest()}
+    total = hashlib.sha256("|".join(f"{k}={v}" for k, v in sorted(parts.items())).encode()).hexdigest()
+    return {"sha256": total, "parts": parts}
+
+
+def actions_history_dir(root: Path) -> Path:
+    """#1236: earlier action tables, one file each, kept when a nightly table differs from the one before."""
+    return Path(root) / "actions_history"
 
 
 # ---------------------------------------------------------------- #851 (D-8): a rename the vendor does not carry
@@ -880,8 +1018,33 @@ def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CH
     info.update(rows=len(kept), fixes=len(kept) - n_alpaca, by_type=by_type, duplicates=sum(r["dup"] for r in kept),
                 first_ex_date=min(ex).isoformat() if ex else None, last_ex_date=max(ex).isoformat() if ex else None,
                 fetched_at=now.astimezone(UTC).isoformat(timespec="seconds"), schema=SCHEMA_VERSION)
-    write_table(actions_table(kept), actions_path(root), info)
+    table = actions_table(kept)
+    info["content_sha"] = content_sha(table, ACTIONS_SCHEMA)
+    _keep_previous_actions(root, info["content_sha"])
+    write_table(table, actions_path(root), info)
     return info
+
+
+def _keep_previous_actions(root: Path, new_sha: str) -> Path | None:
+    """#1236 (audit 4, D4-2): before the table is replaced, keep the stored one under actions_history/ when its
+    values differ from the new one (named by when it was fetched), so a re-dated or re-stated action has a record."""
+    p = actions_path(root)
+    if not p.exists():
+        return None
+    meta = read_meta(p)
+    try:
+        old_sha = meta.get("content_sha") or content_sha(pq.read_table(p), ACTIONS_SCHEMA)
+    except (OSError, pa.ArrowInvalid, KeyError):
+        old_sha = ""
+    if old_sha == new_sha:
+        return None
+    stamp = str(meta.get("fetched_at") or "unknown").replace(":", "-").replace("+00-00", "Z")
+    dest = actions_history_dir(root) / f"corporate_actions.{stamp}.parquet"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    import shutil
+
+    shutil.copy2(p, dest)
+    return dest
 
 
 # ---------------------------------------------------------------- status

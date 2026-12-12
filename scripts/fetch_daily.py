@@ -404,6 +404,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
     shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
+    revised: dict[str, int] = {}  # #1236: key -> stored values the vendor changed in this run (revisions.csv)
     for i, r in enumerate(reqs, 1):
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
@@ -421,6 +422,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                   "was stored for it. Tell the Data team.", flush=True)
             return 1
         counts[out.status] += 1
+        if out.revised:
+            revised[r.key] = out.revised
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
                   + (" + adjusted reference" if out.reference else ""), flush=True)
@@ -448,6 +451,11 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                       "Tell the Data team.", flush=True)
                 return 1
     apply_joins(root)
+    rep = db.write_revisions_report(root, now, revised)
+    if rep["values"]:
+        print(("WARNING: " if rep["verdict"] == "ALARM" else "")
+              + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
+              f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236)", flush=True)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
@@ -483,7 +491,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
               "--refresh --allow-shorter --symbols KEY", flush=True)
         return 1
     if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
-        db.write_complete(root, through, now, len(reqs))
+        db.write_complete(root, through, now, len(reqs), db.store_fingerprint(root)["sha256"])
         print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
     return 0
 
