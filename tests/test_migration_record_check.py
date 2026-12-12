@@ -197,3 +197,34 @@ def test_a_psql_failure_is_reported_as_failed(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     assert mod.main(["--service", "kaibot-prod"]) == 2
     assert "connection refused" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- gaps and the schema level (#1253, audit 4 O-4)
+def _rows(numbers):
+    return [(f"2026{n:010d}", f"{n:04d}_m") for n in numbers]
+
+
+def test_the_level_stops_below_the_first_gap_as_0069_does():
+    # production on 12 Dec 2026: 0060 and 0065 not applied, 0066 applied; 0066's function answered 66
+    hist = PRODUCTION_0047 + _rows(n for n in range(48, 67) if n not in (60, 65))
+    assert mod.schema_level(hist) == 59
+    assert mod.gaps(hist) == ["0060", "0065"]
+    assert mod.schema_level(hist + _rows([60])) == 64
+    assert mod.schema_level(hist + _rows([60, 65])) == 66 and mod.gaps(hist + _rows([60, 65])) == []
+
+
+def test_the_level_reads_a_bare_number_version_and_ignores_the_unnumbered_rows():
+    assert mod.schema_level([("20261101000000", "kaibot_v2_init")]) is None
+    assert mod.schema_level([("0040", "accept_unbooked"), *_rows(range(22, 40)), *_rows([41])]) == 41
+    assert mod.schema_level(_rows([9, 12])) == 12  # nothing from 0022 on: the highest row, as 0069
+    assert mod.schema_level(_rows([9, 23])) == 21
+
+
+def test_main_prints_the_gaps_and_the_level(tmp_path, capsys):
+    hist = PRODUCTION_0047 + _rows(n for n in range(48, 67) if n not in (60, 65))
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps([{"version": v, "name": n} for v, n in hist]))
+    mod.main(["--json", str(f)])
+    out = capsys.readouterr().out
+    assert "gaps: 0060, 0065 have no history row" in out and "kb_schema_level answers 0059" in out
+    assert "schema level: 0059" in out
