@@ -409,3 +409,13 @@ def test_every_diff_hash_in_the_entries_is_twelve_hex_digits():
     for e in mr.load_equivalent():
         if "diff" in e:
             assert isinstance(e["diff"], str) and len(e["diff"]) == 12 and int(e["diff"], 16) >= 0, e
+
+
+def test_every_equivalent_entry_names_one_mutant_and_carries_its_diff_hash():
+    """Audit 4, T-5 (#1213): an entry counts as equivalent only when the survivor's own diff has its hash (#1155). An
+    entry without `diff` matched by name alone, and a name can come to mean another mutant when the code above it
+    changes, so a new entry must come with its hash (`mutation_run.py hashes TARGET` then `apply-hashes`). A pattern
+    (`*`, `?`, `[`) can carry no single hash: one entry per mutant."""
+    bad = [e["mutant"] for e in mr.load_equivalent()
+           if any(c in e["mutant"] for c in "*?[") or not str(e.get("diff") or "").strip()]
+    assert not bad, f"{len(bad)} equivalent entries without a diff hash (or a pattern): {bad[:10]}"
