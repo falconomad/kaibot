@@ -14,7 +14,7 @@ import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
 import { api, type Run } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
-import { curve } from "../lib/model";
+import { BOOK_LEVELS, curve } from "../lib/model";
 import { STALE } from "../lib/poll";
 import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { bookLine, parseSold, reasonText } from "../lib/multiday";
@@ -34,13 +34,14 @@ const sp = (v: number | null | undefined) => arrowPct(v).replace(/^[▲▼] /, "
 const sm = (v: number | null | undefined) => arrowMoney(v).replace(/^[▲▼] /, "");
 
 /** The end line (the rule's retire_drawdown_pct at the run's level): the engine's book line first, then the experiment
- *  row of the heartbeat. Never a copy of config/profiles.yaml (null: the page says it is not known). */
+ *  row of the heartbeat, then the level's tested mirror (null without a level: the page says it is not known). */
 function endLine(overview: ReturnType<typeof useRunCtx>["overview"], run: Run): number | null {
   const detail = engineDetail(overview?.heartbeat);
   const line = bookLine(multiDayFrom(detail)?.raw, run.id);
   if (line) return line.endPct;
   const exps = experimentsFrom(detail);
-  return (exps.find((e) => e.level === run.level) ?? exps[0])?.retirePct ?? null;
+  // then the level's mirror of config/profiles.yaml (lib/model BOOK_LEVELS, tested against the file, W4-05) until #1349 H2
+  return (exps.find((e) => e.level === run.level) ?? exps[0])?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null);
 }
 
 export function Results() {
@@ -122,10 +123,12 @@ export function Results() {
 
       <section className="card res-chart" aria-label="Pot over the period">
         {period.pts.length < 2 ? <p className="muted">The chart starts after the second close.</p> : (
-          <PotChart data={period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.same ?? p.spy }))}
-            start={period.prev?.pot ?? run.amount_usd} benchmark={period.pts[0].same !== null ? "same" : "spy"}
-            base={period.prev ? { pot: period.prev.pot, spy: period.prev.same ?? period.prev.spy } : { pot: run.amount_usd, spy: run.amount_usd }}
-          />
+          <PotChart data={period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}) }))}
+            start={period.prev?.pot ?? run.amount_usd} benchmark="same"
+            base={period.prev ? { pot: period.prev.pot, spy: period.prev.spy, ...(period.prev.same !== null ? { same: period.prev.same } : {}) }
+              : { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }}
+            views peaks={period.pts.map((p) => p.belowPct)} endLine={line}
+            orderDays={[...ordered].map(([session, n]) => ({ session, ...n }))} />
         )}
       </section>
 

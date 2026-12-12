@@ -19,6 +19,9 @@ import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { StockBadge, companyName } from "../components/StockBadge";
 import { StockSummary } from "../components/StockSummary";
+import { SectorWeights } from "../components/SectorWeights";
+import { sectorName } from "../lib/sectors";
+import { PriceChartBlock } from "../components/PriceChart";
 import { useBook } from "../components/useBook";
 import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
@@ -154,6 +157,8 @@ export function Positions() {
             </StatusRow>
           )}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
+          {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
+          {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
           {book.isError && <ErrorState compact what="The multi-day book" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <ul className="rows" aria-label="Open now">
@@ -321,12 +326,14 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           {v.day !== null && v.dayPct !== null && <><span>Today</span><span /><span className={`v num ${tone(v.day)}`}><Tick value={v.day}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></span></>}</>
           : <><span>Price at the close</span><span /><span className="v">{px(p.mark)}{p.priced ? "" : " (last known)"}</span></>}
         <span>Size, of the pot</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}%` : "—"}</span>
-        <span>Sector</span><span /><span className="v">{sectorText(p.sector) ?? sectorOf(p.symbol) ?? "not known"}</span>
+        <span>Sector</span><span /><span className="v">{sectorText(p.sector) ? sectorName(p.sector) : sectorOf(p.symbol) ?? "not known"}</span>
         <span>Safety stop at the broker</span><span /><span className={`v ${p.stop || byList ? "" : "loss"}`}>{p.stop
           ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${v.stopBelowPct !== null ? ` · ${v.stopBelowPct.toFixed(1)}% below` : ""}`
           : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
         {p.dividends > 0 && <><span>Dividends</span><span /><span className="v">{money(p.dividends)}</span></>}
       </div>
+      {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
+      <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
       {(() => {
         const rs = sellWhen(p.sellWhen);
         return rs.length > 0 && (

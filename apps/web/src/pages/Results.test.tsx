@@ -47,7 +47,7 @@ describe("Results page", () => {
     expect(html).toMatch(/role="radiogroup" aria-label="Period"/);
     expect(html).toMatch(/aria-checked="true"[^>]*>Since 16 Nov</);
     for (const l of ["Pot", "Same amount in SPY", "SPY", "Below peak", "fully invested"]) expect(t).toContain(l);
-    expect(t).toContain("end line not known yet"); // no heartbeat: never a copied constant
+    expect(t).toContain("ends at 21%"); // no heartbeat: the balanced level's line (lib/model BOOK_LEVELS, tested against profiles.yaml)
     expect(t).toMatch(/\$[\d,]+ (ahead of|behind) the same amount in SPY\./);
     for (const w of ["7–11 Dec", "30 Nov–4 Dec", "23–27 Nov", "16–20 Nov"]) expect(t).toContain(w);
     expect(t).toContain("Sold BIIB ▲ +$446.69, PFE ▼ −$17.40.");
