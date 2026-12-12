@@ -4,6 +4,8 @@
 // - Closes on the X, Escape, a tap on the scrim, and a downward swipe on the grabber or the title bar.
 // - Focus moves into the sheet and returns to the element that opened it; Tab stays inside while it is open.
 // - Height never animates; long content scrolls inside the sheet.
+// - `side` (#1333 g): from 1,000 px a full-height panel at the right edge with no grabber and a light scrim, so the
+//   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { reducedMotion } from "../lib/a11y";
@@ -11,7 +13,7 @@ import { reducedMotion } from "../lib/a11y";
 const CLOSE_MS = 240;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, side = false }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; side?: boolean }) {
   const [shown, setShown] = useState(open);   // mounted
   const [leaving, setLeaving] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -63,7 +65,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     if (d.dy > 80) onClose();
   };
   return createPortal(
-    <div className={`sheet-root ${leaving ? "leaving" : ""}`} onKeyDown={onKey}>
+    <div className={`sheet-root ${side ? "side" : ""} ${leaving ? "leaving" : ""}`} onKeyDown={onKey}>
       <div className="sheet-scrim" onClick={onClose} aria-hidden="true" />
       <div ref={panel} className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>

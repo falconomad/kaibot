@@ -19,12 +19,12 @@ const planRaw = { rules: [{ rule: "trend_momentum", decided_after_close_of: "202
     { symbol: "BAD", action: "launch" }], skipped: 1, note: null }] };
 
 describe("the shapes", () => {
-  it("the stop line: '2.2% below its peak · retires at 21%', only for this run, nothing when absent", () => {
+  it("the stop line: 'The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.', only for this run, nothing when absent", () => {
     const md = { book_line: { run_id: 1, equity: 10412.5, peak: 10650, peak_ts: "x", drawdown_pct: 2.23, end_pct: 21, ended: false } };
-    expect(lineText(bookLine(md, 1)!)).toBe("2.2% below its peak · retires at 21%");
+    expect(lineText(bookLine(md, 1)!)).toBe("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
     expect(bookLine(md, 2)).toBeNull();
-    expect(lineText(bookLine({ book_line: { ...md.book_line, drawdown_pct: 0 } }, 1)!)).toBe("At its peak · retires at 21%");
-    expect(lineText(bookLine({ book_line: { ...md.book_line, ended: true } }, 1)!)).toMatch(/^Stop line reached/);
+    expect(lineText(bookLine({ book_line: { ...md.book_line, drawdown_pct: 0 } }, 1)!)).toBe("The pot is at its peak. kaibo ends this rule if it falls 21% below its peak.");
+    expect(lineText(bookLine({ book_line: { ...md.book_line, ended: true } }, 1)!)).toBe("The pot fell 21% below its peak: kaibo ended this rule.");
     for (const bad of [undefined, {}, { book_line: { equity: 1 } }]) expect(bookLine(bad, 1)).toBeNull();
   });
   it("sell readings in words; a met one is flagged", () => {
@@ -63,7 +63,7 @@ describe("Positions with #247's data", () => {
   it("shows the stop line, tonight's orders and the row tags", () => {
     const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov as never }), seeds: [{ key: ["book", 1], data: book }, { key: ["md-plan", 1], data: planRaw }] });
     const t = text(html);
-    expect(t).toContain("Multi-day book: 2.2% below its peak · retires at 21%");
+    expect(t).toContain("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
     expect(t).toMatch(/At the close of .* XOM Sell all 2 shares · fell out of the top ranks at the broker/);
     expect(t).toContain("AAPL Add 3 shares · in the top ranks at the broker · 1 of 4 held");
     expect(html).toMatch(/<b>XOM<\/b>.*?<span class="row-plan">Selling tonight<\/span>/);
