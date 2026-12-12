@@ -54,6 +54,7 @@ CHANGES = PKG / "changes.csv"
 TICKER_MAP = PKG / "ticker_map.csv"
 SUPPLEMENT = PKG / "supplement.csv"
 OUTCOMES = PKG / "outcomes.csv"
+JOINS = PKG / "joins.csv"  # #851 (D-8): a renamed company's key joined with its old ticker's key before the rename
 SECTORS = PKG / "sectors.csv"  # #849 (audit 3, D-10): the sector of each current member the universe file does not list
 ROOT = Path(__file__).resolve().parents[3]
 UNIVERSE = ROOT / "config" / "universe_history.yaml"
@@ -241,6 +242,25 @@ class TickerPeriod:
         return (self.first is None or d >= self.first - s) and (self.last is None or d <= self.last + s)
 
 
+@dataclass(frozen=True)
+class Join:
+    """#851 (D-8): for sessions <= `until` the store key `key` of `company` holds the bars of `old_key` (joins.csv)."""
+
+    company: str
+    key: str
+    old_key: str
+    until: date
+    note: str = ""
+
+
+def read_joins(path: Path = JOINS) -> list[Join]:
+    """The rows of joins.csv ([] when the file is missing)."""
+    if not Path(path).is_file():
+        return []
+    return [Join(r["company"].strip().upper(), r["key"].strip().upper(), r["old_key"].strip().upper(),
+                 date.fromisoformat(r["until"].strip()), (r.get("note") or "").strip()) for r in _rows(path)]
+
+
 class KeyMismatchError(ValueError):
     """A member's bar-store key is not among the columns although the store holds the company (#812)."""
 
@@ -383,6 +403,11 @@ class Membership:
             c = self.company_of_key(k)
             if c is not None and k not in self.stored.setdefault(c, []):
                 self.stored[c].append(k)
+        # #851: an old ticker's key of joins.csv only lends its bars to the company's key: never the one requested
+        old = {j.old_key for j in read_joins()}
+        for c, ks in self.stored.items():
+            if any(k in old for k in ks):
+                self.stored[c] = [k for k in ks if k not in old] + [k for k in ks if k in old]
         return self
 
     def company_of_key(self, key: str) -> str | None:
@@ -437,6 +462,24 @@ class Membership:
             return self.company_of_key(key)
         c = self.company_of(key, last_bar or self.today)
         return c if c in self.spells else None
+
+    def joins(self, rows: Iterable[Join] | None = None) -> list[Join]:
+        """#851 (D-8): the rows of joins.csv (or `rows`), each checked against this membership: `key` and `old_key`
+        are SYMBOL@ASOF keys that both denote `company` (`company_of_key`), the old key's ticker is renamed to
+        another ticker of the company by a `rename` row of ticker_map.csv ending on `until`, and the old key's as-of
+        date lies on or before `until`. A row that fails raises ValueError naming it: nothing is joined on a guess."""
+        out = []
+        for j in read_joins() if rows is None else rows:
+            old_sym, _, old_asof = j.old_key.partition("@")
+            ok = (self.company_of_key(j.key) == j.company and self.company_of_key(j.old_key) == j.company
+                  and any(a.kind == "rename" and a.until == j.until and self.company_of(a.ticker, a.until) == j.company
+                          for a in self.aliases.get(old_sym, ()))
+                  and date.fromisoformat(old_asof) <= j.until and j.key.partition("@")[0] != old_sym)
+            if not ok:
+                raise ValueError(f"joins.csv: {j.company} {j.key} <- {j.old_key} until {j.until} is not a rename of "
+                                 "one company in the committed membership (ticker_map.csv)")
+            out.append(j)
+        return out
 
     def proposal(self, company: str) -> tuple[str, date]:
         """(symbol, as-of date) a FIRST fetch asks a company's bars under: its last ticker in the index, as of a
