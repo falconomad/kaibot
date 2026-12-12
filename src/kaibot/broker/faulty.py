@@ -21,9 +21,12 @@ venue (FaultyBroker)
                               fill in that bar: the fill after the cancel request
     fill_duplicate            an account activity is delivered twice (same id), at this read and at later ones
     fill_dropped              an activity is missing from the reads of the next minutes and appears on a later poll
-    partial_fill              a market order fills in part (a quarter, half or three quarters); the rest never fills
+    partial_fill              a market order fills in part (a quarter, half or three quarters), in one to three
+                              executions (one a bar, each its own activity id); the rest never fills
     hold                      the venue does not trade the order for some bars (a slow or halted venue)
-    rate_limit                every call of one kind is answered 429 for one minute
+    rate_limit                every call is answered 429 for one minute: Alpaca's limit is per account, so a burst
+                              hits submit and every read together (final tests audit, finding 5). A hand-written
+                              scenario may still name one kind (`Forced("rate_limit", "<call>|<minute>")`)
     clock_skew                the venue's clock reads minutes off the host's for a spell
     mark_bad                  a position's `current_price` is missing, zero, or stale by a large move
     submit_refused            the venue refuses the order (403), nothing is taken. Only when a hand-written scenario
@@ -33,11 +36,16 @@ venue (FaultyBroker)
                               attempt of the sale is drawn again (audit 2, 5.18; the seeded form of submit_refused)
     endpoint_down             a partial outage: one read endpoint (positions, activities, open orders, the account or
                               one order) answers 503 for a spell of minutes while every other call works (5.18)
+    network_down              the host's network is down for a spell of 1, 3 or 10 minutes: every call of the venue,
+                              the market data and the store fails together (no answer), the engine stays alive
+                              (final tests audit, finding 5; the same spell in all three wrappers, `network_down`)
 
 corporate actions (FaultyBroker.advance, before the first bar of a session; audit 2, 5.20). Drawn per (held symbol,
 session), at most one per symbol and session, applied to the account as Alpaca applies them before the open:
-    ca_split                  a forward split (2 or 3 for 1): the shares multiply, the cost per share and every bar of
-                              the symbol divide (the feed is split-adjusted), a SPLIT activity is posted
+    ca_split                  a forward split (2 or 3 for 1) or a reverse one (1 for 2, only of an even holding: no
+                              cash in lieu; final tests audit, finding 6): the shares multiply, the cost per
+                              share and every bar of the symbol divide (the feed is split-adjusted), a SPLIT
+                              activity is posted
     ca_spinoff                a spin-off: whole new shares of `<symbol>W` (one per two, or one per one, parent shares)
                               with a tenth of the parent's cost basis, a SPIN activity, and bars of the new symbol
     ca_merger                 a cash merger at a premium (5 or 20% over the last close): the position is removed, the
@@ -102,9 +110,15 @@ STORE_FAULTS = ("write_fail", "write_timeout", "write_twice", "read_fail", "leas
 # audit 2, 5.18: the kinds of the second audit (the DST world draws them in its new weeks only, so the summer week's
 # seeds run as they did)
 AUDIT2_FAULTS = ("sale_refused", "endpoint_down", "lease_renew_fail")
+# final tests audit, finding 5: a correlated outage of the host's network (the DST world draws it in its new weeks only)
+NETWORK_FAULTS = ("network_down",)
+NETWORK_MINUTES = (1, 3, 10)  # network_down: how long a spell lasts
 # audit 2, 5.20: corporate actions (the DST world draws them in its new weeks only, as AUDIT2_FAULTS)
 CA_FAULTS = ("ca_split", "ca_spinoff", "ca_merger")
 SPLIT_RATIOS = (2, 3)
+REVERSE_SPLIT_RATIO = 0.5  # final tests audit, finding 6: one new share per two (drawn for an even holding only)
+REVERSE_SPLIT_SHARE = 0.3  # the part of the drawn splits that are reverse (when the holding allows one)
+PARTIAL_EXECUTIONS = (1, 2, 3)  # partial_fill: the executions the filled part comes in (one a bar)
 # #868 (audit 3 T-16, simulator half): what the venue does to a resting plain GTC order of the symbol at a split.
 # "unadjusted" (the default, the harsher case: the stop stays at the old price and old quantity, so a forward split
 # elects it at the open) until Alpaca answers the owner's question (owner step B5) for a Trading API paper account.
@@ -155,6 +169,7 @@ class FaultProfile:
     sale_refused: float = 0.0  # per market sale (client order id: each attempt)
     endpoint_down: float = 0.0  # per (endpoint, minute): a spell of DOWN_MINUTES starts
     lease_renew_fail: float = 0.0  # per minute: a spell of LEASE_FAIL_MINUTES starts
+    network_down: float = 0.0  # per minute: a spell of NETWORK_MINUTES starts (venue, data and store together)
     ca_split: float = 0.0  # per (held symbol, session)
     ca_spinoff: float = 0.0
     ca_merger: float = 0.0
@@ -185,7 +200,7 @@ DEFAULT_FAULTS = FaultProfile(
     fill_duplicate=0.10, fill_dropped=0.12, partial_fill=0.10, hold=0.10, rate_limit=0.004, clock_skew=0.002,
     mark_bad=0.004, quote_stale=0.03, quote_missing=0.03, quote_zero=0.02, quote_crossed=0.02,
     write_fail=0.02, write_timeout=0.02, write_twice=0.02, read_fail=0.01,
-    sale_refused=0.25, endpoint_down=0.0006, lease_renew_fail=0.01,
+    sale_refused=0.25, endpoint_down=0.0006, lease_renew_fail=0.01, network_down=0.0004,
     ca_split=0.04, ca_spinoff=0.03, ca_merger=0.02)
 
 SKEW_MINUTES = 6  # a clock-skew spell
@@ -244,6 +259,12 @@ def _spell(dice: Dice, p: float, fault: str, key: str, now: datetime, lengths: t
     return False
 
 
+def network_down(dice: Dice, profile: FaultProfile, now: datetime) -> bool:
+    """Final tests audit, finding 5: is the host's network down in this minute? One spell for the venue, the market
+    data and the store alike (the same seed, fault and key in each wrapper's dice)."""
+    return _spell(dice, profile.network_down, "network_down", "", now, NETWORK_MINUTES)
+
+
 class FaultyBroker(BrokerBase):
     """`SimBroker` as the engine reaches it through a faulty network and a venue that reports late, twice or not
     at all. Everything not overridden here (the calendar, the asset record, `advance`, the simulator's books for
@@ -278,6 +299,7 @@ class FaultyBroker(BrokerBase):
         self.renamed: dict[str, str] = {}  # old ticker -> new (audit 3, E-2): the old one is no longer an asset
         self._ca_day: str | None = None  # the last session the corporate actions were drawn for
         self.split_orders = SPLIT_ORDERS_DEFAULT  # #868: the resting orders at a split (SPLIT_ORDER_RULES)
+        self.reverse_splits = False  # final tests audit, finding 6: the draw includes 1-for-2 splits (the DST world's)
 
     def __getattr__(self, name: str):
         if name.startswith("__"):
@@ -309,8 +331,14 @@ class FaultyBroker(BrokerBase):
         return f.param if f is not None and f.param is not None else self.dice.pick(options, fault, *key)
 
     def _limited(self, call: str) -> None:
-        """A 429 for every call of this kind in this minute; a 503 while this endpoint is in a partial outage."""
-        if self._hit("rate_limit", call, _minute(self._now())):
+        """No answer while the host's network is down; a 429 for every call in this minute (Alpaca's limit is per
+        account; a forced one may name one kind); a 503 while this endpoint is in a partial outage."""
+        if self.armed and network_down(self.dice, self.profile, self._now()):
+            self._note("network_down", call)
+            raise BrokerError(0, "faulty: no network (the host's connection is down)")
+        minute = _minute(self._now())
+        if self.armed and (self._forced("rate_limit", call, minute) is not None
+                           or self.dice.hit(self.profile.rate_limit, "rate_limit", "account", minute)):
             self._note("rate_limit", call)
             raise BrokerError(429, '{"code":42910000,"message":"rate limit exceeded"}')
         if call in DOWN_ENDPOINTS and self.armed and (
@@ -360,8 +388,11 @@ class FaultyBroker(BrokerBase):
                     share = self._param("partial_fill", (0.25, 0.5, 0.75), key, also=also)
                     part = max(1.0, float(int(float(order.qty) * share)))
                     if part < float(order.qty):
-                        self._note("partial_fill", f"{coid} {part:g} of {order.qty:g}")
-                        self.sim.script.fills(order.symbol, [part])
+                        forced = self._forced("partial_fill", key, *also) is not None  # (a scenario's: one)
+                        n = 1 if forced else int(min(self.dice.pick(PARTIAL_EXECUTIONS, "partial_n", key), part))
+                        parts = [float(int(part) // n + (1 if i < int(part) % n else 0)) for i in range(n)]
+                        self._note("partial_fill", f"{coid} {part:g} of {order.qty:g} in {n}")
+                        self.sim.script.fills(order.symbol, parts)
                 elif self._hit("hold", key, also=also):
                     bars = self._param("hold", HOLD_BARS, key, also=also)
                     bars = None if bars == "never" else bars
@@ -598,6 +629,9 @@ class FaultyBroker(BrokerBase):
                 r = self._param("ca_split", SPLIT_RATIOS, s, day)
                 p = self.sim.pos[s]
                 before = float(p["qty"])
+                if self.reverse_splits and self._forced("ca_split", s, day) is None and before >= 2 \
+                        and float(before) % 2 == 0 and self.dice.u("ca_split_reverse", s, day) < REVERSE_SPLIT_SHARE:
+                    r = REVERSE_SPLIT_RATIO  # (an even holding: whole shares, no cash in lieu)
                 p["qty"] = _whole(before * r)
                 p["avg_entry_price"] = float(p["avg_entry_price"]) / r
                 if p.get("cost_basis") not in (None, ""):
@@ -705,7 +739,16 @@ class FaultyData:
                 break
         return out
 
+    def _network(self) -> None:
+        """Final tests audit, finding 5: the host's network spell (`network_down`) fails the market data too."""
+        if self.armed and self.profile.network_down > 0:
+            now = self.data.clock().astimezone(UTC)
+            if network_down(self.dice, self.profile, now):
+                self.log.append((_minute(now), "network_down", "data"))
+                raise BrokerError(0, "faulty: no network (the host's connection is down)")
+
     def latest_quotes(self, symbols):
+        self._network()
         return self._faulty(symbols)
 
     def _bar_fault(self, fault: str, s: str, ts: datetime, key: str) -> bool:
@@ -716,6 +759,7 @@ class FaultyData:
     def bars(self, symbols, start, end, feed="iex", timeframe="1Min", adjustment="split"):
         """Today's minute bars (feed IEX, 1Min) with the bar faults; anything else is the wrapped client's as it is.
         A bar is faulted by its own start minute, so a re-read of late bars sees the same fault."""
+        self._network()
         out = self.data.bars(symbols, start, end, feed=feed, timeframe=timeframe, adjustment=adjustment)
         if not self.armed or feed != "iex" or timeframe != "1Min" or not (
                 self.bar_faults or any(getattr(self.profile, f) for f in BAR_FAULTS)):
@@ -743,6 +787,7 @@ class FaultyData:
         return out
 
     def quotes_within(self, symbols, deadline_s: float):
+        self._network()
         return self._faulty(symbols)
 
 
@@ -771,12 +816,20 @@ class FaultyStore:
             raise AttributeError(name)
         return getattr(self.inner, name)
 
+    def _network(self, what: str) -> None:
+        """Final tests audit, finding 5: the host's network spell (`network_down`) fails every store call too."""
+        now = self.now()
+        if self.armed and network_down(self.dice, self.profile, now):
+            self.log.append((_minute(now), "network_down", what))
+            raise self.error(f"faulty: {what} -> no network (the host's connection is down)")
+
     def _write(self, op: str, table: str, call):
         self.writes += 1
         n, minute = self.writes, _minute(self.now())
         what = f"store.{op} {table}"
         self.on_write("before", what)
         try:
+            self._network(what)
             if self.armed and self.dice.hit(self.profile.write_fail, "write_fail", n):
                 self.log.append((minute, "write_fail", what))
                 raise self.error(f"faulty: {op} {table} -> 503 service unavailable")
@@ -802,6 +855,7 @@ class FaultyStore:
         return self._write("update", table, lambda: self.inner.update(table, match, values))
 
     def select(self, table, params):
+        self._network(f"store.select {table}")
         if self.armed and self.dice.hit(self.profile.read_fail, "read_fail", table, _minute(self.now())):
             self.log.append((_minute(self.now()), "read_fail", table))
             raise self.error(f"faulty: GET {table} -> 503 service unavailable")
@@ -811,6 +865,7 @@ class FaultyStore:
         return self._write("heartbeat", "heartbeat", lambda: self.inner.heartbeat(process, detail))
 
     def pending_commands(self):
+        self._network("store.select command")
         if self.armed and self.dice.hit(self.profile.read_fail, "read_fail", "command", _minute(self.now())):
             self.log.append((_minute(self.now()), "read_fail", "command"))
             raise self.error("faulty: GET command -> 503 service unavailable")
@@ -818,12 +873,21 @@ class FaultyStore:
 
     def lease_renew(self, *a, **kw):
         """The engine lease's renewal (engine/lease.py): fails, nothing renewed, through a lease_renew_fail spell."""
+        self._network("store.lease_renew")
         now = self.now()
         if self.armed and _spell(self.dice, self.profile.lease_renew_fail, "lease_renew_fail", "", now,
                                  LEASE_FAIL_MINUTES):
             self.log.append((_minute(now), "lease_renew_fail", "lease_renew"))
             raise self.error("faulty: rpc engine_lease_renew -> 503 service unavailable")
         return self.inner.lease_renew(*a, **kw)
+
+    def lease_acquire(self, *a, **kw):
+        self._network("store.lease_acquire")
+        return self.inner.lease_acquire(*a, **kw)
+
+    def lease_release(self, *a, **kw):
+        self._network("store.lease_release")
+        return self.inner.lease_release(*a, **kw)
 
     def quick(self, timeout: float = 5.0):
         return self
