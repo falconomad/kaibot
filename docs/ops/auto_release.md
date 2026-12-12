@@ -18,8 +18,9 @@ on demand (Actions > release > Run workflow on `main`). A `rel-YYYYMMDD-N` annot
 | Gate | Read from |
 |---|---|
 | The newest completed nightly soak on `main` (dst.yml, a schedule or dispatch run) is green, at most 48 hours old | the Actions API: the run and its `nightly-soak` job |
-| Its `soak.json` names the same commit, at least 100 seeds, **0 failed**, every drill passed | the run's `dst-soak` artifact (`tests/dst/soak.py --json`) |
+| Its `soak.json` names the same commit, at least 1,000 seeds (#1154), **0 failed**, every drill passed | the run's `dst-soak` artifact (`tests/dst/soak.py --json`) |
 | The commit is on `main` | the compare API |
+| The newest completed scheduled `fuzz` run on `main` is green and at most 48 hours old, or every open "Nightly fuzzing found an input" issue is a key of `KNOWN` in `tests/fuzz/targets.py` at the commit (CI holds each to a strict xfail naming its issue; #1154) | the Actions, issues and contents APIs |
 | Every required check passed on it: main's ruleset's list (today `python`, `python-tests (1/2)`, `python-tests (2/2)`, `web`), the same fixed list, and DST's `seeds`; and the `ci` and `supply-chain` runs of its push to main | the check-runs and workflow-runs APIs |
 | No release yet today (UTC), and the commit is newer than (a descendant of) the newest release | the tags |
 
