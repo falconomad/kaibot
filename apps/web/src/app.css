@@ -877,3 +877,9 @@ table.pos-table tfoot td.r { text-align: right; }
 .navmenu.account-menu { display: block; flex: none; }
 .account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
 @media (max-width: 760px) { .navmenu.account-menu { display: none; } }
+
+/* #1334 h: How kaibo decides, its five steps as one strip of boxes (wraps on phones) */
+.how-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: how; }
+.how-strip li { counter-increment: how; flex: 1 1 140px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-card, 16px);
+  background: var(--surface); font-weight: 600; font-size: var(--t-sm); }
+.how-strip li::before { content: counter(how) " "; color: var(--sea-text); }
