@@ -140,7 +140,8 @@ def test_the_hold_ends_when_the_venue_applies_it_and_survives_a_failed_read():
 def test_the_daily_path_buys_nothing_of_an_unapplied_stock_and_sells_as_before():
     events = []
     d = ld.LiveDaily.__new__(ld.LiveDaily)
-    d.e = type("E", (), {"_ca_unapplied": {"CM": "cash merger of 2026-12-11 not applied by the venue"}})()
+    unapplied = {"CM": "cash merger of 2026-12-11 not applied by the venue"}
+    d.account = type("A", (), {"ca_unapplied": lambda self: unapplied})()
     d.ca, d.event = None, lambda kind, body: events.append((kind, body))
     targets = [Target("s", "CM", 20, "buy"), Target("s", "B", 5, "buy"), Target("s", "C", 0, "sell")]
     held = {"CM": (10.0, None), "C": (3.0, None)}

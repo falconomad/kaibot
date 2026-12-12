@@ -325,6 +325,9 @@ class Account(Protocol):
 
     def adopted(self, strategy: str) -> dict[str, str]: ...  # #266: held shares a corporate action credited -> why
 
+    # optional (#1204): `ca_unapplied()` -> {symbol: why} of held stocks whose corporate action the venue has not
+    # applied (no buys of them)
+
 
 # ---------------------------------------------------------------- the live book's limits
 
@@ -3205,7 +3208,8 @@ class LiveDaily:
 
         #1204 (audit 4, E-12): also no buy, and no add, of a held stock whose symbol change, merger or spin-off is
         on record and the venue has not applied (`CorporateActions._unapplied_actions`), with or without the guard."""
-        unapplied = dict(getattr(self.e, "_ca_unapplied", None) or {})
+        say = getattr(self.account, "ca_unapplied", None)
+        unapplied = dict(say() or {}) if say is not None else {}
         if unapplied:
             stuck = [t for t in targets
                      if t.symbol in unapplied and t.shares > float(held.get(t.symbol, (0.0, None))[0])]
@@ -3555,6 +3559,10 @@ class EngineAccount:
         out.update({sym: "split_credit_adopted" for (st, sym), s in b.sleeves.items()
                     if st == strategy and s.qty > 1e-9 and str(s.origin or "").startswith("split_credit:")})
         return out
+
+    def ca_unapplied(self) -> dict[str, str]:
+        """#1204: the held stocks whose corporate action the venue has not applied (`CorporateActions`)."""
+        return dict(getattr(self.e, "_ca_unapplied", None) or {})
 
     def splits(self, day: date) -> dict[str, float]:
         out: dict[str, float] = {}
