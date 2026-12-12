@@ -84,7 +84,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
       out.push({ key: "halt", text: `Halt: ${haltText(h)}${times}`, to: q("alerts", last.ts), tone: "red", ts: last.ts });
     } else {
       const label = EVENT_LABELS[type] ?? type.replace(/_/g, " ");
-      out.push({ key: type, text: `${label}${times}`, to: "/health", tone: EVENT_SEVERITY[type] === "critical" ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
+      out.push({ key: type, text: `${label}${times}`, to: "/safety", tone: EVENT_SEVERITY[type] === "critical" ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
     }
   }
 
@@ -114,7 +114,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     const last = carries.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
     const c = last.payload?.carried, k = Array.isArray(c) ? c.length : 0;
     out.push({ key: "carry", text: k ? `${NAME} carried ${n(k, "unfilled buy")} to the next session` : `${NAME} checked its unfilled buys for the next session`,
-      to: "/health", tone: "calm", ts: last.ts });
+      to: "/safety", tone: "calm", ts: last.ts });
   }
 
   const rank: Record<LineTone, number> = { red: 0, warn: 1, calm: 2 };

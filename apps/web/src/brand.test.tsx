@@ -301,8 +301,8 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(Math.max(...inline)).toBeLessThanOrEqual(page);
   });
 
-  it("from 1280 px the header is one row, the halt chip too: the chip gives way, never the logo or the nav (#673)", () => {
-    const wide = /@media \(min-width: 1280px\) \{([^@]*)\}\n/.exec(css)?.[1] ?? "";
+  it("from 1100 px the header is one row, the halt chip too: the chip gives way, never the logo or the nav (#673; page map v5)", () => {
+    const wide = /@media \(min-width: 1100px\) \{([^@]*)\}\n/.exec(css)?.[1] ?? "";
     expect(wide).toMatch(/header\.top \{ flex-wrap: nowrap; \}/);
     expect(wide).toMatch(/nav\.topnav \{ flex: none; \}/);
     expect(wide).toMatch(/header\.top \.engine-chip \{ min-width: 0; \}/);
@@ -485,7 +485,7 @@ describe("the browser tab, the home-screen label and the manifest read the same 
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ]);
     // M-14 (#1268): shortcuts to the pages the owner opens most, all inside the app's scope
-    expect(m.shortcuts.map((x) => [x.name, x.url])).toEqual([["Positions", "/positions"], ["Activity", "/activity"], ["Engine", "/health"]]);
+    expect(m.shortcuts.map((x) => [x.name, x.url])).toEqual([["Positions", "/positions"], ["Activity", "/activity"], ["Safety", "/safety"]]);
     expect(JSON.parse(manifestJson())).toEqual(m);
     expect(manifestJson()).not.toMatch(/kaibot/i);
   });
