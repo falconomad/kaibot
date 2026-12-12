@@ -108,6 +108,7 @@ def test_a_changed_action_table_keeps_the_previous_one(tmp_path):
     assert fd.download(args(refresh=True), api, REQS, root, NOW + timedelta(minutes=5)) == 0
     assert not (root / "actions_history").exists() or not list((root / "actions_history").glob("*.parquet"))
     api.actions = [{**div, "rate": 0.55}]  # the vendor re-states the amount
+    api.upto = date(2026, 12, 11)  # the next evening's session is out (#1235: else the run is not complete)
     assert fd.download(args(refresh=True), api, REQS, root, NOW + timedelta(days=1)) == 0
     [kept] = list((root / "actions_history").glob("*.parquet"))
     assert "2026-12-11" in kept.name
