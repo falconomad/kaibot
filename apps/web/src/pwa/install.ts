@@ -25,8 +25,31 @@ type Win = Pick<Window, "addEventListener"> & { navigator: { serviceWorker?: { r
 export function startPwa(w: Win = window, swUrl = "/sw.js"): void {
   w.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as InstallPrompt; tell(); });
   w.addEventListener("appinstalled", () => { offer = null; tell(); });
-  void w.navigator.serviceWorker?.register(swUrl).catch(() => {});
+  const reg = w.navigator.serviceWorker?.register(swUrl).catch(() => null);
   void keepStorage(w as never);
+  if (reg) watchUpdates(w as never, reg);
+}
+
+type UpdWin = { addEventListener: Window["addEventListener"]; location: { reload(): void };
+  document: { visibilityState: string; addEventListener: Document["addEventListener"] };
+  navigator: { serviceWorker?: { controller: unknown; addEventListener: (t: string, f: () => void) => void } } };
+/** M-15 (audit 4, #1268): iOS keeps an installed app suspended for days. A deploy in the meantime gives the site a
+ *  new worker, which takes over (skipWaiting, clients.claim) and deletes the old store, so the old page's next lazy
+ *  chunk fails and it talks to new RPC shapes with old code. So: each time the app comes back to the screen it asks
+ *  for a new worker (a resumed app does not navigate, so the browser would not look), and once a new worker has
+ *  taken over a page that already had one, the next return to the screen reloads the page on the new build. Never
+ *  while it is on screen, so nothing reloads under a finger. A first install (no worker before) reloads nothing. */
+export function watchUpdates(w: UpdWin, reg: Promise<{ update?: () => Promise<unknown> } | null | unknown>): void {
+  const sw = w.navigator?.serviceWorker;
+  if (typeof sw?.addEventListener !== "function" || typeof w.document?.addEventListener !== "function") return;
+  let stale = false;
+  const had = !!sw.controller;
+  sw.addEventListener("controllerchange", () => { if (had) stale = true; });
+  w.document.addEventListener("visibilitychange", () => {
+    if (w.document.visibilityState !== "visible") return;
+    if (stale) { w.location.reload(); return; }
+    void reg.then((r) => (r as { update?: () => Promise<unknown> } | null)?.update?.()).catch(() => {});
+  });
 }
 
 type StorageNav = { storage?: { persisted?: () => Promise<boolean>; persist?: () => Promise<boolean> }; standalone?: boolean };

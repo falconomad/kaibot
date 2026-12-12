@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import strategyCss from "./pages/strategy.css?raw";
-import { keepStorage } from "./pwa/install";
+import { keepStorage, watchUpdates } from "./pwa/install";
 
 const flat = (s: string) => s.replace(/\s+/g, " ");
 
@@ -41,5 +41,39 @@ describe("M-8: persistent storage from the installed app", () => {
     expect(await keepStorage(kept.w)).toBe(true);
     expect(kept.persist).not.toHaveBeenCalled();
     expect(await keepStorage({ navigator: { standalone: true } })).toBeNull();
+  });
+});
+
+describe("M-15: a new build reaches an installed app that was suspended", () => {
+  const setup = (controlled: boolean) => {
+    const on: Record<string, () => void> = {};
+    const reload = vi.fn(), update = vi.fn(async () => {});
+    const doc = { visibilityState: "visible", addEventListener: ((t: string, f: () => void) => { on[`doc:${t}`] = f; }) as Document["addEventListener"] };
+    const w = { addEventListener: (() => {}) as Window["addEventListener"], location: { reload }, document: doc,
+      navigator: { serviceWorker: { controller: controlled ? {} : null, addEventListener: (t: string, f: () => void) => { on[`sw:${t}`] = f; } } } };
+    watchUpdates(w, Promise.resolve({ update }));
+    const show = async (state: string) => { doc.visibilityState = state; on["doc:visibilitychange"](); await Promise.resolve(); await Promise.resolve(); };
+    return { on, reload, update, show };
+  };
+  it("coming back to the screen asks for a new worker; nothing reloads while nothing changed", async () => {
+    const t = setup(true);
+    await t.show("hidden"); await t.show("visible");
+    expect(t.update).toHaveBeenCalledTimes(1);
+    expect(t.reload).not.toHaveBeenCalled();
+  });
+  it("a new worker taking over a page that had one: reloaded on the next return to the screen, never while on screen", async () => {
+    const t = setup(true);
+    t.on["sw:controllerchange"]();
+    expect(t.reload).not.toHaveBeenCalled();
+    await t.show("hidden");
+    expect(t.reload).not.toHaveBeenCalled();
+    await t.show("visible");
+    expect(t.reload).toHaveBeenCalledTimes(1);
+  });
+  it("the first install (no worker before) reloads nothing", async () => {
+    const t = setup(false);
+    t.on["sw:controllerchange"]();
+    await t.show("hidden"); await t.show("visible");
+    expect(t.reload).not.toHaveBeenCalled();
   });
 });
