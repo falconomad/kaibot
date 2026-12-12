@@ -13,10 +13,10 @@ describe("experimentsFrom / experimentView (#210)", () => {
   it("reads the heartbeat's label rows and says them plainly", () => {
     const [e] = experimentsFrom({ experiments: [EXP_ROW] });
     const v = experimentView(e);
-    expect(v.text).toBe("Experiment · ten-year test being re-run · paper only");
+    expect(v.text).toBe("Experiment · failed the ten-year test · paper only");
     expect(v.cap).toBe("up to 60% invested");
     expect(v.stop).toBe("retires if it falls 21% from its peak");
-    expect(v.tip).toMatch(/first ten-year test of past prices failed.*missed 225 of today's S&P 500 members.*being run again/);
+    expect(v.tip).toMatch(/did not pass the ten-year test of past prices/);
     expect(v.tip).toMatch(/never trades real money/);
   });
   it("other levels: 30% / 13% and 100% / 27%", () => {
@@ -90,18 +90,25 @@ describe("#207 halt rows", () => {
   });
 });
 
-// Third audit, W-8 (#885): the 13 Nov verdict is being re-run on the full stock list (#812, #820)
-describe("a ten-year verdict from before the stock list was fixed is 'being re-run'", () => {
-  it("dated before 27 Nov 2026, or undated: re-run; dated on or after it: the engine's own label", () => {
-    const [old] = experimentsFrom({ experiments: [{ ...EXP_ROW, decided: "2026-11-13" }] });
-    expect(retesting(old)).toBe(true);
-    expect(experimentTag(old)).toBe("Experiment: ten-year test being re-run");
-    expect(verdictWords(old)).toBe("its ten-year test is being re-run");
-    const [fresh] = experimentsFrom({ experiments: [{ ...EXP_ROW, decided: "2026-12-02", label: "Experiment: failed the ten-year test" }] });
-    expect(retesting(fresh)).toBe(false);
-    expect(experimentTag(fresh)).toBe("Experiment: failed the ten-year test");
-    expect(experimentView(fresh).text).toBe("Experiment · failed the ten-year test · paper only");
-    expect(experimentView(fresh).tip).toMatch(/did not pass the ten-year test/);
-    expect(verdictWords(fresh)).toBe("it failed the ten-year test");
+// Audit 4, W4-11 (#1225): no date of the web's own softens the engine's verdict; only the engine's `retest` does
+describe("the ten-year verdict is the engine's", () => {
+  it("dated before 27 Nov 2026 or undated, it is the engine's own label: no date in the web overrules it", () => {
+    for (const decided of ["2026-11-13", undefined]) {
+      const [e] = experimentsFrom({ experiments: [{ ...EXP_ROW, decided, label: "Experiment: failed the ten-year test" }] });
+      expect(retesting(e)).toBe(false);
+      expect(experimentTag(e)).toBe("Experiment: failed the ten-year test");
+      expect(experimentView(e).text).toBe("Experiment · failed the ten-year test · paper only");
+      expect(experimentView(e).tip).toMatch(/did not pass the ten-year test/);
+      expect(verdictWords(e)).toBe("it failed the ten-year test");
+    }
+  });
+  it("the engine saying the test is being run again (`retest: true`) is the only way to 'being re-run'", () => {
+    const [e] = experimentsFrom({ experiments: [{ ...EXP_ROW, decided: "2026-12-02", retest: true }] });
+    expect(retesting(e)).toBe(true);
+    expect(experimentTag(e)).toBe("Experiment: ten-year test being re-run");
+    expect(verdictWords(e)).toBe("its ten-year test is being re-run");
+    expect(experimentView(e).tip).toMatch(/the engine says the test is being run again/);
+    const [no] = experimentsFrom({ experiments: [{ ...EXP_ROW, retest: "yes" }] });
+    expect(retesting(no)).toBe(false); // only an explicit true
   });
 });

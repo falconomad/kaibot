@@ -3,7 +3,11 @@ import { useRunCtx } from "../components/Shell";
 import { supa } from "../lib/api";
 import type { Level } from "../lib/api";
 import { levelPlan } from "../lib/derive";
-import { LEVELS } from "../lib/model";
+import { BOOK_LEVELS, LEVELS } from "../lib/model";
+import { bookLine } from "../lib/multiday";
+import { experimentsFrom } from "../lib/experiment";
+import { engineDetail } from "../components/Experiment";
+import { Accordion } from "../components/Accordion";
 import { day, money } from "../lib/fmt";
 import { ErrorState } from "../components/States";
 import { Controls } from "./Controls";
@@ -24,6 +28,9 @@ export function Settings() {
   const plan = levelPlan(run, overview?.segments);
   const live = ["scheduled", "running", "paused"].includes(run.status);
   const inProgress = runInProgress(runs) !== null;
+  const detail = engineDetail(overview?.heartbeat);
+  const line = run.kind === "paper" ? bookLine((detail as { multi_day?: unknown } | null)?.multi_day, run.id) : null;
+  const runRule = run.kind === "paper" ? experimentsFrom(detail).find((e) => e.level === plan.current && (e.capPct !== null || e.retirePct !== null)) ?? null : null;
   return (
     <>
       <section className="card" aria-labelledby="run-h">
@@ -51,25 +58,54 @@ export function Settings() {
         : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
         : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><p className="skeleton" role="status">Loading…</p></section>)}
 
+      {/* W4-05 (#1188): the limits that govern the book that trades now (the multi-day rule), from config/profiles.yaml
+          and, for this run, the engine's own figures from its heartbeat. The day-rule table below is the retired rules'. */}
       <section className="card" aria-labelledby="lv-h">
         <h2 id="lv-h">The levels</h2>
+        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>What each level allows the book that trades now: it buys the strongest stocks of the
+          S&amp;P 500 and holds them overnight, for weeks.</p>
         <table className="list" tabIndex={0} aria-label="The levels">
-          <thead><tr><th>Level</th><th className="r">Risk per trade</th><th className="r">Daily stop</th><th className="r">Largest position</th>
-            <th className="r">Positions</th><th className="r">Run ends at</th><th>Strategies</th></tr></thead>
+          <thead><tr><th>Level</th><th className="r">Most invested</th><th className="r">Largest stock</th><th className="r">Stocks</th>
+            <th className="r">One sector</th><th className="r">Daily stop</th><th className="r">Book ends at</th></tr></thead>
           <tbody>{(Object.keys(LEVELS) as Level[]).map((k) => {
-            const l = LEVELS[k];
+            const b = BOOK_LEVELS[k], cur = k === plan.current;
+            const cap = cur && runRule?.capPct != null ? runRule.capPct : b.capPct;
+            const end = cur && line ? line.endPct : cur && runRule?.retirePct != null ? runRule.retirePct : b.endPct;
             return (
-              <tr key={k} style={k === plan.current ? { background: "var(--paper)" } : undefined}>
-                <td><b>{l.name}</b>{k === plan.current && <span className="muted"> · current</span>}</td>
-                <td className="r num">{l.risk}% ({money((run.amount_usd * l.risk) / 100)})</td>
-                <td className="r num">−{l.stop}%</td><td className="r num">{l.pos}%</td><td className="r num">{l.maxPositions}</td>
-                <td className="r num">−{l.runDd}%</td><td className="muted lv-strat">{l.strategies}</td>
+              <tr key={k} style={cur ? { background: "var(--paper)" } : undefined}>
+                <td><b>{LEVELS[k].name}</b>{cur && <span className="muted"> · current</span>}</td>
+                <td className="r num">{cap}%</td><td className="r num">{b.namePct}%</td><td className="r num">{b.names}</td>
+                <td className="r num">{b.sectorPct}%</td><td className="r num">−{LEVELS[k].stop}%</td>
+                <td className="r num">−{end}% from peak</td>
               </tr>
             );
           })}</tbody>
         </table>
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The engine enforces these from config/profiles.yaml; the dashboard only shows them. No level uses shorts,
-          leverage or overnight holds.</p>
+        {line && <p style={{ fontSize: 14, marginBottom: 0 }}>This run now: {line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`},
+          ends at {Number(line.endPct.toFixed(1))}% (the engine&apos;s figure).</p>}
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The engine enforces these from config/profiles.yaml; the dashboard only shows them.
+          The book holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at
+          least {BOOK_LEVELS.aggressive.cashPct}% stays in cash. The daily stop blocks new buys for the rest of the day when the pot falls that much
+          in one day; the book keeps what it holds. At its end line the book sells everything and the run buys nothing more.</p>
+        <Accordion title="Retired day rules" hint="switched off; not trading">
+          <table className="list" tabIndex={0} aria-label="Retired day rules">
+            <thead><tr><th>Level</th><th className="r">Risk per trade</th><th className="r">Largest position</th>
+              <th className="r">Positions</th><th className="r">Run ends at</th><th>Strategies</th></tr></thead>
+            <tbody>{(Object.keys(LEVELS) as Level[]).map((k) => {
+              const l = LEVELS[k];
+              return (
+                <tr key={k}>
+                  <td><b>{l.name}</b></td>
+                  <td className="r num">{l.risk}% ({money((run.amount_usd * l.risk) / 100)})</td>
+                  <td className="r num">{l.pos}%</td><td className="r num">{l.maxPositions}</td>
+                  <td className="r num">−{l.runDd}%</td><td className="muted lv-strat">{l.strategies}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+          <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>These applied to the intraday rules, which bought and sold within the day and are
+            switched off. They do not limit the book above.</p>
+        </Accordion>
       </section>
 
       <section className="card" aria-labelledby="runs-h">

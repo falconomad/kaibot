@@ -1,5 +1,6 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): the trading-state line and the damaged-journal steps. A lazy chunk:
 // the shell loads it after the first screen (components/Shell.tsx, useTradingState), Engine imports it directly.
+import { engineWords } from "../lib/enginewords";
 import { NAME } from "../brand/brand";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, type MarketSession, type TradingState } from "../lib/tradingstate";
@@ -19,7 +20,7 @@ export function TradingLine({ s, className = "", market }: { s: TradingState; cl
       <i className="trading-dot" aria-hidden="true" style={{ background: TONE_DOT[s.tone] }} />
       <b>{s.label}</b>
       {market && <span className="trading-short trading-tl" aria-hidden="true">{LABEL_TINY[s.kind]}</span>}
-      <span className="trading-reason"> — {s.reason}</span>
+      <span className="trading-reason"> — {engineWords(s.reason)}</span>
       {market && <>
         <span className="trading-short trading-ss" aria-hidden="true"> · {MARKET_SHORT[market]}</span>
         <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>
