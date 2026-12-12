@@ -800,18 +800,31 @@ class CorporateActions:
         """Audit v1 #1: the venue kept the account's fraction of a split (its count is not whole). The sleeve that
         holds it (`Ledger._split_whole`) sells it at the venue: one fractional DAY market sale through the order
         manager (`split_fraction`, its intent journalled first; an open one is reused, never doubled). Its fill is
-        booked as any sale, and the books and the venue are whole again. Never raises."""
+        booked as any sale, and the books and the venue are whole again. Never raises.
+
+        #1203 (audit 4, E-8): sent only inside the regular session of `today` (`_fraction_session_open`; the
+        corporate-action read also runs after the close, where Alpaca would queue a DAY order for the next open),
+        and an open `split_fraction` order of the sleeve is reused whatever its day (its client id carries the day
+        it was sent, so a new day's id would have been a second sale)."""
         rid = self._rid()
         session = str(today)
+        in_session: bool | None = None
         for (strategy, sym), s in list(b.sleeves.items()):
             part = s.qty - math.floor(s.qty + 1e-9)
             venue = (bpos.get(sym) or {}).get("qty")
             if part <= 1e-9 or venue is None or abs(float(venue) - round(float(venue))) <= 1e-9:
                 continue
+            if in_session is None:
+                in_session = self._fraction_session_open(today)
+            if not in_session:
+                log.info("split fraction of %s (%s): %g kept until the regular session", sym, strategy, part)
+                continue
             try:
                 om = self._md_om(rid)
                 if om is None:
                     raise RuntimeError("no order manager for the run")
+                if om.working(symbol=sym, strategy=strategy, purposes=("split_fraction",)):
+                    continue  # an open sale of the fraction, of this or an earlier day: reused, never doubled
                 coid = om.next_coid(rid, strategy, sym, session, "split_fraction", side="sell")
                 om.submit(OrderRequest(sym, "sell", round(part, 9), "market", "day", coid), strategy=strategy,
                           purpose="split_fraction", session=session, meta={"reason": "split_fraction"},
@@ -822,6 +835,18 @@ class CorporateActions:
                 self.store.event("corporate_actions_error", {"day": session, "symbol": sym,
                                                              "error": f"split fraction not sold: {e}"[:200],
                                                              "action": "sold again at the next check"}, rid)
+
+    def _fraction_session_open(self, today: date) -> bool:
+        """#1203: is now inside the regular session of `today` (the engine's session: its open, up to a minute
+        before its close, early closes included)? False without a session of that day. Never raises."""
+        try:
+            d = self.day
+            if d is None or d.day != today:
+                return False
+            now = self.now()
+            return d.open_utc <= now < d.open_utc + timedelta(minutes=int(d.n_min) - 1)
+        except Exception:
+            return False
 
     def _book_action(self, b, a: Action) -> None:
         if not b.holders(a.symbol):
