@@ -7,8 +7,7 @@ The rule (`ledger.in_split_terms`): a fill folded after a booked split whose tra
 is booked in post-split terms exactly once (quantity x ratio, price / ratio, the cash unchanged); a whole split whose
 fraction the venue paid in cash is re-trued to the venue's whole count. Forward and reverse, whole and fractional.
 
-The checker's own fold of the journal (world.py, `fills_qty`) learns the same rule in QA's change (see the T-3
-issue); until then its "fold of its journalled fills" message is the only violation these runs may show."""
+The checker's own fold of the journal (world.py, `fills_qty`, `split_recs`) applies the same rule, independently."""
 
 from __future__ import annotations
 
@@ -20,7 +19,6 @@ from world import run_scenario as run
 from kaibot.broker.faulty import Forced
 
 BUY = f"-B-{D1.replace('-', '')}-buy"  # D1's buy of B (not the carry of the rest)
-CHECKER_FOLD = "fold of its journalled fills"  # the checker's fold before QA's T-3 change
 
 
 def _late_execution_after_split(ratio: float, mode: str = "cash_in_lieu"):
@@ -43,5 +41,6 @@ def test_a_late_execution_after_a_split_is_booked_in_post_split_terms(ratio, mod
     split_at = next(i for i, t in enumerate(res.trace) if "fault ca_split B" in t)
     late = [i for i, t in enumerate(res.trace) if " fill " in t and "::1 " in t and BUY in t]
     assert late and late[0] > split_at, res.report()  # the execution's activity came after the split
-    bad = [v for v in res.violations if CHECKER_FOLD not in v]
-    assert not bad, res.report()  # books equal to the venue (7b), reconciliation ok, the later decision's buys made
+    # books equal to the venue (7b), reconciliation ok, the later decision's buys made, and (QA's T-3 change to
+    # world.py) the checker's own fold agrees: no violation at all
+    assert res.ok, res.report()
