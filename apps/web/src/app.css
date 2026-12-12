@@ -793,3 +793,19 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .ext-pot p { margin: 0; }
 .ext-pot .ext-hint { font-size: var(--t-cap); }
 .row-mid .ext-row { font-size: var(--t-cap); }
+
+/* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */
+.pos-table-wrap { display: none; }
+@media (min-width: 761px) {
+  .pos-table-wrap { display: block; overflow-x: auto; }
+  .rows.pos-rows { display: none; }
+}
+table.pos-table { width: 100%; }
+table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: 4px; padding-bottom: 4px; }
+table.pos-table td:last-child { white-space: normal; min-width: 180px; }
+table.pos-table .th-sort { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; border-radius: 0; }
+table.pos-table .pos-cell { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 0;
+  font: inherit; font-weight: 400; color: inherit; text-align: left; }
+table.pos-table tfoot th, table.pos-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: 600; text-align: left; }
+table.pos-table tfoot td.r { text-align: right; }
+.pos-sectors { margin: 8px 0 0; font-size: var(--t-sm); }
