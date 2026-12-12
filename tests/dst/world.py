@@ -141,6 +141,7 @@ KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "ac
 BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
 # (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
+PAPER_SPLIT_SHARE = 0.5  # #868 follow-up: the share of the new weeks' seeds whose paper venue leaves a split unapplied
 # audit 3, T-9 (#865): the share of the seeds drawn into the watchdog's close of an unbooked buy (#807's path): the
 # first buy's activity hidden for DROP_MINUTES' longest delay (1500 minutes, past the next session's close), the
 # watchdog on, and the engine paused over the next session's close. Seeds 1-600 had no such case at all
@@ -362,6 +363,9 @@ class Scenario:
     # audit 2, 5.20: the multi-day book's stop, config/book_stop.yaml's `mode` ("fixed", the repository's; "band": the
     # world's own band table for the book, `World.band_config`)
     book_stop: str = "fixed"
+    # #868 follow-up: the paper venue does not apply a split to the position until support corrects it this many
+    # sessions later (FaultyBroker.paper_split_unapplied; None: the venue applies it, as live)
+    paper_split: int | None = None
     # audit 3, T-5 (#860): the liveness mode. Faults the heal does NOT switch off for the last session, until 30
     # minutes after its close: ("cancel", symbol) every cancel of that stock's orders is lost ("stop": the stock
     # whose fail-safe stop rests at the venue at the heal, if any); ("endpoint", call) that read answers 503. The
@@ -511,6 +515,10 @@ class Scenario:
             profile = profile.without(*AUDIT2_FAULTS, *CA_FAULTS)
         elif random.Random(f"kaibot-dst-band-{seed}").random() < BAND_SHARE:
             book_stop = "band"  # audit 2, 5.20: the book's stop in band mode (its own stream: nothing else moves)
+        paper_split = None
+        rp = random.Random(f"kaibot-dst-paper-split-{seed}")  # #868 follow-up: its own stream (nothing else moves)
+        if week is not SUMMER and not book and rp.random() < PAPER_SPLIT_SHARE:
+            paper_split = rp.choice(faulty.SUPPORT_SESSIONS)
         profile = profile.scaled(scale)
         rule = rule or ("real" if book and not wide else "scripted")
         if book:
@@ -534,7 +542,8 @@ class Scenario:
             outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
-                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule)
+                   book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
+                   paper_split=paper_split)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -1166,6 +1175,7 @@ class World:
         self.broker = KeptBroker(self.sim, scenario.seed, scenario.profile, on_write=self._venue_write,
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
+        self.faulty.paper_split_unapplied = scenario.paper_split  # #868 follow-up
         for what, x in scenario.keep:  # audit 3, T-5: the liveness mode's kept faults, switched on at the heal
             if what == "cancel":
                 self.faulty.cancel_of = x
@@ -2319,6 +2329,9 @@ class Checker:
             return
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+        for s in getattr(w.faulty, "split_pending", {}) or {}:  # #868 follow-up: the venue's count waits for support
+            mine.pop(s, None)
+            theirs.pop(s, None)
         if mine != theirs:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
                   f"{theirs}", share_defects(mine, theirs))
@@ -2476,6 +2489,9 @@ class Checker:
         out |= {s for s, p in w.sim.pos.items() if float(p.get("qty") or 0.0) > float(mine.get(s, 0.0)) + 1e-9}
         if om is not None:
             out |= {s for s in w.stocks if om.unbooked(s) > 1e-9}
+        # #868 follow-up: the paper venue has not applied a split of the stock yet (support corrects it later): the
+        # engine caps its sale at the venue's count and buys none of it, by design
+        out |= set(getattr(w.faulty, "split_pending", {}) or {})
         return frozenset(out)
 
     def _judge_sales(self, day: str, start: datetime, end: datetime) -> None:

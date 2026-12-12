@@ -22,6 +22,7 @@ takes what a violation is a symptom of; one seen again goes to the trace.
 from __future__ import annotations
 
 import pytest
+import world
 from scenarios import quiet
 from world import D1, D2, WEEKS, Outage, World, et, run_seed, share_defects
 
@@ -71,6 +72,8 @@ def test_one_defect_is_reported_once(monkeypatch):
     # and whose drift check read the engine's own lagging fill of D on 30 Oct as drift (#1126): the halt that put
     # the watchdog's stop under the split. With #1126's fix the seed books the inferred split without a stop's sale
     monkeypatch.setattr(LiveDaily, "unbooked_shares", lambda self: {})
+    # and whose venue applied the split at once (#1179's paper venue that keeps the old count is not this test's)
+    monkeypatch.setattr(world, "PAPER_SPLIT_SHARE", 0.0)
     res = run_seed(796863339, week=OCT, book_loop=True)
     assert len(res.violations) == 1, res.report()
     assert "are not the venue's" in res.violations[0]
