@@ -16,6 +16,9 @@ import type { Heartbeat } from "../lib/api";
 import { Skeleton } from "../components/Skeleton";
 import { StockBadge, StockCell } from "../components/StockBadge";
 import { NAME } from "../brand/brand";
+import { dayFills, dayResult, tapeBefore } from "../lib/reportday";
+import { reasonText } from "../lib/multiday";
+import { FAILSAFE_STOP, failsafeCoid } from "../lib/tapesales";
 
 const strat = ruleName;
 
@@ -26,6 +29,12 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
   const past = !!session && session < etToday();
   const q = useQuery({ queryKey: ["report", runId, session], queryFn: () => api.report(runId, session),
     staleTime: past ? STALE.immutable : STALE.daily });
+  // W4-01 (#1184): the day's result is the ledger's close-to-close change (the series Home and Positions read, same
+  // cache key as useBook); the multi-day path's fills of the session are its buys and sells
+  const series = useQuery({ queryKey: ["equity_series", runId], queryFn: () => api.equitySeries(runId), staleTime: STALE.daily, retry: false });
+  const shown = q.data?.session ?? null;
+  const fillsQ = useQuery({ queryKey: ["report-fills", runId, shown], enabled: !!shown, retry: false,
+    queryFn: () => api.tape(runId, 500, tapeBefore(shown!)), staleTime: shown && shown < etToday() ? STALE.immutable : STALE.daily });
   if (q.isPending) return <section className="card" aria-label="Daily report card"><Skeleton /></section>;
   if (q.isError) return <ErrorState what="The daily report card" error={q.error} retry={() => q.refetch()} />;
   const r = q.data;
@@ -35,7 +44,9 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
       <p className="muted">No finished session yet. The first report appears after the engine closes a full session, about 16:00 ET (22:00 CET).</p>
     </section>
   );
-  const b = dayVsBenchmarks(r);
+  const res = dayResult(r, series.data);
+  const b = dayVsBenchmarks(r, res.pct);
+  const fills = dayFills(fillsQ.data, r.session);
   const trades = r.trades ?? [];
   const closed = trades.filter((t) => t.pnl_usd !== null);
   const best = [...closed].sort((a, c) => (c.pnl_usd ?? 0) - (a.pnl_usd ?? 0))[0];
@@ -53,9 +64,23 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
           </select>
         </label>
       </div>
-      <p className="verdict" style={{ marginTop: 8 }}><span className={tone(r.day?.pnl)}>{signedMoney(r.day?.pnl)} · {pct(b.potPct)}</span>, {verdict}.</p>
-      <p className="muted" style={{ fontSize: 14, margin: "4px 0 0" }}>S&amp;P 500 {pct(b.spyPct)} · cash {pct(b.cashPct, 3)}</p>
-      <h3 style={{ fontSize: 15, margin: "16px 0 6px" }}>Trades that day</h3>
+      {series.isPending ? <p className="skeleton" role="status">Loading the day's result…</p> : (<>
+      <p className="verdict" style={{ marginTop: 8 }}><span className={tone(res.pnl)}>{signedMoney(res.pnl)} · {pct(b.potPct)}</span>, {verdict}.</p>
+      <p className="muted" style={{ fontSize: 14, margin: "4px 0 0" }}>
+        {res.marked ? "The pot at this close against the close before, holdings at their closing prices" : series.isError ? "Realised from sales only: the pot's closes could not be read" : "Realised from sales only: the ledger has no close for this day"}
+        {" · "}S&amp;P 500 {pct(b.spyPct)} · cash {pct(b.cashPct, 3)}</p>
+      {res.marked && <p className="muted" style={{ fontSize: 14, margin: "2px 0 0" }}>Realised from sales that day: <span className={tone(res.realised)}>{signedMoney(res.realised)}</span></p>}
+      </>)}
+      {fills.length > 0 && (<>
+        <h3 style={{ fontSize: 15, margin: "16px 0 6px" }}>Buys and sells that day ({fills.length} fill{fills.length === 1 ? "" : "s"})</h3>
+        <ul className="rows" aria-label="Buys and sells that day">{fills.map((f, i) => (
+          <li key={`${f.coid ?? f.activity ?? ""}-${f.ts}-${i}`}><div className="row">
+            <StockBadge symbol={f.symbol} size={36} />
+            <span className="row-mid"><b>{f.side === "buy" ? "Bought" : "Sold"} {f.symbol}</b><span className="muted">{f.qty} share{f.qty === 1 ? "" : "s"} at {money(f.venue_px)}{f.side === "sell" ? ` · ${reasonText(failsafeCoid(f.coid) ? FAILSAFE_STOP : f.exit_reason)}` : ""} · {timeEt(f.filled_at ?? f.ts)}</span></span>
+          </div></li>))}</ul>
+      </>)}
+      {fillsQ.isError && <ErrorState compact what="The day's buys and sells" error={fillsQ.error} retry={() => fillsQ.refetch()} />}
+      {(trades.length > 0 || !fills.length) && <h3 style={{ fontSize: 15, margin: "16px 0 6px" }}>{fills.length ? "Day trades (retired day rules)" : "Trades that day"}</h3>}
       {trades.length ? (
         <ul className="rows" aria-label="Trades that day">{trades.map((t) => (
           <li key={t.id}><Link to={`/positions/${t.id}`} className="row">
@@ -63,7 +88,8 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
             <span className="row-mid"><b>{t.symbol}</b><span className="muted">{strat(t.strategy)} · {exitText(t.exit_reason)} · {timeEt(t.entry_ts)}</span></span>
             <span className="row-end num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b><span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></span>
           </Link></li>))}</ul>
-      ) : <p className="muted">No trades this session. Most days with no qualifying setup end flat; that is the rules working.</p>}
+      ) : fills.length ? null : fillsQ.isPending ? <p className="skeleton" role="status">Loading…</p>
+        : <p className="muted">No buys or sells this session.</p>}
       <Accordion title="More about this day" hint="broker vs shadow, setups, shadow rules, halts">
       <div className="kv">
         <span>Broker vs shadow P&amp;L</span><span /><span className="v">{signedMoney(r.day?.pnl_venue)} / {signedMoney(r.day?.pnl_shadow)} <span className="muted">(the worse is reported)</span></span>

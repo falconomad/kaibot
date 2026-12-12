@@ -56,4 +56,30 @@ describe("Report page states", () => {
     expect(t).not.toContain("No closed trades yet.");
     expect(zeros(html)).toEqual([]);
   });
+
+  it("W4-01 (#1184): 10 Dec reads the pot's real change (−$1,465.50, −1.54%), realised apart; 4 Dec lists its fills", () => {
+    const dec10: ReportResp = { session: "2026-12-10", sessions: ["2026-12-10", "2026-12-04"], start_equity: 95128.64, trades: [],
+      day: { pnl: 0, pnl_venue: 0, pnl_shadow: 0, spy_ret: -0.02932, cash_ret: 0, trades: 0 } };
+    const series = [{ session: "2026-12-09", closeEquity: 95128.64, marked: true }, { session: "2026-12-10", closeEquity: 93663.14, marked: true }];
+    const html = render(<Report />, { seeds: [...empty.filter((x) => x.key !== keys.report), { key: keys.report, data: dec10 },
+      { key: ["equity_series", 1], data: series }, { key: ["report-fills", 1, "2026-12-10"], data: [] }] });
+    const t = text(html);
+    expect(t).toMatch(/−\$1,465\.50 · −1\.54% ?, ahead of the S&P 500, behind cash\./);
+    expect(t).toMatch(/Realised from sales that day: \$0\.00/);
+    expect(t).not.toContain("$0.00 · 0.00%");
+    expect(t).not.toContain("that is the rules working");
+    expect(t).toContain("No buys or sells this session.");
+
+    const dec4: ReportResp = { ...dec10, session: "2026-12-04", start_equity: 95000 };
+    const fill = (symbol: string, ts: string) => ({ kind: "fill", source: "multi_day", ts, side: "buy", qty: 4, venue_px: 412.15, shadow_px: null,
+      fees: null, tag: null, symbol, strategy: "trend_momentum", trade_id: null, exit_reason: null, pnl_usd: null, coid: `kb1-trend_momentum-${symbol}-20261204-buy-1` });
+    const tape = [fill("TSLA", "2026-12-04T20:55:00Z"), fill("AAPL", "2026-12-04T20:54:00Z"), fill("OLD", "2026-12-03T20:54:00Z")];
+    const t4 = text(render(<Report />, { seeds: [...empty.filter((x) => x.key !== keys.report), { key: keys.report, data: dec4 },
+      { key: ["equity_series", 1], data: [{ session: "2026-12-04", closeEquity: 95099.06, marked: true }] },
+      { key: ["report-fills", 1, "2026-12-04"], data: tape }] }));
+    expect(t4).toContain("Buys and sells that day (2 fills)");
+    expect(t4).toContain("Bought TSLA");
+    expect(t4).not.toContain("OLD");
+    expect(t4).not.toContain("No trades this session");
+  });
 });
