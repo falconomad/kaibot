@@ -7,7 +7,7 @@ import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
 import { LEVELS, curve, stats } from "../lib/model";
-import { R, dateEt, day, money, pct, px, signedMoney, timeBoth, timeEt, tone } from "../lib/fmt";
+import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { exitText, ruleName } from "../lib/explain";
 import { etToday } from "../lib/derive";
 import { StockCell } from "../components/StockBadge";
@@ -56,9 +56,9 @@ export function TradeRows({ rows }: { rows: Trade[] }) {
           <tr key={t.id} className="click" tabIndex={0} aria-label={`${t.symbol} trade on ${dateEt(t.entry_ts)}: open details`}
             onClick={() => nav(`/positions/${t.id}`)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nav(`/positions/${t.id}`); } }}>
-            <td title={`code: ${t.strategy}`}><StockCell symbol={t.symbol} sub={`${t.qty} sh · ${ruleName(t.strategy)}`} />
+            <td title={`code: ${t.strategy}`}><StockCell symbol={t.symbol} sub={`${shares(t.qty)} · ${ruleName(t.strategy)}`} />
               <RuleExperiment code={t.strategy} beats={beats} /></td>
-            <td className="num muted">{dateEt(t.entry_ts)} {timeEt(t.entry_ts)}</td>
+            <td className="num muted">{dateEt(t.entry_ts)} {clock(t.entry_ts)}</td>
             <td className="muted hide-sm" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}</td>
             <td className="r num hide-sm">{px(t.entry_px)} → {t.exit_px === null ? "open" : px(t.exit_px)}</td>
             <td className={`r num ${tone(t.pnl_usd)}`}>{signedMoney(t.pnl_usd)}</td>

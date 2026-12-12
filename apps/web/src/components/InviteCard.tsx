@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fixInviteList, type InviteMade, type InviteRow } from "../lib/api";
 import { NAME } from "../brand/brand";
+import { dateWord } from "../lib/fmt";
 
 // "Invite someone" (stakeholder, 24 Nov 2026; migration 0045). The dashboard holds no service key, so it cannot send
 // an email itself: it shows the link and the code to copy or share by mail. Supabase Auth sends the invitee their own
@@ -138,7 +139,7 @@ export function InviteCard() {
             {list.data.invites.some((i) => i.can_revoke) && <th style={{ position: "relative" }}><span className="sr-only">Revoke</span></th>}</tr></thead>
           <tbody>{list.data.invites.map((i) => (
             <tr key={i.id}><td>{i.email}</td><td>{STATUS[i.status] ?? i.status}</td>
-              <td className="r num">{i.status === "open" ? new Date(i.expires_at).toLocaleDateString() : "—"}</td>
+              <td className="r num">{i.status === "open" ? dateWord(i.expires_at) : "—"}</td>
               {list.data!.invites.some((x) => x.can_revoke) && <td className="r"><RevokeCell invite={i} onDone={afterRevoke} /></td>}</tr>
           ))}</tbody>
         </table>

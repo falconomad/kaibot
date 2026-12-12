@@ -415,7 +415,7 @@ export function Shell() {
       )}
       <LogoCredit />
       <TabBar dot={red.length ? "breach" : dot} />
-      <div className="foot">Paper trading only · simulated money · times ET (CET in brackets) · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
+      <div className="foot">Paper trading only · simulated money · times in your time zone, New York (ET) in brackets · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
     </div>
   );
 }

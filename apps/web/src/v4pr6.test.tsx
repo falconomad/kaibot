@@ -102,7 +102,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const next: Run = paperRun({ id: 4, status: "scheduled", amount_usd: 95000, level: "aggressive", created_at: "2026-11-16T20:00:00Z" });
     const o = { ...ov(), run: old, heartbeat: [{ process: "engine", ts: now, detail: { state: "market_closed", next_open: "2026-11-17T09:30:00-05:00" } }] };
     const row = text(renderToStaticMarkup(<MemoryRouter><NewRunRow next={next} overview={o} /></MemoryRouter>));
-    expect(row).toBe("New run: $95,000 · Hunter · starts at the open, 09:30 ET (15:30 CET)");
+    expect(row).toBe("New run: $95,000 · Hunter · starts at the open, 15:30 (09:30 ET)");
     const html = render(<Live />, { ctx: { ...ctxFor(old, { runs: [next, old], overview: o }) }, seeds: [{ key: ["trades-all", 3], data: { total: 0, rows: [] } }] });
     expect(text(html)).toContain("New run: $95,000 · Hunter · starts at the open");
     expect(text(html)).toContain("Last run (ended)");

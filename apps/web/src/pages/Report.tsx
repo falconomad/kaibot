@@ -6,7 +6,7 @@ import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type AttributionGroup } from "../lib/api";
 import { DIM_LABEL, FLAG_TEXT, dayVsBenchmarks, etToday, evidenceVerdict, flagged, fmtR, haltResolved, haltText } from "../lib/derive";
 import { MIN_VETOES, roomAbVerdict } from "../lib/roomview";
-import { R, day, money, pct, signedMoney, timeEt, tone } from "../lib/fmt";
+import { clock, day, money, pct, R, signedMoney, tone } from "../lib/fmt";
 import { exitText, ruleLabel, ruleName, vetoText } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
@@ -85,7 +85,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
         <ul className="rows" aria-label="Trades that day">{trades.map((t) => (
           <li key={t.id}><Link to={`/positions/${t.id}`} className="row">
             <StockBadge symbol={t.symbol} size={36} />
-            <span className="row-mid"><b>{t.symbol}</b><span className="muted">{strat(t.strategy)} · {exitText(t.exit_reason)} · {timeEt(t.entry_ts)}</span></span>
+            <span className="row-mid"><b>{t.symbol}</b><span className="muted">{strat(t.strategy)} · {exitText(t.exit_reason)} · {clock(t.entry_ts)}</span></span>
             <span className="row-end num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b><span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></span>
           </Link></li>))}</ul>
       ) : fills.length ? null : fillsQ.isPending ? <p className="skeleton" role="status">Loading…</p>
@@ -109,7 +109,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
         <table className="list" tabIndex={0} aria-label="Shadow strategies (never traded, counterfactual after costs)">
           <thead><tr><th>Time (ET)</th><th>Strategy</th><th>Stock</th><th className="r">Would have made</th><th className="r">R</th></tr></thead>
           <tbody>{r.shadow!.map((s, i) => (
-            <tr key={i}><td className="num">{timeEt(s.ts)}</td><td className="muted" title={`code: ${s.strategy}`}>{strat(s.strategy)}</td><td><StockCell symbol={s.symbol} /></td>
+            <tr key={i}><td className="num">{clock(s.ts)}</td><td className="muted" title={`code: ${s.strategy}`}>{strat(s.strategy)}</td><td><StockCell symbol={s.symbol} /></td>
               <td className={`r num ${tone(s.pnl_usd)}`} title={s.veto ? `code: ${s.veto}` : undefined}>{s.pnl_usd === null ? (s.veto ? vetoText(s.veto) : "—") : signedMoney(s.pnl_usd)}</td>
               <td className="r num">{fmtR(s.r)}</td></tr>))}</tbody>
         </table>
@@ -118,7 +118,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
       {(r.halts?.length ?? 0) > 0 && (<>
         <h3 style={{ fontSize: 15, margin: "16px 0 6px" }}>Halts</h3>
         <ul style={{ margin: 0, paddingLeft: 18 }}>{r.halts!.map((h, i) => (
-          <li key={i}><span className="num">{timeEt(h.ts)}</span> <span title={`code: ${h.kind}`}>{haltText(h)}</span><HaltTag x={h} all={r.halts!} />
+          <li key={i}><span className="num">{clock(h.ts)}</span> <span title={`code: ${h.kind}`}>{haltText(h)}</span><HaltTag x={h} all={r.halts!} />
             {haltResolved(h, beat?.ts) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}</li>))}</ul>
       </>)}
       </Accordion>

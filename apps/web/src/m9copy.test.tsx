@@ -119,7 +119,7 @@ describe("a decision taken late (#517): from kb_multiday_plan's decided_at and f
   it("the note shows only while the fill session is not over", () => {
     const plans = parsePlan(rawPlan({ decided_at: "2026-11-23T15:01:00Z" }));
     expect(planNotes(plans, [], MON)).toMatchObject([{ title: "Decided late, at 10:01 ET" }]);
-    expect(planNotes(plans, [], MON)[0].text).toBe("This decision is normally taken after the close of Fri, Nov 20. It was taken during the session instead. Its orders go out at this close as usual.");
+    expect(planNotes(plans, [], MON)[0].text).toBe("This decision is normally taken after the close of Fri 20 Nov. It was taken during the session instead. Its orders go out at this close as usual.");
     expect(planNotes(plans, [], TUE)).toEqual([]);
     // caught up after the 15:50-15:57 ET send window: its orders did not go out at this close (QA-Ops on #532)
     const after = (t: string) => planNotes(parsePlan(rawPlan({ decided_at: t })), [], MON)[0].text;
@@ -145,8 +145,8 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
   });
   it("the note: when it was due, when it went out, and what was left out in plain words", () => {
     const [n] = planNotes(plans, carriesFrom([lateCarry({ NVDA: "market filter off", APA: "no bar at the last close" })], 7), TUE);
-    expect(n.title).toBe("Sent late, at the close of Tue, Nov 24");
-    expect(n.text).toBe("The orders were due at the close of Mon, Nov 23 and were not sent then. They go out once, at the close of Tue, Nov 24, sized at that day's prices.");
+    expect(n.title).toBe("Sent late, at the close of Tue 24 Nov");
+    expect(n.text).toBe("The orders were due at the close of Mon 23 Nov and were not sent then. They go out once, at the close of Tue 24 Nov, sized at that day's prices.");
     expect(n.skipped.map((x) => x.symbol)).toEqual(["NVDA", "APA"]);
     expect(n.skipped[1].text).toContain("it had no price at the last close");
     expect(planNotes(plans, carriesFrom([lateCarry()], 7), "2026-11-25")[0].text).toContain("They went out once");
@@ -161,7 +161,7 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
     const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["health"], data: health }, { key: ["md-plan", 7], data: rawPlan() },
       { key: ["book", 7], data: book }] });
     const t = text(html);
-    expect(t).toContain("Sent late, at the close of Tue, Nov 24.");
+    expect(t).toContain("Sent late, at the close of Tue 24 Nov.");
     expect(t).toContain("NVDA was left out: the market check is off");
     expect(t).not.toContain("late_of");
     expect(glitches(html)).toEqual([]);

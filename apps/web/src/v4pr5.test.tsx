@@ -88,13 +88,13 @@ describe("Trade detail: the result first, detail in accordions", () => {
   });
 });
 
-describe("Activity: the label once in full, a compact tag on rows", () => {
+describe("Activity: the label once in full, no tag on every row (#1325)", () => {
   const items: TapeItem[] = [{ kind: "fill", ts: now, side: "sell", qty: 5, venue_px: 142.18, shadow_px: 142.1, fees: 0.02, tag: null, symbol: "NVDA",
     strategy: "trend_momentum", trade_id: 7, exit_reason: "target", pnl_usd: 38.2 }];
-  it("banner row with the full label; the row's tag says Experiment, named in full for screen readers; chips on one line", () => {
+  it("banner row with the full label; no 'Experiment' tag repeated on the rows; chips on one line", () => {
     const html = render(<Tape />, { ctx, seeds: [{ key: ["tape", 1], data: items, infinite: true }] });
     expect(html).toMatch(/class="status-row exp"[^>]*><span class="status-text">Experiment: ten-year test being re-run<\/span>/);
-    expect(html).toContain('<span class="row-tag" aria-label="Experiment: ten-year test being re-run" title="Experiment: ten-year test being re-run">Experiment</span>');
+    expect(html).not.toContain('class="row-tag"');
     expect(text(html).split("Experiment: ten-year test being re-run").length - 1).toBe(1);
     expect(html).toContain('class="chips chips-scroll"');
   });

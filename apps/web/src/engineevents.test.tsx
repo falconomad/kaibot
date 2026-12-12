@@ -118,7 +118,7 @@ describe("2. orders not filled at the close", () => {
       const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["health"], data: health }, { key: ["md-plan", 7], data: plan },
         { key: ["book", 7], data: parseBook(RAW([]), 7) }] });
       const t = text(html);
-      expect(t).toContain("At the close of Nov 19, 2026");
+      expect(t).toContain("At the close of Thu 19 Nov");
       expect(t).toContain("4 shares not filled · expired at the close");
     } finally { vi.useRealTimers(); }
   });
@@ -194,7 +194,7 @@ describe("3. today in plain words", () => {
   });
   it("names the day when the note is not today's", () => {
     const t = text(inRouter(<DailyNoteCard note={{ ...NOTE_MODEL, source: "model", why: null }} now={new Date("2026-11-20T12:00:00Z")} />));
-    expect(t).toContain("Thu, Nov 19 in plain words");
+    expect(t).toContain("Thu 19 Nov in plain words");
     expect(t).toContain("Written by AI from that day's records");
   });
 });

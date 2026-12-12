@@ -77,7 +77,7 @@ describe("#207 halt rows", () => {
   it("plain text with reason and date", () => {
     expect(haltRule(RETIRED)).toBe("trend_momentum");
     expect(experimentHaltText(RETIRED, ruleName)).toBe(
-      "Experiment ended: Trend momentum retired: its book fell 21.3% from its peak on Nov 20, 2026. It trades no more until you switch it back on.");
+      "Experiment ended: Trend momentum retired: its book fell 21.3% from its peak on Fri 20 Nov. It trades no more until you switch it back on.");
     expect(experimentHaltText(BOOK, ruleName)).toBe(
       "Experiment ended: the multi-day book fell 21.3% from its peak (stop line 21%); its shares are sold, the day rules go on");
     expect(experimentHaltText(BACK, ruleName)).toBe("Trend momentum switched back on by you");

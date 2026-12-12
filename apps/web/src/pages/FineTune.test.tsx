@@ -33,7 +33,9 @@ for (const [name, path, heading] of [["Fine-tune", FINE_TUNE, "Fine-tune"]] as c
       const t = text(html);
       expect(html).toMatch(new RegExp(`<h1[^>]*>${heading}</h1>`));
       expect(t).toContain("Balanced");
-      expect(t).toContain("Same as now");
+      // #1320: while the day rules are off there is no outcome bar, nothing to apply and no live-looking figure
+      expect(t).not.toMatch(/Same as now|Review & apply|Apply at next open|trades\/mo|trades a month|max a trade|max loss a trade|daily stop/);
+      expect(t).toContain("These settings do not change current trading.");
       // Fine-tune's exclude editor has a role="status" live region, so "not loading" means no busy skeleton here.
       expect(html).not.toContain('aria-busy="true"');
       expect(glitches(html)).toEqual([]);
@@ -45,7 +47,9 @@ for (const [name, path, heading] of [["Fine-tune", FINE_TUNE, "Fine-tune"]] as c
       expect(hasAlert(html)).toBe(true);
       expect(t).toContain("Strategy settings aren't available");
       expect(t).toContain("kb_get_config does not exist");
-      expect(t).toContain("kaibo keeps trading on its level's defaults meanwhile.");
+      expect(t).toContain("Nothing in the engine changed: these settings belong to the day rules, which are switched off.");
+      expect(html).toContain("</span>. Nothing in the engine changed"); // a space after the server's sentence (audit 5, 5.9 #6)
+      expect(html).toMatch(/<button type="button"[^>]*>Try again<\/button>/);
     });
 
     it("error: an empty answer from the server is treated as an error, not as defaults", () => {
