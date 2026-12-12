@@ -1,6 +1,6 @@
--- 0074: the rule builder's storage (decision 25, "rule cards with a test budget"; epic #1337, stories #1341-#1343).
+-- 0073: the rule builder's storage (decision 25, "rule cards with a test budget"; epic #1337, stories #1341-#1343).
 -- After 0014 (kaibot.ticker_list, kaibot.ticker_check, kaibot.ticker_latest, kaibot.config_universe) and 0061
--- (kaibot.is_owner with the second factor); independent of 0062-0073. Status (applied or pending):
+-- (kaibot.is_owner with the second factor); independent of 0062-0072. Status (applied or pending):
 -- docs/ops/migrations_pending.md.
 --
 -- Why. The owner accepted decision 25 as written on 12 Dec 2026 (in chat with Product): 3 tests a month per user;

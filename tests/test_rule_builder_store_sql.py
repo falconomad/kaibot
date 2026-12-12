@@ -1,4 +1,4 @@
-"""Decision 25 (accepted 12 Dec 2026): the rule builder's storage, migration 0074. Drafts of the five fields, the
+"""Decision 25 (accepted 12 Dec 2026): the rule builder's storage, migration 0073. Drafts of the five fields, the
 read-back, freeze-and-request-test with the budget of 3 a month, the frozen pre-registration and its sha256, and the
 owner-only rights. Needs a scratch Postgres with the migrations applied (KAIBOT_TEST_PG; CI makes one)."""
 
@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 PG = os.environ.get("KAIBOT_TEST_PG")
-pytestmark = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0074 applied")
+pytestmark = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0073 applied")
 OWNER, OTHER = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
 SETUP = f"""
 alter table kaibot.rule_test_request disable trigger rule_test_request_guard;
