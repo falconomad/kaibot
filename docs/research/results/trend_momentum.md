@@ -43,7 +43,7 @@ Research window. "Against the frozen rule" is the neighbour's CAGR minus the fro
 
 Report `engine_balanced_trend_momentum_pit_20261123T130025.json`, run 2026-11-23T13:00:25+00:00 at code `0743ef0`. Account `trend_momentum|base|1x|cap100|hold`. Engine: simbroker. Universe: point_in_time. Cost model: 1.0. SPY series: spy_total_return. Stocks in the view: 489.
 
-> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): re-run pending: the engine + SimBroker run on the 726-key view is the owner's, by hand (the runner refuses engine targets), #870.
+> **Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the 726-key view, job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637).
 
 Status as the report states it: engine + SimBroker (decision 15): strategy plug-ins, closing-auction orders, cost model v1 with impact as pre-registered; the ledger is the documented stand-in until #117 lands
 

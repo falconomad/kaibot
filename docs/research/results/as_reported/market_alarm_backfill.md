@@ -1,4 +1,4 @@
-> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): re-run pending: its second measure (M2) reads the newest engine + SimBroker point-in-time run of trend_momentum in the runner's reports, so it will be queued (`market_alarm_report.py --start 2016-01-01 --end 2024-12-31`, as job market-alarm-amend1-2026-11-25) once the owner's engine run on 726 keys is copied there (#870).
+> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): re-run queued on the 726-key view, job `market-alarm-726-c5-2026-12-12` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
 
 # Market-event alarm: backfill and the eight comparisons (2026-11-25)
 

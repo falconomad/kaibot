@@ -59,7 +59,7 @@ def test_every_listed_replacement_is_a_queued_or_posted_job_or_says_why():
     ids = {j["id"] for j in yaml.safe_load((ROOT / "ops" / "runner" / "queue.yaml").read_text())["jobs"]}
     for prefix, r in sp.REPLACEMENTS:
         assert r.job in ids or (r.job is None and r.note), prefix
-        assert r.url is None or r.url.startswith("https://github.com/falconomad/kaibot/issues/812#issuecomment-")
+        assert r.url is None or r.url.startswith(sp._C) or r.url == sp.C5_POST
     for name, r in sp.STUDY_PAGES.items():
         assert r.note and "#870" in r.note, name
 
@@ -152,7 +152,20 @@ def test_decisions_18_and_19_mark_their_501_key_figures(name):
 
 
 def test_every_runner_rerun_of_812_that_posted_links_its_result():
-    """#870: the runner posted every queued re-run of #812 by 30 Nov; only the owner's engine run is still pending."""
+    """#870: the runner posted every queued re-run of #812 by 30 Nov, and the engine run (owner step C5, a runner job
+    since #1136) on 9 Dec: nothing is pending and every replacement is a runner job."""
     pending = [(prefix, r.job) for prefix, r in sp.REPLACEMENTS if r.job and not r.url]
     assert pending == []
-    assert [prefix for prefix, r in sp.REPLACEMENTS if not r.job] == ["engine_"]
+    assert [prefix for prefix, r in sp.REPLACEMENTS if not r.job] == []
+
+
+def test_the_alarm_study_rerun_is_queued_after_the_engine_run():
+    """#870: the alarm study's M2 reads the newest engine run in the runner's reports, so its re-run is queued after
+    the C5 run posted; then the results pages are exported again with it."""
+    jobs = {j["id"]: j for j in yaml.safe_load((ROOT / "ops" / "runner" / "queue.yaml").read_text())["jobs"]}
+    r = sp.STUDY_PAGES["market_alarm_backfill.md"]
+    alarm = jobs[r.job]
+    assert alarm["script"] == "scripts/market_alarm_report.py" and alarm["posts_to_issue"] == 870
+    assert alarm["args"] == ["--start", "2016-01-01", "--end", "2024-12-31"]
+    export = [j for j in jobs.values() if j["script"] == "scripts/export_results.py" and r.job in j.get("needs", [])]
+    assert len(export) == 1 and export[0]["posts_to_issue"] == 870
