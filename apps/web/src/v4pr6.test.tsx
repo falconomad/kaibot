@@ -75,11 +75,11 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
     expect(html.match(/<table class="list"/g)).toHaveLength(3); // W4-05 (#1188): the levels, the retired day rules (accordion), all runs
     expect(html).not.toContain("level-card");
-    expect(html).toMatch(/<button class="danger full-sm">Flatten and stop<\/button>/);
+    expect(html).not.toContain("Flatten and stop"); // page map v5 (#1322): the controls are on Safety
     expect(html).not.toContain('role="dialog"');
     expect(html).toMatch(/<select aria-label="Run shown"/);
     const t = text(html);
-    for (const h of ["This run", "Controls", "The levels", "All runs", "Account"]) expect(t).toContain(h);
+    for (const h of ["This run", "The levels", "All runs", "Account"]) expect(t).toContain(h);
     expect(t).toContain("Pick a run in the Run menu above to look at it.");
   });
   it("one run: no picker, the run's name as before", () => {

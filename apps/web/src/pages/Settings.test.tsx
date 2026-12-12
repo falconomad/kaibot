@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { Settings } from "./Settings";
-import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text } from "./testkit";
+import { Settings, runSentence } from "./Settings";
+import { boom, ctxFor, emptyOverview, glitches, hasStatus, paperRun, render, replayRun, text } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
@@ -8,11 +8,11 @@ vi.mock("../lib/api", () => import("./testkit-api"));
 const run = paperRun();
 
 describe("Run & settings page states", () => {
-  it("loading: the run is shown, and the controls have a placeholder until the overview arrives", () => {
+  it("loading: the run is shown; the controls are on Safety now (page map v5), so nothing waits here", () => {
     const html = render(<Settings />, { ctx: ctxFor(run, { overview: undefined }) });
-    expect(hasStatus(html)).toBe(true);
     expect(text(html)).toContain("This run");
     expect(text(html)).not.toContain("Pause entries");
+    expect(html).toContain('href="/safety"');
   });
 
   it("empty: a fresh run with no level change and no other runs", () => {
@@ -20,7 +20,7 @@ describe("Run & settings page states", () => {
     const t = text(html);
     expect(t).toContain("Scheduled change none");
     expect(t).toContain("Started / ended — / —");
-    expect(t).toContain("Pause entries");
+    expect(t).not.toContain("Pause entries");
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
   });
@@ -33,12 +33,10 @@ describe("Run & settings page states", () => {
     expect(hasStatus(html)).toBe(false);
   });
 
-  it("error: the overview failed, so the controls say they couldn't load instead of disappearing", () => {
+  it("error: the overview failed; Settings still shows its sections (the controls' error is on Safety)", () => {
     const html = render(<Settings />, { ctx: ctxFor(run, { overview: undefined, overviewError: boom() }) });
-    expect(hasAlert(html)).toBe(true);
-    expect(text(html)).toContain("The run controls couldn't load.");
-    expect(text(html)).toContain("Try again");
     expect(text(html)).toContain("All runs");
+    expect(text(html)).not.toContain("The run controls couldn't load.");
   });
 
   it("phones (mobile audit, 4 Dec 2026): the levels' last column keeps 16em, so its rows stay short", async () => {
@@ -60,5 +58,24 @@ describe("Run & settings page states", () => {
     expect(t).toContain("This run now: 3.2% below its peak, ends at 27%");
     expect(t).toContain("Retired day rules");
     expect(t).toContain("They do not limit the book above.");
+  });
+});
+
+describe("page map v5 (#1322): Settings in short sections", () => {
+  it("an h1, then Appearance, This device, People, Sign-in, Runs, Account in that order; Start over is a plain row under Runs", () => {
+    const a = paperRun();
+    const html = render(<Settings />, { ctx: ctxFor(a, { runs: [a] }) });
+    expect(html).toContain('<h1 class="page-title">Settings</h1>');
+    const heads = [...html.matchAll(/<h2 class="section-h"[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
+    expect(heads).toEqual(["Appearance", "This device", "People", "Sign-in", "Runs", "Account"]);
+    const runs = html.slice(html.indexOf(">Runs</h2>"), html.indexOf(">Account</h2>"));
+    expect(runs).toMatch(/<a class="more-row startover-row" href="\/start"[^>]*><span><b>Start over…<\/b>/);
+    expect(html).not.toMatch(/<button class="primary">New run/);
+  });
+  it("this run as a sentence; no run in progress: 'Start a new run…'", () => {
+    expect(runSentence(paperRun({ started_on: "2026-11-16", amount_usd: 95000 }), "aggressive")).toMatch(/^This run started on .*16.* with \$95,000(\.00)? at Hunter\.$/);
+    const ended = paperRun({ status: "stopped" });
+    const html = render(<Settings />, { ctx: ctxFor(ended, { runs: [ended] }) });
+    expect(text(html)).toContain("Start a new run…");
   });
 });

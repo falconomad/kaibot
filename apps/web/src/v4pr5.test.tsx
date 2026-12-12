@@ -26,7 +26,8 @@ describe("Engine: status first", () => {
     const html = render(<Health />, { ctx, seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
     // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
-    expect(t).toMatch(/^Engine Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today/);
+    expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
+    // #1322: Engine is Safety: one status sentence, then the controls moved from Run & settings, before the checks
     // W-3: the row says "Running", not the heartbeat's raw `state` ("trading": the retired intraday entry window)
     expect(t).toContain("Safety checks Engine Running · mac OK Watchdog watching");
     expect(t).toContain("Safety net Armed");
