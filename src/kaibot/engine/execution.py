@@ -189,3 +189,71 @@ def flatten_at_close(holding) -> bool:
     """Holding policy per rule: an intraday sleeve is flattened at the close minus 5 minutes, a multi-day one is
     not (it keeps its protective stop at the broker overnight)."""
     return str(getattr(holding, "value", holding)) != "multi_day"
+
+
+# ---------------------------------------------------------------- audit 4, S-1: the running cash budget
+@dataclass(frozen=True)
+class CashCut:
+    """A buy the cash budget reduced: send `shares` (at least one, fewer than asked); the rest is withheld for
+    `why` (journalled once, `md_withheld`). The target loop sends the cut order and does not cancel it while it
+    works for the shares it does not add (engine/targets.reconcile_targets)."""
+
+    shares: int
+    why: str
+
+
+@dataclass
+class CashBudget:
+    """Audit 4, S-1 (P1): the pre-send gate adds a send's buys up against the cash. The paper account lends
+    (multiplier 4), so the venue does not refuse a buy the pot cannot pay for: the engine must. `allow_leverage:
+    false` (config/profiles.yaml, `risk.profiles.allow_leverage`; true is refused) is this ceiling: with no short
+    and cash kept at or above zero, gross at live prices is at most 100% of equity at live prices.
+
+    One budget per pass of the target loop, which walks the plan in its order (sales, resizes, buys best first,
+    carried buys; `daily.plan_session`). For each buy, the room is the run's cash now (the ledger's: booked fills)
+    plus what the session's working sales will bring, less what its working buys will cost, less `floor` (the book's
+    cash floor, `min_cash_pct` of equity: the small buffer for fees and slippage beyond the quote). `working`: the
+    working, non-protective orders of the run as (side, shares left, price or None), priced by the caller at the
+    live quote (a buy at its ask, a sale at its bid; else the sizing close). A buy that fits goes out whole; the first
+    that does not is cut to the whole shares that fit (`CashCut`) or, without room for one, withheld; every buy
+    after it in the pass waits (rank order: a cheaper, lower-ranked name is not bought ahead of a better one). A
+    working buy whose price is unknown withholds every buy (its cost cannot be bounded); a sale whose price is
+    unknown brings nothing. Sales are never asked here (they are never withheld). Pure: no reads, no clock."""
+
+    cash: float
+    floor: float
+    stopped: str | None = None  # the buy that did not fit whole in this pass
+
+    def room(self, working) -> float:
+        r = float(self.cash) - float(self.floor)
+        for side, shares, px in working:
+            ok = px is not None and math.isfinite(px) and px > 0
+            if side == "sell":
+                r += float(shares) * px if ok else 0.0
+            elif not ok:
+                return -math.inf
+            else:
+                r -= float(shares) * px
+        return r
+
+    def check(self, symbol: str, qty: float, price: float | None, *, working=()) -> str | CashCut | None:
+        if self.stopped is not None:
+            return (f"{WITHHELD}cash: the better-ranked buy of {self.stopped} did not fit the cash whole; the buys "
+                    "after it wait")
+        if not (price is not None and math.isfinite(price) and price > 0):
+            self.stopped = symbol
+            return f"{WITHHELD}cash: no price to value the buy against the cash"
+        room = self.room(working)
+        cost = float(qty) * float(price)
+        if cost <= room + 1e-6:
+            return None
+        self.stopped = symbol
+        fit = int(math.floor(max(room, 0.0) / float(price) + 1e-9)) if math.isfinite(room) else 0
+        fit = min(fit, int(qty) - 1)
+        said = (f"cash: {float(qty):g} shares at {float(price):.2f} cost ${cost:,.0f}, the room is "
+                f"${max(room, 0.0):,.0f} (cash ${self.cash:,.0f} with the working orders, less the floor "
+                f"${self.floor:,.0f})" if math.isfinite(room) else
+                "cash: a working buy has no price, so the room is unknown")
+        if fit >= 1:
+            return CashCut(fit, f"{WITHHELD}reduced to {fit} of {float(qty):g} shares; {said}")
+        return f"{WITHHELD}{said}"

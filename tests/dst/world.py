@@ -418,6 +418,8 @@ class Scenario:
     reverse_splits: bool = False
     # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
     audit_v1_venue: bool = True
+    # audit 4, S-1: the run's level (its rule's exposure cap: 60% at balanced, 100% at aggressive, so the pot binds)
+    level: str = "balanced"
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -1239,14 +1241,14 @@ class World:
             self.s = scenario = replace(scenario, plan=real_plan(self.rule_s, self.daily_all, week))
         else:
             self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
-        pol = load_profiles()["balanced"]
+        pol = load_profiles()[scenario.level]
         self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
-            self.rule_s, pol, rule_book_limits(MD, "balanced", research=True))))
+            self.rule_s, pol, rule_book_limits(MD, scenario.level, research=True))))
         self.rules = [self.rule]
         if scenario.rules == 2:
             r2 = Scripted2(plan=self.rule_s.plan)
             self.rules.append(ld.Rule(r2, ld.live_builder(r2, ld.live_limits(
-                r2, pol, rule_book_limits(MD, "balanced", research=True)))))
+                r2, pol, rule_book_limits(MD, scenario.level, research=True)))))
         self.jpath = self.root / "journal.sqlite"
         self.eng: Engine | None = None
         self.rep: Replicator | None = None
@@ -1283,7 +1285,7 @@ class World:
         self._first_ok: dict[str, datetime] = {}
         self._run_seen: datetime | None = None  # the first pass that saw the run (see _could_decide)
         self._first_due: dict[str, datetime] = {}
-        self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": "balanced"},
+        self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": self.s.level},
                                         "idempotency_key": "dst-run", "applied_at": None})
 
     # ------------------------------------------------------------ small things
@@ -2143,7 +2145,8 @@ class Checker:
                       f"(equity {eq:.0f}, close {close(s):.2f}, ATR {atr(s):.2f}), and it is not the last buy")
         spent = sum(q * close(s) for s, q in buys)
         room = cash + sales - CASH_RESERVE * eq
-        if spent > room + 0.01 * eq:
+        if buys and spent > room + 0.01 * eq:  # audit 4, S-1: a send without buys spends nothing (an up-day's
+            # send can leave the cash under the 3% reserve: the next sends judged against it buy nothing)
             w.bad(f"invariant 15c: the buys of {b['session']} cost {spent:.0f}, the cash, sales and reserve allow "
                   f"{room:.0f}")
         self.sized.append((str(b["session"]), len(buys)))

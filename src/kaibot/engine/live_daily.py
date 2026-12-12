@@ -173,9 +173,10 @@ from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, 
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
-from kaibot.engine.targets import Target, reconcile_targets
+from kaibot.engine.targets import Target, budget_presend, reconcile_targets
 from kaibot.risk.gate import BOOK_FLOORS, BOOK_HARD_CEILINGS, BookLimits, RiskPolicy, validate_book
 from kaibot.risk.portfolio import PortfolioBuilder
+from kaibot.risk.profiles import allow_leverage
 from kaibot.strategies.base import TargetList
 from kaibot.strategies.momentum import RESIZE_BUFFER
 
@@ -988,6 +989,7 @@ class LiveDaily:
         # M9 1.16 (#441): symbols -> Alpaca latest-quote rows, for the pre-send gate. None: no gate (research, replays)
         self.quotes = quotes
         self.presend_gate = PreSendGate()
+        self.allow_leverage = allow_leverage()  # audit 4, S-1: read (false only; true is refused, the engine stops)
         self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
 
     # ---------------------------------------------------------------- state
@@ -2344,46 +2346,85 @@ class LiveDaily:
         return out
 
     def _gate_check(self, r: Rule, session: date, targets: Sequence[Target]):
-        """The target loop's `presend` for this tick, or None without a quote source. The quotes are read once,
-        only when the loop has a BUY to send (sales go out first and never wait for the read), for every stock of
-        the plan in one request (`read_quotes`). Audit 3, E-1: when the venue refuses that request because of one
-        name in it, each stock is read on its own, so the others keep their live-quote check. The stocks that
-        still have no quote are checked at their prior close, as before, and one `multi_day_error` event (step
-        `presend_quotes`) per session names them (`no_quote`); when the whole read failed, that is every stock."""
-        if self.quotes is None:
-            return None
+        """The target loop's `presend` for this tick. The quotes are read once, only when the loop has a BUY to
+        send (sales go out first and never wait for the read), for every stock of the plan in one request
+        (`read_quotes`). Audit 3, E-1: when the venue refuses that request because of one name in it, each stock is
+        read on its own, so the others keep their live-quote check. The stocks that still have no quote are checked
+        at their prior close, as before, and one `multi_day_error` event (step `presend_quotes`) per session names
+        them (`no_quote`); when the whole read failed, that is every stock. Without a quote source (replays) there
+        is no per-order gate and every price is the sizing close.
+
+        Audit 4, S-1: then the pass's cash budget (`targets.budget_presend`, execution.CashBudget; the research
+        runner uses the same): each buy, in the plan's order, against the run's cash, the session's working sales
+        and buys, less the book's cash floor (`min_cash_pct` of equity), priced at the live quote (a buy at the ask,
+        a sale at the bid; else the sizing close). The first buy that does not fit is cut to the whole shares that
+        do or withheld, and every buy after it waits; each such buy is journalled once (`md_withheld`). This is
+        `all_levels.allow_leverage: false` (`risk.profiles.allow_leverage`, read at the start; true is refused)."""
         symbols = sorted({t.symbol for t in targets})
         state: dict = {}
 
-        def check(t: Target, side: str, qty: float) -> str | None:
-            if side != "buy":
+        def load() -> None:
+            if state:
+                return
+            state["closes"] = self._sizing_closes(r.name, session, symbols)
+            state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
+            try:
+                lim, eq = r.builder.limits, float(self.account.equity())
+                state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
+                state["floor"] = eq * float(lim.min_cash_pct) / 100
+            except Exception:
+                log.exception("pre-send gate: no value cap (the book's limits or equity are unreadable)")
+            if self.quotes is None:
+                return
+            state["quotes"], unread, why = read_quotes(self.quotes, symbols)
+            if not unread:
+                self._said.pop(f"{r.name}:quotes", None)
+            elif self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
+                self._said[f"{r.name}:quotes"] = str(session)
+                every = len(unread) == len(symbols)
+                self.event("multi_day_error", {
+                    "step": "presend_quotes", "strategy": r.name, "session": str(session), "error": why,
+                    "no_quote": {x: w[:120] for x, w in sorted(unread.items())[:NOT_TRADABLE_SHOWN]},
+                    "action": "orders are checked at the prior close" if every else
+                              f"{len(unread)} of {len(symbols)} stocks are checked at the prior close (named "
+                              "in no_quote); the others at their live quotes"})
+
+        def gate(t: Target, side: str, qty: float) -> str | None:
+            if side != "buy" or self.quotes is None:
                 return None  # a sale is never withheld, and it never waits for the quote read either (QA-Ops, #490)
-            if not state:
-                state["closes"] = self._sizing_closes(r.name, session, symbols)
-                state["cap"] = None
-                try:
-                    lim = r.builder.limits
-                    state["cap"] = float(self.account.equity()) * float(lim.max_name_pct) / 100 \
-                        * (1 + self.presend_gate.collar)
-                except Exception:
-                    log.exception("pre-send gate: no value cap (the book's limits or equity are unreadable)")
-                state["quotes"], unread, why = read_quotes(self.quotes, symbols)
-                if not unread:
-                    self._said.pop(f"{r.name}:quotes", None)
-                elif self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
-                    self._said[f"{r.name}:quotes"] = str(session)
-                    every = len(unread) == len(symbols)
-                    self.event("multi_day_error", {
-                        "step": "presend_quotes", "strategy": r.name, "session": str(session), "error": why,
-                        "no_quote": {x: w[:120] for x, w in sorted(unread.items())[:NOT_TRADABLE_SHOWN]},
-                        "action": "orders are checked at the prior close" if every else
-                                  f"{len(unread)} of {len(symbols)} stocks are checked at the prior close (named "
-                                  "in no_quote); the others at their live quotes"})
+            load()
             return self.presend_gate.check(side, qty, close=state["closes"].get(t.symbol),
                                            quote=quote_from_alpaca(state["quotes"].get(t.symbol)), now=self.now(),
                                            max_value=state["cap"])
 
-        return check
+        def price(sym: str, side: str) -> float | None:
+            load()
+            q = quote_from_alpaca(state["quotes"].get(sym))
+            px = (q.ask if side == "buy" else q.bid) if q is not None else None
+            if px is not None and math.isfinite(px) and px > 0:
+                return float(px)
+            px = state["closes"].get(sym)
+            if px is None:  # a working order of a stock outside this plan: the ledger's mark
+                mark = self.account.held(r.name).get(sym, (0.0, None))[1]
+                px = float(mark) if mark is not None else None
+            return px
+
+        def floor() -> float:
+            load()
+            return state["floor"]
+
+        check = None
+
+        def presend(t: Target, side: str, qty: float):
+            nonlocal check
+            if side != "buy":
+                return None
+            if check is None:
+                check = budget_presend(self.om, str(session), cash=self.account.cash, floor=floor(), price=price,
+                                       gate=gate)
+            return check(t, side, qty)
+
+        return presend
 
     def _note_withheld(self, rule: str, session: date, rid: int, withheld) -> list[list]:
         """Journal each withheld buy once per (rule, session, stock, side) (`md_withheld`: the record for the
