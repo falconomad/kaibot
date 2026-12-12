@@ -165,3 +165,39 @@ describe("the service worker", () => {
     expect(src).toContain('url.pathname.startsWith("/api/")');
   });
 });
+
+// Web push (decision 28, #1233): a push shows a notification (never stores anything); a tap opens the app on the page
+// the message names, only a path on this site.
+describe("push and notificationclick", () => {
+  function pushScope() {
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const shown: { title: string; o: { body: string; data: { url: string }; tag?: string } }[] = [];
+    const opened: string[] = [], focused: string[] = [];
+    const clientsList: { url: string; focus(): Promise<void>; navigate(u: string): Promise<void> }[] = [];
+    const self = { location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => { handlers[t] = f; },
+      registration: { showNotification: async (title: string, o: never) => { shown.push({ title, o }); } },
+      clients: { matchAll: async () => clientsList, openWindow: async (u: string) => { opened.push(u); } } };
+    const caches = { open: async () => ({}), keys: async () => [], delete: async () => true };
+    new Function("self", "caches", "fetch", "Request", "Response", "URL", swSource(FILES))(self, caches, () => { throw new Error("no network"); }, class {}, {}, URL);
+    const fire = async (t: string, e: Record<string, unknown>) => { let p: Promise<unknown> = Promise.resolve(); handlers[t]({ ...e, waitUntil: (x: Promise<unknown>) => { p = x; } }); await p; };
+    return { fire, shown, opened, focused, clientsList };
+  }
+  it("shows the message's title and body, and keeps only a path on this site", async () => {
+    const w = pushScope();
+    await w.fire("push", { data: { json: () => ({ title: "kaibo stopped new buys", body: "Open kaibo to look.", url: "/health", tag: "halt" }) } });
+    await w.fire("push", { data: { json: () => ({ title: "x", url: "https://evil.example/" }) } });
+    await w.fire("push", { data: { json: () => { throw new Error("not json"); } } });
+    expect(w.shown.map((s) => [s.title, s.o.data.url])).toEqual([["kaibo stopped new buys", "/health"], ["x", "/"], ["kaibo", "/"]]);
+    expect(w.shown[0].o.tag).toBe("halt");
+  });
+  it("a tap focuses an open window on that page, or opens one", async () => {
+    const w = pushScope();
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/positions" } } });
+    expect(w.opened).toEqual(["/positions"]);
+    const went: string[] = [];
+    w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => { went.push("focus"); }, navigate: async (u) => { went.push(u); } });
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/health" } } });
+    expect(went).toEqual(["focus", "/health"]);
+    expect(w.opened).toEqual(["/positions"]);
+  });
+});

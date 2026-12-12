@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GateResp } from "../lib/api";
 import { Gate } from "./Gate";
+import { acrossReleases } from "../lib/gateview";
 import { boom, glitches, hasAlert, hasStatus, render, text, zeros } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
@@ -72,5 +73,24 @@ describe("#885 (W-8): the rule that trades now is not counted against the closed
     day.latest!.report.strategies = { dip_reversal: st };
     const t = text(render(<Gate />, { seeds: [{ key, data: day }] }));
     expect(t).toContain("900 more needed before it can pass");
+  });
+});
+
+// Audit 4, W4-06 (#1220): production's report of 11 Dec said "sessions 2" (the count starts again at each release); the
+// page now also counts the run's own sessions across releases, from kb_overview's daily rows and the reports' code versions.
+describe("#1220 (W4-06): the count across releases", () => {
+  it("sessions on the current code beside the run's sessions over every release", () => {
+    const g = structuredClone(production);
+    g.history = [{ id: 14, ts: "2026-12-04T21:00:27Z", session: "2026-12-04", overall: "keep collecting", fingerprint: "54aab4a394ee75a2", status: {}, n_trades: {} },
+      { id: 9, ts: "2026-11-27T21:00:00Z", session: "2026-11-27", overall: "keep collecting", fingerprint: "0ld0ld0ld0ld0ld0", status: {}, n_trades: {} }];
+    const t = text(render(<Gate />, { seeds: [{ key, data: g }] }));
+    expect(t).toContain("Sessions on the current code 4 (since");
+    expect(t).toContain("Sessions in this run, all releases 2 since Fri 27 Nov · 2 code versions");
+  });
+  it("acrossReleases: none without a report; distinct sessions and versions", () => {
+    expect(acrossReleases([], [], null)).toBeNull();
+    const a = acrossReleases([{ session: "2026-11-20" }, { session: "2026-11-23" }], [{ fingerprint: "a", session: "2026-11-20" }, { fingerprint: "b", session: "2026-11-23" }],
+      { fingerprint: "b", report: { frozen_since: "2026-12-10", strategies: { trend_momentum: { sessions: 2 } } } });
+    expect(a).toEqual({ sessions: 2, since: "2026-11-20", releases: 2, current: 2, frozenSince: "2026-12-10" });
   });
 });
