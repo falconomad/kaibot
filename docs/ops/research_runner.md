@@ -157,7 +157,9 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   for `trend_momentum_gbm.py`).
 - **`data/`.** The runner has a `data/` of its own. `install_runner.sh` links into it each folder of the engine's
   `data/` that the jobs read (`daily/`, `bars_1m/`, `earnings/`, ...), **except** `data/live` (the engine's journal and
-  state), `data/runner`, `RELEASE`, `HOLD` and `release_history.log`, which are never linked. What the jobs write
+  state), `data/runner`, `RELEASE`, `HOLD` and `release_history.log`, which are never linked. A folder the engine
+  makes after the install (`data/alt` of the new-listing watch, #376) is linked at the runner's next tick by the same
+  rule (`research_runner.link_engine_data`; `runner.log` says "linked ..."); nothing is copied or removed. What the jobs write
   (`reports/`, `alarm/`, `fundamentals/`) is the runner's own: copied once from the engine's (an
   APFS clone, no extra space), then written only in the runner's checkout. **The trial registry is not copied
   (#873, decision 21):** `data/trials.jsonl` is a link to the engine's, so the owner's hand runs and the runner's
