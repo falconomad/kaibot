@@ -11,7 +11,7 @@ import {
 } from "../lib/config";
 import { money } from "../lib/fmt";
 import { RETIRED_TEXT } from "../lib/explain";
-import { DayBar, ExcludeEditor, LOCKED, LockIcon, OffNote, reducedMotion, useStrategy, usd0, type Ctx } from "./StrategyShared";
+import { DAY_RULES_ON, DayBar, ExcludeEditor, LOCKED, LockIcon, OffNote, reducedMotion, useStrategy, usd0, type Ctx } from "./StrategyShared";
 
 /** Up/Down/Home/End move between the accordion's row headers (Enter/Space toggle them, as native buttons). */
 function rowKeys(e: KeyboardEvent<HTMLButtonElement>) {
@@ -49,8 +49,9 @@ export function FineTune() {
     else edit({ ...body, timing: { ...body.timing, [k]: v } });
   };
   const note: Partial<Record<NumKey, string>> = {
-    risk_per_trade_pct: `≈ ${usd0(usd.maxLoss)} max loss a trade`, max_position_pct: `≈ ${usd0(usd.position)} max a position`,
-    daily_stop_pct: `≈ −${usd0(usd.dailyStop)} stops the day`, run_drawdown_end_pct: `ends near ${usd0(usd.runEndsNear)}`,
+    // #1320: no dollar figure while the day rules are off (it would read as the pot's current limits)
+    ...(DAY_RULES_ON ? { risk_per_trade_pct: `≈ ${usd0(usd.maxLoss)} max loss a trade`, max_position_pct: `≈ ${usd0(usd.position)} max a position`,
+      daily_stop_pct: `≈ −${usd0(usd.dailyStop)} stops the day`, run_drawdown_end_pct: `ends near ${usd0(usd.runEndsNear)}` } : {}),
     max_positions: `${levelName} max ${b.max_positions.max}`, max_entries_per_day: `${levelName} max ${b.max_entries_per_day.max}`,
     vix_max: num("vix_max") < b.vix_max.max ? "stricter than the crisis gate" : "only the crisis gate", pause_minutes: num("pause_minutes") > b.pause_minutes.min ? "longer than standard" : "standard",
   };
@@ -72,13 +73,13 @@ export function FineTune() {
       <h1 className="kb-h1" tabIndex={-1}>Fine-tune</h1>
       <span className="muted">Every setting, one row each. Pickier or smaller, never riskier than {levelName}.</span>
       <OffNote />
-      <div className="num muted" style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", fontSize: 15 }}>
+      {DAY_RULES_ON && <div className="num muted" style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", fontSize: 15 }}>
         <span><b style={{ color: "var(--ink)" }}>≈ {Math.round(est.perMonth)}</b> trades a month</span>
         <span><b style={{ color: "var(--ink)" }}>{usd0(usd.maxLoss)}</b> max loss a trade</span>
         <span><b style={{ color: "var(--ink)" }}>{usd0(usd.position)}</b> largest position</span>
         <span><b style={{ color: "var(--ink)" }}>−{usd0(usd.dailyStop)}</b> daily stop</span>
         <span>on a {money(pot)} pot</span>
-      </div>
+      </div>}
     </div>
 
     <FocusEditor body={body} edit={edit} ctx={ctx} />
