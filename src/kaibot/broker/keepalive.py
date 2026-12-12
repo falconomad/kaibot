@@ -6,10 +6,11 @@ renewal and the order itself per buy). `open_url` is a drop-in for `urlopen(requ
 `http.client.HTTPSConnection` per (thread, host) and reuses it while it is fresh.
 
 The callers' semantics are unchanged: an HTTP status of 400 or more raises `urllib.error.HTTPError` (with the body
-readable), a connection or protocol failure raises `urllib.error.URLError` (the connection is dropped), a timeout
-raises `TimeoutError`. Their own retry rules decide what happens next, exactly as with `urlopen`; nothing is retried
-here. A connection idle for longer than IDLE_S is not reused (the server may have closed it), so a request is not
-written into a socket the far end already dropped after a quiet spell.
+readable), and so does a redirect (urlopen would follow it; this connection does not); a connection or protocol
+failure raises `urllib.error.URLError` (the connection is dropped), a timeout raises `TimeoutError`. Their own retry
+rules decide what happens next, exactly as with `urlopen`; nothing is retried here. A connection idle for longer
+than IDLE_S is not reused (the server may have closed it), so a request is not written into a socket the far end
+already dropped after a quiet spell.
 
 Only for plain `https://` requests without a proxy: with HTTPS_PROXY / https_proxy / ALL_PROXY set (a sandbox, a
 corporate network) every request goes through `urlopen` as before, which honours the proxy.
@@ -124,7 +125,10 @@ def open_url(req: urllib.request.Request, timeout: float | None = None, *, conne
         _drop(key)
     else:
         pool[key][1] = time.monotonic()
-    if r.status >= 400:
+    if not 200 <= r.status < 300:
+        # #1196: urlopen follows a redirect, this connection does not: a 3xx (a captive portal, a moved host) is an
+        # HTTPError too, never its empty body handed back as an answer (the store reads an empty answer as None, and
+        # the lease reads None as "not ours")
         import io
 
         msg = Message()
