@@ -28,6 +28,7 @@ WRITE_ALLOWED = {("labeler.yml", "label"): {"pull-requests": "write"},
                  ("fuzz.yml", "report"): {"issues": "write"},  # the same, for a fuzzing finding
                  ("mutation.yml", "report"): {"issues": "write"},  # rewrites the mutation tracking issue
                  ("drills.yml", "report"): {"issues": "write"},  # the same, for a failing fail-safe drill
+                 ("review-dates.yml", "report"): {"issues": "write"},  # #1266: switches past their review date
                  ("release.yml", "tag"): {"contents": "write"}}  # #682: the rel-YYYYMMDD-N tag, gh api only
 # the only secrets any workflow may read: workflow file -> (job, the secrets it reads)
 SECRETS_ALLOWED = {"heartbeat-watch.yml": ("watch", {"HEARTBEAT_MONITOR_KEY", "HEALTHCHECKS_HEARTBEAT_URL"})}
