@@ -127,3 +127,25 @@ def test_a_credit_that_is_not_the_split_s_new_shares_is_not_adopted(tmp_path, mo
     assert split_key("B", DAY2, 2.0) not in b.booked
     said = [e for e in _events(a, "corporate_action_not_adopted") if e["payload"].get("symbol") == "B"]
     assert len(said) == 1 and "7" in said[0]["payload"]["why"]
+
+
+def test_a_credit_after_the_book_went_flat_is_adopted_at_the_session_start(tmp_path, monkeypatch):
+    """The run held only B (bought before DAY1, the ex-date), sold it in DAY1's session; support's credit comes in
+    the evening. The run holds nothing at DAY2's start, and the credit is still adopted then."""
+    early = {"forward_splits": [{"id": "f0", "symbol": "B", "cusip": "c", "new_rate": 2, "old_rate": 1,
+                                 "process_date": DAY1, "ex_date": DAY1}]}
+    a = Held(tmp_path, monkeypatch, Feed(early))
+    a.ticks(a.open1, 0, 30)
+    pb = float(a.eng.market.last_close("B"))
+    a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": "B", "side": "buy", "qty": 10.0, "px": pb,
+                         "fees": 0.0, "coid": f"kb{a.rid}-{MD}-B-20260731-target-1", "session": "2026-07-31"})
+    a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": "B", "side": "sell", "qty": 10.0, "px": pb,
+                         "fees": 0.0, "coid": f"kb{a.rid}-{MD}-B-20260803-sell-1", "session": DAY1})
+    a.ticks(a.open1, 30, 390)
+    a.after_close(a.open1)
+    assert not a.eng.ledger.book(a.rid).sleeves
+    a.broker.pos["B"] = {"qty": 10.0, "avg_entry_price": pb}  # support's correction, in the evening
+    a.ticks(a.open2, 0, 3)
+    s = a.eng.ledger.book(a.rid).sleeves[(MD, "B")]
+    assert s.qty == 10.0 and s.origin == "split_credit:B"
+    assert len([e for e in _events(a, "split_booked") if e["payload"].get("symbol") == "B"]) == 1

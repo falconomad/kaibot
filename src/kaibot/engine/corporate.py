@@ -64,6 +64,8 @@ class CorporateActions:
                                                                                                 "div_paid"))))
         if not b.sleeves and not due:  # nothing held and no accrued dividend waiting for its payment
             self._ca_seen = (today, set())  # #1181: a late fill's holding then makes the late retry read
+            if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
+                self._adopt_split_credits_flat(b, today)  # #1181: support's credit after the book went flat
             return
         shares0 = {k: s.qty for k, s in b.sleeves.items()}
         bpos: dict = {}
@@ -498,6 +500,17 @@ class CorporateActions:
                                                       "next closing auction"}, self._rid())
             done.append(x.symbol)
         return done
+
+    def _adopt_split_credits_flat(self, b, today: date) -> None:
+        """#1181: `_adopt_split_credits` for a run that holds nothing (only stocks it traded are looked at)."""
+        try:
+            bpos = self.broker.positions()
+        except Exception:
+            log.exception("split credits: positions unreadable")
+            return
+        foreign = {s: p for s, p in bpos.items() if s not in {p.symbol for p in self.pos.values()}}
+        if foreign and self._adopt_split_credits(b, today, foreign):
+            self._write_positions(b, today)
 
     SOLD_SPIN_RETRY_MIN = 5  # a fail-safe sale of shares the ledger lacks: the record is read again at most so often
 
