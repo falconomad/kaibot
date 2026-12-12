@@ -439,6 +439,36 @@ def as_of(data: DailyData, k: int) -> DailyData:
         sector=dict(data.sector))
 
 
+def fetch_note(doc: Mapping | None) -> dict | None:
+    """#1235 / #1236 (data lane hand-offs): what a decision records of the daily fetch it was taken on, from the
+    store's "fetch complete" marker: `through`, and when the marker has them, the session's coverage (`session`,
+    `live`, `holding`, the `missing` keys, recorded halted or late) and the store's `fingerprint`. None without a
+    readable marker (a store filled before #848)."""
+    if not isinstance(doc, Mapping) or not doc.get("through"):
+        return None
+    out: dict = {"through": str(doc["through"])}
+    for k in ("session", "live", "holding"):
+        if doc.get(k) is not None:
+            out[k] = doc[k]
+    if isinstance(doc.get("missing"), list):
+        out["missing"] = [str(m.get("key")) if isinstance(m, Mapping) else str(m) for m in doc["missing"]]
+    if doc.get("fingerprint"):
+        out["fingerprint"] = str(doc["fingerprint"])
+    return out
+
+
+def fetch_record(data) -> dict | None:
+    """#1236: the fetch note of a view (`fetch_note`), as each decision record and event carries it (`fetch`); at
+    most 30 missing keys are named. None for a view without one (research, a store without the marker)."""
+    note = (getattr(data, "notes", None) or {}).get("fetch")
+    if not note:
+        return None
+    out = dict(note)
+    if "missing" in out:
+        out["missing"] = list(out["missing"])[:30]
+    return out
+
+
 class StoreLoader:
     """The daily view of the evening of session k from the daily store (`<root>/daily`, written by
     scripts/fetch_daily.sh on the Mac; free Alpaca history under the shared budget). The same preparation as the
@@ -516,6 +546,13 @@ class StoreLoader:
             if str(through) < str(k):
                 return (f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
                         "run ./scripts/fetch_daily.sh)")
+            # #1235 (data lane hand-off): the marker says how many live keys hold k; the loader reads that number
+            # instead of assuming it (a marker without it, written before #1235, reads as before)
+            live, holding = done.get("live"), done.get("holding")
+            if done.get("session") == str(k) and isinstance(live, int) and isinstance(holding, int) and live > 0 \
+                    and holding < self.MIN_COVERAGE * live:
+                return (f"the daily fetch of {k} has only {holding} of {live} live keys holding it (below "
+                        f"{self.MIN_COVERAGE:.0%}): run ./scripts/fetch_daily.sh again")
         return None
 
     def __call__(self, k: date, now: datetime) -> DailyData:
@@ -538,8 +575,9 @@ class StoreLoader:
             dropped.update(v.dropped)
             return sorted(v.dropped)
 
-        try:
-            m, _ = dr.load_store(self.root, self.universe_file, self.mode, str(start), str(k), screen=screen)
+        try:  # D4-7: the membership in force at the view's last session, never the clock's date
+            m, _ = dr.load_store(self.root, self.universe_file, self.mode, str(start), str(k), screen=screen,
+                                 today=k)
         except (SystemExit, ValueError, FileNotFoundError) as e:
             raise DataNotReady(f"daily store unreadable: {e}") from None
         data = DailyData.from_market(m)
@@ -547,6 +585,11 @@ class StoreLoader:
             raise DataNotReady(f"the daily view ends {data.dates[-1]}, not {k}")
         data.terminal = {}
         data.dropped = dropped
+        from kaibot.ingest.daily_bars import read_complete
+
+        note = fetch_note(read_complete(self.root / "daily"))
+        if note is not None:  # #1235 / #1236: the marker's coverage and fingerprint, for each decision to carry
+            data.notes["fetch"] = note
         if not self.wide:
             why = self.incomplete(data)  # on every member and on the tickers alone (06b4ad8), before any is held back
             if why:
@@ -556,7 +599,7 @@ class StoreLoader:
         # #849: tickers at the view's boundary, then the coverage check on the stocks the wide view can trade
         from kaibot.ingest.sp500_pit import Membership
 
-        ms = Membership.load(universe=self.universe_file, store=self.root / "daily")
+        ms = Membership.load(universe=self.universe_file, store=self.root / "daily", today=k)  # D4-7
         wide_boundary(data, ms, self.sectors(), self.universe_sectors())
         why = self.incomplete(data)
         if why:
@@ -1762,6 +1805,7 @@ class LiveDaily:
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
+                    **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
@@ -1781,6 +1825,7 @@ class LiveDaily:
                                               "ranked": tl.features.get("ranked") if tl else None,
                                               "sell_when": dict(tl.features.get("sell_when") or {}) if tl else {},
                                               "sectors": {s: data.sector.get(s) for s in [*holdings, *buy[:60]]},
+                                              **({"fetch": rec} if rec else {}),
                                               **({"outside_view": outside} if outside else {})})
             self._filing_observe(r.name, closed, now, [*holdings, *buy])
             done.append(r.name)
