@@ -45,7 +45,7 @@ export class ErrorBoundary extends Component<Props, State> {
     const body = (
       <div className="state state-error" role="alert" data-part={this.props.name}>
         <b>{BOUNDARY_TEXT}</b>{" "}
-        <span className="muted">Reload, or open the <Link to="/health">Engine page</Link>. Nothing in the engine changed.</span>
+        <span className="muted">Reload, or open the <Link to="/safety">Safety page</Link>. Nothing in the engine changed.</span>
         <span><button type="button" onClick={this.retry}>Retry</button></span>
       </div>
     );

@@ -216,7 +216,7 @@ def test_a_note_written_before_the_official_close_follows_the_ledger_once_it_is_
     (first,) = [b for *_, b in w.eng.journal.entries(kinds=(KIND,))]
     provisional = w.eng.ledger.book(w.rid).closes[-1].close_equity_venue
     assert first["facts"]["book"]["equity_at_last_close_usd"] == round(provisional, 2)
-    assert f"${round(provisional, 2):,}" in first["text"]
+    assert f"${round(provisional, 2):,.2f}" in first["text"]
 
     w.restart()
     w.eng.daily.note = NoteDesk(None, inline=True)
@@ -227,7 +227,8 @@ def test_a_note_written_before_the_official_close_follows_the_ledger_once_it_is_
     new, row = notes[-1], w.ledger_day(DAY1)
     assert new["facts"]["book"] == {"equity_at_last_close_usd": row["close_equity_venue"], "cash_usd": row["cash"]}
     assert row["close_equity_venue"] != round(provisional, 2)  # the official marks moved it
-    assert f"${row['close_equity_venue']:,}" in new["text"] and f"${round(provisional, 2):,}" not in new["text"]
+    assert f"${row['close_equity_venue']:,.2f}" in new["text"]
+    assert f"${round(provisional, 2):,.2f}" not in new["text"]
     assert new["corrected"] and new["why"].startswith("corrected:")
     ev = [e for e in w.events("daily_note")]
     assert ev[-1]["corrected"] == new["corrected"] and ev[-1]["text"] == new["text"]

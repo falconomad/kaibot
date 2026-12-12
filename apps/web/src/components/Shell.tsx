@@ -17,7 +17,7 @@ import { engineDetail } from "./Experiment";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
-import { preloadRoute } from "../routes";
+import { DEST, preloadRoute } from "../routes";
 import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { Logo } from "./Logo";
@@ -63,27 +63,37 @@ export interface RunCtx {
 }
 export const useRunCtx = () => useOutletContext<RunCtx>();
 
-// v4 (docs/design/mobile_first_v4.md, "Navigation"). Desktop and tablet: the top navigation. Phones: five tabs; the
-// rest is under More (Report, Go / no-go, Strategy, Holdings, Run & settings, New run, the run picker, Sign out).
+// Page map v5 (docs/design/page_map_v5.md, #1322; the owner's choices 1A, 2A, 3A). Seven destinations named for what
+// the owner wants to know or do: Home, Positions, Activity, Results, Rule, Safety, Settings. Desktop: the first six as
+// links, Settings, Help and Sign out under the account menu (⚙). Tablets (761-1099 px): the first four, Rule and Safety
+// under More ▾. Phones: Home, Positions, Activity, Safety and More (Results, Rule, Settings, Help, Sign out).
+// Results and Rule point at the pages they replace until lanes web4 (#1321) and web5 (#1338) put theirs on main (DEST).
 const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/", label: "Home", icon: "M3 11 L12 4 L21 11 V20 H14 V14 H10 V20 H3 Z" },
   { to: "/positions", label: "Positions", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
   { to: "/activity", label: "Activity", icon: "M4 6 H20 M4 10 H16 M4 14 H20 M4 18 H12" },
-  { to: "/report", label: "Report", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
-  { to: "/health", label: "Engine", icon: "M3 12 H7 L10 5 L14 19 L17 12 H21" },
-  { to: "/rule", label: "Rule", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
-  { to: "/settings", label: "Run & settings", icon: "M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 M12 3 V6 M12 18 V21 M3 12 H6 M18 12 H21" },
-  // #1347: "How kaibo decides" in the desktop and tablet navigation (phones keep it in More)
-  { to: "/how", label: "How it decides", icon: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 16 V12 M12 8 H12.01" },
+  { to: DEST.results, label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
+  { to: DEST.rule, label: "Rule", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
+  { to: "/safety", label: "Safety", icon: "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" },
 ];
-/** #1347 (page_map_v5.md section 4): from 761 to 1279 px the first four links show and the rest fold into More ▾. */
+/** Tablets (page_map_v5.md section 4): the first four links show; the rest fold into More ▾. */
 const SHOWN = 4;
 const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
-export const TABS = ["/", "/positions", "/activity", "/health", "/more"] as const;
-/** Pages reached from More: the More tab is the active one on them. */
-export const UNDER_MORE = ["/more", "/report", "/rule", "/settings", "/how"];
+const GEAR_ICON = "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 Z M19.4 15 a1.65 1.65 0 0 0 .33 1.82 l.06 .06 a2 2 0 1 1 -2.83 2.83 l-.06 -.06 a1.65 1.65 0 0 0 -1.82 -.33 a1.65 1.65 0 0 0 -1 1.51 V21 a2 2 0 1 1 -4 0 v-.09 A1.65 1.65 0 0 0 9 19.4 a1.65 1.65 0 0 0 -1.82 .33 l-.06 .06 a2 2 0 1 1 -2.83 -2.83 l.06 -.06 A1.65 1.65 0 0 0 4.68 15 a1.65 1.65 0 0 0 -1.51 -1 H3 a2 2 0 1 1 0 -4 h.09 A1.65 1.65 0 0 0 4.6 9 a1.65 1.65 0 0 0 -.33 -1.82 l-.06 -.06 a2 2 0 1 1 2.83 -2.83 l.06 .06 A1.65 1.65 0 0 0 9 4.68 a1.65 1.65 0 0 0 1 -1.51 V3 a2 2 0 1 1 4 0 v.09 a1.65 1.65 0 0 0 1 1.51 a1.65 1.65 0 0 0 1.82 -.33 l.06 -.06 a2 2 0 1 1 2.83 2.83 l-.06 .06 A1.65 1.65 0 0 0 19.4 9 a1.65 1.65 0 0 0 1.51 1 H21 a2 2 0 1 1 0 4 h-.09 a1.65 1.65 0 0 0 -1.51 1 Z";
+export const TABS = ["/", "/positions", "/activity", "/safety", "/more"] as const;
+/** Pages reached from More: the More tab is the active one on them (Results, Rule and the pages they replace,
+ *  Settings, Help). */
+export const UNDER_MORE = ["/more", "/results", "/rule", "/report", "/gate", "/strategy", "/settings", "/how"];
 
-/** The Engine tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
+/** Page titles (document.title) follow the page names (page_map_v5.md section 8). Home keeps the app's own title. */
+const TITLES: [string, string][] = [["/positions", "Positions"], ["/activity", "Activity"], ["/results", "Results"], ["/report", "Results"],
+  ["/rule", "Rule"], ["/strategy", "Rule"], ["/gate", "Go / no-go"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"], ["/more", "More"]];
+export const pageTitle = (path: string) => {
+  const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
+  return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
+};
+
+/** The Safety tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
 export type EngineDot = "breach" | "offline" | null;
 
@@ -106,10 +116,10 @@ export function TabBar({ dot }: { dot: EngineDot }) {
         const more = to === "/more";
         return (
           <NavLink key={to} to={to} end={to === "/"} {...warm(to)} className={({ isActive }) => (isActive || (more && moreActive) ? "active" : "")}
-            aria-label={to === "/health" && dot ? `Engine: ${dot === "breach" ? "a halt is in force" : "offline"}` : undefined}>
+            aria-label={to === "/safety" && dot ? `${label}, ${dotName(dot)}` : undefined}>
             <span className="tab-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n?.icon ?? MORE_ICON} /></svg>
-              {to === "/health" && dot && <i className={`tab-dot ${dot}`} aria-hidden="true" />}
+              {to === "/safety" && dot && <i className={`tab-dot ${dot}`} aria-hidden="true" />}
             </span>
             {label}
           </NavLink>
@@ -121,9 +131,9 @@ export function TabBar({ dot }: { dot: EngineDot }) {
 
 const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offline" ? "not running" : "");
 
-/** Desktop and tablet navigation (#1347). Every link is in the row; from 761 to 1279 px the links after the fourth are
- *  hidden by app.css and offered in the More ▾ menu instead, whose label names the current page when it is one of them.
- *  The Engine link carries the tab bar's dot, and so does More ▾ while Engine is folded into it. */
+/** Desktop and tablet navigation (page_map_v5.md sections 3 and 4). Every link is in the row; from 761 to 1099 px the
+ *  links after the fourth are hidden by app.css and offered in the More ▾ menu instead, whose label names the current
+ *  page when it is one of them. Safety carries the tab bar's dot, and so does More ▾ while Safety is folded into it. */
 export function TopNav({ dot }: { dot: EngineDot }) {
   const { pathname } = useLocation();
   const folded = NAV.slice(SHOWN);
@@ -132,15 +142,27 @@ export function TopNav({ dot }: { dot: EngineDot }) {
     <nav className="topnav" aria-label="Main">
       {NAV.map((n, i) => (
         <NavLink key={n.to} to={n.to} end={n.to === "/"} {...warm(n.to)} className={({ isActive }) => `${isActive ? "active" : ""}${i >= SHOWN ? " nav-fold" : ""}`}
-          aria-label={n.to === "/health" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
-          {n.label}{n.to === "/health" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
+          aria-label={n.to === "/safety" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
+          {n.label}{n.to === "/safety" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
         </NavLink>
       ))}
       <NavMenu className="nav-more" label={<>{here ? here.label : "More"} <span aria-hidden="true">▾</span></>} active={!!here}
         buttonLabel={`${here ? here.label : "More"}${dot ? `, ${dotName(dot)}` : ""}`} dot={dot}
-        items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: n.to === "/health" ? dot : null,
-          ariaLabel: n.to === "/health" && dot ? `${n.label}, ${dotName(dot)}` : undefined }))} />
+        items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: n.to === "/safety" ? dot : null,
+          ariaLabel: n.to === "/safety" && dot ? `${n.label}, ${dotName(dot)}` : undefined }))} />
     </nav>
+  );
+}
+
+/** The account menu (⚙, page_map_v5.md section 3; the owner's choice 3A): Settings, Help and Sign out, from 761 px. */
+export function AccountMenu() {
+  const { pathname } = useLocation();
+  return (
+    <NavMenu className="account-menu end hide-sm" buttonLabel="Settings and help" active={pathname === "/settings" || pathname === "/how"}
+      icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={GEAR_ICON} /></svg>}
+      label={null}
+      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: `Help: how ${NAME} decides`, warm: warm("/how") },
+        { label: "Sign out", onSelect: () => { void supa.auth.signOut(); } }]} />
   );
 }
 
@@ -266,7 +288,7 @@ function PhoneHaltBar({ items, stops }: { items: string[]; stops: StopFacts }) {
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
         <ul className="sheet-list">{items.map((t) => <li key={t}>{t}</li>)}</ul>
         <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
-        <p><Link to="/health" onClick={() => setOpen(false)}>Engine health</Link></p>
+        <p><Link to="/safety" onClick={() => setOpen(false)}>Safety: pause buying or sell everything</Link></p>
       </Sheet>
     </div>
   );
@@ -324,6 +346,7 @@ export function Shell() {
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
+  useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     window.scrollTo?.(0, 0); // v4: a new tab or page starts at its top
@@ -398,13 +421,13 @@ export function Shell() {
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
-          <Link to="/health" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
+          <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), o?.heartbeat.find((h) => h.process === "engine"))} />
             <FreshNote f={chip.fresh} what="Engine" inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
           </Link>
         ) : (
-          <Link to="/health" className="chip engine-chip" title={chip.sub}>
+          <Link to="/safety" className="chip engine-chip" title={chip.sub}>
             <span className="sr-only">Engine: </span>
             <span className={chip.live ? "live-dot" : undefined} aria-hidden="true"
               style={{ width: 8, height: 8, borderRadius: 999, display: "inline-block", background: chip.dot, flex: "none" }} />
@@ -412,6 +435,7 @@ export function Shell() {
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
           </Link>
         )}
+        <AccountMenu />
       </header>
       {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
@@ -428,10 +452,10 @@ export function Shell() {
           {" "}<button type="button" className="link-btn" onClick={() => { void overview.refetch(); }}>Try again</button>
         </div>
       )}
-      {risk.severity !== "ok" && pathname !== "/" && pathname !== "/health" && (
+      {risk.severity !== "ok" && pathname !== "/" && pathname !== "/safety" && (
         <div className={`riskstrip ${risk.severity}`} role={risk.severity === "breach" ? "alert" : "status"}>
           <b>{risk.severity === "breach" ? "Limit or safety halt in force:" : "Heads up:"}</b> {risk.items.join(" · ")}
-          {" "}<Link to="/health">Engine health</Link>
+          {" "}<Link to="/safety">Safety</Link>
         </div>
       )}
       {/* v4 PR 1 (audit #9): the halt strip above depends on the overview. Until its first answer the page shows a
@@ -451,7 +475,8 @@ export function Shell() {
       )}
       <LogoCredit />
       <TabBar dot={red.length ? "breach" : dot} />
-      <div className="foot">Paper trading only · simulated money · times in your time zone, New York (ET) in brackets · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
+      {/* page_map_v5.md section 3: New run (now Settings › Runs › Start over…) and Sign out (the account menu) leave the footer */}
+      <div className="foot">Paper trading only · simulated money · <Link to="/how">Help</Link></div>
     </div>
   );
 }

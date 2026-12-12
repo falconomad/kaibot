@@ -36,7 +36,7 @@ export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; 
       </div>
       {over && <p className="muted">{over}</p>}
       <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
-      {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {clock(h.ts)} · <Link to="/health">Engine health</Link></p>}
+      {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {clock(h.ts)} · <Link to="/safety">Safety</Link></p>}
     </>
   );
 }
