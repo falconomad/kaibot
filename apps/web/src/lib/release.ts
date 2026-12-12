@@ -6,7 +6,8 @@
 //   GET /repos/falconomad/kaibot/tags?per_page=10               -> the newest release tag ("rel-YYYYMMDD-n").
 // Both answers are kept for 30 minutes in localStorage per running sha, so a page that is opened often asks GitHub at
 // most twice in half an hour (its free limit is 60 requests an hour per address). Anything that fails says "not known".
-export const REPO_API = "https://api.github.com/repos/falconomad/kaibot";
+import { REPO_DIR } from "../brand/brand";
+export const REPO_API = `https://api.github.com/repos/falconomad/${REPO_DIR}`;
 export const KEEP_MS = 30 * 60_000;
 const KEY = "kb-release-behind";
 
