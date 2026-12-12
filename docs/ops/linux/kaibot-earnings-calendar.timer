@@ -1,0 +1,11 @@
+# Audit 4 O-7 (#1256): 01:10 Berlin is about 19:10 New York the evening before.
+[Unit]
+Description=Snapshot the earnings calendar every evening
+
+[Timer]
+OnCalendar=*-*-* 19:10 America/New_York
+Persistent=true
+Unit=kaibot-earnings-calendar.service
+
+[Install]
+WantedBy=timers.target

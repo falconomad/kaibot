@@ -1,0 +1,78 @@
+# Audit 4 T-10 (#1266): every KAIBOT_* switch has a review date (src/kaibot/common/switches.py). A pull request test
+# compared it with today, so on the first day past it every pull request would turn red with no change of its own.
+# The date is checked here instead, weekly: a switch past its review date, or due within 14 days, opens an issue
+# (or comments on the open one) for its owner to declare it again or remove it. No secret, no network.
+name: review-dates
+on:
+  schedule:
+    - cron: "37 6 * * 1"  # Mondays 06:37 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: review-dates
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read  # runs the repository's code: read-only; only the `report` job below writes
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with: {version: "0.11.32", enable-cache: true}
+      - run: uv sync --locked
+      - name: switches past or near their review date
+        id: due
+        env: {PYTHONPATH: src}
+        run: |
+          uv run python - > due.md <<'PY'
+          from datetime import date, timedelta
+          from kaibot.common.switches import SWITCHES
+          soon = date.today() + timedelta(days=14)
+          for s in sorted(SWITCHES.values(), key=lambda s: (s.review, s.name)):
+              if s.review <= soon:
+                  state = "past" if s.review < date.today() else "due"
+                  print(f"- `{s.name}` ({s.owner}): review {s.review.isoformat()}, {state}")
+          PY
+          { echo '### Switch review dates'; cat due.md; [ -s due.md ] || echo 'none due within 14 days'; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          if [ -s due.md ]; then echo "due=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: steps.due.outputs.due == 'yes'
+        with: {name: review-dates, path: due.md, retention-days: 30}
+  report:
+    # opens an issue (or comments on the open one). Runs no repository code: it reads the list from its artifact.
+    needs: check
+    if: needs.check.outputs.due == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write  # to open the issue with the switches due: the only thing this job writes
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {name: review-dates}
+      - name: open an issue with the switches due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "KAIBOT_* switches past or within 14 days of their review date (src/kaibot/common/switches.py)."
+            echo "Each owner declares the switch again with a new \`review=\` date, or removes it."
+            echo
+            cat due.md
+            echo
+            echo "- run: $RUN_URL"
+          } > issue.md
+          title="Switch review dates due"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md --label team:qa-ops
+          fi

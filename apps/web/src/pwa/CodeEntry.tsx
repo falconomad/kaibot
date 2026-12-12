@@ -1,7 +1,8 @@
 // Sign-in inside the installed app (M13 4.7, #481; owner report 5 Dec). An app opened from the home screen keeps its own
 // storage, and on an iPhone the emailed link opens in the default browser, which the installed app never sees. So the
-// installed app signs in with the code from the same email, and that is its main way in. In a browser tab this renders
-// nothing: the link works there.
+// installed app signs in with the code from the same email, and that is its main way in. Audit 4, M-3 (#1230): a browser
+// tab shows it too. The link signs in only in the browser that asked for it (PKCE), and a mail app often opens it in
+// another (its own webview, or Chrome on an iPhone); the code works wherever it is typed.
 // Needs the code in the email: the Supabase "Magic Link" template must contain {{ .Token }} (docs/design/m13_installable_web_app.md).
 //
 // 5 Dec: the button stayed disabled for an 8-digit code. The field had maxLength 7 and the button wanted exactly 6
@@ -10,14 +11,12 @@
 import { useId, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { cleanEmailCode, isEmailCode } from "../lib/emailcode";
-import { isStandalone } from "./install";
 
 export default function CodeEntry({ email }: { email: string }) {
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
-  if (!isStandalone()) return null;
   const take = (v: string) => { setCode(v); if (state === "error") setState("idle"); };
   async function check(e: React.FormEvent | React.MouseEvent | React.KeyboardEvent) {
     e.preventDefault();
