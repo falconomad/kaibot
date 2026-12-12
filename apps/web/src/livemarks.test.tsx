@@ -331,7 +331,7 @@ describe("#882: the nine sessions at official closes: pot +0.22%, the same amoun
     const t = text(page());
     expect(t).toContain("kaibo $95,209 +0.22%");
     expect(t).toContain("SPY, same start $91,719 −3.5%");
-    expect(t).toContain("S&P 500 (SPY), same start −3.45%");
+    expect(t).toContain("S&P 500 (SPY) price, same start −3.45%");
     expect(t).toContain("The same amount in SPY (at the pot's invested share) −0.07%");
     // 95,208.75 against 95,000 × the matched SPY factor (94,933.53)
     expect(t).toContain("Ahead of the same amount in SPY by $275.22");

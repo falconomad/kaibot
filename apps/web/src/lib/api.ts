@@ -1,6 +1,7 @@
 import { noteServerTime } from "./serverclock";
 import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
 import { coerce } from "./coerce";
+import { newKey } from "./intentkey";
 import { parseBook, parseSeries } from "./book";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
@@ -311,8 +312,10 @@ export const api = {
     const r = await rpc<TradeDetail | null>("kb_trade", { p_id: id });
     return r ? { ...r, trade: fixTrade(r.trade), run: fixRun(r.run), room: r.room ? coerce(r.room) : null } : null;
   },
-  command: (kind: CommandKind, payload: Record<string, unknown> = {}) =>
-    rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: crypto.randomUUID(), p_payload: payload }),
+  /** W4-09 (#1189): `idem` is the intent's key (lib/intentkey.ts): a retry or a second click of one intent sends the
+   *  same key, so kb_command queues it once. */
+  command: (kind: CommandKind, payload: Record<string, unknown> = {}, idem: string = newKey()) =>
+    rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload }),
   evidence: async (run: number) => coerce(await rpc<Evidence>("kb_evidence", { p_run: run })),
   report: async (run: number, session?: string) =>
     coerce(await rpc<Report>("kb_report", { p_run: run, p_session: session ?? null })),

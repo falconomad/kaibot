@@ -614,6 +614,9 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @media (min-width: 761px) { .chips-scroll { margin: 0; padding: 0; flex-wrap: wrap; } }
 /* v4 rule: on phones a halt is a red row on Home and Engine and a red dot on the Engine tab; the strip is desktop-only */
 @media (max-width: 760px) { .riskstrip { display: none; } }
+/* M-1 (#1279): the device offline and the database out of reach are not halts: phones show those two strips, compact,
+   so the stale pot and positions on screen are dated (the halt strip stays desktop-only, as above) */
+@media (max-width: 760px) { .riskstrip.offline-strip, .riskstrip.db-down { display: block; padding: 8px 16px; font-size: 14px; line-height: 1.4; } }
 
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }

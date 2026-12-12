@@ -11,6 +11,16 @@ export const LEVELS: Record<Level, { name: string; risk: number; stop: number; p
     strategies: "Dip rule + SPY late-day rule (both retired, switched off)" },
 };
 
+/** W4-05 (#1188): the multi-day book's limits per level, mirroring config/profiles.yaml `multi_day` (levels and the
+ *  trend_momentum rule: the exposure cap is the rule's max_exposure_pct, the end the smaller of the level's
+ *  run_drawdown_end_pct and the rule's retire_drawdown_pct). The engine enforces these; the page shows them, and the
+ *  heartbeat's figures for the run win where it sends them. model.test.ts reads profiles.yaml to keep them in step. */
+export const BOOK_LEVELS: Record<Level, { capPct: number; namePct: number; names: number; sectorPct: number; endPct: number; cashPct: number }> = {
+  conservative: { capPct: 30, namePct: 10, names: 30, sectorPct: 40, endPct: 13, cashPct: 1 },
+  balanced: { capPct: 60, namePct: 15, names: 30, sectorPct: 40, endPct: 21, cashPct: 1 },
+  aggressive: { capPct: 100, namePct: 20, names: 30, sectorPct: 40, endPct: 27, cashPct: 1 },
+};
+
 // Go-live bar (docs/decisions): fixed in advance, shown as progress, never relaxed in the UI.
 export const BAR = { trades: 900, months: 3, t: 3, randomPct: 95 };
 

@@ -1,0 +1,28 @@
+# Audit 4 O-7 (#1256): the Linux counterpart of launchd's com.kaibot.engine (scripts/install_service.sh), for the
+# cloud VM (docs/ops/cloud_move.md). Not installed by anything: the owner copies the files in this folder to
+# /etc/systemd/system/ on the VM, then `systemctl daemon-reload && systemctl enable --now kaibot-engine.timer`.
+# The engine runs the promoted image (cloud_move.md section 4), never a checkout; the engine itself waits for the
+# broker's session, as on the Mac. Restarted a minute after a crash (launchd: KeepAlive on failure, 60 s throttle).
+# A clean exit (0) is not restarted: the engine ends its own day; the timer starts it again next weekday.
+[Unit]
+Description=Kaibot engine (paper)
+Requires=docker.service
+After=docker.service network-online.target data.mount
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/kaibot
+# The engine's .env as rendered from Secret Manager at boot (cloud_move.md section 2); never in the repository
+Environment=KAIBOT_ENV_FILE=/run/kaibot/engine.env
+ExecStartPre=/usr/bin/test ! -e /opt/kaibot/data/HOLD
+ExecStart=/usr/bin/docker compose -f /opt/kaibot/compose.yaml up --no-build --no-deps engine
+# 90 s, as launchd's ExitTimeOut: the engine gives its lease back on a clean stop
+ExecStop=/usr/bin/docker compose -f /opt/kaibot/compose.yaml stop -t 90 engine
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=60
+User=kaibot
+
+[Install]
+WantedBy=multi-user.target

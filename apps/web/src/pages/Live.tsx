@@ -1,8 +1,10 @@
 import { SPY_PRICE_ONLY } from "../lib/spydividend";
+import { serverNow } from "../lib/serverclock";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Meter, engineChip, useRunCtx } from "../components/Shell";
+import { engineChip, useRunCtx } from "../components/Shell";
+import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
 import { LEVELS, curve, stats } from "../lib/model";
@@ -99,7 +101,7 @@ export function StartBanner({ state: s }: { state: StartState }) {
 
 
 export function Live() {
-  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun } = useRunCtx();
+  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
   const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0) });
   // S48: chapter boundaries on the pot chart. Optional: if the RPC isn't there yet, the chart simply has no markers.
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, retry: false });
@@ -142,7 +144,7 @@ export function Live() {
   const shown = keep && c.length > keep ? c.slice(-keep - 1) : c;
   const s = stats(run.amount_usd, daily, trades.data.rows);
   const live = liveNow;
-  const chip = engineChip(overview, run, healthCache.data?.events);
+  const chip = engineChip(overview, run, healthCache.data?.events, serverNow(), link); // M-2 (#1279)
   const pot = end?.pot ?? live?.pot ?? run.amount_usd;
   const lastDay = [...daily].reverse().find((d) => d.trades > 0);
   const lastRows = lastDay ? trades.data.rows.filter((t) => t.entry_ts.slice(0, 10) === lastDay.session) : [];
@@ -208,10 +210,9 @@ export function Live() {
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <p className="muted home-next">{next}</p>}
         </section>
-        {lv && meters && run.kind === "paper" && (
+        {meters?.limits && run.kind === "paper" && (
           <div className="desk-only meters home-meters" aria-label="Limits">
-            <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-            <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+            <LimitMeters meters={meters} />
           </div>
         )}
       </div>
@@ -264,10 +265,9 @@ export function Live() {
             </>}
           </div>
           {vsSame !== null && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
-          {lv && meters && run.kind === "paper" && (
+          {meters?.limits && run.kind === "paper" && (
             <div className="phone-only meters meters-home" aria-label="Limits">
-              <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-              <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+              <LimitMeters meters={meters} />
             </div>
           )}
           {/* Third audit, W-8 (#885): the old "Evidence toward the go-live bar" counted the retired day rules' trades against
