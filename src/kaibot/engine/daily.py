@@ -66,7 +66,7 @@ from kaibot.engine.ledger import Ledger, price_key
 from kaibot.engine.orders import OrderManager, St
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import Reconciler
-from kaibot.engine.targets import Target, reconcile_targets
+from kaibot.engine.targets import Target, budget_presend, reconcile_targets
 from kaibot.replay.history import BarHistory
 from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, RiskPolicy
 from kaibot.risk.portfolio import Instrument, PortfolioBuilder
@@ -874,8 +874,21 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     def send(i: int, targets: list[Target], pol_: ExecutionPolicy) -> None:
         """The target loop, in the plan's order (the venue fills a print in the order the orders arrived)."""
         held_now = {(strategy.name, s): q for s, (q, _) in led.held().items()}
+
+        def price(sym: str, side: str) -> float | None:  # the last print before the send, else the sizing close
+            px = broker.mark(sym, clock()) if sym in data._col else None
+            if px is None or not (math.isfinite(px) and px > 0):
+                px = float(data.raw_c[i - 1, data.col(sym)]) if i > 0 and sym in data._col else None
+            return px if px is not None and math.isfinite(px) and px > 0 else None
+
+        lim = getattr(builder, "limits", None)
+        floor = float(led.equity) * float(getattr(lim, "min_cash_pct", 0.0) or 0.0) / 100
+        # audit 4, S-1: the live path's cash budget, the same function (one decision core); no per-order quote gate
+        presend = budget_presend(om, str(data.dates[i]), cash=lambda: float(led.cash), floor=floor, price=price)
         res = reconcile_targets(om, pol_, targets, held_now, now=clock(), session=str(data.dates[i]),
-                                reconciler=recon, stops=stops, sells_first=False)
+                                reconciler=recon, stops=stops, sells_first=False, presend=presend)
+        for (_, sym), _side, why in res.withheld:
+            run.rejected.append((i, sym, why[:120]))
         for r in res.sent:
             if r.state is St.REJECTED:
                 run.rejected.append((i, r.symbol, (r.reason or "")[:120]))
