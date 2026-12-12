@@ -126,8 +126,39 @@ def _num(x, nd: int = 4):
     return int(v) if v.is_integer() else round(v, nd)
 
 
+# The rules' plain names, as the dashboard shows them (apps/web/src/lib/explain.ts RULES; content guide 2.1).
+RULE_NAMES = {
+    "trend_momentum": "Trend momentum", "mom_12_1_band": "12-month momentum", "spy_trend_filter": "SPY trend filter",
+    "spy_noise_band": "SPY noise band", "spy_noise_band_carry": "SPY noise band, held overnight",
+    "dip_reversal": "Dip rule", "spy_late_momentum": "SPY late-day rule", "orb_stocks_in_play": "Opening-breakout rule",
+    "news_continuation": "News rule",
+}
+
+
+def rule_name(code: str) -> str:
+    """"trend_momentum" -> "Trend momentum"; a rule without a name: its code in words, first letter capital."""
+    return RULE_NAMES.get(code) or str(code).replace("_", " ").strip().capitalize() or str(code)
+
+
+def usd(x) -> str:
+    """Money in text (content guide 3): dollar sign, thousands comma, two decimals always ("$10,177.20")."""
+    v = float(x)
+    return f"\u2212${-v:,.2f}" if v < 0 else f"${v:,.2f}"
+
+
+def day_words(session) -> str:
+    """A session date as the content guide writes it (4): "Fri 11 Dec". The note is written on its own session's
+    day, so the year is always the current one and is left out."""
+    try:
+        d = date.fromisoformat(str(session)[:10])
+    except ValueError:
+        return str(session)
+    return f"{d:%a} {d.day} {d:%b}"
+
+
 def plain(f: Mapping) -> str:
-    """The template paragraph, written by code from the facts (used when the model is off, refused or wrong)."""
+    """The template paragraph, written by code from the facts (used when the model is off, refused or wrong).
+    Plain words (#1369): the rule's plain name, "pot", money with two decimals, dates as "Fri 11 Dec"."""
     parts = []
     for rule, r in sorted((f.get("rules") or {}).items()):
         b = ", ".join(f"{x['shares']} {x['symbol']}" for x in r.get("bought") or [])
@@ -135,18 +166,20 @@ def plain(f: Mapping) -> str:
         st = ", ".join(f"{x['shares']} {x['symbol']}" for x in r.get("stopped_out") or [])
         did = "; ".join(x for x in (f"bought {b}" if b else "", f"sold {s}" if s else "",
                                     f"stopped out of {st}" if st else "") if x)
-        line = f"{rule}: {did}." if did else f"{rule}: no trades today."
+        name = rule_name(rule)
+        line = f"{name}: {did}." if did else f"{name}: no trades today."
         skipped = [x["symbol"] for x in r.get("orders_not_sent") or []]
         skipped += [x["symbol"] for x in r.get("not_bought_corporate_action") or []]
         if skipped:
             line += f" Not bought: {', '.join(skipped)}."
         held = r.get("holding_after_the_close") or []
-        line += f" Holding {len(held)} stocks." if held else " Holding nothing."
+        line += (f" Holding {len(held)} stock{'' if len(held) == 1 else 's'}." if held else " Holding nothing.")
         parts.append(line)
     bk = f.get("book") or {}
     if bk.get("equity_at_last_close_usd") is not None:
-        parts.append(f"Book: equity ${bk['equity_at_last_close_usd']:,} at the last close, cash ${bk['cash_usd']:,}.")
-    return (" ".join(parts) or f"No trading records for {f.get('session')}.")[:900]
+        cash = f", cash {usd(bk['cash_usd'])}" if bk.get("cash_usd") is not None else ""
+        parts.append(f"Pot {usd(bk['equity_at_last_close_usd'])} at the last close{cash}.")
+    return (" ".join(parts) or f"No trading records for {day_words(f.get('session'))}.")[:900]
 
 
 _NUM = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?%?")
@@ -335,19 +368,20 @@ def corrected(rec: Mapping, equity: float, cash: float, at: datetime) -> dict:
     new_eq, new_cash = _num(equity, 2), _num(cash, 2)
     f["book"] = {"equity_at_last_close_usd": new_eq, "cash_usd": new_cash}
     text, source = str(rec.get("text") or ""), rec.get("source") or "template"
-    swaps = []
+    swaps = []  # (the old figure as written: two decimals, or the form notes had before #1369; the new figure)
     if old is not None:
-        swaps.append((f"${_num(old[0], 2):,}", f"${new_eq:,}"))
-        if old[1] is not None:
-            swaps.append((f"${_num(old[1], 2):,}", f"${new_cash:,}"))
-    if swaps and all(a in text for a, _ in swaps):
+        swaps.append(((usd(old[0]), f"${_num(old[0], 2):,}"), usd(new_eq)))
+        if old[1] is not None and new_cash is not None:
+            swaps.append(((usd(old[1]), f"${_num(old[1], 2):,}"), usd(new_cash)))
+    swaps = [(next((a for a in forms if a in text), None), b) for forms, b in swaps]
+    if swaps and all(a is not None for a, _ in swaps):
         for a, b in swaps:
             text = text.replace(a, b)
         if unknown_numbers(text, f):
             text, source = plain(f), "template"
     else:
         text, source = plain(f), "template"
-    was = f"${_num(old[0], 2):,}" if old is not None else "none"
+    was = usd(old[0]) if old is not None else "none"
     return {"session": rec.get("session"), "facts": f, "text": text[:900], "source": source,
             "model": rec.get("model") if source == "model" else None,
             "why": f"corrected: the close was marked again at its official closes (equity was {was})",
@@ -371,5 +405,5 @@ def status_block(rec: Mapping | None) -> dict | None:
 
 
 __all__ = ["NoteDesk", "enabled", "facts", "plain", "write", "unknown_numbers", "event_body", "status_block",
-           "book_of", "corrected",
+           "book_of", "corrected", "rule_name", "usd", "day_words",
            "KIND", "EVENT", "NOTE_TOOL", "FLAG_ENV"]
