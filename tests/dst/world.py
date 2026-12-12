@@ -2599,6 +2599,12 @@ class Checker:
             since = min(self.target_session[k] for k in keys)
             if have < want and any(s >= since and x == sym for s, x in self.withheld | self.lost_buys):
                 continue
+            # more shares than the target with no buy of the name since it was journalled: not a buy of the excess (a
+            # decision taken while an earlier fill was not booked yet, its buy held back by the double-buy guard,
+            # #507; the rule keeps a held name's shares outside resize weeks)
+            if have > want and not any(x == sym and side == "buy" and f"{t.astimezone(NY):%Y-%m-%d}" >= since
+                                       for x, side, t in self.intent_at):
+                continue
             w.bad(f"at the end the book holds {have:g} shares of {sym}; the latest journalled targets want {want}",
                   {("end_shares", sym)})
 
