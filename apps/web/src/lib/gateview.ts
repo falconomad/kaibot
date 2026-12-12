@@ -42,3 +42,19 @@ export function gateOverallText(o: GateOverall | undefined): string {
   if (o === "kill") return "Every live strategy met a kill criterion. Stop or redesign before collecting more data.";
   return "No rule has cleared the bar for real money yet.";
 }
+
+/** Audit 4, W4-06 (#1220): the gate counts on the current code only (`frozen_since`), so its session count starts again
+ *  at every release (2 sessions on 11 Dec, three weeks into the run). Across releases, from what the engine already
+ *  journals: the run's closed sessions (kb_overview `daily`), the reports the gate wrote (`history`, newest 60) and
+ *  how many code versions they were written under. Null without a report. */
+export interface AcrossReleases { sessions: number; since: string | null; releases: number; current: number | null; frozenSince: string | null }
+export function acrossReleases(daily: readonly { session: string }[], history: readonly { fingerprint: string; session: string }[],
+  latest: { fingerprint: string; report: { frozen_since: string | null; strategies: Record<string, { sessions: number }> } } | null): AcrossReleases | null {
+  if (!latest) return null;
+  // the run's closes, and the sessions the gate wrote a report for (a close the overview no longer lists still counts)
+  const sessions = new Set([...daily, ...history].map((d) => d.session.slice(0, 10)).filter(Boolean));
+  const since = [...sessions].sort()[0] ?? null;
+  const releases = new Set([...history.map((h) => h.fingerprint), latest.fingerprint].filter(Boolean)).size;
+  const cur = Object.values(latest.report.strategies ?? {}).map((s) => s.sessions).filter((n) => Number.isFinite(n));
+  return { sessions: sessions.size, since, releases, current: cur.length ? Math.max(...cur) : null, frozenSince: latest.report.frozen_since };
+}
