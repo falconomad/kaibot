@@ -2749,7 +2749,10 @@ class Checker:
         # behind its stop; it alone is excused from the end state (12a and 12d held every other stock to its window)
         kept = {str((sim.orders.get(what.split(" ")[0]) or {}).get("symbol")) for _, f, what in w.broker.log
                 if f in CANCEL_FAULTS and what.endswith(" kept")}
-        held = tuple(s for s in sorted(mine) if s not in kept)
+        # #822 (seed 797355336): the new shares of a spin-off booked after the last session's close are sold at the
+        # next session's closing auction (#780), which is outside the run: no window of the run could sell them
+        late_spun = {c for cs in self.spun_after_close(w.week.sessions[-1]).values() for c in cs}
+        held = tuple(s for s in sorted(mine) if s not in kept and s not in late_spun)
         # and with a kept read a buy waits for (BUYS_WITHOUT), the last window's buys wait by design: the book must
         # then hold nothing the latest decision dropped (its sales went out), and may lack what it would buy
         no_buys = any(f == "endpoint_down" and what.endswith(" kept") and what.split(" ")[0] not in BUYS_WITHOUT
@@ -2830,11 +2833,46 @@ class Checker:
                          ("close_equity_venue", c.close_equity_venue), ("invested", c.invested)):
                 if r is not None and abs(float(r[k]) - v) > 0.0051:
                     w.bad(f"at quiescence the replica's ledger_day {c.session} has {k} {r[k]}, the ledger {v:.4f}")
+            spun = self.spun_after_close(c.session)
             for p in c.positions if c.session in entries else ():
                 row = rows.get((c.session, p["strategy"], p["symbol"]))
-                if row is not None and abs(float(row["mark"]) - float(p["mark"])) > 0.00006:
+                if row is not None and abs(float(row["mark"]) - float(p["mark"])) > 0.00006 \
+                        and not self.adjusted_close(row, p, rows, spun.get(p["symbol"], ())):
                     w.bad(f"at quiescence the replica marks {p['symbol']} of {c.session} at {row['mark']}, the "
                           f"ledger at {p['mark']:.4f}")
+
+
+    def spun_after_close(self, session: str) -> dict[str, tuple[str, ...]]:
+        """#822 (seed 797355336; Product's decision of 12 Dec 2026): the spin-offs the engine booked after this
+        session's close (journalled after its `mark` entry), as of an ex-date on or before it: parent -> new symbols.
+        The engine then wrote the session's `ledger_position` rows again from the ledger, as of the ex-date."""
+        eng = self.eng
+        if eng is None or self.rid is None:
+            return {}
+        closed = [seq for seq, _, _, body in eng.journal.entries(kinds=("mark",))
+                  if int(body.get("run_id", -1)) == int(self.rid) and str(body.get("session")) == session]
+        if not closed:
+            return {}
+        out: dict[str, tuple[str, ...]] = {}
+        for seq, _, _, body in eng.journal.entries(kinds=("spinoff",)):
+            if int(body.get("run_id", -1)) == int(self.rid) and seq > min(closed) \
+                    and str(body.get("ex_date") or "") <= session:
+                out[str(body["symbol"])] = (*out.get(str(body["symbol"]), ()), str(body["new_symbol"]))
+        return out
+
+    @staticmethod
+    def adjusted_close(row: dict, p: dict, rows: dict, children: tuple[str, ...]) -> bool:
+        """The parent's row of a session whose spin-off was booked after its close is marked at the
+        corporate-action-adjusted official close: the official close less the distribution the new shares carry.
+        The parent's mark is lower, and its value plus the new shares' (the same session's rows of the same rule)
+        is the official close's value, to the cent."""
+        if not children or float(row["mark"]) >= float(p["mark"]):
+            return False
+        kids = [rows.get((str(row["session"]), p["strategy"], c)) for c in children]
+        if any(k is None for k in kids):
+            return False
+        value = float(row["qty"]) * float(row["mark"]) + sum(float(k["qty"]) * float(k["mark"]) for k in kids)
+        return abs(value - float(p["qty"]) * float(p["mark"])) <= 0.0051 * (1 + len(kids)) * 2
 
 
 BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and the regression lines (`book`)
