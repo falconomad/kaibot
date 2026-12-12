@@ -1224,3 +1224,55 @@ def test_session_end_counts_a_fill_sent_before_a_restart(tmp_path, monkeypatch):
     a.after_close(a.open2)
     assert _session_ends(a)[DAY2]["multi_day_filled"] == 1
     assert a.eng.daily.filled_orders(DAY1) == 0 and a.eng.daily.filled_orders(DAY2) == 1
+
+
+@pytest.mark.parametrize("field,value", [("account_status", "ACCOUNT_UPDATED"), ("trading_blocked", True),
+                                         ("account_blocked", True)])
+def test_a_restricted_account_holds_buys_back_and_pages_once(tmp_path, monkeypatch, field, value):
+    """#1146 (final platforms audit, G3): the per-session account read also requires status ACTIVE and both
+    blocked flags false. Restricted: no buy is sent, one critical `account_restricted` event (it pages through the
+    registry, #833); once the account is open again the buy goes out at the next read."""
+    from kaibot.engine import event_names as en
+
+    assert en.severity("account_restricted") == "critical"
+    a = DailyAccount(tmp_path, monkeypatch)
+    setattr(a.broker, field, value)
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND + 3)
+    assert a.md_orders() == []
+    ev = [e for e in a.store.tables["event"] if e["type"] == "account_restricted"]
+    assert len(ev) == 1  # said once, not at every read
+    assert "multi_day_shorting_on" not in [e["type"] for e in a.store.tables["event"]]
+    setattr(a.broker, field, {"account_status": "ACTIVE"}.get(field, False))
+    a.eng.daily._shorting_day = None  # (read again at the next session; here: at once)
+    a.ticks(a.open2, SEND + 3, SEND + 5)
+    assert [o["side"] for o in a.md_orders()] == ["buy"]
+    assert a.eng.daily.restricted is None and a.eng.daily.gate.restricted is None
+
+
+def test_a_restricted_account_still_lets_sales_out():
+    """#1146: the block is on buys only (the existing entry block's rule): a sale is never held back by it."""
+
+    class Acct:
+        def entry_block(self):
+            return None
+
+        def allows(self, *a):
+            return None
+
+    g = ld._Gate(Acct())
+    g.restricted = "trading_blocked"
+    assert "restricted" in g.allows("B", "buy") and g.allows("B", "sell") is None
+
+
+@pytest.mark.parametrize("acct,why", [
+    ({"status": "ACTIVE", "trading_blocked": False, "account_blocked": False}, None),
+    ({"status": "active", "trading_blocked": "false"}, None),
+    ({"status": "ACCOUNT_CLOSED"}, "status ACCOUNT_CLOSED"),
+    ({}, "status not reported"),
+    ({"status": "ACTIVE", "trading_blocked": "true"}, "trading_blocked"),
+    ({"status": "ACTIVE", "trading_blocked": True, "account_blocked": True}, "trading_blocked, account_blocked"),
+])
+def test_account_restriction_reads_alpacas_fields_fail_closed(acct, why):
+    assert ld.account_restriction(acct) == why
