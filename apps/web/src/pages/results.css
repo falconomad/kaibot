@@ -1,0 +1,58 @@
+/* #1321 Results (docs/design/results_page.md section 3). Tokens only. */
+.res-seg { width: 100%; max-width: 480px; }
+.res-seg button { flex: 1 1 0; padding: 0 12px; }
+.res-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+.res-period { margin: 12px 0 8px; color: var(--text-2); font-size: var(--t-sm); }
+.res-note { font-size: var(--t-sm); margin: 4px 0 8px; }
+.res-ended { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+
+/* figures row: one card, hairlines between; 2 x 2 on phones, 4 across from tablet */
+.res-figs { display: grid; grid-template-columns: 1fr 1fr; padding: 0; gap: 0; overflow: hidden; }
+.res-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; min-width: 0; }
+.res-tile:nth-child(2n) { border-left: 1px solid var(--line); }
+.res-tile:nth-child(n+3) { border-top: 1px solid var(--line); }
+.res-tile-l { font-size: var(--t-sm); color: var(--text-2); }
+.res-tile-v { font-size: 20px; font-weight: 600; }
+.res-tile-s { font-size: var(--t-sm); }
+@media (min-width: 761px) {
+  .res-figs { grid-template-columns: repeat(4, 1fr); }
+  .res-tile:nth-child(n) { border-top: 0; border-left: 1px solid var(--line); }
+  .res-tile:first-child { border-left: 0; }
+}
+.res-cmp { font-size: 15px; margin: 10px 0 16px; }
+.res-chart { margin-bottom: 20px; }
+
+/* week by week: rows on phones and tablets, a table on desktop */
+.res-weeks { margin-bottom: 20px; }
+.res-weeks h2 { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+.res-week { text-align: left; cursor: pointer; background: transparent; color: inherit; }
+.res-week .row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.res-noorders { color: var(--text-3); }
+table.res-weektable { display: none; }
+.res-weeklink { background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline;
+  text-underline-offset: 3px; min-height: 44px; }
+@media (min-width: 1280px) {
+  .res-weekrows { display: none; }
+  table.res-weektable { display: table; width: 100%; }
+}
+
+/* what helped, what hurt: two columns; stacked under 360 px */
+.res-helped { margin-bottom: 20px; }
+.res-hh { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 359px) { .res-hh { grid-template-columns: 1fr; } }
+.res-helped h3, .res-weekdetail h3 { font-size: 15px; font-weight: 600; margin: 8px 0 6px; }
+.res-hhlist { list-style: none; margin: 0; padding: 0; }
+.res-hhlist li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.res-hhlist li:first-child { border-top: 0; }
+.res-hhlist li .res-hh-usd { margin-left: auto; }
+.linkish { background: none; border: 0; padding: 0; min-height: 44px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
+
+/* the week sheet */
+.res-orders, .res-days { list-style: none; margin: 0; padding: 0; }
+.res-order { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.res-order:first-child { border-top: 0; }
+.res-order-side { color: var(--text-2); min-width: 64px; }
+.res-order-r { margin-left: auto; }
+.res-days { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.res-sk { display: flex; flex-direction: column; gap: 16px; }
+.res-first p { margin: 0; }

@@ -6,7 +6,7 @@ import { engineChip, useRunCtx } from "../components/Shell";
 import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
-import { LEVELS, curve, stats } from "../lib/model";
+import { BOOK_LEVELS, LEVELS, curve, stats } from "../lib/model";
 import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { exitText, ruleName } from "../lib/explain";
 import { etToday } from "../lib/derive";
@@ -20,6 +20,7 @@ import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/H
 import { type StartState, startState } from "../lib/startstate";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";
+import { bookLine } from "../lib/multiday";
 import { DailyNoteCard } from "../components/DailyNote";
 import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
@@ -140,7 +141,14 @@ export function Live() {
   const ranges = rangesFor(c.length);
   const range = ranges.includes(rangePick) ? rangePick : "ALL";
   const keep = RANGES.find((r) => r[0] === range)![1];
+  // #1331 (charts_v1 section 2): how far each close is under the run's running peak (from the run's start, whatever the
+  // range), for the chart's Below peak view; and the dotted line is the same amount in SPY when every point carries it
+  // (owner's choice 1A, the fair comparison), SPY fully invested otherwise.
+  let peakSoFar = run.amount_usd;
+  const below = c.map((p) => { peakSoFar = Math.max(peakSoFar, p.pot); return peakSoFar > 0 ? Math.max(0, (1 - p.pot / peakSoFar) * 100) : 0; });
+  const sameAll = c.length > 0 && c.every((p) => p.spyMatched !== undefined);
   const shown = keep && c.length > keep ? c.slice(-keep - 1) : c;
+  const shownBelow = keep && below.length > keep ? below.slice(-keep - 1) : below;
   const s = stats(run.amount_usd, daily, trades.data.rows);
   const live = liveNow;
   const chip = engineChip(overview, run, healthCache.data?.events, serverNow(), link); // M-2 (#1279)
@@ -183,7 +191,7 @@ export function Live() {
   // "at the last close" only when the pot is today's and the share could only be read from the last booked close.
   const inv = run.kind === "paper" ? investedShare(book, live, overview) : null;
   const caption = run.kind === "paper" ? chartCaption(c.filter((p) => !p.live).length, inv?.share ?? null,
-    inv?.at === "close" && src !== "close" && src !== "none") : null;
+    inv?.at === "close" && src !== "close" && src !== "none", sameAll) : null;
 
   return (
     <>
@@ -229,8 +237,10 @@ export function Live() {
 
       <ErrorBoundary name="Pot chart">
       <section aria-label="Pot over time" className="home-chart">
-        <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live}
-          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd } : { pot: shown[0].pot, spy: shown[0].spy }}
+        <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
+          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
+          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
+            : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
           markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
         {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
@@ -288,7 +298,7 @@ export function Live() {
             started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
           <p className="muted" style={{ fontSize: 14, margin: 0 }}><Link to="/how">How {NAME} decides</Link>, in plain words.</p>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
-            {run.kind === "paper" && <> Pause or stop the run in <Link to="/settings">Run &amp; settings</Link>.</>}</p>
+            {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
         </div>
       </details>
     </>
