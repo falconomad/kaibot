@@ -832,7 +832,9 @@ def main() -> None:
     signal.signal(signal.SIGINT, lambda *_: stop.update(now=True))
     signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
     host = socket.gethostname()
-    lease = EngineLease(eng.store, holder_id(settings.data_dir, host), host, journal=eng.journal)
+    # #1175: the lease's state in data/live/lease_state.json for the Mac's auto-release job
+    lease = EngineLease(eng.store, holder_id(settings.data_dir, host), host, journal=eng.journal,
+                        state_dir=settings.data_dir)
     # QA-Ops (24-25 Nov 2026 incident): the last heartbeat, read before this engine writes its own (engine/gap.py)
     gaps = GapWatch(eng.store, eng._rid, host, process=eng.process)
     with contextlib.suppress(Exception):  # a report only: never able to stop a start

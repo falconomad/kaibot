@@ -99,10 +99,10 @@ def run_main(mod, tmp_path: Path, monkeypatch) -> tuple[list[str], World, Engine
     monkeypatch.setattr(mod, "Settings", types.SimpleNamespace(from_env=lambda: note("settings") or settings))
     monkeypatch.setattr(mod, "build", lambda s: note("build") or eng)
 
-    def lease(store, holder, host_, journal=None):
+    def lease(store, holder, host_, journal=None, state_dir=None):
         note("lease made")
         lz = EngineLease(store, holder, host_, mono=w.mono, wall=lambda: w.clock().timestamp(), journal=journal,
-                         machine=machine_key(host_, "UUID-DST"))
+                         machine=machine_key(host_, "UUID-DST"), state_dir=state_dir)  # #1175
         release = lz.release
         lz.release = lambda *a, **k: (note("lease release"), release(*a, **k))[1]
         return lz

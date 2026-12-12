@@ -18,8 +18,9 @@ in auto_release.log, again only when the reason changes):
     service is running steadily on the pinned release (its start finished: data/live/running_commit is the
     checkout's HEAD and is at least 5 minutes old): no restart is in progress;
   - the checkout is the engine's (com.kaibot.engine's WorkingDirectory) and not the research runner's, nor inside it;
-  - the running engine's own lease is confirmed now (engine.log's last lease line, or its rotated copies': a
-    promotion started while Supabase cannot be reached could not be judged).
+  - the running engine's own lease is confirmed now (data/live/lease_state.json, which the engine rewrites at least
+    once a minute, when it is fresh; else engine.log's last lease line, or its rotated copies': a promotion started
+    while Supabase cannot be reached could not be judged).
 Then it fetches the tags (git fetch: refs only, the working tree is not touched) and picks the newest tag that is
   - named rel-YYYYMMDD-N and newer than the pinned release, a descendant of its commit;
   - annotated, with the release workflow's record in its message (commit, soak run, seeds, 0 failed);
@@ -560,14 +561,56 @@ def lease_state(log_dir: Path) -> tuple[bool | None, str]:
     return None, ""
 
 
-def lease_unconfirmed(log_dir: Path) -> str | None:
-    """None when the running engine's lease is confirmed now; else why a promotion waits."""
+# #1175: engine.log has a lease line only at a start or a change; an engine that ran longer than KAIBOT_LOG_KEEP
+# days (14) without one left none, and every promotion waited for ever. The engine (src/kaibot/engine/lease.py
+# `EngineLease.publish`, releases after #1175) writes its lease's state to data/live/lease_state.json at every change
+# and at least once a minute while it renews: {"state": confirmed|failing|reducing_only|lost|released, "epoch",
+# "ts", "host", "pid"}. Read first: fresh (ts within KAIBOT_LEASE_STATE_MAX_AGE_MIN minutes, default 10) and
+# confirmed: OK; fresh and anything else: wait. Missing, unreadable or stale (a release before #1175, a crash, the
+# Mac asleep): engine.log's lines, as before.
+LEASE_STATE_FILE = "data/live/lease_state.json"
+LEASE_STATE_MAX_AGE_MIN = 10.0
+FUTURE_SLACK_S = 120  # a ts this far ahead of the job's clock is not trusted
+
+
+def lease_file_state(repo: Path | None, now: datetime | None = None) -> tuple[bool | None, str]:
+    """(confirmed now, what the file says) from a fresh data/live/lease_state.json; (None, why not) otherwise."""
+    if repo is None:
+        return None, "no checkout"
+    p = Path(repo) / LEASE_STATE_FILE
+    try:
+        got = json.loads(p.read_text(encoding="utf-8"))
+        state, ts = str(got["state"]), datetime.fromisoformat(str(got["ts"]))
+    except FileNotFoundError:
+        return None, f"no {LEASE_STATE_FILE}"
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return None, f"{LEASE_STATE_FILE} unreadable ({type(e).__name__})"
+    if ts.tzinfo is None:
+        return None, f"{LEASE_STATE_FILE} has a ts without a time zone"
+    try:
+        max_min = float(os.environ.get("KAIBOT_LEASE_STATE_MAX_AGE_MIN") or LEASE_STATE_MAX_AGE_MIN)
+    except ValueError:
+        max_min = LEASE_STATE_MAX_AGE_MIN
+    age_s = ((now or datetime.now(UTC)) - ts).total_seconds()
+    if age_s > max_min * 60 or age_s < -FUTURE_SLACK_S:
+        return None, f"{LEASE_STATE_FILE} is stale ({state} at {got['ts']})"
+    return state == "confirmed", f"{LEASE_STATE_FILE} says {state} (epoch {got.get('epoch')}, {got['ts']})"
+
+
+def lease_unconfirmed(log_dir: Path, repo: Path | None = None, now: datetime | None = None) -> str | None:
+    """None when the running engine's lease is confirmed now; else why a promotion waits. The engine's state file
+    in `repo` first (#1175), engine.log's lease lines when it is missing or stale."""
+    ok, said = lease_file_state(repo, now)
+    if ok:
+        return None
+    if ok is False:
+        return f"the running engine's lease is not confirmed now (Supabase unreachable?): {said}"
     ok, line = lease_state(log_dir)
     if ok:
         return None
     if ok is None:
-        return ("the running engine's lease cannot be seen as confirmed (no lease line in engine.log or its rotated "
-                "copies): a promotion waits; a start of the engine by hand writes one")
+        return (f"the running engine's lease cannot be seen as confirmed ({said}; no lease line in engine.log or its "
+                "rotated copies): a promotion waits; a start of the engine by hand writes one")
     return f"the running engine's lease is not confirmed now (Supabase unreachable?): engine.log says '{line}'"
 
 
@@ -738,7 +781,7 @@ class Job:
             busy.append(unsteady)
         self.steady = unsteady is None
         if not unsteady:  # audit v1 safety, finding 3: a promotion it could not judge is not started
-            lease = lease_unconfirmed(self.log_dir)
+            lease = lease_unconfirmed(self.log_dir, self.repo)
             if lease:
                 busy.append(lease)
         self.reasons += busy
