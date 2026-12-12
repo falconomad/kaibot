@@ -63,7 +63,9 @@ APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time"),
                 ("20261130124447", "0059_default_rights_closed"),  # and 0059 (#892)
                 ("20261205171702", "0061_mfa_aal2_owner_helper"),  # 0061 on 5 Dec (#998); 0060 still pending
                 ("20261205194432", "0062_custom_list_history"),  # 0062 on 5 Dec (#1015)
-                ("20261205202705", "0063_upcoming_earnings_latest_fetch")]  # 0063 on 5 Dec (#877); 0060 pending
+                ("20261205202705", "0063_upcoming_earnings_latest_fetch"),  # 0063 on 5 Dec (#877); 0060 pending
+                # 0064 and 0066 on 12 Dec about 12:33-12:34 UTC (fourth audit O-14, #1271); the seconds are this test's
+                ("20261212123300", "0064_watchdog_silent_alarm"), ("20261212123400", "0066_schema_level")]
 
 
 def test_every_production_row_has_a_number():
@@ -148,7 +150,7 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 30 differences")
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 34 differences")
     f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out
@@ -197,3 +199,34 @@ def test_a_psql_failure_is_reported_as_failed(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     assert mod.main(["--service", "kaibot-prod"]) == 2
     assert "connection refused" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- gaps and the schema level (#1253, audit 4 O-4)
+def _rows(numbers):
+    return [(f"2026{n:010d}", f"{n:04d}_m") for n in numbers]
+
+
+def test_the_level_stops_below_the_first_gap_as_0069_does():
+    # production on 12 Dec 2026: 0060 and 0065 not applied, 0066 applied; 0066's function answered 66
+    hist = PRODUCTION_0047 + _rows(n for n in range(48, 67) if n not in (60, 65))
+    assert mod.schema_level(hist) == 59
+    assert mod.gaps(hist) == ["0060", "0065"]
+    assert mod.schema_level(hist + _rows([60])) == 64
+    assert mod.schema_level(hist + _rows([60, 65])) == 66 and mod.gaps(hist + _rows([60, 65])) == []
+
+
+def test_the_level_reads_a_bare_number_version_and_ignores_the_unnumbered_rows():
+    assert mod.schema_level([("20261101000000", "kaibot_v2_init")]) is None
+    assert mod.schema_level([("0040", "accept_unbooked"), *_rows(range(22, 40)), *_rows([41])]) == 41
+    assert mod.schema_level(_rows([9, 12])) == 12  # nothing from 0022 on: the highest row, as 0069
+    assert mod.schema_level(_rows([9, 23])) == 21
+
+
+def test_main_prints_the_gaps_and_the_level(tmp_path, capsys):
+    hist = PRODUCTION_0047 + _rows(n for n in range(48, 67) if n not in (60, 65))
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps([{"version": v, "name": n} for v, n in hist]))
+    mod.main(["--json", str(f)])
+    out = capsys.readouterr().out
+    assert "gaps: 0060, 0065 have no history row" in out and "kb_schema_level answers 0059" in out
+    assert "schema level: 0059" in out
