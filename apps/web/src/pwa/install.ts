@@ -26,6 +26,21 @@ export function startPwa(w: Win = window, swUrl = "/sw.js"): void {
   w.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as InstallPrompt; tell(); });
   w.addEventListener("appinstalled", () => { offer = null; tell(); });
   void w.navigator.serviceWorker?.register(swUrl).catch(() => {});
+  void keepStorage(w as never);
+}
+
+type StorageNav = { storage?: { persisted?: () => Promise<boolean>; persist?: () => Promise<boolean> }; standalone?: boolean };
+/** M-8 (audit 4, #1268): the session lives in localStorage, and WebKit evicts an origin's storage when it has not been
+ *  used for a while unless the origin is persistent (opened from the home screen counts towards it). From the installed
+ *  app, ask once per load for persistent storage; nothing is shown, and a refusal changes nothing (signing in again
+ *  with the email code is the way back, M-3). Resolves to whether storage is persistent, or null when not asked. */
+export async function keepStorage(w: { navigator: StorageNav; matchMedia?: Display["matchMedia"] } = window as never): Promise<boolean | null> {
+  const st = w.navigator.storage;
+  if (!st?.persist || !isStandalone(w as Display)) return null;
+  try {
+    if (await st.persisted?.()) return true;
+    return await st.persist();
+  } catch { return null; }
 }
 
 type Display = { matchMedia?: (q: string) => { matches: boolean }; navigator: { standalone?: boolean } };
