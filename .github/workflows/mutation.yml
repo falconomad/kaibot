@@ -73,8 +73,9 @@ jobs:
         if: always()
         env: {ID: "${{ matrix.part.id }}"}
         run: |
-          { echo "### Mutation testing: $ID"; cat "results/$ID.md" 2>/dev/null || tail -40 "results/$ID.log"; } \
-            >> "$GITHUB_STEP_SUMMARY"
+          # #1213: a hashes run (and its other parts) writes no report of the part: say so, never fail the job here
+          { echo "### Mutation testing: $ID"; cat "results/$ID.md" 2>/dev/null || tail -40 "results/$ID.log" 2>/dev/null \
+              || ls results/ 2>/dev/null || echo "(no results: a hashes run's other part)"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: {name: "mutation-${{ matrix.part.id }}", path: results/, if-no-files-found: warn, retention-days: 60}
