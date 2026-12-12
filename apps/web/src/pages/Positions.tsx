@@ -25,10 +25,10 @@ import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
 import { RULES, exitText, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, verdictWords } from "../lib/experiment";
-import { R, dateEt, day, money, pct, px, signedMoney, timeEt } from "../lib/fmt";
+import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
-import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
+import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, readingsAsOf, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
 import { poll } from "../lib/poll";
 import { type Unfilled, exitKinds, unfilledFrom, unfilledLine } from "../lib/engineevents";
 import { exitOf } from "../lib/exits";
@@ -42,6 +42,7 @@ import { type BuyState, buyState, buyStateText, carriesFrom } from "../lib/carry
 import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, sessionDate } from "../lib/plantoday";
 import { planNotes } from "../lib/planlate";
 import { markOf, potLive } from "../lib/marks";
+import { type HoldingRow, type SortDir, type SortKey, bySector, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 
 const PAGE = 50;
 type IntradayPos = { qty: number; fill: number | null; stop: number; target: number; status: string; last: number | null; trade_id: number };
@@ -52,6 +53,10 @@ const pctOf = (a: number, b: number) => (b ? `${a >= 0 ? "+" : "−"}${Math.abs(
 type Open =
   | { kind: "day"; symbol: string; p: IntradayPos; value: number; gain: number | null; rank: number }
   | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null };
+
+/** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
+ *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
+export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
 
 export function Positions() {
   const { run, overview } = useRunCtx();
@@ -118,6 +123,15 @@ export function Positions() {
   const openSheet = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) setSheet(o); }, []);
   const invested = open.reduce((a, o) => a + o.value, 0);
   const pot = live?.pot ?? null;
+  // #1324: the rule's name and tag per row only when more than one rule holds stocks
+  const multiRule = new Set(open.map((o) => (o.kind === "book" ? o.p.rule : "day"))).size > 1;
+  const tableRows: HoldingRow[] = open.map((o) => {
+    if (o.kind === "day") return { key: openKey(o), symbol: o.symbol, rule: null, value: o.value, weight: pot ? o.value / pot : null, gain: o.gain,
+      gainPct: o.gain !== null && o.p.fill ? (o.gain / (o.p.fill * o.p.qty)) * 100 : null, day: null, days: null, sector: null, sells: null };
+    const v = holdingView(o.p, b!, markOf(live?.live ?? live?.engine, o.symbol));
+    return { key: openKey(o), symbol: o.symbol, rule: o.p.rule, value: o.value, weight: pot ? o.value / pot : null, gain: o.gain, gainPct: v.gainPct,
+      day: o.day ?? null, days: v.days, sector: sectorName(o.p.sector), sells: nearestSell(o.p.sellWhen) };
+  });
   const expHeld = exps.find((e) => e.experiment && open.some((o) => o.kind === "book" && findExperiment(o.p.rule, [e])));
   const showClosed = tab === "closed" || run.kind === "replay";
   const countKnown = run.kind !== "paper" || book.isSuccess || open.length > 0;
@@ -150,19 +164,24 @@ export function Positions() {
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
           {book.isError && <ErrorState compact what="The multi-day book" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
-            <ul className="rows" aria-label="Open now">
+            <>
+            {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
+            <HoldingsTable rows={tableRows} pot={pot} multiRule={multiRule} onOpen={openSheet} />
+            <ul className="rows pos-rows" aria-label="Open now">
               {open.map((o) => {
                 const key = openKey(o);
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
                 const fx = o.kind === "book" ? findExperiment(o.p.rule, exps) : null, x = fx ? experimentTag(fx) : null, t = o.kind === "book" ? rowTag(current, o.p.rule, o.symbol) : null;
                 const sub = o.kind === "day"
-                  ? `${o.p.qty} shares · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
-                  : `${ruleName(o.p.rule)} · ${o.p.qty} shares${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
+                  ? `${shares(o.p.qty)} · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
+                  : `${multiRule ? `${ruleName(o.p.rule)} · ` : ""}${shares(o.p.qty)}${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
                 const xr = o.kind === "book" ? extRow(ext, o.symbol, o.p.mark) : null;
-                return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={x} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
+                // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
+                return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={multiRule ? x : null} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
                   day={o.kind === "book" ? o.day : undefined} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}
             </ul>
+            </>
           ) : book.isPending && run.kind === "paper" ? <Skeleton /> : book.isError ? null : (
             <Empty>Nothing held right now. Day trades are sold by 15:55; multi-day stocks show here once bought at a close.</Empty>
           )}
@@ -181,6 +200,9 @@ export function Positions() {
       {showClosed && (closed.isPending ? <Skeleton /> : closed.isError ? <ErrorState compact what="Trades" error={closed.error} retry={() => closed.refetch()} /> : (
         <>
           {sold.length > 0 && <SoldList sold={sold} />}
+          {/* W4-07 (#1221): the multi-day rule books no trade rows; with closed positions above and no trade rows, the
+              empty day-trade list and its "0 total" pager are not shown under them */}
+          {dayListHidden(closed.data.rows.length, closed.data.total, page, sold.length) ? null : <>
           {closed.data.rows.length ? (
             <ul className="rows" aria-label="Trades">
               {closed.data.rows.map((t) => (
@@ -201,6 +223,7 @@ export function Positions() {
             <span className="num muted" aria-live="polite">{closed.data.total} total · page {page + 1} of {Math.max(1, Math.ceil(closed.data.total / PAGE))}</span>
             <button disabled={(page + 1) * PAGE >= closed.data.total} onClick={() => setPage(page + 1)}>Older</button>
           </nav>
+          </>}
         </>
       ))}
 
@@ -210,6 +233,56 @@ export function Positions() {
           : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markOf(live?.live ?? live?.engine, sheet.symbol)} />)}
       </Sheet>
     </>
+  );
+}
+
+const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
+  { key: "stock", label: "Stock" }, { key: "weight", label: "Weight", num: true }, { key: "value", label: "Value", num: true },
+  { key: "gain", label: "Since bought", num: true }, { key: "day", label: "Today", num: true }, { key: "days", label: "Held", num: true },
+  { key: null, label: "Sells when (nearest)" },
+];
+
+/** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
+ *  aria-sort), a total row equal to the header's invested amount, a cash row, and each sector's weight. A row opens the
+ *  same sheet as a phone row. */
+function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; multiRule: boolean; onOpen: (key: string) => void }) {
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });
+  const list = sortRows(rows, sort.key, sort.dir);
+  const t = totals(rows, pot);
+  const sectors = rows.some((r) => r.sector) ? bySector(rows, pot) : [];
+  const press = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === "descending" ? "ascending" : "descending") : key === "stock" ? "ascending" : "descending" }));
+  return (
+    <div className="pos-table-wrap">
+      <table className="list pos-table" aria-label="Open positions">
+        <thead><tr>{COLS.map((c) => (
+          <th key={c.label} className={c.num ? "r" : undefined} aria-sort={c.key && sort.key === c.key ? sort.dir : undefined} scope="col">
+            {c.key ? <button type="button" className="th-sort" onClick={() => press(c.key!)}>{c.label}<span aria-hidden="true">{sort.key === c.key ? (sort.dir === "descending" ? " ▾" : " ▴") : ""}</span></button> : c.label}
+          </th>))}</tr></thead>
+        <tbody>
+          {list.map((r) => (
+            <tr key={r.key}>
+              <td><button type="button" className="pos-cell" aria-haspopup="dialog" onClick={() => onOpen(r.key)}>
+                <StockBadge symbol={r.symbol} size={28} /><span><b>{r.symbol}</b> <span className="muted">{companyName(r.symbol) ?? ""}</span>
+                  {multiRule && r.rule && <span className="muted"> · {ruleName(r.rule)}</span>}</span></button></td>
+              <td className="r num">{weightText(r.weight)}</td>
+              <td className="r num">{money(r.value)}</td>
+              <td className="r num">{r.gain === null ? "—" : <><b className={tone(r.gain)}>{signedMoney(r.gain)}</b>{r.gainPct !== null && <span className="muted"> {pct(r.gainPct, 1)}</span>}</>}</td>
+              <td className="r num">{r.day === null ? "—" : <span className={tone(r.day)}>{pct(r.day, 1)}</span>}</td>
+              <td className="r num">{r.days === null ? "—" : `${r.days} d`}</td>
+              <td className="muted" title={r.sells?.text}>{sellShort(r.sells)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Total</th><td className="r num">{weightText(t.weight)}</td><td className="r num"><b>{money(t.value)}</b></td>
+            <td className="r num">{t.gain === null ? "—" : <b className={tone(t.gain)}>{signedMoney(t.gain)}</b>}</td><td /><td /><td /></tr>
+          {t.cash !== null && <tr><th scope="row">Cash</th><td className="r num">{weightText(t.cashWeight)}</td><td className="r num">{money(t.cash)}</td><td /><td /><td /><td /></tr>}
+        </tfoot>
+      </table>
+      {sectors.length > 1 && (
+        <p className="muted pos-sectors num"><b>By sector</b> {sectors.map((x) => `${x.sector} ${weightText(x.weight)}`).join(" · ")}</p>
+      )}
+    </div>
   );
 }
 
@@ -273,12 +346,12 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
   const now = p.last ?? p.fill ?? p.stop;
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {p.qty} shares</p>
+      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {shares(p.qty)}</p>
       <Figure value={o.value} gain={o.gain} base={(p.fill ?? now) * p.qty} />
       <Bar stop={p.stop} now={now} target={p.target} />
       {rule && findExperiment(rule, exps) && <ExperimentInfo e={findExperiment(rule, exps)!} />}
       <div className="kv">
-        <span>Bought</span><span /><span className="v">{t.data ? `${dateEt(t.data.trade.entry_ts)} ${timeEt(t.data.trade.entry_ts)} ET` : ""} at {px(p.fill)}</span>
+        <span>Bought</span><span /><span className="v">{t.data ? `${dateEt(t.data.trade.entry_ts)} ${clock(t.data.trade.entry_ts)}` : ""} at {px(p.fill)}</span>
         {rule && <><span>Rule</span><span /><span className="v">{ruleName(rule)}</span></>}
         {rule && RULES[rule] && <><span>Why</span><span /><span className="v">It {RULES[rule].what}</span></>}
         {p.fill !== null && <><span>If it hits the stop</span><span /><span className="v loss">{signedMoney((p.stop - p.fill) * p.qty)}</span></>}
@@ -301,7 +374,7 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
   const byList = !p.stop && exitOf(p, exits) === "target_list";
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {p.qty} shares · {ruleName(p.rule)}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {shares(p.qty)} · {ruleName(p.rule)}</p>
       <Figure value={v.value} gain={v.gain} base={p.qty * p.avgCost} from={live ? "live" : "close"} />
       {exp && <ExperimentInfo e={exp} />}
       <div className="kv">
@@ -322,6 +395,8 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
         return rs.length > 0 && (
           <>
             <h3 className="sheet-sub">Sells when</h3>
+            {/* W4-08 (#1223): these are the readings of one decision, dated, not of now */}
+            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: 14, margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
             <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}</ul>
           </>
         );
@@ -390,12 +465,12 @@ function SoldList({ sold }: { sold: Sold[] }) {
 function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
   return (
     <>
-      <p className="muted" style={{ marginTop: 0 }}>{companyName(t.symbol)} · {t.qty} shares · {ruleName(t.strategy)}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{companyName(t.symbol)} · {shares(t.qty)} · {ruleName(t.strategy)}</p>
       <p className="sheet-figure num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b> <span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></p>
       {exp && <ExperimentInfo e={exp} />}
       <div className="kv">
-        <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {timeEt(t.entry_ts)} ET at {px(t.entry_px)}</span>
-        <span>Out</span><span /><span className="v">{t.exit_ts ? `${timeEt(t.exit_ts)} ET at ${px(t.exit_px)}` : "still open"}</span>
+        <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {clock(t.entry_ts)} at {px(t.entry_px)}</span>
+        <span>Out</span><span /><span className="v">{t.exit_ts ? `${clock(t.exit_ts)} at ${px(t.exit_px)}` : "still open"}</span>
         <span>Why it closed</span><span /><span className="v">{exitText(t.exit_reason)}</span>
         {t.verdict && <><span>Agent room</span><span /><span className="v">{t.verdict}</span></>}
       </div>

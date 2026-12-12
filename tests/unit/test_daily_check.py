@@ -266,7 +266,9 @@ def test_run_check_writes_the_logs_and_a_summary_in_plain_words(tmp_path, alpaca
     res = dc.run_check(tmp_path / "data", log=said.append)
     out = s.root / "check"
     assert sorted(p.name for p in out.iterdir()) == ["adjustment.csv", "adjustment_steps.csv", "minute_vs_daily.csv",
-                                                     "minute_vs_daily_summary.csv", "summary.txt"]
+                                                     "minute_vs_daily_summary.csv",
+                                                     "revisions.json",  # #1236: the fetch's own report
+                                                     "summary.txt"]
     assert (out / "summary.txt").read_text().splitlines() == said
     text = "\n".join(said)
     assert "1 symbols, 30 sessions compared (AAA)" in text

@@ -337,6 +337,24 @@ def carry_top_up_doubled(mp) -> None:
 
 
 # ---------------------------------------------------------------- one scenario per finding
+def unanswered_sale_dropped_at_restart(mp) -> None:
+    """Audit 4, T-6 plant 1 (#1214): after the journal fold, a sale's intent that never got the venue's answer (the
+    process died between the venue call and the answer) is dropped from the live orders, so the restarted engine
+    never looks it up by its client order id: its execution is nobody's, and the next pass may send the sale again
+    under a new one. Random kills rarely land between a sale's intent and its answer; this scenario puts one there."""
+    from kaibot.engine.orders import St
+
+    init = OrderManager.__init__
+
+    def fold_and_drop(self, *a, **kw):
+        init(self, *a, **kw)
+        for coid, r in list(self.live.items()):
+            if r.state is St.INTENT and r.side == "sell":
+                self.live.pop(coid)
+
+    mp.setattr(OrderManager, "__init__", fold_and_drop)
+
+
 FINDINGS: dict[str, tuple] = {
     "slow venue starves the heartbeat": (
         # fourth audit, E-1 (#1196): 4 Dec, 25 orders took 122 s and the watchdog acted against the healthy engine.
@@ -415,4 +433,10 @@ FINDINGS: dict[str, tuple] = {
         # the owner flattens on D2; half of the sale fills, the rest never does that day
         quiet({D1: ("B",)}, flatten=et(D2, "11:00"), forced=(Forced("partial_fill", "|B|sell", 0.5),)),
         flatten_outside_the_order_manager, "the ledger's shares"),
+    "sale unanswered at a kill": (
+        # audit 4, T-6 plant 1 (#1214): D2's decision sells B; the engine is killed right after the venue took the
+        # sale and before its answer is journalled (the effects counted from 15:49: md_send, om_intent, the venue's
+        # submit), back 5 minutes later. The restarted engine must find the sale by its client order id and book it
+        quiet({D1: ("B",), D2: ()}, outages=(Outage(et(D2, "15:49"), 5, effects=3, orders_only=True, after=True),)),
+        unanswered_sale_dropped_at_restart, "executions are not booked"),
 }

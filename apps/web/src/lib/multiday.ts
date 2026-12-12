@@ -9,6 +9,7 @@
 //     skipped, note }] }   state: planned | working | filled | canceled | refused | deferred
 // - kb_book_closed(p_run, p_limit): [{ rule, symbol, opened_session, closed_session, qty, avg_cost, exit_px, pnl_usd,
 //     dividends, days_held, reason }]
+import { shares } from "./fmt";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -34,25 +35,38 @@ export function lineText(l: BookLine): string {
 }
 
 // ---------------------------------------------------------------- 3. sells when
-export interface Reading { code: string; met: boolean; text: string }
+export interface Reading { code: string; met: boolean; text: string; /** the session of the decision it was read at (`as_of`) */ asOf?: string | null }
 export function sellWhen(raw: unknown): Reading[] {
   return arr(raw, 10).flatMap((r) => {
     const o = obj(r), code = str(o?.code, 20);
     if (!o || !code) return [];
     const met = o.met === true;
-    if (code === "rank") {
-      const at = num(o.reading), cut = num(o.threshold), of = num(o.of);
-      if (cut === null) return [];
-      return [{ code, met, text: at === null ? `Not ranked today: sells when outside the top ${cut}`
-        : `Ranked ${at}${of ? ` of ${of}` : ""}: sells when outside the top ${cut}` }];
-    }
-    const at = num(o.reading_pct), cut = num(o.threshold_pct), days = num(o.window_days);
-    if (code === "trend") return [{ code, met, text: at === null ? `Sells when below its ${days ?? ""}-day average`.replace("  ", " ")
-      : `${at >= 0 ? `${pctText(at)} above` : `${pctText(-at)} below`} its ${days ?? "recent"}-day average: sells when below it` }];
-    if (code === "gap" && cut !== null) return [{ code, met, text: at === null ? `Sells after a daily move over ${pctText(cut)}`
-      : `Largest daily move ${pctText(at)} in ${days ?? "recent"} days: sells after one over ${pctText(cut)}` }];
-    return [];
+    const asOf = str(o.as_of, 10);
+    return one(code, met, o).map((x) => ({ ...x, asOf }));
   });
+}
+function one(code: string, met: boolean, o: Record<string, unknown>): Reading[] {
+  if (code === "rank") {
+    const at = num(o.reading), cut = num(o.threshold), of = num(o.of);
+    if (cut === null) return [];
+    return [{ code, met, text: at === null ? `Not ranked today: sells when outside the top ${cut}`
+      : `Ranked ${at}${of ? ` of ${of}` : ""}: sells when outside the top ${cut}` }];
+  }
+  const at = num(o.reading_pct), cut = num(o.threshold_pct), days = num(o.window_days);
+  if (code === "trend") return [{ code, met, text: at === null ? `Sells when below its ${days ?? ""}-day average`.replace("  ", " ")
+    : `${at >= 0 ? `${pctText(at)} above` : `${pctText(-at)} below`} its ${days ?? "recent"}-day average: sells when below it` }];
+  if (code === "gap" && cut !== null) return [{ code, met, text: at === null ? `Sells after a daily move over ${pctText(cut)}`
+    : `Largest daily move ${pctText(at)} in ${days ?? "recent"} days: sells after one over ${pctText(cut)}` }];
+  return [];
+}
+/** W4-08 (#1223): the readings are those of one decision, not of now. "as of the decision after the close of Tue, Dec 8"
+ *  from the readings' own `as_of` (the newest when they differ); null when the engine did not send it. */
+const SESSION_DAY = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+/** "Tue, Dec 8" for a session date (the date as written, not moved by a time zone). */
+export const sessionDay = (s: string) => SESSION_DAY.format(new Date(`${s.slice(0, 10)}T00:00:00Z`));
+export function readingsAsOf(rs: readonly Reading[], day: (s: string) => string = sessionDay): string | null {
+  const at = rs.map((r) => r.asOf).filter((x): x is string => !!x).sort().at(-1);
+  return at ? `as of the decision after the close of ${day(at)}` : null;
 }
 /** The sector the rule's daily view uses; "unknown" and empty read as not known. */
 export const sectorText = (raw: unknown) => { const s = str(raw, 40); return s && s.toLowerCase() !== "unknown" ? s : null; };
@@ -106,7 +120,7 @@ export function parseSold(raw: unknown): Sold[] {
 }
 /** W4-03 (#1186): a closed holding's share count. Before migration 0067 a sale during the session came back with 0
  *  shares: never print "0 sh" for a holding that was sold. */
-export const soldQtyText = (qty: number) => (qty > 0 ? `${Number(qty.toFixed(4))} sh` : "shares not booked");
+export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the book reached its stop line",
   run_drawdown: "the run reached its stop line", flatten_and_stop: "you flattened and stopped", flatten: "flattened",

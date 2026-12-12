@@ -6,8 +6,9 @@ import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import type { Halt } from "../lib/api";
 import { haltText } from "../lib/derive";
+import { engineWords } from "../lib/enginewords";
 import { haltTone } from "../lib/experiment";
-import { dateEt, timeBoth, timeEt } from "../lib/fmt";
+import { clock, dateEt, timeBoth } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
@@ -19,6 +20,7 @@ const TAG = { breach: "veto", ended: "downgrade", note: "info", info: "info" } a
 /** The sheet's body: what the halt is, in words, then the engine's own reason, when, and whether it is over. */
 export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; cleared?: string | null; resolved?: boolean; link?: boolean }) {
   const words = haltText(h);
+  const said = engineWords(h.reason);  // W4-14: an HTML error page in the reason is shown as words
   // W-2: what the holdings have at the broker comes from the book's stop state (the shell reads it, RunCtx.stops),
   // never a fixed claim. The type import only: the shell's module stays out of this chunk's imports.
   const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS;
@@ -26,7 +28,7 @@ export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; 
   return (
     <>
       <p>{words}</p>
-      {h.reason && h.reason !== words && <p className="halt-why"><span className="muted">In the engine's words: </span>{h.reason}</p>}
+      {said && said !== words && <p className="halt-why"><span className="muted">In the engine's words: </span>{said}</p>}
       <div className="kv">
         <span>Began</span><span /><span className="v num">{dateEt(h.ts)} · {timeBoth(h.ts)}</span>
         <span>Now</span><span /><span className="v">{over ? "over" : haltTone(h.kind) === "breach" ? "in force" : "noted"}</span>
@@ -34,7 +36,7 @@ export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; 
       </div>
       {over && <p className="muted">{over}</p>}
       <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
-      {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {timeEt(h.ts)} ET · <Link to="/health">Engine health</Link></p>}
+      {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {clock(h.ts)} · <Link to="/health">Engine health</Link></p>}
     </>
   );
 }

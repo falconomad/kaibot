@@ -302,3 +302,29 @@ def test_qa_the_default_venue_has_two_bars_a_session_and_no_1550_bar(fixture_dat
     for f in bars.frames.values():
         et = pd.to_datetime(f["ts"], utc=True).dt.tz_convert("America/New_York")
         assert set(zip(et.dt.hour, et.dt.minute, strict=True)) <= {(9, 30), (15, 59)}
+
+
+def test_1243_the_judged_1550_row_carries_its_matched_control(tmp_path, fixture_data):
+    """#1243 (audit 4 R-4): the one row that meets final_requires (engine, v2, at_1550) had no control, so Holm had
+    no input. With --control-runs the at_1550|1x row stores the exposure-matched control the re-score reads."""
+    from kaibot.evaluation import results
+
+    data, *_ = fixture_data
+    _write_minutes(tmp_path, data, list(data.symbols), None, shift=-0.001)
+    trials = tmp_path / "trials.jsonl"
+    out = script.main(["--fixture", "--data", str(tmp_path), "--out", str(tmp_path / "out"), "--trials",
+                       str(trials), "--control-runs", "4"])
+    row = next(r for r in out["rows"] if r["label"] == "at_1550|1x")
+    c = row["control"]
+    assert c["runs"] == 4 and c["cost_model"] == "v2" and c["kind"] and "sharpe_percentile" in c
+    assert all("control" not in r for r in out["rows"] if r["label"] != "at_1550|1x")
+    assert out["control_runs"] == 4
+    assert sum(json.loads(x)["n_trials"] for x in trials.read_text().splitlines()) == 1  # the control is no trial
+    rep = json.loads(Path(out["file"]).read_text())
+    got = {r.label: r.control for r in results.rows(Path(out["file"]), rep)}
+    assert got["at_1550|1x"] and got["at_1550|1x"]["runs"] == 4
+    page = (tmp_path / "out" / (Path(out["file"]).stem + ".md")).read_text()
+    assert "Matched control of `at_1550|1x` (#1243): 4 exposure-matched random portfolios" in page
+    # the CI fixture runs none by default; a real run gets what S3 needs
+    assert script.main(["--fixture", "--data", str(tmp_path), "--out", str(tmp_path / "o2"), "--trials", ""]
+                       )["control_runs"] == 0

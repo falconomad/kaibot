@@ -518,7 +518,7 @@ def test_auto_uses_alpacas_factor_only_for_flagged_keys(tmp_path, alpaca):
     table = p.adjusted("total", source="auto")
     assert table.adj_source == {"PAR": "table", "OKK": "table"} and returns(table.c[:, 0])[9] == pytest.approx(-0.2)
     check = s.root / "check"
-    check.mkdir()
+    check.mkdir(exist_ok=True)  # the fetch writes its revisions report there (#1236)
     (check / "adjustment.csv").write_text("key,verdict\nPAR,mismatch\nOKK,ok\n")
     p = s.panel(["PAR", "OKK"])
     assert p.flagged == frozenset({"PAR"})

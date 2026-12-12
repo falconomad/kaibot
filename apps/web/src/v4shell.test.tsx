@@ -1,5 +1,6 @@
 // v4 PR 2 (docs/design/mobile_first_v4.md): tokens, one-row phone header, five-tab bar with the Engine dot, More, the
 // bottom sheet. Interaction (focus, Escape, swipe) is checked in the browser by scripts/mobile_check.py --interact.
+import { runLimits } from "./lib/derive";
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import tokens from "./v4tokens.css?raw";
@@ -47,8 +48,8 @@ describe("v4 shell", () => {
   it("More lists every page that is not a tab, the run picker and sign out", () => {
     const run = paperRun();
     const t = text(render(<More />, { ctx: { ...ctxFor(run, { runs: [run, paperRun({ id: 9, label: "Replay A" })] }),
-      meters: { dayPct: -0.4, dd: 1.2, replay: false }, pickRun: () => {} } }));
-    for (const w of ["Report", "Go / no-go", "Strategy", "Run & settings", "New run", "Sign out", "Day vs stop", "Run drawdown", "Replay A"])
+      meters: { dayPct: -0.4, dd: 1.2, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1.2) }, pickRun: () => {} } }));
+    for (const w of ["Report", "Rule", "Run & settings", "New run", "Sign out", "Day vs stop", "Run drawdown", "Replay A"])
       expect(t, w).toContain(w);
   });
   it("old routes redirect: /trades -> /positions (with the id), /tape -> /activity", () => {

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthClient } from "@supabase/auth-js";
 import { doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
-import { WRONG_CODE, aalOf, cleanCode, codeError, isCode, needsCode, tokenAal } from "./lib/mfa";
+import { LOST_AUTHENTICATOR, WRONG_CODE, aalOf, cleanCode, codeError, isCode, needsCode, tokenAal } from "./lib/mfa";
 import { MfaCode } from "./pages/SignIn";
 import { MfaCard } from "./components/MfaCard";
 import type { Session } from "./lib/supa";
@@ -132,6 +132,12 @@ describe("the code screen at sign-in", () => {
     await click("Sign out");
     expect(rec.signOut).toHaveBeenCalledTimes(1);
   });
+
+  it("says how to get back in without the app (W4-13, #1227)", async () => {
+    rec.list.mockImplementation(() => new Promise(() => {}));
+    await mount(<MfaCode session={session("aal1", [factor("verified")])} />);
+    expect(text(document.body)).toContain("Lost the phone with your authenticator app? In the Supabase dashboard open Authentication, Users, this account, and delete its MFA factor.");
+  });
 });
 
 describe("Settings: Two-factor sign-in", () => {
@@ -149,6 +155,14 @@ describe("Settings: Two-factor sign-in", () => {
     expect(rec.enroll.mock.calls[0][0]).toMatchObject({ factorType: "totp" });
     expect(q<HTMLImageElement>("img")!.getAttribute("src")).toBe("data:image/svg+xml;utf-8,<svg/>");
     expect(text(q('[aria-label="Secret key"]'))).toBe("JBSWY3DPEHPK3PXP");
+    // M-11 (#1268): on the phone itself, a link that opens the authenticator app and a copy button for the key
+    expect(q<HTMLAnchorElement>('a[href^="otpauth://"]')!.getAttribute("href")).toBe("otpauth://totp/x");
+    expect(text(q('a[href^="otpauth://"]'))).toBe("Open in your authenticator app");
+    const wrote = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: wrote }, configurable: true });
+    await click("Copy the key");
+    expect(wrote).toHaveBeenCalledWith("JBSWY3DPEHPK3PXP");
+    expect(text(document.body)).toContain("Key copied.");
     await type("#mfa-new-code", "654321");
     await submit();
     expect(rec.verify).toHaveBeenCalledWith({ factorId: "new", code: "654321" });
@@ -190,6 +204,7 @@ describe("Settings: Two-factor sign-in", () => {
     await mount(<MfaCard />);
     await settle();
     expect(text(document.body)).toContain("On.");
+    expect(text(document.body)).toContain(LOST_AUTHENTICATOR); // W4-13 (#1227)
     expect(text(q('[aria-label="Authenticator apps"]'))).toContain("Phone");
     await click("Remove Phone");
     expect(rec.unenroll).not.toHaveBeenCalled();

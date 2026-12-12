@@ -58,7 +58,7 @@ describe("24 Nov: the 18 Nov plan is over", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const t = text(render(<Tape />, { ctx: ctxFor(run, { overview }), seeds: seeds("2026-11-18") }));
     expect(t.match(/Last plan/g)).toHaveLength(1);
-    expect(t).toContain("Last plan (18 Nov): 7 of 37 buys filled, 30 expired at the close");
+    expect(t).toContain("Last plan (Wed 18 Nov): 7 of 37 buys filled, 30 expired at the close");
   });
   it("today's plan is still shown on Positions (and is not a 'last plan' on Activity)", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -71,12 +71,12 @@ describe("24 Nov: the 18 Nov plan is over", () => {
     vi.useFakeTimers({ now: new Date("2026-11-24T21:00:00Z"), toFake: ["Date"] }); // 16:00 ET, after the carry-over sent
     const t = text(render(<Positions />, { ctx: ctxFor(run, { overview }), seeds: seeds("2026-11-18", withCarry) }));
     expect(t).toContain("At the close of");
-    expect(t).toContain("APA Buy 10 shares · in the top ranks · carried from 18 Nov, sent again at today's close carried");
-    expect(t).toContain("XOM Buy 10 shares · in the top ranks · carried from 18 Nov, sent again at today's close carried");
+    expect(t).toContain("APA Buy 10 shares · in the top ranks · carried from Wed 18 Nov, sent again at today's close carried");
+    expect(t).toContain("XOM Buy 10 shares · in the top ranks · carried from Wed 18 Nov, sent again at today's close carried");
     expect(t).not.toMatch(/Planned buys|not filled|Last plan/);
     for (const s of SYMS.filter((x) => x !== "APA" && x !== "XOM")) expect(t).not.toContain(s);
     const a = text(render(<Tape />, { ctx: ctxFor(run, { overview }), seeds: seeds("2026-11-18", withCarry) }));
-    expect(a).toContain("Last plan (18 Nov): 7 of 37 buys filled, 2 carried into today's close, 28 expired at the close");
+    expect(a).toContain("Last plan (Wed 18 Nov): 7 of 37 buys filled, 2 carried into today's close, 28 expired at the close");
   });
   it("#621: with the market filter off the carried buys are on hold, in one line; nothing says 'sent again'", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });

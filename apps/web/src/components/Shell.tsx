@@ -3,7 +3,8 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router-dom";
 import { api, supa, type Overview, type Run } from "../lib/api";
 import { LEVELS, curve } from "../lib/model";
-import { defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
+import { bookLine } from "../lib/multiday";
 import { endedByRestart } from "../lib/haltend";
 import { Skeleton } from "./Skeleton";
 import { ErrorState } from "./States";
@@ -15,6 +16,7 @@ import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { engineDetail } from "./Experiment";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
+import { NavMenu } from "./NavMenu";
 import { preloadRoute } from "../routes";
 import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
@@ -44,7 +46,9 @@ const warm = (to: string) => ({ onPointerEnter: () => { preloadRoute(to); }, onF
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
-  meters?: { dayPct: number; dd: number; replay: boolean };
+  meters?: { dayPct: number; dd: number; replay: boolean; limits?: Limits | null };
+  /** M-2 (#1279): the page's own connection, for engineChip on Home. */
+  link?: PageLink;
   /** v4: the risk strip's state; Home shows it as its own status row instead of the strip. */
   risk?: { severity: "ok" | "warn" | "breach"; items: string[]; red?: string[] };
   /** v4: the red kinds in force (halts, the run ended, the daily stop, watchdog or dead-man, book problems). */
@@ -66,15 +70,18 @@ const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/positions", label: "Positions", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
   { to: "/activity", label: "Activity", icon: "M4 6 H20 M4 10 H16 M4 14 H20 M4 18 H12" },
   { to: "/report", label: "Report", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
-  { to: "/gate", label: "Go / no-go", icon: "M5 12 L10 17 L19 7" },
   { to: "/health", label: "Engine", icon: "M3 12 H7 L10 5 L14 19 L17 12 H21" },
-  { to: "/strategy", label: "Strategy", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
+  { to: "/rule", label: "Rule", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
   { to: "/settings", label: "Run & settings", icon: "M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 M12 3 V6 M12 18 V21 M3 12 H6 M18 12 H21" },
+  // #1347: "How kaibo decides" in the desktop and tablet navigation (phones keep it in More)
+  { to: "/how", label: "How it decides", icon: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 16 V12 M12 8 H12.01" },
 ];
+/** #1347 (page_map_v5.md section 4): from 761 to 1279 px the first four links show and the rest fold into More ▾. */
+const SHOWN = 4;
 const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
 export const TABS = ["/", "/positions", "/activity", "/health", "/more"] as const;
 /** Pages reached from More: the More tab is the active one on them. */
-export const UNDER_MORE = ["/more", "/report", "/gate", "/strategy", "/settings", "/how"];
+export const UNDER_MORE = ["/more", "/report", "/rule", "/settings", "/how"];
 
 /** The Engine tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
@@ -112,6 +119,31 @@ export function TabBar({ dot }: { dot: EngineDot }) {
   );
 }
 
+const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offline" ? "not running" : "");
+
+/** Desktop and tablet navigation (#1347). Every link is in the row; from 761 to 1279 px the links after the fourth are
+ *  hidden by app.css and offered in the More ▾ menu instead, whose label names the current page when it is one of them.
+ *  The Engine link carries the tab bar's dot, and so does More ▾ while Engine is folded into it. */
+export function TopNav({ dot }: { dot: EngineDot }) {
+  const { pathname } = useLocation();
+  const folded = NAV.slice(SHOWN);
+  const here = folded.find((n) => pathname === n.to || pathname.startsWith(n.to + "/"));
+  return (
+    <nav className="topnav" aria-label="Main">
+      {NAV.map((n, i) => (
+        <NavLink key={n.to} to={n.to} end={n.to === "/"} {...warm(n.to)} className={({ isActive }) => `${isActive ? "active" : ""}${i >= SHOWN ? " nav-fold" : ""}`}
+          aria-label={n.to === "/health" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
+          {n.label}{n.to === "/health" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
+        </NavLink>
+      ))}
+      <NavMenu className="nav-more" label={<>{here ? here.label : "More"} <span aria-hidden="true">▾</span></>} active={!!here}
+        buttonLabel={`${here ? here.label : "More"}${dot ? `, ${dotName(dot)}` : ""}`} dot={dot}
+        items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: n.to === "/health" ? dot : null,
+          ariaLabel: n.to === "/health" && dot ? `${n.label}, ${dotName(dot)}` : undefined }))} />
+    </nav>
+  );
+}
+
 /** Memoised (plain values): Home re-renders on every streamed price, a limit meter only when its own figures move. */
 export const Meter = memo(function Meter({ label, value, frac }: { label: string; value: string; frac: number }) {
   // the bar grows to its value once the meter is in view (owner, 4 Dec 2026; lib/motion.ts useDrawOnView)
@@ -134,7 +166,12 @@ const STATE_TEXT: Record<string, string> = {
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
 };
 
+/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed at the
+ *  connection. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
+  /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
+  lost?: boolean;
   /** Not live, but on purpose: outside market hours (the Mac's night, lib/engineclock.ts). A calm, neutral state. */
   asleep: boolean;
   /** The Home row's words for an engine that is not live. */
@@ -151,9 +188,17 @@ export interface EngineChip { dot: string; text: string; sub: string; live: bool
 
 /** `events`: kb_health's events when the page has them (a damaged-journal stop is only visible there). `nowMs`: the
  *  server's clock (lib/serverclock.ts, #886 W-12), so a device clock set wrong never makes a live engine "offline". */
-export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[], nowMs = serverNow()): EngineChip {
+export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[], nowMs = serverNow(), link?: PageLink): EngineChip {
   const beat = o?.heartbeat.find((h) => h.process === "engine");
   if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
+  // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
+  // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
+  if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
+    const since = link.since !== null ? ` since ${hm(link.since)}` : "";
+    const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
+    return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
+      note: `Connection lost: ${what}${since}. The engine's state is unknown here, not off; it does not depend on this device.` };
+  }
   if (journalDamaged(events, beat))
     return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,
       note: `Stopped — ${JOURNAL_REASON}`, journal: true };
@@ -293,8 +338,11 @@ export function Shell() {
   const lv = run.level ? LEVELS[run.level] : null;
   const o = overview.data;
   const events = healthQ.data?.events;
-  const chip = engineChip(o, run, events);
-  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events, serverNow(), online) : null;
+  // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
+  const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
+  const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
+  const chip = engineChip(o, run, events, serverNow(), link);
+  const ts = run.kind === "paper" && tsm ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
@@ -306,8 +354,11 @@ export function Shell() {
   // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
   const engineBeat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const oRisk = o && { ...o, halts_today: (o.halts_today ?? []).filter((h) => !endedByRestart(h, events, engineBeat)) };
-  const risk = active ? riskStatus(run, oRisk, dayPct, dd) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const md = multiDayFrom(engineDetail(o?.heartbeat));
+  // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
+  // realised-only curve against the retired day profile's limits
+  const limits = runLimits(lv, run.kind === "paper" ? bookLine(md?.raw, run.id) : null, dd);
+  const risk = active ? riskStatus(run, oRisk, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
@@ -317,7 +368,7 @@ export function Shell() {
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
     ...(chip.journal ? [chip.note] : [])];
-  const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep ? "offline" : null;
+  const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep && !chip.lost ? "offline" : null;
 
   return (
     <div className="shell">
@@ -327,9 +378,7 @@ export function Shell() {
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
           <span className="pill" title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}>PAPER</span>
         </div>
-        <nav className="topnav" aria-label="Main">
-          {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.to === "/"} {...warm(n.to)}>{n.label}</NavLink>)}
-        </nav>
+        <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
         {list.length > 1 && (
           <select aria-label="Run" className="chip hide-sm" value={run.id} onChange={(e) => pickRun(Number(e.target.value))}>
@@ -386,14 +435,14 @@ export function Shell() {
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
             <RouteVisit>
               <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
-                retryOverview: () => { void overview.refetch(); }, meters: { dayPct, dd, replay: run.kind === "replay" }, pickRun, risk, red, stops } satisfies RunCtx} />
+                retryOverview: () => { void overview.refetch(); }, link, meters: { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits }, pickRun, risk, red, stops } satisfies RunCtx} />
             </RouteVisit>
           </main>
         </div>
       )}
       <LogoCredit />
       <TabBar dot={red.length ? "breach" : dot} />
-      <div className="foot">Paper trading only · simulated money · times ET (CET in brackets) · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
+      <div className="foot">Paper trading only · simulated money · times in your time zone, New York (ET) in brackets · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
     </div>
   );
 }

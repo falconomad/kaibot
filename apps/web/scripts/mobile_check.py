@@ -10,7 +10,8 @@ production data, account or key is used.
     cd apps/web && VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock npm run build
     python scripts/mobile_check.py --dist dist [--routes home,tape] [--widths 390] [--json out.json] [--interact]
 
---interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440); the tab bar has five 48 px items; every page
+--interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440; one row of at most 72 px with a
+More menu at 820 and 1024, #1347); the tab bar has five 48 px items; every page
 is reachable from the tab bar or More; the experiment sheet opens as a dialog with focus inside, closes on Escape and
 returns focus; and with reduced motion on, nothing animates.
 
@@ -36,6 +37,9 @@ offline in market hours and the dashboard's copy behind: "last seen on <host>" (
 "Since you last looked" with its rows (N10), the price-source line in Home's details (N12), the halt reason as a chip
 on Engine that opens a sheet with the engine's words, "How kaibo decides" from More, and with kb_overview failing at
 the connection, "Can't reach kaibo's database" (N9).
+--interact also loses the connection after Home has loaded (fourth audit M-1, M-2; #1279), at 360, 375, 390 and 430 px:
+the database stops answering and the clock moves on 3 minutes, then the device goes offline. The strip that dates the
+figures is on screen each time, and the header says the connection is lost, never "Not running", "Off" or "needs you".
 
 --interact also checks the honest texts of the third audit (W-2, W-3, W-4, W-6), at 360, 375, 390 and 430 px, with a
 book like the live one (six stocks without a stop order by design, 13% invested) and the engine blocking buys while
@@ -544,6 +548,28 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         if wide != [80, 40, True]:
             fails.append(f"at {w} px the header is {wide[0]} px and the wordmark {wide[1]} px, halt chip {wide[2]} (want 80, 40 and the chip)")
         ctx.close()
+    # #1347 (page_map_v5.md section 4): at 820 and 1024 px the header is one row of at most 72 px, the links after the
+    # fourth are in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
+    for w in (820, 1024):
+        ctx = context(browser, now, viewport={"width": w, "height": 1000})
+        ctx.add_init_script(session)
+        ctx.route("**/*", serve(mock_data.Mock("running", now), dist, now))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        pg.wait_for_timeout(800)
+        tab = pg.evaluate("""(() => { const hd = document.querySelector('header.top'); const kids = [...hd.children].filter((e) => e.getBoundingClientRect().height > 0);
+          const tops = new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top / 8)));
+          return [Math.round(hd.getBoundingClientRect().height), tops.size, hd.scrollWidth <= hd.clientWidth + 1,
+            !!document.querySelector('header.top .nav-more button[aria-haspopup=menu]')]; })()""")
+        pg.click("header.top .nav-more button")
+        opened = pg.evaluate("[document.activeElement?.getAttribute('role'), document.querySelectorAll('.navmenu-pop [role=menuitem]').length]")
+        pg.keyboard.press("Escape")
+        back = pg.evaluate("document.activeElement?.closest('.nav-more') !== null && !document.querySelector('.navmenu-pop')")
+        print(f"{w} px: header", tab[0], "px,", tab[1], "row(s), fits", tab[2], "| More menu", opened, "escape returns focus", back)
+        if tab[0] > 72 or tab[1] != 1 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] < 2 or not back:
+            fails.append(f"at {w} px the header is {tab[0]} px in {tab[1]} rows (want one row, at most 72), fits {tab[2]}; More menu {opened}, focus back {back}")
+        ctx.close()
     # 360x640, the smallest phone (25 Nov 2026, the 37.5 and 50 px logos): the header is one 72 px row with nothing past
     # its edge, the halt chip in it, and sign-in's card, its button included, fits the screen with no scroll.
     for path, signed in (("/", True), ("/", False)):
@@ -818,6 +844,53 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         print(f"db down {w}: {down}")
         if not down or not down[0].startswith("Can't reach kaibo's database") or not down[1] or down[2]:
             fails.append(f"#724 at {w} px: the database-unreachable state: {down}")
+        ctx.close()
+
+
+# Fourth audit M-1 / M-2 (#1279): the connection lost AFTER the page loaded, at phone widths. Home loads with every answer,
+# then the database stops answering (kb_overview: PostgREST's 503) and the clock moves on 3 minutes, so the heartbeat
+# the page holds is past its 90 s limit; then the device goes offline. The strip that dates the figures must be on
+# screen (M-1: it was display:none at <= 760 px), and the header must say the connection is lost, never that the
+# engine is off or needs the owner (M-2).
+LOST_HEADER = "(() => { const e = document.querySelector('header.top .engine-chip'); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; })()"
+STRIP_JS = ("(sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); "
+            "return [e.innerText.split('\\n')[0].slice(0, 60), b.height > 0 && b.width > 0, b.right <= innerWidth + 1]; }")
+
+
+def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails: list[str]) -> None:
+    widths = [(360, 640), *PHONES]
+    for w, h in widths:
+        ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(session)
+        mock = mock_data.Mock("running", now)
+        down = {"on": False}
+        ok, failing = serve(mock, dist, now), serve_failing(DbDownMock("running", now), dist, now)
+        ctx.route("**/*", lambda route, down=down, ok=ok, failing=failing: (failing if down["on"] else ok)(route))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        pg.wait_for_timeout(1500)
+        before = pg.evaluate(LOST_HEADER)
+        down["on"] = True
+        ctx.clock.set_fixed_time(now + dt.timedelta(minutes=3))
+        with contextlib.suppress(Exception):
+            pg.wait_for_selector(".riskstrip.db-down", state="attached", timeout=40_000)
+        pg.wait_for_timeout(800)
+        strip, head = pg.evaluate(STRIP_JS, ".riskstrip.db-down"), pg.evaluate(LOST_HEADER)
+        print(f"connection lost {w}: header before {before!r} after {head!r} | db strip {strip}")
+        if not strip or not strip[1] or not strip[2] or not strip[0].startswith("Can't reach kaibo's database"):
+            fails.append(f"M-1 at {w} px: the database-unreachable strip after load is not on screen: {strip}")
+        if re.search(r"Not running|\bOff\b|needs you", head) or not re.search(r"Offline|Connection lost", head):
+            fails.append(f"M-2 at {w} px: with the database out of reach the header reads {head!r}")
+        ctx.set_offline(True)
+        pg.evaluate("window.dispatchEvent(new Event('offline'))")
+        pg.wait_for_timeout(800)
+        off, head = pg.evaluate(STRIP_JS, ".riskstrip.offline-strip"), pg.evaluate(LOST_HEADER)
+        print(f"device offline {w}: header {head!r} | offline strip {off}")
+        if not off or not off[1] or not off[2] or not off[0].startswith("This device is offline"):
+            fails.append(f"M-1 at {w} px: the offline strip is not on screen: {off}")
+        if re.search(r"Not running|\bOff\b|needs you", head):
+            fails.append(f"M-2 at {w} px: with the device offline the header reads {head!r}")
         ctx.close()
 
 
@@ -1102,6 +1175,7 @@ def main(a) -> int:
             interact(browser, dist, now, session, fails)
             theme_choice(browser, dist, now, session, fails)
             owner_notes(browser, dist, now, session, fails)
+            connection_lost(browser, dist, now, session, fails)
             honest_texts(browser, dist, now, session, fails)
         if a.stress:
             stress(browser, dist, metrics, fails)

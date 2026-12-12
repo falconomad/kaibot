@@ -266,6 +266,16 @@ describe("Selling only", () => {
       expect(s(run({ status: "paused" }), ov(beat({ state: "managing", account_clean: false }), three)).tone).toBe("red");
     });
   });
+  it("M-2 (#1279): the database stopped answering and the held heartbeat aged past 90 s: connection lost, never off or needs you", () => {
+    const o = ov(beat({ state: "trading" }, OPEN, 180));
+    const lost = tradingState(run(), o, [], OPEN, true, OPEN - 180_000);
+    expect([lost.kind, lost.tone, lost.needsYou]).toEqual(["offline", "warn", false]);
+    expect(lost.reason).toMatch(/^connection lost: no answer from kaibo's database since .+ · the engine's state is unknown here, not off$/);
+    // the same heartbeat with the database answering is the engine's own silence: not running, as before
+    expect(tradingState(run(), o, [], OPEN, true, null).kind).toBe("not_running");
+    // a fresh heartbeat in hand still tells the state, failed read or not
+    expect(tradingState(run(), ov(beat({ state: "trading" })), [], OPEN, true, OPEN - 10_000).kind).toBe("buying");
+  });
   it("a halt today, red; the same halt cleared by a later halt_cleared is not", () => {
     const halt = { kind: "drift", reason: "x", ts: ago(OPEN, 600) };
     const x = s(run(), ov(beat({ state: "managing" }), { halts_today: [halt] }));

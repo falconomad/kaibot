@@ -10,6 +10,7 @@
 //   "rule=<rule>; <rule> retired: book fell 21.3% from its peak on <date>"), `multi_day_reenabled`.
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
 import type { Halt } from "./api";
+import { dateWord } from "./fmt";
 
 export interface Experiment {
   strategy: string;
@@ -22,15 +23,16 @@ export interface Experiment {
   retirePct: number | null; // retire_drawdown_pct at the run's level
   /** the verdict's date (registry `decided`, "2026-11-13"); null when the engine does not send it */
   decided?: string | null;
+  /** the engine says the ten-year test is being run again (heartbeat `retest: true`); absent: its label stands */
+  retest?: boolean;
 }
 
-/** Third audit, W-8 (#885): #812 found on 27 Nov 2026 that the point-in-time stock list of the ten-year tests missed 225
- *  of today's S&P 500 members, and #820 queued the tests again on the full list. A Gate B failure dated before that day
- *  (or undated) is shown as "being re-run", not as a settled fact; one dated on or after it is shown as the engine
- *  says. The rule still counts as not passed either way: nothing here can make it trade real money. */
-export const RETEST_BEFORE = "2026-11-27";
-export const retesting = (e: Pick<Experiment, "evidence" | "decided">) =>
-  e.evidence === "failed_gate_b" && !(typeof e.decided === "string" && e.decided >= RETEST_BEFORE);
+/** Audit 4, W4-11 (#1225): the web no longer decides from a date of its own that a verdict is "being re-run" (it used
+ *  27 Nov 2026, the day #812 found the ten-year tests' stock list short; the re-run on the full list reproduced the
+ *  fail). The engine's label is shown as it is, unless the engine itself says the test is being run again
+ *  (`detail.experiments[].retest: true`, Backend-quant's field). The rule counts as not passed either way: nothing
+ *  here can make it trade real money. */
+export const retesting = (e: Pick<Experiment, "evidence" | "retest">) => e.evidence === "failed_gate_b" && e.retest === true;
 /** The tag on a holding or a row of an experiment: "Experiment: ten-year test being re-run", else the engine's label. */
 export const experimentTag = (e: Experiment) => (retesting(e) ? "Experiment: ten-year test being re-run" : e.label);
 /** "it failed the ten-year test" / "its ten-year test is being re-run", for a sentence about the rule. */
@@ -63,7 +65,7 @@ export function experimentsFrom(detail: unknown): Experiment[] {
       // Anything but an explicit `true` reads as paper only: the engine never sends true (registry.EVIDENCE asserts it).
       realMoney: r.real_money === true, level: str(r.level, 20),
       capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct),
-      decided: str(r.decided, 10),
+      decided: str(r.decided, 10), retest: r.retest === true,
     });
   }
   return out;
@@ -87,13 +89,13 @@ const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}
 /** What the badge says, its one-line explanation (hover or tap), the cap and the stop line, in plain words. */
 export function experimentView(e: Experiment) {
   // The engine's label is "Experiment: failed the ten-year test"; shown as "Experiment · failed the ten-year test", or,
-  // for a verdict from before the stock list was fixed (W-8), "Experiment · ten-year test being re-run".
+  // when the engine says the test is being run again (W4-11), "Experiment · ten-year test being re-run".
   const again = retesting(e);
   const head = again ? "Experiment · ten-year test being re-run" : e.label.replace(/^\s*experiment\s*:\s*/i, "Experiment · ");
   const failed = e.evidence === "failed_gate_b";
   const text = e.realMoney ? head : `${head} · paper only`;
-  const tip = (again ? "Its first ten-year test of past prices failed, but that test used a stock list that missed 225 of today's S&P 500 "
-      + "members. It is being run again on the full list; until a new result is in, the rule counts as not passed. "
+  const tip = (again ? "Its ten-year test of past prices failed, and the engine says the test is being run again; until a new "
+      + "result is in, the rule counts as not passed. "
       : failed ? "This rule did not pass the ten-year test of past prices. " : "")
     + (e.experiment ? "It trades on paper to see how it behaves live; the result can't count as a pass. " : "")
     + (e.realMoney ? "" : "It never trades real money.");
@@ -107,8 +109,7 @@ export function experimentView(e: Experiment) {
 // ---------------------------------------------------------------- the daily path's notes (heartbeat)
 
 const DATES = /\d{4}-\d{2}-\d{2}/g;
-const dayText = (iso: string) =>
-  new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
+const dayText = (iso: string) => dateWord(iso); // #1328
 
 /** One "no decision" note of the daily path (LiveDaily._no_decision) in plain words. */
 export function noDecisionText(note: string): string {

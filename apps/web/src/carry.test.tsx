@@ -67,7 +67,7 @@ describe("each planned buy's state", () => {
     expect(buyState(plan, o("BBY"), cs, b, FRI)).toMatchObject({ kind: "skipped", day: FRI, today: true, again: true });
     expect(buyState(plan, o("BIIB"), cs, b, FRI)).toMatchObject({ kind: "skipped", today: true, again: false });
     expect(buyState(plan, o("PFE"), cs, b, FRI)).toEqual({ kind: "waiting", held: 0, target: 59 });
-    expect(buyStateText({ kind: "carried_filled", day: THU }).tag).toBe("carried and filled on Thu, Nov 19");
+    expect(buyStateText({ kind: "carried_filled", day: THU }).tag).toBe("carried and filled on Thu 19 Nov");
     expect(buyStateText(buyState(plan, o("BBY"), cs, b, FRI)).tag).toBe("skipped today");
     expect(buyStateText(buyState(plan, o("PFE"), cs, b, FRI)).tag).toBe("waiting to be carried");
   });
@@ -78,7 +78,7 @@ describe("each planned buy's state", () => {
   });
   it("a skip of an earlier session says its day (the weekend after Friday's)", () => {
     const s = buyState(plan, o("BBY"), cs, book(FRI, [pos("ABBV", 5, WED), pos("APA", 26, THU)]), "2026-11-21");
-    expect(buyStateText(s).tag).toBe("skipped on Fri, Nov 20");
+    expect(buyStateText(s).tag).toBe("skipped on Fri 20 Nov");
   });
   it("on the fill session itself the order's own state shows", () => {
     expect(buyState(plan, o("PFE"), [], book("2026-11-17", []), WED)).toEqual({ kind: "order" });

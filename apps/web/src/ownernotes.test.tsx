@@ -51,6 +51,17 @@ describe("N6: last seen on <host>", () => {
     expect(c.host).toBe("kai-macbook.local");
     expect(c.note).toBe("Engine offline · no new trades until it is back · last seen on kai-macbook.local");
   });
+  it("M-2 (#1279): with the database or the device out of reach the chip says the connection is lost, never offline or off", () => {
+    const o = overview({ state: "trading", host: "kai-macbook.local" });
+    const db = engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: true, since: null });
+    expect([db.text, db.lost, db.live, db.sub]).toEqual(["Connection lost", true, false, "no answer from kaibo's database"]);
+    expect(db.note).toContain("The engine's state is unknown here, not off");
+    expect(engineChip(o, run, undefined, Date.now(), { offline: true, dbDown: false, since: null }).sub).toBe("this device is offline");
+    // the link answering: the engine's own silence, as before
+    expect(engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: false, since: null }).text).toBe("Engine offline");
+    // a fresh heartbeat in hand still tells the state
+    expect(engineChip(overview({ state: "trading" }, 5), run, undefined, Date.now(), { offline: false, dbDown: true, since: null }).live).toBe(true);
+  });
   it("no host field while live, asleep or never connected", () => {
     expect(engineChip(overview({ state: "trading", host: "mac" }, 5), run).host).toBeUndefined();
     vi.setSystemTime(new Date("2026-11-20T03:00:00Z")); // 22:00 in New York: asleep
@@ -160,14 +171,14 @@ describe("N10: since you last looked", () => {
     expect(d.lines.length).toBe(MAX_LINES);
     expect(d.more).toBe(3); // decided, passed on, carried
     expect(d.lines[0]).toMatchObject({ tone: "red", to: `/activity?show=alerts&at=${encodeURIComponent(at(20))}` });
-    expect(d.lines[4].to).toBe(`/activity?show=fills&at=${encodeURIComponent(at(41))}`);
+    expect(d.lines[4].to).toBe(`/activity?show=orders&at=${encodeURIComponent(at(41))}`);
     expect(d.lines[2].tone).toBe("calm");
     expect(d.lines[1].to).toBe("/health");
   });
   it("decisions: buys decided, setups passed on, carries", () => {
     const d = digest(T0, [ev(33, "multi_day_carry", { carried: [["AAPL", 4, 0]] })], [sig(43, "COST", true), sig(44, "CAT", false), sig(45, "AMD", false)], 1);
     expect(d.lines.map((l) => l.text)).toEqual(["Passed on 2 setups (CAT, AMD)", "Decided to buy COST", "kaibo carried 1 unfilled buy to the next session"]);
-    expect(d.lines[0].to).toBe(`/activity?show=skipped&at=${encodeURIComponent(at(45))}`);
+    expect(d.lines[0].to).toBe(`/activity?show=decisions&at=${encodeURIComponent(at(45))}`);
   });
   it("nothing since: no lines", () => {
     expect(digest(T0, [ev(-1, "halt", { kind: "daily_stop" })], [fill(-2, "buy", "X")], 1)).toEqual({ lines: [], more: 0 });
@@ -190,7 +201,7 @@ describe("N10: since you last looked", () => {
       expect(t).toContain("Since you last looked");
       expect(t).toContain("Halt: Daily stop: flattened and halted for today");
       expect(t).toContain("Sold NVDA");
-      expect(html).toContain('href="/activity?show=fills&amp;at=');
+      expect(html).toContain('href="/activity?show=orders&amp;at=');
       expect(html).toContain('class="since-row red"');
     });
     it("the first visit ever records it and shows nothing", () => {
@@ -207,7 +218,7 @@ describe("N10: since you last looked", () => {
 
   it("Activity opens the row the card names: ?show picks the chip", () => {
     const html = render(<Tape />, { path: "/activity?show=fills", route: "/activity", seeds: [{ key: ["tape", 1], data: [], infinite: true }] });
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Buys &amp; sells</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Orders</); // an older link's ?show=fills opens Orders (#1325)
   });
 });
 
@@ -252,11 +263,11 @@ describe("the halt reason as a tappable chip", () => {
   it("its sheet: the plain words, the engine's own reason, when (ET and CET), the state and the code", () => {
     const t = text(renderToStaticMarkup(<MemoryRouter><HaltSheetBody h={h} /></MemoryRouter>));
     expect(t).toContain("In the engine's words: 3 consecutive losing trades; entries paused until 13:05 ET");
-    expect(t).toContain("12:15 ET (18:15 CET)");
+    expect(t).toContain("18:15 (12:15 ET)");
     expect(t).toContain("in force");
     expect(t).toContain("losses");
     const over = text(renderToStaticMarkup(<MemoryRouter><HaltSheetBody h={h} cleared="2026-11-19T18:05:00Z" /></MemoryRouter>));
-    expect(over).toContain("Over: the engine cleared it at 13:05 ET (19:05 CET).");
+    expect(over).toContain("Over: the engine cleared it at 19:05 (13:05 ET).");
   });
   it("the trading state carries the halt in force, so Engine can put the chip beside the line", () => {
     const o = { ...overview({ state: "trading", lease: "ok" }, 5), halts_today: [h] };

@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoomTranscript } from "../components/Room";
 import { api, type Trade, type TradeDetail } from "../lib/api";
-import { R, dateEt, money, px, signedMoney, timeBoth, timeEt, tone } from "../lib/fmt";
+import { clock, dateEt, money, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { RULES, bindingText, checkText, exitText, ruleName } from "../lib/explain";
 import { ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
@@ -105,7 +105,7 @@ function Tab({ id, d, exp }: { id: (typeof TABS)[number][0]; d: TradeDetail; exp
     return <p className="muted">{replay ? "Replay fills use the shadow cost model only: next-bar open at the modelled bid/ask plus impact, and SEC/FINRA fees on sells. No broker fills exist for a replay." : "No fills recorded."}</p>;
   return (
     <table className="list" tabIndex={0} aria-label="Fills and costs"><thead><tr><th>Time</th><th>Side</th><th className="r">Qty</th><th className="r">Broker</th><th className="r">Shadow</th><th className="r">Fees</th></tr></thead>
-      <tbody>{d.fills.map((f, i) => <tr key={i}><td className="num">{timeEt(f.ts)}</td><td>{f.side}</td><td className="r num">{f.qty}</td>
+      <tbody>{d.fills.map((f, i) => <tr key={i}><td className="num">{clock(f.ts)}</td><td>{f.side}</td><td className="r num">{f.qty}</td>
         <td className="r num">{px(Number(f.venue_px))}</td><td className="r num">{px(Number(f.shadow_px))}</td><td className="r num">{money(Number(f.fees))}</td></tr>)}</tbody>
     </table>
   );
@@ -133,14 +133,14 @@ export function TradeDetailPage() {
           <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: 18 }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
         <p className="muted num" style={{ margin: "4px 0 0" }}>
-          {dateEt(t.entry_ts)} · in {timeBoth(t.entry_ts)}{t.exit_ts ? ` · out ${timeEt(t.exit_ts)} ET` : ""} · {t.qty} sh · {d.run.label ?? `run ${d.run.id}`}
+          {dateEt(t.entry_ts)} · in {timeBoth(t.entry_ts)}{t.exit_ts ? ` · out ${clock(t.exit_ts)}` : ""} · {shares(t.qty)} · {d.run.label ?? `run ${d.run.id}`}
         </p>
       </section>
       <section className="card" aria-label="This trade">
         {/* the labels are short and keep one line; the values take the rest and wrap (with "1fr auto" the rule's long
             value took its whole width and "Why it closed" broke into three lines on every phone; mobile audit) */}
         <div className="kv" style={{ gridTemplateColumns: "auto minmax(0, 1fr)" }}>
-          <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${timeEt(t.exit_ts)} ET` : ""}</span>
+          <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${clock(t.exit_ts)}` : ""}</span>
           <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULES[t.strategy] && <div className="muted" style={{ fontSize: 14, fontWeight: 400 }}>It {RULES[t.strategy].what}</div>}</span>
           <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>

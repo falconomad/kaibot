@@ -1,11 +1,13 @@
+import { serverNow } from "../lib/serverclock";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Meter, engineChip, useRunCtx } from "../components/Shell";
+import { engineChip, useRunCtx } from "../components/Shell";
+import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
 import { LEVELS, curve, stats } from "../lib/model";
-import { R, dateEt, day, money, pct, px, signedMoney, timeBoth, timeEt, tone } from "../lib/fmt";
+import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { exitText, ruleName } from "../lib/explain";
 import { etToday } from "../lib/derive";
 import { StockCell } from "../components/StockBadge";
@@ -54,9 +56,9 @@ export function TradeRows({ rows }: { rows: Trade[] }) {
           <tr key={t.id} className="click" tabIndex={0} aria-label={`${t.symbol} trade on ${dateEt(t.entry_ts)}: open details`}
             onClick={() => nav(`/positions/${t.id}`)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nav(`/positions/${t.id}`); } }}>
-            <td title={`code: ${t.strategy}`}><StockCell symbol={t.symbol} sub={`${t.qty} sh · ${ruleName(t.strategy)}`} />
+            <td title={`code: ${t.strategy}`}><StockCell symbol={t.symbol} sub={`${shares(t.qty)} · ${ruleName(t.strategy)}`} />
               <RuleExperiment code={t.strategy} beats={beats} /></td>
-            <td className="num muted">{dateEt(t.entry_ts)} {timeEt(t.entry_ts)}</td>
+            <td className="num muted">{dateEt(t.entry_ts)} {clock(t.entry_ts)}</td>
             <td className="muted hide-sm" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}</td>
             <td className="r num hide-sm">{px(t.entry_px)} → {t.exit_px === null ? "open" : px(t.exit_px)}</td>
             <td className={`r num ${tone(t.pnl_usd)}`}>{signedMoney(t.pnl_usd)}</td>
@@ -98,7 +100,7 @@ export function StartBanner({ state: s }: { state: StartState }) {
 
 
 export function Live() {
-  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun } = useRunCtx();
+  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
   const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0) });
   // S48: chapter boundaries on the pot chart. Optional: if the RPC isn't there yet, the chart simply has no markers.
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, retry: false });
@@ -141,7 +143,7 @@ export function Live() {
   const shown = keep && c.length > keep ? c.slice(-keep - 1) : c;
   const s = stats(run.amount_usd, daily, trades.data.rows);
   const live = liveNow;
-  const chip = engineChip(overview, run, healthCache.data?.events);
+  const chip = engineChip(overview, run, healthCache.data?.events, serverNow(), link); // M-2 (#1279)
   const pot = end?.pot ?? live?.pot ?? run.amount_usd;
   const lastDay = [...daily].reverse().find((d) => d.trades > 0);
   const lastRows = lastDay ? trades.data.rows.filter((t) => t.entry_ts.slice(0, 10) === lastDay.session) : [];
@@ -217,10 +219,9 @@ export function Live() {
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <p className="muted home-next">{next}</p>}
         </section>
-        {lv && meters && run.kind === "paper" && (
+        {meters?.limits && run.kind === "paper" && (
           <div className="desk-only meters home-meters" aria-label="Limits">
-            <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-            <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+            <LimitMeters meters={meters} />
           </div>
         )}
       </div>
@@ -258,10 +259,9 @@ export function Live() {
             </>}
           </div>
           {vsSame !== null && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
-          {lv && meters && run.kind === "paper" && (
+          {meters?.limits && run.kind === "paper" && (
             <div className="phone-only meters meters-home" aria-label="Limits">
-              <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-              <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+              <LimitMeters meters={meters} />
             </div>
           )}
           {/* Third audit, W-8 (#885): the old "Evidence toward the go-live bar" counted the retired day rules' trades against
@@ -271,7 +271,7 @@ export function Live() {
           <section aria-labelledby="bar-h">
             <h3 id="bar-h">Go / no-go</h3>
             <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test on its live paper record,
-              which the engine works out after each close. Where it stands: <Link to="/gate">Go / no-go</Link>.</p>
+              which the engine works out after each close. Where it stands: <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
           </section>
           {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
             <section aria-labelledby="rules-h">

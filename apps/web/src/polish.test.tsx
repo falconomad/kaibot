@@ -82,7 +82,7 @@ describe("corporate actions (#266)", () => {
     const run = paperRun();
     const o = { ...emptyOverview(run), heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { multi_day: md } }] } as never;
     const html = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={o} risk={undefined} engineLive book={undefined} /></MemoryRouter>);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">NVDA: split on Nov 20, 2026<\/span>/);
+    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">NVDA: split on Fri 20 Nov<\/span>/);
     expect(text(html)).toContain("No new buys this session: corporate actions couldn't be read");
     const none = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={{ ...emptyOverview(run), heartbeat: [] } as never} risk={undefined} engineLive book={undefined} /></MemoryRouter>);
     expect(none).not.toContain("split on");
@@ -96,7 +96,7 @@ describe("corporate actions (#266)", () => {
     const run = paperRun();
     const seeds = [{ key: ["tape", 1], data: [], infinite: true }, { key: ["health"], data: { now: "", heartbeat: [], halts: [], events: ev, deadman: { armed: true, jobs: [], runs: [] }, pending_commands: [] } }];
     const html = render(<Tape />, { ctx: ctxFor(run), seeds });
-    expect(text(html)).toContain("Skipped NVDA: split on Nov 20, 2026");
+    expect(text(html)).toContain("Skipped NVDA: split on Fri 20 Nov");
     const without = render(<Tape />, { ctx: ctxFor(run), seeds: [{ key: ["tape", 1], data: [], infinite: true }] });
     expect(text(without)).not.toContain("Skipped NVDA");
   });
