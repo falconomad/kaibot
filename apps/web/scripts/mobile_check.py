@@ -724,6 +724,9 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
             bad.append(f"the same-amount line in the hero: {same}")
         # W-6: what the calendar knows, and which holdings it has no data for
         report = (now.date() + dt.timedelta(days=65)).strftime("%-d %b")
+        # UI-10 (format helper): a date away from this year reads "Sat 23 Jan 2027"; both spellings are the same date
+        if m["earnings"] and m["earnings"][0] == f"No report in the next 30 days for PFE ({(now.date() + dt.timedelta(days=65)).strftime('%a %-d %b %Y')}).":
+            report = (now.date() + dt.timedelta(days=65)).strftime("%a %-d %b %Y")
         if m["earnings"] != [f"No report in the next 30 days for PFE ({report}).",
                              "Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near."] or not m["erInside"]:
             bad.append(f"the earnings card: {m['earnings']}, inside {m['erInside']}")
@@ -1165,8 +1168,11 @@ def main(a) -> int:
                     fails.append(f"{name}@{w}: no content")
                 page.wait_for_timeout(1500)
                 if act == "lists":
-                    page.get_by_role("radio", name="My lists").click()
-                    page.wait_for_timeout(700)
+                    # UI-14 (web5): Strategy and My lists are retired behind one row; without the switch the page is measured as it is
+                    lists = page.get_by_role("radio", name="My lists")
+                    if lists.count():
+                        lists.first.click()
+                        page.wait_for_timeout(700)
                 shown = name if theme == "dark" else f"{name}-light"
                 alive(page, f"{shown}@{w}", threw, fails)
                 for e in threw:  # reported above with the page's name; not again at the end
