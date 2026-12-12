@@ -107,7 +107,7 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
   const title = offline ? "You seem to be offline." : unreachable ? `${DB_DOWN}.` : failed ? "Couldn't check who owns this dashboard" : "Not your dashboard";
   const why = offline ? "Nothing in the engine changed. This screen tries again when the connection is back."
     : unreachable ? `${DB_DOWN_WHY} Nothing in the engine changed.`
-    : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you.`;
+    : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you. Invited? Sign in with the e-mail the invite was sent to.`; // #1335 f
   return (
     <div className="center"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
       <h1 style={{ margin: 0, fontSize: 18 }}>{title}</h1>

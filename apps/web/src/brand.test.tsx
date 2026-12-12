@@ -446,7 +446,7 @@ describe("the logo's idle motion: the point's hop and the arm's redraw in turn (
 describe("the name in sentences next to the logo", () => {
   it("signed in to someone else's dashboard: the name in the sentence", () => {
     const html = renderToStaticMarkup(<MemoryRouter><NotOwner failed={false} retry={() => {}} /></MemoryRouter>);
-    expect(text(html)).toBe("Not your dashboard This kaibo belongs to another account. Nothing here is visible to you. Sign out");
+    expect(text(html)).toBe("Not your dashboard This kaibo belongs to another account. Nothing here is visible to you. Invited? Sign in with the e-mail the invite was sent to. Sign out");
     expect(text(renderToStaticMarkup(<NotOwner failed retry={() => {}} />))).toContain("Try again");
   });
 });
