@@ -789,7 +789,46 @@ def s3(gate: GateV3, rule: str, control: Any, other_family_p: Mapping[str, float
                  f"{gate.level:g})")
 
 
-def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None) -> dict:
+def family_primaries(gate: GateV3, family: str, root: Path | str | None = None) -> list[str]:
+    """#1242: the rules of a family whose pre-registration declares `primary: true` (prereg.primary_of)."""
+    from kaibot.evaluation import prereg as prereg_mod
+
+    out = []
+    for r in gate.families.get(family, {}).get("rules") or {}:
+        path = prereg_mod.path_for(r, root)
+        if path.is_file() and prereg_mod.primary_of(path.read_text(errors="replace")):
+            out.append(r)
+    return sorted(out)
+
+
+def primary_status(gate: GateV3, rule: str, prereg: Prereg | None, first_run_at: datetime | None,
+                   primaries: Sequence[str] | None = None, root: Path | str | None = None) -> dict:
+    """#1242 (audit 4 R-3; decision 23 row 3, option (c) of #875): is this run its family's ONE primary hypothesis,
+    judged at N = 1? {"primary": bool, "why": str}. All of:
+    - its pre-registration says `primary: true`;
+    - that line was committed before the rule's first logged run (`primary_declared_at` <= `first_run_at`; a rule
+      with no logged run yet meets it). A line added later is hindsight: the run stays exploratory;
+    - no other rule of its family declares it too (`primaries`, default: read from docs/prereg/). Two primaries in
+      one family: neither is judged at N = 1.
+    Every other run of the family stays exploratory and is deflated by the family's configurations, as before."""
+    fam = gate.family_of(rule)
+    if prereg is None or not prereg.primary:
+        return {"primary": False, "why": "its pre-registration names no primary hypothesis"}
+    if fam is None:
+        return {"primary": False, "why": "the rule is in no family"}
+    if prereg.primary_declared_at is None:
+        return {"primary": False, "why": "the primary line is not in any committed version of the pre-registration"}
+    if first_run_at is not None and _utc(prereg.primary_declared_at) > _utc(first_run_at):
+        return {"primary": False, "why": f"the primary line was committed ({_iso(prereg.primary_declared_at)}) after "
+                                         f"the first logged run ({_iso(first_run_at)}): hindsight"}
+    others = [r for r in (family_primaries(gate, fam, root) if primaries is None else primaries) if r != rule]
+    if others:
+        return {"primary": False, "why": f"family {fam} declares more than one primary ({', '.join([rule, *others])})"}
+    return {"primary": True, "why": f"the primary hypothesis of family {fam}, declared before its first run"}
+
+
+def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
+       primary: Mapping[str, Any] | None = None) -> dict:
     """Deflated Sharpe of the active return against the family's own configurations.
 
     Gate v3.1 (#702, decision 18 s.6): V is the variance of the family's ACTIVE-return trial Sharpes
@@ -810,6 +849,10 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None) ->
     if n < 1:
         return _mark(None, {"family": fam, "configurations": 0}, limit,
                      "the registry holds no trial of this family: the run itself must be logged first")
+    family_n = n
+    if primary is not None and primary.get("primary"):
+        n = 1  # #1242, decision 23 row 3: the family's one pre-registered primary hypothesis is judged at N = 1
+        limit = {**limit, "trials": "1 (primary hypothesis)"}
     t = int(np.asarray(active).size)
     floor = None
     if gate.cfg["sleeve"]["s4_deflated_sharpe"].get("variance_floor") == "one_over_t_minus_1" and t > 1:
@@ -821,10 +864,14 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None) ->
     met = bool(d.dsr >= lim)
     if floor is not None:
         limit["variance_floor"] = "1/(T-1)"
-    power = mtm.dsr_power(mtm.POWER_IR, d.hurdle, math.sqrt(gate.stats_kw["periods"] / (t - 1)), lim) if t > 1 \
+    se = math.sqrt(gate.stats_kw["periods"] / (t - 1)) if t > 1 else None
+    power = mtm.dsr_power(mtm.POWER_IR, d.hurdle, se, lim) if t > 1 \
         else None  # #875: a true information ratio of 0.5, the same N and hurdle (printed, never judged)
     return _mark(met, {**asdict(d), "power": power, "power_ir": mtm.POWER_IR,
-                       "family": fam, "configurations": n, "trial_sharpes_used": len(sharpes) if var
+                       "power_grid": mtm.dsr_power_grid(d.hurdle, se, lim) if t > 1 else None,  # #1270
+                       "family": fam, "configurations": n, "family_configurations": family_n,
+                       "primary_hypothesis": bool(primary and primary.get("primary")),
+                       "primary_why": (primary or {}).get("why"), "trial_sharpes_used": len(sharpes) if var
                        else 0, "trial_sharpe_series": "active_return",
                        "trial_sharpes_absolute_only_flagged": flagged,
                        "whole_registry_configurations": registry.configurations, "sessions_judged": t,
@@ -847,11 +894,11 @@ def active_sharpe_ann(gate: GateV3, rule: str, account: Account, tbill: pd.Serie
 
 
 def _marks_s1_to_s4(gate: GateV3, rule: str, kind: str, acc: Account, tbill, registry, other_family_p,
-                    control_source) -> tuple[dict, dict]:
+                    control_source, primary: Mapping[str, Any] | None = None) -> tuple[dict, dict]:
     a = active_return(gate, kind, acc, tbill)
     marks = {"s1": s1(gate, a["active"]), "s2": s2(gate, a["active"], a["costs"]),
              "s3": s3(gate, rule, acc.control, other_family_p, control_source),
-             "s4": s4(gate, rule, a["active"], registry)}
+             "s4": s4(gate, rule, a["active"], registry, primary)}
     if kind == "timing" and acc.intraday_fills and acc.intraday_exposure is None:
         # #876 (S-7): the benchmark would hold T-bills for a rule that was in SPY during the day
         why = ("the run filled intraday but its daily file has no intraday exposure (`exposure_intraday`), so the "
@@ -866,8 +913,12 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
                     source: Mapping[str, Any] | None = None, registry: Registry | None = None,
                     first_run_at: datetime | None = None, tbill: pd.Series | None = None,
                     other_family_p: Mapping[str, float | None] | None = None, control_source: str | None = None,
-                    kind: str | None = None, as_of: datetime | None = None, blocks: bool = False) -> dict:
+                    kind: str | None = None, as_of: datetime | None = None, blocks: bool = False,
+                    primaries: Sequence[str] | None = None) -> dict:
     """The sleeve test for one rule: marks S1 to S6 with pass / fail / unknown and their numbers.
+
+    #1242: S4 is judged at N = 1 when the run is its family's one pre-registered primary hypothesis
+    (`primary_status`; `primaries`: the family's rules that declare it, default read from docs/prereg/).
 
     account: the sleeve's run. pit_account: the same rule on the point-in-time universe when `account` is on
     today's list. neighbours: each pre-declared neighbour's account (its returns and exposure are enough).
@@ -881,7 +932,9 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
     entry = gate.rule(rule)
     kind = kind or (entry or {}).get("kind") or "selection"
     control_source = control_source or (entry or {}).get("existing_control")
-    marks, a = _marks_s1_to_s4(gate, rule, kind, account, tbill, registry, other_family_p, control_source)
+    first_logged = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, [rule])) if t]
+    primary = primary_status(gate, rule, prereg, min(first_logged) if first_logged else None, primaries)
+    marks, a = _marks_s1_to_s4(gate, rule, kind, account, tbill, registry, other_family_p, control_source, primary)
     tier = gate.tier(rule)
     required = list(gate.evidence.get("marks_required") or ("s1", "s2", "s5", "s6")) \
         if tier == "evidence_based" else ["s1", "s2", "s3", "s4", "s5", "s6"]
@@ -890,7 +943,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
         got, where = {k: v["met"] for k, v in marks.items()}, "this run is on the point-in-time universe"
     elif pit_account is not None and pit_account.universe == want:
         got = {k: v["met"] for k, v in _marks_s1_to_s4(gate, rule, kind, pit_account, tbill, registry,
-                                                        other_family_p, control_source)[0].items()}
+                                                        other_family_p, control_source, primary)[0].items()}
         where = "a second run on the point-in-time universe"
     else:
         got, where = None, ""
@@ -1046,8 +1099,10 @@ def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int 
     nums.update(hurdle=sr0 * math.sqrt(per), dsr=float(dsr),
                 psr=float(d > 1e-12) if tiny else float(norm_cdf(d / math.sqrt(v))),
                 # #875: a true Sharpe gain over SPY of 0.5 a year, the same N and V (printed, never judged)
-                power=None if tiny else mtm.dsr_power(mtm.POWER_IR, sr0 * math.sqrt(per), math.sqrt(v * per), lim),
-                power_ir=mtm.POWER_IR)
+                power=None if tiny else mtm.dsr_power(mtm.POWER_SHARPE_GAIN, sr0 * math.sqrt(per),
+                                                      math.sqrt(v * per), lim),
+                power_sharpe_gain=mtm.POWER_SHARPE_GAIN,  # #1270 (R-13): a Sharpe gain over SPY, not an IR
+                power_grid=None if tiny else mtm.dsr_power_grid(sr0 * math.sqrt(per), math.sqrt(v * per), lim))
     return _mark(met, nums, limit, "" if met else
                  f"deflated Sharpe over SPY's {dsr:.3f} is below {lim:g} (N = {configurations} configurations)")
 
@@ -1444,11 +1499,15 @@ def power_line(numbers: Mapping, what: str) -> str:
     if p is None:
         return f"Power: not computed ({what} has no hurdle on record)."
     n = numbers.get("configurations") or numbers.get("n_trials")
-    return (f"Power: a true {what} of {numbers.get('power_ir', mtm.POWER_IR):g} a year would pass this test "
-            f"{p:.0%} of the time (N = {n:,} configurations, the same hurdle); printed, never judged."
+    ref = numbers.get("power_sharpe_gain", numbers.get("power_ir", mtm.POWER_IR))
+    grid = numbers.get("power_grid") or {}
+    at = "; at " + ", ".join(f"{k}: {v:.0%}" for k, v in grid.items() if v is not None and float(k) != ref) \
+        if any(v is not None for v in grid.values()) else ""
+    return (f"Power: a true {what} of {ref:g} a year would pass this test "
+            f"{p:.0%} of the time (N = {n:,} configurations, the same hurdle{at}); printed, never judged."
             if isinstance(n, int) else
-            f"Power: a true {what} of {numbers.get('power_ir', mtm.POWER_IR):g} a year would pass this test "
-            f"{p:.0%} of the time (the same hurdle); printed, never judged.")
+            f"Power: a true {what} of {ref:g} a year would pass this test "
+            f"{p:.0%} of the time (the same hurdle{at}); printed, never judged.")
 
 
 def render_sleeve(rep: dict) -> str:

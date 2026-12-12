@@ -63,7 +63,7 @@ import index_core as core_run  # noqa: E402
 from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, run_daily, sessions_window  # noqa: E402
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import holdout  # noqa: E402
+from kaibot.evaluation import holdout, snapshot  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import tbill as tbill_mod  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
@@ -259,7 +259,9 @@ def main(argv: list[str] | None = None) -> dict:
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "book": BOOK, "sleeve": SLEEVE,
            "index_cap_pct": index_cap, "prereg_sha256": {BOOK: pre_book.sha256, SLEEVE: pre_sleeve.sha256},
            "gate_sha": gate.sha,
-           "holdout": holdout.stamp(None), "budgets": check, "universe": universe, "data": info,
+           "holdout": holdout.stamp(None),
+           "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
+           "budgets": check, "universe": universe, "data": info,
            "window": [str(data.dates[i0]), str(data.dates[i1])], "control_runs": a.control_runs,
            "source": source, "rows": [row for _, row in runs.values()], "control": control,
            # #706: the control book, and which rows the rescore pairs at each start offset
