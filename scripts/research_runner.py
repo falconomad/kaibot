@@ -523,6 +523,39 @@ def engine_checkouts(env: dict | None = None, plist: str | None = None) -> list[
     return out
 
 
+# #376: what install_runner.sh never links from the engine's data/ into the runner's (its PRIVATE and OWN lists; a
+# test keeps the three in step). PRIVATE: the engine's state, pins and switches; OWN: what the allowed jobs write
+# (the runner's own copies, made by the install script, never links)
+ENGINE_DATA_NOT_LINKED = frozenset({"live", "runner", "RELEASE", "HOLD", "release_history.log", "auto_release",
+                                    "AUTO_RELEASE_OFF", "journal_share"})
+RUNNER_DATA_OWN = frozenset({"reports", "alarm", "fundamentals"})
+
+
+def link_engine_data(root: Path, engines: list[Path]) -> list[str]:
+    """#376: install_runner.sh links the engine's data/ folders that existed when it ran. One the engine made since
+    (data/alt of the new-listing watch, 9 Dec 2026) stayed out of the runner's reach, and its report read
+    `nights_collected: 0`. Each tick links what is new, by the install script's rule: every entry of the first
+    engine checkout's data/ that is not private, not the runner's own and not already in the runner's data/. Links
+    only: nothing is copied, moved or removed. Returns the names linked."""
+    data = root / "data"
+    if not engines or not data.is_dir() or data.is_symlink():
+        return []
+    src = engines[0] / "data"
+    if not src.is_dir():
+        return []
+    done = []
+    for entry in sorted(src.iterdir()):
+        n = entry.name
+        if n in ENGINE_DATA_NOT_LINKED or n in RUNNER_DATA_OWN or n.startswith("."):
+            continue
+        dst = data / n
+        if dst.exists() or dst.is_symlink():
+            continue
+        dst.symlink_to(entry)
+        done.append(n)
+    return done
+
+
 def engine_journal(env: dict | None = None) -> Path:
     """The engine's journal: <KAIBOT_ENGINE_CHECKOUT, else ~/Projects/kaibot>/data/live/journal.sqlite."""
     env = os.environ if env is None else env
@@ -1388,7 +1421,8 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
     pull or job, in the engine's checkout (`own_checkout_problem`; `engines` default: `engine_checkouts()`).
     #837: before its first job it reads the commit's checks (`checks(repo, sha, state, run)`, default
     `commit_checks`) and runs nothing unless they all passed."""
-    if why := own_checkout_problem(root, engine_checkouts() if engines is None else engines):
+    engines = engine_checkouts() if engines is None else engines
+    if why := own_checkout_problem(root, engines):
         try:
             log(state, f"refused: {why}; nothing pulled, no job run")
         except OSError:  # no state folder (a checkout the runner never ran in): stderr only, nothing created
@@ -1411,6 +1445,12 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
             return {"_paused": why}
         if pull:
             log(state, git_pull(root, run))
+        try:  # #376: engine data folders made since the install (a report, never a reason to stop the tick)
+            if linked := link_engine_data(root, engines):
+                log(state, f"linked {', '.join(linked)} of the engine's data/ into the runner's data/ (new since the "
+                           "install; read by the jobs)")
+        except OSError as e:
+            log(state, f"WARNING: could not link the engine's new data folders: {e}")
         mode, _, why = gh_credentials(state)
         if mode == "owner":  # #711, Product 26 Nov 2026: once per tick until the token is installed
             log(state, f"WARNING: owner login in use: the runner pushes and posts with the owner's gh login ({why}). "

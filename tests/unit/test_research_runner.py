@@ -1214,3 +1214,51 @@ def test_870_the_engine_research_command_opens_no_key_lease_broker_or_database()
         for word in ("kaibot.engine.alpaca", "kaibot.engine.lease", "kaibot.engine.store", "from_env", "supabase",
                      "ALPACA_", "os.environ", "load_env", "import requests", "urllib", "httpx"):
             assert word not in src, (rel, word)
+
+
+# ---------------------------------------------------------------- #376: engine data folders made after the install
+
+
+def _shell_list(name: str) -> set[str]:
+    text = (ROOT / "scripts" / "install_runner.sh").read_text()
+    (line,) = [ln for ln in text.splitlines() if ln.startswith(f'{name}="')]
+    return set(line.split('"')[1].split())
+
+
+def test_the_tick_keeps_the_install_scripts_lists():
+    """#376: the tick links by the install script's rule, so its two lists are the script's PRIVATE and OWN."""
+    assert _shell_list("PRIVATE") == rr.ENGINE_DATA_NOT_LINKED
+    assert _shell_list("OWN") == rr.RUNNER_DATA_OWN
+    assert set(rr.ENGINE_DATA_PRIVATE) <= rr.ENGINE_DATA_NOT_LINKED
+
+
+def test_a_folder_the_engine_made_after_the_install_is_linked_at_the_next_tick(tmp_path):
+    """#376 (9 Dec 2026): the new-listing watch made the engine's data/alt after the runner's install, and the
+    report read nights_collected 0. The tick links it, and only it: never the engine's private folders, never a
+    folder the runner keeps as its own, never over what the runner's data/ already holds."""
+    engine, root = tmp_path / "engine", tmp_path / "runner"
+    for n in ("alt", "daily", "live", "runner", "reports", "auto_release"):
+        (engine / "data" / n).mkdir(parents=True)
+    (engine / "data" / "HOLD").write_text("x")
+    (root / "data" / "runner").mkdir(parents=True)
+    (root / "data" / "daily").symlink_to(engine / "data" / "daily")  # linked by the install
+    run, popen = FakeRun(), FakePopen()
+    rr.tick(root=root, state=root / "data" / "runner", queue=write_queue(tmp_path, []), run=run, popen=popen,
+            python="/venv/python", engines=[engine.resolve()])
+    data = root / "data"
+    assert sorted(p.name for p in data.iterdir()) == ["alt", "daily", "runner"]
+    assert (data / "alt").is_symlink() and (data / "alt").resolve() == (engine / "data" / "alt").resolve()
+    assert not (data / "runner").is_symlink()
+    assert "linked alt of the engine's data/" in (data / "runner" / "runner.log").read_text()
+    assert rr.own_checkout_problem(root, [engine.resolve()]) is None  # the result is still a checkout of its own
+    rr.tick(root=root, state=data / "runner", queue=write_queue(tmp_path, []), run=run, popen=popen,
+            python="/venv/python", engines=[engine.resolve()])
+    assert (data / "runner" / "runner.log").read_text().count("linked ") == 1  # once
+
+
+def test_no_engine_data_links_nothing(tmp_path):
+    root = tmp_path / "runner"
+    (root / "data").mkdir(parents=True)
+    assert rr.link_engine_data(root, [tmp_path / "missing"]) == []
+    assert rr.link_engine_data(root, []) == []
+    assert list((root / "data").iterdir()) == []
