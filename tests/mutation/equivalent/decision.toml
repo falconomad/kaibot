@@ -6,174 +6,217 @@
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_90"
+diff = "5a764282ba5b"
 reason = "the ADV look-up's guard `i > 0`: it is asked only for fill sessions and the last session, all >= i0 >= 1 (run_daily refuses i0 < 1), and row 0 of `adv` is NaN anyway (a 20-session mean with at least 15)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_95"
+diff = "e43094354d12"
 reason = "the ADV look-up's guard `i > 0`: it is asked only for fill sessions and the last session, all >= i0 >= 1 (run_daily refuses i0 < 1), and row 0 of `adv` is NaN anyway (a 20-session mean with at least 15)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_96"
+diff = "569dd1dd1f2d"
 reason = "the ADV look-up's guard `i > 0`: it is asked only for fill sessions and the last session, all >= i0 >= 1 (run_daily refuses i0 < 1), and row 0 of `adv` is NaN anyway (a 20-session mean with at least 15); at i = 1, adv[0] is NaN, the same as the guard's NaN"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_97"
+diff = "d02def47b94b"
 reason = "ledger_half None -> \"\": RunLedger takes `half or <the v1 default>`, and both are falsy; under v2 it is set to the v2 function before use"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_118"
+diff = "efed8127d5d4"
 reason = "`at if at in (\"open\", \"continuous\") else \"close\"` -> always `at`: the ledger's `at` is only ever \"open\", \"continuous\" or \"close\", so the expression is `at` either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_122"
+diff = "8f634cd905da"
 reason = "the continuous venue read as the close venue for the ledger's spread split: v2's half-spread multiplier is 1.0 at both (spread_charge = close_mult = 1.0 at the pre-declared parameters), only the open's differs"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_123"
+diff = "c0dae9225ab7"
 reason = "the continuous venue read as the close venue for the ledger's spread split: v2's half-spread multiplier is 1.0 at both (spread_charge = close_mult = 1.0 at the pre-declared parameters), only the open's differs"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_148"
+diff = "6b1995e9087d"
 reason = "SimBroker's calendar left at its default: every date with bars at 09:30-16:00, which is what DailyData.calendar() gives for a data set whose SPY column has a bar every session (the venue's sessions and marks are the same)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_155"
+diff = "3f190781d5c2"
 reason = "SimBroker's calendar left at its default: every date with bars at 09:30-16:00, which is what DailyData.calendar() gives for a data set whose SPY column has a bar every session (the venue's sessions and marks are the same)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_329"
+diff = "a11700b2a44d"
 reason = "sells_first False -> None/True/default in the runner's send: plan_session's targets are already sales, then resizes with the reductions first (the builder's sequence), then buys, and carried buys come last, so the stable sales-first sort leaves the list as it is"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_338"
+diff = "b172db6400bd"
 reason = "sells_first False -> None/True/default in the runner's send: plan_session's targets are already sales, then resizes with the reductions first (the builder's sequence), then buys, and carried buys come last, so the stable sales-first sort leaves the list as it is"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_340"
+diff = "90a801064c3e"
 reason = "sells_first False -> None/True/default in the runner's send: plan_session's targets are already sales, then resizes with the reductions first (the builder's sequence), then buys, and carried buys come last, so the stable sales-first sort leaves the list as it is"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_452"
+diff = "a76a8dd633a0"
 reason = "the clock not passed to the split's re-protection: `ProtectiveStops.ensure` reads `now` only to judge an existing stop's expiry, and `before_split` has just cancelled the name's stop"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_463"
+diff = "c407fbdbb5a6"
 reason = "the default of `led.pos.get(s, ...)` in the split's re-protection: the loop runs over `led.pos`, so s is always held there"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_465"
+diff = "ce9646c3b35d"
 reason = "the default of `led.pos.get(s, ...)` in the split's re-protection: the loop runs over `led.pos`, so s is always held there"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_466"
+diff = "0b9782bb144a"
 reason = "the default of `led.pos.get(s, ...)` in the split's re-protection: the loop runs over `led.pos`, so s is always held there"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_468"
+diff = "e601915d5126"
 reason = "`frac > 1e-9` -> `>=` at the float tolerance: differs only when a split leaves exactly 1e-9 of a share to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_475"
+diff = "ef71c3229cef"
 reason = "`floor(qty + 1e-9)` -> `floor(qty - 1e-9)` for the venue's whole shares after a split: this runs only when the fraction is above 1e-9 and below 1 - 1e-9 (`frac` is taken the same way), where both floors are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_568"
+diff = "267624fb0b2c"
 reason = "`targets += planned` -> `targets = planned`: `targets` is the empty list just before"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_576"
+diff = "6cb9eb8c2d48"
 reason = "`last_plan[0] < i` -> `<=`: last_plan is set only on a session with a plan, and this branch runs only on a session without one, so last_plan[0] is an earlier session"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_654"
+diff = "3a3c5a26fd72"
 reason = "the names a dispute's sale skips (`t.shares == 0`): a name the plan sells has its sale working (on SimBroker, the only venue run_daily builds, a sale of held shares is not rejected), so the dispute's target of 0 shares finds target - held - working = 0 and sends nothing either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_655"
+diff = "db1f24f3dfbc"
 reason = "the names a dispute's sale skips (`t.shares == 0`): a name the plan sells has its sale working (on SimBroker, the only venue run_daily builds, a sale of held shares is not rejected), so the dispute's target of 0 shares finds target - held - working = 0 and sends nothing either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_716"
+diff = "b627fa7fb7aa"
 reason = "the kind given to a fired stop's fill (\"sell\" -> another word): the kind is read only to count an opened or resized position (a stop is neither) and to find unfilled sales (the stop filled)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_717"
+diff = "d3d3066c6749"
 reason = "the kind given to a fired stop's fill (\"sell\" -> another word): the kind is read only to count an opened or resized position (a stop is neither) and to find unfilled sales (the stop filled)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_722"
+diff = "e04e36ecb32a"
 reason = "the default of `sent.get(f.coid, ...)`: every fill is of an order sent this session (DAY, close and open orders end with it) or of a protective stop, which the line before adds"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_724"
+diff = "2a8dd5612804"
 reason = "the default of `sent.get(f.coid, ...)`: every fill is of an order sent this session (DAY, close and open orders end with it) or of a protective stop, which the line before adds"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_725"
+diff = "3a75d29ee248"
 reason = "the default of `sent.get(f.coid, ...)`: every fill is of an order sent this session (DAY, close and open orders end with it) or of a protective stop, which the line before adds"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_726"
+diff = "2daef5e8a6cb"
 reason = "the default of `sent.get(f.coid, ...)`: every fill is of an order sent this session (DAY, close and open orders end with it) or of a protective stop, which the line before adds"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_727"
+diff = "0c0f4c61e4e2"
 reason = "the default of `sent.get(f.coid, ...)`: every fill is of an order sent this session (DAY, close and open orders end with it) or of a protective stop, which the line before adds"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_728"
+diff = "8f2c7b91b8c0"
 reason = "the default of `sent.get(f.coid, ...)`: every fill is of an order sent this session (DAY, close and open orders end with it) or of a protective stop, which the line before adds"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_764"
+diff = "8c07cb077691"
 reason = "`r.purpose != \"stop\"` in the 15:50 pricing: a protective stop is a GTC stop order (engine/protect.py), never ('market', 'day'), so the test before it already leaves stops out"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_765"
+diff = "a2bfed9b493a"
 reason = "`r.purpose != \"stop\"` in the 15:50 pricing: a protective stop is a GTC stop order (engine/protect.py), never ('market', 'day'), so the test before it already leaves stops out"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_792"
+diff = "5ba4fb5eac58"
 reason = "a stop's gap test for a buy (`o_ >= level`): every protective stop is a sale (engine/protect.py sends `sell` stops), so only the sale's test is ever used"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_797"
+diff = "f736af1f1f54"
 reason = "a stop's gap test for a buy (`o_ >= level`): every protective stop is a sale (engine/protect.py sends `sell` stops), so only the sale's test is ever used"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_870"
+diff = "aa7983597b76"
 reason = "`filled.add(f.coid)` -> `filled.add(None)`: `filled` is read only to find unfilled sales, and a sale is always to 0 shares, so once it filled its name is no longer in `led.pos` and the check finds nothing either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_900"
+diff = "1c1e3c7ffadc"
 reason = "`kind == \"resize\" and s in led.pos` -> `or`: the other kinds reaching this branch are sales (rank, stop, dispute), always to 0 shares, so their name is never in `led.pos` after the fill"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1004"
+diff = "30ff04365649"
 reason = "`pending.pop(s, None)` -> `pending.pop(None, None)` for a delisted name: `pending` keeps only names still held at the next session (`{s: r ... if s in held}`), and a delisted name is not"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1060"
+diff = "fd0952ed1437"
 reason = "the end-of-data volume guard `> 0` -> `>= 0`: a volume of 0 then reaches the cost model, which reads it as 1 share either way (v1's `max(vol, 1.0)`, v2's `vol if vol > 0 else 1.0`)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1084"
+diff = "14eae849ae79"
 reason = "`costs.price(\"sell\", ...)` with another word: AuctionImpactCosts.price reads its side only as `side == \"buy\"`, so every other word prices a sale"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1094"
+diff = "9cf5ea1b624f"
 reason = "`costs.price(\"sell\", ...)` with another word: AuctionImpactCosts.price reads its side only as `side == \"buy\"`, so every other word prices a sale"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1095"
+diff = "27f7c5a8060b"
 reason = "`costs.price(\"sell\", ...)` with another word: AuctionImpactCosts.price reads its side only as `side == \"buy\"`, so every other word prices a sale"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1187"
+diff = "c5a8e0190ca2"
 reason = "`- cost0` -> `+ cost0` in the last daily row: cost0 is read right after the last session's close, where `RunLedger._mark` has just reset the day's cost to 0"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_run_daily__mutmut_1193"
+diff = "ad8ec188fa79"
 reason = "`- traded0` -> `+ traded0` in the last daily row: traded0 is read right after the last session's close, where `RunLedger._mark` has just reset the day's traded to 0"
 
 # ---- engine/daily.py, target `decision` (#546, last pass; 9 Dec 2026, the branch trial 48253165788 on main @
@@ -183,120 +226,150 @@ reason = "`- traded0` -> `+ traded0` in the last daily row: traded0 is read righ
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁRunLedgerǁ_sold__mutmut_12"
+diff = "d59865ee66b5"
 reason = "`lot >= p.qty - 1e-12` -> `lot > p.qty - 1e-12`: at the float tolerance: differs only when the two sides are within 1e-12 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁRunLedgerǁ_split__mutmut_19"
+diff = "6f44b9945a80"
 reason = "`frac > 1e-9` -> `frac >= 1e-9`: at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁRunLedgerǁ_split__mutmut_36"
+diff = "d1770f146103"
 reason = "the cash-in-lieu row's `costless` None/False: its price and mid are both the split's price and its half-spread is 0.0, so the exit impact abs(px - mid) - half is 0.0 either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁRunLedgerǁ_split__mutmut_55"
+diff = "68d87765af61"
 reason = "the cash-in-lieu row's `costless` None/False: its price and mid are both the split's price and its half-spread is 0.0, so the exit impact abs(px - mid) - half is 0.0 either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁfrom_market__mutmut_64"
+diff = "5160a91d8706"
 reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁfrom_market__mutmut_66"
+diff = "09b135ade9c3"
 reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_33"
+diff = "858792f660e0"
 reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_35"
+diff = "78ad94a81514"
 reason = "`stocks` as numpy infers it: every constructor passes integer columns (Market.stocks is np.asarray(..., dtype=int) in replay/multiday_core; live_daily passes data.stocks on), so the array is an int array either way, and numpy also takes an empty float array as an empty index"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁsigma_at__mutmut_7"
+diff = "795751e618bb"
 reason = "`i > 0` -> `i > 1`: only i == 1 differs, and there the row read is sigma[0], which is always NaN (session 0's return has no previous close), so both give SIGMA_FALLBACK"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyViewǁclose__mutmut_22"
+diff = "4a54b4855a98"
 reason = "`lo < 0` -> `lo <= 0`: at lo == 0 the padding has 0 rows, and stacking 0 rows on w gives w"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyViewǁclose__mutmut_23"
+diff = "e653299e2480"
 reason = "`lo < 0` -> `lo < 1`: lo is an integer, so only lo == 0 differs, where the padding has 0 rows and stacking 0 rows on w gives w"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_85"
+diff = "32e24cb1fb54"
 reason = "a constant added to every return (+ 1 instead of - 1): sigma is their rolling standard deviation, which a constant shift does not change"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_87"
+diff = "cae4c4094174"
 reason = "a constant added to every return (- 2 instead of - 1): sigma is their rolling standard deviation, which a constant shift does not change"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_91"
+diff = "e7a3399e47db"
 reason = "sigma's `min_periods=20` -> None: pandas then takes the window, 20"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁ__post_init____mutmut_93"
+diff = "fd1e38871cab"
 reason = "sigma's `min_periods=20` left out: pandas then takes the window, 20"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_121"
+diff = "e020a682d6ee"
 reason = "`ignore_index` of the 15:50 concat: the frame is sorted and then `reset_index(drop=True)`, so the concat's index is dropped either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_123"
+diff = "a1eb48f1213b"
 reason = "`ignore_index` of the 15:50 concat: the frame is sorted and then `reset_index(drop=True)`, so the concat's index is dropped either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_139"
+diff = "fdfc530d8173"
 reason = "`ignore_index` of the 15:50 concat: the frame is sorted and then `reset_index(drop=True)`, so the concat's index is dropped either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_143"
+diff = "61f15cfd54b6"
 reason = "the sort's algorithm (`kind`): every bar of a symbol has its own time (09:30, 15:50 and 15:59 of distinct days), so every sort gives the same order"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_145"
+diff = "488af221c4a2"
 reason = "the sort's algorithm (`kind`): every bar of a symbol has its own time (09:30, 15:50 and 15:59 of distinct days), so every sort gives the same order"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.xǁDailyDataǁbar_history__mutmut_149"
+diff = "82723b1da989"
 reason = "the sort's algorithm (`kind`): every bar of a symbol has its own time (09:30, 15:50 and 15:59 of distinct days), so every sort gives the same order (pandas reads the word in any case)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_carry_targets__mutmut_10"
+diff = "c78e487ebadf"
 reason = "`int(q) > held + 1e-9` -> `>=`: at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_carry_targets__mutmut_37"
+diff = "c7d0b3881772"
 reason = "the default of `getattr(strategy, \"market_filter\", ...)` False -> None: it is only read for its truth"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_ended_buys__mutmut_59"
+diff = "e0357643a89e"
 reason = "`str(r.reason or \"\")` -> `or \"XXXX\"`: neither starts with \"lost\", and `unproved` reads r.reason itself"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_ended_buys__mutmut_87"
+diff = "4eab2283ef03"
 reason = "a fail-safe sale without a session: \"\" and \"XXXX\" both lie outside any window of two ISO dates (\"\" sorts before them, \"X\" after every digit)"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_builder_sizing__mutmut_16"
+diff = "04227e09a559"
 reason = "pending sales of names not held added to `reasons` too: `reasons` is read only for names in the builder's sequence, which are held or wanted, and pending names are taken out of the weights, so such a name is never looked up"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_momentum_builder__mutmut_9"
+diff = "f88095d21c00"
 reason = "`band=RESIZE_BUFFER` left out: PortfolioBuilder's default band is 0.10, which is RESIZE_BUFFER"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_momentum_builder__mutmut_25"
+diff = "2ac4ddd7e8c0"
 reason = "the never-clamped assert with `* 100`: atr_risk_pct is 100 k and PortfolioBuilder refuses k <= 0, so min(k, 10,000 k) is k and the assert holds either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_sessions_window__mutmut_12"
+diff = "fc97e44b7fd6"
 reason = "`side=\"left\"` left out: left is searchsorted's default"
 
 [[equivalent]]
 mutant = "kaibot.engine.daily.x_sessions_window__mutmut_34"
+diff = "cb5e66567b79"
 reason = "the end without the day unit: an end with a time of day still sorts after its own session's date and before the next one, so side=\"right\" finds the same index"

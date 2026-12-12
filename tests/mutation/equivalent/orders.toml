@@ -6,54 +6,67 @@
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.x__attempt__mutmut_5"
+diff = "7214e2c9b9f0"
 reason = "`coid.rsplit(\"-\", 1)[-1]` -> `coid.rsplit(\"-\")[-1]`: the last piece is the same however many splits are made"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.x__attempt__mutmut_8"
+diff = "ef2101a037cc"
 reason = "`coid.rsplit(\"-\", 1)[-1]` -> `coid.rsplit(\"-\", 2)[-1]`: the last piece is the same however many splits are made"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.x__num__mutmut_1"
+diff = "212550c76d61"
 reason = "`None if v is None else float(v)` -> always `float(v)`: float(None) raises TypeError, which `_num` catches and answers None"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.x__ts__mutmut_10"
+diff = "46f986b611ad"
 reason = "the `Z` -> `+00:00` replacement altered: on Python 3.11+ (the project's 3.13) `datetime.fromisoformat` reads a trailing `Z` itself"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.x__ts__mutmut_11"
+diff = "8f12c8bc0477"
 reason = "the `Z` -> `+00:00` replacement altered (lower-case `z`): on Python 3.11+ `fromisoformat` reads the venue's upper-case `Z` itself, and the venue's RFC 3339 times never carry a lower-case one"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_settle__mutmut_3"
+diff = "8ac2caf83e0c"
 reason = "`r.cum > max(r.booked, r.waived) + 1e-9` -> `>=` at the float tolerance: differs only when the unbooked shares are exactly 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁlost_attempt__mutmut_8"
+diff = "971f9051a1d3"
 reason = "`_attempt(coid) > _attempt(last.coid)` -> `>=`: they differ only for two client ids of one decision with the same attempt number, and a decision's own ids (`client_order_id`, its base plus `-<n>`) are unique per n"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁlost_attempt__mutmut_18"
+diff = "0cf3a1602320"
 reason = "`str(last.reason or \"\")` -> `or \"XXXX\"`: neither default starts with \"lost\""
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁnext_coid__mutmut_14"
+diff = "a5ce8546461d"
 reason = "`client_order_id(..., 1)` -> the default attempt, which is 1"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁnext_coid__mutmut_15"
+diff = "d81f3f9e0bf3"
 reason = "`client_order_id(..., 1)` -> `(..., 2)` inside `_base(...)`: `_base` drops the attempt number, so the base is the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_5"
+diff = "be212b82cf55"
 reason = "the alias default \"\" -> None: no order is keyed by either (client ids are never empty), so `orders.get` finds nothing both ways"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_7"
+diff = "c31bdcbc04b5"
 reason = "the alias default \"\" -> None: no order is keyed by either (client ids are never empty), so `orders.get` finds nothing both ways"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁowner__mutmut_8"
+diff = "e6e763bf9f2d"
 reason = "the alias default \"\" -> \"XXXX\": no order is keyed by either, so `orders.get` finds nothing both ways"
 
 # ---- engine/orders.py, target `orders` (#546, fourth pass; 8 Dec 2026 against main @ 61a6970): read_fills, adopt_order,
@@ -64,302 +77,377 @@ reason = "the alias default \"\" -> \"XXXX\": no order is keyed by either, so `o
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_18"
+diff = "60ffec1f8587"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_22"
+diff = "e3ca32706709"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_23"
+diff = "2d7ce7853c88"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_37"
+diff = "f5bd414f3bc3"
 reason = "the venue id dropped from `ids`: the same id is passed as `order_id`, and the fold adds that to `ids` too; only the list's order changes, and `ids` is only searched (`in`, sets)"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_38"
+diff = "59a8c0efb565"
 reason = "the venue id dropped from `ids`: the same id is passed as `order_id`, and the fold adds that to `ids` too; only the list's order changes, and `ids` is only searched (`in`, sets)"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_adopt__mutmut_39"
+diff = "68a9a82ae211"
 reason = "the venue id dropped from `ids`: the same id is passed as `order_id`, and the fold adds that to `ids` too; only the list's order changes, and `ids` is only searched (`in`, sets)"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_claim__mutmut_51"
+diff = "c18155c6a65f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_claim__mutmut_52"
+diff = "10bae6f92003"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_claim__mutmut_56"
+diff = "3218fdcf9dff"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_claim__mutmut_58"
+diff = "05728f89dd90"
 reason = "`named` is a dict used as an ordered set: only its keys are read (`oid in self.named`), never the value None or \"\""
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_fold__mutmut_212"
+diff = "ecc772d96b12"
 reason = "the default \"\" -> \"XXXX\" of a missing value: neither is ever a client id, a venue id or a reason that starts with \"lost\", so the lookup or the check gives the same answer"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_fold__mutmut_83"
+diff = "5446e58e5b59"
 reason = "the default \"\" -> \"XXXX\" of a missing value: neither is ever a client id, a venue id or a reason that starts with \"lost\", so the lookup or the check gives the same answer"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_lost_evidence__mutmut_105"
+diff = "7e0f73ea80f8"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_lost_evidence__mutmut_111"
+diff = "33287aacbc1c"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_lost_evidence__mutmut_82"
+diff = "a73277c4e6ca"
 reason = "`* (1 or -1)` -> `/ (1 or -1)`: dividing by 1 or -1 is multiplying by it, exactly, in floats"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_lost_evidence__mutmut_96"
+diff = "804d8eb0ebc8"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_lost_evidence__mutmut_97"
+diff = "88d537406062"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_miss__mutmut_14"
+diff = "1da2201c9057"
 reason = "an intent without a time is 1e9 s old -> 1000000001 s: both are far past LOST_AFTER_S"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_poll__mutmut_20"
+diff = "8a3afe34db31"
 reason = "`status == \"replaced\" and replaced_by` -> `or`: Alpaca sets `replaced_by` exactly when the status is `replaced`, so the two never differ on a venue view"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_poll__mutmut_91"
+diff = "642131aa7d56"
 reason = "`again=True` -> None: after `_ask_cancel` the request time is `now`, so the second read always finds the next request not due (the wait is at least CANCEL_RESEND_S) and returns; `again` never decides"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_poll__mutmut_93"
+diff = "1cdc462efec4"
 reason = "`again=True` dropped (False): after `_ask_cancel` the request time is `now`, so the second read always finds the next request not due (the wait is at least CANCEL_RESEND_S) and returns; `again` never decides"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_poll__mutmut_94"
+diff = "a6fd8f6b8bb8"
 reason = "`again=True` -> False: after `_ask_cancel` the request time is `now`, so the second read always finds the next request not due (the wait is at least CANCEL_RESEND_S) and returns; `again` never decides"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_send_lost_again__mutmut_5"
+diff = "8987682261bd"
 reason = "`blocked(..., but=r.coid)` -> `but=None`: the record sent again is `rejected` (called lost) at that moment, never an unconfirmed order, so `blocked` never counts it"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_send_lost_again__mutmut_62"
+diff = "3cd87ab4518c"
 reason = "`(e.body or \"\")` -> `(e.body or \"XXXX\")`: for an empty or missing body \"client_order_id\" is in neither, so the refusal is read the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_send_lost_again__mutmut_7"
+diff = "113cf7a1d7a3"
 reason = "`but=r.coid` dropped: the record sent again is `rejected` (called lost) at that moment, never an unconfirmed order, so `blocked` never counts it"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_110"
+diff = "bcec2a1a65be"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_115"
+diff = "279e0c0d60d5"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_116"
+diff = "30440825bacf"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_126"
+diff = "fb9a338ca700"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_150"
+diff = "2e20e9699909"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_151"
+diff = "f4a0f6b88e8f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_155"
+diff = "d80fbea0012f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_51"
+diff = "6724c0089f0f"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_56"
+diff = "50878487e365"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_57"
+diff = "85b2ae42d313"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_70"
+diff = "afd6db1232eb"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_75"
+diff = "ba879d3e0784"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_76"
+diff = "5fb0175ee7eb"
 reason = "`_refused`'s third argument (what was refused) is used only in its log line: the key, the reason and the count are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁread_fills__mutmut_88"
+diff = "cdcbc69032f0"
 reason = "`orders.get(coid) if coid else None` -> always `orders.get(coid)`: with no coid it is `orders.get(None)`, which is None too"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁresend__mutmut_25"
+diff = "f67cbe2f36fa"
 reason = "`(e.body or \"\")` -> `(e.body or \"XXXX\")`: for an empty or missing body \"client_order_id\" is in neither, so the refusal is read the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁsubmit__mutmut_94"
+diff = "f67cbe2f36fa"
 reason = "`(e.body or \"\")` -> `(e.body or \"XXXX\")`: for an empty or missing body \"client_order_id\" is in neither, so the refusal is read the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_101"
+diff = "88d537406062"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_106"
+diff = "71cb9e393484"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_107"
+diff = "67e6c1723bb9"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_108"
+diff = "1dfe1a1f2fe2"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_109"
+diff = "ae55a66aa48a"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_110"
+diff = "964ac48be033"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_111"
+diff = "9a51657a55df"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_112"
+diff = "d86aed39dfbb"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_113"
+diff = "3321a5304118"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_114"
+diff = "76649457b386"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_115"
+diff = "8b169340f329"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_116"
+diff = "c4b42953fc1a"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_117"
+diff = "fc570a2e60d4"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_118"
+diff = "b7f940108195"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_119"
+diff = "79af1ac78141"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_120"
+diff = "91fcbf93900f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_121"
+diff = "f487e267a377"
 reason = "`float(want)` -> `float(None)` in the log line's arguments: the TypeError is caught by the read's own `except`, which also answers False (not confirmed); only the log line differs"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_124"
+diff = "bb50f92ac5ce"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_125"
+diff = "b08c382fcd0b"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_126"
+diff = "74e5d30fd96d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_131"
+diff = "1c0927e0a85d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_133"
+diff = "9f5e4e47b4ff"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_135"
+diff = "9753fd582ed3"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_136"
+diff = "0e719affce78"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_146"
+diff = "5f3f81587224"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_163"
+diff = "59cbbca8e7db"
 reason = "the reason cut at 201 instead of 200 characters: it is at most about 130 (two numbers with `:g`, a state word and an HTTP status), never cut"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_165"
+diff = "5c0732ae6af2"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_166"
+diff = "52fbf9bb787a"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_167"
+diff = "074df7b14c9f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_172"
+diff = "878bfa5d60ae"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_45"
+diff = "c70d55861513"
 reason = "an activity without an order id is keyed \"XXXX\" instead of \"\": neither is ever one of the order's venue ids"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_76"
+diff = "2cacadd927fc"
 reason = "`* (1 or -1)` -> `/ (1 or -1)`: dividing by 1 or -1 is multiplying by it, exactly, in floats"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_90"
+diff = "f46f320d4da7"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁ_gone_from_open__mutmut_91"
+diff = "3c33a58aea27"
 reason = "at the float tolerance: differs only when the two sides are within 1e-9 to the last bit"
 
 # ---- engine/orders.py, target `orders` (#546, last pass; 9 Dec 2026 against main @ 992ee1a): `book_failsafe_sale`,
@@ -368,4 +456,5 @@ reason = "at the float tolerance: differs only when the two sides are within 1e-
 
 [[equivalent]]
 mutant = "kaibot.engine.orders.xǁOrderManagerǁbook_failsafe_sale__mutmut_109"
+diff = "3693e127848c"
 reason = "`self.foreign.pop(aid, None)` -> `self.foreign.pop(aid)`: `aid` is always there: the function returned early unless `self.foreign.get(aid)` was a dict, and nothing in between (`_append`, the `fill` fold) touches `foreign`"

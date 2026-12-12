@@ -6,562 +6,702 @@
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ__init____mutmut_3"
+diff = "c0ebe7ee9842"
 reason = "the default batch 500 -> 501: `batch` only bounds how many entries one read returns; `_pump` reads again until none is left and `stop` pumps until a pass sends nothing, so the same entries go in the same order"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ__init____mutmut_22"
+diff = "aae08c2752d6"
 reason = "`_refused` starts as \"\" instead of None: it is read only as `self._refused and self._refused[0] == seq`, and both are false"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ__init____mutmut_28"
+diff = "ebcaeb1b4bfa"
 reason = "`_backlog_last` starts as None / 1 instead of 0: `backlog_alarm` reads it only behind `self._backlog_since is None or`, and the first call (since None) sets it before any read"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ__init____mutmut_29"
+diff = "ccab260a4ce6"
 reason = "`_backlog_last` starts as None / 1 instead of 0: `backlog_alarm` reads it only behind `self._backlog_since is None or`, and the first call (since None) sets it before any read"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_4"
+diff = "8da705ca7f93"
 reason = "`_refused` reset to \"\" instead of None: it is read only as `self._refused and ...`, and both are false"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_100"
+diff = "8da705ca7f93"
 reason = "`_refused` reset to \"\" instead of None: it is read only as `self._refused and ...`, and both are false"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_102"
+diff = "8fe4937ca839"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_104"
+diff = "fc7029c9b5e7"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_111"
+diff = "7680b23d8525"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_113"
+diff = "7a42f3e57ae4"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_poison__mutmut_114"
+diff = "3a69ac33ccf7"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_13"
+diff = "5613c47e63fd"
 reason = "`limit=self.batch` dropped (every pending entry in one read): the loop reads until none is left either way, so the same entries are sent in the same order and the cursor ends at the same entry"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_16"
+diff = "280bfc7fc794"
 reason = "`limit=self.batch` dropped (every pending entry in one read): the loop reads until none is left either way, so the same entries are sent in the same order and the cursor ends at the same entry"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_32"
+diff = "840de5daa8a8"
 reason = "the condition of the \"paused\" log line only (whether it is written): `last_error` is set the same either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_34"
+diff = "6069ed1658d0"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_36"
+diff = "36e3833c8582"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_41"
+diff = "f13dbb3192f6"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_43"
+diff = "bf945c72cf21"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_44"
+diff = "b3bdd8ff2da5"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_64"
+diff = "c03736dc2ebb"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_65"
+diff = "337a23e5dfc0"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_66"
+diff = "4afe990c5d98"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_67"
+diff = "805f2152ed23"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_68"
+diff = "c4bdcc292326"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_pump__mutmut_69"
+diff = "414cbfdb1d26"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_send_0018__mutmut_10"
+diff = "7741803e53f2"
 reason = "`send(..., None, op)` for an update or upsert: `send` uses the jseq only for an insert, and this branch is the non-insert one"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_send__mutmut_18"
+diff = "7741803e53f2"
 reason = "`send(..., None, op)` for an update or upsert before 0018: `send` uses the jseq only for an insert, and this branch is the non-insert one"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_settle__mutmut_65"
+diff = "ddb169bf9d9e"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_settle__mutmut_67"
+diff = "934647e1ac10"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_settle__mutmut_72"
+diff = "7f1ae0400daa"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁdetect__mutmut_47"
+diff = "5dd17ee78f2f"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁdetect__mutmut_48"
+diff = "292e021012ea"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁdetect__mutmut_49"
+diff = "f0fc0d328ae1"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁstart__mutmut_1"
+diff = "b6723d9c1a3e"
 reason = "the default pass interval 2 s -> 3 s: when the next pass runs, not what it sends (the engine calls start() with the default)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_1"
+diff = "0b293afc9e67"
 reason = "the default flush bound 10 s -> 11 s: how long stop() may keep sending, not what (the rows go on the next start otherwise)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ__init____mutmut_20"
+diff = "8b20d0792e14"
 reason = "the breaker's start -1.0 -> -2.0: `remote_ok` asks `mono() >= _open_until`, and a monotonic clock is never below 0, so both are open from the start"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_6"
+diff = "1cead02be0cb"
 reason = "`getattr(journal, \"last\")` without a default: every journal a store is given has `last` (Journal's method, the read-only journal's number), so the default is never used"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_from_journal__mutmut_4"
+diff = "68fc46c1aa18"
 reason = "`stream` not found, so `entries` is used: the same checked entries of the same kinds in the same order, read at once instead of in chunks"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_from_journal__mutmut_9"
+diff = "184dc59d98f6"
 reason = "`stream` not found, so `entries` is used: the same checked entries of the same kinds in the same order, read at once instead of in chunks"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_from_journal__mutmut_10"
+diff = "e12678c24269"
 reason = "`stream` not found, so `entries` is used: the same checked entries of the same kinds in the same order, read at once instead of in chunks"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_ours__mutmut_2"
+diff = "588ea1c61e2b"
 reason = "`i > id_base` instead of `>=`: `_ours` decides only `max(self._max_id, i)`, and `_max_id` starts at `id_base`, so an id equal to it changes nothing"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁbootstrap__mutmut_154"
+diff = "aa3b300148f2"
 reason = "signals sorted by id instead of reversed: the signal select asks for `order: id.desc`, so the reversed list is the list sorted by id (ids are unique)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁbootstrap__mutmut_166"
+diff = "aa1c603d11b6"
 reason = "signals sorted by id instead of reversed: the signal select asks for `order: id.desc`, so the reversed list is the list sorted by id (ids are unique)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁbootstrap__mutmut_167"
+diff = "eabb86cdbaac"
 reason = "signals sorted by id instead of reversed: the signal select asks for `order: id.desc`, so the reversed list is the list sorted by id (ids are unique)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁevent__mutmut_3"
+diff = "1ac3b259a543"
 reason = "`event_names.note(kind, None)`: `note` uses the detail only for a critical event's alarm log line; its answer (unregistered, first time) is the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁevent__mutmut_5"
+diff = "822c846e0bdb"
 reason = "`event_names.note(kind, None)`: `note` uses the detail only for a critical event's alarm log line; its answer (unregistered, first time) is the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁevent__mutmut_21"
+diff = "30121ae74df5"
 reason = "`returning` of the event insert: `event` is a local table (LOCAL_TABLES), and the local insert path never reads `returning`; the answer is discarded"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁevent__mutmut_24"
+diff = "5cd5d1f89fda"
 reason = "`returning` of the event insert: `event` is a local table (LOCAL_TABLES), and the local insert path never reads `returning`; the answer is discarded"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁevent__mutmut_39"
+diff = "7756832db2a3"
 reason = "`returning` of the event insert: `event` is a local table (LOCAL_TABLES), and the local insert path never reads `returning`; the answer is discarded"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁverify_identity__mutmut_43"
+diff = "10c18cc1dfc9"
 reason = "`known_journals.get(id, -2)` instead of -1: `hb[\"seq\"]` is `int(seq or 0)` of a heartbeat that `heartbeat()` writes from `last_seq()`, never negative, so `> -1` and `> -2` agree"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁverify_identity__mutmut_95"
+diff = "51ae2d3c761e"
 reason = "`known_epochs.get(ep, -2)` instead of -1: `n` is the remainder of `divmod(jseq, ID_SPAN)`, never negative, so `> -1` and `> -2` agree"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_7"
+diff = "5c63f245c1a9"
 reason = "the `:memory:` test misspelt: for an in-memory journal the mutant only runs `Path(\":memory:\").parent.mkdir(exist_ok=True)`, i.e. on the existing current folder; a file path is treated as before"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_8"
+diff = "c4077a56017a"
 reason = "the `:memory:` test misspelt: for an in-memory journal the mutant only runs `Path(\":memory:\").parent.mkdir(exist_ok=True)`, i.e. on the existing current folder; a file path is treated as before"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_30"
+diff = "5c63f245c1a9"
 reason = "the `:memory:` test misspelt: an in-memory database ignores `journal_mode=wal` (it stays `memory`), and `_assert_durable` asks for wal only of a file"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_31"
+diff = "c4077a56017a"
 reason = "the `:memory:` test misspelt: an in-memory database ignores `journal_mode=wal` (it stays `memory`), and `_assert_durable` asks for wal only of a file"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_21"
+diff = "b9ae2f3e8ff1"
 reason = "`_dv` starts as \"\" instead of None: `_unchanged` compares it with an int, false for both, and then sets it"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_24"
+diff = "bc5afaf7434f"
 reason = "`check_same_thread=None`: sqlite3 reads the flag as a truth value, None as False (checked: the connection serves another thread)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_34"
+diff = "bf6f07a4be3a"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_37"
+diff = "2539b708b0f4"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_43"
+diff = "b96091e6f3ef"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_46"
+diff = "80afd5331875"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_50"
+diff = "669d6954ea2e"
 reason = "the identity read with the wrong key (None): a new uuid is drawn, but the `insert or ignore` keeps the file's own `journal_id`, `epoch` and `created`, which are what is read next; a new file gets its identity either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_51"
+diff = "faac037d2c8d"
 reason = "the identity read with the wrong key (None): a new uuid is drawn, but the `insert or ignore` keeps the file's own `journal_id`, `epoch` and `created`, which are what is read next; a new file gets its identity either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ__init____mutmut_52"
+diff = "6ad6cd8ed8e2"
 reason = "the identity read with the wrong key (None): a new uuid is drawn, but the `insert or ignore` keeps the file's own `journal_id`, `epoch` and `created`, which are what is read next; a new file gets its identity either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ_checksum_cutover__mutmut_5"
+diff = "2fd3c39694c5"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ_checksum_cutover__mutmut_14"
+diff = "dcc023876f26"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ_checksum_cutover__mutmut_22"
+diff = "5f9721cf2464"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ_unchanged__mutmut_5"
+diff = "fdded51994e0"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁ_unchanged__mutmut_10"
+diff = "acbd561c9020"
 reason = "`True` returned after another connection wrote: the cache was just cleared, and the only reader of the answer (`append`) then takes `self._cache.get(kind)`, None either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁappend__mutmut_17"
+diff = "2fd3c39694c5"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁappend__mutmut_37"
+diff = "6cad5fe63472"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁappend__mutmut_43"
+diff = "97a00eff2998"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁappend__mutmut_60"
+diff = "dcc023876f26"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁappend__mutmut_63"
+diff = "31693b0c02c3"
 reason = "`if same or True`: when `same` is False, `_unchanged` has just cleared the cache, so `self._cache.get(kind)` is None either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁcursor__mutmut_7"
+diff = "ffd22747b5f6"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁentries__mutmut_9"
+diff = "c30d453d17f8"
 reason = "one cached kind sorted as well: its entries are already in journal order"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁentries__mutmut_11"
+diff = "5f0000163f51"
 reason = "`sort(key=None)`: entries are tuples starting with their unique entry number, so tuple order is that number's order"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁentries__mutmut_30"
+diff = "87342ffc433c"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁid_map__mutmut_7"
+diff = "7a2e75a4de68"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁlast_seq__mutmut_4"
+diff = "6f3bc3b91562"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁmeta__mutmut_7"
+diff = "2e03f9de0f5f"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁset_cursor__mutmut_6"
+diff = "1e0849645c16"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁstream__mutmut_2"
+diff = "ff23d2ef3a77"
 reason = "the default chunk 2000 -> 2001: how many entries one read returns, not which"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁstream__mutmut_7"
+diff = "26166ee67401"
 reason = "no limit on the read: every entry in one chunk; if that chunk is not shorter than `chunk` the next read (after the last) is empty, so each entry comes once, in order"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁstream__mutmut_10"
+diff = "3959e719cf03"
 reason = "no limit on the read: every entry in one chunk; if that chunk is not shorter than `chunk` the next read (after the last) is empty, so each entry comes once, in order"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁverify__mutmut_5"
+diff = "dc8e50da9570"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁcopy__mutmut_1"
+diff = "65251bfe9235"
 reason = "the default `after=0` -> 1: the only caller (`entries`) always passes `after`"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁcopy__mutmut_2"
+diff = "26642ce6853f"
 reason = "`after >= 0`: with after 0, `bisect_right(seqs, 0)` is 0 (entry numbers start at 1), so the slice is every row, as the blob copy"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_entry_has_sums__mutmut_14"
+diff = "a038c5e5a8ba"
 reason = "SQL keywords, pragma names and table / column names in upper case: SQLite reads them case-insensitively, and no quoted value changes"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_entry_has_sums__mutmut_34"
+diff = "fbfda464deae"
 reason = "`return False` for a new file: the first call's answer is discarded (`Journal.__init__` calls it only to refuse a file that is no journal); the call in `_checksum_cutover` comes after SCHEMA made the table and answers True on its first test"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__fold_row__mutmut_42"
+diff = "b51d97613acb"
 reason = "`break` -> `return` in the upsert loop: nothing follows the for/else, and `break` skips the `else` as `return` does"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_61"
+diff = "b5b75c8a001b"
 reason = "`zip(strict=None/False)`: the lengths were compared just before, so strict has nothing to check"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__same__mutmut_65"
+diff = "9896d1b75787"
 reason = "`zip(strict=None/False)`: the lengths were compared just before, so strict has nothing to check"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_110"
+diff = "8756e9de12dc"
 reason = "no `order` read as the column \"XXXX\": every row sorts on the same key `(True, 0)`, and the sort is stable"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x_select_rows__mutmut_128"
+diff = "8c3f3e7aa539"
 reason = "the sort key's stand-in 0 -> 1 for a missing value: it is used only with `True` first, i.e. among the rows without a value, which all get the same key either way"
 
 # ---- the lines first reached by this pass's tests (trial 48061275236)
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_43"
+diff = "5bdb25b100d3"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_44"
+diff = "d904d7e207c0"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_45"
+diff = "ac78d637be40"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_without_multi_day__mutmut_46"
+diff = "5e9a8ceccf0d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_26"
+diff = "10e399b37d4d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_27"
+diff = "b216cfc0ca83"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_28"
+diff = "157e6cb9b1c9"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_fell_back__mutmut_29"
+diff = "95c022420803"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_3"
+diff = "a5e2d0a89031"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_4"
+diff = "ef8d21fd4de9"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_5"
+diff = "02179bbceaf5"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_6"
+diff = "35023b096815"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_7"
+diff = "925e8a28c621"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_8"
+diff = "e90669c718d9"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_multi_day_back__mutmut_9"
+diff = "cab966e5a404"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_send_0018__mutmut_23"
+diff = "e159572380d6"
 reason = "`send(..., None, alt)`: the stop-state fallback resends an update or upsert, and `send` uses the jseq only for an insert"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁ_send_0018__mutmut_117"
+diff = "bcee780abb52"
 reason = "`_multi_day_back(None)`: its `seq` is used only in its log line"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_3"
+diff = "7b98f95d6392"
 reason = "`join(None)` instead of `join(flush_s)`: the stop event is set first, so the thread ends at its next look at it; a pass still under way holds the pump lock, which the flush below waits for either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_7"
+diff = "84e43e1f4b2d"
 reason = "`<=` instead of `<` in the flush's time bound: a monotonic clock read equal to the bound to the nanosecond; the flush ends when a pass sends nothing either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁReplicatorǁstop__mutmut_8"
+diff = "dac9599a83c1"
 reason = "`pump(None)` in the flush: every pending entry in one pass instead of a batch a pass; the loop pumps until a pass sends nothing, so the same entries go"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_71"
+diff = "c5aca1d35391"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_72"
+diff = "9862967a524d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_73"
+diff = "7d6dfcded3f7"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁ_load_snapshot__mutmut_74"
+diff = "4613fbe5746d"
 reason = "a log line only (its text, its arguments, or whether the line is written): no state, no return value, nothing sent"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁsnapshot__mutmut_11"
+diff = "bc8cae1151bf"
 reason = "`snapshots=None` for the check fold: falsy, so `_load_snapshot` is not called and the whole journal is folded, as with False"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁsnapshot__mutmut_13"
+diff = "a5d2b15f98cd"
 reason = "the check fold's `remote` left to its default: None, the value given"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁsnapshot_due__mutmut_6"
+diff = "1cead02be0cb"
 reason = "`getattr(journal, \"last\")` without a default: every journal a store is given has `last` (Journal's method, the read-only journal's number), so the default is never used"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁinsert__mutmut_27"
+diff = "5a4d8088710d"
 reason = "`datetime.now(None)` (local, naive) as the default time: `_write` passes the row through `canon`, whose `_json` turns a naive time into UTC as local time: the same instant, stored as the same UTC text"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalStoreǁinsert__mutmut_50"
+diff = "01a931c80f13"
 reason = "the inserted row returned as the op's row instead of the table's last row: `_fold_row` appended a copy of that very row, so the values returned are the same"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_9"
+diff = "1990936f7cf2"
 reason = "how many reads `find` counts for its kind before `_cached`: 1 or 2 either way, and from 2 the kind is kept, so it is kept at once as before"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_13"
+diff = "1e9ec4f0f489"
 reason = "how many reads `find` counts for its kind before `_cached`: 1 or 2 either way, and from 2 the kind is kept, so it is kept at once as before"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_14"
+diff = "3d1fedcde79b"
 reason = "how many reads `find` counts for its kind before `_cached`: 1 or 2 either way, and from 2 the kind is kept, so it is kept at once as before"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁJournalǁfind__mutmut_15"
+diff = "e93d52c82d84"
 reason = "no index: `find` answers from `entries(kinds=(kind,))` filtered by the fields, the same checked bodies in the same order (and that read keeps the kind, its read count being set already)"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_1"
+diff = "5180e1f258c5"
 reason = "the index looked up as missing: it is built again from the same rows and stored, the same answer"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_2"
+diff = "e356ab885719"
 reason = "the index looked up as missing: it is built again from the same rows and stored, the same answer"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_19"
+diff = "dc9bb90331b5"
 reason = "`idx.get([])`: a list cannot be a key, so the TypeError branch filters the rows by the same fields: the same answer"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_29"
+diff = "de49920ef202"
 reason = "`zip(strict=None/False)`: `fields` and `values` come from the same keyword arguments, so they have the same length"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_32"
+diff = "afd33354bd26"
 reason = "`zip(strict=None/False)`: `fields` and `values` come from the same keyword arguments, so they have the same length"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.xǁ_Kindǁfind__mutmut_33"
+diff = "d6a595338f9f"
 reason = "`zip(strict=None/False)`: `fields` and `values` come from the same keyword arguments, so they have the same length"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__key__mutmut_8"
+diff = "0bf7f8c6d6e0"
 reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__key__mutmut_9"
+diff = "fd9046fe721b"
 reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__key__mutmut_10"
+diff = "371085861574"
 reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__key__mutmut_11"
+diff = "3abb41bc187b"
 reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__key__mutmut_13"
+diff = "110bd8191f93"
 reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"
 
 [[equivalent]]
 mutant = "kaibot.engine.journal.x__key__mutmut_14"
+diff = "fada29d7a6aa"
 reason = "the index key of a list or dict value: such a key is never looked up, because `find` with a list or dict value cannot hash it and filters instead, and a scalar never equals a tuple; only scalars are found through the index"

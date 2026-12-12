@@ -8,17 +8,13 @@ export function Skeleton({ variant = "list" }: { variant?: "dashboard" | "list" 
   if (variant === "center")
     return <div className="center" role="status" aria-busy="true" aria-label="Loading"><div className="sk-stack" style={{ width: "min(420px, 100%)" }}>
       <Bar w={140} h={20} /><Bar h={52} r={14} /><Bar h={52} r={999} /></div></div>;
+  // #1336 c: Home's shape: one column (the pot, its change lines, two range pills, the chart, then the rows)
   if (variant === "dashboard")
     return (
       <div className="sk-stack" role="status" aria-busy="true" aria-label="Loading">
-        <div className="sk-row">
-          <div className="sk-stack" style={{ flex: "999 1 560px" }}>
-            <Bar w={150} /><Bar w={320} h={56} r={14} /><Bar w={260} h={16} />
-            <div style={{ display: "flex", gap: 6 }}>{[0, 1, 2, 3].map((i) => <Bar key={i} w={52} h={36} r={999} />)}</div>
-            <Bar h={300} r={24} />
-          </div>
-          <div className="sk-stack" style={{ flex: "1 1 320px" }}><Bar h={220} r={24} /><Bar h={140} r={24} /></div>
-        </div>
+        <Bar w={150} /><Bar w={320} h={56} r={14} /><Bar w={260} h={16} />
+        <Bar h={300} r={24} />
+        <div style={{ display: "flex", gap: 6 }}>{[0, 1].map((i) => <Bar key={i} w={52} h={36} r={999} />)}</div>
         <Bar h={72} r={18} /><Bar h={72} r={18} />
       </div>
     );

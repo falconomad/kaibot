@@ -3,61 +3,136 @@
 # except these, each read against the code
 
 [[equivalent]]
-mutant = "kaibot.engine.reconcile.x__diff__mutmut_1[3-6]"
+mutant = "kaibot.engine.reconcile.x__diff__mutmut_13"
+diff = "38d4ca2ddbd6"
+reason = "`_diff` keeps `kind` or `symbol` in the detail as well: every reader of a `_diff` result uses its key, its offset (ledger/broker, ledger_change/broker_change) or its `activity`, never the rest of the detail"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x__diff__mutmut_14"
+diff = "5b410699d1f1"
+reason = "`_diff` keeps `kind` or `symbol` in the detail as well: every reader of a `_diff` result uses its key, its offset (ledger/broker, ledger_change/broker_change) or its `activity`, never the rest of the detail"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x__diff__mutmut_15"
+diff = "c476bcc2f8b1"
+reason = "`_diff` keeps `kind` or `symbol` in the detail as well: every reader of a `_diff` result uses its key, its offset (ledger/broker, ledger_change/broker_change) or its `activity`, never the rest of the detail"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x__diff__mutmut_16"
+diff = "6be6d3059e58"
 reason = "`_diff` keeps `kind` or `symbol` in the detail as well: every reader of a `_diff` result uses its key, its offset (ledger/broker, ledger_change/broker_change) or its `activity`, never the rest of the detail"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.x__same__mutmut_1"
+diff = "7e84fdc487af"
 reason = "`a.offset is None or b.offset is None` -> `and`: it is reached only with equal keys, so equal kinds, and the offset is None exactly for the kinds that are not quantity or cash: both are None or neither is"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.x_cash_tolerance__mutmut_10"
+diff = "84163bbca9b3"
 reason = "`abs(equity or 0.0)` -> `abs(equity or 1.0)`: without equity the percentage term is 0.0005 instead of 0, and max() with the $1 floor gives $1 either way"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.x_compare__mutmut_29"
+diff = "8932dcc94352"
 reason = "a ledger symbol of exactly QTY_EPS shares also enters the loop (`>=`): its difference from the broker's 0 is then exactly QTY_EPS, which the loop's own `> QTY_EPS` does not report"
 
 [[equivalent]]
-mutant = "kaibot.engine.reconcile.x_main__mutmut_[234]"
+mutant = "kaibot.engine.reconcile.x_main__mutmut_2"
+diff = "6f03f3a088d8"
 reason = "the argument parser's description: --help text only"
 
 [[equivalent]]
-mutant = "kaibot.engine.reconcile.x_main__mutmut_1[3569]"
+mutant = "kaibot.engine.reconcile.x_main__mutmut_3"
+diff = "2ec5e1869657"
+reason = "the argument parser's description: --help text only"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x_main__mutmut_4"
+diff = "8e31b70cd6cd"
+reason = "the argument parser's description: --help text only"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x_main__mutmut_13"
+diff = "62fea2da8d6a"
+reason = "`--accept`'s metavar (--help text only) or its explicit `default=None` (argparse's default is None)"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x_main__mutmut_15"
+diff = "ecfd380eeb58"
+reason = "`--accept`'s metavar (--help text only) or its explicit `default=None` (argparse's default is None)"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x_main__mutmut_16"
+diff = "b660a2350b12"
+reason = "`--accept`'s metavar (--help text only) or its explicit `default=None` (argparse's default is None)"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x_main__mutmut_19"
+diff = "f6ffccb83533"
 reason = "`--accept`'s metavar (--help text only) or its explicit `default=None` (argparse's default is None)"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.x_main__mutmut_20"
+diff = "90a186dcbe6c"
 reason = "`--accept`'s metavar in lower case: --help text only"
 
 [[equivalent]]
-mutant = "kaibot.engine.reconcile.x_main__mutmut_[689]"
+mutant = "kaibot.engine.reconcile.x_main__mutmut_6"
+diff = "f8d76bf41ec5"
 reason = "`--journal` without `type=Path` (a str: `Journal` takes a str or a Path alike) or without its explicit `default=None` (argparse's default)"
 
 [[equivalent]]
-mutant = "kaibot.engine.reconcile.xǁReconcilerǁallows__mutmut_[12]"
+mutant = "kaibot.engine.reconcile.x_main__mutmut_8"
+diff = "2ffcedfcf3c1"
+reason = "`--journal` without `type=Path` (a str: `Journal` takes a str or a Path alike) or without its explicit `default=None` (argparse's default)"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.x_main__mutmut_9"
+diff = "bc053152423d"
+reason = "`--journal` without `type=Path` (a str: `Journal` takes a str or a Path alike) or without its explicit `default=None` (argparse's default)"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.xǁReconcilerǁallows__mutmut_1"
+diff = "26a03d6ae337"
+reason = "the default purpose \"target\" altered: a purpose only matters through `NEVER_BLOCKED`, and the altered word is not in it either"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.xǁReconcilerǁallows__mutmut_2"
+diff = "04f05202aff4"
 reason = "the default purpose \"target\" altered: a purpose only matters through `NEVER_BLOCKED`, and the altered word is not in it either"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.xǁReconcilerǁallows__mutmut_14"
+diff = "2df22cbb9920"
 reason = "`d.blocks(symbol, side, None, qty)`: `allows` has already returned for every purpose in NEVER_BLOCKED, and `blocks` reads the purpose only for that test"
 
 [[equivalent]]
-mutant = "kaibot.engine.reconcile.xǁReconcilerǁcheck__mutmut_2[46]"
+mutant = "kaibot.engine.reconcile.xǁReconcilerǁcheck__mutmut_24"
+diff = "8ead1701c4cd"
+reason = "the expired offsets sorted by the pairs themselves instead of their text: the keys are unique, (\"cash\", None) is the only key with no symbol, and ticker characters (letters, digits, `.`, `/`, `-`) all sort after the quote that ends a symbol in the text, so both orders agree"
+
+[[equivalent]]
+mutant = "kaibot.engine.reconcile.xǁReconcilerǁcheck__mutmut_26"
+diff = "5d5ebb00cc44"
 reason = "the expired offsets sorted by the pairs themselves instead of their text: the keys are unique, (\"cash\", None) is the only key with no symbol, and ticker characters (letters, digits, `.`, `/`, `-`) all sort after the quote that ends a symbol in the text, so both orders agree"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.xǁReconcilerǁcheck__mutmut_65"
+diff = "102fa6f0e3d1"
 reason = "`_was_dirty = None` instead of the check's own answer: the next `_dirty()` reads it back from the `reconcile` entry just journalled, the same value"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.xǁReconcilerǁresolve__mutmut_91"
+diff = "e099b1205ad8"
 reason = "`_was_dirty = None` after a refused acceptance: the next `_dirty()` reads it back from the `reconcile` entry just journalled, the same value"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.xǁReconcilerǁresolve__mutmut_105"
+diff = "e099b1205ad8"
 reason = "`_was_dirty = None` after an acceptance: the next `_dirty()` reads the last `reconcile` entry, the one just journalled (the `reconcile_resolved` written after it is another kind), the same value"
 
 [[equivalent]]
 mutant = "kaibot.engine.reconcile.xǁReconcilerǁresolve__mutmut_45"
+diff = "8c4b2f4d8483"
 reason = "`why = None` -> `why = \"\"`: both are false at `if why:`, and every branch that sets a reason assigns it"

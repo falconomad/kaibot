@@ -28,7 +28,7 @@ import { type Experiment, experimentTag, experimentView, findExperiment, verdict
 import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
-import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, soldPct, soldQtyText, sellWhen } from "../lib/multiday";
+import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, soldPct, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
 import { poll } from "../lib/poll";
 import { type Unfilled, exitKinds, unfilledFrom, unfilledLine } from "../lib/engineevents";
 import { exitOf } from "../lib/exits";
@@ -375,9 +375,9 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
         {live ? <><span>Price now</span><span /><span className="v num"><Tick value={v.price}>{px(v.price)}</Tick></span>
           {v.day !== null && v.dayPct !== null && <><span>Today</span><span /><span className={`v num ${tone(v.day)}`}><Tick value={v.day}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></span></>}</>
           : <><span>Price at the close</span><span /><span className="v">{px(p.mark)}{p.priced ? "" : " (last known)"}</span></>}
+        {/* #1333 b, c: the same words as the table ("Weight"), and a sector's name, not its fund's ticker */}
         <span>Weight</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}% of the pot` : "—"}</span>
-        {/* #1333 b: kb_book's sector is the rule's sector fund (XLP): the sector's name ("Consumer staples") */}
-        <span>Sector</span><span /><span className="v">{sectorName(p.sector) ?? sectorOf(p.symbol) ?? "not known"}</span>
+        <span>Sector</span><span /><span className="v">{sectorName(sectorText(p.sector)) ?? sectorOf(p.symbol) ?? "not known"}</span>
         <span>Safety stop at the broker</span><span /><span className={`v ${p.stop || byList ? "" : "loss"}`}>{p.stop
           ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${v.stopBelowPct !== null ? ` · ${v.stopBelowPct.toFixed(1)}% below` : ""}`
           : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
@@ -439,7 +439,7 @@ function NextClose({ orders, extra = [], today }: { orders: (ReturnType<typeof p
 }
 
 /** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). */
-function SoldList({ sold }: { sold: Sold[] }) {
+export function SoldList({ sold }: { sold: Sold[] }) {
   return (
     <ul className="rows" aria-label="Sold from the multi-day book">
       <li><h2 className="day-head">Sold from the multi-day book</h2></li>
