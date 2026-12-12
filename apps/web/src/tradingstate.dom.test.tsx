@@ -94,7 +94,7 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
   const BOOK = { multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "met", fill_session: "2026-11-18" } } } } };
   const css = async () => (await import("./app.css?raw")).default;
   it.each([
-    [CLOSED_NIGHT, { state: "market_closed" }, "Holding — market closed", "Holding · Closed", "Holding · Closed"],
+    [CLOSED_NIGHT, { state: "market_closed" }, "Holding — market closed", "Holding · market closed", "Holding · market closed"],
     [OPEN, { state: "trading" }, "Buying — nothing blocks new buys", "Buying · Open", "Buying · Open"],
     [new Date("2026-11-23T13:00:00Z"), { state: "managing" }, "Holding — reason not reported", "Holding · Pre-market", "Holding · Pre"],
     [new Date("2026-11-23T22:00:00Z"), { state: "managing" }, "Holding — reason not reported", "Holding · After hours", "Holding · After"],

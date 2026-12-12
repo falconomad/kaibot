@@ -241,11 +241,13 @@ export const tradingLine = (s: TradingState) => `${s.label} — ${s.reason}`;
  *  the table (a closure the table does not know). */
 export type MarketSession = "pre_market" | "open" | "early_close" | "after_hours" | "closed" | "holiday";
 export const MARKET_SHORT: Record<MarketSession, string> = {
-  pre_market: "Pre-market", open: "Open", early_close: "Early close", after_hours: "After hours", closed: "Closed", holiday: "Holiday",
+  pre_market: "Pre-market", open: "Open", early_close: "Early close", after_hours: "After hours", closed: "market closed", holiday: "Holiday",
 };
+/** #1336 a (content_guide.md section 6): "closed" always says what is closed: "Holding · market closed", never
+ *  "Holding · Closed" (it read as "holding is closed"). */
 /** The smallest phones (380 px and under, app.css): the session in one short word. */
 export const MARKET_TINY: Record<MarketSession, string> = {
-  pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "Closed", holiday: "Holiday",
+  pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "market closed", holiday: "Holiday",
 };
 /** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
 export const LABEL_TINY: Record<TradingKind, string> = {
@@ -271,7 +273,7 @@ export function marketSession(now: number, beat?: { detail?: Record<string, unkn
   return "closed";
 }
 
-/** The compact line for phones: the state and the market's session ("Holding · Closed"); `tiny` for 420 px and under
+/** The compact line for phones: the state and the market's session ("Holding · market closed"); `tiny` for 420 px and under
  *  (the state's short word, "Sell only · After hours") and `tinier` for 380 px and under ("Sell only · After"). The full
  *  line stays the chip's accessible name and title. */
 export function shortLine(s: TradingState, m: MarketSession, size: "phone" | "tiny" | "tinier" = "phone"): string {
