@@ -249,3 +249,40 @@ def test_atr_floor_pct_is_validated():
 def test_exposures_unchanged_by_the_new_instrument_fields():
     m = {"A": Instrument(100.0, 2.0, "x", beta=1.4, adv20=1e8)}
     assert exposures({("t", "A"): 10}, m).gap_loss == 10 * gap_loss_ps(100.0, 2.0)
+
+
+# ------------------------------------------------------------------ S-3: the 15%-move lock-out, said honestly
+def test_clears_in_counts_the_sessions_until_the_last_big_move_leaves_the_window():
+    import numpy as np
+
+    from kaibot.strategies.momentum import MOVE_WINDOW, big_move, clears_in
+    flat = np.full((MOVE_WINDOW + 1, 4), 100.0)
+    c = flat.copy()
+    c[-1, 0] = 80.0  # a -20% move on the last return: 90 sessions to clear
+    c[1:, 1] = 120.0  # a +20% move on the oldest return of the window: clears after the next session
+    c[45:, 2] = 86.0  # -14%: not a big move
+    c[30:, 3], c[60:, 3] = 70.0, 50.0  # two moves: the later one decides
+    assert clears_in(c).tolist() == [90, 1, 0, 60]  # the move on return 59 (of 0..89) leaves after 60
+    assert (clears_in(c) > 0).tolist() == big_move(c).tolist()
+
+
+def test_not_buyable_lists_the_entry_band_names_the_rule_skips_with_when_they_clear():
+    import numpy as np
+
+    from kaibot.strategies.momentum import MOVE_WINDOW, TrendMomentum
+
+    class View:
+        symbols = ["A", "B", "C", "D", "E"]
+
+        def close(self, n):
+            c = np.full((n, 5), 100.0)
+            c[-1, 0] = 75.0  # A: crashed on the last day
+            return c
+
+    sells = {0: "gap", 1: None, 2: "trend", 3: None, 4: "gap"}
+    order = np.array([0, 1, 2, 3, 4])
+    rule = TrendMomentum()
+    out = rule.with_params(enter_top=1.0).not_buyable(View(), order, {"E": 5.0}, sells.get)
+    assert out == {"A": {"why": "gap", "clears_in_sessions": MOVE_WINDOW},
+                   "C": {"why": "trend", "clears_in_sessions": None}}  # E is held: its sale is in `sell`
+    assert rule.not_buyable(View(), order, {}, lambda j: None) == {}
