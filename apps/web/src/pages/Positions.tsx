@@ -28,7 +28,7 @@ import { type Experiment, experimentTag, experimentView, findExperiment, verdict
 import { R, dateEt, day, money, pct, px, signedMoney, timeEt } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
-import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, sectorText, sellWhen } from "../lib/multiday";
+import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
 import { poll } from "../lib/poll";
 import { type Unfilled, exitKinds, unfilledFrom, unfilledLine } from "../lib/engineevents";
 import { exitOf } from "../lib/exits";
@@ -380,7 +380,7 @@ function SoldList({ sold }: { sold: Sold[] }) {
           <StockBadge symbol={x.symbol} size={44} />
           <span className="row-mid"><b>{x.symbol}</b>
             <span className="muted">{reasonText(x.reason)} · {day(x.closed)}{x.days !== null ? ` · held ${x.days} days` : ""}</span></span>
-          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b><span className="muted">{x.qty} sh</span></span>
+          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b><span className="muted">{soldQtyText(x.qty)}</span></span>
         </div></li>
       ))}
     </ul>
