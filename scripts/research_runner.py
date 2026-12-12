@@ -43,6 +43,11 @@ not count against its timeout. The launchd job itself runs as `ProcessType Backg
 Audit 2 6.8 (#708): `data/trials.jsonl` (the trial registry every gate count rests on) lives only on the Mac, so
 every results commit and pull request the runner opens records its sha256, its row count (non-empty lines) and its
 size, read after the job (`trials_stamp`). The file itself is never committed or read for its rows' content.
+#1246 (audit 4 R-7): after every job the runner runs `scripts/trial_registry.py mirror` (a child process; it signs in
+as the helper with helper.env, migration 0068; the runner itself never opens that file): the trials the database
+lacks go into kaibot.trial_registry, and the table's trial ids are compared with the file's. The result is a line in
+the job comment, the commit and the PR; a results PR whose copy is not a match (or could not be checked) is opened as
+a DRAFT titled "[draft: trial registry not mirrored]", so it cannot be merged until the copy agrees.
 #874 (M26 12.5): weekly jobs. queue.yaml's `weekly:` list holds jobs that run once per ISO week, from their New York
 `weekday` on (the run's id is `<id>-<year>-w<week>`, so done.json still runs each id once). A script whose allow-list
 entry names a `holdout_opening` (one committed gate_c_tracking opening of config/holdout.yaml) may run ONLY as a
@@ -1093,10 +1098,50 @@ def trials_line(stamp: dict | None) -> str:
             f"{stamp['bytes']} bytes{tail}.")
 
 
+MIRROR_TIMEOUT_S = 300
+MIRROR_STATUSES = ("match", "mismatch", "unverified")
+
+
+def mirror_registry(python: str, root: Path = ROOT, run=subprocess.run) -> dict:
+    """#1246 (audit 4 R-7): after every job, `scripts/trial_registry.py mirror` copies the trials the database lacks
+    into kaibot.trial_registry as the helper (migration 0068) and compares the table with the file. A child process,
+    like a job: the runner itself never opens helper.env. Returns its JSON answer, or {"status": "unverified", "why"}
+    when it gave none."""
+    cmd = [python, str(root / "scripts" / "trial_registry.py"), "mirror", "--data", str(root / "data")]
+    try:
+        p = run(cmd, cwd=str(root), env=job_env(), capture_output=True, text=True, timeout=MIRROR_TIMEOUT_S)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"status": "unverified", "why": f"the mirror did not run ({type(e).__name__})"}
+    try:
+        d = json.loads(p.stdout or "")
+    except (ValueError, TypeError):
+        d = None
+    if not isinstance(d, dict) or d.get("status") not in MIRROR_STATUSES:
+        return {"status": "unverified", "why": f"the mirror gave no answer (exit {p.returncode})"}
+    return d
+
+
+def mirror_line(m: dict | None) -> str:
+    """One Markdown line on the database copy of the registry, for the commit, the PR body and the job comment."""
+    head = "Trial registry mirror (kaibot.trial_registry, #1246):"
+    if not m:
+        return f"{head} not run."
+    if m.get("status") == "match":
+        return (f"{head} match, {m.get('file_trials')} trials in the file and in the table (ids sha256 "
+                f"`{m.get('file_ids_sha256')}`), {m.get('added', 0)} added after this job.")
+    if m.get("status") == "mismatch":
+        return (f"{head} **MISMATCH**: {m.get('file_trials')} trials in the file, {m.get('database_rows')} rows in "
+                f"the table ({m.get('only_in_database', 0)} only in the table), {m.get('added', 0)} added after this "
+                f"job. This pull request stays a draft until they agree.")
+    return (f"{head} **not verified** ({m.get('why') or 'no answer'}). This pull request stays a draft until the "
+            f"copy is verified (migration 0068 applied, helper.env in place).")
+
+
 def _pr_text(job: Job, res: dict, sha: str, paths: list[str],
-             trials: dict | None = None) -> tuple[str, str, str]:
+             trials: dict | None = None, mirror: dict | None = None) -> tuple[str, str, str]:
     """The commit message, the PR title and the PR body (all redacted; no home path, no secrets). #708: both carry
-    the trial registry's sha256 and row count (`trials_stamp`)."""
+    the trial registry's sha256 and row count (`trials_stamp`). #1246: and the database copy's state
+    (`mirror_line`); a PR whose copy does not match is titled so (and opened as a draft by `settle_checkout`)."""
     folders = ", ".join(job.spec.writes)
     title = f"Research runner: results of job {job.id} ({job.spec.target})"
     cmd = " ".join([job.spec.target, *job.args])
@@ -1105,15 +1150,17 @@ def _pr_text(job: Job, res: dict, sha: str, paths: list[str],
             f"{folders}. The runner never pushes to main; review and merge this pull request to keep the results.")
     if job.note:
         what += f" Label: {job.note}."
-    reg = trials_line(trials)
+    reg = trials_line(trials) + ("" if mirror is None else "\n\n" + mirror_line(mirror))
     message = f"{title}\n\n{what}\n\n{reg}\n"
+    if mirror is not None and mirror.get("status") != "match":
+        title = f"[draft: trial registry not mirrored] {title}"
     shown = paths[:60] + ([f"... and {len(paths) - 60} more"] if len(paths) > 60 else [])
     body = f"{what}\n\n{reg}\n\nJob comment: #{job.issue}\n\nFiles:\n\n{_fenced(shown)}\n"
     return redact(message), redact(title), redact(body)
 
 
 def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, state: Path,
-                    run=subprocess.run, home: str | None = None) -> dict:
+                    run=subprocess.run, home: str | None = None, mirror: dict | None = None) -> dict:
     """After a job: a clean checkout stays as it is. Changes only inside the job's `writes` folders are committed on
     runner/<id>, pushed with gh's credentials to that branch (never main), opened as a PR, and the checkout goes
     back to main (only those paths change on disk). Any other change, or anything unexpected, is held: nothing is
@@ -1141,7 +1188,8 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
     branch = BRANCH_PREFIX + job.id
     if _git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", run=run).returncode == 0:
         return _hold(paths, f"a local branch {branch} already exists")
-    message, title, body = _pr_text(job, res, sha, paths, trials_stamp(root))
+    message, title, body = _pr_text(job, res, sha, paths, trials_stamp(root), mirror)
+    draft = mirror is not None and mirror.get("status") != "match"  # #1246: not mergeable until the copy agrees
 
     if _git(root, "checkout", "-q", "-b", branch, run=run).returncode != 0:
         return _hold(paths, f"could not create the branch {branch}")
@@ -1173,7 +1221,8 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
                       "-c", f"credential.helper={helper}", "push", "--no-verify",
                       "--porcelain", dest, refspec, run=run, push_env=genv, timeout=180).returncode == 0
         if pushed:
-            out = gh_post(f"repos/{cfg.repo}/pulls", {"title": title, "head": branch, "base": "main", "body": body},
+            out = gh_post(f"repos/{cfg.repo}/pulls", {"title": title, "head": branch, "base": "main", "body": body,
+                                                     **({"draft": True} if draft else {})},
                           state, run, genv)
             with contextlib.suppress(ValueError, TypeError, AttributeError):
                 u = json.loads(out or "")["html_url"]
@@ -1557,8 +1606,10 @@ def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     except OSError as e:
         res = {"status": "failed", "rc": None, "minutes": 0.0, "finished": now(), "error": type(e).__name__}
     res["tail"] = tail(logfile, cfg.tail_lines) if logfile.exists() else ""
-    settled = settle_checkout(job, res, sha, cfg, root, state, run)
-    res["checkout_note"] = settled["note"]
+    mirror = mirror_registry(python, root, run)  # #1246: every job, whatever its status (a failed run may log rows)
+    res["registry_mirror"] = mirror.get("status")
+    settled = settle_checkout(job, res, sha, cfg, root, state, run, mirror=mirror)
+    res["checkout_note"] = settled["note"] + mirror_line(mirror) + "\n"
     if settled["checkout"] == "held":
         (state / PAUSED).write_text(json.dumps({"job": job.id, "since": now(), "reason": settled["reason"]}))
     body = comment(job, res, sha)
