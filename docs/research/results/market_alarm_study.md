@@ -1,8 +1,8 @@
 # market_alarm_study: results of every run on record
 
-Written 2026-11-30T10:26:44+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/market_alarm_study.md`. Family in gate v3: market_event_alarm.
+Written 2026-12-09T14:56:54+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/market_alarm_study.md`. Family in gate v3: market_event_alarm.
 
-- Trials logged: 8 configurations for this rule, 8 for its family, 9,876 in the whole registry.
+- Trials logged: 8 configurations for this rule, 8 for its family, 10,890 in the whole registry.
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`market_alarm_backfill.md`](as_reported/market_alarm_backfill.md).

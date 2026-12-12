@@ -2,10 +2,10 @@
  "rule": "spy_noise_band",
  "preregistered": true,
  "family": "spy_intraday_momentum",
- "generated_at": "2026-11-30T10:26:44+00:00",
+ "generated_at": "2026-12-09T14:56:54+00:00",
  "trials": {
   "rule": 13,
-  "registry": 9876,
+  "registry": 10890,
   "family": 15
  },
  "tbill": true,
@@ -14,6 +14,7 @@
   "spy_balanced_spy_noise_band_20261113T084923.json",
   "spy_cost_rerun_balanced_20261123T125724.json",
   "spy_cost_rerun_balanced_20261126T153719.json",
+  "spy_cost_rerun_balanced_20261205T223538.json",
   "spy_engine_balanced_20261121T172654.json"
  ],
  "runs": [
@@ -5475,15 +5476,15 @@
   },
   {
    "account_of": "spy_noise_band",
-   "run": "spy_cost_rerun, today, costs v2_index, v2idx",
-   "report": "spy_cost_rerun_balanced_20261126T153719.json",
+   "run": "spy_cost_rerun, point_in_time, costs v2_index, v2idx",
+   "report": "spy_cost_rerun_balanced_20261205T223538.json",
    "meta": {
     "set": "spy_cost_rerun",
-    "universe_mode": "today",
+    "universe_mode": "point_in_time",
     "engine": "simbroker",
     "cost_model": "v2_index",
-    "run_at": "2026-11-26T15:37:19+00:00",
-    "code_sha": "2744cf6",
+    "run_at": "2026-12-05T22:35:38+00:00",
+    "code_sha": "4be5fea5",
     "status": "cost re-run of the configuration of issue #202; not a verdict",
     "prereg_sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
     "window": [

@@ -1,12 +1,12 @@
 # trend_momentum: results of every run on record
 
-Written 2026-11-30T10:26:44+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/trend_momentum.md`. Family in gate v3: cross_sectional_momentum.
+Written 2026-12-09T14:56:54+00:00 by `scripts/export_results.py` from the reports on the research Mac. No rule was re-run. Pre-registration: `docs/prereg/trend_momentum.md`. Family in gate v3: cross_sectional_momentum.
 
-- Trials logged: 26 configurations for this rule, 761 for its family, 9,876 in the whole registry.
+- Trials logged: 26 configurations for this rule, 761 for its family, 10,890 in the whole registry.
 - The research window is 2017-05-01 to 2024-12-31. A run's own window may go on into what is now the hold-out; those runs were made before it was frozen.
 - Gate v3 marks for these runs: [`gate_v3_rescore.md`](gate_v3_rescore.md).
 - Pages the run scripts wrote themselves, copied unchanged: [`experiments_core_pit_summary.md`](as_reported/experiments_core_pit_summary.md), [`experiments_core_summary.md`](as_reported/experiments_core_summary.md).
-- **Superseded by #812:** 1 of the 6 runs below rests on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
+- **Superseded by #812:** 1 of the 7 runs below rests on the 501-key point-in-time view (#812); each says what replaces it. Do not cite their numbers as current.
 
 ## engine_core, point_in_time, costs v2
 
@@ -63,6 +63,29 @@ Status as the report states it: engine + SimBroker (decision 15): strategy plug-
 | trend_momentum|base|2x|cap100|hold | cost | 8.16% | 17.31% | 0.58 | 81.7% |
 | trend_momentum|base|3x|cap100|hold | cost | 7.92% | 17.50% | 0.57 | 81.7% |
 | trend_momentum|base|0x|cap100|hold | cost | 8.67% | 17.03% | 0.61 | 81.7% |
+
+## engine_core, point_in_time, costs v1
+
+Report `engine_balanced_trend_momentum_pit_20261209T145654.json`, run 2026-12-09T14:56:54+00:00 at code `d02bc10b`. Account `trend_momentum|base|1x|cap100|hold`. Engine: simbroker. Universe: point_in_time. Cost model: v1. SPY series: spy_total_return. Stocks in the view: 716.
+
+Status as the report states it: engine + SimBroker (decision 15): strategy plug-ins, closing-auction orders, cost model v1 with impact as pre-registered; the ledger is the documented stand-in until #117 lands
+
+| Window | CAGR | Max drawdown | Sharpe | Mean exposure | SPY: CAGR / drawdown | SPY at the rule's exposure: CAGR / drawdown | Return above it a year (t) | Alpha a year (t) | Beta | Costs a year |
+|---|---|---|---|---|---|---|---|---|---|---|
+| As run: 2017-05-01 to 2024-12-31 | 8.31% | 18.37% | 0.59 | 82% | 14.39% / 33.78% | 10.59% / 19.42% | -1.66% (-0.49) | 0.91% (0.22) | 0.55 | 0.20% |
+| Research window: 2017-05-01 to 2024-12-31 | 8.31% | 18.37% | 0.59 | 82% | 14.39% / 33.78% | 10.59% / 19.42% | -1.66% (-0.49) | 0.91% (0.22) | 0.55 | 0.20% |
+
+- Idle cash, both versions (research window): bills paid 2.32% a year and 18% of the account was idle. At 0%: CAGR 8.31%, Sharpe 0.59, alpha 0.91% (t 0.22). In bills: CAGR 8.75%, Sharpe above bills 0.47, alpha 0.28% (t 0.07). SPY's Sharpe above bills: 0.70.
+- Matched random control: percentile 78.2 of 2000 runs, p 0.2184; kind exposure_matched; drew from: candidate_pool; drawdown percentile not in the report.
+- Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: fail; 4: fail; 5: fail; 6: pass.
+
+### Other accounts of the same report (the report's own numbers)
+
+| Account | Role | CAGR | Max drawdown | Sharpe | Mean exposure |
+|---|---|---|---|---|---|
+| trend_momentum|base|2x|cap100|hold | cost | 8.21% | 18.49% | 0.58 | 81.7% |
+| trend_momentum|base|3x|cap100|hold | cost | 8.18% | 18.83% | 0.58 | 81.7% |
+| trend_momentum|base|0x|cap100|hold | cost | 8.82% | 17.03% | 0.62 | 81.7% |
 
 ## core, point_in_time, costs v1
 

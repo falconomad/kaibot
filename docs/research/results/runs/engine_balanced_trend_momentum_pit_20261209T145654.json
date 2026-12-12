@@ -1,0 +1,65 @@
+{
+ "accounts": [
+  {
+   "control_as_stored": {
+    "kind": "exposure_matched",
+    "matched": true,
+    "p_value": 0.218391,
+    "percentile": 78.2,
+    "runs": 2000
+   },
+   "label": "trend_momentum|base|1x|cap100|hold",
+   "neighbours": [],
+   "research_window": {
+    "alpha": 0.009081,
+    "alpha_t": 0.218326,
+    "beta": 0.549122,
+    "cagr": 0.083089,
+    "costs_a_year": 0.002014,
+    "exposure_matched_spy_cagr": 0.105939,
+    "idle_cash_in_bills": {
+     "alpha": 0.002821,
+     "alpha_t": 0.068137,
+     "bills_a_year": 0.023208,
+     "cagr": 0.087523,
+     "sharpe_above_bills": 0.466676
+    },
+    "max_drawdown": 0.183701,
+    "mean_exposure": 0.816874,
+    "return_above_exposure_matched_spy": -0.01663,
+    "return_above_exposure_matched_spy_t": -0.487863,
+    "sessions": 1931,
+    "sharpe": 0.586682,
+    "window": [
+     "2017-05-01",
+     "2024-12-31"
+    ]
+   },
+   "rule": "trend_momentum",
+   "run": "engine_core, point_in_time, costs v1",
+   "trials_for_rule": 26,
+   "why": null
+  }
+ ],
+ "code_sha": "d02bc10b",
+ "cost_model": "v1",
+ "engine": "simbroker",
+ "gate_v2_as_stored": [
+  "- Gate v2 marks as the report stored them: 1: pass; 2: fail; 3: fail; 4: fail; 5: fail; 6: pass."
+ ],
+ "own_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "report": "engine_balanced_trend_momentum_pit_20261209T145654.json",
+ "research_window": [
+  "2017-05-01",
+  "2024-12-31"
+ ],
+ "run_at": "2026-12-09T14:56:54+00:00",
+ "set": "engine_core",
+ "summaries_as_of": "2026-12-09T14:56:54+00:00",
+ "superseded": null,
+ "universe_keys": 716,
+ "universe_mode": "point_in_time"
+}
