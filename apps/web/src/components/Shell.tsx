@@ -65,7 +65,7 @@ const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/", label: "Home", icon: "M3 11 L12 4 L21 11 V20 H14 V14 H10 V20 H3 Z" },
   { to: "/positions", label: "Positions", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
   { to: "/activity", label: "Activity", icon: "M4 6 H20 M4 10 H16 M4 14 H20 M4 18 H12" },
-  { to: "/report", label: "Report", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
+  { to: "/results", label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
   { to: "/gate", label: "Go / no-go", icon: "M5 12 L10 17 L19 7" },
   { to: "/health", label: "Engine", icon: "M3 12 H7 L10 5 L14 19 L17 12 H21" },
   { to: "/strategy", label: "Strategy", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
@@ -74,7 +74,7 @@ const NAV: { to: string; label: string; icon: string }[] = [
 const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
 export const TABS = ["/", "/positions", "/activity", "/health", "/more"] as const;
 /** Pages reached from More: the More tab is the active one on them. */
-export const UNDER_MORE = ["/more", "/report", "/gate", "/strategy", "/settings", "/how"];
+export const UNDER_MORE = ["/more", "/results", "/gate", "/strategy", "/settings", "/how"];
 
 /** The Engine tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */

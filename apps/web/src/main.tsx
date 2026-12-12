@@ -23,7 +23,7 @@ import { startTheme } from "./lib/theme";
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
 const Health = lazy(() => load["/health"]().then((m) => ({ default: m.Health })));
 const Tape = lazy(() => load["/activity"]().then((m) => ({ default: m.Tape })));
-const Report = lazy(() => load["/report"]().then((m) => ({ default: m.Report })));
+const Results = lazy(() => load["/results"]().then((m) => ({ default: m.Results })));
 const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
 const TradeDetailPage = lazy(() => load["/positions/:id"]().then((m) => ({ default: m.TradeDetailPage })));
 const GoNoGo = lazy(() => load["/gate"]().then((m) => ({ default: m.Gate })));
@@ -107,7 +107,9 @@ function Gate() {
         <Route path="trades/:id" element={<OldTrade />} />
         <Route path="tape" element={<Navigate to="/activity" replace />} />
         <Route path="holdings" element={<Navigate to="/positions" replace />} />
-        <Route path="report" element={page("Report", <Report />)} />
+        {/* #1321: Results replaces Report; the old address opens it (page_map_v5 section 8) */}
+        <Route path="results" element={page("Results", <Results />)} />
+        <Route path="report" element={<Navigate to="/results" replace />} />
         <Route path="health" element={page("Engine", <Health />)} />
         <Route path="gate" element={page("Go / no-go", <GoNoGo />)} />
         <Route path="strategy" element={page("Strategy", <Strategy />)}>

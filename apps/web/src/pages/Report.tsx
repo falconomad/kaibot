@@ -281,11 +281,12 @@ function ChaptersCard({ runId }: { runId: number }) {
   );
 }
 
-export function Report() {
+/** #1321: the retired day-rule sections, as they were on Report. Results shows them in one closed fold ("Older"),
+ *  owner's choice 2A: kept, not deleted, until the retired pages are gone. */
+export function RetiredReport() {
   const { run, overview } = useRunCtx();
   return (
     <>
-      <h1 className="page-title">Report</h1>
       {run.kind === "replay" && <p className="muted" style={{ margin: 0 }}>Replay: these numbers come from past data, not live paper trading.</p>}
       <DayCard runId={run.id} beat={overview?.heartbeat.find((h) => h.process === "engine")} />
       <Accordion title="Day-trade evidence counter" hint="retired day rules"><EvidenceCard runId={run.id} /></Accordion>
@@ -297,6 +298,16 @@ export function Report() {
           worse of the broker's fills and {NAME}'s shadow cost model. Expect 4–5 losing days in 10. Whether a rule may ever trade real money is
           decided by the go / no-go test of its live paper record (<Link to="/gate">Go / no-go</Link>), not by one good day. Pot start {money(run.amount_usd)}.</p>
       </Accordion>
+    </>
+  );
+}
+
+/** The page as it was before Results (#1321). `/report` now opens Results; kept for its tests and for the fold. */
+export function Report() {
+  return (
+    <>
+      <h1 className="page-title">Report</h1>
+      <RetiredReport />
     </>
   );
 }

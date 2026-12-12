@@ -50,8 +50,10 @@ export function chartCaption(sessions: number, investedShare: number | null, atC
 /** `compact` (v4 Home): no table button on phones and the SVG's own axis text is hidden there (the chart stretches);
  *  an HTML scale (top and bottom value, first and last day) stands in. The legend shows at every width.
  *  `base`: where each line's change is measured from (the run's start for All, the range's first point otherwise). */
-export function PotChart({ data, start, markers = [], compact = false, base, caption = null, quiet = false }: { data: Curve[]; start: number; markers?: ChartMarker[];
+export function PotChart({ data, start, markers = [], compact = false, base, caption = null, quiet = false, benchmark = "spy" }: { data: Curve[]; start: number; markers?: ChartMarker[];
   compact?: boolean; base?: { pot: number; spy: number }; caption?: string | null;
+  /** #1331 (charts_v1 choice 1A): which SPY the dotted line is. "same": `spy` holds the same amount in SPY (SPY at the
+   *  pot's own invested share), and every label says so. */ benchmark?: "spy" | "same";
   /** Live prices move the last point every 10 s: it follows without the pop, which that often would be a loop. */ quiet?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   // owner, 4 Dec 2026: drawn once it is partly in view (15% of it, or 15% of the screen), once per visit (lib/motion.ts useDrawOnView)
@@ -89,6 +91,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
   const last = data[data.length - 1];
   const from = base ?? { pot: start, spy: start };
   const h = hover !== null ? data[hover] : null;
+  const bench = benchmark === "same" ? { legend: "Same amount in SPY", short: "Same in SPY" } : { legend: "SPY, same start", short: "SPY" };
 
   function move(e: React.PointerEvent) {
     const r = ref.current!.getBoundingClientRect();
@@ -104,20 +107,20 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
     <div className={compact ? "potchart compact" : "potchart"} data-draw={drawState}>
       <div className="legend chart-legend">
         <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>
-        <span><i className="sw spy" aria-hidden="true" />SPY, same start{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span></span>
+        <span><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span></span>
         <span className="spacer" />
         <button className="chart-table-btn" style={{ minHeight: 44, fontSize: 15, padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
       </div>
       {caption && <p className="chart-caption">{caption}</p>}
       {table ? (
         <div style={{ maxHeight: 260, overflow: "auto" }}>
-          <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">SPY, same start</th></tr></thead>
+          <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">{bench.legend}</th></tr></thead>
             <tbody>{data.map((d) => <tr key={d.session}><td>{day(d.session)}</td><td className="r num">{money(d.pot)}</td><td className="r num">{money(d.spy)}</td></tr>)}</tbody>
           </table>
         </div>
       ) : (
         <div className="chart" ref={viewRef}>
-          <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} role="img" aria-label={`Pot ${money(last.pot)} versus SPY ${money(last.spy)} at the end${markers.length ? `; ${markers.length} chapter change${markers.length === 1 ? "" : "s"} marked` : ""}`}
+          <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} role="img" aria-label={`Pot ${money(last.pot)} versus ${bench.short} ${money(last.spy)} at the end${markers.length ? `; ${markers.length} chapter change${markers.length === 1 ? "" : "s"} marked` : ""}`}
             onPointerMove={move} onPointerLeave={() => setHover(null)}>
             {g.ticks.map((t) => (
               <g key={t}>
@@ -156,7 +159,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
             <circle key={`p${pops}`} className={pops ? "fade-late point-pop" : "fade-late"} cx={g.x(data.length - 1)} cy={g.y(last.pot)} r="5" fill="var(--live)" />
             {pops > 0 && <circle key={`r${pops}`} className="point-pulse" cx={g.x(data.length - 1)} cy={g.y(last.pot)} r="5" fill="none" stroke="var(--live)" strokeWidth="1.5" />}
             <text className="fade-late axis" x={W - M.r + 10} y={ly1 + 4} fontSize="12" fontWeight="600" fill="var(--ink)">Pot {whole(last.pot)}{last.live ? " now" : ""}</text>
-            <text className="fade-late axis" x={W - M.r + 10} y={ly2 + 4} fontSize="12" fill="var(--slate)">SPY {whole(last.spy)}</text>
+            <text className="fade-late axis" x={W - M.r + 10} y={ly2 + 4} fontSize="12" fill="var(--slate)">{bench.short} {whole(last.spy)}</text>
             {h && hover !== null && (
               <g>
                 <line x1={g.x(hover)} x2={g.x(hover)} y1={M.t} y2={H - M.b} stroke="var(--stale)" strokeWidth="1" strokeDasharray="3 3" />
@@ -180,7 +183,7 @@ export function PotChart({ data, start, markers = [], compact = false, base, cap
             <div className="tip" style={{ left: `${(g.x(hover) / W) * 100}%`, top: 0, transform: `translateX(${hover > data.length / 2 ? "-105%" : "5%"})` }}>
               <div className="muted">{day(h.session)}</div>
               <div className="num">Pot {money(h.pot)}</div>
-              <div className="num muted">SPY {money(h.spy)}</div>
+              <div className="num muted">{bench.short} {money(h.spy)}</div>
             </div>
           )}
         </div>

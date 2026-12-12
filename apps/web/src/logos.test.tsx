@@ -285,7 +285,7 @@ describe("attribution: Logos by AllInvestView", () => {
     expect(rules).not.toMatch(/display: none|visibility: hidden|opacity: 0|clip|font-size: 0|width: 0|height: 0/);
     expect(css).not.toMatch(/\.credit[^{]*\{[^}]*display: none/);
   });
-  const paths = ["/", "/positions", "/positions/12", "/activity", "/more", "/report", "/health", "/gate", "/strategy", "/strategy/fine-tune", "/settings"];
+  const paths = ["/", "/positions", "/positions/12", "/activity", "/more", "/results", "/health", "/gate", "/strategy", "/strategy/fine-tune", "/settings"];
   for (const path of paths)
     it(`is in the shell on ${path}`, () => {
       vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

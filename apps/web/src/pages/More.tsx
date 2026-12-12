@@ -8,7 +8,7 @@ import { pct } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 
 const ITEMS: { to: string; label: string; line: string }[] = [
-  { to: "/report", label: "Report", line: "One day in detail, and what worked" },
+  { to: "/results", label: "Results", line: "How it has done, week by week" },
   { to: "/gate", label: "Go / no-go", line: "The ten-year test and the bar for real money" },
   { to: "/strategy", label: "Strategy", line: "Starting point, focus and settings" },
   { to: "/settings", label: "Run & settings", line: "This run, its level, pause or stop" },
