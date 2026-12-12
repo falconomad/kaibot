@@ -173,7 +173,8 @@ from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, 
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
-from kaibot.engine.targets import Target, reconcile_targets
+from kaibot.engine.targets import CAP_REACHED, WINDOW_OVER, PassCap, Target, reconcile_targets
+from kaibot.risk import profiles
 from kaibot.risk.gate import BOOK_FLOORS, BOOK_HARD_CEILINGS, BookLimits, RiskPolicy, validate_book
 from kaibot.risk.portfolio import PortfolioBuilder
 from kaibot.strategies.base import TargetList
@@ -185,6 +186,8 @@ log = logging.getLogger("kaibot.engine.daily")
 # the venue to fill them (and to work a partial fill's remainder) before the close.
 SEND_FROM, SEND_UNTIL = minus(REGULAR_CLOSE, NEAR_CLOSE_MIN), minus(REGULAR_CLOSE, 3)  # 15:50 / 15:57 ET
 SEND_LAST_MIN = 3
+SEND_BEAT_S = 10.0  # E-1 (#1196): the send loop beats after an order once this long passed since its last beat
+UNSENT_FROM = time(12, 57)  # E-11 (#1195): the earliest end of a send window (an early close's), for `_unsent_sales`
 # QA-Ops audit (25 Nov 2026): the send window's fallback when the broker's calendar cannot be read. NYSE's early
 # closes (13:00 ET) as NYSE Group announced them for 2026-2028 (23 Dec 2025), the same rows as the dead-man's table
 # (migrations/0017_deadman_early_close.sql; tests check the two agree and match kaibot.ingest.nyse_sessions). A day
@@ -988,6 +991,13 @@ class LiveDaily:
         # M9 1.16 (#441): symbols -> Alpaca latest-quote rows, for the pre-send gate. None: no gate (research, replays)
         self.quotes = quotes
         self.presend_gate = PreSendGate()
+        self.pass_cap = profiles.pass_cap()  # E-9 (#1194): (orders, value as a multiple of equity) per send pass
+        self._window_said: set[tuple[str, str, str]] = set()  # E-2/E-9 (#1193/#1194): (rule, session, step) said
+        # E-1 (#1196): the engine's beat (heartbeat + lease renewal, engine/__main__.make_beat through
+        # Engine.on_progress), called from inside the send loop at most every SEND_BEAT_S; None: no beat (research)
+        self.progress: Callable[[dict], None] | None = None
+        self._beat_at: float | None = None
+        self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
         self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
 
     # ---------------------------------------------------------------- state
@@ -1312,6 +1322,10 @@ class LiveDaily:
         """
         self._shadow_collect()  # #310: an observer's finished records (never read back by this path)
         self._sync(force)
+        try:  # E-11 (#1195): also after the close, when the engine was down for the whole window (never raises)
+            self._unsent_sales(self.now().astimezone(NY).date())
+        except Exception:
+            log.exception("E-11: the unsent-sales check failed")
         # #311: the day's plain-words report, from 16:10 ET, after this tick's fills are booked (also after the early
         # returns). Not after a failed sync: its facts could miss fills, and a note is written once (never read back
         # by this path; never raises). A sync that keeps failing leaves the note to the engine's stop (note_final).
@@ -2145,6 +2159,7 @@ class LiveDaily:
         window = self.in_window(self.now())
         if not window:
             self._refused_sales(session)  # audit 2 5.9: the window is over with a sale still refused: the alarm
+            self._unsent_sales(session)  # E-11 (#1195): the window is over with a due sale never sent: the alarm
         if not window and self._caught_up == session:
             return []
         if self.account.book_ended():
@@ -2225,11 +2240,15 @@ class LiveDaily:
                 self.gate.opposite, self.gate.open_unread = {}, True
             self._note_open_unread(r.name, session)
             self._before_send(r.name, session, targets, held_now)
+            cap = self._pass_cap(r, session)
             res = reconcile_targets(om, self.policy_for(session), targets, held_now, now=self.now(),
                                     session=str(session), run=rid, reconciler=self.gate,
                                     stops=_KnownStops(self.stops) if self.gate.open_unread else self.stops,
                                     sells_first=False, presend=self._gate_check(r, session, targets),
-                                    resend=True)  # #775: a dead process's unanswered intent: sent again, or waited on
+                                    resend=True,  # #775: a dead process's unanswered intent: sent again, or waited on
+                                    clock=self.now, until=self._window_end(session), cap=cap,  # E-2, E-9
+                                    progress=self._send_beat(r.name, session, len(targets)))  # E-1
+            self._note_pass_end(r.name, session, res, cap)
             withheld = self._note_withheld(r.name, session, rid, res.withheld)
             sent = [{"coid": x.coid, "symbol": x.symbol, "side": x.side, "qty": x.qty, "state": str(x.state),
                      "reason": x.reason} for x in res.sent]
@@ -2271,6 +2290,130 @@ class LiveDaily:
                                                 "sent": [x["coid"] for x in sent], "skipped": skipped})
                 done.append(r.name)
         return done
+
+    def _window_end(self, session: date) -> datetime:
+        """E-2 (fourth audit, #1193): the instant the send window of `session` ends (`send_until`: 15:57 ET, or an
+        early close less three minutes). The target loop sends no order at or after it (it reads the clock before
+        every order): what is left is withheld and carried. Always before the session's close."""
+        return datetime.combine(session, self.send_until(session), tzinfo=NY)
+
+    def _send_beat(self, rule: str, session: date, planned: int) -> Callable[[], None]:
+        """E-1 (fourth audit, #1196): the target loop's `progress`. A send pass ran in one tick and the engine beat
+        only after the tick: on 4 Dec 25 orders took 122 s, the watchdog (90 s) cancelled the healthy engine's buys
+        and placed fail-safe stops, the SQL dead-man (180 s) opened a pass. Now the engine beats (heartbeat row and
+        lease renewal) after an order whenever SEND_BEAT_S passed since the last beat, with state `sending`. The
+        watchdog and the dead-man still judge the beat's age only: a send whose beat is fresh is left alone, a send
+        that stops beating (a hung call) is acted on as before."""
+        n = [0]
+
+        def beat() -> None:
+            n[0] += 1
+            if self.progress is None:
+                return
+            t = self.now().timestamp()
+            if self._beat_at is not None and t - self._beat_at < SEND_BEAT_S:
+                return
+            self._beat_at = t
+            self.progress({"state": "sending", "sending": {"strategy": rule, "session": str(session),
+                                                           "done": n[0], "planned": planned}})
+
+        self._beat_at = None
+        n[0] -= 1
+        beat()  # once as the pass begins (the tick's sync and plan already took their time), then every SEND_BEAT_S
+        return beat
+
+    def _pass_cap(self, r: Rule, session: date) -> PassCap:
+        """E-9 (#1194): this pass's cap (`profiles.pass_cap`). Its value limit is `max_turnover` times the equity
+        (unreadable: no value limit, the order count still holds); an order's value is its shares at the sizing
+        close (`_sizing_closes`, read once, only when a buy asks), else not counted."""
+        n, turnover = self.pass_cap
+        try:
+            limit = float(self.account.equity()) * turnover
+        except Exception:
+            log.exception("E-9: the pass cap has no value limit (the equity is unreadable); its order count holds")
+            limit = math.inf
+        closes: dict[str, float] | None = None
+
+        def price(symbol: str) -> float | None:
+            nonlocal closes
+            if closes is None:
+                plan = self._send_entry(r.name, session) or {}
+                closes = self._sizing_closes(r.name, session, sorted({str(x[0]) for x in plan.get("targets") or []}))
+            return closes.get(symbol)
+
+        return PassCap(n, limit if math.isfinite(limit) and limit > 0 else math.inf, price)
+
+    def _note_pass_end(self, rule: str, session: date, res, cap: PassCap) -> None:
+        """E-2 (#1193) and E-9 (#1194): one critical `multi_day_error` per rule, session and cause when this pass
+        withheld orders because the send window ended under it (`send_window_over`: how many sales and buys, the
+        first names; they stay due and follow the carry rules) or because the pass cap was reached (`pass_cap`)."""
+        for step, mark, action in (
+                ("send_window_over", WINDOW_OVER,
+                 "the send window ended while orders were still to go out (a slow venue or a late pass): they were "
+                 "not sent after it, so no order waits at the broker for the next open. Buys are carried to the next "
+                 "session; sales go out at the next session's window. Check why the pass was slow"),
+                ("pass_cap", CAP_REACHED,
+                 "this send pass reached its cap of orders or value (config/profiles.yaml multi_day.pass_cap): the "
+                 "remaining buys were withheld and are carried; sales still went out. Check the plan: a cap this "
+                 "generous should never bind")):
+            hit = [(k[1], side, why) for k, side, why in res.withheld if why.startswith(mark)]
+            if not hit or (rule, str(session), step) in self._window_said:
+                continue
+            self._window_said.add((rule, str(session), step))
+            body = {"step": step, "strategy": rule, "session": str(session),
+                    "withheld": len(hit), "sales": sum(1 for _, side, _ in hit if side == "sell"),
+                    "buys": sum(1 for _, side, _ in hit if side == "buy"),
+                    "symbols": [s for s, _, _ in hit][:NOT_TRADABLE_SHOWN], "error": hit[0][2][:200],
+                    "action": action}
+            if step == "pass_cap":
+                body |= {"sent": cap.sent, "value": round(cap.value, 2), "max_orders": cap.max_orders,
+                         "max_value": None if not math.isfinite(cap.max_value) else round(cap.max_value, 2)}
+            log.error("%s: %s, session %s: %d orders withheld (%s)", step, rule, session, len(hit), hit[0][2])
+            self.event("multi_day_error", body)
+
+    def _unsent_sales(self, session: date) -> None:
+        """E-11 (fourth audit, #1195): after the send window of `session`, a due SALE that never went out (no sale
+        order of the session for the stock, and the sleeve still holds more than its target): one critical
+        `multi_day_error` (step `sale_unsent`) per session and process. Due: the session's journalled plan, when its
+        send never completed (the window ended under it, E-2), or, with no plan journalled at all (the engine was
+        down for the whole window), the names the session's decision no longer wants. The sale stays due: it is sent
+        at the next session (`_pending`, `_pending_cuts`). Reads the journal and the ledger only."""
+        now = self.now()
+        if self._unsent_said == session or now.astimezone(NY) < datetime.combine(session, UNSENT_FROM, tzinfo=NY) \
+                or self._window_left(now) > 0:
+            return  # (before the earliest window end, not even the session's close is read: no extra calendar call)
+        self._unsent_said = session
+        out = []
+        for r in self.active():
+            try:
+                if self._send_entry(r.name, session, "md_sent") is not None:
+                    continue
+                held = {s: float(q) for s, (q, _) in self.account.held(r.name).items() if float(q) > 1e-9}
+                if not held:
+                    continue
+                plan = self._send_entry(r.name, session)
+                if plan is not None:
+                    due = {str(s): int(q) for s, q, _, _ in plan.get("targets") or []}
+                    due = {s: q for s, q in due.items() if s in held and held[s] > q + 1e-9}
+                else:
+                    dec = self._decision_for(r.name, session)
+                    if dec is None or not dec.get("target"):
+                        continue
+                    want = {str(s) for s, _ in (dec.get("target") or {}).get("weights") or []}
+                    due = {s: 0 for s in held if s not in want}
+                sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
+                out += [[r.name, s, held[s], q] for s, q in sorted(due.items()) if s not in sold]
+            except Exception:
+                log.exception("E-11: the unsent sales of %s on %s could not be checked", r.name, session)
+        if not out:
+            return
+        log.error("E-11: due sales not sent in the window of %s: %s", session, out)
+        self.event("multi_day_error", {
+            "step": "sale_unsent", "session": str(session), "sales": out[:NOT_TRADABLE_SHOWN], "count": len(out),
+            "error": f"{len(out)} due sale(s) did not go out in the send window",
+            "action": "these sales were due and not sent in the window (the engine was down or slow, or the "
+                      "window ended under the send): they are sent at the next session's window. Check the "
+                      "engine's heartbeat and the send's events of today"})
 
     def _refuse_non_tickers(self, rule: str, session: date, planned: dict) -> dict:
         """Audit 3, E-1, the guard before the send: a BUY (a target above the shares held) whose symbol is not a
@@ -3429,13 +3572,17 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                                                              p.exit_order_id) if x}
         return ids | set(engine._md_exits) | engine.own_order_ids()  # M9 1.13: closed trades' orders too
 
-    return LiveDaily(engine.broker, engine.journal, engine.now, rules if rules is not None else current, load,
+    ld = LiveDaily(engine.broker, engine.journal, engine.now, rules if rules is not None else current, load,
                      EngineAccount(engine), next_session=nxt, prev_session=prev,
                      event=lambda kind, body: engine.store.event(kind, body, engine._rid()),
                      known_order_ids=known_ids, session_close=lambda d: engine_close(engine.broker.calendar(str(d)), d),
                      store=engine.store, reenable=switches.get(REENABLE_FLAG), ca=ca, review=review,
                      shadow=shadow, note=note, filing_flags=filing_flags,
                      quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks)
+    # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
+    # read at each call, so a hook set after this build is the one used)
+    ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
+    return ld
 
 
 PRESEND_QUOTE_DEADLINE_S = 8.0  # the gate's one quote read per tick ends by then (the send window is seven ticks)

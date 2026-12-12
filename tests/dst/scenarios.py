@@ -77,6 +77,23 @@ def no_late_send(mp) -> None:
     mp.setattr(ld.LiveDaily, "_unsent", lambda self, rule, session, rid: None)
 
 
+def one_clock_per_pass(mp) -> None:
+    """E-2 (#1193) taken away: the target loop builds every order with the pass's one `now` and no end (as before)."""
+    real = ld.reconcile_targets
+
+    def once(*a, **k):
+        k.pop("clock", None)
+        k.pop("until", None)
+        return real(*a, **k)
+
+    mp.setattr(ld, "reconcile_targets", once)
+
+
+def silent_send(mp) -> None:
+    """E-1 (#1196) taken away: the send loop does not beat (the engine beats only after the tick, as before)."""
+    mp.setattr(ld.LiveDaily, "_send_beat", lambda self, rule, session, planned: (lambda: None))
+
+
 def cancel_never_sent_again(mp) -> None:
     """#491 taken away: a cancel request is made once; one the venue never got is not repeated."""
     cancel, ask = OrderManager.cancel, OrderManager._ask_cancel
@@ -339,6 +356,17 @@ def unanswered_sale_dropped_at_restart(mp) -> None:
 
 
 FINDINGS: dict[str, tuple] = {
+    "slow venue starves the heartbeat": (
+        # fourth audit, E-1 (#1196): 4 Dec, 25 orders took 122 s and the watchdog acted against the healthy engine.
+        # Here each answer takes 30 s (the adapter's 20 s deadline and a slow lease renewal): the first pass of D1's
+        # window sends three buys in 90 s, a minute after the loop's last beat; the watchdog polls every 15 s
+        quiet({D1: ("B", "C", "D")}, slow_venue=(30.0,), watchdog=True),
+        silent_send, "the send does not beat"),
+    "slow venue at the window's end": (
+        # fourth audit, E-2 (#1193): the engine is paused until 15:56, its first pass of the window sends the three
+        # buys of D1 and each answer takes 30 s (a slow venue): the third would leave at 15:57:07, after the window
+        quiet({D1: ("B", "C", "D")}, slow_venue=(30.0,), outages=(Outage(et(D1, "15:45"), 11, kill=False),)),
+        one_clock_per_pass, "left outside its window"),
     # name: (the scenario, the planted bug, a word the violation must contain)
     "late start": (
         # the run starts after D0's close: D1 opens without its decision record
