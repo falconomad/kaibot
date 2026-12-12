@@ -14,8 +14,8 @@ from kaibot.evaluation import gate_v3 as g3
 from kaibot.evaluation import mtm
 
 sys.path.insert(0, str(ROOT / "tests" / "unit"))
-from test_power_line_875 import FINAL, IDX, entry, gate_with, reg, spy  # noqa: E402
 from test_gate_v3 import judge, sleeve  # noqa: E402
+from test_power_line_875 import FINAL, IDX, entry, gate_with, reg, spy  # noqa: E402
 
 
 def test_two_names_and_a_grid():
