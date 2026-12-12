@@ -3352,8 +3352,12 @@ class EngineAccount:
         b = self._book()
         if b is None:
             return {}
-        return {sym: "spin_off_adopted" for (st, sym), s in b.sleeves.items()
-                if st == strategy and s.qty > 1e-9 and str(s.origin or "").startswith("spin_off:")}
+        out = {sym: "spin_off_adopted" for (st, sym), s in b.sleeves.items()
+               if st == strategy and s.qty > 1e-9 and str(s.origin or "").startswith("spin_off:")}
+        # #1181: the new shares support's split correction credited after the stock was sold
+        out.update({sym: "split_credit_adopted" for (st, sym), s in b.sleeves.items()
+                    if st == strategy and s.qty > 1e-9 and str(s.origin or "").startswith("split_credit:")})
+        return out
 
     def splits(self, day: date) -> dict[str, float]:
         out: dict[str, float] = {}

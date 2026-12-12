@@ -118,10 +118,14 @@ from kaibot.engine.ledger import (
     Ledger,
 )
 from kaibot.engine.reconcile import (
+    SPLIT_UNAPPLIED,
+    SPLIT_UNAPPLIED_ACTION,
     Difference,
     Reconciler,
     Reconciliation,
     apply_unbooked,
+    split_not_applied,
+    splits_booked,
     unbooked_plan,
 )
 from kaibot.engine.userconfig import ConfigError, Rules, defaults, tighten
@@ -439,7 +443,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 "broker_cash": float(cash) if cash is not None and b.broker_cash0 is not None else None,
                 "broker_cash0": b.broker_cash0,
                 "receivable": receivable(self.journal.entries(kinds=("div_accrual", "div_paid"))),
-                "equity": b.amount, "now": self.now()}
+                "equity": b.amount, "now": self.now(),
+                # #868 follow-up: a paper venue that kept the pre-split count is named as such (reconcile.py)
+                "splits": splits_booked(self.journal, b.run_id)}
 
     def _startup_reconcile(self, when: str = "startup") -> None:
         """S78 (#118, audit D8; QA-Ops review B1): the ledger against the broker, shares and cash, at start-up and
@@ -455,14 +461,31 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                                                                        f"{e}"[:160]})])
             self.recon.checked = True
         self._recon_ts = self.now()
+        self._split_stop_hold()
         if self.recon.last.diffs:
             aged = sorted(str(d.detail.get("coid")) for d in self.recon.last.diffs
                           if d.kind == "unbooked" and d.detail.get("aged"))
             action = "entries blocked until the book matches the broker or the owner accepts the difference"
             if aged:  # #529: an activity that has not come by the day after: the owner books it or accepts it
                 action += "; a fill no activity reported after its day: book it or accept it on the Engine page"
+            unapplied = [{"symbol": d.symbol, "ratio": d.detail.get("ratio"), "ledger": d.detail.get("ledger"),
+                          "broker": d.detail.get("broker")} for d in self.recon.last.diffs if d.kind == SPLIT_UNAPPLIED]
+            if unapplied:  # #868 follow-up: Alpaca's paper venue kept the pre-split count; support corrects it
+                only = len(unapplied) == len(self.recon.last.diffs)
+                action = ("" if only else action + "; ") + "; ".join(
+                    f"{u['symbol']}: the ledger booked a {u['ratio']:g}-for-1 split ({u['ledger']:g} shares), the "
+                    f"paper venue still shows the pre-split {u['broker']:g}" for u in unapplied) + ": " + \
+                    SPLIT_UNAPPLIED_ACTION
+                said = getattr(self, "_split_unapplied_said", set())
+                keys = {(u["symbol"], u["ratio"], u["ledger"], u["broker"]) for u in unapplied}
+                self._split_unapplied_said = said | keys
+                if only and keys <= said:  # said once (critical): the rechecks until support corrects it are logged
+                    log.warning("split still not applied at the venue: %s", unapplied)
+                    return
             self.store.event("reconcile_blocked", {"when": when, **self.recon.last.summary(), "action": action,
-                                                   **({"unbooked_aged": aged} if aged else {})}, self._rid())
+                                                   **({"unbooked_aged": aged} if aged else {}),
+                                                   **({"split_not_applied_at_venue": unapplied} if unapplied else {})},
+                             self._rid())
 
     def _accept_reconcile(self, pl: dict) -> None:
         """#439 (M9 1.14): the owner's `accept_reconcile` command. The dashboard sends what its screen showed
@@ -622,15 +645,40 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             bq = float(q["qty"]) if q else 0
             if abs(bq - qty) > 1e-9:
                 diffs[s] = {"engine": qty, "broker": bq}
+                r = _split_ratios(self).get(s)
+                if r is not None and split_not_applied(qty, bq, r):  # #868 follow-up: not a trade, a paper split
+                    diffs[s] = {**diffs[s], "kind": SPLIT_UNAPPLIED, "ratio": r}
         for s in set(broker_pos) - set(self.pos) - set(mine) - unsettled:
             diffs[s] = {"engine": 0, "broker": int(float(broker_pos[s]["qty"]))}
         # A bracket leg can fill between our order sync and this read; that heals on the next minute's sync.
         # Only a difference seen on two consecutive minutes is drift.
         persistent = {s: v for s, v in diffs.items() if self._drift_seen.get(s) == v}
         self._drift_seen = diffs
+        # #868 follow-up: a paper venue that kept the pre-split count of a split the ledger booked is not someone
+        # else's trade. It is the reconciliation's `split_not_applied_at_venue` difference, which stops buys in that
+        # stock and caps its sales: no halt of every buy for it. A check runs now if the last one has not named it
+        split = {s for s, v in persistent.items() if v.get("kind") == SPLIT_UNAPPLIED}
+        if split:
+            named = {d.symbol for d in self.recon.last.diffs if d.kind == SPLIT_UNAPPLIED}
+            if split - named:
+                self._startup_reconcile("recheck")
+                named = {d.symbol for d in self.recon.last.diffs if d.kind == SPLIT_UNAPPLIED}
+            persistent = {s: v for s, v in persistent.items() if s not in named}
         if persistent:
             self._halt_entries("drift", "positions differ from the broker", {"diffs": persistent})
 
+
+    def _split_stop_hold(self) -> None:
+        """#868 follow-up: the daily path's protective stops cover at most the venue's shares of a stock whose split
+        the paper venue has not applied (`ProtectiveStops.venue_hold`), and the ledger's again once it has. A failed
+        read changes nothing."""
+        stops = getattr(self.daily, "stops", None) if self.daily is not None else None
+        if stops is None or not hasattr(stops, "venue_hold"):
+            return
+        if any(d.kind == "unavailable" for d in self.recon.last.diffs):
+            return
+        stops.venue_hold = {d.symbol: int(math.floor(float(d.detail["broker"]) + 1e-9))
+                            for d in self.recon.last.diffs if d.kind == SPLIT_UNAPPLIED and d.symbol}
 
     # ================= ledger (S77) =================
     def _book(self, kind: str, body: dict) -> None:
@@ -1771,3 +1819,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         return st
 
 
+def _split_ratios(eng) -> dict[str, float]:
+    """#868 follow-up: symbol -> the ratio of the latest split the ledger booked in the engine's run (a label for the
+    drift check; empty when it cannot be read)."""
+    try:
+        return splits_booked(eng.journal, eng._rid()) if getattr(eng, "run", None) else {}
+    except Exception:  # noqa: BLE001 - a label only: the drift check goes on without it
+        log.exception("split ratios unreadable")
+        return {}

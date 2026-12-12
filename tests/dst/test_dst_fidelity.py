@@ -79,9 +79,10 @@ def test_one_defect_is_reported_once(monkeypatch):
     # time and the seed meets no stop under the split
     monkeypatch.setattr(LiveDaily, "_due_before_auction", staticmethod(lambda om, settle: any(
         r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())))
+    # and whose venue applied the split at once (#1179's paper venue that keeps the old count is not this test's)
     sc = Scenario.from_seed(796863339, week=OCT, book_loop=True)
     res = run_scenario(replace(sc, profile=replace(sc.profile, network_down=0.0), split_orders="unadjusted",
-                               reverse_splits=False, audit_v1_venue=False))
+                               reverse_splits=False, audit_v1_venue=False, paper_split=None))
     assert len(res.violations) == 1, res.report()
     assert "are not the venue's" in res.violations[0]
     assert sum("(the same defect again)" in t for t in res.trace) >= 2, res.report()

@@ -27,7 +27,24 @@ from kaibot.engine.ledger import (
     Action,
     actions_from_activities,
     fees_from_activities,
+    split_key,
 )
+
+
+def _trade_day(body: Mapping) -> str:
+    """#1181: the New York day a journalled fill traded on: its venue time (`ts`) when it has one, else its order's
+    session. Point-in-time for a split: only shares traded before the ex-date were held over it."""
+    ts = body.get("ts")
+    if isinstance(ts, datetime):
+        t = ts
+    else:
+        try:
+            t = datetime.fromisoformat(str(ts).replace("Z", "+00:00")) if ts else None
+        except ValueError:
+            t = None
+    if t is not None:
+        return str((t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(_et()).date())
+    return str(body.get("session") or "")[:10]
 
 
 class CorporateActions:
@@ -46,6 +63,9 @@ class CorporateActions:
         due = self.corporate_actions is None and bool(open_accruals(self.journal.entries(kinds=("div_accrual",
                                                                                                 "div_paid"))))
         if not b.sleeves and not due:  # nothing held and no accrued dividend waiting for its payment
+            self._ca_seen = (today, set())  # #1181: a late fill's holding then makes the late retry read
+            if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
+                self._adopt_split_credits_flat(b, today)  # #1181: support's credit after the book went flat
             return
         shares0 = {k: s.qty for k, s in b.sleeves.items()}
         bpos: dict = {}
@@ -68,8 +88,12 @@ class CorporateActions:
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200]}, self._rid())
             return
         for a in acts:
+            if self.corporate_actions is None and self._split_after_buy(b, a, today):
+                continue
             self._book_action(b, self._whole_split(b, a, bpos, rows) if self.corporate_actions is None else a)
         if self.corporate_actions is None:
+            # #1181: the holdings this read saw; the late retry runs again when a late fill adds one
+            self._ca_seen = (today, {s for s, q in b.qty_by_symbol().items() if q > 1e-9})
             self._sell_split_fractions(b, today, bpos)
         if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
             self._adopt_actions(b, today)
@@ -101,6 +125,47 @@ class CorporateActions:
             if x.kind == "split" and x.ratio:
                 out.setdefault(x.symbol, []).append((x.on, float(x.ratio)))
         return out
+
+    def _run_trades(self, b, symbol: str) -> list[dict]:
+        """#1181: the run's journalled fills and imported positions of `symbol`, in journal order."""
+        rid = int(b.run_id)
+        return [{**body, "_kind": kind} for _, _, kind, body in self.journal.entries(kinds=("fill", "position"))
+                if body.get("symbol") == symbol and int(body.get("run_id", -1)) == rid]
+
+    def _held_over(self, b, symbol: str, on: str) -> dict[str, float]:
+        """#1181: strategy -> the shares of `symbol` the run held over the ex-date `on` (its fills and imported
+        positions that traded before that day, net)."""
+        held: dict[str, float] = {}
+        for f in self._run_trades(b, symbol):
+            if _trade_day(f) >= str(on)[:10] and _trade_day(f):
+                continue
+            q = float(f.get("qty") or 0)
+            sign = -1.0 if f["_kind"] == "fill" and f.get("side") != "buy" else 1.0
+            held[str(f.get("strategy"))] = held.get(str(f.get("strategy")), 0.0) + sign * q
+        return {k: v for k, v in held.items() if v > 1e-9}
+
+    def _split_after_buy(self, b, a: Action, today: date) -> bool:
+        """#1181 (point-in-time): a split applies only to shares held over its ex-date. When the run bought
+        shares of the stock on or after the ex-date, the ledger's count is not the count as of the ex-date and
+        the split is not booked (the share check keeps entries in that stock blocked); said once a session."""
+        if a.kind != "split" or not b.holders(a.symbol) or (a.ref and a.ref in b.booked) \
+                or (a.row_ref and a.row_ref in b.booked):
+            return False
+        on = a.ref.split(":")[2] if a.ref.startswith("split:") else str(a.ex_date)[:10]
+        late = [f for f in self._run_trades(b, a.symbol) if (f["_kind"] == "position" or f.get("side") == "buy")
+                and _trade_day(f) and _trade_day(f) >= on]
+        if not late:
+            return False
+        why = f"shares of {a.symbol} were bought on or after the ex-date {on}: the split is not booked against them"
+        said = getattr(self, "_split_not_said", set())
+        if (str(today), a.symbol, "after_buy") not in said:
+            self._split_not_said = said | {(str(today), a.symbol, "after_buy")}
+            log.error("split of %s (%s): %s", a.symbol, on, why)
+            self.store.event("corporate_action_not_adopted", {"kind": "split", "symbol": a.symbol, "new_symbol": "",
+                                                              "day": on, "why": why,
+                                                              "action": "entries in the stock stay blocked: check "
+                                                                        "the paper account"}, self._rid())
+        return True
 
     def _say_split_not_booked(self, today: date, unbooked: list) -> None:
         """One `corporate_action_not_adopted` event (kind `split`) per symbol and session: a SPLIT row whose ratio
@@ -243,6 +308,14 @@ class CorporateActions:
         diff = tuple(sorted(s for s in set(mine) | set(bpos) if s not in unsettled
                             and abs(float((bpos.get(s) or {}).get("qty") or 0) - intraday.get(s, 0.0)
                                     - mine.get(s, 0.0)) > 1e-9))
+        # #1181 (seed 797469109): a holding the session's corporate-actions read did not see (a fill booked late).
+        # On the paper venue a split leaves the count unchanged, so no share difference shows: the read runs again
+        # for it, and books what applies as of the ex-date (`_split_after_buy`)
+        seen = getattr(self, "_ca_seen", None)
+        if seen is not None and seen[0] == self.day.day:
+            fresh = tuple(sorted(s for s, q in mine.items() if q > 1e-9 and s not in seen[1] and s not in unsettled))
+            if fresh:
+                diff = (*diff, *(f"+{s}" for s in fresh))
         if not diff:
             self._late_seen = None
             return
@@ -311,6 +384,9 @@ class CorporateActions:
         intraday = {p.symbol for p in self.pos.values()}
         foreign = {s: p for s, p in bpos.items() if s not in mine and s not in intraday}
         gone = {s for s, q in mine.items() if q > 0 and s not in bpos}
+        if foreign:
+            for s in self._adopt_split_credits(b, today, foreign):
+                foreign.pop(s, None)
         if not foreign and not gone:
             return
         try:
@@ -369,6 +445,72 @@ class CorporateActions:
                                                                   "new_symbol": x.new_symbol, "why": why,
                                                                   "action": "entries stay blocked: check the "
                                                                             "paper account"}, self._rid())
+
+    def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
+        """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,
+        the run sold the stock, and Alpaca support's correction then credited the split's new shares to the holder
+        of record. The venue holds shares of a stock the ledger no longer holds. They are adopted only when they are
+        exactly the new shares of a split Alpaca's record announces, for the shares the run held over its ex-date
+        (`_held_over`), and the ledger never booked that split (its key, #1158): booked as a `split_credit` to the
+        sleeves that held it then (no cost: the old shares' sale realised their whole cost), one `split_booked`
+        event, sold at the next closing auction. Never as foreign trading; any other count is said once and left
+        to the share check (entries blocked). Returns the symbols adopted."""
+        cands = sorted(s for s in foreign if self._run_trades(b, s))
+        if not cands or self.recent_actions is None:
+            return []
+        try:
+            links = [x for x in self.recent_actions(today, cands) if x.kind == "split" and x.symbol in foreign]
+        except Exception as e:
+            log.exception("split credits: Alpaca's record unreadable")
+            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                         "action": "nothing adopted; entries stay blocked"},
+                             self._rid())
+            return []
+        done: list[str] = []
+        for x in sorted(links, key=lambda y: (y.symbol, str(y.on))):
+            if x.symbol in done or not x.ratio or not x.on or str(x.on)[:10] > str(today):
+                continue
+            r = float(x.ratio)
+            key = split_key(x.symbol, x.on, r)
+            if key in b.booked or not (math.isfinite(r) and r > 1.0):
+                continue
+            q = float(foreign[x.symbol].get("qty") or 0)
+            held = self._held_over(b, x.symbol, str(x.on)[:10])
+            had = sum(held.values())
+            new = math.floor(had * r + 1e-9) - had
+            if not had:
+                continue
+            if abs(q - new) > 1e-9:
+                why = (f"the venue holds {q:g} shares of {x.symbol}, which the run sold; the split of {r:g} on "
+                       f"{str(x.on)[:10]} credits {new:g} new shares for the {had:g} held over its ex-date")
+                said = getattr(self, "_not_adopted_said", set())
+                if (str(today), key, why) not in said:
+                    self._not_adopted_said = said | {(str(today), key, why)}
+                    self.store.event("corporate_action_not_adopted", {"kind": "split", "symbol": x.symbol,
+                                                                      "new_symbol": "", "why": why,
+                                                                      "action": "entries stay blocked: check the "
+                                                                                "paper account"}, self._rid())
+                continue
+            self._book("split_credit", {"run_id": b.run_id, "symbol": x.symbol, "ex_date": str(x.on)[:10],
+                                        "ratio": r, "qty": q, "cost": 0.0, "sleeves": held, "ref": key})
+            self.store.event("split_booked", {"symbol": x.symbol, "ex_date": str(x.on)[:10], "ref": key, "ratio": r,
+                                              "credited": q, "sleeves": held,
+                                              "note": "Alpaca support's correction of a split the paper account did "
+                                                      "not apply, credited after the shares were sold: sold at the "
+                                                      "next closing auction"}, self._rid())
+            done.append(x.symbol)
+        return done
+
+    def _adopt_split_credits_flat(self, b, today: date) -> None:
+        """#1181: `_adopt_split_credits` for a run that holds nothing (only stocks it traded are looked at)."""
+        try:
+            bpos = self.broker.positions()
+        except Exception:
+            log.exception("split credits: positions unreadable")
+            return
+        foreign = {s: p for s, p in bpos.items() if s not in {p.symbol for p in self.pos.values()}}
+        if foreign and self._adopt_split_credits(b, today, foreign):
+            self._write_positions(b, today)
 
     SOLD_SPIN_RETRY_MIN = 5  # a fail-safe sale of shares the ledger lacks: the record is read again at most so often
 
