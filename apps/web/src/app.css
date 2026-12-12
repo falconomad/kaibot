@@ -799,3 +799,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 @media (pointer: coarse) { select, select.chip { font-size: 16px; } }
 /* M-9: a flick at the end of a sheet no longer scrolls the page behind it */
 .sheet-root, dialog.kb-sheet { overscroll-behavior: contain; }
+/* M-5 (#1232): the notices' wrapper adds no box (the page's spacing stays); on phones each row is one line, its sheet
+   holds the rest */
+.home-notices { display: contents; }
+@media (max-width: 760px) {
+  .home-notices .status-row .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

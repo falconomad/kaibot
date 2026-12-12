@@ -185,16 +185,6 @@ export function Live() {
 
   return (
     <>
-      {newer && <NewRunRow next={newer} overview={overview} onShow={pickRun ? () => pickRun(newer.id) : undefined} />}
-      <HomeStatus run={run} overview={overview} risk={risk} engineLive={chip.live} engine={chip} book={book} events={healthCache.data?.events} />
-      {run.kind === "paper" && !ended && (
-        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
-      )}
-      <StartBanner state={startState(run, overview)} />
-      {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
-          own height when it will show (a paper run that is not over) */}
-      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
-
       {/* #738: each card has its own error boundary, so one broken card leaves the others on the page */}
       <ErrorBoundary name="Pot">
       <div className="home-band">
@@ -225,6 +215,21 @@ export function Live() {
         )}
       </div>
       </ErrorBoundary>
+
+      {/* M-5 (audit 4, #1232): the pot and today's change come first, under the shell's red bar; the notices follow it,
+          one line each (their sheets say the rest), and the earnings card is never above the pot. At 320x568 with a
+          halt, "No decision today", the experiment and the earnings card the pot had moved under the tab bar. */}
+      <div className="home-notices">
+      {newer && <NewRunRow next={newer} overview={overview} onShow={pickRun ? () => pickRun(newer.id) : undefined} />}
+      <HomeStatus run={run} overview={overview} risk={risk} engineLive={chip.live} engine={chip} book={book} events={healthCache.data?.events} />
+      {run.kind === "paper" && !ended && (
+        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
+      )}
+      <StartBanner state={startState(run, overview)} />
+      {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
+          own height when it will show (a paper run that is not over) */}
+      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
+      </div>
 
       <ErrorBoundary name="Pot chart">
       <section aria-label="Pot over time" className="home-chart">
