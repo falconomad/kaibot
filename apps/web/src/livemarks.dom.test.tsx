@@ -216,7 +216,7 @@ describe("#719: the same amount in SPY beside the fully invested S&P 500", () =>
       ]
     `);
     expect(both()[1]).toBe(`Behind the same amount in SPY by $${Math.abs(pot - same).toFixed(2)}`);
-    expect(details()).toMatchInlineSnapshot(`"S&P 500 (SPY), same start−1.78%Ahead of the S&P 500$1,646.55The same amount in SPY (at the pot's invested share)−0.01%Behind the same amount in SPY$36.66"`);
+    expect(details()).toMatchInlineSnapshot(`"S&P 500 (SPY) price, same start−1.78%Ahead of the S&P 500$1,646.55The same amount in SPY (at the pot's invested share)−0.01%Behind the same amount in SPY$36.66"`);
     expect(document.querySelector(".home-details-body")!.textContent).toContain("The same amount in SPY: SPY held at the pot's own invested share each day, the rest in cash.");
   });
 
