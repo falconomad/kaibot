@@ -125,7 +125,8 @@ def pit_keys(root: Path | None = None) -> set[str]:
     from kaibot.ingest.sp500_pit import Membership
 
     m = Membership.load(store=root if root is not None and Path(root).is_dir() else None)
-    return {k for c in m.spells for k in m.keys(c) if "@" in k}
+    # #851 (D-8): and the old ticker's key of each committed join (joins.csv: DISCA@2022-04-01 for WBD)
+    return {k for c in m.spells for k in m.keys(c) if "@" in k} | {j.old_key for j in m.joins()}
 
 
 def pit_requests(start: date, today: date, root: Path | None = None) -> list[db.Request]:
@@ -446,6 +447,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                       "unknown tickers: the request itself is not accepted. Stopped; nothing was marked as a hole. "
                       "Tell the Data team.", flush=True)
                 return 1
+    apply_joins(root)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
@@ -484,6 +486,30 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         db.write_complete(root, through, now, len(reqs))
         print(f"Fetch complete through {through} ({db.complete_path(root)}).", flush=True)
     return 0
+
+
+def apply_joins(root: Path) -> list[dict]:
+    """#851 (audit 3, D-8): join each committed rename the vendor does not carry (sp500/joins.csv, checked against
+    the membership) into its company's key, once both keys are stored (`daily_bars.join_predecessor`). Idempotent:
+    a file already joined is not written again; a key not stored yet is skipped. Touches only the keys joins.csv
+    names. A row the membership rejects is reported and nothing is joined."""
+    from kaibot.ingest.sp500_pit import Membership
+
+    try:
+        joins = Membership.load().joins()
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Joins (#851): not applied ({type(e).__name__}: {str(e)[:200]})", flush=True)
+        return []
+    done = []
+    for j in joins:
+        info = db.join_predecessor(root, j.key, j.old_key, j.until)
+        if info is None:
+            continue
+        done.append(info)
+        if info["written"]:
+            print(f"Joined (#851): {j.key} holds {j.old_key}'s {info['joined_rows']} sessions through {j.until} "
+                  f"({j.company}'s rename): {info['rows']} sessions {info['first']}..{info['last']}", flush=True)
+    return done
 
 
 def full_run(a: argparse.Namespace) -> bool:

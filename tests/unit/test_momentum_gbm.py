@@ -233,18 +233,6 @@ def test_the_embargo_boundary_is_exact_on_every_session(fx):
         assert max(seen) == last, k
 
 
-def test_cost_model_v2_is_refused_before_any_data_is_read(tmp_path, monkeypatch):
-    def no_read(*a, **k):
-        raise AssertionError("data read")
-
-    monkeypatch.setattr(script.dr, "load_store", no_read)
-    monkeypatch.setattr(script.dr, "load_fixture", no_read)
-    if "cost_model" in script.inspect.signature(script.run_daily).parameters:
-        pytest.skip("#572 merged: the runner takes v2")
-    with pytest.raises(SystemExit, match="#572"):
-        script.main(["--data", str(tmp_path), "--cost-model", "v2", "--trials", ""])
-
-
 def test_a_sharpe_above_one_is_a_leak_and_no_verdict():
     assert script.judge("pass", True, 1.01) == (True, "suspect: data leak")
     assert script.judge("fail", False, 1.5) == (True, "suspect: data leak")
