@@ -1144,7 +1144,7 @@ def refusal(e: BrokerError) -> str:
     - "unknown": no answer, a 5xx, or "client_order_id must be unique" without the order read back: the venue may
       have the order (looked up by its client id, as before);
     - "not_taken": the venue answered and made no order, for a reason that passes: 401 (credentials refused; the
-      12 Dec 08:57 UTC burst from Alpaca's front end), a 403 with an empty or HTML body (the front end's page, not
+      12 Dec 08:57 UTC burst from Alpaca's front end), a 403 whose body is an HTML page (the front end's, not
       the venue's JSON refusal of the order) and 429 (the rate limit, soak of 30 Nov). A new attempt may go at
       the next pass;
     - "refused": any other 403 (buying power, a wash trade, the lease's fence): rejected, as before;
@@ -1156,7 +1156,7 @@ def refusal(e: BrokerError) -> str:
     if e.status in (401, 429):
         return "not_taken"
     if e.status == 403:
-        return "not_taken" if not body.strip() or body.lstrip().startswith("<") else "refused"
+        return "not_taken" if body.lstrip().startswith("<") else "refused"
     if e.status in FINAL_REFUSALS:
         return "final"
     return "unknown"

@@ -425,7 +425,7 @@ def submit_answers(raw: bytes) -> None:
     text = str(body or "")
     duplicate = "client_order_id" in text
     definite = status in (400, 401, 403, 404, 405, 422, 429) and not duplicate
-    transient = status in (401, 429) or (status == 403 and (not text.strip() or text.lstrip().startswith("<")))
+    transient = status in (401, 429) or (status == 403 and text.lstrip().startswith("<"))
     if definite and r.state is not St.REJECTED:
         raise Violation(f"{status} {text[:40]!r}: a definite answer booked {r.state}")
     if definite and transient and not unproved(r.reason):

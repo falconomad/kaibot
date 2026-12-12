@@ -82,7 +82,7 @@ def _om(*answers):
 @pytest.mark.parametrize(("status", "body", "kind"), [
     (401, HTML401, "not_taken"), (401, CODED401, "not_taken"), (403, HTML403, "not_taken"),
     (429, '{"code":42910000}', "not_taken"),
-    (403, CODED403, "refused"), (403, "fenced: lease not proved", "refused"), (403, "", "not_taken"),
+    (403, CODED403, "refused"), (403, "fenced: lease not proved", "refused"), (403, "", "refused"),
     (403, "insufficient buying power", "refused"),
     (400, '{"code":40010000,"message":"invalid qty"}', "final"), (404, '{"message":"asset not found"}', "final"),
     (405, "method not allowed", "final"), (422, '{"code":42210000,"message":"asset AAPL is not active"}', "final"),
