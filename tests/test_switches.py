@@ -8,7 +8,8 @@ parsed, validated and loaded once, at start, into one typed object that every re
 - Every valid value means what it meant before: each reader is compared, value by value, with the code it replaced
   (copied below as OLD), and the readers that still read the variable themselves agree with `switches.value`.
 - An invalid value stops the start (Settings.from_env), naming every bad variable; the defaults are today's.
-- No switch is past its review date.
+- Every switch has a review date; whether it is past is checked weekly by .github/workflows/review-dates.yml,
+  not here, so a calendar date cannot turn every pull request red (audit 4 T-10, #1266).
 """
 
 from __future__ import annotations
@@ -49,11 +50,21 @@ def test_every_declared_switch_is_still_used():
     assert [n for n in sw.SWITCHES if n not in text] == []
 
 
-def test_every_switch_has_an_owner_a_reason_and_a_review_date_not_past():
+def test_every_switch_has_an_owner_a_reason_and_a_review_date():
     teams = {"backend-quant", "data", "agents-ai", "qa-ops", "frontend", "quant", "design", "product"}
     for s in sw.SWITCHES.values():
         assert s.owner in teams and s.what and s.scope in ("engine", "script"), s.name
-        assert s.review >= date.today(), f"{s.name}: past its review date {s.review}: declare it again or remove it"
+        assert isinstance(s.review, date), f"{s.name}: no review date"
+
+
+def test_review_dates_are_checked_on_a_schedule_not_on_pull_requests():
+    """Audit 4 T-10 (#1266): the date compare lives in a weekly job that opens an issue."""
+    import yaml
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "review-dates.yml").read_text())
+    on = wf[True] if True in wf else wf["on"]  # PyYAML reads the key `on` as True
+    assert set(on) == {"schedule", "workflow_dispatch"}
+    text = (ROOT / ".github" / "workflows" / "review-dates.yml").read_text()
+    assert "s.review" in text and "date.today()" in text
 
 
 def _reads(path: Path) -> list[tuple[str, int]]:

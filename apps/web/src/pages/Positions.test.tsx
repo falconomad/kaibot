@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat } from "../lib/api";
 import { parseBook } from "../lib/book";
-import { BookSheet, Positions } from "./Positions";
+import { BookSheet, Positions, dayListHidden } from "./Positions";
 import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
 import { RAW_EMPTY_BOOK } from "./testkit-book";
 
@@ -92,6 +92,13 @@ describe("Positions page states", () => {
     const lost = { ...abbv, rule: "orb", stopState: "missing", exit: "broker_stop" };
     const t2 = text(render(<BookSheet o={{ ...o, p: lost }} b={BOOK} exp={null} exits={{}} />));
     expect(t2).toContain("none: kaibo places it again");
+  });
+
+  it("W4-07 (#1221): no empty day-trade list under closed positions; it stays when there is nothing else, or rows", () => {
+    expect(dayListHidden(0, 0, 0, 4)).toBe(true);
+    expect(dayListHidden(0, 0, 0, 0)).toBe(false);
+    expect(dayListHidden(3, 3, 0, 4)).toBe(false);
+    expect(dayListHidden(0, 12, 1, 4)).toBe(false);
   });
 
   it("a replay: its trades load, are empty, or fail with a retry", () => {

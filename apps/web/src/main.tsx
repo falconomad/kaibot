@@ -87,12 +87,15 @@ function Gate() {
   if (!session) return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : <SignIn />;
   if (code) return <MfaCode session={session} />;
+  // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
+  // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
+  if (owner.isPending && owner.fetchStatus === "paused") return <NotOwner failed paused retry={() => { void owner.refetch(); }} />;
   if (owner.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;
   }
-  if (owner.isError || owner.data === false) return <NotOwner failed={owner.isError} retry={() => { void owner.refetch(); }} />;
+  if (owner.isError || owner.data === false) return <NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />;
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>

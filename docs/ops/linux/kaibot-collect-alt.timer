@@ -1,0 +1,12 @@
+# Audit 4 O-7 (#1256): launchd ran it at 00:45 and 08:15 Berlin every day (18:45 and 02:15 New York, about).
+[Unit]
+Description=Run the Kaibot new-listing watch twice a day
+
+[Timer]
+OnCalendar=*-*-* 18:45 America/New_York
+OnCalendar=*-*-* 02:15 America/New_York
+Persistent=true
+Unit=kaibot-collect-alt.service
+
+[Install]
+WantedBy=timers.target

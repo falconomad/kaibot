@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Settings } from "./Settings";
-import { boom, ctxFor, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text } from "./testkit";
+import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
@@ -44,7 +44,21 @@ describe("Run & settings page states", () => {
   it("phones (mobile audit, 4 Dec 2026): the levels' last column keeps 16em, so its rows stay short", async () => {
     const css = (await import("../app.css?raw")).default;
     const html = render(<Settings />, { ctx: ctxFor(run) });
-    expect(html.match(/<td class="muted lv-strat">/g)).toHaveLength(3);
+    expect(html.match(/<td class="muted lv-strat">/g)).toHaveLength(3); // the retired day rules' table (W4-05)
     expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*table\.list td\.lv-strat \{ min-width: 16em; \}/);
+  });
+
+  it("W4-05 (#1188): the levels are the live book's limits; the engine's figures win for this run; no 'no overnight holds'", () => {
+    const r = paperRun({ level: "aggressive" });
+    const beat = { process: "engine", ts: new Date().toISOString(), detail: { multi_day: { book: "open", rules: {},
+      book_line: { run_id: r.id, equity: 93184.17, peak: 96299.46, drawdown_pct: 3.23, end_pct: 27, ended: false } } } } as never;
+    const t = text(render(<Settings />, { ctx: ctxFor(r, { overview: { ...emptyOverview(r), heartbeat: [beat] } }) }));
+    expect(t).not.toContain("No level uses shorts, leverage or overnight holds");
+    expect(t).toContain("holds them overnight, for weeks");
+    expect(t).toMatch(/Hunter · current 100% 20% 30 40% −3% −27% from peak/);
+    expect(t).toMatch(/Steady 30% 10% 30 40% −0\.75% −13% from peak/);
+    expect(t).toContain("This run now: 3.2% below its peak, ends at 27%");
+    expect(t).toContain("Retired day rules");
+    expect(t).toContain("They do not limit the book above.");
   });
 });

@@ -38,6 +38,6 @@ describe("Sign-in page states", () => {
 
   it("sent: says where the link went", () => {
     seed.states = ["owner@example.com", "sent"];
-    expect(text(render(<SignIn />))).toContain("We sent a sign-in link to owner@example.com.");
+    expect(text(render(<SignIn />))).toContain("We sent a sign-in link and code to owner@example.com.");
   });
 });
