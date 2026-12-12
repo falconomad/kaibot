@@ -2578,13 +2578,18 @@ class Checker:
                 w.bad(f"invariant 12d: the due buy of {sym} on {day} is {due:g} shares ({target} wanted, {held:g} "
                       f"held), the venue was sent buys of {sent:g}", {("buy_size", day, sym)})
 
-    def end_shares(self, mine: dict, wanted: tuple, excused: set[str]) -> None:
+    def end_shares(self, mine: dict, wanted: tuple, excused: set[str], failsafe_sold: frozenset[str] = frozenset(),
+                   venue: dict | None = None) -> None:
         """Final tests audit, finding 3: the end state in shares, not only names. Each held name the latest decision
         wants holds what the latest journalled send targets of its sleeves add up to (split-adjusted, `split`), when
         every sleeve's target is of its latest decision's send or later (a name a decision's send leaves out keeps
         the shares it has, by the pre-registered rule outside resize weeks).
         Fewer shares are excused only where the engine said why: a buy withheld (`md_withheld`) or called lost after
-        no answer (`lost_buys`) since that send."""
+        no answer (`lost_buys`) since that send, or where a fail-safe (the watchdog's close, a `kbdm-`/`kbwd-` stop)
+        sold some of the name since the latest decision (`failsafe_sold`: by the pre-registered rule it is not bought
+        back before the next decision; a stop that sold part of the position leaves the rest held).
+        A ledger count that is not the venue's (`venue`) is the share defect 7b and quiescence report: the end
+        state's count off by it is that defect seen again (T-17), not a new one."""
         w = self.w
         for sym in sorted(set(wanted) & set(mine)):
             # a sleeve whose latest decision's send left the name out keeps what it holds (not a resize week)
@@ -2599,14 +2604,17 @@ class Checker:
             since = min(self.target_session[k] for k in keys)
             if have < want and any(s >= since and x == sym for s, x in self.withheld | self.lost_buys):
                 continue
+            if have < want and sym in failsafe_sold:
+                continue
             # more shares than the target with no buy of the name since it was journalled: not a buy of the excess (a
             # decision taken while an earlier fill was not booked yet, its buy held back by the double-buy guard,
             # #507; the rule keeps a held name's shares outside resize weeks)
             if have > want and not any(x == sym and side == "buy" and f"{t.astimezone(NY):%Y-%m-%d}" >= since
                                        for x, side, t in self.intent_at):
                 continue
+            off = share_defects({sym: have}, {sym: (venue or {}).get(sym, have)}) if venue is not None else set()
             w.bad(f"at the end the book holds {have:g} shares of {sym}; the latest journalled targets want {want}",
-                  {("end_shares", sym)})
+                  off or {("end_shares", sym)})
 
     def _failsafe_sold_since_decision(self, day: str, until: datetime) -> set[str]:
         """12d's side of #822 class 4 (`failsafe_sold`): the names a fail-safe sold at the venue (the watchdog's
@@ -2848,7 +2856,8 @@ class Checker:
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is None and not w.s.book and not no_buys:  # (the big book's sizes are invariant 15's)
-            self.end_shares(mine, wanted, flat | kept)
+            theirs = {s: float((p or {}).get("qty") or 0.0) for s, p in w.sim.positions().items()}
+            self.end_shares(mine, wanted, flat | kept, frozenset(stopped), theirs)
         if w.s.flatten is not None and eng.run is not None:
             # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
             # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30
