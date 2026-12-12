@@ -31,7 +31,7 @@ cases"), in the form this engine gives them:
     2 every execution is booked at most once, and none is booked that the venue does not have
     3 at most one working venue order per decision (client order id without its attempt), across restarts
     4 an order's state never leaves a final state; its filled quantity never falls
-    5 no buy beyond the target: shares held plus working buys never exceed the largest journalled target
+    5 no buy beyond the target: shares held plus working buys never exceed the latest journalled target (per sleeve)
     6 no short position, no negative cash
     7 at quiescence the ledger equals the venue, no order is unconfirmed, the replica has every row
     8 journal sequence numbers are gapless; every order at the venue had its intent journalled first
@@ -1840,8 +1840,14 @@ class Checker:
         # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
         # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
         self.lost_buys: set[tuple[str, str]] = set()
-        self.targets: dict[str, int] = {}  # symbol -> the largest journalled target (summed over the sleeves)
-        self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
+        # final tests audit, finding 3: invariant 5 and the end state's share check judge the LATEST journalled
+        # target of each sleeve (split-adjusted, `split`), not the largest ever: after a resize down, a buy up to an
+        # older, larger target is beyond the target in force
+        self.targets: dict[str, int] = {}  # symbol -> the latest journalled target (summed over the sleeves)
+        self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its latest journalled target
+        self.target_session: dict[tuple[str, str], str] = {}  # (strategy, symbol) -> the session of that target
+        # finding 3: per session, (strategy, symbol) -> the journalled send's shares (12d's quantity check)
+        self.send_sleeves: dict[str, dict[tuple[str, str], int]] = {}
         self.sleeve_booked: dict[str, set[str]] = {}  # #864: execution -> the sleeves its fill entries booked it to
         self.sleeve_qty: dict[str, float] = {}  # #864: execution -> the shares its per-sleeve entries booked
         self.fills_cash = 0.0  # the cash the journalled fills moved
@@ -1980,9 +1986,13 @@ class Checker:
                     got = self.send_targets.setdefault(str(b.get("session")), {})
                     for sym, shares, *_ in b.get("targets") or []:
                         got[str(sym)] = max(got.get(str(sym), 0), int(shares))
+                    sl = self.send_sleeves.setdefault(str(b.get("session")), {})
+                    for sym, shares, *_ in b.get("targets") or []:
+                        sl[(str(b.get("strategy")), str(sym))] = int(shares)
                 for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
                     key = (str(b.get("strategy")), sym)
-                    self.sleeve_targets[key] = max(self.sleeve_targets.get(key, 0), int(shares))
+                    self.sleeve_targets[key] = int(shares)  # finding 3: the latest, not the largest
+                    self.target_session[key] = str(b.get("session"))
                     self.targets[sym] = sum(v for (_, s), v in self.sleeve_targets.items() if s == sym)
                 if w.s.book and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
                     self.size_side(b)
@@ -2513,6 +2523,7 @@ class Checker:
                 w.bad(f"invariant 12d: the due buy of {sym} on {day} ({target} shares, "
                       f"{self.held_qty.get(day, {}).get(sym, 0.0):g} held) did not reach the venue in its window, "
                       f"with {n} passes that could have sent it")
+        self._judge_buy_sizes(day)
         renew_down = {m for m, f, _ in w.remote.log if f == "lease_renew_fail"}
         for coid, at in self.fenced:
             parts = coid.split("-")
@@ -2525,6 +2536,54 @@ class Checker:
             if later and not again:
                 w.bad(f"invariant 12c: the buy {coid} the lease's fence refused at {at.astimezone(NY):%H:%M} (a failed "
                       f"renewal) was not sent again on {day}, with {len(later)} passes of the window left")
+
+    def _judge_buy_sizes(self, day: str) -> None:
+        """12d's quantity (final tests audit, finding 3): the buys of `day`'s window for a stock one sleeve's send wants
+        more of never total more shares than that send's target less the shares the ledger held at the window's
+        first pass. An order the venue ended counts with what it filled; a working or filled one with its quantity.
+        A stock two sleeves send on the same day is left to invariant 5 (the ledger's shares are summed)."""
+        w = self.w
+        sleeves = self.send_sleeves.get(day, {})
+        stamp = day.replace("-", "")
+        for (_strategy, sym), target in sorted(sleeves.items()):
+            if sum(1 for k in sleeves if k[1] == sym) > 1:
+                continue
+            held = self.held_qty.get(day, {}).get(sym, 0.0)
+            due = target - held
+            if due <= 1e-9:
+                continue
+            sent = 0.0
+            for o in w.sim.orders.values():
+                coid = str(o.get("client_order_id") or "")
+                parts = coid.split("-")
+                if not coid.startswith("kb") or o.get("side") != "buy" or len(parts) < 4 or parts[-4] != sym \
+                        or parts[-3] != stamp or parts[-2] not in MARKET_PURPOSES:
+                    continue
+                sent += float(o["qty"]) if o["status"] in WORKING or o["status"] == "filled" \
+                    else float(o.get("filled_qty") or 0.0)
+            if sent > due + 1e-6:
+                w.bad(f"invariant 12d: the due buy of {sym} on {day} is {due:g} shares ({target} wanted, {held:g} "
+                      f"held), the venue was sent buys of {sent:g}", {("buy_size", day, sym)})
+
+    def end_shares(self, mine: dict, wanted: tuple, excused: set[str]) -> None:
+        """Final tests audit, finding 3: the end state in shares, not only names. Each held name the latest decision
+        wants holds what the latest journalled send targets of its sleeves add up to (split-adjusted, `split`).
+        Fewer shares are excused only where the engine said why: a buy withheld (`md_withheld`) or called lost after
+        no answer (`lost_buys`) since that send."""
+        w = self.w
+        for sym in sorted(set(wanted) & set(mine)):
+            keys = [k for k in self.sleeve_targets if k[1] == sym]
+            if sym in excused or not keys:
+                continue
+            want = sum(self.sleeve_targets[k] for k in keys)
+            have = float(mine[sym])
+            if abs(have - want) <= 1e-6:
+                continue
+            since = min(self.target_session[k] for k in keys)
+            if have < want and any(s >= since and x == sym for s, x in self.withheld | self.lost_buys):
+                continue
+            w.bad(f"at the end the book holds {have:g} shares of {sym}; the latest journalled targets want {want}",
+                  {("end_shares", sym)})
 
     def _failsafe_sold_since_decision(self, day: str, until: datetime) -> set[str]:
         """12d's side of #822 class 4 (`failsafe_sold`): the names a fail-safe sold at the venue (the watchdog's
@@ -2604,7 +2663,7 @@ class Checker:
                 w.bad(f"the venue holds a short position in {s}: {have:g}")
             if have + buying.get(s, 0.0) > self.targets.get(s, 0) + 1e-9:
                 w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying.get(s, 0.0):g} working, the "
-                      f"largest journalled target is {self.targets.get(s, 0)}")
+                      f"latest journalled target is {self.targets.get(s, 0)}")
         if sim.cash is not None and sim.cash < -0.005:
             w.bad(f"the venue's cash is negative: {sim.cash:.2f}")
 
@@ -2760,6 +2819,8 @@ class Checker:
             wanted = tuple(s for s in wanted if s in held) or wanted[:1]
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
+        if w.s.flatten is None and not w.s.book and not no_buys:  # (the big book's sizes are invariant 15's)
+            self.end_shares(mine, wanted, flat | kept)
         if w.s.flatten is not None and eng.run is not None:
             # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
             # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30
