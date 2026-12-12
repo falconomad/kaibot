@@ -36,8 +36,9 @@ venue (FaultyBroker)
 
 corporate actions (FaultyBroker.advance, before the first bar of a session; audit 2, 5.20). Drawn per (held symbol,
 session), at most one per symbol and session, applied to the account as Alpaca applies them before the open:
-    ca_split                  a forward split (2 or 3 for 1): the shares multiply, the cost per share and every bar of
-                              the symbol divide (the feed is split-adjusted), a SPLIT activity is posted
+    ca_split                  a forward split (2, 3 or 1.5 for 1): the shares multiply, the cost per share and every bar
+                              of the symbol divide (the feed is split-adjusted), a SPLIT activity is posted (sometimes
+                              two); a fraction is paid in cash on the SPLIT row or kept (audit v1 #1, #2)
     ca_spinoff                a spin-off: whole new shares of `<symbol>W` (one per two, or one per one, parent shares)
                               with a tenth of the parent's cost basis, a SPIN activity, and bars of the new symbol
     ca_merger                 a cash merger at a premium (5 or 20% over the last close): the position is removed, the
@@ -104,7 +105,10 @@ STORE_FAULTS = ("write_fail", "write_timeout", "write_twice", "read_fail", "leas
 AUDIT2_FAULTS = ("sale_refused", "endpoint_down", "lease_renew_fail")
 # audit 2, 5.20: corporate actions (the DST world draws them in its new weeks only, as AUDIT2_FAULTS)
 CA_FAULTS = ("ca_split", "ca_spinoff", "ca_merger")
-SPLIT_RATIOS = (2, 3)
+SPLIT_RATIOS = (2, 3, 1.5)  # audit v1 #1: 3-for-2 leaves fractions of a share
+SPLIT_CASH_IN_LIEU, SPLIT_KEPT = "cash_in_lieu", "kept"
+SPLIT_FRACTION_MODES = (SPLIT_CASH_IN_LIEU, SPLIT_KEPT)  # what the venue does with a fraction (audit v1 #1)
+SPLIT_ROW_COUNTS = (1, 1, 1, 2)  # SPLIT rows posted for one split (audit v1 #2): mostly one, sometimes two
 # #868 (audit 3 T-16, simulator half): what the venue does to a resting plain GTC order of the symbol at a split.
 # "unadjusted" (the default, the harsher case: the stop stays at the old price and old quantity, so a forward split
 # elects it at the open) until Alpaca answers the owner's question (owner step B5) for a Trading API paper account.
@@ -609,35 +613,51 @@ class FaultyBroker(BrokerBase):
                 r = self._param("ca_split", SPLIT_RATIOS, s, day)
                 p = self.sim.pos[s]
                 before = float(p["qty"])
-                if self.paper_split_unapplied:  # the paper venue keeps the old count until support corrects it
-                    self.split_pending[s] = [r, day, int(self.paper_split_unapplied)]
+                exact = before * r
+                # audit v1 #1: a fraction of a share is paid in cash (at the last close over the ratio, on the SPLIT
+                # row's net_amount) or kept by the venue; drawn per split, or named (`Forced("ca_split_fraction",
+                # "<symbol>|<session>", "kept")`)
+                mode = self._param("ca_split_fraction", SPLIT_FRACTION_MODES, s, day)
+                cil = 0.0
+                if mode == SPLIT_CASH_IN_LIEU and abs(exact - round(exact)) > 1e-9:
+                    whole = math.floor(exact + 1e-9)
+                    cil = round((exact - whole) * px / r, 2)
+                    exact = whole
+                if cil and self.sim.cash is not None:  # paid with the SPLIT row (paper mode too)
+                    self.sim.cash += cil
+                if self.paper_split_unapplied:  # #868 follow-up: the paper venue keeps the old count until support
+                    # corrects it: the new shares (and any cash in lieu) are credited then
+                    self.split_pending[s] = [r, day, int(self.paper_split_unapplied), _whole(exact) - before,
+                                             float(p["avg_entry_price"]) / r]
                     self._note(PAPER_SPLIT_UNAPPLIED, f"{s} {r:g} {before:g} shares kept for "
                                                       f"{self.paper_split_unapplied} sessions")
                 else:
-                    self._apply_split(s, r)
+                    p["qty"] = _whole(exact)
+                    p["avg_entry_price"] = float(p["avg_entry_price"]) / r
+                    if p.get("cost_basis") not in (None, ""):
+                        p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
                 f = self.sim.bars.frames.get(s)
                 if f is not None:  # the feed and the venue are split-adjusted from here on (every bar)
                     self.sim.bars.frames[s] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")},
                                                        v=f["v"] * r)
-                self.sim.non_trade.append({"activity_type": "SPLIT", "id": f"{day}::split{len(self.sim.non_trade) + 1}",
-                                           "date": day, "symbol": s, "qty": str(_whole(before * (r - 1)))})
+                row = {"activity_type": "SPLIT", "id": f"{day}::split{len(self.sim.non_trade) + 1}", "date": day,
+                       "symbol": s, "qty": str(_whole(float(p["qty"]) - before))}
+                if cil > 0:
+                    row["net_amount"] = str(cil)
+                self.sim.non_trade.append(row)
+                # audit v1 #2: Alpaca may post two rows for one split (the old shares out, the new in, as at a CUSIP
+                # change); drawn per split, or named (`Forced("ca_split_rows", "<symbol>|<session>", 2)`)
+                if int(self._param("ca_split_rows", SPLIT_ROW_COUNTS, s, day)) > 1:
+                    self.sim.non_trade.append({"activity_type": "SPLIT", "date": day, "symbol": s, "qty": "0",
+                                               "id": f"{day}::split{len(self.sim.non_trade) + 1}"})
                 self.split_resting_orders(s, r)
                 self._action({"kind": "split", "symbol": s, "new_symbol": "", "on": day, "ratio": r})
 
-    def _apply_split(self, symbol: str, ratio: float) -> None:
-        """The split applied to the venue's position: shares x ratio, cost per share / ratio, the same cost basis."""
-        p = self.sim.pos.get(symbol)
-        if p is None:
-            return
-        p["qty"] = _whole(float(p["qty"]) * ratio)
-        p["avg_entry_price"] = float(p["avg_entry_price"]) / ratio
-        if p.get("cost_basis") not in (None, ""):
-            p["cost_basis"] = str(float(p["cost_basis"]))  # unchanged: the same money in more shares
-
     def _support_corrections(self, day: str | None) -> None:
         """#868 follow-up: a new session (`day`) brings each pending paper split one session nearer to support's
-        correction; at 0 the split is applied to the position. `day` None (heal): every pending one now. A position
-        sold out meanwhile has nothing to correct."""
+        correction; at 0 the split's new shares are credited to the account (a split credits the holders of record
+        at the ex-date, also when the position was sold since: the venue then holds only the new shares). `day`
+        None (heal): every pending one now."""
         for s, x in sorted(self.split_pending.items()):
             if day is not None:
                 if day <= x[1]:
@@ -646,9 +666,23 @@ class FaultyBroker(BrokerBase):
                 if x[2] > 0:
                     continue
             del self.split_pending[s]
-            self._apply_split(s, x[0])
+            r, _, _, credit, avg = x
+            p = self.sim.pos.get(s)
+            if credit > 0:
+                if p is None:
+                    p = self.sim.pos[s] = {"symbol": s, "qty": 0, "avg_entry_price": avg}
+                q0 = float(p.get("qty") or 0)
+                p["avg_entry_price"] = float(p["avg_entry_price"]) * q0 / (q0 + credit) if q0 > 0 else avg
+                p["qty"] = _whole(q0 + credit)
+            elif credit < 0 and p is not None:  # a reverse split: the old count shrinks to the new one
+                q1 = max(float(p.get("qty") or 0) + credit, 0.0)
+                if q1 > 1e-9:
+                    p["avg_entry_price"] = float(p["avg_entry_price"]) * float(p["qty"]) / q1
+                    p["qty"] = _whole(q1)
+                else:
+                    self.sim.pos.pop(s, None)
             q = float((self.sim.pos.get(s) or {}).get("qty") or 0)
-            self._note("paper_split_corrected", f"{s} {x[0]:g} now {q:g} shares")
+            self._note("paper_split_corrected", f"{s} {r:g} now {q:g} shares")
 
     def split_resting_orders(self, symbol: str, ratio: float) -> list[str]:
         """#868: the symbol's resting plain GTC orders at a split of `ratio` new shares per old share, by

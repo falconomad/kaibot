@@ -2,10 +2,10 @@
  "rule": "weekly_fall_rebound",
  "preregistered": true,
  "family": "short_term_reversal",
- "generated_at": "2026-11-30T10:26:44+00:00",
+ "generated_at": "2026-12-09T14:56:54+00:00",
  "trials": {
   "rule": 10,
-  "registry": 9876,
+  "registry": 10890,
   "family": 18
  },
  "tbill": true,

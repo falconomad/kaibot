@@ -1939,10 +1939,19 @@ class Checker:
                 # audit 3, T-17 (#822): once per reference, as the ledger folds it (`Ledger._seen`): a repeated
                 # entry of the same split is not a second split
                 ref = str(b.get("ref") or f"{b['symbol']}:{b.get('ex_date')}:{b.get('ratio')}")
-                if (b.get("run_id"), ref) not in self.split_refs:
+                row = b.get("row_ref")  # audit v1 #2: a split is booked once by its key or its row's id
+                if (b.get("run_id"), ref) not in self.split_refs and (b.get("run_id"), row) not in self.split_refs:
                     self.split_refs.add((b.get("run_id"), ref))
+                    if row:
+                        self.split_refs.add((b.get("run_id"), row))
                     sym = b["symbol"]
-                    self.fills_qty[sym] = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                    total = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                    if b.get("whole") and not b.get("kept") and b.get("price") is not None:
+                        # audit v1 #1: the account's fraction sold at the price (cash in lieu); sleeves end whole
+                        whole = math.floor(total + 1e-9)
+                        self.fills_cash += (total - whole) * float(b["price"])
+                        total = float(whole)
+                    self.fills_qty[sym] = total
             elif kind == "spinoff":  # the spun-off shares, adopted (no cash: the cost basis moves)
                 self.fills_qty[b["new_symbol"]] = self.fills_qty.get(b["new_symbol"], 0.0) + float(b["qty"])
             elif kind == "symbol_change":  # audit 3, E-2: the same shares under the new ticker (no cash)
@@ -2320,6 +2329,9 @@ class Checker:
             return
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+        for s in getattr(w.faulty, "split_pending", {}) or {}:  # #868 follow-up: the venue's count waits for support
+            mine.pop(s, None)
+            theirs.pop(s, None)
         if mine != theirs:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
                   f"{theirs}", share_defects(mine, theirs))
@@ -2477,6 +2489,9 @@ class Checker:
         out |= {s for s, p in w.sim.pos.items() if float(p.get("qty") or 0.0) > float(mine.get(s, 0.0)) + 1e-9}
         if om is not None:
             out |= {s for s in w.stocks if om.unbooked(s) > 1e-9}
+        # #868 follow-up: the paper venue has not applied a split of the stock yet (support corrects it later): the
+        # engine caps its sale at the venue's count and buys none of it, by design
+        out |= set(getattr(w.faulty, "split_pending", {}) or {})
         return frozenset(out)
 
     def _judge_sales(self, day: str, start: datetime, end: datetime) -> None:
@@ -2612,7 +2627,9 @@ class Checker:
             have = float((sim.pos.get(s) or {}).get("qty") or 0.0)
             if have < -1e-9:
                 w.bad(f"the venue holds a short position in {s}: {have:g}")
-            if have + buying.get(s, 0.0) > self.targets.get(s, 0) + 1e-9:
+            # audit v1 #1: a fraction of a share comes only from a split the venue kept it at (no buy is fractional);
+            # the engine sells it, so it is not a buy beyond the target
+            if math.floor(have + 1e-9) + buying.get(s, 0.0) > self.targets.get(s, 0) + 1e-9:
                 w.bad(f"a buy beyond the target in {s}: {have:g} held and {buying.get(s, 0.0):g} working, the "
                       f"largest journalled target is {self.targets.get(s, 0)}")
         if sim.cash is not None and sim.cash < -0.005:

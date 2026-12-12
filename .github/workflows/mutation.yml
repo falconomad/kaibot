@@ -16,6 +16,10 @@ on:
       minutes: {description: "budget per module, minutes", default: "40"}
       post: {description: "rewrite the tracking issue (false: a trial run of a branch)", type: boolean, default: true}
       only: {description: "comma-separated targets (a trial run; empty: all)", default: ""}
+      # #1155: instead of mutmut's run, generate each target's mutants (no mutant's test runs) and upload the diff
+      # hash of every equivalent entry's mutant (`<target>-hashes.json`); `apply-hashes` writes them in by hand.
+      # Nothing is summarized or posted.
+      hashes: {description: "only the equivalent entries' diff hashes (#1155)", type: boolean, default: false}
 permissions:
   contents: read
 concurrency:
@@ -56,7 +60,13 @@ jobs:
           TARGET: ${{ matrix.part.target }}
           SHARD: ${{ matrix.part.shard }}
           MINUTES: ${{ inputs.minutes || '40' }}
+          HASHES: ${{ inputs.hashes || false }}
         run: |
+          if [ "$HASHES" = true ]; then  # #1155: one job per target (its first part) generates and hashes
+            case "$SHARD" in 1/*) uv run python scripts/mutation_run.py hashes "$TARGET" --minutes "$MINUTES" \
+                                    --jobs 4 --out results ;; esac
+            exit 0
+          fi
           uv run python scripts/mutation_run.py run "$TARGET" --shard "$SHARD" --minutes "$MINUTES" --jobs 4 \
             --out results
       - name: summary
@@ -70,7 +80,7 @@ jobs:
         with: {name: "mutation-${{ matrix.part.id }}", path: results/, if-no-files-found: warn, retention-days: 60}
   summarize:
     needs: module
-    if: always()
+    if: always() && !inputs.hashes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
