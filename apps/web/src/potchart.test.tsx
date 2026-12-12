@@ -42,8 +42,8 @@ describe("the Home chart is readable with three flat sessions", () => {
     const t = text(html);
     expect(html).toContain('class="chart-scale"');
     expect(t).toMatch(/\$9\dk.*\$9\dk/);
-    expect(t).toContain("Nov 16, 2026");
-    expect(t).toContain("Nov 18, 2026");
+    expect(t).toContain("Mon 16 Nov");
+    expect(t).toContain("Wed 18 Nov");
   });
   it("the caption while there are fewer than 5 sessions", () => {
     expect(chartCaption(3, 0.1613)).toBe("3 days so far · 16% invested, 84% cash");

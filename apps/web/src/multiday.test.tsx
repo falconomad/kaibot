@@ -88,7 +88,7 @@ describe("Positions with #247's data", () => {
 describe("W4-03 (#1186): a sold holding's shares", () => {
   it("never prints 0 sh for a sale (the TSLA row of 7 Dec before migration 0067)", () => {
     expect(soldQtyText(0)).toBe("shares not booked");
-    expect(soldQtyText(4)).toBe("4 sh");
+    expect(soldQtyText(4)).toBe("4 shares");
     const [row] = parseSold([{ rule: "trend_momentum", symbol: "TSLA", opened_session: "2026-12-04", closed_session: "2026-12-07", qty: 4,
       avg_cost: 412.15, exit_px: 360.995, pnl_usd: -204.62, dividends: 0, days_held: 3, reason: "stop" }]);
     expect([row.closed, row.qty, row.pnl, reasonText(row.reason)]).toEqual(["2026-12-07", 4, -204.62, "safety stop"]);

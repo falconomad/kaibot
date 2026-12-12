@@ -5,7 +5,7 @@ import { Logo } from "../components/Logo";
 import { useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { api, type Level } from "../lib/api";
-import { LEVELS } from "../lib/model";
+import { BOOK_LEVELS, LEVELS } from "../lib/model";
 import { money } from "../lib/fmt";
 import { Sheet } from "../components/Sheet";
 import { experimentsOf } from "../components/Experiment";
@@ -65,27 +65,26 @@ export function Onboarding() {
             <h1 style={{ margin: "0 0 4px", fontSize: 20 }}>Choose a level</h1>
             <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setLevelInfo(true)} style={{ minHeight: 44, fontSize: 15 }}>What does a level mean?</button>
             <Sheet open={levelInfo} onClose={() => setLevelInfo(false)} title="What a level means">
-              <p>A level sets how much {NAME} may risk: the loss allowed on one trade, the worst day before it stops for the day, the largest
-                single position, and the drawdown that ends the run.</p>
+              <p>A level sets how much room {NAME} has: how much of the pot it may put in stocks, the most in any one stock, and how far the pot
+                may fall below its peak before the rule ends.</p>
               <p className="muted">{NAME} applies the level by itself. You can change it later; a change starts at the next session.</p>
             </Sheet>
-            <p className="muted" style={{ marginTop: 0 }}>Higher levels risk more per trade and allow bigger losing days. None of them use leverage or shorts{exps.length
-              ? `. The day rule ends each day flat; the ${exps.map((e) => ruleName(e.strategy)).join(" and ")} paper experiment holds stocks for weeks, within the level's cap and stop line.`
-              : " or overnight holds."}</p>
+            <p className="muted" style={{ marginTop: 0 }}>Higher levels put more of the pot in stocks and allow a deeper fall before the rule ends.
+              The rule holds stocks overnight and for weeks. No level uses leverage or shorts.</p>
             <div className="levels">
               {(Object.keys(LEVELS) as Level[]).map((k) => {
-                const l = LEVELS[k];
+                // UI-16 (#1188): the limits of the rule that trades (BOOK_LEVELS), not the retired day rules'
+                const l = LEVELS[k], bl = BOOK_LEVELS[k];
                 return (
                   <button key={k} aria-pressed={level === k} onClick={() => setLevel(k)}>
                     <b>{l.name}</b>
-                    <span className="num muted">{l.risk}% risk per trade · {l.maxPositions} positions max</span>
-                    <span>Worst allowed day <b className="num loss">−{money((amount * l.stop) / 100)}</b> <span className="muted">(−{l.stop}%)</span></span>
-                    <span className="muted" style={{ fontSize: 13 }}>{l.strategies}</span>
+                    <span className="num muted">Up to {bl.capPct}% of the pot in stocks · no stock above {bl.namePct}%</span>
+                    <span>Ends the rule at <b className="num">{bl.endPct}%</b> below the peak <span className="muted">(about −${Math.round((amount * bl.endPct) / 100).toLocaleString("en-US")})</span></span>
                   </button>
                 );
               })}
             </div>
-            <p className="muted" style={{ fontSize: 13 }}>Only the loss cap is shown, because it is a rule, not a forecast. In the M0 replay no level showed a reliable edge.</p>
+            <p className="muted" style={{ fontSize: 13 }}>Only limits are shown, because they are rules, not forecasts.</p>
           </section>
         )}
 
@@ -117,7 +116,7 @@ export function Onboarding() {
         {step === 4 && (
           <section className="card">
             <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>Ready</h1>
-            <p className="num" style={{ fontSize: 18 }}>{money(amount)} · {lv.name} · worst allowed day −{money((amount * lv.stop) / 100)}</p>
+            <p className="num" style={{ fontSize: 18 }}>{money(amount)} · {lv.name} · up to {BOOK_LEVELS[level].capPct}% in stocks · ends at {BOOK_LEVELS[level].endPct}% below the peak</p>
             <p className="muted">The run is queued for the engine on your Mac. If the market is open it starts at the next 5-minute check,
               otherwise at the next open (09:35 ET, 15:35 CET). Starting a new run closes the current run's positions first.</p>
             {start.isError && <p className="loss" role="alert">{String(start.error)}</p>}

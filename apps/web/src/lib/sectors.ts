@@ -2,14 +2,10 @@
 // sectors.test.ts. kb_book.positions[].sector is the sector fund's ticker the rule's daily view uses (XLV); people read
 // a name ("Health care"), never the ticker.
 import type { Book } from "./book";
-import { sectorText } from "./multiday";
+import { sectorName as fundName } from "./holdings";
 
-const NAMES: Record<string, string> = {
-  XLV: "Health care", XLP: "Consumer staples", XLF: "Financials", XLI: "Industrials", XLY: "Consumer discretionary",
-  XLE: "Energy", XLC: "Communication services", XLK: "Technology", XLU: "Utilities", XLB: "Materials", XLRE: "Real estate",
-};
-/** "XLV" -> "Health care"; a name the engine already sends stays as it is; unknown -> "Sector not known". */
-export const sectorName = (raw: unknown) => { const s = sectorText(raw); return s ? NAMES[s.toUpperCase()] ?? s : "Sector not known"; };
+/** "XLV" -> "Health care" (lib/holdings.sectorName, one map for the table and the bars); unknown -> "Sector not known". */
+export const sectorName = (raw: unknown) => fundName(raw) ?? "Sector not known";
 
 export interface SectorRow { name: string; pct: number; value: number; stocks: number }
 export interface Weights { sectors: SectorRow[]; cashPct: number | null; largest: { symbol: string; pct: number } | null; equity: number }

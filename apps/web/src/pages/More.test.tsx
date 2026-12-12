@@ -13,7 +13,7 @@ describe("More page", () => {
   it("renders its pages, the paper note and sign out", () => {
     const html = render(<More />);
     const t = text(html);
-    for (const label of ["Results", "Go / no-go", "Strategy", "Run & settings", "New run"]) expect(t).toContain(label);
+    for (const label of ["Results", "Rule", "Run & settings", "New run"]) expect(t).toContain(label);
     expect(t).toContain("Paper trading only");
     expect(t).toContain("Sign out");
     expect(glitches(html)).toEqual([]);

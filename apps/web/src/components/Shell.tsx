@@ -16,6 +16,7 @@ import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { engineDetail } from "./Experiment";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
+import { NavMenu } from "./NavMenu";
 import { preloadRoute } from "../routes";
 import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
@@ -69,15 +70,18 @@ const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/positions", label: "Positions", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
   { to: "/activity", label: "Activity", icon: "M4 6 H20 M4 10 H16 M4 14 H20 M4 18 H12" },
   { to: "/results", label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
-  { to: "/gate", label: "Go / no-go", icon: "M5 12 L10 17 L19 7" },
   { to: "/health", label: "Engine", icon: "M3 12 H7 L10 5 L14 19 L17 12 H21" },
-  { to: "/strategy", label: "Strategy", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
+  { to: "/rule", label: "Rule", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
   { to: "/settings", label: "Run & settings", icon: "M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9 M12 3 V6 M12 18 V21 M3 12 H6 M18 12 H21" },
+  // #1347: "How kaibo decides" in the desktop and tablet navigation (phones keep it in More)
+  { to: "/how", label: "How it decides", icon: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 16 V12 M12 8 H12.01" },
 ];
+/** #1347 (page_map_v5.md section 4): from 761 to 1279 px the first four links show and the rest fold into More ▾. */
+const SHOWN = 4;
 const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
 export const TABS = ["/", "/positions", "/activity", "/health", "/more"] as const;
 /** Pages reached from More: the More tab is the active one on them. */
-export const UNDER_MORE = ["/more", "/results", "/gate", "/strategy", "/settings", "/how"];
+export const UNDER_MORE = ["/more", "/results", "/rule", "/settings", "/how"];
 
 /** The Engine tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
@@ -111,6 +115,31 @@ export function TabBar({ dot }: { dot: EngineDot }) {
           </NavLink>
         );
       })}
+    </nav>
+  );
+}
+
+const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offline" ? "not running" : "");
+
+/** Desktop and tablet navigation (#1347). Every link is in the row; from 761 to 1279 px the links after the fourth are
+ *  hidden by app.css and offered in the More ▾ menu instead, whose label names the current page when it is one of them.
+ *  The Engine link carries the tab bar's dot, and so does More ▾ while Engine is folded into it. */
+export function TopNav({ dot }: { dot: EngineDot }) {
+  const { pathname } = useLocation();
+  const folded = NAV.slice(SHOWN);
+  const here = folded.find((n) => pathname === n.to || pathname.startsWith(n.to + "/"));
+  return (
+    <nav className="topnav" aria-label="Main">
+      {NAV.map((n, i) => (
+        <NavLink key={n.to} to={n.to} end={n.to === "/"} {...warm(n.to)} className={({ isActive }) => `${isActive ? "active" : ""}${i >= SHOWN ? " nav-fold" : ""}`}
+          aria-label={n.to === "/health" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
+          {n.label}{n.to === "/health" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
+        </NavLink>
+      ))}
+      <NavMenu className="nav-more" label={<>{here ? here.label : "More"} <span aria-hidden="true">▾</span></>} active={!!here}
+        buttonLabel={`${here ? here.label : "More"}${dot ? `, ${dotName(dot)}` : ""}`} dot={dot}
+        items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: n.to === "/health" ? dot : null,
+          ariaLabel: n.to === "/health" && dot ? `${n.label}, ${dotName(dot)}` : undefined }))} />
     </nav>
   );
 }
@@ -349,9 +378,7 @@ export function Shell() {
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
           <span className="pill" title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}>PAPER</span>
         </div>
-        <nav className="topnav" aria-label="Main">
-          {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.to === "/"} {...warm(n.to)}>{n.label}</NavLink>)}
-        </nav>
+        <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
         {list.length > 1 && (
           <select aria-label="Run" className="chip hide-sm" value={run.id} onChange={(e) => pickRun(Number(e.target.value))}>
@@ -415,7 +442,7 @@ export function Shell() {
       )}
       <LogoCredit />
       <TabBar dot={red.length ? "breach" : dot} />
-      <div className="foot">Paper trading only · simulated money · times ET (CET in brackets) · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
+      <div className="foot">Paper trading only · simulated money · times in your time zone, New York (ET) in brackets · <Link to="/start">New run</Link> · <a href="#" onClick={(e) => { e.preventDefault(); supa.auth.signOut(); }}>Sign out</a></div>
     </div>
   );
 }

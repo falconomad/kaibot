@@ -8,7 +8,7 @@ import type { Halt } from "../lib/api";
 import { haltText } from "../lib/derive";
 import { engineWords } from "../lib/enginewords";
 import { haltTone } from "../lib/experiment";
-import { dateEt, timeBoth, timeEt } from "../lib/fmt";
+import { clock, dateEt, timeBoth } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
@@ -36,7 +36,7 @@ export function HaltSheetBody({ h, cleared, resolved, link = true }: { h: Halt; 
       </div>
       {over && <p className="muted">{over}</p>}
       <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
-      {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {timeEt(h.ts)} ET · <Link to="/health">Engine health</Link></p>}
+      {link && <p className="muted" style={{ fontSize: 15 }}>{dateEt(h.ts)} {clock(h.ts)} · <Link to="/health">Engine health</Link></p>}
     </>
   );
 }

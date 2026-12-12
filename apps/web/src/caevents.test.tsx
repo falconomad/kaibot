@@ -24,7 +24,7 @@ describe("the words", () => {
       ["Added 120 shares of NEWCO from the HON spin-off: sells at tonight's close", "note"],
       ["Renamed: OLD is now NEW", "note"],
       ["Couldn't take in the GE spin-off: no new buys until it's checked", "alert"],
-      ["Skipped NVDA: split on Nov 20, 2026", "note"]]);
+      ["Skipped NVDA: split on Fri 20 Nov", "note"]]);
     expect(caEvent(EVENTS[3])!.detail).toContain("the venue holds 3 shares of GEV, the ledger 0");
   });
   it("other events and payloads that don't fit are left alone", () => {
