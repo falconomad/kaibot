@@ -96,6 +96,10 @@ class Prereg:
     amendment_log: tuple[tuple[str, datetime | None], ...] = ()
     # #705: did anything that shaped the design read the hold-out (2025-01-01 on)? None: not declared
     design_saw_holdout: bool | None = None
+    # #1242 (decision 23 row 3): this rule is its family's ONE primary hypothesis, judged at N = 1 (None: not said)
+    primary: bool | None = None
+    # the first committed version that declared `primary: true` (None: git not asked, or no commit has it)
+    primary_declared_at: datetime | None = None
 
     @property
     def retroactive(self) -> bool:
@@ -111,6 +115,8 @@ class Prereg:
                 "committed_at": self.committed_at.isoformat() if self.committed_at else None,
                 "first_committed_at": self.first_committed_at.isoformat() if self.first_committed_at else None,
                 "amendments": list(self.amendments), "design_saw_holdout": self.design_saw_holdout,
+                "primary": self.primary,
+                "primary_declared_at": self.primary_declared_at.isoformat() if self.primary_declared_at else None,
                 "amendment_log": [{"amendment": h, "committed_at": t.isoformat() if t else None}
                                   for h, t in self.amendment_log],
                 "versions": [{"sha256": v, "committed_at": t.isoformat(), "amended_only": a}
@@ -287,9 +293,13 @@ def load(rule: str, root: Path | str | None = None, *, committed: bool = True) -
     saw = _design_saw_holdout(fields, rel)
     history = _history(path, root) if committed else []
     versions = _versions(path, root, text, history) if committed else ()
+    primary = primary_of(text)
+    declared = next((t for t, old in history if primary_of(old.decode("utf-8", errors="replace"))), None) \
+        if primary else None
     return Prereg(rule, path, hashlib.sha256(raw).hexdigest(), status, when, neighbours, sections, committed_at,
                   versions[0][1] if versions else None, versions,
-                  tuple(m.group(0).strip() for m in _AMENDMENT.finditer(text)), amendment_log(text, history), saw)
+                  tuple(m.group(0).strip() for m in _AMENDMENT.finditer(text)), amendment_log(text, history), saw,
+                  primary, declared)
 
 
 # #877 (audit 3 S-10): what a pre-registration that config/gate_v3.yaml marks `v3_declared: true` must declare
@@ -329,6 +339,19 @@ def declaration_problems(text: str, entry: dict, *, book_sleeves: dict | None = 
 
 
 DESIGN_SAW_HOLDOUT = ("design_saw_holdout", "design saw hold-out", "design saw holdout")
+PRIMARY = ("primary hypothesis", "primary")
+
+
+def primary_of(text: str) -> bool | None:
+    """#1242 (audit 4 R-3, decision 23 row 3): the `- **Primary hypothesis:** true` line (or `**Primary:**`), the
+    last one in the file wins: True or False, None when the file does not say or says something else. A family
+    names ONE primary hypothesis before its run; gate v3 judges that rule's S4 at N = 1 (gate_v3.primary_status)."""
+    fields = {m.group("key").strip().lower(): m.group("value").strip().strip("`") for m in _FIELD.finditer(text)}
+    value = next((fields[k] for k in PRIMARY if k in fields), None)
+    word = re.match(r"\W*(\w+)", (value or "").lower())
+    if not word:
+        return None
+    return True if word.group(1) in ("true", "yes") else False if word.group(1) in ("false", "no") else None
 
 
 def _design_saw_holdout(fields: dict[str, str], rel: Path) -> bool | None:

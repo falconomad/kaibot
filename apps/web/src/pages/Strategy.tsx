@@ -6,7 +6,7 @@
 // Paper trading only: there is no live-trading control here, and server text is always rendered as plain text.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { livePot, useRunCtx } from "../components/Shell";
 import { PillSwitch, RadioGroup } from "../components/ConfigControls";
 import { StockBadge, StockCell } from "../components/StockBadge";
@@ -26,7 +26,9 @@ import { MyListsCard, ThisListCard, useListEditor, type ListInfo } from "./MyLis
 import { DAY_RULES_ON, DayBar, EST, LOCKED, NeverTraded, OffNote, StrategyProvider, useCtx, useStrategy, usd0, type Ctx, type StrategyState } from "./StrategyShared";
 import { NAME } from "../brand/brand";
 
-export const FINE_TUNE = "/strategy/fine-tune";
+// #1320: the retired day rules' pages live under the Rule page, behind its "Retired day-rule settings" row.
+export const RETIRED_HOME = "/rule/retired";
+export const FINE_TUNE = "/rule/retired/fine-tune";
 
 export function Strategy() {
   const { run, overview } = useRunCtx();
@@ -226,7 +228,9 @@ function Editor({ runId, resp, pot }: { runId: number; resp: ConfigResp; pot: nu
 /** /strategy (index route): the one-screen tune page (boards 09 / 09m). */
 export function StrategyHome() {
   const { body, edit, ctx, est, usd, pot, reportList } = useStrategy();
-  const [source, setSource] = useState<"themes" | "lists">(body.focus.custom ? "lists" : "themes");
+  const [params] = useSearchParams();
+  // ?lists=1: the Rule page's "My lists" link opens the lists side
+  const [source, setSource] = useState<"themes" | "lists">(body.focus.custom || params.get("lists") === "1" ? "lists" : "themes");
   const ed = useListEditor(body, edit, ctx.universe, reportList, source === "lists");
   const navigate = useNavigate();
   const toFine = (hash = "") => navigate(FINE_TUNE + hash);
@@ -235,6 +239,7 @@ export function StrategyHome() {
   return (<>
     <div className="kb-head">
       <div style={{ flex: "1 1 360px", display: "flex", flexDirection: "column", gap: 6 }}>
+        <Link to="/rule#retired" className="kb-back">← Rule</Link>
         <h1 className="kb-h1" tabIndex={-1}>Strategy</h1>
         <span className="muted">{DAY_RULES_ON ? `${NAME} trades on its own. Pick a starting point, nudge it, done. Settings can only make it pickier or smaller than ${levelName}.`
           : `Settings for the day rules. They can only make those rules pickier or smaller than ${levelName}.`}</span>

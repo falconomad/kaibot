@@ -1,5 +1,5 @@
 # Audit 3 ticket 10D.1 (#852, O-17): the outside heartbeat watcher (scripts/heartbeat_watch.py, #729) runs here, on
-# GitHub's machines (free for a public repository), not on the Mac. Every 5 minutes it asks Supabase's narrow read
+# GitHub's machines (free for a public repository), not on the Mac. Every hour (asked; see below) it asks Supabase's narrow read
 # `public.kb_monitor_engine` (migration 0057) whether the engine is alive and pings its own Healthchecks.io check:
 # success while alive or stopped as planned, /fail while stale, failing every pass or missing. GitHub may start a
 # scheduled run late or skip one under load: the check's grace time allows for that (docs/ops/monitoring.md). Measured
@@ -15,7 +15,7 @@
 name: heartbeat-watch
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "17 * * * *"  # audit 4 O-5 (#1254): hourly; GitHub delivered at best that (5-minute asks: 10-17 h gaps)
     - cron: "7 10 * * 0"  # the weekly synthetic alert
   workflow_dispatch:
     inputs:

@@ -76,7 +76,9 @@ function V3Verdicts({ exps }: { exps: Experiment[] }) {
   );
 }
 
-export function Gate() {
+/** The go / no-go report. #1339 (UI-15): no page of its own any more; the Rule page shows it under its closed row
+ *  "Other rules tested" (`embedded`: no page title, the headings one level down). /gate redirects to the Rule page. */
+export function Gate({ embedded = false }: { embedded?: boolean }) {
   const { run, overview } = useRunCtx();
   const exps = experimentsOf(overview?.heartbeat);
   const daily = new Set((multiDayFrom(engineDetail(overview?.heartbeat))?.rules ?? []).map((r) => baseRule(r.rule)));
@@ -89,7 +91,7 @@ export function Gate() {
   const trades = strategies.reduce((n, [, st]) => n + st.n_trades, 0);
   return (
     <>
-      <h1 className="page-title">Go / no-go</h1>
+      {!embedded && <h1 className="page-title">Go / no-go</h1>}
       <section className="card" aria-labelledby="gate-h">
         <h2 id="gate-h" className="sr-only">The verdict</h2>
         <p className="verdict">{latest ? gateOverallText(latest.overall) : "No gate report yet. The engine writes one after each session closes."}</p>

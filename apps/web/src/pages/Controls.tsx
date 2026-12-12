@@ -1,4 +1,4 @@
-// The run's controls (Settings): pause or resume entries, flatten and stop, the level from the next session.
+// The run's controls (Settings): pause or resume entries, flatten and stop. The level moved to the Rule page (#1340).
 // Its own file so that only Settings loads it: pages/Live.tsx is part of the first load (#297).
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -7,14 +7,14 @@ import { Sheet } from "../components/Sheet";
 import { bookTotals } from "../lib/book";
 import { flattenWords, pauseLine } from "../lib/controlwords";
 import { serverNow } from "../lib/serverclock";
-import { api, type CommandKind, type Level, type Overview, type Run } from "../lib/api";
+import { api, type CommandKind, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
 import { commandText } from "../lib/explain";
 import { day } from "../lib/fmt";
 import { LEVELS } from "../lib/model";
 import { flattenState } from "../lib/startstate";
 import { intentKeys } from "../lib/intentkey";
-import { BOOK_LEVELS } from "../lib/model";
+import { Link } from "react-router-dom";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
  *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
@@ -29,8 +29,6 @@ const FLATTEN_MORE = "The engine sends the sales while the market is open and tr
 export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
-  // W4-09 (#1189): a level change waits for a confirmation; every intent has one key, reused by a second click or a retry
-  const [levelDraft, setLevelDraft] = useState<Level | null>(null);
   const keys = useRef(intentKeys()).current;
   // #1323: the pause's receipt: when it was sent, and when the page saw the engine apply it
   const [sentAt, setSentAt] = useState<string | null>(null);
@@ -45,7 +43,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const cmd = useMutation({
     mutationFn: ({ kind, payload }: { kind: CommandKind; payload?: Record<string, unknown> }) => api.command(kind, payload, keys.key(kind, payload)),
     onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setAppliedAt(null); }
-      setConfirm(false); setLevelDraft(null); qc.invalidateQueries({ queryKey: ["overview"] }); },
+      setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); },
   });
   const send = (kind: CommandKind, payload?: Record<string, unknown>) => { if (!cmd.isPending) cmd.mutate({ kind, payload }); };
   const flat = flattenState(overview);
@@ -63,20 +61,8 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <button className="full-sm" disabled={cmd.isPending} onClick={() => send(paused ? "resume" : "pause")}>{paused ? "Resume buying" : "Pause buying"}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>Level from next session
-            <select value={levelDraft ?? plan.next?.level ?? plan.current ?? "balanced"} disabled={cmd.isPending || levelDraft !== null}
-              onChange={(e) => { const lv = e.target.value as Level; if (lv !== (plan.next?.level ?? plan.current)) { keys.key("set_level", { level: lv }); setLevelDraft(lv); } }}>
-              {(Object.keys(LEVELS) as Level[]).map((k) => <option key={k} value={k}>{LEVELS[k].name}</option>)}
-            </select>
-          </label>
-          {levelDraft && (
-            <span className="banner swap full-sm" role="alertdialog" aria-label="Confirm the level change" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-              Switch to {LEVELS[levelDraft].name} from the next session? The book may then hold up to {BOOK_LEVELS[levelDraft].capPct}% of the pot,
-              at most {BOOK_LEVELS[levelDraft].namePct}% in one stock, and ends at a fall of {BOOK_LEVELS[levelDraft].endPct}% from its peak.
-              <button onClick={() => { keys.done("set_level", { level: levelDraft }); setLevelDraft(null); cmd.reset(); }}>Cancel</button>
-              <button className="primary" disabled={cmd.isPending} onClick={() => send("set_level", { level: levelDraft })}>Switch level</button>
-            </span>
-          )}
+          {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
+          <Link to="/rule" className="full-sm" style={{ fontSize: 15 }}>Change level on the Rule page ›</Link>
         </div>
       )}
       {(() => { const l = pauseLine({ paused, pending: overview.pending_commands, sentAt, appliedAt });

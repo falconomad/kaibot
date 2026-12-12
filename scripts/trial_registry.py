@@ -10,6 +10,14 @@ python scripts/trial_registry.py push --env ~/Projects/kaibot-secrets/.env [--da
     in a container or in the cloud reads the same registry without a mounted file. Needs migration 0015
     (applied by the stakeholder). Insert only; without --yes it only says how many rows it would add.
 
+python scripts/trial_registry.py mirror [--data data] [--helper-env FILE] [--dry-run]
+    #1246 (audit 4 R-7): the same copy as the HELPER (helper.env; KAIBOT_HELPER_ENV_FILE, else
+    ~/Projects/kaibot-secrets/helper.env), never the service key, through migration 0068's three functions: send the
+    trials the table lacks, then compare the table's trial ids with the file's (sha256 of the sorted ids). Prints one
+    JSON object with `status`: match (exit 0), mismatch (exit 1) or unverified (exit 2: no helper.env, 0068 not
+    applied, the database not reachable). The research runner runs it after every job. The first run is the
+    backfill: every trial of the file goes in.
+
 python scripts/trial_registry.py compare FILE_A FILE_B
     #873 (audit 3 O-8): the two registry files on the Mac (the engine checkout's and the runner's) side by side:
     rows, trials, configurations as counted (decision 21), and the trial ids only one of them has. Exit 0 when they
@@ -51,18 +59,55 @@ def make_store(env_file: str):
     return Store(env.get("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"), key)
 
 
-def main(argv: list[str] | None = None, store_factory=make_store) -> dict:
+def make_helper(helper_file: str = ""):
+    """#1246: the helper's session from the helpers' own env file, or (None, why not). Nothing of the file is
+    printed; a helper.env that holds a service key is refused (helper_session.helper_env)."""
+    from kaibot.common.helper_session import HelperSession, helper_env
+    from kaibot.engine.config import DEFAULT_SUPABASE_URL
+
+    try:
+        env = helper_env(helper_file or None)
+    except SystemExit as e:
+        return None, f"helper.env refused: {str(e)[-160:]}"
+    if env is None:
+        return None, "no helper.env (docs/ops/helper_role.md)"
+    return HelperSession.from_env(env, DEFAULT_SUPABASE_URL), ""
+
+
+def _mirror(a, f: Path, helper_factory) -> dict:
+    rows, unreadable = trials.read_jsonl(f)
+    out: dict = {"file": str(f.name), "present": f.is_file(), "unreadable_lines": unreadable}
+    session, why = helper_factory(a.helper_env)
+    if session is None:
+        out |= {"status": "unverified", "why": why}
+    else:
+        try:
+            out |= trials.mirror(session, rows, send=not a.dry_run)
+            out["status"] = "match" if out["match"] else "mismatch"
+        except Exception as e:  # noqa: BLE001 - 0068 not applied, the helper not listed, no network: said, exit 2
+            out |= {"status": "unverified", "why": f"{type(e).__name__}: {str(e)[:160]}"}
+    print(json.dumps(out, indent=1))
+    if out["status"] != "match":
+        raise SystemExit(1 if out["status"] == "mismatch" else 2)
+    return out
+
+
+def main(argv: list[str] | None = None, store_factory=make_store, helper_factory=make_helper) -> dict:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["count", "push", "compare", "union"])
+    ap.add_argument("command", choices=["count", "push", "mirror", "compare", "union"])
     ap.add_argument("files", nargs="*", help="compare: two registry files; union: the file to copy from")
     ap.add_argument("--into", default="", help="union: the registry file that receives the missing trials")
     ap.add_argument("--data", default=str(ROOT / "data"), help="folder with trials.jsonl")
     ap.add_argument("--env", default="", help=".env with the Supabase service key (count: optional)")
     ap.add_argument("--yes", action="store_true", help="push: really insert the rows")
+    ap.add_argument("--helper-env", default="", help="mirror: the helpers' env file (default helper.env)")
+    ap.add_argument("--dry-run", action="store_true", help="mirror: compare only, write nothing")
     a = ap.parse_args(argv)
     f = Path(a.data) / "trials.jsonl"
     if a.command in ("compare", "union"):
         return _compare_or_union(a)
+    if a.command == "mirror":
+        return _mirror(a, f, helper_factory)
     if a.command == "count":
         out = trials.load(store_factory(a.env) if a.env else None, f).summary()
     else:

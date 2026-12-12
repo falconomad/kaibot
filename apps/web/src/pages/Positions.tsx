@@ -57,8 +57,6 @@ type Open =
 /** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
  *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
 export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
-/** W4-14 (#1267): "1 share", "21 shares" (was "1 shares"). */
-// (main had a local shares(); lib/fmt shares() is the one helper, #1328)
 
 export function Positions() {
   const { run, overview } = useRunCtx();

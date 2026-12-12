@@ -511,7 +511,18 @@ def deflated_sharpe(returns, n_trials: int, trial_sharpe_var: float | None = Non
 
 
 # #875 (audit 3 S-5): the power line every verdict prints. Printed, never judged; not a gate_v3.yaml setting.
-POWER_IR = 0.5  # the true annualised information ratio the line asks about (the audit's reference case)
+POWER_IR = 0.5  # sleeves (S4): the true annualised INFORMATION RATIO of the active return the line asks about
+# #1270 (audit 4 R-13): books (B2's chance test) ask about another quantity, the true gain of the book's annualised
+# Sharpe over SPY's. Same value, different meaning: a name of its own, so no page reads one as the other
+POWER_SHARPE_GAIN = 0.5
+# R-13/R-2: the power is also printed at these smaller true values (a long-only book or sleeve rarely shows 0.5)
+POWER_GRID = (0.1, 0.2, 0.3, 0.5)
+
+
+def dsr_power_grid(hurdle_ann: float, se_ann: float, dsr_min: float,
+                   grid: tuple[float, ...] = POWER_GRID) -> dict[str, float | None]:
+    """`dsr_power` at each true value of `grid` (keys as text, "0.1": ...). Printed, never judged."""
+    return {f"{x:g}": dsr_power(x, hurdle_ann, se_ann, dsr_min) for x in grid}
 
 
 def dsr_power(true_sharpe_ann: float, hurdle_ann: float, se_ann: float, dsr_min: float) -> float | None:
