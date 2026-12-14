@@ -4,7 +4,7 @@
 // - Closes on the X, Escape, a tap on the scrim, and a downward swipe on the grabber or the title bar.
 // - Focus moves into the sheet and returns to the element that opened it; Tab stays inside while it is open.
 // - Height never animates; long content scrolls inside the sheet.
-// - `side` (#1333 g): from 1,000 px a full-height panel at the right edge with no grabber and a light scrim, so the
+// - `side` (#1333 g): from 1,100 px (#1371: one breakpoint set) a full-height panel at the right edge with no grabber and a light scrim, so the
 //   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";

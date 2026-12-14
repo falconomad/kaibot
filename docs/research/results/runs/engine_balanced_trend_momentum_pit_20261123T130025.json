@@ -63,9 +63,9 @@
   "job": "engine-trend-momentum-pit-726-c5-2026-12-09",
   "keys": 489,
   "mark": "Superseded by #812",
-  "replacement": "replaced by the re-run on the 726-key view, job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637)",
+  "replacement": "replaced by the re-run on the corrected point-in-time view (#817; 716 keys in its view), job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637)",
   "report": "engine_balanced_trend_momentum_pit_20261123T130025.json",
-  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the 726-key view, job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637).",
+  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the corrected point-in-time view (#817; 716 keys in its view), job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637).",
   "url": "https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637"
  },
  "universe_keys": 489,

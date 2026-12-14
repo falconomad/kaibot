@@ -55,11 +55,11 @@ export function Strategy() {
 function StrategySkeleton() {
   return (
     <div className="kb-strategy" role="status" aria-busy="true" aria-label="Loading your setup">
-      <span className="sk" style={{ width: 220, height: 40, borderRadius: 12, flex: "none" }} />
-      <div className="kb-presets">{[0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 110, borderRadius: 20 }} />)}</div>
+      <span className="sk" style={{ width: 220, height: 40, borderRadius: "var(--r-input)", flex: "none" }} />
+      <div className="kb-presets">{[0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 110, borderRadius: "var(--r-row)" }} />)}</div>
       <div className="kb-twocol">
-        <span className="sk" style={{ height: 420, borderRadius: 24 }} />
-        <div className="sk-stack"><span className="sk" style={{ height: 190, borderRadius: 24 }} /><span className="sk" style={{ height: 150, borderRadius: 24 }} /></div>
+        <span className="sk" style={{ height: 420, borderRadius: "var(--r-card)" }} />
+        <div className="sk-stack"><span className="sk" style={{ height: 190, borderRadius: "var(--r-card)" }} /><span className="sk" style={{ height: 150, borderRadius: "var(--r-card)" }} /></div>
       </div>
     </div>
   );
@@ -284,7 +284,7 @@ export const presetStatsSpoken = (perMonth: number, maxLoss: string) => `About $
 
 function PresetCard({ icon, name, blurb, stats }: { icon: string; name: string; blurb: string; stats: string }) {
   return (<>
-    <span className="kb-preset-top"><span aria-hidden="true" style={{ fontSize: 20 }}>{icon}</span><span className="kb-preset-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
+    <span className="kb-preset-top"><span aria-hidden="true" style={{ fontSize: "var(--t-lg)" }}>{icon}</span><span className="kb-preset-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
     <span className="kb-preset-blurb">{blurb}</span>
     {stats && <span className="num kb-preset-stats">{stats}</span>}
   </>);
@@ -342,13 +342,13 @@ function FocusCard({ body, edit, ctx, toFine, source, setSource, ed }: { body: C
         })}
       </div>
       <ThemeSheet card={peekCard} exclude={body.focus.exclude} onClose={() => setPeek(null)} onToggle={() => peekCard && edit(toggleTheme(body, peekCard.key))} />
-      <div className="kb-row" style={{ fontSize: 14 }}>
+      <div className="kb-row" style={{ fontSize: "var(--t-sm)" }}>
         <span className={`num swap ${tooFew ? "kb-warn" : "muted"}`} style={{ flex: 1 }} role={tooFew ? "alert" : undefined}>{note}</span>
-        <button type="button" className="linkbtn" style={{ fontSize: 14, fontWeight: 600, textDecoration: "none" }} onClick={() => toFine("#exclude")}>Exclude a stock</button>
+        <button type="button" className="linkbtn" style={{ fontSize: "var(--t-sm)", fontWeight: 600, textDecoration: "none" }} onClick={() => toFine("#exclude")}>Exclude a stock</button>
       </div>
       </>}
       <NeverTraded body={body} edit={edit} />
-      {!all && body.focus.mode === "prefer" && <span className="muted" style={{ fontSize: 13 }}>Prefer still trades all {universe.length} stocks; your focus goes first when slots compete.</span>}
+      {!all && body.focus.mode === "prefer" && <span className="muted" style={{ fontSize: "var(--t-cap)" }}>Prefer still trades all {universe.length} stocks; your focus goes first when slots compete.</span>}
     </section>
   );
 }
@@ -398,8 +398,8 @@ function BoldCard({ body, edit, ctx, usd }: { body: ConfigBody; edit: (b: Config
           className: cur !== null && i <= cur ? (i === cur ? "on" : "past") : undefined,
           content: <span aria-hidden="true" className="tick" style={{ height: 8 + i * 5 }} />,
         }))} />
-      <div className="kb-row muted" style={{ justifyContent: "space-between", fontSize: 13 }}><span>Careful</span><span>Max for {levelName}</span></div>
-      {lastOn < 4 && <span className="muted" style={{ fontSize: 13 }}>Steps above {steps[lastOn].name} would exceed {levelName}, so they're off.</span>}
+      <div className="kb-row muted" style={{ justifyContent: "space-between", fontSize: "var(--t-cap)" }}><span>Careful</span><span>Max for {levelName}</span></div>
+      {lastOn < 4 && <span className="muted" style={{ fontSize: "var(--t-cap)" }}>Steps above {steps[lastOn].name} would exceed {levelName}, so they're off.</span>}
       {DAY_RULES_ON && <div className="num kb-stats">
         <Stat k="Max loss a trade" v={usd0(usd.maxLoss)} />
         <Stat k="Largest position" v={usd0(usd.position)} />
@@ -438,7 +438,7 @@ function HoursCard({ body, edit, ctx }: { body: ConfigBody; edit: (b: ConfigBody
         onChange={(k) => edit({ ...body, timing: { ...body.timing, ...hoursWindow(k, b) } })}
         options={HOURS.map((h) => ({ value: h.key, label: h.name }))} />
       <DayBar body={body} />
-      <span className="num swap muted" style={{ fontSize: 13 }}>
+      <span className="num swap muted" style={{ fontSize: "var(--t-cap)" }}>
         {shape === null && "Custom hours (Fine-tune) · "}New trades {body.timing.entry_start}–{body.timing.entry_end} ET · amber = Fed/CPI quiet (±{body.timing.event_window_min} min) · red = sell-all 15:55
       </span>
     </section>
@@ -459,7 +459,7 @@ function SafetyCard({ body, edit, ctx, toFine }: { body: ConfigBody; edit: (b: C
       <div className="kb-pills">
         {CAUTION.map((c) => <PillSwitch key={c.key} label={c.name} on={on[c.key]} onChange={(v) => edit(setCaution(body, c.key, v, b))} />)}
       </div>
-      <span className="swap muted" style={{ fontSize: 13, lineHeight: 1.5 }}>{note}</span>
+      <span className="swap muted" style={{ fontSize: "var(--t-cap)", lineHeight: 1.5 }}>{note}</span>
       <details className="kb-locked">
         <summary>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--gain)" strokeWidth="2.5" aria-hidden="true"><path d="M5 12 L10 17 L19 7" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -467,7 +467,7 @@ function SafetyCard({ body, edit, ctx, toFine }: { body: ConfigBody; edit: (b: C
         </summary>
         <ul>{LOCKED.map((l) => <li key={l}>{l}</li>)}</ul>
       </details>
-      <button type="button" className="linkbtn" style={{ alignSelf: "flex-start", fontSize: 14, textDecoration: "none" }} onClick={() => toFine("#g-timing")}>Exact minutes and levels in Fine-tune</button>
+      <button type="button" className="linkbtn" style={{ alignSelf: "flex-start", fontSize: "var(--t-sm)", textDecoration: "none" }} onClick={() => toFine("#g-timing")}>Exact minutes and levels in Fine-tune</button>
     </section>
   );
 }
@@ -486,9 +486,9 @@ function OutcomeBar({ est, maxLoss, changes, save, pendingDate, canApply, invali
         <span className="hide-sm" style={{ color: changes ? "var(--sea-ink)" : "var(--stale)", fontWeight: 600 }}>
           {changes ? `${changes} change${changes === 1 ? "" : "s"}` : pendingDate ? `Applies ${openLabel(pendingDate)}` : "Same as now"}
         </span>
-        <span className={`hide-sm ${save.kind === "error" ? "loss" : "muted"}`} aria-live="polite" style={{ fontSize: 13 }}>{saveText}</span>
+        <span className={`hide-sm ${save.kind === "error" ? "loss" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-cap)" }}>{saveText}</span>
       </div>
-      {invalid && changes > 0 && <span id="kb-dock-why" className="kb-warn hide-sm" style={{ fontSize: 13, maxWidth: 200 }}>{invalid}</span>}
+      {invalid && changes > 0 && <span id="kb-dock-why" className="kb-warn hide-sm" style={{ fontSize: "var(--t-cap)", maxWidth: 200 }}>{invalid}</span>}
       {onUndo && <button type="button" className="kb-dock-undo" onClick={onUndo}>Undo</button>}
       <button type="button" className="primary kb-dock-go" disabled={!canApply} aria-describedby={invalid && changes > 0 ? "kb-dock-why" : undefined} onClick={onReview}>Review &amp; apply</button>
     </div>
@@ -520,7 +520,7 @@ function ReviewSheet({ open, onClose, fallbackFocus, diff, est, estBase, maxLoss
       {open && (
         <div className="kb-sheet-in">
           <div className="kb-row">
-            <h2 id="rv-h" style={{ margin: 0, flex: 1, fontSize: 20 }}>Review changes</h2>
+            <h2 id="rv-h" style={{ margin: 0, flex: 1, fontSize: "var(--t-lg)" }}>Review changes</h2>
             <button type="button" className="kb-x" aria-label="Close" onClick={onClose}>×</button>
           </div>
           {diff.length ? (
@@ -534,18 +534,18 @@ function ReviewSheet({ open, onClose, fallbackFocus, diff, est, estBase, maxLoss
           ) : <p className="muted" style={{ margin: 0 }}>Nothing differs from the settings that apply now.</p>}
           <div className="kb-impact">
             <span className="cap">Impact</span>
-            <span className="num" style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em" }}>{est.unmeasured.length ? "Trades a month not measured yet" : `≈ ${Math.round(est.perMonth)} trades a month`}
-              <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}> now ≈ {Math.round(estBase)}</span></span>
-            <span className="num" style={{ fontSize: 15 }}>Max loss a trade <b>{usd0(maxLoss)}</b> <span className="muted">now {usd0(maxLossBase)}</span></span>
-            <span className="muted" style={{ fontSize: 14, lineHeight: 1.5 }}>{paceText(est)}{est.spyNotEstimated && est.perMonth > 0 ? " The SPY late-day rule adds up to 1 a day on qualifying days (not estimated yet)." : ""}</span>
+            <span className="num" style={{ fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{est.unmeasured.length ? "Trades a month not measured yet" : `≈ ${Math.round(est.perMonth)} trades a month`}
+              <span className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 500 }}> now ≈ {Math.round(estBase)}</span></span>
+            <span className="num" style={{ fontSize: "var(--t-sm)" }}>Max loss a trade <b>{usd0(maxLoss)}</b> <span className="muted">now {usd0(maxLossBase)}</span></span>
+            <span className="muted" style={{ fontSize: "var(--t-sm)", lineHeight: 1.5 }}>{paceText(est)}{est.spyNotEstimated && est.perMonth > 0 ? " The SPY late-day rule adds up to 1 a day on qualifying days (not estimated yet)." : ""}</span>
           </div>
-          <span className="muted" style={{ fontSize: 14, lineHeight: 1.5 }}>
+          <span className="muted" style={{ fontSize: "var(--t-sm)", lineHeight: 1.5 }}>
             Applies at the next open, likely {openLabel(nextOpen)}. Open trades keep their rules. <b style={{ color: "var(--ink)" }}>Starts a new chapter in your report</b> (version {nextVersion}).
           </span>
-          {refused.length > 0 && <span style={{ fontSize: 14, color: "var(--loss)", lineHeight: 1.5 }}>Left out, never traded: {refused.join(", ")}.</span>}
-          {errors.length > 0 && <ul className="kb-warn" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
-          {error && <p className="loss" role="alert" style={{ margin: 0, fontSize: 14 }}>{error}</p>}
-          <button type="button" className="primary" style={{ minHeight: 52, fontSize: 16 }} disabled={!canApply} onClick={onApply}>{busy ? "Applying…" : "Apply at next open"}</button>
+          {refused.length > 0 && <span style={{ fontSize: "var(--t-sm)", color: "var(--loss)", lineHeight: 1.5 }}>Left out, never traded: {refused.join(", ")}.</span>}
+          {errors.length > 0 && <ul className="kb-warn" style={{ margin: 0, paddingLeft: 18, fontSize: "var(--t-sm)" }}>{errors.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {error && <p className="loss" role="alert" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{error}</p>}
+          <button type="button" className="primary" style={{ minHeight: 52, fontSize: "var(--t-md)" }} disabled={!canApply} onClick={onApply}>{busy ? "Applying…" : "Apply at next open"}</button>
           <button type="button" onClick={onReset} disabled={busy}>Reset to {levelName} defaults</button>
         </div>
       )}

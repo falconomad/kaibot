@@ -49,7 +49,8 @@ describe("Trade detail page states", () => {
     expect(html).toContain('class="kv" style="grid-template-columns:auto minmax(0, 1fr)"');
     // 260 units, at most 320 px wide: 13 px labels show at 12.8 px in a 320 px screen's card (256 px) and at most 16 px
     expect(html).toMatch(/<svg viewBox="0 0 260 210" style="width:100%;max-width:320px" role="img"/);
-    const labels = [...html.matchAll(/<text x="(\d+)" y="[\d.]+" font-size="(\d+)"[^>]*>([^<]*)<\/text>/g)];
+    // #1371: the labels' size comes from .axis (--t-cap, 13 px), not an SVG attribute
+    const labels = [...html.matchAll(/<text x="(\d+)" y="[\d.]+"[^>]*class="num axis"[^>]*>([^<]*)<\/text>/g)].map((m) => [m[0], m[1], "13", m[2]]);
     expect(labels).toHaveLength(4);
     for (const [, x, size, words] of labels) {
       expect(Number(size) * (256 / 260)).toBeGreaterThanOrEqual(12);

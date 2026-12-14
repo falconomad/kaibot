@@ -86,7 +86,7 @@ describe("#886: the device clock five minutes wrong either way changes nothing",
     expect(tradingLine(x)).toBe("State unknown — the engine's clock is 10 min ahead of the database's");
     expect([x.kind, x.tone, x.needsYou]).toEqual(["unknown", "warn", true]);
     const c = engineChip({ heartbeat: [ahead] } as unknown as Overview, run());
-    expect([c.live, c.text]).toEqual([false, "Engine clock ahead"]);
+    expect([c.live, c.text]).toEqual([false, "kaibo's clock ahead"]);
     // a few seconds ahead is ordinary jitter: still live
     expect(tradingState(run(), ov(beat(iso(OPEN + 10_000)))).kind).toBe("holding");
   });
@@ -103,14 +103,14 @@ describe("#886 (W-11): the engine is late before the open", () => {
     expect(x.needsYou).toBe(true);
     expect(tradingLine(x)).toMatch(/^Not running — expected since \d\d:\d\d( \(\d\d:\d\d ET\)| ET), not seen yet$/);
     const c = engineChip({ heartbeat: [FRI] } as unknown as Overview, run());
-    expect([c.text, c.live, c.asleep, c.late]).toEqual(["Engine late", false, false, true]);
-    expect(c.note).toMatch(/^Engine expected since \d\d:\d\d( \(\d\d:\d\d ET\)| ET), not seen yet · check the Mac before the open$/);
+    expect([c.text, c.live, c.asleep, c.late]).toEqual(["kaibo late", false, false, true]);
+    expect(c.note).toMatch(/^kaibo expected since \d\d:\d\d( \(\d\d:\d\d ET\)| ET), not seen yet · check the Mac before the open$/);
     expect(lateSince(new Date(mon("08:50")), FRI)?.toISOString()).toBe("2026-11-30T12:45:00.000Z"); // 13:45 CET
   });
   it("no heartbeat at all is late too", () => {
     vi.useFakeTimers({ now: mon("08:50"), toFake: ["Date"] });
     expect(tradingState(run(), ov(null)).tone).toBe("warn");
-    expect(engineChip({ heartbeat: [] } as unknown as Overview, run()).text).toBe("Engine late");
+    expect(engineChip({ heartbeat: [] } as unknown as Overview, run()).text).toBe("kaibo late");
   });
   it("calm before the wake time plus 10 minutes, at night, at weekends, on a holiday, and once it has beaten today", () => {
     const calm = (now: number, b: Heartbeat | null = FRI) => { vi.useFakeTimers({ now, toFake: ["Date"] }); const x = tradingState(run(), ov(b)); return `${x.tone} ${tradingLine(x)}`.split(" ")[0] === "calm" ? "calm" : tradingLine(x); };

@@ -115,8 +115,13 @@ book:
     start_offsets_sessions: [0, 5, 10, 15, 20]   # the window's first; 0 is the judged run); the spread is printed
     offsets_min: 5                 #   fewer offsets than this: unknown; a book with no return sleeve: holds
     median_above: 0.0
-  cash: zero                      # judged with idle cash at 0%, which is what the paper account shows; the
-                                   # Treasury-bill version is reported beside it (ticket 2.4)
+  cash:                            # #1248 (audit 4 R-9): ONE idle-cash convention for books, dated; printed per row
+    judged: zero                   #   B1 to B3 on the research window: idle cash at 0%, as judged so far (decision 23:
+                                   #   changing what that table judges is a gate change and is not made)
+    reported: tbill                #   the Treasury-bill view is printed beside it (ticket 2.4)
+    decided: tbill                 #   decision 23 row 5 (the owner, 4 Dec 2026): a book run made on or after
+    decided_from: 2026-12-04       #   `decided_from` is judged with idle cash in T-bills on the hold-out; a run made
+                                   #   before it never counts as a pass under the T-bill convention
   final_requires:
     engine: simbroker
     cost_model: v2

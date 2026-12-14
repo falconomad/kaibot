@@ -25,7 +25,7 @@ export function InstallApp() {
           {offer && <p><button type="button" className="primary full-sm" onClick={() => void install()}>Add {NAME} to this device</button></p>}
           {asked === "accepted" && <p role="status">Added. Look for the {NAME} icon on your home screen.</p>}
           {!offer && asked !== "accepted" && <ol className="sheet-list">{steps.map((s) => <li key={s}>{s}</li>)}</ol>}
-          <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>You sign in once more inside the installed app, with the 6-digit code from the sign-in email.
+          <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>You sign in once more inside the installed app, with the 6-digit code from the sign-in email.
             The app shows live data only: without a connection it opens and says so, and never shows old prices.</p>
         </>
       )}

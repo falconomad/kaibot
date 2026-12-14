@@ -10,6 +10,7 @@
 import type { Halt, TapeItem } from "./api";
 import { haltText } from "./derive";
 import { EVENT_LABELS, EVENT_SEVERITY } from "./eventNames";
+import { plainWords } from "./plain";
 import { NAME } from "../brand/brand";
 
 export const KEY = "kb.lastLook";
@@ -83,7 +84,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
       const h: Halt = { kind: String(last.payload?.kind ?? "halt"), reason: String(last.payload?.reason ?? ""), ts: last.ts };
       out.push({ key: "halt", text: `Halt: ${haltText(h)}${times}`, to: q("alerts", last.ts), tone: "red", ts: last.ts });
     } else {
-      const label = EVENT_LABELS[type] ?? type.replace(/_/g, " ");
+      const label = plainWords(EVENT_LABELS[type] ?? type.replace(/_/g, " "));
       out.push({ key: type, text: `${label}${times}`, to: "/safety", tone: EVENT_SEVERITY[type] === "critical" ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
     }
   }

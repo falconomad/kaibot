@@ -18,7 +18,7 @@ export function evidenceVerdict(e: Evidence | undefined): { frac: number; text: 
     return { frac, text: `${e.n} trades: too few to say anything yet (need ≥ 30 for an interval).`, tone: "flat" };
   const ci = `95% interval for the average trade: ${fmtR(e.ci_lo)} to ${fmtR(e.ci_hi)}`;
   // W-8 (#885): no fixed trade count here: whether a rule may trade real money is the engine's go / no-go (Gate page)
-  if (e.ci_lo > 0) return { frac, text: `${ci}. Above zero so far; that alone lets no rule trade real money (see Go / no-go).`, tone: "gain" };
+  if (e.ci_lo > 0) return { frac, text: `${ci}. Above zero so far; that alone lets no rule trade real money (see Rule › Evidence).`, tone: "gain" };
   if (e.ci_hi < 0) return { frac, text: `${ci}. Below zero: the strategy is losing money after costs.`, tone: "loss" };
   return { frac, text: `${ci}. It includes zero: no evidence of an edge yet.`, tone: "flat" };
 }
@@ -56,8 +56,8 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
   const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean };
-  if (run.status === "paused") add("Entries paused", "warn");
-  if (detail.halted) add("Engine halted entries for today", "breach");
+  if (run.status === "paused") add("Buying paused", "warn");
+  if (detail.halted) add(`${NAME} halted buying for today`, "breach");
   if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;
@@ -75,9 +75,9 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   else if (stop !== null && dayPct < 0 && -dayPct >= 0.8 * stop) add("Close to the daily stop", "warn");
   // W4-02: the book's own end line is the engine's to act on (it closes the book and says so in a halt); the strip
   // warns as it nears and does not claim a breach of a line the engine has not reported reached
-  if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the book's end line (${lim.runDd}% below its peak)`, "warn"); }
-  else if (lim && lim.dd >= lim.runDd) add(`Run drawdown cap reached (${lim.runDd}%)`, "breach");
-  else if (lim && lim.dd >= 0.8 * lim.runDd) add("Close to the run drawdown cap", "warn");
+  if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the pot's end line (${lim.runDd}% below its peak)`, "warn"); }
+  else if (lim && lim.dd >= lim.runDd) add(`The pot fell ${lim.runDd}% below its peak: the run ends`, "breach");
+  else if (lim && lim.dd >= 0.8 * lim.runDd) add(`Close to the run's end line (${lim.runDd}% below its peak)`, "warn");
   return { severity, items: [...new Set(items)], red: [...new Set(red)] };
 }
 
@@ -101,20 +101,20 @@ export function runEndedRed(run: Pick<Run, "status" | "end_reason">): string[] {
 }
 
 export const HALT_TEXT: Record<string, string> = {
-  daily_stop: "Daily stop: flattened and halted for today",
-  run_drawdown: "Run drawdown cap: run ended",
-  drift: "Positions differ from the broker: entries halted",
-  engine_errors: "Repeated engine errors: entries halted",
-  calendar_stale: "Event calendar out of date: entries halted",
+  daily_stop: "Daily stop: everything sold and halted for today",
+  run_drawdown: "The pot fell to its end line below its peak: run ended",
+  drift: "Positions differ from the broker: buying halted",
+  engine_errors: `Repeated errors in ${NAME}: buying halted`,
+  calendar_stale: "Event calendar out of date: buying halted",
   three_stops: "3 daily stops in ~10 sessions: run paused",
-  watchdog: "Engine went quiet: watchdog cancelled unfilled entries",
-  deadman: "Dead-man check ran at 15:56 ET",
+  watchdog: `${NAME} went quiet: the backup guard cancelled unfilled buys`,
+  deadman: "The last-resort check ran at 15:56 ET",
   losses: "3 losses in a row: 60-minute pause",
-  config: "Strategy settings refused: the level's defaults apply",
-  llm_budget: "Monthly LLM budget reached: no new entries",
-  broker_rejects: "The broker rejected several orders in a row: entries halted",
+  config: "Rule settings refused: the level's defaults apply",
+  llm_budget: "Monthly AI cost limit reached: no new buys",
+  broker_rejects: "The broker rejected several orders in a row: buying halted",
   // the replicator's notes for the dashboard: trading is not affected (engine/__main__.report_conflicts)
-  replica_conflict: "The dashboard's copy differs from the engine's record: trading goes on",
+  replica_conflict: `The dashboard's copy differs from ${NAME}'s record: trading goes on`,
   replica_poison: "The dashboard's copy lacks a record it refused: trading goes on",
 };
 export const haltText = (h: Halt) =>
@@ -158,7 +158,7 @@ export function flagged(groups: AttributionGroup[]) {
   return groups.filter((g) => g.flag).sort((a, b) => (a.flag === b.flag ? a.pnl - b.pnl : a.flag === "kill" ? -1 : 1));
 }
 export const DIM_LABEL: Record<string, string> = {
-  strategy: "Strategy", exit_reason: "How it closed", hour_et: "Entry hour (ET)", weekday: "Weekday", symbol: "Stock",
+  strategy: "Rule", exit_reason: "How it closed", hour_et: "Entry hour (ET)", weekday: "Weekday", symbol: "Stock",
 };
 
 /** Seconds since an ISO timestamp. */
@@ -166,16 +166,16 @@ export const ageS = (iso: string, now = serverNow()) => Math.max(0, (now - new D
 
 /** Plain-language summary of today's dip scan (engine heartbeat). Never claims a cause the counters don't show. */
 export function scanSummary(sc: Scan | null | undefined, entries = 0): { headline: string; lines: string[] } {
-  if (!sc) return { headline: "No scan yet today", lines: ["The engine reports its scan once the session has started."] };
+  if (!sc) return { headline: "No scan yet today", lines: [`${NAME} reports its scan once the session has started.`] };
   const vetoed = Object.values(sc.vetoed ?? {}).reduce((a, b) => a + b, 0);
   const lines = [`${sc.bars} five-minute bars scanned, ${sc.checks.toLocaleString("en-US")} stock checks`];
   if (sc.regime_off) lines.push(`${sc.regime_off} bars skipped: market regime off (SPY weak or VIX > 35)`);
   for (const [why, n] of Object.entries(sc.vetoed ?? {}).sort((a, b) => b[1] - a[1])) lines.push(`${n} vetoed: ${why}`);
-  if (sc.to_room) lines.push(`${sc.to_room} sent to the agent room`);
+  if (sc.to_room) lines.push(`${sc.to_room} sent to the news check`);
   if (sc.near) lines.push(`${sc.near} near-misses (a rebound formed but the dip didn't qualify)`);
   const headline = sc.setups === 0
     ? (sc.bars === 0 ? "Waiting for the first 5-minute bar (09:40 ET)" : "No qualifying dip yet today")
-    : `${sc.setups} setup${sc.setups === 1 ? "" : "s"} found · ${vetoed} vetoed · ${entries} entered`;
+    : `${sc.setups} candidate${sc.setups === 1 ? "" : "s"} found · ${vetoed} stopped · ${entries} bought`;
   return { headline, lines };
 }
 

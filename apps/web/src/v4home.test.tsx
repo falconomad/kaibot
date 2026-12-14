@@ -31,7 +31,7 @@ describe("Home status rows", () => {
     // ZZZQ under an intraday rule: a position that should carry a broker stop (trend_momentum has none by design)
     const b = parseBook({ ...RAW_BOOK, positions: RAW_BOOK.positions.map((p) => (p.symbol === "ZZZQ" ? { ...p, rule: "orb" } : p)) }, 1);
     const html = inRouter(<HomeStatus run={run} overview={ov()} engineLive={false} book={b} risk={{ severity: "ok", items: [] }} />);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">Engine offline · no new trades until it is back/);
+    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">kaibo is not running · no new trades until it is back/);
     expect(html).toMatch(/class="status-row breach"[^>]*>.*1 stock has no safety stop/);
   });
   it("a replay says so; nothing else when all is well", () => {
@@ -59,7 +59,7 @@ describe("Home holdings and page", () => {
     const t = text(html);
     expect(t).toContain("Paper pot $10,000.00");
     expect(t).toContain("$0.00 all time"); // a new run starts flat
-    expect(t).toContain("Details vs S&P 500, go / no-go, the rule"); // #1332 d
+    expect(t).toContain("Details vs S&P 500, real money, the rule"); // #1332 d
     expect(html).toContain('class="desk-only meters home-meters"');
     expect(t).not.toContain("Latest trades");
     const shell = render(<Shell />, { seeds: [{ key: ["runs"], data: [run] },

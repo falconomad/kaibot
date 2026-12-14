@@ -74,7 +74,11 @@ previous config/gate_v3.yaml sha256: `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81
 
 re-score job: `gate-v3-1-rescore-b2-a1-2026-12-08`
 
-config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`
+The hash below is the file's current one: #1248 (14 Dec 2026) later wrote decision 23's dated idle-cash
+convention into `book.cash` (decision 23's implementation record names this decision's hash, `be5a4349…`, as its
+previous one). B2 is unchanged.
+
+config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`
 
 ## 7. The owner's other answers of 8 Dec 2026 (recorded on their issues)
 
