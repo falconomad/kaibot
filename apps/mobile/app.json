@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "kaibo",
+    "slug": "kaibo",
+    "scheme": "kaibo",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0A0B0D",
+    "ios": { "bundleIdentifier": "dev.kaibo.personal", "supportsTablet": true },
+    "android": { "package": "dev.kaibo.personal" },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": { "typedRoutes": false, "tsconfigPaths": true }
+  }
+}

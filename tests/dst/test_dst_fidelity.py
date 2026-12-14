@@ -119,6 +119,10 @@ def test_the_hand_written_split_under_a_stop_reports_its_defect_once(monkeypatch
     from test_822_split_and_failsafe_sale import SPLIT_UNDER_STOP
 
     monkeypatch.setattr(CorporateActions, "_announced_splits", lambda self, today, rows: None)
+    # and the late retry's split credit on a flat book (seeds 2797239635 / 2797244405) taken away too: it adopts the
+    # split's 23 new shares left after the stop's sale from Alpaca's record (correct books), which heals the planted
+    # defect by another path; the check's teeth are what this test proves
+    monkeypatch.setattr(CorporateActions, "_late_credits_flat", lambda self, b: None)
     res = World(SPLIT_UNDER_STOP).run()
     assert len([v for v in res.violations if "are not the venue's" in v or "reconciliation" in v]) == 1, \
         res.report()

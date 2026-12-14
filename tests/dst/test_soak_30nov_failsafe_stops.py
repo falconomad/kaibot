@@ -48,6 +48,10 @@ def _no_running_adoption(monkeypatch):
     monkeypatch.setattr(ld.LiveDaily, "_adopt_filled_stops", lambda self, om: [])
 
 
+def _no_merger_adoption(monkeypatch):
+    monkeypatch.setattr(ld.LiveDaily, "_adopt_gone", lambda self, symbol: [])
+
+
 def _buys(res, day: str, symbol: str) -> list[str]:
     tag = f"-{symbol}-{day.replace('-', '')}-buy-"
     return [t for t in res.trace if " om_intent " in t and tag in t]
@@ -101,10 +105,56 @@ def test_the_account_guard_knows_the_managers_own_stop_while_its_cancel_is_lost(
 
 
 def test_without_the_start_adoption_the_merged_stop_blocks_every_buy(monkeypatch):
-    """The teeth: the stop never adopted (as at 1e03bf16), so neither the cancel nor the guard knows it."""
+    """The teeth: the stop never adopted (as at 1e03bf16: no start-up adoption, and since the soak of 13 Dec no
+    adoption by the merger's cancel either), so neither the cancel nor the guard knows it."""
     _no_start_adoption(monkeypatch)
+    _no_merger_adoption(monkeypatch)
     res = run_scenario(MERGER)
     assert any("latest decision wanted ('C',)" in v for v in res.violations), res.report()
+
+
+# Nightly soak of 12-13 Dec 2026 (run 49135274574, seed 626475047, christmas_no_calendar): the engine is PAUSED (not
+# killed) for two minutes after D1's buy filled, so the watchdog rests its emergency stop on B and the engine wakes in
+# the same process: no start-up, so no start-up adoption. The cash merger at D2's open removed B before any send
+# adopted the stop; `cancel_symbol` cancelled only the orders the manager knew, the stop rested on and the account
+# guard stopped every buy for good (C never bought).
+PAUSED_AFTER_FILL = (Outage(et(D1, "15:54"), 2, kill=False),)
+MERGER_PAUSED = quiet({D1: ("B",), D2: (), D3: ("C",)}, watchdog=True, book_loop=True, outages=PAUSED_AFTER_FILL,
+                      forced=(Forced("ca_merger", f"B|{D2}", 1.2),))
+
+
+def test_a_fail_safe_stop_never_adopted_is_cancelled_by_the_cash_merger_and_never_blocks_the_buys():
+    res = run_scenario(MERGER_PAUSED)
+    assert res.ok, res.report()
+    assert any("dmstop" in t and "state=canceled" in t for t in res.trace), res.report()
+    assert _buys(res, D3, "C"), res.report()
+
+
+def test_without_the_merger_adoption_the_paused_engines_stop_blocks_every_buy(monkeypatch):
+    """The teeth (main at 9070f8f): the merger's cancel adopts nothing, the stop rests on, C is never bought."""
+    _no_merger_adoption(monkeypatch)
+    res = run_scenario(MERGER_PAUSED)
+    assert any("latest decision wanted ('C',)" in v for v in res.violations), res.report()
+
+
+def test_the_merger_cancel_of_an_unadopted_stop_is_tried_again_when_open_orders_were_unreadable(monkeypatch):
+    """The open orders unreadable at the merger's cancel (the adoption returns None): asked again at the next sync,
+    so the stop is cancelled and the buys go out on D3."""
+    from kaibot.engine import protect
+
+    real, calls = protect.ProtectiveStops.adopt, []
+
+    def first_unread(self, sleeves, session=None, only=None):
+        calls.append(only)
+        if only == {"B"} and len(calls) == 1:
+            return None
+        return real(self, sleeves, session, only)
+
+    monkeypatch.setattr(protect.ProtectiveStops, "adopt", first_unread)
+    res = run_scenario(MERGER_PAUSED)
+    assert res.ok, res.report()
+    assert any("dmstop" in t and "state=canceled" in t for t in res.trace), res.report()
+    assert _buys(res, D3, "C"), res.report()
 
 
 # ---------------------------------------------------------------- 429s in the send window (audit 3, T-5)

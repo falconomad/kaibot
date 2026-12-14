@@ -279,8 +279,9 @@ def test_index_weight_above_one_asks_for_the_cap_itself_not_a_guard_cut():
 
 def test_ranked_size_takes_another_sleeves_dollars_off_the_name_cap_before_any_guard():
     p = ranked().build([T("a", {"A": 1.0})], {("o", "A"): 120}, {"A": inst(atr=0.5)}, equity=EQ)
-    # the name cap $15,000 less o's $12,000: 30 shares, sized so, not cut by the outer guard
-    assert p.targets == {("a", "A"): 30} and p.binding == {("a", "A"): "vol"} and p.guarded == {}
+    # the name cap $15,000 less o's $12,000: 30 shares, sized so, not cut by the outer guard; the per-name cap
+    # decided it, so it is labelled `name_cap` (audit 4 S-9, #1265; it was `vol` before)
+    assert p.targets == {("a", "A"): 30} and p.binding == {("a", "A"): "name_cap"} and p.guarded == {}
 
 
 def test_index_mode_sleeve_budget_is_a_percent_of_equity():

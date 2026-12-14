@@ -371,16 +371,17 @@ describe("the market's session, for the phones' compact line (27 Nov 2026)", () 
   });
   it("every session has a short label, and the compact line is the state and the session", () => {
     expect(MARKET_SHORT).toEqual({ pre_market: "Pre-market", open: "Open", early_close: "Early close", after_hours: "After hours",
-      closed: "Closed", holiday: "Holiday" });
+      closed: "market closed", holiday: "Holiday" });
     const late = Date.parse("2026-11-24T02:30:00Z"); // Mon 21:30 ET
     const h = s(run(), ov(beat({ state: "market_closed" }, late)), undefined, late);
     expect(tradingLine(h)).toBe("Holding — market closed");
-    expect(shortLine(h, marketSession(late))).toBe("Holding · Closed");
+    expect(shortLine(h, marketSession(late))).toBe("Holding · market closed");
     const sell = s(run({ status: "paused" }), ov(beat({ state: "managing" })));
     expect(shortLine(sell, "after_hours")).toBe("Selling only · After hours");
     expect(shortLine(sell, "after_hours", "tiny")).toBe("Sell only · After hours");
     expect(shortLine(sell, "after_hours", "tinier")).toBe("Sell only · After");
-    expect(MARKET_TINY).toEqual({ pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "Closed", holiday: "Holiday" });
+    expect(shortLine(h, "closed", "tinier")).toBe("Holding"); // #1336 a: no bare "Closed" at 380 px and under
+    expect(MARKET_TINY).toEqual({ pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "", holiday: "Holiday" });
     expect(LABEL_TINY).toEqual({ buying: "Buying", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
       offline: "Offline", unknown: "Unknown" });
   });

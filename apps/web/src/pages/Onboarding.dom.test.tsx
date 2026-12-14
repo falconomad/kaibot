@@ -62,6 +62,7 @@ describe("Start over with a run in progress", () => {
     await settle();
     await click("Sell all and start over");
     expect(page()).toContain("How much paper money should kaibo trade?");
+    expect(q<HTMLInputElement>('input[aria-label="Amount in US dollars"]')!.value).toBe("$4,500"); // #1335 g: from the pot ($4,500.40)
     await throughSteps();
     expect(page()).toContain("This sells all 4 stocks of your current run (about $3,051.70) as soon as the market is open, and ends that run for good.");
     const last = button("Sell 4 stocks and start the new run")!;

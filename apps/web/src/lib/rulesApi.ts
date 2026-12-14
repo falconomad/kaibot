@@ -4,7 +4,7 @@
 // test plan and the test-budget row, which only the server may do (decision 25 section 4: "the budget is enforced
 // server-side, not only in the UI").
 import { newKey } from "./intentkey";
-import { api } from "./api";
+import { rulesRpc } from "./rulesRpc";
 import { budgetFrom, fieldsFrom, menuFrom, ruleFrom, setMenu, toWire, type Budget, type RuleFields, type SignalOpt, type StoredRule } from "./rules";
 
 export interface Library {
@@ -33,7 +33,7 @@ const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v
 
 /** R3: every rule, the budget, the menu and the lists. Without the storage: the device's drafts, no budget. */
 export async function library(): Promise<Library> {
-  const raw = await api.rules();
+  const raw = await rulesRpc.rules();
   const local = readLocal();
   if (raw === null) return { storage: false, budget: null, ideasTested: null, rules: local, menu: menuFrom(null), lists: [] };
   const o = obj(raw);
@@ -52,14 +52,14 @@ export async function library(): Promise<Library> {
 
 export async function getRule(id: string): Promise<StoredRule | null> {
   if (isLocal(id)) return readLocal().find((r) => r.id === id) ?? null;
-  return ruleFrom(await api.rule(id));
+  return ruleFrom(await rulesRpc.rule(id));
 }
 
 /** Save a draft (the builder saves by itself). The server's when it is there; else this device. A local draft moves
  *  to the server on its first save once the storage exists (and leaves the device). Saving a frozen rule's id makes a
  *  new draft on the server (0073), never an edit. */
 export async function saveDraft(id: string | null, name: string, fields: RuleFields, why: string, now = new Date()): Promise<StoredRule> {
-  const raw = await api.saveRule(id && !isLocal(id) ? id : null, toWire(name, fields, why));
+  const raw = await rulesRpc.saveRule(id && !isLocal(id) ? id : null, toWire(name, fields, why));
   if (raw !== null) {
     const saved = ruleFrom(raw);
     if (!saved) throw new Error("the server's answer had no rule in it");
@@ -88,7 +88,7 @@ export function freezeError(e: unknown): string {
 /** Freeze and submit one test, with the hash of the plan the owner read. Null when the storage is not there. */
 export async function freeze(id: string, planSha: string | null): Promise<{ rule: StoredRule | null; budget: Budget | null } | null> {
   if (isLocal(id) || !planSha) return null;
-  const raw = await api.freezeRule(id, planSha);
+  const raw = await rulesRpc.freezeRule(id, planSha);
   if (raw === null) return null;
   const o = obj(raw);
   return { rule: ruleFrom(o.rule), budget: budgetFrom(o.budget) };
@@ -99,5 +99,5 @@ export async function retire(id: string): Promise<boolean> {
     writeLocal(readLocal().map((r) => (r.id === id ? { ...r, state: "retired" as const } : r)));
     return true;
   }
-  return (await api.retireRule(id)) !== null;
+  return (await rulesRpc.retireRule(id)) !== null;
 }

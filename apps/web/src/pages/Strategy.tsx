@@ -4,6 +4,7 @@
 // Every control is bounded by `kb_get_config.bounds`, so a setting can only make Kaibot pickier or smaller. Presets and
 // Boldness are shortcuts that write the same body fields. Changes apply at the next session open as a new version.
 // Paper trading only: there is no live-trading control here, and server text is always rendered as plain text.
+import { ErrorState } from "../components/States";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -45,15 +46,8 @@ export function Strategy() {
       </section>
     );
   if (q.isPending) return <StrategySkeleton />;
-  if (q.isError || !q.data)
-    return (
-      <section className="card" role="alert">
-        <h2>Strategy settings aren't available</h2>
-        <p className="muted" style={{ margin: 0 }}>The server couldn't load your settings: <span className="loss">{String((q.error as Error)?.message ?? "no data")}</span>.{" "}
-          Nothing in the engine changed: these settings belong to the day rules, which are switched off.</p>
-        <button type="button" style={{ alignSelf: "flex-start", marginTop: 12 }} onClick={() => { void q.refetch(); }}>Try again</button>
-      </section>
-    );
+  // #1335 i: the shared error state (Try again, the server's sentence behind Details); the settings belong to the retired day rules
+  if (q.isError || !q.data) return <ErrorState what="Strategy settings (retired day rules)" error={q.error ?? new Error("no data")} retry={() => { void q.refetch(); }} />;
   const pot = livePot(run, overview, book.data).pot;
   return <Editor key={run.id} runId={run.id} resp={q.data} pot={Number.isFinite(pot) ? pot : run.amount_usd} />;
 }
