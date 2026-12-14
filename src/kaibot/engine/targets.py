@@ -39,6 +39,7 @@ from_plan` turns into this loop's input) or, on the research path, from the froz
 from __future__ import annotations
 
 import contextlib
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, time
@@ -215,6 +216,16 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             diff += sum((r.left if r.side == "buy" else -r.left) for r in _orphans(om, t, session))
         if abs(diff) < 1e-9:
             continue
+        if diff < 0 and abs(diff - round(diff)) > 1e-9:
+            # seed 2797256256 (14 Dec 2026): the sleeve holds a split's fraction the venue kept. The sale goes out for
+            # the whole shares (the policy refuses a fraction, and the due sale waited a session); the fraction is
+            # sold by its own `split_fraction` sale (corporate.CorporateActions._sell_split_fractions)
+            whole = math.floor(-diff + 1e-9)
+            if whole < 1:
+                res.skipped.append((t.key, f"{t.symbol}: only a fraction of a share ({-diff:g}) to sell: its "
+                                           "split_fraction sale sells it"))
+                continue
+            diff = -float(whole)
         todo.append((t, diff))
     if sells_first:
         todo.sort(key=lambda x: x[1] > 0)  # stable: the caller's order within sales and within purchases
