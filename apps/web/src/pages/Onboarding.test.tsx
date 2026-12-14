@@ -64,7 +64,7 @@ describe("Onboarding contract: what the engine runs now", () => {
     seed.states = [3, 5000, "balanced", true];
     const t = text(render(<Onboarding />, { ...at, seeds: [health({ state: "market_closed", experiments: [exp] })] }));
     expect(t).not.toMatch(/ends each day flat|flat by 15:55|900/);
-    expect(t).toContain("That takes a rule passing the go / no-go test set in advance, on its live paper record, then a conversation.");
+    expect(t).toContain("That takes a rule passing the pass mark set in advance in its written test plan, on its live paper record, then a conversation.");
     expect(t).toContain("The Trend momentum paper experiment (it failed the ten-year test) holds stocks for weeks, overnight included, within the level's cap and stop line (at Balanced: up to 60% invested, retires if it falls 21% from its peak).");
     expect(t).toContain("No shorts or leverage, ever.");
     expect(t).not.toContain("No overnight positions");

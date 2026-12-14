@@ -229,14 +229,14 @@ describe("4. the shadow pre-open review: observer only", () => {
     const health: HealthResp = { now: "2026-11-19T14:00:00Z", heartbeat: [beat({ rules: { trend_momentum: { review_shadow: SHADOW_HB } } }, "2026-11-19T14:00:00Z", "trading")],
       halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } };
     const t = text(render(<Health />, { ctx: ctxFor(run), seeds: [{ key: ["health"], data: health }] }));
-    expect(t).toContain("Pre-open reviewer");
-    expect(t).toContain("observer · no effect on trades");
+    expect(t).toContain("News check");
+    expect(t).toContain("watching only · no effect on trades");
     expect(t).toContain("Would veto APA · would halve BBY");
   });
   it("no shadow block and no event: no row", () => {
     const health: HealthResp = { now: "2026-11-19T14:00:00Z", heartbeat: [beat({ rules: { trend_momentum: {} } })], halts: [], events: [],
       pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } };
-    expect(text(render(<Health />, { ctx: ctxFor(run), seeds: [{ key: ["health"], data: health }] }))).not.toContain("Pre-open reviewer");
+    expect(text(render(<Health />, { ctx: ctxFor(run), seeds: [{ key: ["health"], data: health }] }))).not.toContain("News check");
   });
 });
 

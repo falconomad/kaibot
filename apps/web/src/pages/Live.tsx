@@ -276,7 +276,7 @@ export function Live() {
       )}
 
       <details className="home-details">
-        <summary><span>Details</span><span className="muted">vs S&amp;P 500, go / no-go, the rule</span></summary>
+        <summary><span>Details</span><span className="muted">vs S&amp;P 500, real money, the rule</span></summary>
         <div className="home-details-body">
           <div className="kv">
             <span title={SPY_PRICE_ONLY}>S&amp;P 500 (SPY) price, same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
@@ -286,7 +286,7 @@ export function Live() {
               <span>{vsSameText(vsSame, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSame))}</span>
             </>}
           </div>
-          {vsSame !== null && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
+          {vsSame !== null && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
           {meters?.limits && run.kind === "paper" && (
             <div className="phone-only meters meters-home" aria-label="Limits">
               <LimitMeters meters={meters} />
@@ -297,18 +297,18 @@ export function Live() {
               that trades books no trade rows, so those figures never moved. The verdict is the engine's (Go / no-go), and
               the limits shown are the running rule's own, from the heartbeat. */}
           <section aria-labelledby="bar-h">
-            <h3 id="bar-h">Go / no-go</h3>
+            <h3 id="bar-h">Good enough for real money?</h3>
             {/* W4-06 (audit 4, #1220): the true state. The gate counts closed trades on the current code; the rule that trades
                 books none and the count starts again at each release, so the gate cannot judge it. */}
-            <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test. The test counts closed
-              trades on the current code; the rule that trades now books none, so it can neither pass nor fail there, and real money
+            <p style={{ fontSize: "var(--t-sm)", margin: 0 }}>No rule trades real money unless it passes its pass mark. The test counts closed
+              trades on the current version; the rule that trades now books none, so it can neither pass nor fail there, and real money
               stays barred for it. Its paper run is judged by how closely it tracks its replay instead. Details: <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
           </section>
-          {run.kind === "paper" && <p className="muted price-source" style={{ fontSize: 14, margin: 0 }}>{PRICE_SOURCE}</p>}
+          {run.kind === "paper" && <p className="muted price-source" style={{ fontSize: "var(--t-sm)", margin: 0 }}>{PRICE_SOURCE}</p>}
           {/* Third audit, W-19 (#887): the pot is not the broker's account total */}
-          {run.kind === "paper" && <p className="muted pot-inside" style={{ fontSize: 14, margin: 0 }}>The pot is the {money(run.amount_usd).replace(/\.00$/, "")} this run
+          {run.kind === "paper" && <p className="muted pot-inside" style={{ fontSize: "var(--t-sm)", margin: 0 }}>The pot is the {money(run.amount_usd).replace(/\.00$/, "")} this run
             started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
-          <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
+          <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
             {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
           {/* #1332 d: the rule's limits live on the Rule page; the two places a new reader needs are rows, not links in text */}
           <ul className="rows home-detail-rows">

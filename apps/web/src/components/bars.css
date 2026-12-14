@@ -7,7 +7,7 @@
 .bars-fig { text-align: right; white-space: nowrap; }
 .bars-near { color: var(--warn-text); }
 .bars-track { position: relative; height: 12px; }
-.bars-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--control); border-radius: 0 8px 8px 0; }
+.bars-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--control); border-radius: 0 var(--r-tag) var(--r-tag) 0; }
 .bars-cap { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--slate); }
 .bars-caplabel .bars-track { height: 16px; }
 .bars-caplabel .bars-track span { position: absolute; transform: translateX(-50%); font-size: var(--t-sm); color: var(--slate); white-space: nowrap; }

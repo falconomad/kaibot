@@ -84,7 +84,7 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
   });
   it("a replay keeps its own chip", () => {
     const run = paperRun({ kind: "replay", status: "ended" });
-    expect(text(topChip(shell(run, { process: "engine", ts: at(OPEN, 5), detail: { state: "trading" } })))).toBe("Engine: Replay past data");
+    expect(text(topChip(shell(run, { process: "engine", ts: at(OPEN, 5), detail: { state: "trading" } })))).toBe("kaibo: Replay past data");
   });
 });
 
@@ -140,8 +140,8 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     expect(c).toMatch(at760);
     expect(c).toMatch(new RegExp(`@media \\(max-width: 420px\\) \\{[^}]*\\}\\n {2}header\\.top \\.ts-chip \\.trading-line > b ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-tl \\{ display: inline; \\}\\n\\}`));
     expect(c).not.toMatch(/\.ts-chip \.trading-reason \{ display: none/);
-    expect(c).toMatch(/@media \(max-width: 400px\) \{ header\.top \.ts-chip \.trading-line \{ font-size: 12px; \} \}/);
-    expect(c).toMatch(/@media \(max-width: 380px\) \{ header\.top \.ts-chip \.trading-ss \{ display: none; \} header\.top \.ts-chip \.trading-st \{ display: inline; \} \}/);
+    expect(c).toMatch(/@media \(max-width: 420px\) \{ header\.top \.ts-chip \.trading-line \{ font-size: var\(--t-cap\); \} \}/);
+    expect(c).toMatch(/@media \(max-width: 420px\) \{ header\.top \.ts-chip \.trading-ss \{ display: none; \} header\.top \.ts-chip \.trading-st \{ display: inline; \} \}/);
     // the top bar's chip is never cut off on phones: no ellipsis, no max width, one line
     const top = /@media \(max-width: 760px\) \{\n {2}\/\* v4: one-row top bar([^]*?)\n\}/.exec(c)?.[1] ?? "";
     expect(top).toMatch(/header\.top \.engine-chip \{ flex: none; min-width: 0; white-space: nowrap; \}/);
@@ -210,8 +210,8 @@ describe("N3: a refused broker answer says what happened and links to the books"
     const html = render(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: [beat] } }),
       seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
-    expect(t).toContain("A broker answer was refused and not booked — orders may have gone out; check the books Check the books");
-    expect(html).toContain('<a href="#books">Check the books</a>');
+    expect(t).toContain("A broker answer was refused and not booked — orders may have gone out; check the books Check the records");
+    expect(html).toContain('<a href="#books">Check the records</a>');
     expect(html).toContain('<li id="books">');
     // another failed multi-day step keeps the registry's label
     expect(t).toContain("Multi-day step failed (no orders sent)");

@@ -268,4 +268,8 @@ update this line in the same pull request, together with the section that explai
 return above SPY's over the same sessions" (`book.b2_spy`); the chance test of section 2 is unchanged. The hash
 before that edit was `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`.
 
-config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`
+14 Dec 2026: #1248 (audit 4 R-9) wrote decision 23's idle-cash convention into `book.cash` with its date
+(decision 23's implementation record); nothing judged changes. The hash before that edit was
+`be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`.
+
+config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`

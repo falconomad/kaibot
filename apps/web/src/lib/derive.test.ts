@@ -27,7 +27,7 @@ describe("evidenceVerdict (S29)", () => {
   });
   it("above zero is still not the go-live bar (#885: said without the 900-trade figure)", () => {
     const t = evidenceVerdict(ev({ n: 400, ci_lo: 0.01, ci_hi: 0.2 })).text;
-    expect(t).toMatch(/lets no rule trade real money \(see Go \/ no-go\)/);
+    expect(t).toMatch(/lets no rule trade real money \(see Rule › Evidence\)/);
     expect(t).not.toMatch(/900|t > 3/);
   });
   it("below zero says it loses", () => expect(evidenceVerdict(ev({ n: 100, ci_lo: -0.3, ci_hi: -0.05 })).tone).toBe("loss"));
@@ -192,9 +192,9 @@ describe("evidence links (S35: linked, sourced)", () => {
 });
 
 describe("roomOutcome (S35 wording)", () => {
-  it("explains a timeout", () => expect(roomOutcome("timeout", null).text).toBe("No trade: the room did not answer within 45 s."));
+  it("explains a timeout", () => expect(roomOutcome("timeout", null).text).toBe("No trade: the news check did not answer within 45 s."));
   it("explains a budget skip as rules-only", () =>
-    expect(roomOutcome("skipped", null, "budget refused", "allow").text).toMatch(/^Rules-only: daily LLM budget reached\./));
+    expect(roomOutcome("skipped", null, "budget refused", "allow").text).toMatch(/^Without the news check: daily AI cost limit reached\./));
   it("explains the room being off", () => expect(roomOutcome("skipped", null, "room disabled").text).toMatch(/switched off/));
   it("invalid and error fail closed", () => {
     expect(roomOutcome("invalid", null).text).toMatch(/^No trade/);
@@ -239,13 +239,13 @@ describe("veto lift (S36)", () => {
     expect(roomAbVerdict(ab({ veto: { ...ab().veto, mean_r: -0.9, sd_r: 0.5 } })).tone).toBe("gain"));
   it("says rules-only would have done better when vetoes beat allows", () =>
     expect(roomAbVerdict(ab({ veto: { ...ab().veto, mean_r: 1.2, sd_r: 0.5 } })).tone).toBe("loss"));
-  it("handles an empty period", () => expect(roomAbVerdict(ab({ n: 0 })).text).toMatch(/No room sessions/));
+  it("handles an empty period", () => expect(roomAbVerdict(ab({ n: 0 })).text).toMatch(/No news checks/));
 });
 
 describe("budgetText (S32)", () => {
   const caps = { daily_soft: 3, monthly_alert: 150, monthly_hard: 190 };
   it("ok", () => expect(budgetText({ state: "ok", alert: false, caps }).tone).toBe("ok"));
-  it("rules-only past the daily cap", () => expect(budgetText({ state: "rules_only", alert: false, caps }).text).toMatch(/Rules-only.*\$3/));
+  it("rules-only past the daily cap", () => expect(budgetText({ state: "rules_only", alert: false, caps }).text).toMatch(/Without the news check.*\$3/));
   it("no entries at the hard cap", () => expect(budgetText({ state: "no_entries", alert: true, caps }).tone).toBe("breach"));
   it("warns past the monthly alert", () => expect(budgetText({ state: "ok", alert: true, caps }).text).toMatch(/\$150 alert/));
 });
@@ -260,7 +260,7 @@ describe("scanSummary", () => {
   });
   it("counts setups, vetoes and entries", () => {
     const s = scanSummary({ ...base, bars: 30, checks: 1770, setups: 3, vetoed: { "company news in 24 h": 2 } }, 1);
-    expect(s.headline).toBe("3 setups found · 2 vetoed · 1 entered");
+    expect(s.headline).toBe("3 candidates found · 2 stopped · 1 bought");
     expect(s.lines).toContain("2 vetoed: company news in 24 h");
   });
   it("handles a missing scan", () => expect(scanSummary(null).headline).toBe("No scan yet today"));
@@ -282,6 +282,6 @@ describe("haltResolved (watchdog halts end when the engine is back)", () => {
   });
   it("names the newer halt kinds in plain words", () => {
     expect(haltText({ kind: "broker_rejects", reason: "x", ts: "" })).toMatch(/broker rejected/);
-    expect(haltText({ kind: "llm_budget", reason: "x", ts: "" })).toMatch(/LLM budget/);
+    expect(haltText({ kind: "llm_budget", reason: "x", ts: "" })).toMatch(/AI cost limit/);
   });
 });

@@ -40,9 +40,9 @@ const ageText = (s: number) =>
   s < 120 ? `${Math.round(s)} s ago` : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 
 const PROC: Record<string, { name: string; what: string; staleS: number }> = {
-  engine: { name: "Engine", what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
+  engine: { name: NAME, what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
   // third audit, W-2: since #120 the watchdog never sells a multi-day stock (engine/watchdog.py, engine/failsafe.py)
-  watchdog: { name: "Watchdog", what: "separate process: if the engine goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none", staleS: 60 },
+  watchdog: { name: "Backup guard", what: `separate process: if ${NAME} goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none`, staleS: 60 },
 };
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
@@ -61,10 +61,10 @@ function Proc({ h }: { h: Heartbeat }) {
       <td><div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill={ok ? "var(--sea)" : age > p.staleS ? "var(--stale)" : "var(--warn-text)"} /></svg>
           <b>{p.name}</b><span className="sr-only">{ok ? "healthy" : "not healthy"}</span></div>
-        <div className="muted" style={{ fontSize: 13 }}>{p.what}</div></td>
+        <div className="muted" style={{ fontSize: "var(--t-cap)" }}>{p.what}</div></td>
       <td title={typeof d.state === "string" ? `code: ${d.state}` : undefined}>{procState(d.state)}</td>
       <td className="num">{ageText(age)}</td>
-      <td className="muted num" style={{ fontSize: 13 }}>
+      <td className="muted num" style={{ fontSize: "var(--t-cap)" }}>
         {d.code_sha ? `code version ${d.code_sha} · ` : ""}{d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}
         {d.account_clean === false ? "account NOT clean · " : ""}{d.halted ? "entries halted · " : ""}
         {typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}
@@ -78,10 +78,10 @@ function Proc({ h }: { h: Heartbeat }) {
  *  put an emergency stop order under each multi-day stock that has no stop order (10% below the last price:
  *  engine/failsafe.py EMERGENCY_STOP_PCT, migration 0019) and sell day-trade shares only before the close. What they
  *  would do, not an order that exists now: whether a holding has a stop order is the book's to say (lib/stopfacts.ts). */
-export const WATCHDOG_TEXT = "A separate process on the same Mac. If the engine goes quiet while the market is open, it cancels buys that have not filled "
+export const WATCHDOG_TEXT = `A separate process on the same Mac. If ${NAME} goes quiet while the market is open, it cancels buys that have not filled `
   + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. "
   + "At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
-export const SAFETY_NET_TEXT = "If the engine's heartbeat is more than 3 minutes old while the market is open, the database does the watchdog's job by itself, even if your Mac is off: "
+export const SAFETY_NET_TEXT = `If ${NAME} has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: `
   + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. "
   + "At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 
@@ -115,7 +115,7 @@ function LlmBudgetCard() {
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <h2 id="llm-h" style={{ margin: 0 }}>LLM budget</h2><span className={`tag ${cls}`}>{label}</span>
       </div>
-      <p style={{ fontSize: 14 }} className={t.tone === "breach" ? "loss" : undefined}>{t.text}</p>
+      <p style={{ fontSize: "var(--t-sm)" }} className={t.tone === "breach" ? "loss" : undefined}>{t.text}</p>
       <div className="kv">
         <span>Today</span><span /><span className="v">{usd(b.day_usd)} / ${b.caps.daily_soft}</span>{bar(b.day_usd / b.caps.daily_soft)}
         <span>This month</span><span /><span className="v">{usd(b.month_usd)} / ${b.caps.monthly_hard}</span>{bar(b.month_usd / b.caps.monthly_hard)}
@@ -125,7 +125,7 @@ function LlmBudgetCard() {
         {life !== null && (<><span>All time</span><span /><span className="v">{usd(life)} / ${lifeCap}{lifeSumm !== null && lifeSumm > 0 ? ` · ${usd(lifeSumm)} of it stock summaries` : ""}</span>{bar(life / lifeCap)}</>)}
         {over > 0 && (<><span>Above reservation</span><span /><span className="v" style={{ color: "var(--warn-text)" }}>{over} summary call{over === 1 ? "" : "s"} cost more than {over === 1 ? "it" : "they"} reserved</span></>)}
       </div>
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Above ${b.caps.daily_soft} a day the rules decide alone; ${b.caps.monthly_alert} a month raises an alert;
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Above ${b.caps.daily_soft} a day the rules decide alone; ${b.caps.monthly_alert} a month raises an alert;
         at ${b.caps.monthly_hard} no new entries{life !== null ? <>; at ${lifeCap} in all, no AI call at all</> : null}. Each call reserves its worst case first, so the caps can't be overshot.</p>
     </section>
   );
@@ -139,7 +139,7 @@ function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
     <section className="card" aria-labelledby="scan-h">
       <h2 id="scan-h">Day scan (retired dip rule)</h2>
       <p style={{ fontWeight: 600, marginTop: 0 }}>{headline}</p>
-      <ul style={{ fontSize: 14, margin: "0 0 8px", paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      <ul style={{ fontSize: "var(--t-sm)", margin: "0 0 8px", paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
       {near.length > 0 && (
         <div>
           <table className="list" tabIndex={0} aria-label="Today's scan">
@@ -148,7 +148,7 @@ function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
           </table>
         </div>
       )}
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The dip rule (retired, switched off) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>The dip rule (retired, switched off) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
     </section>
   );
 }
@@ -169,10 +169,10 @@ function VersionCard({ h }: { h: HealthData }) {
           <span key={p.key} style={{ display: "contents" }}><RuleName code={p.key} exp={findExperiment(p.key, experimentsOf(h.heartbeat))} /><span /><span className="v num">{p.hash}</span></span>
         ))}
       </div>
-      {fp?.unknown && <p className="loss" style={{ fontSize: 14 }}>The engine couldn't compute its fingerprint at start, so no trade from this start counts toward a verdict.</p>}
+      {fp?.unknown && <p className="loss" style={{ fontSize: "var(--t-sm)" }}>The engine couldn't compute its fingerprint at start, so no trade from this start counts toward a verdict.</p>}
       <ReleaseBehind code={v.running} />
-      {v.mismatch && <p className="muted" style={{ fontSize: 14 }}>The running code differs from the code at the last logged start; the start may be older than this log.</p>}
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Evidence for a rule only counts while its part of the fingerprint (shared core plus the rule's own files) stays the same.
+      {v.mismatch && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The running code differs from the code at the last logged start; the start may be older than this log.</p>}
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Evidence for a rule only counts while its part of the fingerprint (shared core plus the rule's own files) stays the same.
         Changing one rule doesn't restart another rule's count.</p>
     </section>
   );
@@ -188,9 +188,9 @@ function ReleaseBehind({ code }: { code: string | null }) {
   if (!run || !ref) return null;
   return (
     <div className="release-behind">
-      <p style={{ fontSize: 14, margin: "8px 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
+      <p style={{ fontSize: "var(--t-sm)", margin: "8px 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
         {q.data?.newest && q.data.newest !== run.label && <> Newest release: <span className="num">{q.data.newest}</span>.</>}</p>
-      {!!q.data?.behind && <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{WHY_BEHIND}</p>}
+      {!!q.data?.behind && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "4px 0 0" }}>{WHY_BEHIND}</p>}
     </div>
   );
 }
@@ -259,12 +259,12 @@ export function Health() {
       <div className={`headline safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
         <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: LINE_DOT[line.tone] }} aria-hidden="true" />
         <span><b>{line.state}</b> {line.next}
-          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what="Engine" inline /></> : <> · has not checked in yet</>}</span></span>
+          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what={NAME} inline /></> : <> · has not checked in yet</>}</span></span>
       </div>
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
       {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
-      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 12px", fontSize: 15 }}>{ts.detail}</p>}
+      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 12px", fontSize: "var(--t-sm)" }}>{ts.detail}</p>}
       {/* N6 and N7 (#724): which machine to look at, and a record the dashboard has not caught up with */}
       {!chip.live && chip.host && <p className="muted last-seen" style={{ margin: 0 }}>Last seen on <span className="num">{chip.host}</span>{beatTs ? `, ${timeBoth(beatTs)}` : ""}</p>}
       <FreshNote f={lagFreshness(engine?.detail)} what="Figures" />
@@ -293,35 +293,35 @@ export function Health() {
       <ul className="rows">
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
-        <CheckRow ok={chip.live || chip.asleep} name="Engine" line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
+        <CheckRow ok={chip.live || chip.asleep} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
           : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
           <p>{PROC.engine.what}.</p>
-          <div className="kv"><span>Heartbeat state (the engine's own word)</span><span /><span className="v">{String(d.state ?? "—")}</span>
-            <span>Last heartbeat</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
-            {typeof d.code_sha === "string" && <><span>Code version</span><span /><span className="v num">{d.code_sha}</span></>}</div>
+          <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
+            <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
+            </div>
         </CheckRow>
-        <CheckRow ok={wdOk} name="Watchdog" line={watchdog ? `${String(wd.state ?? "watching")} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
+        <CheckRow ok={wdOk} name="Backup guard" line={watchdog ? `${procState(wd.state ?? "watching").toLowerCase()} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
           <p>{WATCHDOG_TEXT}</p>
         </CheckRow>
-        <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not armed"}>
+        <CheckRow ok={h.deadman.armed} name="Last-resort stop" line={h.deadman.armed ? `Ready · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not ready"}>
           <p>{SAFETY_NET_TEXT}</p>
           <div className="kv">
-            <span>Armed (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
+            <span>Ready (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
             <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>
             <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
         </CheckRow>
         <CheckRow ok={d.account_clean !== false} name="Paper account" line={d.account_clean === false ? `Has positions or orders ${NAME} didn't place` : "Clean"}>
-          <p>{d.account_clean === false ? `The paper account holds positions or orders ${NAME} didn't place. Entries stay off until it is clean.`
+          <p>{d.account_clean === false ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
             : `The paper account holds only what ${NAME} placed.`}</p>
         </CheckRow>
         {recon ? (
-          <CheckRow id="books" ok={recon.ok} name="Books and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
+          <CheckRow id="books" ok={recon.ok} name="Records and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
             <ReconcileAccept state={recon} engineLive={chip.live} waiting={h.pending_commands.some((c) => c.kind === "accept_reconcile")} />
           </CheckRow>
         ) : (
-          <Sheet open={books} onClose={() => setBooks(false)} title="Books and broker">
-            <p>{NAME} hasn't reported a check of its books against the broker yet. The engine checks again at its next start
+          <Sheet open={books} onClose={() => setBooks(false)} title="Records and broker">
+            <p>{NAME} hasn't reported a check of its records against the broker yet. It checks again at its next start
               and shows any difference here.</p>
           </Sheet>
         )}
@@ -342,12 +342,12 @@ export function Health() {
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
-        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the bar for real money</span></span>
+        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the pass mark for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>
-      {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for the engine: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
+      {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
 
-      <Accordion title="Technical details" hint="version, processes, LLM budget, halts, log">
+      <Accordion title="Technical details" hint="version, processes, AI cost, halts, log">
         <VersionCard h={h} />
         {engine?.detail?.scan ? <ScanCard beat={engine} /> : null}
         <section className="card" aria-labelledby="proc-h">
@@ -361,11 +361,11 @@ export function Health() {
         <section className="card" aria-labelledby="halt-h">
           <h2 id="halt-h">Recent halts</h2>
           {h.halts.length ? (
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>{h.halts.slice(0, 12).map((x, i) => (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: "var(--t-sm)" }}>{h.halts.slice(0, 12).map((x, i) => (
               <li key={i}><span className="num">{dateEt(x.ts)} {clock(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
                 {haltResolved(x, beatTs, recovered) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}
                 {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {clock(clearedAt(x, cleared)!)}</span></>}
-                {x.reason && <div className="muted" style={{ fontSize: 13 }}>{engineWords(x.reason)}</div>}</li>))}</ul>
+                {x.reason && <div className="muted" style={{ fontSize: "var(--t-cap)" }}>{engineWords(x.reason)}</div>}</li>))}</ul>
           ) : <Empty>No halts recorded.</Empty>}
         </section>
         <section className="card" aria-labelledby="ev-h">
@@ -376,8 +376,8 @@ export function Health() {
               <tr key={i}>
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
                 <td title={`code: ${e.type}`}>{eventText(e)}
-                  {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the books</a></>}</td>
-                <td className="muted num" style={{ fontSize: 13, maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
+                <td className="muted num" style={{ fontSize: "var(--t-cap)", maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {summary(e.payload)}</td>
               </tr>))}</tbody>
           </table>
@@ -395,7 +395,7 @@ function CheckRow({ ok, name, line, children, id, ...ctl }: { ok: boolean; name:
   return (
     <li id={id}>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <i className="ok-dot" style={{ width: 10, height: 10, borderRadius: 999, flex: "none", background: ok ? "var(--up)" : "var(--down)" }} aria-hidden="true" />
+        <i className="ok-dot" style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: ok ? "var(--up)" : "var(--down)" }} aria-hidden="true" />
         <span className="row-mid"><b>{name}</b><span className="muted">{line}</span></span>
         <span className="sr-only">{ok ? "OK" : "Problem"}</span>
       </button>
@@ -424,19 +424,19 @@ function ShadowRow({ reviews }: { reviews: ShadowReview[] }) {
   return (
     <li>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="row-mid"><b>Pre-open reviewer</b>
+        <span className="row-mid"><b>News check</b>
           <span className="muted">{shadowLine(first)}{reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}</span>
-          <span className="observer-tag">observer · no effect on trades</span></span>
+          <span className="observer-tag">watching only · no effect on trades</span></span>
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Pre-open reviewer">
-        <p><span className="observer-tag">observer · no effect on trades</span></p>
+      <Sheet open={open} onClose={() => setOpen(false)} title="News check (watching only)">
+        <p><span className="observer-tag">watching only · no effect on trades</span></p>
         <p>Before the open an AI reviewer reads each multi-day plan and says what it would allow, halve or veto. It only
           watches: the plan, the orders and the fills are the same with it on or off. Its record is kept to judge it later.</p>
         <ul className="shadow-list">{reviews.map((r) => (
           <li key={r.rule}><b>{ruleName(r.rule)}</b><span className="muted">{when(r)}</span><br />{shadowLine(r)}
             {r.reasons.length > 0 && <ul className="sheet-list">{r.reasons.map((x) => (
               <li key={x.symbol}><b>{x.symbol}</b> · {x.verdict === "veto" ? "would veto" : "would halve"}: {x.why}</li>))}</ul>}
-            {r.costUsd !== null && r.costUsd > 0 && <div className="muted" style={{ fontSize: 13 }}>AI cost {usd(r.costUsd)}</div>}
+            {r.costUsd !== null && r.costUsd > 0 && <div className="muted" style={{ fontSize: "var(--t-cap)" }}>AI cost {usd(r.costUsd)}</div>}
           </li>))}</ul>
       </Sheet>
     </li>
