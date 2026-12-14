@@ -709,7 +709,7 @@ class CorporateActions:
         px = float(x.ratio)
         try:
             rows = self.broker.activities(self.now() - timedelta(days=10), types=("MA",))
-            paid = 0.0
+            paid = removed = 0.0
             for r in rows:
                 if r.get("symbol") != x.symbol:
                     continue
@@ -720,7 +720,17 @@ class CorporateActions:
                     paid = 0.0
                     break
                 paid += amt if amt > 0 else 0.0
-            if paid > 0 and qty > 0:
+                try:  # the removal row names the shares removed (a negative quantity)
+                    q = float(r.get("qty") or 0.0)
+                except (TypeError, ValueError):
+                    q = 0.0
+                removed += -q if math.isfinite(q) and q < 0 else 0.0
+            # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
+            # part booked late (an execution whose activity came after the merger) is priced the same, so the
+            # cash is paid once in all, not once per part
+            if paid > 0 and removed > 1e-9:
+                px = paid / removed
+            elif paid > 0 and qty > 0:
                 px = paid / qty
         except Exception:
             log.exception("cash merger %s: Alpaca's MA rows unreadable (the record's rate is used)", x.symbol)

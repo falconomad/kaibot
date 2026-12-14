@@ -1761,6 +1761,11 @@ class World:
         if self.mac_asleep is not None:
             return  # nothing runs on a sleeping Mac
         if run:
+            if self._last_pass is not None and t - self._last_pass > timedelta(seconds=60):
+                # triage 4 (seed 2797260709): the world skipped minutes (09:25 to the session's first minute) in
+                # which a live loop beat every ten seconds; it beat just before this pass's tick, so a watchdog
+                # poll inside the pass (`_slow`) reads that beat, not the last pass's (#868, as `watchdog` does)
+                self.beat_alive()
             self._last_pass = t
             self.one_pass()
         else:
