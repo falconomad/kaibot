@@ -35,7 +35,7 @@ answer the same every time, and makes a request to cross it visible as a decisio
 | 8 | **Real money for other people on an operator-run rule** | Automated portfolio management needs authorisation in Germany (section 32 KWG / section 15 WpIG); unlicensed it is a criminal offence (audit 1) | until a written legal opinion and a licence or licensed partner (#1276, #84) |
 | 9 | **A public page with named positions or "signals"** | Possible notice duty under section 86 WpHG for public strategy recommendations | until the lawyer answers (#1276) |
 | 10 | **Tax-loss harvesting, "advice" wording, performance promises** | Advice needs a licence; the honesty rule: results are shown after costs against SPY, never promised | never for promises; harvesting only with a licence to advise |
-| 11 | **Native store apps** (App Store, Play) | Store rules need a company (D-U-N-S); the installable web app covers the owner (audit 4 area M) | until a company exists |
+| 11 | **Native store apps** (App Store, Play) | Store rules need a company (D-U-N-S); the installable web app covers the owner (audit 4 area M). **Building** a native app for the owner's own devices is lifted by decision 29 (`29_native_app.md`, owner 12 Dec 2026); publishing to a store stays here (the owner: never) | until a company exists (stores); building: decision 29 |
 | 12 | **A real-money order path of any kind** (live keys, live base URLs, code around `BrokerAdapter`) | `CLAUDE.md` rule; decision 15: a failed rule never trades real money | until a rule passes the gate and the owner records her go/no-go (audit 4 roadmap stage E) |
 
 ## 3. How Product applies it
