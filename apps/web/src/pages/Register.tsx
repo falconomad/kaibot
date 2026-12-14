@@ -64,14 +64,14 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
           <span className="pill">PAPER</span></div>
         {state === "sent" ? (
           <>
-            <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
+            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
             <p className="muted" style={{ margin: 0 }}>We sent a link to {email}. Open it in this same browser to finish registering.
               After that, sign in any time with your email on the sign-in page.</p>
             <a href="/">Go to sign-in</a>
           </>
         ) : (
           <>
-            <h1 style={{ margin: 0, fontSize: 18 }}>Register with an invite</h1>
+            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Register with an invite</h1>
             <p className="muted" style={{ margin: 0 }}>Use the email the invite was for. We'll email you a link to finish; no password.</p>
             <label className="cap" htmlFor="code">Invite code</label>
             <input id="code" required autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" value={code}
@@ -83,7 +83,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
             {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
             <button className="primary" disabled={state === "sending" || !code.trim() || !name.trim() || !email}>
               {state === "sending" ? "Checking…" : "Register"}</button>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Have an account? <a href="/">Sign in</a>.</p>
+            <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>Have an account? <a href="/">Sign in</a>.</p>
           </>
         )}
       </form>

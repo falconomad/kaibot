@@ -47,7 +47,7 @@ export function commandEventText(type: string, p: Payload): string | null {
   const kind = str(p?.kind);
   if (type === "command_waiting") {
     if (kind === "new_run") return "The new run is waiting: the old run's sale is not complete yet, buys are blocked";
-    return "Flatten and stop is waiting: the sale is not complete yet, buys are blocked";
+    return "Sell everything is waiting: the sale is not complete yet, buys are blocked";
   }
   if (type === "command_rejected")
     return kind && Object.hasOwn(COMMAND_TEXT, kind) ? `The engine refused your request to ${commandText(kind)}`

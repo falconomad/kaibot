@@ -75,7 +75,7 @@ export function Rule() {
           </section>
           <section aria-labelledby="other-h" className="rule-rows">
             <h2 id="other-h" className="sr-only">More about this rule and the others</h2>
-            <Accordion title="Other rules tested" hint="go / no-go" id="other-rules">
+            <Accordion title="Other rules tested" hint="good enough for real money?" id="other-rules">
               <OtherRulesReport embedded />
             </Accordion>
             <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
@@ -122,7 +122,7 @@ export function Rule() {
                 </li>
               ))}
             </ul>
-            <p className="muted" style={{ marginBottom: 0, fontSize: 14 }}>{LOCKED_WHY}</p>
+            <p className="muted" style={{ marginBottom: 0, fontSize: "var(--t-sm)" }}>{LOCKED_WHY}</p>
           </section>
         </div>
       </div>
@@ -206,7 +206,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
         <button type="button" className="primary" disabled={!!halted || cmd.isPending} onClick={() => { cmd.reset(); setOpen(true); }}
           aria-haspopup="dialog">Change level</button>
       </div>
-      {halted && <p className="muted" style={{ fontSize: 14 }}>Change level waits until the problem above is cleared.</p>}
+      {halted && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Change level waits until the problem above is cleared.</p>}
       {step ? (
         <p role="status" className="rule-receipt">{receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled)}
           {step === "applied" && plan.next && <> <UndoButton onAsk={() => setUndo(true)} /></>}</p>
@@ -235,8 +235,8 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
           <span className="num muted">{pct1(shownFall)} of {pct1(end)}</span>
         </div>
       )}
-      {offline && !step && <p className="muted" style={{ fontSize: 14 }}>{NAME} is not running now; a change is picked up when it is back.</p>}
-      {pending && !sent && <p className="muted" style={{ fontSize: 13 }}>Waiting for the engine: {commandText("set_level")}</p>}
+      {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
+      {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall}
         from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? errWords(cmd.error) : null}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
@@ -310,7 +310,7 @@ function NextBlock({ run, overview, weekly, live, asleep, journal, now, calendar
         <div><dt>{dateWord(weekly.decide)} after the close</dt><dd>{NAME} decides</dd></div>
         <div><dt>{dateWord(weekly.send)} {sendClock(weekly.send)}</dt><dd>orders go out</dd></div>
       </dl>
-      {extra && <p className="muted" style={{ marginBottom: 0, fontSize: 14 }}>{extra.charAt(0).toUpperCase() + extra.slice(1)}.</p>}
+      {extra && <p className="muted" style={{ marginBottom: 0, fontSize: "var(--t-sm)" }}>{extra.charAt(0).toUpperCase() + extra.slice(1)}.</p>}
     </>
   );
 }
@@ -326,7 +326,7 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
     : exp.evidence === "failed_gate_b"
       ? retesting(exp)
         ? `Being re-run on the full stock list${exp.decided ? `; the first test (${dateWord(exp.decided)}) did not pass` : ""}. Until a new result is in, it counts as not passed.`
-        : `Did not pass${exp.decided ? ` (${dateWord(exp.decided)})` : ""}: on ten years of past prices, after costs, it did not clear the bar set before the test.`
+        : `Did not pass${exp.decided ? ` (${dateWord(exp.decided)})` : ""}: on ten years of past prices, after costs, it did not reach the pass mark set before the test.`
       : experimentView(exp).text;
   return (
     <dl className="rule-ev">

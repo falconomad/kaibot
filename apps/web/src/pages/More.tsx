@@ -25,7 +25,7 @@ export function More() {
           </Link>
         ))}
       </nav>
-      <p className="muted" style={{ fontSize: 14, margin: 0 }}>Paper trading only · simulated money</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Paper trading only · simulated money</p>
       <button type="button" className="more-signout" onClick={() => { void supa.auth.signOut(); }}>Sign out</button>
     </>
   );

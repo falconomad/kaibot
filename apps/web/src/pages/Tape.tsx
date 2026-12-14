@@ -269,7 +269,7 @@ function UnfilledSheet({ u }: { u: Unfilled }) {
     <>
       <p>{unfilledDetail(u)}</p>
       <p className="muted">{unfilledNext(u)} A near-close order that is not filled by 16:00 ET expires.</p>
-      <p className="muted" style={{ fontSize: 15 }}>{ruleName(u.rule)}{u.session ? ` · close of ${day(u.session)}` : ""} · reported {dateEt(u.ts)} {clock(u.ts)}</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{ruleName(u.rule)}{u.session ? ` · close of ${day(u.session)}` : ""} · reported {dateEt(u.ts)} {clock(u.ts)}</p>
     </>
   );
 }
@@ -284,7 +284,7 @@ function CaSheet({ c }: { c: CaEvent }) {
 function FillTimeLine({ it }: { it: Fill }) {
   const t = fillTime(it);
   return (
-    <p className="muted" style={{ fontSize: 14 }}>
+    <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
       {t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
         : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`}
     </p>
@@ -307,14 +307,14 @@ function OrderSheet({ o, exp }: { o: Order; exp: Experiment | null }) {
         {sold && <><span>Why it sold</span><span /><span className="v">{orderWhy(o)}</span></>}
         {sold && o.pnl !== null && <><span>Result</span><span /><span className={`v num ${tone(o.pnl)}`}>{signedMoney(o.pnl)}</span></>}
       </div>
-      <h3 style={{ fontSize: 15, margin: "16px 0 4px" }}>{o.fills.length} fills</h3>
+      <h3 style={{ fontSize: "var(--t-sm)", margin: "16px 0 4px" }}>{o.fills.length} fills</h3>
       <ul className="order-fills num">
         {o.fills.map((f, i) => {
           const t = fillTime(f);
           return <li key={i}>{sharesText(f.qty)} at {px(f.venue_px)} <span className="muted">· {dateEt(t.ts)} {secEt(t.ts)} ET ({secCet(t.ts)} CET){t.broker ? "" : ", booked by " + NAME}</span></li>;
         })}
       </ul>
-      {md && sold && o.pnl === null && <p className="muted" style={{ fontSize: 14 }}>The result of the holding is under <Link to="/positions">Positions</Link>, Closed.</p>}
+      {md && sold && o.pnl === null && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The result of the holding is under <Link to="/positions">Positions</Link>, Closed.</p>}
       {o.tradeId && <Link to={`/positions/${o.tradeId}`} className="btn sheet-cta">Full trade details</Link>}
     </>
   );
@@ -357,7 +357,7 @@ function ItemSheet({ it, exp }: { it: Item; exp: Experiment | null }) {
           {it.side === "sell" && <><span>Why it sold</span><span /><span className="v">{md ? fillWhy(it) : exitText(it.exit_reason)}</span></>}
           {it.side === "sell" && (!md || it.pnl_usd != null) && <><span>Result</span><span /><span className={`v num ${tone(it.pnl_usd)}`}>{signedMoney(it.pnl_usd)}</span></>}
         </div>
-        {md && it.side === "sell" && <p className="muted" style={{ fontSize: 14 }}>The result of the holding is under <Link to="/positions">Positions</Link>, Closed.</p>}
+        {md && it.side === "sell" && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The result of the holding is under <Link to="/positions">Positions</Link>, Closed.</p>}
         <FillTimeLine it={it} />
         {it.trade_id && <Link to={`/positions/${it.trade_id}`} className="btn sheet-cta">Full trade details</Link>}
       </>
@@ -376,7 +376,7 @@ function ItemSheet({ it, exp }: { it: Item; exp: Experiment | null }) {
         {it.target !== null && <><span>Target</span><span /><span className="v num">{px(it.target)}</span></>}
         {cf?.pnl_usd !== undefined && <><span>{it.mode === "shadow" ? "Result if traded" : "Would have made"}</span><span /><span className={`v num ${tone(cf.pnl_usd)}`}>{signedMoney(cf.pnl_usd)} · {fmtR(cf.r_multiple)}</span></>}
       </div>
-      {ex.detail && <p className="muted" style={{ fontSize: 14 }} title="engine codes">{ex.detail}</p>}
+      {ex.detail && <p className="muted" style={{ fontSize: "var(--t-sm)" }} title="engine codes">{ex.detail}</p>}
       {it.signal_id !== undefined && it.room && <RoomBySignal signalId={it.signal_id} />}
       {it.trade_id && <Link to={`/positions/${it.trade_id}`} className="btn sheet-cta">Full trade details</Link>}
     </>
