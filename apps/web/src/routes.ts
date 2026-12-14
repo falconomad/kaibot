@@ -10,6 +10,10 @@ export const ROUTE_LOADERS = {
   "/rule": () => import("./pages/Rule"),
   "/rule/retired": () => import("./pages/Strategy"),
   "/rule/retired/fine-tune": () => import("./pages/FineTune"),
+  // Decision 25, the rule-card builder (#1341 #1342): R3 library, R4/R6 one rule, R7/R8 behind their own addresses
+  "/rule/rules": () => import("./pages/Rules"),
+  "/rule/rules/:id": () => import("./pages/RuleResult"),
+  "/rule/rules/:id/later": () => import("./pages/RuleLater"),
   "/settings": () => import("./pages/Settings"),
   "/start": () => import("./pages/Onboarding"),
   "/how": () => import("./pages/HowItDecides"),

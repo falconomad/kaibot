@@ -24,8 +24,8 @@ The targets (the decoders the engine trusts):
                      definite answer of the venue (400, 401, 403, 404, 405, 422 without "client_order_id", 429) is
                      never "no answer" (`unknown`) and never ends "lost: ... (its submit had no answer)"; a
                      transient one (401, the front end's 403 page, 429) is "not taken" (`fence.unproved`) and leaves
-                     the symbol free for a new attempt; anything else (no answer, 5xx, a duplicate id) stays unknown
-                     and blocks the symbol (never two orders)
+                     the symbol free for a new attempt; anything else (no answer, 5xx, a duplicate id under ANY
+                     status: fuzz run 49018996752) stays unknown and blocks the symbol (never two orders)
     journal_file     one damaged byte anywhere in a journal file: opening it raises (JournalCorrupt or SQLite's own
                      DatabaseError: the engine does not start), or every read gives what was written (the
                      identity in `meta` is checked at start against Supabase by JournalStore.verify_identity)
@@ -39,6 +39,7 @@ from __future__ import annotations
 import contextlib
 import json
 import math
+import re
 import sqlite3
 import struct
 import tempfile
@@ -423,7 +424,9 @@ def submit_answers(raw: bytes) -> None:
     r = om.submit(OrderRequest("B", "buy", 10, client_order_id=coid), strategy="s", purpose="buy",
                   session="2026-12-16")
     text = str(body or "")
-    duplicate = "client_order_id" in text
+    # fuzz run 49018996752: a body naming the client order id (the duplicate refusal) is "the venue has it" under ANY
+    # status, before the status classes (it was a 429 booked "not taken")
+    duplicate = re.search(r"client[\s_-]?order[\s_-]?id", text, re.IGNORECASE) is not None
     definite = status in (400, 401, 403, 404, 405, 422, 429) and not duplicate
     transient = status in (401, 429) or (status == 403 and text.lstrip().startswith("<"))
     if definite and r.state is not St.REJECTED:
