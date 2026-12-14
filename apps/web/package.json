@@ -16,10 +16,10 @@
     "check:states": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-states --emptyOutDir && python3 scripts/states_check.py --dist /tmp/kb-dist-states"
   },
   "dependencies": {
-    "@supabase/auth-js": "2.119.2",
-    "@supabase/postgrest-js": "2.119.2",
-    "@supabase/realtime-js": "2.119.2",
-    "@tanstack/react-query": "^5.108.4",
+    "@supabase/auth-js": "2.120.0",
+    "@supabase/postgrest-js": "2.120.0",
+    "@supabase/realtime-js": "2.120.0",
+    "@tanstack/react-query": "^5.108.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.18.7"
