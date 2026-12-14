@@ -23,6 +23,7 @@ Standard library only: the engine imports this module through `gate_report`.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -448,6 +449,9 @@ class Registry:
     rows: tuple[dict, ...]  # one per trial
     sources: tuple[str, ...] = ()  # what was read, for the report
     unreadable: int = 0  # lines that were not JSON objects; each counts as one configuration
+    # #1441: why this is not the complete registry (fewer rows than the committed floor), or None. The gate does
+    # not score S4 or a book's chance test on a short registry (gate_v3.s4, gate_v3.book_configurations)
+    short: str | None = None
 
     @property
     def configurations(self) -> int:
@@ -518,7 +522,8 @@ class Registry:
         return {"configurations": self.configurations, "rows": len(self.rows), "runs": len(self.rows),
                 "superseded_rows": sum(1 for r in self.rows if r.get("superseded_by")),
                 "configurations_replaced_by_reruns": sum(sup.values()), "unreadable_lines": self.unreadable,
-                "by_strategy": dict(sorted(self.by_strategy().items())), "sources": list(self.sources)}
+                "by_strategy": dict(sorted(self.by_strategy().items())), "sources": list(self.sources),
+                **({"short": self.short} if self.short else {})}
 
 
 def _select_all(store, table: str, columns: str) -> list[dict]:
@@ -535,9 +540,43 @@ def _select_all(store, table: str, columns: str) -> list[dict]:
     return out
 
 
-def load(store=None, trials_file: Path | str | None = None) -> Registry:
+FLOOR_FILE = Path(__file__).with_name("registry_floor.json")  # #1441
+
+
+def committed_floor(root: Path | str | None = None) -> int:
+    """#1441: the fewest rows a complete registry can hold: the larger of `registry_floor.json` (kept beside this
+    module, only ever raised) and the most rows any committed result under docs/research/results read (its
+    `registry.rows`). The registry is append-only, so its count never goes down; 0 when nothing is known."""
+    best = 0
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        best = int(json.loads(FLOOR_FILE.read_text()).get("rows") or 0)
+    if root is None:
+        root = Path(__file__).resolve().parents[3]
+    folder = Path(root) / "docs" / "research" / "results"
+    for f in sorted(folder.glob("*.json")) if folder.is_dir() else ():
+        with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
+            reg = json.loads(f.read_text()).get("registry")
+            if isinstance(reg, Mapping) and isinstance(reg.get("rows"), int) and not isinstance(reg["rows"], bool):
+                best = max(best, int(reg["rows"]))
+    return best
+
+
+def _machine_registry(path: Path | str) -> bool:
+    """#1441: is `path` this machine's registry (`registry_file`), the one the committed floor is about?"""
+    root = Path(__file__).resolve().parents[3]
+    try:
+        return Path(path).resolve() == Path(registry_file(root)).resolve()
+    except (OSError, ValueError):
+        return False
+
+
+def load(store=None, trials_file: Path | str | None = None, *, floor: int | None = None) -> Registry:
     """The registry from every source that can be read: the database tables (when a store is given) and the
-    file. A source that fails is skipped and named in `sources`; it never raises."""
+    file. A source that fails is skipped and named in `sources`; it never raises.
+
+    #1441: `floor`, the fewest rows the complete registry holds (default: `committed_floor()` when `trials_file` is
+    this machine's registry, else none). Fewer rows read in all marks the registry `short`, and the gate does not
+    score on it."""
     sources: list[list[dict]] = []
     notes: list[str] = []
     if store is not None:
@@ -570,7 +609,17 @@ def load(store=None, trials_file: Path | str | None = None) -> Registry:
             notes.append(f"file {trials_file}: {len(rows)} rows" + (f", {bad} unreadable lines" if bad else ""))
         else:
             notes.append(f"file {trials_file}: not found")
-    return Registry(tuple(apply_reruns(merge(*sources))), tuple(notes), bad)  # decision 21: rows as counted
+    rows_all = tuple(apply_reruns(merge(*sources)))  # decision 21: rows as counted
+    if floor is None:
+        floor = committed_floor() if trials_file is not None and _machine_registry(trials_file) else 0
+    have = len(rows_all) + bad
+    short = None
+    if floor and have < floor:
+        short = (f"the trial registry read holds {have} rows ({'; '.join(notes) or 'no source'}), fewer than the "
+                 f"{floor} a committed result read: it is not the complete registry (append-only, it never shrinks), "
+                 "so the gate does not score on it until the complete file is back (#1441)")
+        log.error("%s", short)
+    return Registry(rows_all, tuple(notes), bad, short)
 
 
 # ---------------------------------------------------------------- the database copy (after migration 0015)
