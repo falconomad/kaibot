@@ -146,10 +146,10 @@ describe("3. the engine at night is asleep, not offline", () => {
   });
   it("23:35 CET: asleep, starting at 13:45 Berlin time, in the viewer's time", () => {
     const c = engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "Europe/Berlin");
-    expect(c).toMatchObject({ kind: "asleep", text: "Engine asleep · starts 13:45" });
-    expect(engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "America/New_York").text).toBe("Engine asleep · starts 07:45");
+    expect(c).toMatchObject({ kind: "asleep", text: "kaibo asleep · starts 13:45" });
+    expect(engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "America/New_York").text).toBe("kaibo asleep · starts 07:45");
     // Friday night: Monday
-    expect(engineClock(new Date("2026-11-20T22:35:00Z"), beat("2026-11-20T21:20:00Z"), "Europe/Berlin").text).toBe("Engine asleep · starts Mon 13:45");
+    expect(engineClock(new Date("2026-11-20T22:35:00Z"), beat("2026-11-20T21:20:00Z"), "Europe/Berlin").text).toBe("kaibo asleep · starts Mon 13:45");
   });
   it("offline during market hours is still the amber warning", () => {
     expect(engineClock(new Date("2026-11-19T15:00:00Z"), beat("2026-11-19T14:50:00Z", "trading"), "Europe/Berlin").kind).toBe("offline");
@@ -159,9 +159,9 @@ describe("3. the engine at night is asleep, not offline", () => {
     vi.useFakeTimers({ now: NIGHT });
     try {
       const chip = engineChip(o(b), run);
-      expect(chip).toMatchObject({ live: false, asleep: true, text: "Engine asleep" });
+      expect(chip).toMatchObject({ live: false, asleep: true, text: "kaibo asleep" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row neutral"[^>]*><span class="status-text">Engine asleep · starts /);
+      expect(html).toMatch(/class="status-row neutral"[^>]*><span class="status-text">kaibo asleep · starts /);
       expect(html).not.toContain("status-row warn");
       expect(text(html)).not.toMatch(/nothing new trades/);
     } finally { vi.useRealTimers(); }
@@ -173,7 +173,7 @@ describe("3. the engine at night is asleep, not offline", () => {
       expect(engineChip(o(up), run)).toMatchObject({ live: true, sub: "mac-mini" });
       expect(engineChip(o({ ...up, detail: { state: "trading" } }), run).sub).toBe("");
       expect(engineChip(o(up), run).sub).not.toMatch(/ago|\d+ s/);
-      expect(engineChip(o(beat("2026-11-19T14:50:00Z", "trading")), run)).toMatchObject({ live: false, text: "Engine offline", sub: "A few minutes old",
+      expect(engineChip(o(beat("2026-11-19T14:50:00Z", "trading")), run)).toMatchObject({ live: false, text: "Not running", sub: "A few minutes old",
         fresh: { state: "recent" } });
       expect(engineChip(o(beat("2026-11-19T14:58:00Z", "trading")), run).sub).toBe("A few minutes old");
       expect(engineChip(o(beat("2026-11-19T12:40:00Z", "trading")), run)).toMatchObject({ sub: "Stale · 2 h old", fresh: { state: "stale" } });
@@ -185,9 +185,9 @@ describe("3. the engine at night is asleep, not offline", () => {
     vi.useFakeTimers({ now: new Date("2026-11-19T15:00:00Z") });
     try {
       const chip = engineChip(o(b), run);
-      expect(chip).toMatchObject({ live: false, asleep: false, text: "Engine offline" });
+      expect(chip).toMatchObject({ live: false, asleep: false, text: "Not running" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">Engine offline · no new trades until it is back/);
+      expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">kaibo is not running · no new trades until it is back/);
     } finally { vi.useRealTimers(); }
   });
 });

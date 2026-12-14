@@ -31,7 +31,7 @@ describe("Home status rows", () => {
     // ZZZQ under an intraday rule: a position that should carry a broker stop (trend_momentum has none by design)
     const b = parseBook({ ...RAW_BOOK, positions: RAW_BOOK.positions.map((p) => (p.symbol === "ZZZQ" ? { ...p, rule: "orb" } : p)) }, 1);
     const html = inRouter(<HomeStatus run={run} overview={ov()} engineLive={false} book={b} risk={{ severity: "ok", items: [] }} />);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">Engine offline · no new trades until it is back/);
+    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">kaibo is not running · no new trades until it is back/);
     expect(html).toMatch(/class="status-row breach"[^>]*>.*1 stock has no safety stop/);
   });
   it("a replay says so; nothing else when all is well", () => {

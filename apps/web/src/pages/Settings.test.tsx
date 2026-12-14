@@ -16,7 +16,7 @@ describe("#1319 start over on Settings", () => {
   });
   it("with no run in progress it is a plain way to start a new run", () => {
     const ended = paperRun({ status: "ended" });
-    expect(text(render(<Settings />, { ctx: ctxFor(ended) }))).toContain("Start a new run… A new amount and level");
+    expect(text(render(<Settings />, { ctx: ctxFor(ended) }))).toContain("Start over… A new amount and level");
   });
 });
 
@@ -66,11 +66,11 @@ describe("Run & settings page states", () => {
     const t = text(render(<Settings />, { ctx: ctxFor(r, { overview: { ...emptyOverview(r), heartbeat: [beat] } }) }));
     expect(t).not.toContain("No level uses shorts, leverage or overnight holds");
     expect(t).toContain("holds them overnight, for weeks");
-    expect(t).toMatch(/Hunter · current 100% 20% 30 40% −3% −27% from peak/);
-    expect(t).toMatch(/Steady 30% 10% 30 40% −0\.75% −13% from peak/);
+    expect(t).toMatch(/Hunter · current 100% 20% 30 40% 27% below peak/);
+    expect(t).toMatch(/Steady 30% 10% 30 40% 13% below peak/);
     expect(t).toContain("This run now: 3.2% below its peak, ends at 27%");
     expect(t).toContain("Retired day rules");
-    expect(t).toContain("They do not limit the book above.");
+    expect(t).toContain("They do not limit the rule above.");
   });
 });
 
@@ -85,10 +85,10 @@ describe("page map v5 (#1322): Settings in short sections", () => {
     expect(runs).toMatch(/<a class="more-row startover-row" href="\/start"[^>]*><span><b>Start over…<\/b>/);
     expect(html).not.toMatch(/<button class="primary">New run/);
   });
-  it("this run as a sentence; no run in progress: 'Start a new run…'", () => {
+  it("this run as a sentence; no run in progress: 'Start over…'", () => {
     expect(runSentence(paperRun({ started_on: "2026-11-16", amount_usd: 95000 }), "aggressive")).toMatch(/^This run started on .*16.* with \$95,000(\.00)? at Hunter\.$/);
     const ended = paperRun({ status: "stopped" });
     const html = render(<Settings />, { ctx: ctxFor(ended, { runs: [ended] }) });
-    expect(text(html)).toContain("Start a new run…");
+    expect(text(html)).toContain("Start over…");
   });
 });

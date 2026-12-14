@@ -29,8 +29,8 @@ describe("Engine: status first", () => {
     expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
     // #1322: Engine is Safety: one status sentence, then the controls moved from Run & settings, before the checks
     // W-3: the row says "Running", not the heartbeat's raw `state` ("trading": the retired intraday entry window)
-    expect(t).toContain("Safety checks Engine Running · mac OK Watchdog watching");
-    expect(t).toContain("Safety net Armed");
+    expect(t).toContain("Safety checks kaibo Running · mac OK Backup guard watching");
+    expect(t).toContain("Last-resort stop Ready");
     expect(t).toContain("Paper account Clean");
     expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: failed the ten-year test Rule");
     expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Technical details<\/span>/);

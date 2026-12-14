@@ -47,18 +47,18 @@ describe("N6: last seen on <host>", () => {
   it("the offline chip in market hours says which machine it was last seen on; Home's row reads the same note", () => {
     const c = engineChip(overview({ state: "trading", host: "kai-macbook.local" }), run);
     expect(c.live).toBe(false);
-    expect(c.text).toBe("Engine offline");
+    expect(c.text).toBe("Not running");
     expect(c.host).toBe("kai-macbook.local");
-    expect(c.note).toBe("Engine offline · no new trades until it is back · last seen on kai-macbook.local");
+    expect(c.note).toBe("kaibo is not running · no new trades until it is back · last seen on kai-macbook.local");
   });
   it("M-2 (#1279): with the database or the device out of reach the chip says the connection is lost, never offline or off", () => {
     const o = overview({ state: "trading", host: "kai-macbook.local" });
     const db = engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: true, since: null });
     expect([db.text, db.lost, db.live, db.sub]).toEqual(["Connection lost", true, false, "no answer from kaibo's database"]);
-    expect(db.note).toContain("The engine's state is unknown here, not off");
+    expect(db.note).toContain("Whether kaibo is running is unknown here, not off");
     expect(engineChip(o, run, undefined, Date.now(), { offline: true, dbDown: false, since: null }).sub).toBe("this device is offline");
     // the link answering: the engine's own silence, as before
-    expect(engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: false, since: null }).text).toBe("Engine offline");
+    expect(engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: false, since: null }).text).toBe("Not running");
     // a fresh heartbeat in hand still tells the state
     expect(engineChip(overview({ state: "trading" }, 5), run, undefined, Date.now(), { offline: false, dbDown: true, since: null }).live).toBe(true);
   });

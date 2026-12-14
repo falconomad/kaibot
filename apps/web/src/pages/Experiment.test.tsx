@@ -52,7 +52,7 @@ describe("Home (#210, v4 status rows)", () => {
   it("an old engine: no experiment, the test-phase row instead", () => {
     const html = render(<Live />, { ctx: ctx(old), seeds: [trades(["trades-all", 1])] });
     expect(text(html)).not.toContain("Experiment");
-    expect(text(html)).toContain("Test phase: paper only, testing the systems");
+    expect(text(html)).toContain("Paper only: kaibo is testing its systems");
     expect(glitches(html)).toEqual([]);
   });
 });

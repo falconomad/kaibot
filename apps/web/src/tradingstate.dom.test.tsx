@@ -84,7 +84,7 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
   });
   it("a replay keeps its own chip", () => {
     const run = paperRun({ kind: "replay", status: "ended" });
-    expect(text(topChip(shell(run, { process: "engine", ts: at(OPEN, 5), detail: { state: "trading" } })))).toBe("Engine: Replay past data");
+    expect(text(topChip(shell(run, { process: "engine", ts: at(OPEN, 5), detail: { state: "trading" } })))).toBe("kaibo: Replay past data");
   });
 });
 
@@ -210,8 +210,8 @@ describe("N3: a refused broker answer says what happened and links to the books"
     const html = render(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: [beat] } }),
       seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
-    expect(t).toContain("A broker answer was refused and not booked — orders may have gone out; check the books Check the books");
-    expect(html).toContain('<a href="#books">Check the books</a>');
+    expect(t).toContain("A broker answer was refused and not booked — orders may have gone out; check the books Check the records");
+    expect(html).toContain('<a href="#books">Check the records</a>');
     expect(html).toContain('<li id="books">');
     // another failed multi-day step keeps the registry's label
     expect(t).toContain("Multi-day step failed (no orders sent)");
