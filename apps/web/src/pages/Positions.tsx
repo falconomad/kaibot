@@ -288,7 +288,7 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
 
 function ExperimentInfo({ e }: { e: Experiment }) {
   const v = experimentView(e);
-  return <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: 14, marginTop: 6 }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
+  return <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: "var(--t-sm)", marginTop: 6 }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
 }
 
 /** The row's experiment tag: one word, as on Activity (mobile audit, 4 Dec 2026: the whole sentence, "Experiment: ten-year
@@ -356,7 +356,7 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
         {rule && RULES[rule] && <><span>Why</span><span /><span className="v">It {RULES[rule].what}</span></>}
         {p.fill !== null && <><span>If it hits the stop</span><span /><span className="v loss">{signedMoney((p.stop - p.fill) * p.qty)}</span></>}
       </div>
-      <p className="muted" style={{ fontSize: 15 }}>{NAME} manages each trade itself; the stop and target rest at the broker.</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} manages each trade itself; the stop and target rest at the broker.</p>
       <StockSummary symbol={o.symbol} />
       <Link to={`/positions/${p.trade_id}`} className="btn sheet-cta">Full trade details</Link>
     </>
@@ -399,14 +399,14 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           <>
             <h3 className="sheet-sub">Sells when</h3>
             {/* W4-08 (#1223): these are the readings of one decision, dated, not of now */}
-            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: 14, margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
+            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
             <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}</ul>
           </>
         );
       })()}
-      {RULES[p.rule] && <p className="muted" style={{ fontSize: 15 }}>The rule {RULES[p.rule].what}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
+      {RULES[p.rule] && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The rule {RULES[p.rule].what}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
       {/* N12 (#724): a tick is not the engine's view; the stop line reads confirmed closes */}
-      <p className="muted price-source" style={{ fontSize: 14 }}>{PRICE_SOURCE}</p>
+      <p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>
       <StockSummary symbol={o.symbol} />
       {/* #1333 e: the stock's own rows in Activity */}
       <Link to={`/activity?symbol=${encodeURIComponent(o.symbol)}`} className="btn sheet-cta">Orders for {o.symbol}</Link>

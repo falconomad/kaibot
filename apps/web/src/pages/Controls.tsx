@@ -55,29 +55,29 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   return (
     <section className="card" aria-labelledby="ctl-h">
       <h2 id="ctl-h">Controls</h2>
-      <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.
+      <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.
         The engine applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <button className="full-sm" disabled={cmd.isPending} onClick={() => send(paused ? "resume" : "pause")}>{paused ? "Resume buying" : "Pause buying"}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
-          <Link to="/rule" className="full-sm" style={{ fontSize: 15 }}>Change level on the Rule page ›</Link>
+          <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)" }}>Change level on the Rule page ›</Link>
         </div>
       )}
       {(() => { const l = pauseLine({ paused, pending: overview.pending_commands, sentAt, appliedAt });
-        return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: 14, margin: "8px 0 0" }}>{l.text}</p> : null; })()}
+        return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "8px 0 0" }}>{l.text}</p> : null; })()}
       <FlattenSheet open={confirm && flat === "none" && !ended} onClose={() => setConfirm(false)} run={run} overview={overview}
         stocks={book.data ? book.data.positions.filter((p) => p.qty > 0).length : null}
         value={book.data ? book.data.invested ?? bookTotals(book.data).invested : null}
         busy={cmd.isPending} onConfirm={() => send("flatten_and_stop")} />
-      {plan.next && <p className="muted" style={{ fontSize: 13 }}>{LEVELS[plan.current ?? "balanced"].name} today; {LEVELS[plan.next.level].name} from {day(plan.next.from_session)}.</p>}
+      {plan.next && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>{LEVELS[plan.current ?? "balanced"].name} today; {LEVELS[plan.next.level].name} from {day(plan.next.from_session)}.</p>}
       {flat !== "none" && !ended && (
         <p className={flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
           <b>{FLATTEN_TEXT[flat]}</b>{flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
       )}
       {cmd.isError && <p className="loss" role="alert">The command was not sent: {cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.</p>}
-      {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").length > 0 && <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Waiting for the engine: {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").map((p) => commandText(p.kind)).join(", ")}</p>}
+      {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").length > 0 && <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Waiting for the engine: {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").map((p) => commandText(p.kind)).join(", ")}</p>}
     </section>
   );
 }

@@ -41,7 +41,7 @@ export function Ladder({ t }: { t: Trade }) {
         <g key={p.k}>
           <line x1="0" x2="110" y1={y(p.v)} y2={y(p.v)} stroke={p.c} strokeWidth={p.k === "exit" ? 2 : 1.5} strokeDasharray={p.k === "exit" ? "4 3" : undefined} />
           <path d={`M110,${y(p.v)} L124,${p.ly}`} stroke="var(--rule)" fill="none" />
-          <text x="128" y={p.ly + 4} fontSize="13" fill="var(--ink)" className="num">{p.l} {px(p.v)}</text>
+          <text x="128" y={p.ly + 4} fill="var(--ink)" className="num axis">{p.l} {px(p.v)}</text>
         </g>
       ))}
     </svg>
@@ -74,7 +74,7 @@ function Tab({ id, d, exp }: { id: (typeof TABS)[number][0]; d: TradeDetail; exp
       <div className="kv" style={{ gridTemplateColumns: "1fr auto" }}>
         {Object.entries(f).map(([k, v]) => <Fragment key={k}><span>{k}</span><span className="v">{String(v)}</span></Fragment>)}
         {!Object.keys(f).length && !replay && <span className="muted" style={{ gridColumn: "1 / -1" }}>No rule inputs were stored for this trade.</span>}
-        {replay && <span className="muted" style={{ gridColumn: "1 / -1", fontSize: 13 }}>Replay trades store prices and the exit only. Live trades also store every feature the rules used (z-score, residual, turnover, news check, quality score).</span>}
+        {replay && <span className="muted" style={{ gridColumn: "1 / -1", fontSize: "var(--t-cap)" }}>Replay trades store prices and the exit only. Live trades also store every feature the rules used (z-score, residual, turnover, news check, quality score).</span>}
       </div>
     );
   }
@@ -83,7 +83,7 @@ function Tab({ id, d, exp }: { id: (typeof TABS)[number][0]; d: TradeDetail; exp
     const rows = Object.entries(d.gate.checks as Record<string, { state: string; actual: unknown; limit: unknown }>);
     return (
       <>
-        <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>{d.gate.qty} shares; the size was limited by <span>{bindingText(d.gate.binding)}</span>.</p>
+        <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>{d.gate.qty} shares; the size was limited by <span>{bindingText(d.gate.binding)}</span>.</p>
         <table className="list" tabIndex={0} aria-label="Checks before the order"><thead><tr><th>Check</th><th>Result</th><th className="r">Actual</th><th className="r">Limit</th></tr></thead>
           <tbody>{rows.map(([k, v]) => (
             <tr key={k}><td>{checkText(k)}</td>
@@ -129,8 +129,8 @@ export function TradeDetailPage() {
       <Link to="/positions" className="back">← Positions</Link>
       <section className="card">
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "baseline" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: 15 }}>{t.symbol} · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
-          <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: 18 }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}>{t.symbol} · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
+          <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: "var(--t-lg)" }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
         <p className="muted num" style={{ margin: "4px 0 0" }}>
           {dateEt(t.entry_ts)} · in {timeBoth(t.entry_ts)}{t.exit_ts ? ` · out ${clock(t.exit_ts)}` : ""} · {shares(t.qty)} · {d.run.label ?? `run ${d.run.id}`}
@@ -141,7 +141,7 @@ export function TradeDetailPage() {
             value took its whole width and "Why it closed" broke into three lines on every phone; mobile audit) */}
         <div className="kv" style={{ gridTemplateColumns: "auto minmax(0, 1fr)" }}>
           <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${clock(t.exit_ts)}` : ""}</span>
-          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULES[t.strategy] && <div className="muted" style={{ fontSize: 14, fontWeight: 400 }}>It {RULES[t.strategy].what}</div>}</span>
+          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULES[t.strategy] && <div className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 400 }}>It {RULES[t.strategy].what}</div>}</span>
           <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
         </div>

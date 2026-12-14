@@ -25,7 +25,7 @@ export function StockSummary({ symbol }: { symbol: string }) {
       <span className="sr-only" role="status">{said}</span>
       {q.isPending ? (
         <div className="ss-sk" aria-hidden="true">
-          <span className="sk" style={{ height: 15, borderRadius: 6 }} /><span className="sk" style={{ height: 15, width: "70%", borderRadius: 6 }} />
+          <span className="sk" style={{ height: 15, borderRadius: "var(--r-tag)" }} /><span className="sk" style={{ height: 15, width: "70%", borderRadius: "var(--r-tag)" }} />
         </div>
       ) : q.isError ? (
         <p className="ss-meta">Couldn't load the summary. The rest of this page is unaffected.</p>

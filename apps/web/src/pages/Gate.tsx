@@ -38,22 +38,22 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
         <span className={`tag gate-${s.tone}`}>{s.label}</span>
       </div>
       {noTrades
-        ? <p className="muted" style={{ fontSize: 14 }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
+        ? <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
         : <>
-          <p className="muted" style={{ fontSize: 14 }}>
+          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
             {st.n_trades.toLocaleString("en-US")} trades on the current code · {money(st.pnl_usd)} after costs
             {st.trades_to_go > 0 && <> · {st.trades_to_go.toLocaleString("en-US")} more needed before it can pass</>}
           </p>
           <div className="bar-track" role="img" aria-label={`${Math.round(done * 100)}% of the required trades`}><i style={{ width: `${done * 100}%` }} /></div>
         </>}
-      {st.kills.length > 0 && <ul className="loss" style={{ fontSize: 14 }}>{st.kills.map((k) => <li key={k}>Failed: {k}</li>)}</ul>}
+      {st.kills.length > 0 && <ul className="loss" style={{ fontSize: "var(--t-sm)" }}>{st.kills.map((k) => <li key={k}>Failed: {k}</li>)}</ul>}
       <ul className="check-list" aria-label="The pass mark, test by test">
         {gateRows(st).filter((r) => !(noTrades && r.key === "trades")).map((r) => (
           <li key={r.key}><span className={`st ${r.state}`}>{STATE_TEXT[r.state]}</span>
             <span><b style={{ fontWeight: 600 }}>{r.label}</b><br /><span className="muted num">now {r.value} · pass mark {r.limit}</span></span></li>
         ))}
       </ul>
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>
         {st.excluded_older_code > 0 && <>{st.excluded_older_code} older trades on earlier code don't count. </>}
         {st.random_missing_days && st.random_missing_days.length > 0 && <>No random baseline for {st.random_missing_days.length} trading day(s), so that row stays unknown. </>}
         Every test raises the pass mark: {Math.max(st.n_trials, 1)} idea{Math.max(st.n_trials, 1) === 1 ? "" : "s"} tested so far.
@@ -67,12 +67,12 @@ function V3Verdicts({ exps }: { exps: Experiment[] }) {
   return (
     <section className="card" aria-labelledby="v3-h">
       <h2 id="v3-h">The rules tested: the ten-year test</h2>
-      <p className="muted desk-only" style={{ marginTop: 0, fontSize: 14 }}>Each rule is tested on ten years of past prices, after costs, before it may trade on paper.
+      <p className="muted desk-only" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>Each rule is tested on ten years of past prices, after costs, before it may trade on paper.
         A rule that fails never trades real money.</p>
       <ul className="v3-list">
         {V3_RULES.map((k) => (
           <li key={k}><b><RuleName code={k} exp={findExperiment(k, exps)} /></b>
-            <div className="muted desk-only" style={{ fontSize: 14 }}>{RULES[k].what}</div></li>
+            <div className="muted desk-only" style={{ fontSize: "var(--t-sm)" }}>{RULES[k].what}</div></li>
         ))}
       </ul>
     </section>
@@ -110,10 +110,10 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
               {across.sessions}{across.since ? ` since ${day(across.since)}` : ""} · {across.releases} code version{across.releases === 1 ? "" : "s"}</span></>}
           </div>
         )}
-        <p className="muted" style={{ fontSize: 14 }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
           trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below). The
           review's count starts again with each new version of {NAME}; the run's own sessions are counted across them.</p>
-        <p style={{ fontSize: 15, marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
+        <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
       </section>
       <V3Verdicts exps={exps} />
       {latest && (strategies.length
@@ -133,11 +133,11 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
         </Accordion>
       )}
       <Accordion title="How the day rules' pass mark was fixed">
-        <p style={{ margin: 0, fontSize: 15 }}>The pass mark was fixed before any of these weeks were traded: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
+        <p style={{ margin: 0, fontSize: "var(--t-sm)" }}>The pass mark was fixed before any of these weeks were traded: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
           deflated Sharpe &gt; 0, above the {BAR.randomPct}th percentile of 1,000 random entries, a higher Sharpe than SPY, and never further below peak than the level allows.{" "}
           {NAME} computes this report and it can't be edited afterwards.</p>
         {latest && (
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+          <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0 }}>
             Review for {day(latest.session)} · computed {timeBoth(latest.ts)}
             {latest.report.frozen_since && <> · this version since {dateEt(latest.report.frozen_since)}</>}
           </p>
