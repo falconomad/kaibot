@@ -7,6 +7,7 @@ import { Skeleton } from "./Skeleton";
 import { experimentView, type Experiment } from "../lib/experiment";
 import { ExperimentBadge, Whole } from "./Experiment";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
+import { NAME } from "../brand/brand";
 
 export const Loading = Skeleton;
 
@@ -17,14 +18,17 @@ export function ErrorState({ what, error, retry, compact }: { what: string; erro
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   // N9 (ui_after_engine_v3, #724): the database out of reach is its own state, never read as a dead engine
   const db = !offline && dbUnreachable(error);
+  // #1336 d: a statement timeout reached the database, which was slow: it is not "can't reach"
+  const slow = db && /statement timeout|canceling statement/i.test(message(error));
   const body = (
     <div className="state state-error" role="alert" data-state={db ? "db-unreachable" : undefined}>
-      <b>{db ? `${DB_DOWN}.` : `${what} couldn't load.`}</b>{" "}
+      <b>{slow ? `${NAME}'s database is slow to answer.` : db ? `${DB_DOWN}.` : `${what} couldn't load.`}</b>{" "}
       <span className="muted">{offline ? "You seem to be offline. Nothing in the engine changed." : db ? `${what} couldn't load. ${DB_DOWN_WHY}`
         : "The server didn't answer as expected. Nothing in the engine changed."}</span>
       {/* W4-14 (#1267): offline, or a request that never reached a server, the browser's own words ("TypeError: Failed to
           fetch") say nothing more than the line above */}
-      {!offline && !noConnection(error) && <span className="muted state-detail num">{message(error)}</span>}
+      {/* #1336 d: the server's own sentence behind "Details", smaller than the explanation */}
+      {!offline && !noConnection(error) && <details className="state-detail"><summary>Details</summary><span className="muted num">{message(error)}</span></details>}
       {retry && <span><button type="button" onClick={retry}>Try again</button></span>}
     </div>
   );

@@ -47,13 +47,18 @@ class CorporateActions:
         does not by itself block entries or skip buys. The guard for a missed split is the share-count check
         (account guard, reconciliation, drift halt), which compares the ledger with the broker's positions and
         stops entries on any difference; a missed dividend payment leaves its ex-date accrual open until a later
-        read matches it (`_late_actions` and the next session start read again)."""
+        read matches it (`_late_actions` and the next session start read again).
+        10,000-seed run of 14 Dec (seeds 2797239635, 2797244405): on Alpaca's paper venue a split leaves the share
+        count unchanged (#1179), so that guard is blind to a split the read missed. A failed read (`_ca_fail`) and a
+        SPLIT row this read could not book (`_ca_split_wait`) therefore stop buys that add to a stock the run holds
+        (`ca_buy_block`), and the late retry reads again until a read succeeds. Other buys and every sale go on."""
         b = self.ledger.book(self._rid())
         if b is None:
             return
         due = self.corporate_actions is None and bool(open_accruals(self.journal.entries(kinds=("div_accrual",
                                                                                                 "div_paid"))))
         if not b.sleeves and not due:  # nothing held and no accrued dividend waiting for its payment
+            self._ca_fail, self._ca_split_wait = None, (today, {})
             self._ca_seen = (today, set())  # #1181: a late fill's holding then makes the late retry read
             if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
                 self._adopt_split_credits_flat(b, today)  # #1181: support's credit after the book went flat
@@ -68,6 +73,7 @@ class CorporateActions:
                 if self.ex_dividends is not None:
                     self._accrue_dividends(b, today)
                 rows = self._match_dividend_payments(self._corporate_activities(today))
+                self._ca_record_read = True  # `_announced_splits` clears it when Alpaca's record is unreadable
                 bpos = dict(self.broker.positions())
                 bq = {s: float(p["qty"]) for s, p in bpos.items()}
                 unbooked: list = []
@@ -76,20 +82,48 @@ class CorporateActions:
                 self._say_split_not_booked(today, unbooked)
         except Exception as e:
             log.exception("corporate actions unavailable")
-            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200]}, self._rid())
+            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                         "action": "no add to a held stock until a read succeeds"},
+                             self._rid())
+            self._ca_fail = (today, f"{type(e).__name__}: {e}"[:120])
             return
+        self._ca_fail = None
+        wait: dict[str, str] = {}
+        if self.corporate_actions is None:
+            wait.update({str(sym): str(why)[:120] for sym, _, why in unbooked})
+            if self.recent_actions is not None and any(r.get("activity_type") in SPLIT_ROW_TYPES for r in rows) \
+                    and not getattr(self, "_ca_record_read", True):
+                wait.update({str(r.get("symbol")): "Alpaca's corporate-actions record unreadable" for r in rows
+                             if r.get("activity_type") in SPLIT_ROW_TYPES and r.get("symbol")})
         for a in acts:
             if self.corporate_actions is None and self._split_after_buy(b, a, today):
+                wait[a.symbol] = "shares bought on or after the ex-date: the split is not booked"
                 continue
             self._book_action(b, self._whole_split(b, a, bpos, rows) if self.corporate_actions is None else a)
         if self.corporate_actions is None:
             # #1181: the holdings this read saw; the late retry runs again when a late fill adds one
             self._ca_seen = (today, {s for s, q in b.qty_by_symbol().items() if q > 1e-9})
             self._sell_split_fractions(b, today, bpos)
+        self._ca_split_wait = (today, {s: w for s, w in wait.items() if b.holders(s)})
         if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
             self._adopt_actions(b, today)
         if self.daily is not None and {k: s.qty for k, s in b.sleeves.items()} != shares0:
             self._write_positions(b, today)
+
+    def ca_buy_block(self, symbol: str) -> str | None:
+        """Why a buy that adds to `symbol`, a stock the run holds, waits for the session's corporate actions (None: it
+        may go). Seeds 2797239635 / 2797244405: the paper venue keeps the pre-split count, so a split the read missed
+        shows no share difference; a carry-over then bought a pre-split plan on the ex-date. Only the session the
+        failed read was for; the next session start reads again."""
+        today = self.day.day if getattr(self, "day", None) is not None else self.now().astimezone(_et()).date()
+        fail = getattr(self, "_ca_fail", None)
+        if fail is not None and str(fail[0]) == str(today):
+            return (f"entries blocked: the corporate actions of {today} are unread ({fail[1]}): no add to a held "
+                    "stock until a read succeeds")
+        wait = getattr(self, "_ca_split_wait", None)
+        if wait is not None and str(wait[0]) == str(today) and symbol in wait[1]:
+            return f"entries blocked: a split of {symbol} is not booked ({wait[1][symbol]})"
+        return None
 
     def _announced_splits(self, today: date, rows: list[dict]) -> dict[str, list[tuple[str, float]]] | None:
         """Audit 3 (#822, #831): the announced ratios of the splits among `rows` (Alpaca's SPLIT activities), from
@@ -106,6 +140,7 @@ class CorporateActions:
         try:
             links = self.recent_actions(today, syms)
         except Exception as e:
+            self._ca_record_read = False
             log.exception("splits: Alpaca's corporate-actions record unreadable")
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
                                                          "action": "no split booked; read again at the next check"},
@@ -282,7 +317,10 @@ class CorporateActions:
         if self.daily is None or self.corporate_actions is not None or self.day is None or self.run is None:
             return
         b = self.ledger.book(self._rid())
-        if b is None or not b.sleeves:
+        if b is None:
+            return
+        if not b.sleeves:  # seed 2797244405: late fills booked after the session's read left the book flat
+            self._late_credits_flat(b)
             return
         try:
             bpos = self.broker.positions()
@@ -290,6 +328,7 @@ class CorporateActions:
             log.info("late corporate actions: broker positions unreadable (%s): checked again next minute",
                      type(e).__name__)
             return
+        self._retry_split_fractions(b, bpos)  # seed 2797251351: a fraction sale lost at the session start
         unsettled = {p.symbol for p in self.pos.values() if p.status != "open" or p.exit_order_id}
         unsettled |= {k[1] for x in self._md_exits.values() for k, _ in x["keys"]} | self.daily.working_symbols()
         mine = b.qty_by_symbol()
@@ -307,6 +346,11 @@ class CorporateActions:
             fresh = tuple(sorted(s for s, q in mine.items() if q > 1e-9 and s not in seen[1] and s not in unsettled))
             if fresh:
                 diff = (*diff, *(f"+{s}" for s in fresh))
+        # seed 2797239635: the session's read failed; on the paper venue no share difference shows a split it
+        # missed, so it is read again (every `LATE_RETRY_MIN`) until it succeeds
+        fail = getattr(self, "_ca_fail", None)
+        if fail is not None and str(fail[0]) == str(self.day.day):
+            diff = (*diff, "!unread")
         if not diff:
             self._late_seen = None
             return
@@ -320,6 +364,9 @@ class CorporateActions:
         before = dict(mine)
         self._corporate_actions(self.day.day)
         if b.qty_by_symbol() == before:
+            if "!unread" in diff and getattr(self, "_ca_fail", None) is None:
+                log.warning("corporate actions of %s read again after a failed read: nothing to book; adds to "
+                            "held stocks allowed again", self.day.day)
             return
         self.check_account()
         self._startup_reconcile("recheck")
@@ -330,6 +377,24 @@ class CorporateActions:
             self.kill = None
             self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day),
                                               "why": "a late corporate action was adopted"}, self._rid())
+
+    def _late_credits_flat(self, b) -> None:
+        """Seed 2797244405: the run holds nothing now, but fills booked after the session's read (a buy filled
+        before a split's ex-date and a fail-safe's sale of it) may have left support's split credit at the venue
+        unexplained. `_adopt_split_credits_flat` runs again (at most every `LATE_RETRY_MIN` minutes, only after the
+        session's read and only with a sourced record); what it adopts is checked against the venue at once."""
+        seen = getattr(self, "_ca_seen", None)
+        if self.recent_actions is None or seen is None or seen[0] != self.day.day:
+            return
+        now = self.now()
+        last = getattr(self, "_late_flat_at", None)
+        if last is not None and last[0] == self.day.day and timedelta(0) <= now - last[1] \
+                < timedelta(minutes=self.LATE_RETRY_MIN):
+            return
+        self._late_flat_at = (self.day.day, now)
+        if self._adopt_split_credits_flat(b, self.day.day):
+            self.check_account()
+            self._startup_reconcile("recheck")
 
     def _late_actions_closed(self, now: datetime) -> None:
         """#822 (soak, seed 797355336; Product's decision of 12 Dec 2026): the late corporate actions are also read
@@ -492,16 +557,19 @@ class CorporateActions:
             done.append(x.symbol)
         return done
 
-    def _adopt_split_credits_flat(self, b, today: date) -> None:
-        """#1181: `_adopt_split_credits` for a run that holds nothing (only stocks it traded are looked at)."""
+    def _adopt_split_credits_flat(self, b, today: date) -> list[str]:
+        """#1181: `_adopt_split_credits` for a run that holds nothing (only stocks it traded are looked at). Returns
+        the symbols adopted."""
         try:
             bpos = self.broker.positions()
         except Exception:
             log.exception("split credits: positions unreadable")
-            return
+            return []
         foreign = {s: p for s, p in bpos.items() if s not in {p.symbol for p in self.pos.values()}}
-        if foreign and self._adopt_split_credits(b, today, foreign):
+        done = self._adopt_split_credits(b, today, foreign) if foreign else []
+        if done:
             self._write_positions(b, today)
+        return done
 
     SOLD_SPIN_RETRY_MIN = 5  # a fail-safe sale of shares the ledger lacks: the record is read again at most so often
 
@@ -766,7 +834,16 @@ class CorporateActions:
         """Audit v1 #1: the venue kept the account's fraction of a split (its count is not whole). The sleeve that
         holds it (`Ledger._split_whole`) sells it at the venue: one fractional DAY market sale through the order
         manager (`split_fraction`, its intent journalled first; an open one is reused, never doubled). Its fill is
-        booked as any sale, and the books and the venue are whole again. Never raises."""
+        booked as any sale, and the books and the venue are whole again. Never raises.
+        10,000-seed run of 14 Dec (seeds 2797258628, 2797258759): only while the session is open. The after-close
+        read of the late corporate actions (`_late_actions_closed`) sent this market sale with the market closed;
+        once the session's close is booked (`Day.finalized`) nothing is sent: the next open sells it (its session
+        start, then `_retry_split_fractions`)."""
+        d = getattr(self, "day", None)
+        if d is not None and getattr(d, "finalized", False):
+            if any(s.qty - math.floor(s.qty + 1e-9) > 1e-9 for s in b.sleeves.values()):
+                log.info("split fraction of %s: the session is closed, sold at the next open", today)
+            return
         rid = self._rid()
         session = str(today)
         for (strategy, sym), s in list(b.sleeves.items()):
@@ -788,6 +865,28 @@ class CorporateActions:
                 self.store.event("corporate_actions_error", {"day": session, "symbol": sym,
                                                              "error": f"split fraction not sold: {e}"[:200],
                                                              "action": "sold again at the next check"}, rid)
+
+    def _retry_split_fractions(self, b, bpos: Mapping[str, dict]) -> None:
+        """Seed 2797251351 (10,000-seed run of 14 Dec): the session start's fraction sale was killed before its
+        submit and called lost; nothing sold it again that session, the sleeve kept its fraction and the due full
+        sale was refused all window ("whole shares only"). While the session is open, a fraction the venue still
+        keeps (its count is not whole) is sold again, at most every `LATE_RETRY_MIN` minutes, through
+        `_sell_split_fractions`: an open sale is reused, an attempt called lost is sent again under its own client
+        id (`OrderManager.next_coid`), never two."""
+        if not any(s.qty - math.floor(s.qty + 1e-9) > 1e-9 and (bpos.get(sym) or {}).get("qty") is not None
+                   and abs(float(bpos[sym]["qty"]) - round(float(bpos[sym]["qty"]))) > 1e-9
+                   for (_, sym), s in b.sleeves.items()):
+            return
+        d = getattr(self, "day", None)
+        if d is None or getattr(d, "finalized", False):
+            return
+        now = self.now()
+        last = getattr(self, "_frac_at", None)
+        if last is not None and last[0] == d.day and timedelta(0) <= now - last[1] \
+                < timedelta(minutes=self.LATE_RETRY_MIN):
+            return
+        self._frac_at = (d.day, now)
+        self._sell_split_fractions(b, d.day, bpos)
 
     def _book_action(self, b, a: Action) -> None:
         if not b.holders(a.symbol):

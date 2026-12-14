@@ -16,9 +16,13 @@ import "./earnings.css";
  *  `held`: the symbols of the stocks held (the book's positions); undefined while the page has not read them. */
 export default function UpcomingEarnings({ held }: { held?: readonly string[] | null }) {
   const q = useQuery({ queryKey: ["upcoming-earnings"], queryFn: fetchUpcoming, staleTime: 10 * MIN, retry: 1, ...poll(30 * MIN) });
-  if (!q.data) return null;
+  // #1332 a (audit 5): on Home the card shows only when it has a date to report; with none it takes no space
+  if (!q.data || !hasDates(q.data, held)) return null;
   return <EarningsCard data={q.data} held={held} />;
 }
+
+/** #1332 a: a held stock reports inside the window (the card's list is not empty). */
+export const hasDates = (data: Upcoming, held?: readonly string[] | null) => data.fetchedAt !== null && coverage(data, held).soon.length > 0;
 
 export function EarningsCard({ data, held, now = Date.now() }: { data: Upcoming; held?: readonly string[] | null; now?: number }) {
   const stale = staleText(data.fetchedAt, now);

@@ -886,3 +886,34 @@ table.pos-table tfoot td.r { text-align: right; }
 /* #1323 (UI-05): the buttons of a confirmation sheet; the pause receipt while it waits */
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .pause-line.warn-text { color: var(--warn-text); }
+
+/* #1334 h: How kaibo decides, its five steps as one strip of boxes (wraps on phones) */
+.how-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: how; }
+.how-strip li { counter-increment: how; flex: 1 1 140px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-card, 16px);
+  background: var(--surface); font-weight: 600; font-size: var(--t-sm); }
+.how-strip li::before { content: counter(how) " "; color: var(--sea-text); }
+
+/* #1335 b: the invites on phones: one row per invite (the email, then status and expiry with their names), no table
+   columns cut off at the right edge */
+@media (max-width: 760px) {
+  table.invite-table, table.invite-table tbody { display: block; }
+  table.invite-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.invite-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  table.invite-table td { display: block; padding: 0; border: 0; text-align: left; }
+  table.invite-table td.inv-email { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; }
+  table.invite-table td[data-label]::before { content: attr(data-label) " "; color: var(--text-3); }
+  table.invite-table td:last-child:not([data-label]) { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
+}
+
+/* #1332 b: Home's holdings: the day's biggest movers under a quiet line, then "See all N" */
+.hold-sub { margin: 2px 0 0; font-size: var(--t-cap); }
+.hold-all { margin: 8px 0 0; font-size: var(--t-sm); }
+.hold-all a { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* #1332 e: desktop Home in two columns from 1,100 px: the chart (it was 1,100 px wide for a few weeks of points) and,
+   beside it, the holdings with the day's movers. The wrapper adds no box below that width. */
+.home-cols { display: contents; }
+@media (min-width: 1100px) {
+  .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 24px; align-items: start; }
+  .home-cols > .home-holdings { margin-top: 0; }
+}
