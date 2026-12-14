@@ -2,9 +2,9 @@
 
 `DeadmanDb` starts a private cluster in a temp directory (unix socket only), creates stand-ins for what Supabase
 provides (pg_net's `net` schema, Vault's `vault.decrypted_secrets`, pg_cron's `cron` schema, the kaibot tables the
-dead-man reads) and applies migrations 0017, 0019, 0022, 0030 and 0044 as files. `pump(broker)` plays Alpaca for pg_net:
-it answers the GETs from a `SimBroker` and carries out the POSTs and DELETEs on it, as the paper venue would (a
-POST under a client id already in use is answered 422 "client_order_id must be unique", as Alpaca does, #585).
+dead-man reads) and applies migrations 0017, 0019, 0022, 0030, 0044 and 0080 as files. `pump(broker)` plays Alpaca
+for pg_net: it answers the GETs from a `SimBroker` and carries out the POSTs and DELETEs on it, as the paper venue
+would (a POST under a client id already in use is answered 422 "client_order_id must be unique", as Alpaca does, #585).
 
 Skipped when no Postgres binaries are installed (GitHub's ubuntu runners have PostgreSQL 16 preinstalled).
 """
@@ -18,6 +18,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,8 @@ class DeadmanDb:
         self.file(ROOT / "migrations" / "0030_deadman_planned_row_not_gone.sql")  # #344: planned rows are not gone
         if upto is None or upto >= 44:
             self.file(ROOT / "migrations" / "0044_deadman_idempotency_key.sql")  # #585: one id per decision
+        if upto is None or upto >= 80:
+            self.file(ROOT / "migrations" / "0080_deadman_split_ghost_hold.sql")  # #1450: a split's ghost held
         self.sql("insert into vault.decrypted_secrets values ('kaibot_alpaca_paper_key_id', 'k'), "
                  "('kaibot_alpaca_paper_secret', 's')")
 
@@ -178,6 +181,12 @@ class DeadmanDb:
                         content = positions_json(broker, prices)
                     elif c["method"] == "GET" and path == "/v2/orders":
                         content = [o for o in orders_json(broker) if not hide(o)]
+                    elif c["method"] == "GET" and path == "/v2/account/activities":  # #1450 (0080)
+                        ps = c["params"] or {}
+                        after = ps.get("after")
+                        content = json.loads(json.dumps(broker.activities(
+                            datetime.fromisoformat(after.replace("Z", "+00:00")) if after else None,
+                            types=tuple(str(ps.get("activity_types") or "FILL").split(","))), default=str))
                     elif c["method"] == "GET" and path == "/v2/orders:by_client_order_id":
                         o = broker.order_by_client_id((c["params"] or {}).get("client_order_id"))
                         if o is None:
@@ -221,7 +230,9 @@ def positions_json(broker, prices: dict | None = None) -> list[dict]:
     out = []
     for s, p in broker.positions().items():
         px = (prices or {}).get(s) or p.get("current_price") or p.get("avg_entry_price")
-        out.append({"symbol": s, "qty": str(p["qty"]), "current_price": None if px is None else str(px)})
+        entry = p.get("avg_entry_price")
+        out.append({"symbol": s, "qty": str(p["qty"]), "current_price": None if px is None else str(px),
+                    "avg_entry_price": None if entry is None else str(entry)})
     return out
 
 
