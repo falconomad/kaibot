@@ -1,7 +1,8 @@
 // "Picks from: one of my lists" (R4 field 1, decision 25 section 2 point 1): the saved lists of My lists as cards, and
 // the live ticker check of the chosen list, with each refused ticker's reason. Same check as My lists (kb_check_ticker,
 // then the checker on Vercel, at most five at once; lib/tickers.ts): only an accepted ticker counts, and a list with a
-// refused or unchecked ticker blocks freezing. Lists are edited in My lists, not here (one place for one thing).
+// refused or unchecked ticker blocks freezing. Lists are edited in Stock lists (/rule/lists), not here (one place for
+// one thing); the retired page's "My lists" address keeps working.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -16,7 +17,9 @@ import {
 import { LIST_MIN, type ListInfo } from "../lib/rules";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const MY_LISTS = "/rule/retired?lists=1";
+/** Stock lists in the Rule area (owner, 14 Dec 2026); `?list=<name>` opens that list. */
+export const MY_LISTS = "/rule/lists";
+export const listHref = (name?: string | null) => (name ? `${MY_LISTS}?list=${encodeURIComponent(name)}` : MY_LISTS);
 
 /** The chosen list's tickers, checked live; reports the tally to the builder. */
 export function useListCheck(list: SavedList | null): { items: Item[]; info: ListInfo | null; retry: (s: string) => void } {
@@ -69,7 +72,7 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
   if (lists.isPending) return <span className="sk rules-sk-tiles" role="status" aria-label="Loading your lists" />;
   if (lists.isError) return <p className="muted rules-note">{isMissingFunction(lists.error) ? "Saved lists need a database update that isn't applied yet." : `Couldn't load your lists: ${rpcErrorText(lists.error)}`}</p>;
   const saved = lists.data.lists;
-  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>My lists ›</Link></p>;
+  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>Stock lists ›</Link>, or choose “A theme” to start from one.</p>;
   return (
     <RadioGroup label="Your lists" className="rules-tiles" optClass="rules-tile" value={value} onChange={onChange}
       options={saved.map((l) => {
@@ -89,7 +92,7 @@ export function useSavedList(name: string | null): SavedList | null {
   return name ? lists.data?.lists.find((l) => l.name === name) ?? null : null;
 }
 
-function Stack({ symbols }: { symbols: string[] }) {
+export function Stack({ symbols }: { symbols: string[] }) {
   const shown = symbols.length > 5 ? symbols.slice(0, 4) : symbols;
   return (
     <span className="rules-stack" aria-hidden="true">
@@ -100,7 +103,7 @@ function Stack({ symbols }: { symbols: string[] }) {
 }
 
 /** The check of the chosen list: a tally, then the refused and still-checking tickers with their reason, then the rest. */
-export function ListCheck({ items, info, retry }: { items: Item[]; info: ListInfo; retry: (s: string) => void }) {
+export function ListCheck({ items, info, retry, editLink = true }: { items: Item[]; info: ListInfo; retry: (s: string) => void; editLink?: boolean }) {
   const said = useAnnounce(items, (changed) => changed.filter((i) => i.state !== "checking")
     .map((i) => (i.state === "accepted" ? `${i.symbol} accepted.` : `${i.symbol} refused: ${i.reason ?? ""}`)).join(" "));
   const order = (i: Item) => (i.state === "refused" || i.state === "error" ? 0 : i.state === "slow" || i.state === "checking" ? 1 : 2);
@@ -121,7 +124,7 @@ export function ListCheck({ items, info, retry }: { items: Item[]; info: ListInf
         ))}
       </ul>
       <span className="sr-only" role="status">{said}</span>
-      <p className="muted rules-note">To change this list, edit it in <Link to={MY_LISTS}>My lists ›</Link></p>
+      {editLink && <p className="muted rules-note">To change this list, edit it in <Link to={listHref(info.name)}>Stock lists ›</Link></p>}
     </div>
   );
 }
