@@ -5,10 +5,12 @@
 // Third audit, W-6: the card never says "no earnings reports" from an empty answer. Under the list it says what the
 // calendar knows (a held stock whose next report is later than the 30 days) and, apart from that, which held stocks the
 // calendar gave no date for (lib/earnings.ts coverage). `held` comes from the book Home has already loaded.
+// #1224: the footer names the sources of the rows (Alpha Vantage, and Finnhub for the held stocks Alpha Vantage lacks);
+// when the list mixes them, a Finnhub row says so in its small line.
 import { useQuery } from "@tanstack/react-query";
 import { MIN, poll } from "../lib/poll";
-import { HELD_UNKNOWN_TEXT, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, SOURCE_TEXT, TIME_LABEL, type Upcoming, clearText, coverage, dateText, estimateText,
-  fetchUpcoming, missingText, staleText, untilText } from "../lib/earnings";
+import { HELD_UNKNOWN_TEXT, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, TIME_LABEL, type Upcoming, clearText, coverage, dateText, estimateText,
+  fetchUpcoming, missingText, rowSourceText, sourceText, staleText, untilText } from "../lib/earnings";
 import "./earnings.css";
 
 /** Nothing while loading, before migration 0054 or on an error (the card is extra, never a reason for an error row).
@@ -39,12 +41,13 @@ export function EarningsCard({ data, held, now = Date.now() }: { data: Upcoming;
         <ul className="er-list">
           {c.soon.map((r) => {
             const est = estimateText(r);
+            const from = rowSourceText(r, c.soon);
             return (
               <li key={`${r.symbol}-${r.reportDate}`} className="er-row">
                 <span className="er-sym num">{r.symbol}</span>
                 <span className="er-when">
                   <span className="er-date">{dateText(r.reportDate)}</span>
-                  <span className="er-sub">{untilText(r.daysUntil)}{r.time ? ` · ${TIME_LABEL[r.time]}` : ""}</span>
+                  <span className="er-sub">{untilText(r.daysUntil)}{r.time ? ` · ${TIME_LABEL[r.time]}` : ""}{from ? ` · ${from}` : ""}</span>
                 </span>
                 {est && <span className="er-est num">{est}</span>}
               </li>
@@ -55,7 +58,7 @@ export function EarningsCard({ data, held, now = Date.now() }: { data: Upcoming;
       {none && <p className="er-empty">{none}</p>}
       {clear && <p className="er-empty" data-er="clear">{clear}</p>}
       {missing && <p className="er-empty" data-er="missing">{missing}</p>}
-      <p className="er-src">{SOURCE_TEXT}{stale ? <span className="er-stale"> · {stale}</span> : null}</p>
+      <p className="er-src">{sourceText(data.items)}{stale ? <span className="er-stale"> · {stale}</span> : null}</p>
     </section>
   );
 }
