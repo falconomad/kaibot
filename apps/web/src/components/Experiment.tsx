@@ -98,7 +98,7 @@ export function ExperimentCard({ beats }: { beats: Heartbeat[] | undefined }) {
         );
       })}
       {md?.bookEnded && !md.rules.some((r) => r.retired) && (
-        <p className="exp-ended" role="status">The multi-day book reached its stop line: no new multi-day trades in this run.</p>
+        <p className="exp-ended" role="status">The pot reached its stop line: kaibo buys nothing new in this run.</p>
       )}
     </section>
   );

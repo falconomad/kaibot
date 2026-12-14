@@ -121,11 +121,11 @@ describe("Gate page verdicts (#210 follow-up)", () => {
   it("each Engine v3 rule with its honest verdict, never 'research only'", () => {
     const html = render(<Gate />, { ctx: ctx(withExp), seeds: [none] });
     const t = text(html);
-    expect(t).toContain("Engine v3 rules: the ten-year test");
+    expect(t).toContain("The rules tested: the ten-year test");
     expect(t).toContain(`Trend momentum ${BADGE}`);
     expect(t).toContain("12-month momentum failed the ten-year test");
     expect(t).toContain("SPY trend filter failed the ten-year test");
-    expect(t).toContain("SPY noise band ten-year test: waiting for the engine run");
+    expect(t).toContain("SPY outside its normal range ten-year test: waiting for its run");
     expect(t).toContain("SPY noise band, held overnight waiting: tested after the noise band");
     expect(t).not.toContain("research only");
     expect(html).toContain('class="tag gate-fail"');

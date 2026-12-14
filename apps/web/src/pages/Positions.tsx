@@ -166,7 +166,7 @@ export function Positions() {
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
           {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
           {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
-          {book.isError && <ErrorState compact what="The multi-day book" error={book.error} retry={() => book.refetch()} />}
+          {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
@@ -453,8 +453,8 @@ function NextClose({ orders, extra = [], today }: { orders: (ReturnType<typeof p
 /** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). */
 export function SoldList({ sold }: { sold: Sold[] }) {
   return (
-    <ul className="rows" aria-label="Sold from the multi-day book">
-      <li><h2 className="day-head">Sold from the multi-day book</h2></li>
+    <ul className="rows" aria-label="Sold from the pot">
+      <li><h2 className="day-head">Sold from the pot</h2></li>
       {sold.map((x) => (
         <li key={`${x.rule}-${x.symbol}-${x.closed}`}><div className="row">
           <StockBadge symbol={x.symbol} size={44} />
@@ -478,7 +478,7 @@ function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
         <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {clock(t.entry_ts)} at {px(t.entry_px)}</span>
         <span>Out</span><span /><span className="v">{t.exit_ts ? `${clock(t.exit_ts)} at ${px(t.exit_px)}` : "still open"}</span>
         <span>Why it closed</span><span /><span className="v">{exitText(t.exit_reason)}</span>
-        {t.verdict && <><span>Agent room</span><span /><span className="v">{t.verdict}</span></>}
+        {t.verdict && <><span>News check</span><span /><span className="v">{t.verdict}</span></>}
       </div>
       <StockSummary symbol={t.symbol} />
       <Link to={`/positions/${t.id}`} className="btn sheet-cta">Full trade details</Link>

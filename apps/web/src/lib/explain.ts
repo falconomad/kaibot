@@ -6,9 +6,9 @@ import type { TapeItem } from "./api";
 
 /** Engine v3 test phase (decision 15). One sentence for Live and Report, with the plan. */
 export const TEST_PHASE = {
-  text: "The engine is in a test phase while Engine v3 is built: the current rules trade on paper only to test the systems, not to make money.",
+  text: "kaibo trades on paper only while its rules are tested: to test the systems, not to make money.",
   url: "https://claude.ai/artifact/VSQymBFJQznrFhw5W3Gu7Q",
-  link: "Read the Engine v3 plan",
+  link: "Read the plan for the rules tested",
 } as const;
 
 /** "retired": decision 15 retired the rule, it keeps trading on paper only as a systems (plumbing) test.
@@ -32,14 +32,14 @@ export const RULES: Record<string, { name: string; status: RuleStatus; what: str
   trend_momentum: { name: "Trend momentum", status: "experiment", what: "holds the strongest steady uptrends for weeks" },
   mom_12_1_band: { name: "12-month momentum", status: "failed", what: "holds last year's winners for months" },
   spy_trend_filter: { name: "SPY trend filter", status: "failed", what: "holds SPY while it is above its 10-month average, otherwise cash" },
-  spy_noise_band: { name: "SPY noise band", status: "pending", what: "buys SPY when it leaves its usual intraday range" },
-  spy_noise_band_carry: { name: "SPY noise band, held overnight", status: "waiting", what: "the noise band, holding to the next open" },
+  spy_noise_band: { name: "SPY outside its normal range", status: "pending", what: "buys SPY when it leaves the normal ups and downs of its day" },
+  spy_noise_band_carry: { name: "SPY outside its normal range, held overnight", status: "waiting", what: "the same, holding to the next open" },
 };
 /** The Engine v3 rules, in the order the Gate page lists their ten-year verdicts. */
 export const V3_RULES = ["trend_momentum", "mom_12_1_band", "spy_trend_filter", "spy_noise_band", "spy_noise_band_carry"] as const;
-const STATUS_TEXT: Record<RuleStatus, string> = { retired: RETIRED_TEXT, shadow: "test only, never traded", candidate: "Engine v3 candidate, research only",
+const STATUS_TEXT: Record<RuleStatus, string> = { retired: RETIRED_TEXT, shadow: "test only, never traded", candidate: "candidate, research only",
   experiment: "Experiment · failed the ten-year test · paper only", failed: "failed the ten-year test",
-  pending: "ten-year test: waiting for the engine run", waiting: "waiting: tested after the noise band" };
+  pending: "ten-year test: waiting for its run", waiting: "waiting: tested after SPY outside its normal range" };
 /** The tag class of each status: failed is the red of a failed gate, pending the info blue, the rest neutral or amber. */
 export const STATUS_TAG: Record<RuleStatus, string> = { retired: "retired", shadow: "", candidate: "", experiment: "info",
   failed: "gate-fail", pending: "info", waiting: "gate-muted" };

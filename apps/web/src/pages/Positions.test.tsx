@@ -59,7 +59,7 @@ describe("Positions page states", () => {
       { key: ["health"], error: boom() }] });
     const t = text(html);
     expect(hasAlert(html)).toBe(true);
-    expect(t).toContain("The multi-day book couldn't load.");
+    expect(t).toContain("The stocks in the pot couldn't load.");
     expect(t).toContain("permission denied for function");
     expect(t).toContain("Try again");
     expect(t).not.toContain("Nothing held");
