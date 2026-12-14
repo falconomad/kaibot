@@ -152,10 +152,9 @@ def test_a_dividend_still_owed_at_the_end_counts_as_the_venues():
     assert not paid(w) and w.faulty.receivable(w.check.accrued) > 0
 
 
-@pytest.mark.xfail(strict=True, reason="#1394: a DIV row listed twice in one read is booked as a second dividend")
 def test_a_dividend_listed_twice_is_booked_once():
     """The DIV row in every read twice (the same id), at the declared amount: the books still equal the venue.
-    Strict: the day #1394 is fixed this fails until the xfail goes and `world.DIVIDEND_TWICE_IN_SEEDS` is on."""
+    #1394 fixed (lane engine2c, #1439): no longer an xfail; `world.DIVIDEND_TWICE_IN_SEEDS` is still off."""
     w, res = run(quiet({D1: ("B",)}, forced=EX_D2 + (Forced("ca_dividend_twice", f"B|{D2}", True),)))
     assert res.ok, res.report()
     assert len(paid(w)) == 1
@@ -203,11 +202,10 @@ def test_a_share_of_the_seeds_draws_dividends_from_its_own_stream():
     assert all(Scenario.from_seed(s, book=80, rule="scripted", dividends=True).dividend_p == 0 for s in drawn[:3])
 
 
-@pytest.mark.xfail(strict=True, reason="#1395: a dividend is accrued on shares bought in the ex-date session")
 def test_shares_bought_in_the_ex_date_session_earn_nothing():
     """B is bought in D2's window and goes ex on D2: the venue held none at D2's open and pays nothing; the engine's
-    books must not carry the dividend either (invariant 7, 7b). Strict: fails the day #1395 is fixed, until the xfail
-    goes and `world.DIVIDEND_IN_SEEDS` is switched on."""
+    books must not carry the dividend either (invariant 7, 7b). #1395 fixed (lane engine2c, #1439): no longer an
+    xfail; `world.DIVIDEND_IN_SEEDS` is still off."""
     w, res = run(quiet({D2: ("B",)}, forced=(Forced("ca_dividend", f"B|{D2}", 0.37),)))
     assert not paid(w) and not w.faulty.receivable()
     assert res.ok, res.report()

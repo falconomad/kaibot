@@ -1769,7 +1769,17 @@ class World:
         """A live, unpaused loop beats every ten seconds whether a tick is due or not."""
         if self.alive():
             with contextlib.suppress(Exception):
-                self.replica.heartbeat("engine", {"state": "alive"})
+                self.replica.heartbeat("engine", {"state": "alive", **self._beat_journal()})
+
+    def _beat_journal(self) -> dict:
+        """The real beat goes through `JournalStore.heartbeat`, which names the journal, its newest entry and that
+        entry's checksum (#1419, #1442: what the next start's `verify_identity` compares). A beat without it would
+        hide the journal from that check, so the world's beat carries it too."""
+        j = getattr(getattr(self.eng, "store", None), "journal", None)
+        if j is None:
+            return {}
+        seq, sm = j.tip()
+        return {"journal": {"id": j.journal_id, "seq": seq, **({"sum": sm} if sm else {})}}
 
     def watchdog(self, beat: bool = True) -> None:
         """The real watchdog's poll. Audit 3 T-16 (#868): it acts on a heartbeat older than STALE_S, nine missed
