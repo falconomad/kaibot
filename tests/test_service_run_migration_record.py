@@ -23,9 +23,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
-# 0001-0059 and 0061-0063 (applied 5 Dec 2026), 0064 and 0066 (12 Dec, audit 4 O-14); 0060 and 0065 are pending,
-# so production has no row for them
-ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in [*range(1, 60), 61, 62, 63, 64, 66]]
+# 0001-0059 and 0061-0063 (applied by 5 Dec 2026), then production's real rows of 12-14 Dec 2026 (Product, 14 Dec):
+# several out of number order (0060, 0065 and 0069 on 14 Dec; 0070-0071 after 0072; 0076 before 0075), each dated in
+# the record, so the check prints them as notes and finds 0 differences
+ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in [*range(1, 60), 61, 62, 63]] + [
+    ("20261212123342", "0064_m"), ("20261212123417", "0066_m"), ("20261212150355", "0067_m"),
+    ("20261212174102", "0068_m"), ("20261212194303", "0072_m"), ("20261212194349", "0070_m"),
+    ("20261212194406", "0071_m"), ("20261214080549", "0060_m"), ("20261214080926", "0065_m"),
+    ("20261214081005", "0069_m"), ("20261214170006", "0073_m"), ("20261214170119", "0074_m"),
+    ("20261214190805", "0076_m"), ("20261214201639", "0075_m"), ("20261214201728", "0077_m"),
+    ("20261214211721", "0078_m"), ("20261214211737", "0079_m")]
 
 
 def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, str]]:
@@ -76,7 +83,8 @@ def test_a_history_that_stops_early_fails_the_daily_job(tmp_path):
     r = _daily(repo, env)
     assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout
     log = (repo / "logs" / "migration_record.log").read_text()
-    assert "history: 0048 has no row" in log and "migration record: 34 differences" in log
+    # 34 for 0048-0059, 0061-0064 and 0066, + two each for 0060, 0065, 0067-0079 (applied since 14 Dec)
+    assert "history: 0048 has no row" in log and "migration record: 64 differences" in log
 
 
 @pytest.fixture
