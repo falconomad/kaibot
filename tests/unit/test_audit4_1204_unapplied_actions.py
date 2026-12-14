@@ -1,6 +1,6 @@
 """#1204 (audit 4, E-12): symbol changes, mergers and spin-offs were adopted only from what the venue shows
 (`_adopt_actions`), and the paper venue applies none. Now any such action on record for a held stock, from Alpaca's
-record or the daily store's action table (`corp_guard.StoreActions`, the data lane's merger and removal actions),
+record or the daily store's action table (`live_daily.StoreActions`, the data lane's merger and removal actions),
 that the venue has not applied after UNAPPLIED_AFTER_SESSIONS weekdays raises one owner event (journalled once) and
 holds buys of that stock (`LiveDaily._ca_cut`) until the venue applies it."""
 
@@ -10,10 +10,11 @@ import json
 from datetime import date
 
 from kaibot.engine import live_daily as ld
-from kaibot.engine.corp_guard import Link, StoreActions
+from kaibot.engine.corp_guard import Link
 from kaibot.engine.corporate import CorporateActions
 from kaibot.engine.journal import Journal
 from kaibot.engine.ledger import Ledger
+from kaibot.engine.live_daily import StoreActions
 from kaibot.engine.targets import Target
 from kaibot.ingest.daily_bars import actions_path, actions_table
 

@@ -148,6 +148,7 @@ from kaibot.broker import payloads
 from kaibot.broker.protocol import Broker, BrokerError, is_ticker
 from kaibot.common import switches  # M10 1.23 (#448): KAIBOT_REENABLE, as loaded at start
 from kaibot.engine import failsafe, standing
+from kaibot.engine.corp_guard import Link
 from kaibot.engine.daily import (
     CARRY,
     CASH_RESERVE,
@@ -3913,3 +3914,64 @@ def rules_for(names: Sequence[str], pol: RiskPolicy, level: str) -> list[Rule]:
         s = registry.get(n)
         out.append(Rule(s, live_builder(s, live_limits(s, pol, rule_book_limits(n, level)))))
     return out
+
+
+# #1204 (audit 4, E-12): the daily store's action types -> the kinds of corp_guard.Link
+STORE_KINDS = {"name_change": "symbol_change", "spin_off": "spin_off", "cash_merger": "cash_merger",
+               "redemption": "cash_merger", "stock_merger": "stock_merger",
+               "stock_and_cash_merger": "stock_and_cash_merger", "worthless_removal": "worthless_removal"}
+
+
+class StoreActions:
+    """#1204 (audit 4, E-12), here and not in corp_guard.py because only this module may read the daily store (#124,
+    test_the_live_engine_never_imports_the_daily_store): the second source of the corporate actions of held stocks:
+    the daily store's action table (`<store>/corporate_actions.parquet`, written by scripts/fetch_daily.py from the
+    same Alpaca endpoint, with the merger and removal types of #1240 and the verified fixes). `(today, symbols) ->
+    [Link]` of symbol changes, spin-offs, mergers, redemptions and worthless removals of these symbols that went ex
+    from LOOKBACK_DAYS before today up to today (point-in-time: nothing dated after today). A missing file is no
+    action; an unreadable one raises (the caller says it once)."""
+
+    LOOKBACK_DAYS = 60
+
+    def __init__(self, root) -> None:
+        from pathlib import Path
+
+        self.root = Path(root)
+
+    def __call__(self, today: date, symbols: Sequence[str]) -> list[Link]:
+        import json
+
+        from kaibot.ingest.daily_bars import actions_path  # research store: this module is its one live reader
+
+        syms = {str(s).upper() for s in symbols if s}
+        p = actions_path(self.root)
+        if not syms or not p.is_file():
+            return []
+        import pyarrow.parquet as pq
+
+        start = today - timedelta(days=self.LOOKBACK_DAYS)
+        out: list[Link] = []
+        for r in pq.read_table(p).to_pylist():
+            kind = STORE_KINDS.get(str(r.get("type") or ""))
+            sym = str(r.get("symbol") or "").upper()
+            on = r.get("ex_date")
+            if kind is None or sym not in syms or r.get("dup") or on is None or not (start <= on <= today):
+                continue
+            try:
+                raw = json.loads(r.get("raw") or "{}")
+            except ValueError:
+                raw = {}
+            new = ""
+            if kind == "symbol_change":
+                if str(raw.get("old_symbol") or "").upper() != sym:
+                    continue  # the row of the new symbol
+                new = str(raw.get("new_symbol") or "").upper()
+            elif kind == "spin_off":
+                new = str(raw.get("new_symbol") or "").upper()
+            elif kind in ("stock_merger", "stock_and_cash_merger"):
+                new = str(raw.get("acquirer_symbol") or "").upper()
+            ratio = r.get("cash") if kind == "cash_merger" else r.get("ratio")
+            ratio = float(ratio) if ratio is not None and ratio == ratio and ratio > 0 else None
+            ref = "store-ca:" + (str(r.get("id") or "") or f"{sym}:{r.get('type')}:{on}")
+            out.append(Link(kind, sym, new, str(on), ratio, ref))
+        return out

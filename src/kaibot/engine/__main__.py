@@ -36,7 +36,7 @@ from kaibot.engine.alpaca import AlpacaData, AlpacaPaper
 from kaibot.engine.book_market import BookMarket
 from kaibot.engine.config import ROOT, Settings
 from kaibot.engine.core import CONFIG_UNREADABLE, RULES_RETRY_S, DailyPathMissing, Engine
-from kaibot.engine.corp_guard import RecentActions, StoreActions
+from kaibot.engine.corp_guard import RecentActions
 from kaibot.engine.dividends import ExDateDividends
 from kaibot.engine.events import load_calendar
 from kaibot.engine.fence import FencedBroker
@@ -175,7 +175,7 @@ def build(settings: Settings) -> Engine:
                   recent_actions=RecentActions(get=bounded_data_get(data)),
                   # #1204 (audit 4, E-12): the daily store's action table, the second source of the symbol changes,
                   # mergers and spin-offs a paper venue may never apply (a held one raises an alert and holds buys)
-                  store_actions=StoreActions(Path(_switch("KAIBOT_DAILY_DATA") or ROOT / "data") / "daily"),
+                  store_actions=daily_store_actions(),
                   # S103 (#377): the market-event alarm as a logged notice; off unless KAIBOT_MARKET_ALARM=on
                   market_alarm=market_alarm_from_env(os.environ),
                   # third audit, W-1 / W-5: a session's close is booked from its SIP daily bar, 30 minutes after the
@@ -311,6 +311,23 @@ def daily_path(data=None, review=None, shadow=None, note=None):
     checks = daily_entry_checks(root)  # M12 3.11 (#473): None only with KAIBOT_DAILY_CHECKS_BLOCK=off (#695)
     return lambda eng: live_daily.for_engine(eng, load, ca=ca, review=review, shadow=shadow, note=note,
                                              filing_flags=flags, entry_checks=checks)
+
+
+def daily_store_actions():
+    """#1204 (audit 4, E-12): the daily store's action table (live_daily.StoreActions), the second source of the
+    symbol changes, mergers and spin-offs of held stocks. Like the daily path it is built only with
+    KAIBOT_MULTIDAY=on and a multi-day rule enabled; None otherwise, and then live_daily is not imported (#124)."""
+    from kaibot.strategies import registry
+
+    if not registry.multi_day_enabled():
+        return None
+    from kaibot.risk.profiles import enabled_multi_day
+
+    if not enabled_multi_day():
+        return None
+    from kaibot.engine import live_daily
+
+    return live_daily.StoreActions(Path(_switch("KAIBOT_DAILY_DATA") or ROOT / "data") / "daily")
 
 
 def daily_entry_checks(root, env=None):

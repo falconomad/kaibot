@@ -287,7 +287,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # #266: (day, symbols) -> recent spin-offs and symbol changes (engine/corp_guard.RecentActions), the sourced
         # record by which the multi-day path adopts what Alpaca did to a held position; None: nothing adopted
         self.recent_actions = recent_actions
-        # #1204 (audit 4, E-12): the daily store's action table (engine/corp_guard.StoreActions), the second source
+        # #1204 (audit 4, E-12): the daily store's action table (engine/live_daily.StoreActions), the second source
         # of the symbol changes, mergers and spin-offs a paper venue may never apply; None: Alpaca's record only
         self.store_actions = store_actions
         self._ca_unapplied: dict[str, str] = {}  # #1204: symbol -> the action the venue has not applied (no buys)
