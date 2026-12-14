@@ -103,7 +103,7 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
   const fit = (n: number) => Math.min(Math.round(size * 0.3), Math.floor((size * 0.84) / (n * 0.72)));
   const n = Math.min(letters.length, fit(4) >= 12 ? 4 : 3);
   return (
-    <span className="badge ini" style={{ ...box, ...tint(symbol), fontSize: Math.max(12, fit(n)) }} {...sr}>
+    <span className="badge ini" style={{ ...box, ...tint(symbol), fontSize: Math.max(12, fit(n)) }} {...sr}>{/* token-exempt: initials fitted to the tile, a glyph */}
       {label ? <span aria-hidden="true">{letters.slice(0, n)}</span> : letters.slice(0, n)}
     </span>
   );

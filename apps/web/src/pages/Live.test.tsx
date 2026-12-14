@@ -39,7 +39,7 @@ describe("Live (Home) page states", () => {
     expect(t).toContain("Holding nothing");
     expect(t).toContain("Nothing held right now.");
     expect(t).toContain("$10,000.00");
-    expect(t).toContain("Engine offline · no new trades until it is back"); // never connected: always the warning
+    expect(t).toContain("kaibo is not running · no new trades until it is back"); // never connected: always the warning
     expect(glitches(html)).toEqual([]);
   });
 
@@ -88,7 +88,7 @@ describe("Home: the new run's start state (no 'waits for the engine' while it is
       heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "market_closed", next_open: "2026-11-17T09:30:00-05:00" } }] };
     const s = text(render(<Live />, { ctx: ctxFor(r, { overview }), seeds: [{ key: ["trades-all", r.id], data: { total: 0, rows: [] } }] }));
     expect(s).toContain("The engine has accepted it. Scheduled: starts at the next open");
-    expect(s).not.toContain("Engine offline");
+    expect(s).not.toContain("Not running");
     expect(s).not.toMatch(/waits for the engine|comes online/);
   });
 });

@@ -49,7 +49,7 @@ describe("the engine's clock against the broker's (#435)", () => {
 describe("a command that waits or was refused (#427, #440)", () => {
   it("waiting", () => {
     expect(commandEventText("command_waiting", { kind: "flatten_and_stop", why: "flatten and stop pending" }))
-      .toBe("Flatten and stop is waiting: the sale is not complete yet, buys are blocked");
+      .toBe("Sell everything is waiting: the sale is not complete yet, buys are blocked");
     expect(commandEventText("command_waiting", { kind: "new_run" }))
       .toBe("The new run is waiting: the old run's sale is not complete yet, buys are blocked");
   });

@@ -28,7 +28,7 @@ const DIFF = { ok: false, checked: true, ts: "2026-11-20T15:31:00+00:00", diffs:
 const start = async (h: HealthResp) => {
   await mount(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: h.heartbeat } }), seeds: [{ key: ["health"], data: h }] });
 };
-const row = () => all<HTMLButtonElement>("button.row").find((b) => /Books and broker/.test(b.textContent ?? ""))!;
+const row = () => all<HTMLButtonElement>("button.row").find((b) => /Records and broker/.test(b.textContent ?? ""))!;
 const sheet = () => q('[role="dialog"]')!;
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const button = () => all<HTMLButtonElement>('[role="dialog"] button[type="submit"]')[0];
@@ -46,7 +46,7 @@ describe("Engine page: books and broker", () => {
     await start(health(undefined));
     expect(row()).toBeUndefined();
     await start(health({ ok: true, checked: true, ts: "2026-11-20T15:31:00+00:00" }));
-    expect(text(row())).toBe("Books and brokerMatchOK");
+    expect(text(row())).toBe("Records and brokerkaibo's records match the brokerOK");
     await activate(row());
     expect(text(sheet())).toContain("kaibo's books and the broker's account agree");
     expect(button()).toBeUndefined();
@@ -54,7 +54,7 @@ describe("Engine page: books and broker", () => {
 
   it("the difference appears: the stock, both share counts and the cash gap, before anything can be sent", async () => {
     await start(health(DIFF));
-    expect(text(row())).toBe("Books and broker2 differences · new buys stoppedProblem");
+    expect(text(row())).toBe("Records and broker2 differences · new buys stoppedProblem");
     await activate(row());
     const t = text(sheet());
     expect(t).toContain("kaibo's books and the broker don't agree, so new buys are stopped.");
@@ -91,7 +91,7 @@ describe("Engine page: books and broker", () => {
     // buys resume: the engine's next heartbeat says the books match
     await doing(() => { client.setQueryData(["health"], health({ ok: true, checked: true, ts: "2026-11-20T15:32:00+00:00" })); });
     await settle();
-    expect(text(row())).toBe("Books and brokerMatchOK");
+    expect(text(row())).toBe("Records and brokerkaibo's records match the brokerOK");
     expect(text(sheet())).toContain("kaibo's books and the broker's account agree");
   });
 
