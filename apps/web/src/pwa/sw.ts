@@ -12,6 +12,8 @@
 //   stored under a script's name).
 // A new build has a new list, so a new store name; the old store is deleted when the new worker takes over.
 // Used by vite.config.ts and the tests only: none of this ships in the app's JavaScript.
+// Push (migration 0074, #1233): the worker also shows the notifications the sender (supabase/functions/notify-send)
+// pushes, and a tap opens the page the notification names, in the open app if there is one. Nothing is stored.
 
 import { BRAND } from "../brand/brand";
 
@@ -80,27 +82,34 @@ self.addEventListener("fetch", (event) => {
   })());
 });
 
-// Web push (decision 28, #1233): show what the sender sends, and open the app on the page it names. Nothing is stored.
-// A message is JSON { title, body, url, tag }; a missing or broken one still shows a plain notification (iOS requires
-// every push to show one). Only a path on this site is opened.
+// Push: a message is JSON { title, body, url, tag }. A missing or broken one still shows a plain notification (iOS
+// ends the subscription of a site that receives a push and shows nothing). Only a path on this site is opened.
 self.addEventListener("push", (event) => {
   let m = {};
   try { m = event.data ? event.data.json() : {}; } catch (e) { m = {}; }
-  const title = typeof m.title === "string" && m.title ? m.title.slice(0, 80) : ${JSON.stringify(BRAND)};
+  const title = typeof m.title === "string" && m.title ? m.title.slice(0, 120) : ${JSON.stringify(BRAND)};
   const url = typeof m.url === "string" && m.url.startsWith("/") && !m.url.startsWith("//") ? m.url : "/";
   event.waitUntil(self.registration.showNotification(title, {
-    body: typeof m.body === "string" ? m.body.slice(0, 240) : ${JSON.stringify(`Open ${BRAND} to see what happened.`)},
-    tag: typeof m.tag === "string" ? m.tag.slice(0, 60) : undefined,
+    body: typeof m.body === "string" ? m.body.slice(0, 300) : ${JSON.stringify(`Open ${BRAND} to see what happened.`)},
+    tag: typeof m.tag === "string" && m.tag ? m.tag.slice(0, 64) : undefined,
     icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url },
   }));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/";
+  const raw = event.notification.data && event.notification.data.url;
+  const url = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const c of open) if (new URL(c.url).origin === self.location.origin && "focus" in c) { await c.focus(); if ("navigate" in c) await c.navigate(url); return; }
+    for (const c of open) {
+      if (new URL(c.url).origin !== self.location.origin) continue;
+      try {
+        const there = "navigate" in c ? (await c.navigate(url)) || c : c;
+        if ("focus" in there) await there.focus();
+        return;
+      } catch (e) { /* an uncontrolled page cannot be navigated: open a window instead */ }
+    }
     await self.clients.openWindow(url);
   })());
 });
