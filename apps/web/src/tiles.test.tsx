@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import css from "./app.css?raw";
 import symbols from "./data/symbols.json";
-import { fmpLogo, logoSources, StockBadge, SystemTile, TILES } from "./components/StockBadge";
+import tiles from "./data/logo_colors.json";
+import { META, fmpLogo, logoSources, StockBadge, SystemTile, TILES, type TileColours } from "./components/StockBadge";
 import { lookupDomain } from "./lib/logos";
 import { Tape } from "./pages/Tape";
 import { ctxFor, paperRun, render } from "./pages/testkit";
@@ -28,8 +29,8 @@ describe("the tile", () => {
     expect(corner).toBeLessThan(Math.hypot(50, 50) * 0.95);
   });
   it("every symbol in symbols.json has its colours entry", () => {
-    expect(Object.keys(TILES).sort()).toEqual(Object.keys(symbols).sort());
-    for (const [s, t] of Object.entries(TILES)) {
+    expect(Object.keys(tiles).sort()).toEqual(Object.keys(symbols).sort());
+    for (const [s, t] of Object.entries(tiles as Record<string, TileColours>)) {
       expect(typeof t.sampled, s).toBe("boolean");
       expect(t.pad === 0 || t.pad === 12, s).toBe(true);
       if (t.sampled) expect(t.bg, s).toMatch(/^#[0-9A-F]{6}$/);
@@ -38,12 +39,12 @@ describe("the tile", () => {
   it("a sampled logo sits on its own colour (full-bleed when it has a solid brand background); the image is reserved and fades in", async () => {
     await lookupDomain("TESTA", async () => new Response("", { status: 404 }));   // no tickerlogos domain: our own logo
     TILES.TESTA = { bg: "#C8102E", pad: 0, sampled: true, from: "https://example.com/a.png" };
-    (symbols as Record<string, unknown>).TESTA = { name: "Test A", logo: "https://example.com/a.png", industry: null };
+    META.TESTA = { logo: "https://example.com/a.png" };
     const html = renderToStaticMarkup(<StockBadge symbol="TESTA" size={36} />);
     expect(html).toMatch(/^<span class="badge logo" style="width:39px;height:39px;flex:none;--tile-bg:#C8102E;--tile-pad:0%" aria-hidden="true"><img src="https:\/\/example.com\/a.png" alt="" width="39" height="39"/);
     expect(html).not.toContain('class="loaded"');
     expect(css).toMatch(/\.badge\.logo img \{[^}]*opacity: 0; transition: opacity/);
-    delete TILES.TESTA; delete (symbols as Record<string, unknown>).TESTA;
+    delete TILES.TESTA; delete META.TESTA;
   });
   it("not sampled yet: a soft white tile; unreadable: the next source; no source: the initials", () => {
     const was = TILES.AAPL;
