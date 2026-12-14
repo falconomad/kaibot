@@ -69,8 +69,10 @@ begin
   if a is distinct from 'f36b412f1573133187d8449699bc2a83' then
     raise exception '0080: kaibot.deadman_act is not 0044''s (md5 %, expected f36b412f1573133187d8449699bc2a83): nothing changed', a;
   end if;
-  if c is distinct from 'd228ec1a812b3be694a9fd9f1e514c57' then
-    raise exception '0080: kaibot.deadman_check is not 0019''s (md5 %, expected d228ec1a812b3be694a9fd9f1e514c57): nothing changed', c;
+  -- d228ec1a...: 0019's body as written; 250dd828...: the same body with its comments stripped, as production holds it
+  -- (applied through a path that drops comments; checked 14 Dec 2026: md5 of the body without whitespace is equal)
+  if c is null or c not in ('d228ec1a812b3be694a9fd9f1e514c57', '250dd82822bcd3cb5d6e424dc4f016ba') then
+    raise exception '0080: kaibot.deadman_check is not 0019''s (md5 %, expected d228ec1a812b3be694a9fd9f1e514c57 or its comment-free 250dd82822bcd3cb5d6e424dc4f016ba): nothing changed', c;
   end if;
 end
 $guard$;
