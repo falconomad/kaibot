@@ -182,6 +182,17 @@ scripts:
       --end: '2024-12-31'
       --costs: 'v1'
 
+  # #1392 (decision 25, PR #1458): the owner's queued rule tests. Signs in as the HELPER (helper.env, refused if it
+  # holds a service key; docs/ops/helper_role.md), takes queued rule_test requests through the one decision core on
+  # SimBroker over the research window only (gate v3's, the hold-out guard refuses later), writes one counted trial
+  # row per test and the result back through kb_helper_rule_test_finish (migration 0081). No --env, no writes, no
+  # lease, no engine. --max 1 to 3 only (the module takes up to 5; the database caps owner tests at 3 a month).
+  kaibot.evaluation.rule_tests:
+    heavy: true
+    timeout_min: 120
+    flags:
+      --max: '[1-3]'
+
   # The golden set's stub run only: --live spends money (stakeholder decision) and --record writes a tracked file.
   kaibot.agents.evalset.golden:
     timeout_min: 20

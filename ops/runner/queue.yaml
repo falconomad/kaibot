@@ -573,3 +573,35 @@ weekly:
     weekday: monday
     posts_to_issue: 376
     note: "weekly 30-night false-alarm check of the new-listing watch (#376); offline, no requests"
+  # #1392: the queued rule tests, once each weekday (the first tick of the day; a weekly entry is due from its
+  # weekday on, so a missed day runs on the next tick). The runner has no schedule finer than weekly yet.
+  - id: rule-tests-monday
+    script: kaibot.evaluation.rule_tests
+    args: ["--max", "3"]
+    weekday: monday
+    posts_to_issue: 1392
+    note: "queued rule tests (#1392), at most 3; the runner has no schedule finer than weekly yet"
+  - id: rule-tests-tuesday
+    script: kaibot.evaluation.rule_tests
+    args: ["--max", "3"]
+    weekday: tuesday
+    posts_to_issue: 1392
+    note: "queued rule tests (#1392), at most 3; the runner has no schedule finer than weekly yet"
+  - id: rule-tests-wednesday
+    script: kaibot.evaluation.rule_tests
+    args: ["--max", "3"]
+    weekday: wednesday
+    posts_to_issue: 1392
+    note: "queued rule tests (#1392), at most 3; the runner has no schedule finer than weekly yet"
+  - id: rule-tests-thursday
+    script: kaibot.evaluation.rule_tests
+    args: ["--max", "3"]
+    weekday: thursday
+    posts_to_issue: 1392
+    note: "queued rule tests (#1392), at most 3; the runner has no schedule finer than weekly yet"
+  - id: rule-tests-friday
+    script: kaibot.evaluation.rule_tests
+    args: ["--max", "3"]
+    weekday: friday
+    posts_to_issue: 1392
+    note: "queued rule tests (#1392), at most 3; the runner has no schedule finer than weekly yet"

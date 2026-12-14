@@ -204,7 +204,8 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/tracking_report.py",  # #874: the weekly Gate C tracking (weekly job only)
                               "scripts/check_pit_store.py",  # #843: the read-only point-in-time store check
                               "scripts/report_851_rows.py",  # #851: the hole log and ELV/ANTM rows, read-only
-                              "kaibot.engine.research"}  # #870 (C5): the engine + SimBroker run, SimBroker only
+                              "kaibot.engine.research",  # #870 (C5): the engine + SimBroker run, SimBroker only
+                              "kaibot.evaluation.rule_tests"}  # #1392: queued rule tests, as the helper
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
@@ -1330,3 +1331,20 @@ def test_mirror_registry_turns_no_answer_into_unverified(tmp_path):
                                                          "why": "the mirror did not run (TimeoutExpired)"}
     assert rr.mirror_registry("py", tmp_path, MirrorRun({"status": "weird"}))["status"] == "unverified"
     assert rr.mirror_registry("py", tmp_path, MirrorRun(MATCH)) == MATCH
+
+
+def test_the_rule_tests_entry_is_strict_1392():
+    """#1392: the queued rule tests run as the helper (no env, no writes), --max 1 to 3 only, and the weekly
+    entries (one per weekday) pass the runner's own check."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.rule_tests"]
+    assert set(spec.flags) == {"--max"} and not spec.env and not spec.writes and spec.timeout_min <= 240
+    for ok in ("1", "2", "3"):
+        assert rr.check_args(spec, ["--max", ok])
+    for bad in ("0", "4", "5", "10", "3 "):
+        with pytest.raises(rr.JobError):
+            rr.check_args(spec, ["--max", bad])
+    weekly = [w for w in rr.load_weekly() if w["script"] == "kaibot.evaluation.rule_tests"]
+    assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
+    for w in weekly:
+        assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ("--max", "3")
