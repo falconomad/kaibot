@@ -245,6 +245,11 @@ def test_a_real_27_percent_fall_overnight_ends_hunters_book(tmp_path, monkeypatc
     a.ticks(a.open2, 1, 4)
     (end,) = _kinds(a.eng, "md_book_end")
     assert end["end_pct"] == 27.0 and 27.0 <= end["drawdown_pct"] < 32.0
+    # #1207: the gap went past the line, and the end says by how much (the line is a trigger, not a bound)
+    assert end["past_line_pct"] == pytest.approx(max(end["drawdown_pct"] - 27.0, 0.0), abs=1e-3)
+    (halt,) = [h for h in a.store.tables["halt"] if h["kind"] == "book_drawdown"]
+    assert "not the most the book can lose" in halt["reason"]
+    assert (end["past_line_pct"] >= 0.05) == ("points past the line" in halt["reason"])
     assert "B" not in a.broker.pos and a.eng.daily.retirement(MD) is not None
 
 

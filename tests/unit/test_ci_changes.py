@@ -26,7 +26,7 @@ def decide(*files: str, event: str = "pull_request") -> dict[str, str]:
 
 def test_engine_change_runs_everything():
     d = decide("src/kaibot/engine/core.py")
-    assert d == {"python": "full", "pytest_args": "", "web": "true", "image": "true"}
+    assert d == {"python": "full", "pytest_args": "", "web": "true", "image": "true", "mobile": "false"}
 
 
 @pytest.mark.parametrize("event", ["push", "merge_group", "workflow_dispatch", "schedule"])
@@ -59,12 +59,44 @@ def test_a_file_the_web_tests_read_runs_web():
     # apps/web/src/brandsystem.test.tsx reads docs/design/brand/tokens_v1.css
     assert decide("docs/design/brand/tokens_v1.css")["web"] == "true"
     # apps/web/src/lib/config.test.ts reads config/universe_seed.yaml (and that is not docs: python runs in full)
-    assert decide("config/universe_seed.yaml") == {"python": "full", "pytest_args": "", "web": "true", "image": "true"}
+    assert decide("config/universe_seed.yaml") == {"python": "full", "pytest_args": "", "web": "true", "image": "true",
+                                                   "mobile": "false"}
 
 
 def test_a_workflow_change_runs_everything():
     d = decide(".github/workflows/ci.yml")
-    assert d["python"] == "full" and d["web"] == "true"
+    assert d["python"] == "full" and d["web"] == "true" and d["mobile"] == "true"
+
+
+def test_app_only_runs_the_app_job_and_neither_the_python_suite_nor_web_nor_the_image():
+    """Decision 29: an apps/mobile or packages/shared change runs its own job; the required checks report success
+    without running the suite or the web build (no Python test reads the app), and the image is not built."""
+    d = decide("apps/mobile/src/home/HomeScreen.tsx", "apps/mobile/package.json", "packages/shared/src/index.ts")
+    assert (d["web"], d["image"], d["mobile"]) == ("false", "false", "true")
+    # only a test that names the app's folders is picked; never the suite, never one picked by "package.json"
+    assert d["python"] in ("none", "subset")
+    for f in d["pytest_args"].split():
+        text = (ROOT / f).read_text()
+        assert "apps/mobile" in text or "packages/shared" in text, f
+
+
+def test_a_web_change_never_starts_the_app_job():
+    """A web lane's pull request is never held up by the app: what the app reads of the web is checked on main."""
+    assert decide("apps/web/src/lib/fmt.ts")["mobile"] == "false"
+    assert decide("apps/web/src/tokens.css")["mobile"] == "false"
+    assert decide("src/kaibot/engine/core.py")["mobile"] == "false"
+
+
+@pytest.mark.parametrize("event", ["push", "merge_group"])
+def test_main_runs_the_app_job(event):
+    assert decide("apps/web/src/tokens.css", event=event)["mobile"] == "true"
+
+
+def test_the_app_job_is_not_required_and_keys_on_the_mobile_output():
+    job = CI["jobs"]["mobile"]
+    assert job["needs"] == "changes"
+    assert job["if"] == "needs.changes.outputs.mobile == 'true'"
+    assert "mobile" not in REQUIRED
 
 
 def test_mixed_docs_and_code_runs_everything():

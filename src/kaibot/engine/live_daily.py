@@ -957,6 +957,9 @@ class LiveDaily:
         self._store_cache: dict[str, dict | None] = {}
         self._failsafe_ids: dict[str, str | None] = {}  # #855: venue order id -> its fail-safe sale id, or None
         self._failsafe_stops: dict[str, bool] = {}  # soak 30 Nov: venue order id -> is it a fail-safe stop
+        # soak 13 Dec (seed 626475047): stocks a cash merger removed whose fail-safe stops could not be adopted yet
+        # (open orders unreadable): `cancel_symbol` is asked again at the next sync
+        self._gone_retry: dict[str, str] = {}
         self.shorting: bool | None = None  # the paper account's shorting_enabled, read at start-up and each session
         self.restricted: str | None = None  # #1146: why the paper account is not open for trading (None: open)
         self._shorting_day: date | None = None  # the session whose read SUCCEEDED (#929: a failed one is tried again)
@@ -1130,15 +1133,38 @@ class LiveDaily:
         om = self.om
         return set(om.by_id) if om is not None else set()
 
+    def _retry_gone(self) -> None:
+        """Soak of 13 Dec 2026: `cancel_symbol` again for each removed stock whose fail-safe stops could not be
+        adopted (open orders unreadable at the merger)."""
+        for sym, why in list(self._gone_retry.items()):
+            self.cancel_symbol(sym, why)
+
+    def _adopt_gone(self, symbol: str) -> list[str] | None:
+        """Soak of 13 Dec 2026 (seed 626475047): every resting fail-safe stop of this path's rules in `symbol`, a
+        stock no sleeve holds any more, adopted into the order manager so it can be cancelled. None when the open
+        orders cannot be read."""
+        if self.stops is None:
+            return []
+        keys = {(r.name, symbol) for r in self.rules}
+        return self.stops.adopt(keys, str(self.now().astimezone(NY).date()), only={symbol}) if keys else []
+
     def cancel_symbol(self, symbol: str, why: str) -> list[str]:
         """Soak of 30 Nov 2026 (seed 797022191): the stock is gone from the venue (a cash merger booked), so every
         working order of this path in it is cancelled, a protective or adopted fail-safe stop included: it
         protects nothing, and left resting it made the account guard stop every buy for good. A cancel the venue
         does not confirm is asked again by the order manager's poll (with its backoff, #491). One
-        `multi_day_canceled` event when something was cancelled."""
+        `multi_day_canceled` event when something was cancelled.
+        Nightly soak of 13 Dec 2026 (run 49135274574, seed 626475047): a fail-safe stop placed while the engine was
+        only paused (no start-up, so no start-up adoption) and not yet adopted by a send rested on in the removed
+        stock. Such a stop of one of this path's rules is adopted here first (the sleeve is already gone, so it is
+        matched by the rule's name and this symbol alone) and then cancelled with the rest. When the open orders
+        cannot be read, the symbol is asked again at the next sync (`_gone_retry`)."""
         om = self.om
         if om is None:
             return []
+        self._gone_retry.pop(symbol, None)
+        if self._adopt_gone(symbol) is None:
+            self._gone_retry[symbol] = why
         out = []
         for r in om.working(symbol=symbol):
             if r.state is St.PENDING_CANCEL:
@@ -1382,6 +1408,7 @@ class LiveDaily:
         self._report_unfilled(om)
         self._report_refused(om)
         self._adopt_filled_stops(om)
+        self._retry_gone()  # soak 13 Dec: a merger's fail-safe stop not adopted yet
         self._book_failsafe_closes(om)
         self._prune()
         self._cancel_due()  # an order that was unconfirmed when the halt came is cancelled once it is confirmed
@@ -3623,6 +3650,13 @@ class EngineAccount:
             why = self.e.data_block(symbol, index=False)
             if why:
                 return f"entries blocked: {why}"
+            # seeds 2797239635 / 2797244405: an add to a held stock waits while the session's corporate actions are
+            # unread (the paper venue keeps the pre-split count, so the share check cannot see a missed split)
+            block = getattr(self.e, "ca_buy_block", None)
+            if block is not None and self.ledger_qty(symbol):
+                why = block(symbol)
+                if why:
+                    return why
         return self.e.recon.allows(symbol, side, purpose, qty)
 
     def book_ended(self) -> bool:
