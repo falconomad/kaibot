@@ -48,6 +48,9 @@ def test_a_split_under_a_resting_stop_is_booked_at_its_announced_ratio():
 def test_with_the_ratio_inferred_from_share_counts_the_ledger_loses_the_shares(monkeypatch):
     """The teeth: the same scenario with the record left out (the ratio inferred, as before)."""
     monkeypatch.setattr(CorporateActions, "_announced_splits", lambda self, today, rows: None)
+    # and the late retry's split credit on a flat book (seeds 2797239635 / 2797244405) taken away: from Alpaca's
+    # record it adopts the 23 new shares left after the stop's sale and heals the planted defect by another path
+    monkeypatch.setattr(CorporateActions, "_late_credits_flat", lambda self, b: None)
     res = run_scenario(SPLIT_UNDER_STOP)
     assert any("are not the venue's" in v for v in res.violations), res.report()
 
