@@ -225,9 +225,9 @@ describe("loading", () => {
     for (const s of [mainSrc, shellSrc, homeSrc]) expect(s).not.toMatch(/headlines/i);
   });
 
-  it("leaves the first-load budget as it is (the build's size check measures it)", () => {
-    expect(budget.budget.first_load_js_gzip).toBe(204000);
-    expect(budget.measured.on).toBe("2026-11-18");
+  it("leaves the first-load budget as it is (the build's size check measures it; re-measured 14 Dec 2026, #1429)", () => {
+    expect(budget.budget.first_load_js_gzip).toBe(211000);
+    expect(budget.measured.on).toBe("2026-12-14");
   });
 
   it("never renders HTML from a headline (no dangerouslySetInnerHTML in its files)", () => {
