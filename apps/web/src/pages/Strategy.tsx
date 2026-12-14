@@ -11,6 +11,7 @@ import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-r
 import { livePot, useRunCtx } from "../components/Shell";
 import { PillSwitch, RadioGroup } from "../components/ConfigControls";
 import { StockBadge, StockCell } from "../components/StockBadge";
+import { companyName } from "../lib/companies";
 import { Sheet } from "../components/Sheet";
 import { Accordion } from "../components/Accordion";
 import { Skeleton } from "../components/Skeleton";
@@ -369,7 +370,7 @@ export function ThemeSheet({ card, exclude, onClose, onToggle }: { card: ThemeCa
       <ul className="kb-peek" aria-label={`Stocks in ${c.name}`}>
         {syms.map((s, i) => (
           <li key={s} className={exclude.includes(s) ? "off" : undefined} style={{ animationDelay: `${Math.min(i, 14) * 28}ms` }}>
-            <StockCell symbol={s} sub={exclude.includes(s) ? "never traded" : undefined} />
+            <StockCell symbol={s} sub={exclude.includes(s) ? "never traded" : companyName(s)} />
           </li>
         ))}
       </ul>

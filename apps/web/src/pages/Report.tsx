@@ -15,6 +15,7 @@ import { STALE, poll } from "../lib/poll";
 import type { Heartbeat } from "../lib/api";
 import { Skeleton } from "../components/Skeleton";
 import { StockBadge, StockCell } from "../components/StockBadge";
+import { companyName } from "../lib/companies";
 import { NAME } from "../brand/brand";
 import { dayFills, dayResult, tapeBefore } from "../lib/reportday";
 import { reasonText } from "../lib/multiday";
@@ -109,7 +110,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
         <table className="list" tabIndex={0} aria-label="Shadow strategies (never traded, counterfactual after costs)">
           <thead><tr><th>Time (ET)</th><th>Strategy</th><th>Stock</th><th className="r">Would have made</th><th className="r">R</th></tr></thead>
           <tbody>{r.shadow!.map((s, i) => (
-            <tr key={i}><td className="num">{clock(s.ts)}</td><td className="muted">{strat(s.strategy)}</td><td><StockCell symbol={s.symbol} /></td>
+            <tr key={i}><td className="num">{clock(s.ts)}</td><td className="muted">{strat(s.strategy)}</td><td><StockCell symbol={s.symbol} sub={companyName(s.symbol)} /></td>
               <td className={`r num ${tone(s.pnl_usd)}`} title={s.veto ? `code: ${s.veto}` : undefined}>{s.pnl_usd === null ? (s.veto ? vetoText(s.veto) : "—") : signedMoney(s.pnl_usd)}</td>
               <td className="r num">{fmtR(s.r)}</td></tr>))}</tbody>
         </table>
