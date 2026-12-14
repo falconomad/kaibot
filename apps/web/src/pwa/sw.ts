@@ -64,6 +64,8 @@ const LOGOS = ${JSON.stringify(LOGO_CACHE)};
 const LOGO_HOST = ${JSON.stringify(LOGO_HOST)};
 const DAY = 864e5, LOGO_TTL = ${LOGO_DAYS} * DAY, LOGO_MAX = ${LOGO_MAX};
 const STAMP = ${JSON.stringify("?" + LOGO_STAMP + "=")};
+// an opaque answer (a no-cors request): its status cannot be read, and it can never answer a CORS request
+const opaque = (r) => r.type === ${JSON.stringify("opaque")};
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -92,15 +94,15 @@ async function logo(req) {
   if (hit) {
     const s = await cache.match(stampKey(key));
     const [at, ttl] = s ? (await s.text()).split(" ").map(Number) : [0, 0];
-    fresh = Date.now() - at < ttl && (hit.type !== "opaque" || req.mode === "no-cors");
+    fresh = Date.now() - at < ttl && (!opaque(hit) || req.mode === "no-cors");
     if (fresh) return hit;
   }
   let res;
   try { res = await fetch(req); } catch (e) {
-    if (hit && (hit.type !== "opaque" || req.mode === "no-cors")) return hit;   // offline: an old logo beats none
+    if (hit && (!opaque(hit) || req.mode === "no-cors")) return hit;   // offline: an old logo beats none
     throw e;
   }
-  const ttl = res.status === 200 ? LOGO_TTL : res.status === 404 || (res.type === "opaque" && req.mode === "no-cors") ? DAY : 0;
+  const ttl = res.status === 200 ? LOGO_TTL : res.status === 404 || (opaque(res) && req.mode === "no-cors") ? DAY : 0;
   if (ttl) {
     try {
       await cache.put(key, res.clone());
