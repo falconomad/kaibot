@@ -6,7 +6,7 @@ import linesSrc from "./components/Lines.tsx?raw";
 import earningsSrc from "./lib/earnings.ts?raw";
 import liveSrc from "./pages/Live.tsx?raw";
 import { HELD_UNKNOWN_TEXT, LOOKAHEAD_DAYS, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, SOURCE_TEXT, STALE_MS, WINDOW_DAYS, clearText, coverage, dateText, estimateText, missingText,
-  parseUpcoming, staleText, untilText, type Upcoming } from "./lib/earnings";
+  parseUpcoming, rowSourceText, sourceText, staleText, untilText, type Upcoming } from "./lib/earnings";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
@@ -26,7 +26,7 @@ describe("parsing kb_upcoming_earnings", () => {
   it("keeps valid rows only, soonest first, numbers from strings, unknown time as null", () => {
     const d = parseUpcoming(RAW)!;
     expect(d.items.map((r) => r.symbol)).toEqual(["AAPL", "MSFT", "SAP"]);
-    expect(d.items[1]).toEqual({ symbol: "MSFT", reportDate: "2026-12-02", daysUntil: 5, time: "post-market", estimate: 3.1, currency: "USD" });
+    expect(d.items[1]).toEqual({ symbol: "MSFT", reportDate: "2026-12-02", daysUntil: 5, time: "post-market", estimate: 3.1, currency: "USD", source: "alphavantage" });
     expect(d.items[0].time).toBeNull();
     expect(d.fetchedAt).toBe("2026-11-27T01:00:05.000Z");
     expect(parseUpcoming(null)).toBeNull();
@@ -43,6 +43,29 @@ describe("parsing kb_upcoming_earnings", () => {
     expect(staleText(new Date(NOW - STALE_MS + 1000).toISOString(), NOW)).toBeNull();
     expect(staleText("2026-11-24T01:00:00Z", NOW)).toBe("Last updated Mon 23 Nov");
     expect(staleText(null, NOW)).toBeNull();
+  });
+});
+
+describe("#1224: the source of each row (migration 0075: Finnhub fills what Alpha Vantage lacks)", () => {
+  const mixed = parseUpcoming({ ...RAW, sources: ["alphavantage", "finnhub"], items: [
+    { symbol: "MA", report_date: "2026-11-29", days_until: 2, report_time: "pre-market", source: "finnhub" },
+    { symbol: "V", report_date: "2026-12-01", days_until: 4, source: "alphavantage" },
+    { symbol: "TMO", report_date: "2026-12-03", days_until: 6, source: "yahoo" },  // unknown source: Alpha Vantage's, as before 0075
+  ] })!;
+  it("reads the source per row and names every source used in the footer", () => {
+    expect(mixed.items.map((r) => r.source)).toEqual(["finnhub", "alphavantage", "alphavantage"]);
+    expect(sourceText(mixed.items)).toBe("Data: Alpha Vantage and Finnhub");
+    expect(sourceText(parseUpcoming(RAW)!.items)).toBe(SOURCE_TEXT);   // rows before 0075 carry no source
+    expect(sourceText([])).toBe(SOURCE_TEXT);
+    expect(sourceText(mixed.items.slice(0, 1))).toBe("Data: Finnhub");
+  });
+  it("marks a Finnhub row only when the list mixes sources", () => {
+    expect(rowSourceText(mixed.items[0], mixed.items)).toBe("Finnhub");
+    expect(rowSourceText(mixed.items[1], mixed.items)).toBeNull();
+    expect(rowSourceText(mixed.items[0], mixed.items.slice(0, 1))).toBeNull();
+    const html = renderToStaticMarkup(<EarningsCard data={mixed} held={["MA", "V", "TMO"]} now={NOW} />);
+    expect(html).toContain("in 2 days · before market · Finnhub");
+    expect(html).toContain("Data: Alpha Vantage and Finnhub");
   });
 });
 

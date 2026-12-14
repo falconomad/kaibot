@@ -10,8 +10,9 @@ the lease names, no client order id twice).
 
 Budget: `KAIBOT_DST_TWO_HOST_SEEDS` seeds from `KAIBOT_DST_TWO_HOST_FIRST` (about a minute each). Default 0 until
 #1419 (Backend-quant, engine hold) is fixed: the first seeds found that a stale journal copy grows past the live one on
-refused starts and then passes `verify_identity`, which nearly every seed with a pause and no cut-over reaches; its
-scripted case below is a strict xfail. `python tests/dst/run_seed.py <seed> --two-hosts` runs one again.
+refused starts and then passed `verify_identity`, which nearly every seed with a pause and no cut-over reaches; its
+scripted case below passes since #1442 (main) refuses the forked copy. `python tests/dst/run_seed.py <seed>
+--two-hosts` runs one again.
 """
 
 from __future__ import annotations
@@ -110,7 +111,6 @@ def test_the_seeded_harness_sees_a_second_sender(monkeypatch):
 STALE = TwoHostPlan(et(D0, "17:10"), ((et(D1, "12:00"), 10, False),))
 
 
-@pytest.mark.xfail(strict=True, reason="#1419: a stale journal copy grows on refused starts and passes verify_identity")
 def test_a_stale_copy_never_starts():
     from scenarios import quiet_in
 
