@@ -3,7 +3,6 @@ window only, named by its sha256), and CI re-derives S1, S2 and B1 to B3 from th
 
 from __future__ import annotations
 
-import gzip
 import json
 import sys
 from pathlib import Path
@@ -62,7 +61,7 @@ def test_a_changed_series_or_number_is_caught(data: Path, tmp_path: Path):
     (out / "gate_v3_rescore.json").write_text(json.dumps(js))
     assert any("s1.annualised" in p for p in rs.check(out, ROOT)["problems"])
     f = out / rs.FOLDER / res["rows"][1]["series"]["file"]
-    f.write_bytes(gzip.compress(gzip.decompress(f.read_bytes()) + b"2024-12-31,0.5,0,0,,\n", mtime=0))
+    f.write_bytes(f.read_bytes() + b"2024-12-31,0.5,0,0,,\n")
     assert any("does not match the sha256" in p for p in rs.check(out, ROOT)["problems"])
 
 
@@ -70,7 +69,7 @@ def test_a_rerun_writes_the_same_files_and_prunes_old_ones(data: Path, tmp_path:
     out = tmp_path / "results"
     gate_v3_rescore.main(["--data", str(data), "--out", str(out)])
     first = sorted(p.name for p in (out / rs.FOLDER).iterdir())
-    (out / rs.FOLDER / "0000000000000000.csv.gz").write_bytes(b"old")
+    (out / rs.FOLDER / "0000000000000000.csv").write_bytes(b"old")
     gate_v3_rescore.main(["--data", str(data), "--out", str(out)])
     assert sorted(p.name for p in (out / rs.FOLDER).iterdir()) == first
 
