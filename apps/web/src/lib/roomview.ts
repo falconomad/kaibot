@@ -77,15 +77,15 @@ export function roomView(s: RoomSession): RoomView {
 export function roomOutcome(status: RoomStatus, verdict: RoomVerdict | null, error?: string | null, rulesOnly?: string | null):
   { label: string; text: string; tag: "allow" | "downgrade" | "veto" | "" } {
   switch (status) {
-    case "pending": return { label: "deliberating", text: "The room is still deliberating (it has at most 45 s).", tag: "" };
-    case "timeout": return { label: "no answer", text: "No trade: the room did not answer within 45 s.", tag: "veto" };
-    case "invalid": return { label: "invalid", text: "No trade: the room's answer failed validation (for example it cited evidence that isn't in the pack).", tag: "veto" };
-    case "error": return { label: "error", text: `No trade: the room call failed, and ${NAME} fails closed.`, tag: "veto" };
+    case "pending": return { label: "deliberating", text: "The news check is still working (it has at most 45 s).", tag: "" };
+    case "timeout": return { label: "no answer", text: "No trade: the news check did not answer within 45 s.", tag: "veto" };
+    case "invalid": return { label: "invalid", text: "No trade: the news check's answer failed validation (for example it cited evidence that isn't in the pack).", tag: "veto" };
+    case "error": return { label: "error", text: `No trade: the news check failed, and ${NAME} fails closed.`, tag: "veto" };
     case "skipped": {
-      const why = /budget|cap|spend/i.test(error ?? "") ? "daily LLM budget reached"
-        : /off|disabled/i.test(error ?? "") ? "the agent room is switched off" : "daily LLM budget reached or the room is off";
+      const why = /budget|cap|spend/i.test(error ?? "") ? "daily AI cost limit reached"
+        : /off|disabled/i.test(error ?? "") ? "the news check is switched off" : "daily AI cost limit reached or the news check is off";
       const rules = rulesOnly === "veto" ? " The rules said no trade." : " The deterministic rules decided: full size.";
-      return { label: "rules-only", text: `Rules-only: ${why}.${rules}`, tag: "" };
+      return { label: "without the news check", text: `Without the news check: ${why}.${rules}`, tag: "" };
     }
     default:
       if (verdict === "allow") return { label: "allow", text: "Allowed: traded at full size.", tag: "allow" };
@@ -105,25 +105,25 @@ export function liftInterval(a: { n: number; mean: number | null; sd: number | n
 export const MIN_VETOES = 30;
 /** S36: does the room earn its place? Never overstates: < 30 vetoes with a known outcome is "too early to tell". */
 export function roomAbVerdict(ab: RoomAB | undefined): { text: string; tone: "flat" | "gain" | "loss"; lift: ReturnType<typeof liftInterval> } {
-  if (!ab || ab.n === 0) return { text: "No room sessions in this period yet.", tone: "flat", lift: null };
+  if (!ab || ab.n === 0) return { text: "No news checks in this period yet.", tone: "flat", lift: null };
   const lift = liftInterval({ n: ab.allow.n_closed, mean: ab.allow.mean_r, sd: ab.allow.sd_r },
     { n: ab.veto.n_cf, mean: ab.veto.mean_r, sd: ab.veto.sd_r });
   if (ab.veto.n_cf < MIN_VETOES || !lift)
     return { text: `Too early to tell: ${ab.veto.n_cf} vetoed candidate${ab.veto.n_cf === 1 ? "" : "s"} with a known outcome (need ≥ ${MIN_VETOES}).`,
       tone: "flat", lift };
   const ci = `veto lift ${fmtR(lift.diff)}, 95% interval ${fmtR(lift.lo)} to ${fmtR(lift.hi)}`;
-  if (lift.lo > 0) return { text: `Vetoed candidates did worse than the trades the room allowed (${ci}). The vetoes look useful so far; weigh that against the LLM spend.`, tone: "gain", lift };
-  if (lift.hi < 0) return { text: `The room is vetoing better candidates than it allows (${ci}). Rules-only would have done better.`, tone: "loss", lift };
+  if (lift.lo > 0) return { text: `Vetoed candidates did worse than the trades the room allowed (${ci}). The vetoes look useful so far; weigh that against the AI cost.`, tone: "gain", lift };
+  if (lift.hi < 0) return { text: `The news check is vetoing better candidates than it allows (${ci}). Trading without it would have done better.`, tone: "loss", lift };
   return { text: `No evidence yet that the vetoes help: the interval includes zero (${ci}).`, tone: "flat", lift };
 }
 
 /** S32/S36: today's budget state in plain words. */
 export function budgetText(b: Pick<LlmBudget, "state" | "alert" | "caps">): { text: string; tone: "ok" | "warn" | "breach" } {
   const s: BudgetState = b.state;
-  if (s === "no_entries") return { text: `No new entries: the monthly LLM hard cap ($${b.caps.monthly_hard}) is reached.`, tone: "breach" };
-  if (s === "rules_only") return { text: `Rules-only for the rest of today: the daily LLM cap ($${b.caps.daily_soft}) is reached, so the room is skipped.`, tone: "warn" };
-  if (b.alert) return { text: `Room on, but this month's spend passed the $${b.caps.monthly_alert} alert.`, tone: "warn" };
-  return { text: "Room on: spend is within the daily and monthly caps.", tone: "ok" };
+  if (s === "no_entries") return { text: `No new buys: the monthly AI cost limit ($${b.caps.monthly_hard}) is reached.`, tone: "breach" };
+  if (s === "rules_only") return { text: `Without the news check for the rest of today: the daily AI cost limit ($${b.caps.daily_soft}) is reached.`, tone: "warn" };
+  if (b.alert) return { text: `News check on, but this month's AI cost passed the $${b.caps.monthly_alert} alert.`, tone: "warn" };
+  return { text: "News check on: AI cost is within the daily and monthly limits.", tone: "ok" };
 }
 
 /** A timestamp from model/pack data: formatted if it parses, else shown as-is. */

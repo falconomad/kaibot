@@ -160,7 +160,7 @@ export function Results() {
 function ResultsSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading results" className="res-sk">
-      <span className="sk" style={{ height: 52, borderRadius: 999 }} />
+      <span className="sk" style={{ height: 52, borderRadius: "var(--r-pill)" }} />
       <span className="sk" style={{ height: 150 }} />
       <span className="sk" style={{ height: 220 }} />
       <span className="sk" style={{ height: 64 }} /><span className="sk" style={{ height: 64 }} /><span className="sk" style={{ height: 64 }} />

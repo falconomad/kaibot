@@ -30,9 +30,9 @@ function HistoryPanel({ symbols, asked }: { symbols: string[]; asked: { at: numb
   const [err, setErr] = useState<string | null>(null);
   const [later, setLater] = useState(false);
 
-  if (q.isPending) return <span className="muted" role="status" aria-busy="true" style={{ fontSize: 14 }}>Checking the price history…</span>;
-  if (q.isError) return <span className="loss" role="alert" style={{ fontSize: 14 }}>Couldn't read the price history: {rpcErrorText(q.error)}</span>;
-  if (q.data === null) return <span className="muted" style={{ fontSize: 14 }}>{NO_DB}</span>;
+  if (q.isPending) return <span className="muted" role="status" aria-busy="true" style={{ fontSize: "var(--t-sm)" }}>Checking the price history…</span>;
+  if (q.isError) return <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>Couldn't read the price history: {rpcErrorText(q.error)}</span>;
+  if (q.data === null) return <span className="muted" style={{ fontSize: "var(--t-sm)" }}>{NO_DB}</span>;
   const items = q.data ?? [];
   const none = toAsk(items);
   const fromSave = asked && answered !== asked.at ? none.filter((s) => asked.symbols.includes(s)) : [];
@@ -55,15 +55,15 @@ function HistoryPanel({ symbols, asked }: { symbols: string[]; asked: { at: numb
       {offer.length > 0 && (
         <div role="group" aria-labelledby="ml-hist-q" className="kb-ml-warn swap" style={{ flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
           <b id="ml-hist-q">{QUESTION}</b>
-          <span className="muted" style={{ fontSize: 14 }}>{listWords(offer)} {offer.length === 1 ? "has" : "have"} no price history in {NAME} yet. {WHEN}</span>
+          <span className="muted" style={{ fontSize: "var(--t-sm)" }}>{listWords(offer)} {offer.length === 1 ? "has" : "have"} no price history in {NAME} yet. {WHEN}</span>
           <span className="kb-row" style={{ gap: 8 }}>
             <button type="button" className="primary" disabled={busy} onClick={() => void request(offer)}>{busy ? "Asking…" : "Yes"}</button>
             <button type="button" disabled={busy} onClick={() => { if (asked) setAnswered(asked.at); setLater(false); }}>Not now</button>
           </span>
         </div>
       )}
-      {err && <span className="loss" role="alert" style={{ fontSize: 14 }}>{err}</span>}
-      <ul aria-label="History status of each ticker" style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, fontSize: 14 }}>
+      {err && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>{err}</span>}
+      <ul aria-label="History status of each ticker" style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--t-sm)" }}>
         {items.filter((i) => !i.inIndex).map((i) => {
           const w = historyWords(i);
           return (
@@ -71,14 +71,14 @@ function HistoryPanel({ symbols, asked }: { symbols: string[]; asked: { at: numb
               <b className="num">{i.symbol}</b>{" "}
               <span className={i.status === "failed" ? "loss" : i.status === "ready" ? undefined : "muted"}>{w.label}</span>
               {w.detail && <span className="muted"> · {w.detail}</span>}
-              {i.status === "failed" && <> <button type="button" className="linkbtn" style={{ fontSize: 13 }} disabled={busy}
+              {i.status === "failed" && <> <button type="button" className="linkbtn" style={{ fontSize: "var(--t-cap)" }} disabled={busy}
                 aria-label={`Ask again for the history of ${i.symbol}`} onClick={() => void request([i.symbol])}>Ask again</button></>}
             </li>
           );
         })}
       </ul>
       {!offer.length && none.length > 0 && (
-        <button type="button" className="linkbtn" style={{ fontSize: 14, alignSelf: "flex-start" }} onClick={() => setLater(true)}>
+        <button type="button" className="linkbtn" style={{ fontSize: "var(--t-sm)", alignSelf: "flex-start" }} onClick={() => setLater(true)}>
           Download history for {listWords(none)}
         </button>
       )}
