@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from scenarios import quiet
+from scenarios import quiet, silent_tick
 from world import D1, D2, WEEKS, Outage, Scenario, World, et, run_scenario, run_seed, share_defects
 
 from kaibot.engine.corporate import CorporateActions
@@ -80,6 +80,9 @@ def test_one_defect_is_reported_once(monkeypatch):
     monkeypatch.setattr(LiveDaily, "_due_before_auction", staticmethod(lambda om, settle: any(
         r.state in UNCONFIRMED or r.tif != "cls" for r in om.live.values())))
     # and whose venue applied the split at once (#1179's paper venue that keeps the old count is not this test's)
+    # and whose engine did not beat from inside a tick (E-1, #1196: the send's beats and the history load's): they
+    # move the heartbeat the watchdog reads, and with them the seed no longer meets the split under its stop
+    silent_tick(monkeypatch)
     sc = Scenario.from_seed(796863339, week=OCT, book_loop=True)
     res = run_scenario(replace(sc, profile=replace(sc.profile, network_down=0.0), split_orders="unadjusted",
                                reverse_splits=False, audit_v1_venue=False, paper_split=None))

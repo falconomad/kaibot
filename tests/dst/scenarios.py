@@ -89,6 +89,74 @@ def one_clock_per_pass(mp) -> None:
     mp.setattr(ld, "reconcile_targets", once)
 
 
+def silent_send(mp) -> None:
+    """E-1 (#1196) taken away: the send loop does not beat (the engine beats only after the tick, as before)."""
+    mp.setattr(ld.LiveDaily, "_send_beat", lambda self, rule, session, planned: (lambda: None))
+
+
+def silent_tick(mp) -> None:
+    """The world before E-1 (#1196): nothing beats from inside a tick. Since E-1 the world wires `Engine.on_progress`
+    to the engine's beat (as engine/__main__ does), so the send's beats (`LiveDaily._send_beat`) and the history
+    load's write the heartbeat the watchdog reads; a seed found before that, in a test that rebuilds the world it
+    was found in, plants this."""
+    from kaibot.engine.core import Engine
+
+    real = Engine.tick
+
+    def tick(self, *a, **kw):
+        hook = self.__dict__.get("on_progress")
+        self.on_progress = lambda st: None
+        try:
+            return real(self, *a, **kw)
+        finally:
+            if hook is not None:
+                self.on_progress = hook
+
+    mp.setattr(Engine, "tick", tick)
+
+
+def tick_beats_do_not_renew(mp) -> None:
+    """E-1's renewal taken away, its beats kept (#1196): a beat from inside the tick (the send's, E-1; the history
+    load's and the flatten's, through the same `Engine.on_progress`, which the world wires to the beat since E-1 as
+    engine/__main__ does) writes the heartbeat row but leaves the lease to the order fence, as before E-1. Not a fix
+    taken away: a retargeting for the scenarios whose planted bug sits behind the fence. Since E-1 the send's first
+    beat renews the lease a moment before the fence's own renewal, in the same minute of the world's clock, so a
+    lease fault meets the beat first: a renewal spell leaves the buy waiting as "lease unverified" (sent at the next
+    pass, never refused at the fence), a lease another engine took stops the loop before the first order. The
+    guarantee is the same (tests/test_send_beat_fence_1196.py); to find #735's bug, or to show the fence alone
+    stopping a woken Mac, the fence must be the first to meet the fault. The loop's beat after the tick still renews."""
+    from kaibot.engine import __main__ as main
+    from kaibot.engine.core import Engine
+
+    inside = [0]
+    real_tick, real_make = Engine.tick, main.make_beat
+
+    def tick(self, *a, **kw):
+        inside[0] += 1
+        try:
+            return real_tick(self, *a, **kw)
+        finally:
+            inside[0] -= 1
+
+    def make_beat(eng, lease, host, stop):
+        beat = real_make(eng, lease, host, stop)
+
+        def planted(st):
+            if not inside[0]:
+                return beat(st)
+            renew = lease.renew
+            lease.renew = lambda force=False: lease.ok  # (lost stays lost: `ok` is False then)
+            try:
+                return beat(st)
+            finally:
+                lease.renew = renew
+
+        return planted
+
+    mp.setattr(Engine, "tick", tick)
+    mp.setattr(main, "make_beat", make_beat)
+
+
 def cancel_never_sent_again(mp) -> None:
     """#491 taken away: a cancel request is made once; one the venue never got is not repeated."""
     cancel, ask = OrderManager.cancel, OrderManager._ask_cancel
@@ -351,6 +419,12 @@ def unanswered_sale_dropped_at_restart(mp) -> None:
 
 
 FINDINGS: dict[str, tuple] = {
+    "slow venue starves the heartbeat": (
+        # fourth audit, E-1 (#1196): 4 Dec, 25 orders took 122 s and the watchdog acted against the healthy engine.
+        # Here each answer takes 30 s (the adapter's 20 s deadline and a slow lease renewal): the first pass of D1's
+        # window sends three buys in 90 s, a minute after the loop's last beat; the watchdog polls every 15 s
+        quiet({D1: ("B", "C", "D")}, slow_venue=(30.0,), watchdog=True),
+        silent_send, "the send does not beat"),
     "slow venue at the window's end": (
         # fourth audit, E-2 (#1193): the engine is paused until 15:56, its first pass of the window sends the three
         # buys of D1 and each answer takes 30 s (a slow venue): the third would leave at 15:57:07, after the window

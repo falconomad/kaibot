@@ -38,6 +38,7 @@ from_plan` turns into this loop's input) or, on the research path, from the froz
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, time
@@ -181,7 +182,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                       sells_first: bool = True,
                       presend: Callable[[Target, str, float], str | CashCut | None] | None = None,
                       resend: bool = False, clock: Callable[[], datetime] | None = None,
-                      until: datetime | None = None, cap: PassCap | None = None) -> LoopResult:
+                      until: datetime | None = None, cap: PassCap | None = None,
+                      progress: Callable[[], None] | None = None) -> LoopResult:
     """`held`: broker-confirmed shares per sleeve (the ledger after the manager booked the venue's fills).
     `quotes`: symbol -> (bid, ask) for marketable limits. `sells_first`: sales before purchases (they fund them);
     False keeps the caller's order (the research path matches the harness's order of the auction).
@@ -195,9 +197,17 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
     waited on. Off (research), nothing changes.
     `clock` (E-2, #1193): the time read before every order (None: `now` all along, the research path, whose
     simulated time does not move inside a pass). `until`: no order at or after it (`WINDOW_OVER`, withheld).
-    `cap` (E-9, #1194): `PassCap`, the most this pass sends (buys withheld beyond it)."""
+    `cap` (E-9, #1194): `PassCap`, the most this pass sends (buys withheld beyond it).
+    `progress` (E-1, #1196): called after every order sent and every cancel (the caller beats, throttled: a long
+    send must not leave the heartbeat silent); never raises into the loop."""
     res = LoopResult()
     clock = clock or (lambda: now)
+
+    def beat() -> None:
+        if progress is not None:
+            with contextlib.suppress(Exception):  # a report only: never stops the send
+                progress()
+
     todo = []
     for t in targets:
         diff = int(t.shares) - float(held.get(t.key, 0.0)) - working_shares(om, t.key, session)
@@ -237,6 +247,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
                 if cap is not None:
                     cap.took(t.symbol, abs(diff))
                 res.sent.append(om.resend(orphans[0].coid))
+                beat()
             elif why[0] == "withheld":
                 res.withheld.append((t.key, why[1], why[2]))
             elif why[0] == "deferred":
@@ -255,6 +266,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             for r in working:
                 om.cancel(r.coid)
                 res.canceled.append(r.coid)
+                beat()
             continue
         side = "buy" if diff > 0 else "sell"
         # soak of 30 Nov 2026 (seed 797035261): a buy of this sleeve called lost today may still be at the venue
@@ -299,6 +311,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
         if cap is not None:
             cap.took(t.symbol, abs(diff))
+        beat()
     return res
 
 
