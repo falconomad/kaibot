@@ -743,22 +743,64 @@ class CorporateActions:
 
     def _accrue_dividends(self, b, today: date) -> None:
         """S78 (#118): the dividends going ex today, booked to the sleeves holding the stock at this open (they held
-        it over the last close) and journalled as receivables until Alpaca pays them."""
+        it over the last close) and journalled as receivables until Alpaca pays them.
+
+        #1395: only the shares held over the last close are entitled. This step also runs inside the ex-date session
+        (`_late_actions` for a fresh holding, a restart), when the sleeves already hold the session's own buys: the
+        accrual is taken on the shares as of the open (`_held_at_open`). Nothing held at the open: no accrual (the
+        venue pays none). A book that traded the stock in the session is booked by amount in that split (`by`, the
+        ledger's #1307 form); an untouched book exactly as before (per share)."""
         held = sorted({sym for (_, sym), sl in b.sleeves.items() if sl.qty > 0})
         known = {e[3]["ref"] for e in self.journal.entries(kinds=("div_accrual",))}  # ever accrued (review B3)
         for x in self.ex_dividends(today, held) or ():
             if x.ref in known or not b.holders(x.symbol):
                 continue
-            amount = x.per_share * b.qty_by_symbol().get(x.symbol, 0.0)
-            holders = b.holders(x.symbol)
-            tq = sum(s.qty for s in holders)
-            by: dict[str, float] = {}
-            for s in holders:  # #1307: the accrual's split, for the payment's difference
-                by[s.strategy] = by.get(s.strategy, 0.0) + s.qty / tq
-            self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
+            now = {s.strategy: s.qty for s in b.holders(x.symbol)}
+            at_open = self._held_at_open(b, x.symbol, x.ex_date)
+            tq = sum(at_open.values())
+            if tq <= 1e-9:
+                log.info("dividend %s: no shares of %s held over the close before its ex-date %s: nothing accrued",
+                         x.ref, x.symbol, x.ex_date)
+                continue
+            amount = x.per_share * tq
+            by = {k: q / tq for k, q in at_open.items()}  # #1307: the accrual's split, for the payment's difference
+            if at_open == now:
+                self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
+            else:
+                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref)
             self.journal.append("div_accrual", {"ref": x.ref, "symbol": x.symbol, "ex_date": x.ex_date,
                                                 "pay_date": x.pay_date, "per_share": x.per_share,
                                                 "amount": round(amount, 6), "run_id": b.run_id, "by": by})
+
+    def _held_at_open(self, b, symbol: str, ex_date: str) -> dict[str, float]:
+        """#1395: strategy -> the shares of `symbol` each sleeve held at the ex-date's open: its quantity now, less
+        the run's journalled fills that traded on or after the ex-date (buys out, sales back: a share sold on the
+        ex-date was held over the close). A fill whose trade day is unknown counts as held over (as `_held_over`)."""
+        out = {s.strategy: s.qty for s in b.holders(symbol)}
+        on = str(ex_date)[:10]
+        for f in self._run_trades(b, symbol):
+            day = _trade_day(f)
+            if f["_kind"] != "fill" or not day or day < on:
+                continue
+            k = str(f.get("strategy"))
+            q = float(f.get("qty") or 0)
+            out[k] = out.get(k, 0.0) + (-q if f.get("side") == "buy" else q)
+        return {k: q for k, q in out.items() if q > 1e-9}
+
+    def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str) -> None:
+        """#1395: an ex-date dividend booked as an amount in the split `by` (the ledger's `dividend` with `by`), with
+        the day's adjustment and the `dividend_booked` event of `_book_action`."""
+        if ref in b.booked:
+            return
+        div0 = b.dividends_total
+        self._book("dividend", {"run_id": b.run_id, "symbol": symbol, "ex_date": ex_date, "amount": amount,
+                                "ref": ref, "by": dict(by)})
+        if self.day is not None:
+            self.day.adjust += b.dividends_total - div0
+        if b.dividends_total != div0:
+            self.store.event("dividend_booked", {"symbol": symbol, "ex_date": ex_date, "ref": ref, "ratio": None,
+                                                 "cash": round(b.dividends_total - div0, 4), "note": None},
+                             self._rid())
 
     def _match_dividend_payments(self, rows: list[dict]) -> list[dict]:
         """S78: a DIV payment that pays an accrual is not booked again (journalled as `div_paid`); every other row
@@ -767,13 +809,15 @@ class CorporateActions:
         paid = {e[3].get("activity") for e in entries if e[2] == "div_paid"}
         acc = open_accruals(entries)
         out = []
+        seen: set[str] = set()  # #1394: a DIV row the read lists twice (one id) is matched or passed on once
         for r in rows:
             aid = f"alpaca:{r.get('id')}"
             if r.get("activity_type") != "DIV":
                 out.append(r)
                 continue
-            if aid in paid:
-                continue  # matched on an earlier day
+            if aid in paid or aid in seen:
+                continue  # matched on an earlier day; #1394: or listed again in this read
+            seen.add(aid)
             ref = match_payment(r, acc)
             if ref is None:
                 out.append(r)
