@@ -70,7 +70,7 @@ from zoneinfo import ZoneInfo
 
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
-from kaibot.broker.protocol import Broker, BrokerError, OrderRequest
+from kaibot.broker.protocol import Broker, BrokerError, OrderRequest, names_client_order_id
 from kaibot.engine import order_path
 
 log = logging.getLogger(__name__)
@@ -485,7 +485,7 @@ class OrderManager:
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
                 if kind == "final":
                     self.refusals[coid] = str(r.reason)
-            elif e.status == 429:
+            elif kind == "not_taken" and e.status == 429:  # (the kind first: a 429 naming the id is unknown)
                 self._state(r, St.REJECTED, reason=f"429: {NOT_TAKEN}: {_reason(e)}")
             elif kind == "not_taken":  # audit 4, E-4: 401 (or the front end's 403): the venue made no order
                 self._state(r, St.REJECTED, reason=f"{e.status}: {NOT_TAKEN_AUTH}: {_reason(e)}")
@@ -527,7 +527,8 @@ class OrderManager:
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
                 if kind == "final":
                     self.refusals[r.coid] = str(r.reason)
-            elif e.status == 429:  # the rate limit took nothing: still the venue's word that it is not there
+            elif kind == "not_taken" and e.status == 429:  # the rate limit took nothing: the venue's word that it
+                # is not there (the kind first: a 429 whose body names the client order id says it IS there)
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN} on the resend")
             elif kind == "not_taken":  # audit 4, E-4: nor did a 401; it stays in the lost chain (its own id again)
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN_AUTH} on the resend")
@@ -1165,8 +1166,10 @@ def _attempt(coid: str) -> int:
 def refusal(e: BrokerError) -> str:
     """Audit 4, E-4: what a submit's error says of the order.
 
-    - "unknown": no answer, a 5xx, or "client_order_id must be unique" without the order read back: the venue may
-      have the order (looked up by its client id, as before);
+    - "unknown": no answer, a 5xx, or "client_order_id must be unique" without the order read back, recognised from
+      the body under ANY status and before every class below (fuzz run 49018996752: a 429 with that body was booked
+      "not taken" and the next pass would have sent a new id): the venue may have the order (looked up by its
+      client id, as before);
     - "not_taken": the venue answered and made no order, for a reason that passes: 401 (credentials refused; the
       12 Dec 08:57 UTC burst from Alpaca's front end), a 403 whose body is an HTML page (the front end's, not
       the venue's JSON refusal of the order) and 429 (the rate limit, soak of 30 Nov). A new attempt may go at
@@ -1175,7 +1178,7 @@ def refusal(e: BrokerError) -> str:
     - "final": 400, 404, 405, 422: the order itself is wrong (an asset not found or not active, a bad quantity):
       rejected, and an alarm (`OrderManager.refusals`)."""
     body = str(e.body or "")
-    if "client_order_id" in body and e.status in (*REFUSED, *FINAL_REFUSALS):
+    if names_client_order_id(body):  # fuzz 49018996752: body first, under ANY status (a 429, a 401, a 403 too)
         return "unknown"
     if e.status in (401, 429):
         return "not_taken"

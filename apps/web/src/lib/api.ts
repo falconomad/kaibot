@@ -56,8 +56,13 @@ export interface Overview {
   segments?: { level: Level; from_session: string }[];
   halts_today?: Halt[];
 }
-/** kb_push_list (decision 28): one row per device that receives notifications. */
-export interface PushDevice { endpoint: string; device: string | null; kinds: string[]; created_at: string; last_ok: string | null; last_error: string | null }
+/** kb_notify_status (migration 0074): the sender's public key, whether it is running, the owner's devices, the last notifications. */
+export interface NotifyDevice { endpoint: string; channel: "webpush" | "expo"; device: string | null; categories: string[]; quiet_from: string | null;
+  quiet_until: string | null; tz: string; active: boolean; created_at: string; last_ok: string | null; last_error: string | null; last_error_at: string | null }
+export interface NotifyStatus { vapid_public: string | null; dry_run: boolean; sender_seen: string | null; devices: NotifyDevice[];
+  recent: { title: string; body: string; category: string; created_at: string; dry_run: boolean; status: string; url: string }[] }
+export interface NotifySubscribe { channel: "webpush" | "expo"; endpoint: string; p256dh: string | null; auth: string | null; device: string;
+  categories: string[]; quietFrom: string | null; quietUntil: string | null; tz: string }
 export interface Halt { kind: string; reason: string; ts: string; run_id?: number | null; session?: string | null }
 export interface Evidence {
   n: number; pnl: number; mean_r: number | null; sd_r: number | null; t: number | null; ci_lo: number | null; ci_hi: number | null;
@@ -291,11 +296,18 @@ export const api = {
   inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
-  // Web push (decision 28, #1233; Backend-quant's migration). Each is null until the migration is applied.
-  pushList: () => optional(() => rpc<PushDevice[]>("kb_push_list")),
-  pushSubscribe: (s: { endpoint: string; p256dh: string; auth: string; kinds: string[]; device: string }) =>
-    optional(() => rpc<{ ok: boolean }>("kb_push_subscribe", { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_kinds: s.kinds, p_device: s.device })),
-  pushUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_push_unsubscribe", { p_endpoint: endpoint })),
+  // Push notifications (migration 0074, #1233). Each is null until the migration is applied.
+  notifyStatus: async (endpoint?: string | null) => {
+    const s = await optional(() => rpc<Partial<NotifyStatus> | null>("kb_notify_status", { p_endpoint: endpoint ?? null }));
+    if (!s || typeof s !== "object") return null;
+    return { vapid_public: typeof s.vapid_public === "string" && s.vapid_public ? s.vapid_public : null, dry_run: s.dry_run === true,
+      sender_seen: s.sender_seen ?? null, devices: Array.isArray(s.devices) ? s.devices : [], recent: Array.isArray(s.recent) ? s.recent : [] } as NotifyStatus;
+  },
+  notifySubscribe: (s: NotifySubscribe) => optional(() => rpc<{ ok: boolean }>("kb_notify_subscribe", {
+    p_channel: s.channel, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_device: s.device, p_categories: s.categories,
+    p_quiet_from: s.quietFrom, p_quiet_until: s.quietUntil, p_tz: s.tz })),
+  notifyUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_notify_unsubscribe", { p_endpoint: endpoint })),
+  notifyTest: (endpoint: string | null) => optional(() => rpc<{ ok: boolean; devices: number }>("kb_notify_test", { p_endpoint: endpoint })),
   runs: async () => (await rpc<Run[]>("kb_runs")).map(fixRun),
   overview: async (run: number) => {
     const o = await rpc<Overview>("kb_overview", { p_run: run });
@@ -391,6 +403,22 @@ export const api = {
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
   priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
+  // Decision 25, the rule-card builder (#1341 #1342): lane builder-store's owner-only functions (migration 0073,
+  // PR #1393; shapes in the comment on #1341). Each is null while its function is not in the database; lib/rulesApi.ts
+  // parses the answers and keeps drafts on the device until then.
+  rules: async () => optional(() => rpc<unknown>("kb_rules")),
+  rule: async (id: string) => optional(() => rpc<unknown>("kb_rule_result", { p_id: Number(id) })),
+  saveRule: async (id: string | null, rule: Record<string, unknown>) =>
+    optional(() => rpc<unknown>("kb_rule_save", { p_rule: rule, p_id: id === null ? null : Number(id) })),
+  freezeRule: async (id: string, planSha: string) => optional(() => rpc<unknown>("kb_rule_freeze", { p_id: Number(id), p_plan_sha256: planSha })),
+  retireRule: async (id: string) => optional(() => rpc<unknown>("kb_rule_retire", { p_id: Number(id) })),
+  /** R8 "show me, I confirm" (decision 25 point 6): this week's order list of a paper experiment, and the answer. */
+  ruleOrders: async (id: string) => optional(() => rpc<unknown>("kb_rule_orders", { p_id: id })),
+  answerRuleOrders: async (id: string, week: string, answer: "approve" | "skip", idem: string) =>
+    optional(() => rpc<unknown>("kb_rule_orders_answer", { p_id: id, p_week: week, p_answer: answer, p_idem: idem })),
+  /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level). */
+  startRuleExperiment: async (id: string, endsOn: string, idem: string) =>
+    optional(() => rpc<unknown>("kb_rule_start_experiment", { p_id: id, p_ends_on: endsOn, p_confirm_first: 4, p_idem: idem })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
   /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from

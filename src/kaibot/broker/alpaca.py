@@ -18,6 +18,7 @@ from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-ex
     BrokerBase,
     BrokerError,
     OrderRequest,
+    names_client_order_id,
     not_sendable,
     unknown_activity_types,
 )
@@ -96,7 +97,9 @@ class _Http:
                     return json.loads(raw) if raw else None
             except urllib.error.HTTPError as e:
                 text = e.read().decode(errors="replace")
-                if e.code < 500 and e.code != 429:
+                if (e.code < 500 and e.code != 429) or (e.code == 429 and names_client_order_id(text)):
+                    # fuzz 49018996752: a 429 whose body names the client order id is the venue's word that the
+                    # order exists: raised with its body at once, never retried into "giving up ... 429" (not taken)
                     raise AlpacaError(e.code, text) from None
                 only_429 = e.code == 429 and (attempt == 0 or only_429)
                 if self._left(end) - delay < MIN_ATTEMPT_S:
@@ -203,7 +206,7 @@ class AlpacaPaper(BrokerBase):
         try:
             return self._t("POST", "/v2/orders", body=order.body())
         except AlpacaError as e:
-            if e.status == 422 and "client_order_id" in e.body:
+            if names_client_order_id(e.body):  # the duplicate, under any status (fuzz 49018996752; was 422 only)
                 existing = self.order_by_client_id(order.client_order_id)
                 if existing:
                     return existing
