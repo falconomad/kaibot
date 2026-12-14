@@ -80,6 +80,8 @@ export function Rule() {
               <OtherRulesReport embedded />
             </Accordion>
             <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
+            {/* decision 25 (#1341): the rule-card builder's library: drafts, tests and the month's test budget */}
+            <Link to="/rule/rules" className="card rule-link"><span>Your rules<span className="muted rule-link-sub"> · drafts, tests and new rules</span></span><span aria-hidden="true">›</span></Link>
             <Accordion title="Retired day-rule settings (do not affect trading)" id="retired">
               <p className="muted" style={{ marginTop: 0 }}>These pages set up the two day rules, which are switched off. Nothing on them reaches the rule above.</p>
               <ul className="rule-retired">

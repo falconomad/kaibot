@@ -1,40 +1,60 @@
-// Settings, "Notifications" (decision 28, #1233). Off until the owner turns it on, on each device, from a tap: the
-// browser asks for permission only then. On an iPhone it works only in the home-screen app (iOS 16.4 or later). Until
-// the owner's steps are done (a key pair, its public half in Vercel, the database update) the card says what is
-// missing instead of offering a switch that cannot work.
+// Settings > This device > Notifications (migration 0074, #1233; docs/ops/notifications.md). Push notifications for
+// the plan, the reminder, every order, the summary and safety, on this device. Off until the owner turns them on here,
+// from a tap (the browser asks for permission only then; on an iPhone only in the Home Screen app, iOS 16.4 or later).
+// Lazy: nothing of it is in the first load. Lane web2 built the first card here (#1379); lane notify (#1400) rebuilt it
+// on the database and sender of migration 0074.
 import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
-import { DEFAULT_KINDS, PUSH_KINDS, VAPID_KEY, deviceName, keyBytes, pushSupport, subscriptionParts } from "../lib/push";
+import { clock, dateWord } from "../lib/fmt";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { installSteps } from "../pwa/install";
 
-export const PUSH_NOT_SET_UP = "Not set up yet. The owner's steps are in decision 28 (docs/decisions): a key pair, its public half in Vercel, and the database update for notifications.";
-export const PUSH_HOME_SCREEN = `On an iPhone or iPad, notifications work only in the app on the home screen. Add ${NAME} to your home screen (Settings, On your phone), open it from there, and turn them on in its Settings.`;
+export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
+export const PUSH_NO_SENDER = "Almost ready: the notification sender has not run yet. Check again in a few minutes.";
+export const PUSH_KEY_MISMATCH = "Not ready: the app and the notification sender use different keys, so this device could not receive anything. Nothing to do on this phone; it is being fixed.";
+export const PUSH_HOME_SCREEN = `On an iPhone, notifications work only in the ${NAME} app on the Home Screen (iOS 16.4 or later), not in Safari. Add it to the Home Screen, open it from the icon, sign in, and turn them on here.`;
+export const PUSH_OLD_IOS = "This iPhone needs iOS 16.4 or later for notifications (Settings > General > Software Update).";
 export const PUSH_UNSUPPORTED = "This browser can't receive notifications.";
-export const PUSH_DENIED = "Notifications are blocked for this site. Allow them in the phone's or the browser's settings for this site, then come back here.";
-export const PUSH_NOTE = "A notification only points into the app; nothing is decided from it, and no safety rule depends on one arriving. Amounts and tickers are never shown on the lock screen.";
+export const PUSH_DENIED = `Notifications are blocked for this app. On an iPhone: Settings > Notifications > ${NAME} > Allow Notifications. In a browser: the site's settings. Then come back here.`;
+export const PUSH_NOTE = "A notification only tells you what happened and opens the right page; nothing is decided from it, and no safety rule depends on one arriving. Amounts and tickers show on the lock screen.";
 
 type Reg = { pushManager: { getSubscription(): Promise<PushSubscription | null>; subscribe(o: PushSubscriptionOptionsInit): Promise<PushSubscription> } };
-const registration = async (): Promise<Reg | null> => (navigator.serviceWorker ? (await navigator.serviceWorker.ready) as unknown as Reg : null);
+const registration = async (): Promise<Reg | null> => (typeof navigator !== "undefined" && navigator.serviceWorker ? (await navigator.serviceWorker.ready) as unknown as Reg : null);
 
-export function PushCard({ keyB64 = VAPID_KEY }: { keyB64?: string }) {
+function when(iso: string): string {
+  return `${dateWord(iso)}, ${clock(iso)}`;
+}
+
+export function PushCard() {
   const qc = useQueryClient();
   const support = pushSupport();
-  const list = useQuery({ queryKey: ["push-devices"], queryFn: api.pushList, enabled: support === "ok" && !!keyB64, retry: false });
-  const [mine, setMine] = useState<string | null | undefined>(undefined);  // this device's endpoint, null: not subscribed
-  const [kinds, setKinds] = useState<string[]>(DEFAULT_KINDS);
+  const [mine, setMine] = useState<string | null | undefined>(undefined);  // this device's endpoint; null: not subscribed
+  const status = useQuery({ queryKey: ["notify-status", mine ?? null], queryFn: () => api.notifyStatus(mine ?? null), enabled: support !== "add-to-home-screen", retry: false });
+  const [cats, setCats] = useState<string[]>(DEFAULT_CATEGORIES);
+  const [quiet, setQuiet] = useState(false);
+  const [from, setFrom] = useState("22:00");
+  const [until, setUntil] = useState("07:00");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const id = useId();
 
   useEffect(() => {
-    if (support !== "ok" || !keyB64) return;
+    if (support !== "ok") { setMine(null); return; }
     let live = true;
     void registration().then((r) => r?.pushManager.getSubscription()).then((s) => { if (live) setMine(s?.endpoint ?? null); }, () => { if (live) setMine(null); });
     return () => { live = false; };
-  }, [support, keyB64]);
-  const row = list.data?.find((d) => d.endpoint === mine);
-  useEffect(() => { if (row) setKinds(row.kinds); }, [row?.endpoint]);
+  }, [support]);
+  const row: NotifyDevice | undefined = status.data?.devices.find((d) => d.endpoint === mine && d.active);
+  useEffect(() => {
+    if (!row) return;
+    setCats(row.categories);
+    setQuiet(!!(row.quiet_from && row.quiet_until));
+    if (row.quiet_from) setFrom(row.quiet_from);
+    if (row.quiet_until) setUntil(row.quiet_until);
+  }, [row?.endpoint]);
 
   const section = (body: React.ReactNode) => (
     <section className="card" aria-labelledby={`${id}-h`} data-state="push">
@@ -42,24 +62,44 @@ export function PushCard({ keyB64 = VAPID_KEY }: { keyB64?: string }) {
       {body}
     </section>
   );
-  if (support === "add-to-home-screen") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_HOME_SCREEN}</p>);
-  // the owner's steps come first: until they are done no device can get a notification, whatever it supports
-  if (!keyB64 || list.data === null) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-not-set-up">{PUSH_NOT_SET_UP}</p>);
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const ios = iosVersion(ua);
+  if (ios !== null && ios < 16.04) return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_OLD_IOS}</p>);
+  if (support === "add-to-home-screen") return section(<>
+    <p style={{ marginTop: 0 }}>{PUSH_HOME_SCREEN}</p>
+    <ol className="sheet-list">{installSteps("ios").map((s) => <li key={s}>{s}</li>)}</ol>
+  </>);
+  if (status.isLoading || mine === undefined) return section(<p className="muted" style={{ marginBottom: 0 }}>Checking…</p>);
+  if (status.isError) return section(<p className="loss" role="alert" style={{ marginBottom: 0 }}>Couldn't read the notification settings: {(status.error as Error).message}</p>);
+  if (status.data === null || status.data === undefined) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-not-set-up">{PUSH_NOT_SET_UP}</p>);
+  const picked = pickKey(APP_VAPID_KEY, status.data.vapid_public);
+  if (picked.mismatch) return section(<p className="loss" role="alert" style={{ marginBottom: 0 }} data-note="push-key-mismatch">{PUSH_KEY_MISMATCH}</p>);
+  const key = picked.key;
+  if (!key) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-no-sender">{PUSH_NO_SENDER}</p>);
+  // the database's state first (as lane web2's card): until it is set up no device can get a notification
   if (support === "unsupported") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_UNSUPPORTED}</p>);
   const denied = typeof Notification !== "undefined" && Notification.permission === "denied";
+  const settings = () => ({ categories: cats, quietFrom: quiet ? from : null, quietUntil: quiet ? until : null, tz: deviceZone() });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["notify-status"] });
 
   async function turnOn() {
     setBusy(true); setMsg(null);
     try {
+      // asked from this tap (iOS shows the prompt only then, and only in the Home Screen app)
       if (await Notification.requestPermission() !== "granted") { setMsg({ text: PUSH_DENIED, ok: false }); return; }
       const r = await registration();
       if (!r) throw new Error(PUSH_UNSUPPORTED);
-      const sub = (await r.pushManager.getSubscription()) ?? await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(keyB64) as BufferSource });
-      const saved = await api.pushSubscribe({ ...subscriptionParts(sub), kinds, device: deviceName(navigator.userAgent, navigator.maxTouchPoints) });
+      let sub = await r.pushManager.getSubscription();
+      if (sub && sub.options?.applicationServerKey && btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") !== key) {
+        await sub.unsubscribe();  // made with another key: it would never receive ours
+        sub = null;
+      }
+      sub ??= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key!) as BufferSource });
+      const saved = await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device: deviceName(navigator.userAgent, navigator.maxTouchPoints), ...settings() });
       if (saved === null) { setMsg({ text: PUSH_NOT_SET_UP, ok: false }); return; }
       setMine(sub.endpoint);
-      setMsg({ text: "Notifications are on for this device.", ok: true });
-      void qc.invalidateQueries({ queryKey: ["push-devices"] });
+      setMsg({ text: "Notifications are on for this device. Send a test to see one arrive.", ok: true });
+      refresh();
     } catch (e) { setMsg({ text: `Couldn't turn notifications on: ${(e as Error).message}`, ok: false }); }
     finally { setBusy(false); }
   }
@@ -69,50 +109,84 @@ export function PushCard({ keyB64 = VAPID_KEY }: { keyB64?: string }) {
     try {
       const sub = await (await registration())?.pushManager.getSubscription();
       if (!sub) { setMine(null); return; }
-      await api.pushSubscribe({ ...subscriptionParts(sub), kinds, device: row?.device ?? deviceName(navigator.userAgent, navigator.maxTouchPoints) });
+      await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device: row?.device ?? deviceName(navigator.userAgent, navigator.maxTouchPoints), ...settings() });
       setMsg({ text: "Saved.", ok: true });
-      void qc.invalidateQueries({ queryKey: ["push-devices"] });
+      refresh();
     } catch (e) { setMsg({ text: `Couldn't save: ${(e as Error).message}`, ok: false }); }
+    finally { setBusy(false); }
+  }
+  async function test() {
+    if (!mine) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.notifyTest(mine);
+      setMsg(r?.ok ? { text: "Test sent. It should arrive within a minute; if it doesn't, see the steps in the help below.", ok: true }
+        : { text: "No device to send to: turn notifications on first.", ok: false });
+      window.setTimeout(refresh, 20_000);
+    } catch (e) { setMsg({ text: `Couldn't send a test: ${(e as Error).message}`, ok: false }); }
     finally { setBusy(false); }
   }
   async function turnOff() {
     if (!mine) return;
     setBusy(true); setMsg(null);
     try {
-      await api.pushUnsubscribe(mine);
+      await api.notifyUnsubscribe(mine);
       await (await (await registration())?.pushManager.getSubscription())?.unsubscribe();
       setMine(null);
       setMsg({ text: "Notifications are off for this device.", ok: true });
-      void qc.invalidateQueries({ queryKey: ["push-devices"] });
+      refresh();
     } catch (e) { setMsg({ text: `Couldn't turn them off: ${(e as Error).message}`, ok: false }); }
     finally { setBusy(false); }
   }
-  const flip = (k: string) => setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
+  const flip = (k: string) => setCats((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
+  const on = !!(mine && row);
 
   return section(<>
     <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>{PUSH_NOTE}</p>
+    {status.data.dry_run && <p className="muted" role="note" style={{ fontSize: 14 }}>Trial mode: notifications are written down but not sent (a test is still sent).</p>}
     <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px", display: "grid", gap: 6 }}>
-      <legend className="cap">Tell me when</legend>
-      {PUSH_KINDS.map((k) => (
-        <label key={k.kind} style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
-          <input type="checkbox" checked={kinds.includes(k.kind)} onChange={() => flip(k.kind)} disabled={busy} /> {k.label}
+      <legend className="cap">Tell me</legend>
+      {CATEGORIES.map((c) => (
+        <label key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: 44 }}>
+          <input type="checkbox" checked={cats.includes(c.id)} onChange={() => flip(c.id)} disabled={busy} style={{ marginTop: 4 }} />
+          <span>{c.label}<br /><span className="muted" style={{ fontSize: 13 }}>{c.hint}</span></span>
         </label>))}
     </fieldset>
-    {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : mine ? (
+    {cats.includes("order") && <p className="muted" style={{ fontSize: 13 }} data-note="many-orders">{MANY_ORDERS}</p>}
+    <label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
+      <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> Quiet hours (safety still comes)
+    </label>
+    {quiet && <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "4px 0 8px" }}>
+      <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>
+      <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
+      <span className="muted" style={{ fontSize: 13, flexBasis: "100%" }}>Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.</span>
+    </div>}
+    {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className="primary" disabled={busy} onClick={() => void save()}>Save</button>
+        <button type="button" disabled={busy} onClick={() => void test()}>Send test notification</button>
         <button type="button" disabled={busy} onClick={() => void turnOff()}>Turn off on this device</button>
       </div>
     ) : (
-      <button type="button" className="primary" disabled={busy || mine === undefined || !kinds.length} onClick={() => void turnOn()}>
+      <button type="button" className="primary" disabled={busy || !cats.length} onClick={() => void turnOn()}>
         {busy ? "Turning on…" : "Turn on for this device"}</button>
     )}
     {msg && <p className={msg.ok ? "gain" : "loss"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
-    {!!list.data?.length && (
+    {!!status.data.devices.length && (
       <ul aria-label="Devices with notifications" style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 4, fontSize: 14 }}>
-        {list.data.map((d) => <li key={d.endpoint}><b>{d.device ?? "A device"}</b>{d.endpoint === mine ? " (this one)" : ""}
-          <span className="muted">{d.last_ok ? ` · last delivered ${new Date(d.last_ok).toLocaleString()}` : " · nothing delivered yet"}{d.last_error ? ` · last error: ${d.last_error}` : ""}</span></li>)}
+        {status.data.devices.map((d) => <li key={d.endpoint}><b>{d.device ?? "A device"}</b>{d.endpoint === mine ? " (this one)" : ""}{d.channel === "expo" ? " · app" : ""}
+          <span className="muted">{!d.active ? " · off (the phone no longer accepts them)" : d.last_ok ? ` · last delivered ${when(d.last_ok)}` : " · nothing delivered yet"}
+            {d.last_error && d.last_error_at && (!d.last_ok || d.last_error_at > d.last_ok) ? ` · last error: ${d.last_error}` : ""}</span></li>)}
       </ul>
+    )}
+    {on && !!status.data.recent.length && (
+      <details style={{ marginTop: 8 }}>
+        <summary className="muted" style={{ fontSize: 14 }}>Last notifications to this device</summary>
+        <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0", display: "grid", gap: 4, fontSize: 13 }}>
+          {status.data.recent.slice(0, 10).map((m, i) => <li key={i}>{m.title} <span className="muted">· {when(m.created_at)} · {
+            ({ sent: "delivered to the push service", pending: "waiting", sending: "sending", failed: "failed", gone: "device gone", dry_run: "trial only", expired: "dropped (too late)" } as Record<string, string>)[m.status] ?? m.status}</span></li>)}
+        </ul>
+      </details>
     )}
   </>);
 }

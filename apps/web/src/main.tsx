@@ -31,6 +31,11 @@ const Rule = lazy(() => load["/rule"]().then((m) => ({ default: m.Rule })));
 const Strategy = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.Strategy })));
 const StrategyHome = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.StrategyHome })));
 const FineTune = lazy(() => load["/rule/retired/fine-tune"]().then((m) => ({ default: m.FineTune })));
+// Decision 25 (#1341 #1342): the rule-card builder under /rule
+const Rules = lazy(() => load["/rule/rules"]().then((m) => ({ default: m.Rules })));
+const RuleScreen = lazy(() => load["/rule/rules/:id"]().then((m) => ({ default: m.RuleScreen })));
+const RuleExperiment = lazy(() => load["/rule/rules/:id/later"]().then((m) => ({ default: m.RuleExperiment })));
+const RuleConfirm = lazy(() => load["/rule/rules/:id/later"]().then((m) => ({ default: m.RuleConfirm })));
 const More = lazy(() => load["/more"]().then((m) => ({ default: m.More })));
 const Positions = lazy(() => load["/positions"]().then((m) => ({ default: m.Positions })));
 const HowItDecides = lazy(() => load["/how"]().then((m) => ({ default: m.HowItDecides })));
@@ -130,6 +135,12 @@ function Gate() {
           <Route index element={<StrategyHome />} />
           <Route path="fine-tune" element={<FineTune />} />
         </Route>
+        <Route path="rule/rules" element={page("Rules", <Rules />)} />
+        {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
+        <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
+        {/* R7 and R8: not in any menu until the engine runner exists (after the 16 Dec release) */}
+        <Route path="rule/rules/:id/experiment" element={page("Paper experiment", <RuleExperiment />)} />
+        <Route path="rule/rules/:id/confirm" element={page("Confirm orders", <RuleConfirm />)} />
         <Route path="gate" element={<Moved to="/rule#evidence" />} />
         <Route path="strategy" element={<Moved to="/rule" />} />
         <Route path="strategy/fine-tune" element={<Moved to="/rule/retired/fine-tune" />} />

@@ -164,7 +164,7 @@ describe("3. today in plain words", () => {
   });
   it("labels: AI-written, or plainly the template", () => {
     expect(noteLabel({ session: SESSION, text: "x", source: "model", why: null })).toBe("Written by AI from today's records");
-    expect(noteLabel({ session: SESSION, text: "x", source: "template", why: "no key" })).toBe("Written from a fixed template, not by AI");
+    expect(noteLabel({ session: SESSION, text: "x", source: "template", why: "no key" })).toBe("kaibo's summary");
   });
   it("shows after the close and until the next open, never during market hours or for an old day", () => {
     const n = { session: SESSION, text: "x", source: "model" as const, why: null };
@@ -182,7 +182,7 @@ describe("3. today in plain words", () => {
     expect(t).toContain("kaibo bought 7 stocks");
     expect(html).toContain('aria-haspopup="dialog"');
     const tpl = text(inRouter(<DailyNoteCard note={{ ...NOTE_TEMPLATE, source: "template", why: "no ANTHROPIC_API_KEY" }} now={new Date("2026-11-19T22:30:00Z")} />));
-    expect(tpl).toContain("Written from a fixed template, not by AI");
+    expect(tpl).toContain("kaibo's summary");
     expect(tpl).not.toContain("Written by AI");
   });
   it("the styles hold text with nowhere to break: three lines on the card, wrapped inside the sheet", () => {

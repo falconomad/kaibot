@@ -97,12 +97,13 @@ describe("Home while the market is open and the account holds exactly the book",
   it("each holding: shares times the price now, its gain against the average cost, today against the previous close", () => {
     at(NOW);
     const html = home(marks());
-    // biggest first by the booked close (XOM 3,212.40, TMO 2,769.96, BIIB 2,766.28), so rows do not swap as prices move
-    expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB"]);
-    expect(rowOf(html, "XOM")).toBe("XOM Trend momentum · 0 d $3,173.60 −$38.20 −1.18% today");
-    expect(rowOf(html, "TMO")).toMatch(/\$2,745\.44 −\$26\.36 −0\.92% today$/);
+    // #1332 b: with live prices, the day's biggest moves (every stock fell here: the three largest falls), up to down
+    expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["PFE", "BIIB", "APA"]);
+    expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.76% today");
+    expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.91% today$/);
+    expect(text(html)).toMatch(/Today's biggest moves .* See all \d+ ›/);
     // gains and losses keep their colours (and so their arrows, which the stylesheet adds to .gain and .loss in .num)
-    expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$38\.20<\/span><span class="day"><span class="tk loss">−1\.18%<\/span> today<\/span>/s);
+    expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.76%<\/span> today<\/span>/s);
   });
 
   it("the chart's last point follows the live pot; the earlier points stay the booked closes", () => {
@@ -284,8 +285,9 @@ describe("W-4: Home says how much of the pot is invested and how much is cash, n
     // no rule whose selector ends in one of these (the element itself, at any width) takes it off the screen
     for (const sel of [".home-chart", ".chart-caption", ".potchart.compact", ".chart-legend"])
       expect(css, sel).not.toMatch(new RegExp(`${sel.replace(/\./g, "\\.")}\\s*(,[^{}]*)?\\{[^}]*(display: none|visibility: hidden)`));
-    // the two comparison sentences in the hero are still desktop only: on a phone this line is what says it
-    expect(html).toMatch(/<span class="muted desk-only">Ahead of the S&amp;P 500 by/);
+    // #1332 c: with the invested share known the hero says the same amount in SPY at every width; the S&P 500 lead is in Details
+    expect(html).not.toMatch(/<span class="muted desk-only">Ahead of the S&amp;P 500 by/);
+    expect(html).toMatch(/<span class="muted home-same"[^>]*>(Ahead of|Behind) the same amount in SPY/);
   });
   it("in a session with live prices the share is the live one, and nothing says 'last close'", () => {
     at("2026-11-30T17:40:04Z"); // Mon 30 Nov 2026, 12:40 in New York
