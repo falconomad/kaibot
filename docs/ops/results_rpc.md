@@ -105,7 +105,7 @@ end line below the pot's peak; `cash_reserve_pct`: what each decision's buys lea
 `ideas_tested.count`: distinct rules in `kaibot.trial_registry` (a neighbour `rule~x` counts as its rule);
 `configurations`: the sum of `n_trials` (what the gate deflates by).
 
-## `kb_price_history(p_symbol text, p_sessions int default 90)` (0072, #1354)
+## `kb_price_history(p_symbol text, p_sessions int default 90)` (0072, #1354; 0076, #1375)
 
 ```jsonc
 {
@@ -117,10 +117,14 @@ end line below the pot's peak; `cash_reserve_pct`: what each decision's buys lea
 }
 ```
 
-`null` for an empty or over-long symbol. Today the database holds a close only for the sessions a run held the
-stock (the ledger's marks, raw prices of each day). #1375 (team:data) writes the closes and the 100-day average of
-every held stock; a later migration reads them here with the same shape (`complete: true`, `adjusted: true`,
-`sma100` filled, `source: "daily_close"`). Draw the line only through the points; mark the buy and sale sessions
+`null` for an empty or over-long symbol. Under 0072 the database holds a close only for the sessions a run held the
+stock (the ledger's marks, raw prices of each day). **0076 (#1375)** adds `kaibot.daily_close`, written each night by
+the data job (`scripts/fetch_daily_close.py`, from the daily store, up to its fetch-complete marker): the last 200
+sessions of every stock any run holds or held, and SPY, split-adjusted as the rule sees them, with the 100-session
+average. When the table has rows for the stock the answer has the same shape with `source: "daily_close"`,
+`adjusted: true`, `sma100` filled (null before 100 closes), `from`/`to` the last `p_sessions` sessions of SPY's rows,
+and `complete: true` when every one of them has a point (else `missing` says how many; the table keeps about 200
+sessions). Without rows (before the first night) the answer is 0072's. Draw the line only through the points; mark the buy and sale sessions
 from `kb_book` / `kb_book_closed`.
 
 ## `kb_tracking(p_run bigint, p_rule text default null)` (0078, #1363 / #1291)

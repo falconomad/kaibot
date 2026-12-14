@@ -264,3 +264,6 @@ class RecentActions:
         p = {"symbols": ",".join(syms), "types": self.TYPES, "start": str(start),
              "end": str(today), "limit": 1000}
         return [x for x in parse_links(self.get(CA_PATH, p)) if str(start) <= x.on <= str(today)]
+
+
+# #1204 (audit 4, E-12): the store's action types -> the Link kind the unapplied check reads them as
