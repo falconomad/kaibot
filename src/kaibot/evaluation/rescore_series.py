@@ -5,8 +5,8 @@ so a stranger can verify the table's arithmetic but not its inputs. This module 
 and book row, the series the gate actually read, on the research window (plus the one session before it, whose
 close exposure is the sleeve's starting exposure, amendment 1): `net`, `spy`, `exposure`, `costs`,
 `exposure_intraday`. Hold-out sessions are never written. The Treasury-bill rate the sleeves were judged with goes in
-one more file (`rates`). Each file is a gzip'd CSV named after the sha256 of its uncompressed text, and that hash
-is in the row's `series` entry of `gate_v3_rescore.json`, so the series id of a row is its content hash.
+one more file (`rates`). Each file is a plain CSV (readable, and scanned as text by the repository's checks) named
+after the sha256 of its text, and that hash is in the row's `series` entry of `gate_v3_rescore.json`, so the series id of a row is its content hash.
 
 `check(results_dir)` then re-derives, from the committed files alone, the numbers that depend only on the series:
 S1 and S2 for a sleeve (the active return against its benchmark, its bootstrap interval, the cost multiples) and
@@ -17,7 +17,6 @@ registry), S5 and S6 (other runs) are inputs the table prints, not re-derived he
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import io
 import json
@@ -68,8 +67,8 @@ def write(df: pd.DataFrame, folder: Path) -> dict:
     raw = _text(df)
     sha = hashlib.sha256(raw).hexdigest()
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"{sha[:16]}.csv.gz"
-    (folder / name).write_bytes(gzip.compress(raw, mtime=0))
+    name = f"{sha[:16]}.csv"
+    (folder / name).write_bytes(raw)
     return {"file": name, "sha256": sha, "rows": int(len(df)),
             "first": None if df.empty else df.index[0].date().isoformat(),
             "last": None if df.empty else df.index[-1].date().isoformat()}
@@ -77,7 +76,7 @@ def write(df: pd.DataFrame, folder: Path) -> dict:
 
 def read(folder: Path, entry: Mapping) -> pd.DataFrame:
     """A committed series, its content checked against the hash the table records."""
-    raw = gzip.decompress((Path(folder) / str(entry["file"])).read_bytes())
+    raw = (Path(folder) / str(entry["file"])).read_bytes()
     if hashlib.sha256(raw).hexdigest() != entry.get("sha256"):
         raise ValueError(f"{entry['file']}: content does not match the sha256 in gate_v3_rescore.json")
     df = pd.read_csv(io.BytesIO(raw), parse_dates=["date"]).set_index("date")
@@ -97,7 +96,7 @@ def rates_frame(gate: g3.GateV3, rate: pd.Series | None) -> pd.DataFrame | None:
 def prune(folder: Path, keep: set[str]) -> list[str]:
     """Delete the series files no row refers to any more (an older re-score's)."""
     gone = []
-    for f in sorted(Path(folder).glob("*.csv.gz")) if Path(folder).is_dir() else []:
+    for f in sorted(Path(folder).glob("*.csv")) if Path(folder).is_dir() else []:
         if f.name not in keep:
             f.unlink()
             gone.append(f.name)
