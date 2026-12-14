@@ -71,7 +71,7 @@ describe("Engine (#210)", () => {
     expect(t).toContain("Trend momentum switched back on by you info");
     expect(t).toContain("Experiment ended: Trend momentum retired");
     expect(t).toContain("experiment ended · switched back on later");
-    expect(t).toMatch(/Positions differ from the broker: entries halted halt/);
+    expect(t).toMatch(/Positions differ from the broker: buying halted halt/);
     expect(html).toContain('class="tag info"');
     expect(html).toContain('class="tag downgrade"');
     expect(html).toContain('class="tag veto"');
@@ -126,7 +126,7 @@ describe("Gate page verdicts (#210 follow-up)", () => {
     expect(t).toContain("12-month momentum failed the ten-year test");
     expect(t).toContain("SPY trend filter failed the ten-year test");
     expect(t).toContain("SPY outside its normal range ten-year test: waiting for its run");
-    expect(t).toContain("SPY noise band, held overnight waiting: tested after the noise band");
+    expect(t).toContain("SPY outside its normal range, held overnight waiting: tested after SPY outside its normal range");
     expect(t).not.toContain("research only");
     expect(html).toContain('class="tag gate-fail"');
     expect(glitches(html)).toEqual([]);

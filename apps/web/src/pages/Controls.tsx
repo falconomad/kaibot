@@ -57,7 +57,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
       <h2 id="ctl-h">Controls</h2>
       <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.
         The engine applies a command within about 10 seconds; nothing here changes until it does.</p>
-      {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start a new run from the menu.</p> : (
+      {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <button className="full-sm" disabled={cmd.isPending} onClick={() => send(paused ? "resume" : "pause")}>{paused ? "Resume buying" : "Pause buying"}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}

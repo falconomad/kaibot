@@ -105,7 +105,7 @@ describe("the display name is written once, in lowercase", () => {
       .toContain("There is no trade-by-trade control: kaibo decides on its own within these limits.");
     expect(riskStatus(paperRun(), { ...emptyOverview(paperRun()), heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { account_clean: false } }] }, 0, 0).items)
       .toEqual(["Paper account has positions or orders kaibo didn't place"]);
-    expect(roomOutcome("error", null).text).toBe("No trade: the room call failed, and kaibo fails closed.");
+    expect(roomOutcome("error", null).text).toBe("No trade: the news check failed, and kaibo fails closed.");
   });
 });
 

@@ -162,8 +162,8 @@ describe("N10: since you last looked", () => {
     const tape = [fill(40, "sell", "NVDA"), fill(41, "sell", "AVGO"), fill(42, "buy", "LLY"), fill(-1, "buy", "OLD"), sig(43, "COST", true), sig(44, "CAT", false)];
     const d = digest(T0, events, tape, 1);
     expect(d.lines.map((l) => l.text)).toEqual([
-      "Halt: Daily stop: flattened and halted for today (2 times)",
-      "A command from the dashboard was refused by the engine",
+      "Halt: Daily stop: everything sold and halted for today (2 times)",
+      "A command from the dashboard was refused by kaibo",
       "Order left by a crash taken back", // worth knowing, not a warning: after the warnings
       "Bought LLY", // buys and sells newest first
       "Sold NVDA, AVGO (2 fills)",
@@ -199,7 +199,7 @@ describe("N10: since you last looked", () => {
       const html = render(<SinceLastLook run={run} />, { seeds });
       const t = text(html);
       expect(t).toContain("Since you last looked");
-      expect(t).toContain("Halt: Daily stop: flattened and halted for today");
+      expect(t).toContain("Halt: Daily stop: everything sold and halted for today");
       expect(t).toContain("Sold NVDA");
       expect(html).toContain('href="/activity?show=orders&amp;at=');
       expect(html).toContain('class="since-row red"');

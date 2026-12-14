@@ -3,10 +3,11 @@
 //
 // explainSignal: plain-language "why" for one Tape setup: what the rule saw and, if nothing was bought, the reason.
 import type { TapeItem } from "./api";
+import { NAME } from "../brand/brand";
 
 /** Engine v3 test phase (decision 15). One sentence for Live and Report, with the plan. */
 export const TEST_PHASE = {
-  text: "kaibo trades on paper only while its rules are tested: to test the systems, not to make money.",
+  text: `${NAME} trades on paper only while its rules are tested: to test the systems, not to make money.`,
   url: "https://claude.ai/artifact/VSQymBFJQznrFhw5W3Gu7Q",
   link: "Read the plan for the rules tested",
 } as const;

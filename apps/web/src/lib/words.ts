@@ -14,7 +14,7 @@ export const NEVER: Banned[] = [
   { re: /\bBook:/, say: "pot" },
   { re: /\baccount value\b/i, say: "pot" },
   { re: /\bstrateg(?:y|ies)\b/i, say: "rule" },
-  { re: /\bretires at\b/i, say: "kaibo ends this rule if the pot falls 27% below its peak" },
+  { re: /\bretires at\b/i, say: "NAME ends this rule if the pot falls 27% below its peak" },
   { re: /\bdrawdown\b/i, say: "below peak" },
   { re: /\b(?:max(?:imum)? )?exposure\b/i, say: "invested" },
   { re: /\blargest position\b/i, say: "share of the pot" },
@@ -31,14 +31,14 @@ export const NEVER: Banned[] = [
   { re: /\bmultiple-testing\b|\bDSR\b/i, say: "every test raises the pass mark" },
   { re: /\bhold-?out\b|\bout of sample\b|\bOOS\b/i, say: "kept unseen" },
   { re: /\bsleeve\b/i, say: "on its own / together with the other rules" },
-  { re: /\bengine v3\b/i, say: "the rules tested / kaibo" },
+  { re: /\bengine v3\b/i, say: "the rules tested / NAME" },
   { re: /\btest phase\b/i, say: "(drop it)" },
   { re: /\bM\d{1,2}\b(?! ?\d)/, say: "(drop the milestone code)" },
   { re: /\bchapters?\b/i, say: "since your last change" },
   { re: /\bsegment\b/i, say: "since your last change" },
   { re: /\bnoise band\b/i, say: "the normal ups and downs of SPY" },
   // 2.3 safety and the machine
-  { re: /\bengine offline\b/i, say: "kaibo is not running" },
+  { re: /\bengine offline\b/i, say: "NAME is not running" },
   { re: /\bwatchdog\b/i, say: "Backup guard" },
   { re: /\bsafety net\b/i, say: "Last-resort stop" },
   { re: /\bdead-?man\b/i, say: "last-resort check" },
@@ -46,7 +46,7 @@ export const NEVER: Banned[] = [
   { re: /\bagent room\b|\bRoom (?:on|off|vs)\b/i, say: "news check" },
   { re: /\brules-only\b/i, say: "without the news check" },
   { re: /\bLLM\b/, say: "AI cost" },
-  { re: /\bshadow\b/i, say: "kaibo's stricter estimate / rules watched, not traded" },
+  { re: /\bshadow\b/i, say: "NAME's stricter estimate / rules watched, not traded" },
   { re: /\bsetups?\b/i, say: "(drop it)" },
   { re: /\bfingerprints?\b/i, say: "(Technical details only)" },
   { re: /\bcode sha\b/i, say: "(Technical details only)" },
@@ -113,6 +113,8 @@ export function bannedWords(html: string, { retired = false } = {}): string[] {
 /** Text written outside apps/web and shown as it is (the engine's event names, generated from
  *  src/kaibot/engine/event_names.py, and its reasons) still uses the project's words. On its way to the screen it
  *  passes through here, like brandText for the name; the source keeps its wording (a Backend hand-off, #1370). */
+import { NAME } from "../brand/brand";
+
 const PLAIN: [RegExp, string][] = [
   [/\bWatchdog flattened\b/g, "Backup guard sold everything"],
   [/\bFlatten and stop\b/g, "Sell everything and end the run"],
@@ -125,7 +127,7 @@ const PLAIN: [RegExp, string][] = [
   [/\bShadow strategy error\b/g, "Error in a rule watched, not traded"],
   [/\bthe multi-day book\b/g, "the pot"], [/\bThe multi-day book\b/g, "The pot"], [/\bMulti-day book\b/g, "Pot"],
   [/\bPause entries\b/g, "Pause buying"], [/\bResume entries\b/g, "Resume buying"],
-  [/\bThe engine\b/g, "kaibo"], [/\bthe engine\b/g, "kaibo"], [/\bEngine (?=started|stopped|error|heartbeat|took)/g, "kaibo "],
+  [/\bThe engine\b/g, NAME], [/\bthe engine\b/g, NAME], [/\bEngine (?=started|stopped|error|heartbeat|took)/g, `${NAME} `],
   [/\breconcil(?:e|ed|iation)\b/gi, "check against the broker"],
 ];
 export function plainWords<T extends string | null | undefined>(s: T): T {

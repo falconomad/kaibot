@@ -92,13 +92,13 @@ describe("Engine health page states", () => {
     expect(t).toContain("Halt cleared at the new session");
     expect(t).toContain("The engine's clock is 90 seconds behind the broker's: new orders wait until they agree");
     expect(t).toContain("The engine's clock agrees with the broker's again: new orders go out");
-    expect(t).toContain("Flatten and stop is waiting: the sale is not complete yet, buys are blocked");
+    expect(t).toContain("Sell everything is waiting: the sale is not complete yet, buys are blocked");
     expect(t).toContain("The engine refused your request to start a new run");
     expect(t).toContain("You asked to sell everything and stop");
     expect(t).not.toContain("You asked to waiting");
     expect(t).not.toContain("You asked to rejected");
     // Recent halts: the engine_errors row is marked as over, the replicator's row is worded and not marked
-    expect(t).toMatch(/Repeated engine errors: entries halted\s*halt\s*cleared 16:06 \(10:06 ET\)/);
+    expect(t).toMatch(/Repeated errors in kaibo: buying halted\s*halt\s*cleared 16:06 \(10:06 ET\)/);
     expect(t).toContain("The dashboard's copy lacks a record it refused: trading goes on");
     expect(t).not.toContain("replica poison");
     expect(glitches(html)).toEqual([]);

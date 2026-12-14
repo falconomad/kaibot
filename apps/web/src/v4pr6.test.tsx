@@ -27,7 +27,7 @@ const shell = (o: Overview, path: string) => render(<Shell />, { path, route: "*
 
 describe("the phone halt bar", () => {
   it("red kinds only: a safety halt, the watchdog; not a pause or 'close to the stop'", () => {
-    expect(riskStatus(run, ov({ halts_today: [{ kind: "drift", reason: "x", ts: now }] }), 0, 0).red).toEqual(["Positions differ from the broker: entries halted"]);
+    expect(riskStatus(run, ov({ halts_today: [{ kind: "drift", reason: "x", ts: now }] }), 0, 0).red).toEqual(["Positions differ from the broker: buying halted"]);
     expect(riskStatus(run, ov({ halts_today: [{ kind: "watchdog", reason: "x", ts: "2026-01-01T00:00:00Z" }],
       heartbeat: [{ process: "engine", ts: "2026-01-01T00:00:00Z", detail: {} }] }), 0, 0).red).toHaveLength(1);
     expect(riskStatus(paperRun({ status: "paused" }), ov(), -1.3, 0).red).toEqual([]);
@@ -38,7 +38,7 @@ describe("the phone halt bar", () => {
     for (const path of ["/positions", "/", "/health", "/settings", "/more"]) {
       const html = shell(halt, path);
       expect(html, path).toMatch(/<div class="haltbar-wrap" role="alert"><button type="button" class="haltbar" aria-haspopup="dialog">/);
-      expect(text(html), path).toContain("Positions differ from the broker: entries halted +1");
+      expect(text(html), path).toContain("Positions differ from the broker: buying halted +1");
     }
     expect(shell(ov({ halts_today: [{ kind: "multi_day_retired", reason: "rule=trend_momentum; x", ts: now }] }), "/positions")).not.toContain("haltbar-wrap");
     expect(shell(ov(), "/")).not.toContain("haltbar-wrap");
