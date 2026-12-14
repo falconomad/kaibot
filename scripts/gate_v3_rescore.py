@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import mtm, prereg, results, snapshot, supersede, tbill, trials  # noqa: E402
+from kaibot.evaluation import mtm, prereg, rescore_series, results, snapshot, supersede, tbill, trials  # noqa: E402
 
 EVIDENCE = {"engine_core": 0, "spy_engine": 0, "core": 1, "oneshots": 1, "spy_trend": 1, "spy": 2, "multiday": 3,
             "walkforward": 4}
@@ -206,7 +206,13 @@ def control_books(rep: dict, rows: dict) -> dict | None:
     return out
 
 
-def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_of) -> tuple[list, list]:
+def _series(gate: g3.GateV3, acc: g3.Account, folder: Path | None) -> dict | None:
+    """#1245 (R-6): the series the row was judged on, committed under <out>/rescore_series/ (None: not written)."""
+    return None if folder is None else rescore_series.write(rescore_series.frame(gate, acc), folder)
+
+
+def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_of,
+                  series_dir: Path | None = None) -> tuple[list, list]:
     """(one re-scored row per book, index cap and universe: the newest report of each; the book reports that
     could not be scored). Reads only the reports' daily files; nothing is re-run."""
     newest: dict[tuple, tuple] = {}
@@ -262,6 +268,7 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
         out.append({"book": name, "index_cap": key[1], "universe": key[2], "report": f.name,
                     "run_at": rep.get("run_at"), "gate_v3": rep3, "spy": spy[1],
                     "cash": gate.book_cash(rep.get("run_at")),  # #1248: the convention, per row
+                    "series": _series(gate, acc, series_dir),  # #1245
                     "data_snapshot": rep.get("data_snapshot") if isinstance(rep.get("data_snapshot"), dict) else None,
                     "universe_keys": results.universe_keys(rep),
                     "superseded": supersede.mark(report=f.name, run_at=rep.get("run_at"), universe_mode=key[2],
@@ -273,7 +280,8 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
     return out, skipped
 
 
-def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dict:
+def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None, series_dir: Path | None = None) -> dict:
+    """`series_dir` (#1245): where each scored row's series is written (`rescore_series`); None writes none."""
     gate = g3.GateV3.load(root)
     folder = data / "reports"
     everything = results.reports(folder)
@@ -292,7 +300,7 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
     pool = results.spy_pool(folder)
     bills = tbill.find(data)
     registry = trials.load(None, data / "trials.jsonl")
-    books, books_skipped = rescore_books(gate, book_found, pool, registry, bills, root, as_of)
+    books, books_skipped = rescore_books(gate, book_found, pool, registry, bills, root, as_of, series_dir)
     base = results.newest_per_rule(every)
     neighbours = {}
     for r in every:
@@ -341,13 +349,16 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
                     else None, "gate_v3": rep3,
                     "holm_input": {"p": hp, "enters_holm": hp is not None and not hwhy, "why_not": hwhy},
                     "universe_keys": row.meta.get("universe_keys"), "superseded": supersede.mark_row(row),
-                    "data_snapshot": row.meta.get("data_snapshot")})  # #1245
+                    "data_snapshot": row.meta.get("data_snapshot"),  # #1245
+                    "series": _series(gate, acc, series_dir)})
     return {"generated_at": (as_of or datetime.now(UTC)).isoformat(timespec="seconds"), "gate_sha": gate.sha,
             "window": [str(gate.window[0].date()), str(gate.window[1].date())], "level": gate.level,
             "families": {f: {"rules": list(b["rules"]), "p": fam_p[f], "greyed": fam_grey[f]}
                          for f, b in gate.families.items()},
             "holm": g3.holm(fam_p, gate.level), "rule_p": rule_p, "rule_p_greyed": greyed, "tbill": bills is not None,
             "registry": registry.summary(), "reports_read": len(everything),
+            "series_rates": None if series_dir is None or bills is None else
+            rescore_series.write(rescore_series.rates_frame(gate, bills), series_dir),
             "other_files": results.other_files(folder), "rows": out, "books": books,
             "skipped": skipped + books_skipped,
             "hand_picked": [{"report": f, "rule": r, "label": "hand-picked list: hindsight and survivorship bias"}
@@ -507,6 +518,11 @@ def render(res: dict) -> str:
     recorded = {k: v for k, v in seen_snap.items() if v and v.get("id")}
     out += [f"- `{k}`: {snapshot.text(v)}" for k, v in sorted(recorded.items())]
     out.append(f"- {len(seen_snap) - len(recorded)} of {len(seen_snap)} reports recorded no data snapshot.")
+    with_series = [r for r in [*res["rows"], *res.get("books", [])] if r.get("series")]
+    out += ["", f"Series (#1245): {len(with_series)} of {len(res['rows']) + len(res.get('books', []))} scored rows "
+                "have the daily series they were judged on committed under `rescore_series/` (research window only, "
+                "named by its sha256, which the JSON records per row); CI re-derives S1, S2 and B1 to B3 from them "
+                "(`kaibot.evaluation.rescore_series.check`)."]
     out += ["", "## Why a mark is unknown or failed", ""]
     for r in res["rows"]:
         why = [f"{k.upper()}: {v['why']}" for k, v in r["gate_v3"]["marks"].items()
@@ -608,9 +624,13 @@ def main(argv: list[str] | None = None) -> dict:
     a = ap.parse_args(argv)
     if not (Path(a.data) / "reports").is_dir():
         sys.exit(f"no {Path(a.data) / 'reports'}: this script reads the reports of earlier runs (the research Mac)")
-    res = rescore(Path(a.data), Path(a.root))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    series_dir = out / rescore_series.FOLDER
+    res = rescore(Path(a.data), Path(a.root), series_dir=series_dir)
+    keep = {e["file"] for e in [*(r.get("series") for r in [*res["rows"], *res["books"]]), res.get("series_rates")]
+            if e}
+    rescore_series.prune(series_dir, keep)  # an earlier re-score's files that no row names any more
     (out / "gate_v3_rescore.json").write_text(results.portable(json.dumps(res, indent=1, default=str), a.root,
                                                                a.data))
     text = results.portable(render(res), a.root, a.data)  # no path of this machine in the repository (#594, #452)
