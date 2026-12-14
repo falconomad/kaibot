@@ -47,18 +47,18 @@ describe("N6: last seen on <host>", () => {
   it("the offline chip in market hours says which machine it was last seen on; Home's row reads the same note", () => {
     const c = engineChip(overview({ state: "trading", host: "kai-macbook.local" }), run);
     expect(c.live).toBe(false);
-    expect(c.text).toBe("Engine offline");
+    expect(c.text).toBe("Not running");
     expect(c.host).toBe("kai-macbook.local");
-    expect(c.note).toBe("Engine offline · no new trades until it is back · last seen on kai-macbook.local");
+    expect(c.note).toBe("kaibo is not running · no new trades until it is back · last seen on kai-macbook.local");
   });
   it("M-2 (#1279): with the database or the device out of reach the chip says the connection is lost, never offline or off", () => {
     const o = overview({ state: "trading", host: "kai-macbook.local" });
     const db = engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: true, since: null });
     expect([db.text, db.lost, db.live, db.sub]).toEqual(["Connection lost", true, false, "no answer from kaibo's database"]);
-    expect(db.note).toContain("The engine's state is unknown here, not off");
+    expect(db.note).toContain("Whether kaibo is running is unknown here, not off");
     expect(engineChip(o, run, undefined, Date.now(), { offline: true, dbDown: false, since: null }).sub).toBe("this device is offline");
     // the link answering: the engine's own silence, as before
-    expect(engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: false, since: null }).text).toBe("Engine offline");
+    expect(engineChip(o, run, undefined, Date.now(), { offline: false, dbDown: false, since: null }).text).toBe("Not running");
     // a fresh heartbeat in hand still tells the state
     expect(engineChip(overview({ state: "trading" }, 5), run, undefined, Date.now(), { offline: false, dbDown: true, since: null }).live).toBe(true);
   });
@@ -162,8 +162,8 @@ describe("N10: since you last looked", () => {
     const tape = [fill(40, "sell", "NVDA"), fill(41, "sell", "AVGO"), fill(42, "buy", "LLY"), fill(-1, "buy", "OLD"), sig(43, "COST", true), sig(44, "CAT", false)];
     const d = digest(T0, events, tape, 1);
     expect(d.lines.map((l) => l.text)).toEqual([
-      "Halt: Daily stop: flattened and halted for today (2 times)",
-      "A command from the dashboard was refused by the engine",
+      "Halt: Daily stop: everything sold and halted for today (2 times)",
+      "A command from the dashboard was refused by kaibo",
       "Order left by a crash taken back", // worth knowing, not a warning: after the warnings
       "Bought LLY", // buys and sells newest first
       "Sold NVDA, AVGO (2 fills)",
@@ -199,7 +199,7 @@ describe("N10: since you last looked", () => {
       const html = render(<SinceLastLook run={run} />, { seeds });
       const t = text(html);
       expect(t).toContain("Since you last looked");
-      expect(t).toContain("Halt: Daily stop: flattened and halted for today");
+      expect(t).toContain("Halt: Daily stop: everything sold and halted for today");
       expect(t).toContain("Sold NVDA");
       expect(html).toContain('href="/activity?show=orders&amp;at=');
       expect(html).toContain('class="since-row red"');
@@ -228,7 +228,7 @@ describe("N12: where prices come from", () => {
     const o = overview({ state: "trading" }, 5);
     const t = text(render(<Live />, { ctx: ctxFor(run, { overview: o }), seeds: [{ key: ["trades-all", 1], data: { total: 0, rows: [] } }] }));
     expect(t).toContain(PRICE_SOURCE);
-    expect(positionsSrc).toContain('<p className="muted price-source" style={{ fontSize: 14 }}>{PRICE_SOURCE}</p>');
+    expect(positionsSrc).toContain('<p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>');
   });
 });
 

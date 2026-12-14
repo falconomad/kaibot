@@ -91,9 +91,9 @@
   "job": "near-close-1550-after812-2026-11-27",
   "keys": 489,
   "mark": "Superseded by #812",
-  "replacement": "replaced by the re-run on the 726-key view, job `near-close-1550-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341)",
+  "replacement": "replaced by the re-run on the corrected point-in-time view (#817), job `near-close-1550-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341)",
   "report": "near_close_1550_trend_momentum_balanced_pit_20261125T182333.json",
-  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the 726-key view, job `near-close-1550-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341).",
+  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the corrected point-in-time view (#817), job `near-close-1550-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341).",
   "url": "https://github.com/falconomad/kaibot/issues/812#issuecomment-7263452341"
  },
  "universe_keys": 489,

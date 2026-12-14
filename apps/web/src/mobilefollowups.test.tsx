@@ -34,7 +34,7 @@ describe("the experiment tag", () => {
   });
   it("on the narrowest phones it is compact enough to sit beside a six-figure value (~90 px column at 320 px)", () => {
     const tiny = /@media \(max-width: 360px\) \{\n {2}\.row-tag \{([^}]*)\}\n {2}\.row-tag::before \{([^}]*)\}/.exec(css);
-    expect(tiny?.[1]).toMatch(/padding: 2px 5px; font-size: 12px; letter-spacing: 0;/);
+    expect(tiny?.[1]).toMatch(/padding: 2px 5px; font-size: var\(--t-cap\); letter-spacing: 0;/);
     expect(tiny?.[2]).toMatch(/width: 12px; height: 12px; margin-right: 4px;/);
   });
 });

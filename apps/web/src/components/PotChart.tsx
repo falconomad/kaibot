@@ -170,7 +170,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
         {same && view !== "peak" && <span className="muted" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(last.full)}</b> <span className="num">{changePct(last.full, from.full)}</span></span>}
         {marks && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Weekly orders</span>}
         <span className="spacer" />
-        <button className="chart-table-btn" style={{ minHeight: 44, fontSize: 15, padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
+        <button className="chart-table-btn" style={{ minHeight: 44, fontSize: "var(--t-sm)", padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
       </div>
       {caption && <p className="chart-caption">{caption}</p>}
       {/* W4-12 (#1226): the SPY line is price only; its ex-dividend day in view gets a footnote (lib/spydividend.ts) */}
@@ -189,13 +189,13 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
       ) : (
         <div className="chart" ref={viewRef}>
           <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} role="img" aria-label={`${view === "peak" ? `Pot ${belowText(-lastP.a)}${endLine ? `; the rule ends at ${Number(endLine.toFixed(1))}% below peak` : ""}`
-              : view === "pct" ? `Pot ${pctText(lastP.a)} versus ${bench.short} ${pctText(lastP.b ?? 0)}` : `Pot ${money(last.pot)} versus ${bench.short} ${money(last.spy)}`} at the end${marks ? `; ${data.filter((d) => days.has(d.session)).length} order days marked` : ""}${markers.length ? `; ${markers.length} chapter change${markers.length === 1 ? "" : "s"} marked` : ""}`}
+              : view === "pct" ? `Pot ${pctText(lastP.a)} versus ${bench.short} ${pctText(lastP.b ?? 0)}` : `Pot ${money(last.pot)} versus ${bench.short} ${money(last.spy)}`} at the end${marks ? `; ${data.filter((d) => days.has(d.session)).length} order days marked` : ""}${markers.length ? `; ${markers.length} settings change${markers.length === 1 ? "" : "s"} marked` : ""}`}
             onPointerMove={move} onPointerLeave={() => setHover(null)}>
             {g.ticks.map((t) => (
               <g key={t}>
                 <line x1={M.l} x2={W - M.r} y1={g.y(t)} y2={g.y(t)} stroke={t === zero ? "var(--rule-strong)" : "var(--rule)"} strokeWidth={t === zero ? 1 : 0.5}
                   strokeDasharray={t === zero ? undefined : "2 3"} />
-                <text x={M.l - 8} y={g.y(t) + 4} textAnchor="end" fontSize="12" fill="var(--slate)" className="num axis">{tk(t)}</text>
+                <text x={M.l - 8} y={g.y(t) + 4} textAnchor="end" fill="var(--slate)" className="num axis">{tk(t)}</text>
               </g>
             ))}
             {markers.map((mk) => {
@@ -204,17 +204,17 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               return (
                 <g key={mk.session + mk.label} className="fade-late">
                   <line x1={g.x(i)} x2={g.x(i)} y1={M.t} y2={H - M.b} stroke="var(--ai)" strokeWidth="1" strokeDasharray="4 4" />
-                  <text x={g.x(i) + 4} y={M.t + 10} fontSize="12" fill="var(--ai)">{mk.label}</text>
+                  <text className="ct" x={g.x(i) + 4} y={M.t + 10} fill="var(--ai)">{mk.label}</text>
                 </g>
               );
             })}
-            <text className="axis" x={M.l} y={H - 6} fontSize="12" fill="var(--slate)">{day(data[0].session)}</text>
-            <text className="axis" x={W - M.r} y={H - 6} fontSize="12" fill="var(--slate)" textAnchor="end">{last.live ? "now" : day(last.session)}</text>
+            <text className="axis" x={M.l} y={H - 6} fill="var(--slate)">{day(data[0].session)}</text>
+            <text className="axis" x={W - M.r} y={H - 6} fill="var(--slate)" textAnchor="end">{last.live ? "now" : day(last.session)}</text>
             {/* section 2.2: each Monday labelled (every second one past eight weeks), never on top of the first or last date */}
             {!compact && mondays(data).filter((m, k, all) => all.length <= 8 || k % 2 === 0).map(({ i, label }) => {
               const xx = g.x(i);
               if (xx - M.l < 90 || W - M.r - xx < 90) return null;
-              return <text key={label} className="axis" x={xx} y={H - 6} fontSize="12" fill="var(--slate)" textAnchor="middle">{label}</text>;
+              return <text key={label} className="axis" x={xx} y={H - 6} fill="var(--slate)" textAnchor="middle">{label}</text>;
             })}
             {marks && data.map((d, i) => days.has(d.session) ? (
               <path key={`o${d.session}`} className="chart-ordertick" d={`M${g.x(i).toFixed(1)},${H - M.b + 4} l4,7 h-8 z`} fill="var(--slate)">
@@ -240,7 +240,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
             {view === "peak" && endLine ? (
               <g className="fade-late" data-endline>
                 <line x1={M.l} x2={W - M.r} y1={g.y(-endLine)} y2={g.y(-endLine)} stroke="var(--loss-line)" strokeWidth="1" />
-                <text className="axis" x={W - M.r} y={g.y(-endLine) - 6} fontSize="13" fill="var(--slate)" textAnchor="end">{NAME} ends the rule at {Number(endLine.toFixed(1))}%</text>
+                <text className="axis" x={W - M.r} y={g.y(-endLine) - 6} fill="var(--slate)" textAnchor="end">{NAME} ends the rule at {Number(endLine.toFixed(1))}%</text>
               </g>) : null}
             {view !== "peak" && (<>
             {/* the live point: the same point as in the logo, with one faint ring */}
@@ -248,9 +248,9 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
             <circle key={`p${pops}`} className={pops ? "fade-late point-pop" : "fade-late"} cx={g.x(data.length - 1)} cy={g.y(lastP.a)} r="5" fill="var(--live)" />
             {pops > 0 && <circle key={`r${pops}`} className="point-pulse" cx={g.x(data.length - 1)} cy={g.y(lastP.a)} r="5" fill="none" stroke="var(--live)" strokeWidth="1.5" />}
             </>)}
-            <text className="fade-late axis" x={W - M.r + 10} y={ly1 + 4} fontSize="12" fontWeight="600" fill="var(--ink)">{view === "peak" ? belowText(-lastP.a)
+            <text className="fade-late axis" x={W - M.r + 10} y={ly1 + 4} fontWeight="600" fill="var(--ink)">{view === "peak" ? belowText(-lastP.a)
               : view === "pct" ? `Pot ${pctText(lastP.a)}` : `Pot ${whole(last.pot)}${last.live ? " now" : ""}`}</text>
-            {view !== "peak" && <text className="fade-late axis" x={W - M.r + 10} y={ly2 + 4} fontSize="12" fill="var(--slate)">{bench.short} {view === "pct" ? pctText(lastP.b ?? 0) : whole(last.spy)}</text>}
+            {view !== "peak" && <text className="fade-late axis" x={W - M.r + 10} y={ly2 + 4} fill="var(--slate)">{bench.short} {view === "pct" ? pctText(lastP.b ?? 0) : whole(last.spy)}</text>}
             {h && hover !== null && (
               <g>
                 <line x1={g.x(hover)} x2={g.x(hover)} y1={M.t} y2={H - M.b} stroke="var(--stale)" strokeWidth="1" strokeDasharray="3 3" />
