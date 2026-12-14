@@ -116,3 +116,5 @@ button.rules-cta { min-height: var(--btn); width: 100%; font-size: 17px; }
 .rules-orders { margin: 0 0 12px; }
 .rules-ordside { flex: none; width: 44px; font-size: 13px; font-weight: 700; color: var(--slate); text-transform: uppercase; letter-spacing: .06em; }
 .rules-day[aria-checked=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.rules-plan { margin-top: 12px; }
+.rules-plantext { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; line-height: 1.5; margin: 0; }

@@ -6,7 +6,6 @@
 // - Drafts save by themselves (the server's storage when it is there, else this device, said so).
 // - Freezing is the server's: it writes the written test plan, spends one test of the month's three and makes the
 //   rule read-only. The sheet reads the rule back and asks for two ticks first.
-import { newKey } from "../lib/intentkey";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -14,7 +13,7 @@ import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, useListCheck, useSavedList } from "../components/RuleListPick";
-import { freeze, library, saveDraft } from "../lib/rulesApi";
+import { freeze, freezeError, library, saveDraft } from "../lib/rulesApi";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LOCKED_WHY, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
   lockedRows, readBack, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
@@ -54,6 +53,8 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const [sheet, setSheet] = useState(false);
   const id = useRef<string | null>(rule?.id ?? null);
+  // the last answer of a save: its plan hash is what a freeze must quote (0073), its plan text what R5 reads back
+  const [saved, setSaved] = useState<StoredRule | null>(rule);
   const dirty = useRef(false);
   const list = useSavedList(fields.universe === "list" ? fields.list : null);
   const check = useListCheck(fields.universe === "list" ? list : null);
@@ -66,20 +67,27 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
     const t = setTimeout(async () => {
       setSave({ kind: "saving" });
       try {
-        const saved = await saveDraft(id.current, name.trim() || autoName(fields), fields, why);
-        const fresh = id.current !== saved.id;
-        id.current = saved.id;
-        setSave({ kind: "saved", at: Date.now(), local: saved.local === true });
+        const got = await saveDraft(id.current, name.trim() || autoName(fields), fields, why);
+        const fresh = id.current !== got.id;
+        id.current = got.id;
+        setSaved(got);
+        dirty.current = false;
+        setSave({ kind: "saved", at: Date.now(), local: got.local === true });
         void qc.invalidateQueries({ queryKey: ["rules"] });
         // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
-        if (fresh) { qc.setQueryData(["rule", saved.id], saved); nav(ruleHref(saved.id), { replace: true, state: { born: true } }); }
+        if (fresh) { qc.setQueryData(["rule", got.id], got); nav(ruleHref(got.id), { replace: true, state: { born: true } }); }
       } catch (e) { setSave({ kind: "error", text: e instanceof Error ? e.message : String(e) }); }
     }, 800);
     return () => clearTimeout(t);
   }, [fields, name, why]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const storage = lib.data?.storage ?? false;
-  const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage);
+  // the builder's own check first (it is live), then the server's verdict on the saved draft, then a save in flight
+  const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage)
+    ?? (saved && !saved.local && saved.canFreeze === false ? saved.blockedBy[0] ?? "The server does not allow freezing this draft yet." : null)
+    ?? (save.kind === "saving" || dirty.current ? "Saving your last change…" : null)
+    ?? (!saved?.planSha && storage ? "Waiting for the written test plan from the server…" : null);
+  const menu = lib.data?.menu ?? SIGNALS;
   const words = readBack(fields, check.info);
 
   const cards: ReactNode[] = [
@@ -89,13 +97,13 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
         options={[{ value: "sp500", label: "The S&P 500", content: <Choice title="The S&P 500" line="About 500 large US companies." /> },
           { value: "list", label: "One of my lists", content: <Choice title="One of my lists" line="Every ticker must pass the ticker check; at least 20 stocks." /> }]} />
       {fields.universe === "list" && <>
-        <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v })))} />
+        <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} />}
       </>}
     </Field>,
     <Field key="s" n={2} title="Looks for" hint="Choose one or two. With two, the rule ranks by the first and keeps only stocks that also pass the second.">
       <div className="rules-tiles" role="group" aria-label="Looks for">
-        {SIGNALS.map((s) => {
+        {menu.map((s) => {
           const at = fields.signals.indexOf(s.id);
           return (
             <button key={s.id} type="button" className="rules-tile" aria-pressed={at >= 0}
@@ -205,7 +213,8 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
         </div>
       )}
       {id.current && (
-        <FreezeSheet open={sheet} onClose={() => setSheet(false)} id={id.current} fields={fields} why={why} blocker={blocker}
+        <FreezeSheet open={sheet} onClose={() => setSheet(false)} id={id.current} planSha={saved?.planSha ?? null} planText={saved?.planText ?? null}
+          fields={fields} why={why} blocker={blocker}
           budget={lib.data?.budget ?? null} ideasTested={lib.data?.ideasTested ?? null} />
       )}
     </>
@@ -255,17 +264,17 @@ function SignalPic({ id }: { id: string }) {
 
 // ---------------------------------------------------------------- R5
 
-function FreezeSheet({ open, onClose, id, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string;
+function FreezeSheet({ open, onClose, id, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string;
+  planSha: string | null; planText: string | null;
   fields: RuleFields; why: string; blocker: string | null; budget: Budget | null; ideasTested: number | null }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const [a, setA] = useState(false);
   const [b, setB] = useState(false);
-  const idem = useRef(newKey());
   useEffect(() => { if (open) { setA(false); setB(false); } }, [open]);
   const bud = budget;
   const go = useMutation({
-    mutationFn: () => freeze(id, idem.current),
+    mutationFn: () => freeze(id, planSha),
     onSuccess: (r) => {
       if (!r) return;
       void qc.invalidateQueries({ queryKey: ["rules"] });
@@ -281,6 +290,8 @@ function FreezeSheet({ open, onClose, id, fields, why, blocker, budget, ideasTes
       <blockquote className="rules-quote">“{sentence(fields)}”</blockquote>
       <p className="rules-label">The idea</p>
       <blockquote className="rules-quote">“{why.trim()}”</blockquote>
+      {planText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as it will be frozen</span></summary>
+        <div className="acc-body"><pre className="rules-plantext">{planText}</pre></div></details>}
       <p className="rules-label">What the test will judge (fixed for every rule)</p>
       <p style={{ marginTop: 4 }}>The result after costs against the same amount in SPY, on ten years of past prices. The last part of those years is kept unseen.</p>
       <fieldset className="rules-ticks">
@@ -290,7 +301,7 @@ function FreezeSheet({ open, onClose, id, fields, why, blocker, budget, ideasTes
         <label><input type="checkbox" checked={b} onChange={(e) => setB(e.target.checked)} />
           <span>This uses 1 of my {bud?.limit ?? 3} tests this month{bud ? ` (${bud.left} left)` : ""}. {idea} test raises the pass mark for all my ideas.</span></label>
       </fieldset>
-      {go.isError && <p className="loss" role="alert">Not frozen: {go.error instanceof Error ? go.error.message : String(go.error)}. Nothing was used. Try again.</p>}
+      {go.isError && <p className="loss" role="alert">Not frozen: {freezeError(go.error)}. Nothing was used.</p>}
       {go.data === null && <p className="loss" role="alert">Freezing needs the rule storage, which is not ready yet. Nothing was used; your draft is kept.</p>}
       {blocker && <p className="muted" role="status">{blocker}</p>}
       <div className="rule-sheet-actions">

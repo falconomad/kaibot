@@ -391,15 +391,15 @@ export const api = {
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
   priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
-  // Decision 25, the rule-card builder (#1341 #1342): owner-checked storage functions by lane builder-store. Each is
-  // null while its function is not in the database; lib/rulesApi.ts parses the answers and keeps drafts on the device
-  // until then. Names and shapes: the comment on #1341.
+  // Decision 25, the rule-card builder (#1341 #1342): lane builder-store's owner-only functions (migration 0073,
+  // PR #1393; shapes in the comment on #1341). Each is null while its function is not in the database; lib/rulesApi.ts
+  // parses the answers and keeps drafts on the device until then.
   rules: async () => optional(() => rpc<unknown>("kb_rules")),
-  rule: async (id: string) => optional(() => rpc<unknown>("kb_rule", { p_id: id })),
-  saveRule: async (id: string | null, name: string, fields: unknown, why: string) =>
-    optional(() => rpc<unknown>("kb_rule_save", { p_id: id, p_name: name, p_fields: fields, p_why: why })),
-  freezeRule: async (id: string, idem: string) => optional(() => rpc<unknown>("kb_rule_freeze", { p_id: id, p_idem: idem })),
-  retireRule: async (id: string) => optional(() => rpc<unknown>("kb_rule_retire", { p_id: id })),
+  rule: async (id: string) => optional(() => rpc<unknown>("kb_rule_result", { p_id: Number(id) })),
+  saveRule: async (id: string | null, rule: Record<string, unknown>) =>
+    optional(() => rpc<unknown>("kb_rule_save", { p_rule: rule, p_id: id === null ? null : Number(id) })),
+  freezeRule: async (id: string, planSha: string) => optional(() => rpc<unknown>("kb_rule_freeze", { p_id: Number(id), p_plan_sha256: planSha })),
+  retireRule: async (id: string) => optional(() => rpc<unknown>("kb_rule_retire", { p_id: Number(id) })),
   /** R8 "show me, I confirm" (decision 25 point 6): this week's order list of a paper experiment, and the answer. */
   ruleOrders: async (id: string) => optional(() => rpc<unknown>("kb_rule_orders", { p_id: id })),
   answerRuleOrders: async (id: string, week: string, answer: "approve" | "skip", idem: string) =>

@@ -17,17 +17,17 @@ vi.mock("../lib/api", async () => {
   const budget = () => ({ limit: 3, used: 1, left: 2, resets_on: "2027-01-01" });
   return { ...kit, api: {
     rules: async () => (db.missing ? null : { budget: budget(), ideas_tested: 4, rules: db.rules }),
-    rule: async (id: string) => (db.missing ? null : db.rules.find((r) => r.id === id) ?? null),
-    saveRule: async (id: string | null, name: string, fields: unknown, why: string) => {
-      db.saves.push({ id, name, fields, why });
+    rule: async (id: string) => (db.missing ? null : { rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
+    saveRule: async (id: string | null, rule: Record<string, unknown>) => {
+      db.saves.push({ id, rule });
       if (db.missing) return null;
-      const r = { id: id ?? "9", name, fields, why, state: "draft" };
+      const r = { id: id ?? "9", name: rule.name, fields: rule, state: "draft", plan_sha256: "b".repeat(64), can_freeze: !!rule.why, plan_text: "# Plan" };
       db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
       return r;
     },
-    freezeRule: async (id: string, idem: string) => {
-      db.freezes.push({ id, idem });
-      const r = { ...db.rules.find((x) => x.id === id)!, state: "queued", idea_no: 5 };
+    freezeRule: async (id: string, sha: string) => {
+      db.freezes.push({ id, sha });
+      const r = { ...db.rules.find((x) => x.id === id)!, state: "frozen", test: { state: "queued", idea_no: 5 } };
       db.rules = db.rules.map((x) => (x.id === id ? r : x));
       return { rule: r, budget: { limit: 3, used: 2, left: 1 } };
     },
@@ -39,10 +39,11 @@ const ctx = ctxFor(paperRun({ level: "balanced" }));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
 const button = (name: string | RegExp) => [...document.querySelectorAll("button")].find((b) => (typeof name === "string" ? b.textContent === name : name.test(b.textContent ?? "")));
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
-const draft = { id: "5", name: "Low-volatility leaders", state: "draft", why: "Calm leaders keep leading.",
-  fields: { universe: "sp500", signals: ["calm"], enter_n: 30, stay_m: 54, cadence: "weekly", weekday: 2, market_filter: "none" } };
+const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sha256: "a".repeat(64), can_freeze: true, blocked_by: [],
+  fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
+    why: "Calm leaders keep leading." } };
 
-beforeEach(() => { db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "did_not_pass", idea_no: 2 }]; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("R3 Rules", () => {
@@ -83,7 +84,7 @@ describe("R4 New rule and R5 Freeze and test", () => {
     await settle(1000);
     expect(db.saves).toHaveLength(1);
     expect(page()).toMatch(/Draft saved on this device at \d\d:\d\d \(\d\d:\d\d ET\)\. Rule storage is not ready yet\./);
-    expect(JSON.parse(localStorage.getItem("kb.rules.drafts.v1")!)[0].fields.signals).toEqual(["trend_12_1"]);
+    expect(JSON.parse(localStorage.getItem("kb.rules.drafts.v1")!)[0].fields.signals).toEqual(["mom_12_1"]);
   });
   it("freezes only after both ticks, with one key, and opens the queued result", async () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
@@ -93,6 +94,7 @@ describe("R4 New rule and R5 Freeze and test", () => {
     await act(async () => { go.click(); });
     await settle();
     expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is idea 5 of yours");
+    expect(page()).toContain("The written test plan, as it will be frozen");
     const confirm = button("Freeze and run the test")!;
     expect(confirm.disabled).toBe(true);
     const ticks = [...document.querySelectorAll<HTMLInputElement>(".rules-ticks input")];
@@ -101,6 +103,6 @@ describe("R4 New rule and R5 Freeze and test", () => {
     await act(async () => { ticks[1].click(); });
     await act(async () => { button("Freeze and run the test")!.click(); });
     await settle(); await settle();
-    expect(db.freezes).toHaveLength(1);
+    expect(db.freezes).toEqual([{ id: "5", sha: "a".repeat(64) }]);
   });
 });

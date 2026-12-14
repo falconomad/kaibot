@@ -18,35 +18,47 @@ NAME = "B25 rule builder (R3-R8)"
 WIDTHS = [(393, 852), (820, 1180), (1440, 900)]
 SHOTS = pathlib.Path(os.environ.get("SHOTS", "/tmp/bui_shots"))
 
-F = {"universe": "sp500", "list_name": None, "signals": ["trend_12_1"], "enter_n": 30, "stay_m": 54, "cadence": "weekly", "weekday": 2,
-     "market_filter": "none"}
-SERIES = [{"d": f"20{16 + i // 12}-{i % 12 + 1:02d}-01", "rule": 100 * (1.006 ** i) * (0.97 if 40 < i < 52 else 1),
-           "spy": 100 * (1.0055 ** i) * (0.95 if 40 < i < 50 else 1)} for i in range(96)]
-RES = {"tested_on": "2026-12-20", "after_costs": 1.1, "double_costs": 0.2, "luck_lo": -2.0, "luck_hi": 4.1, "detectable": 3.0,
-       "deepest_fall": 18, "spy_deepest_fall": 24, "invested_avg": 82, "trades_week": 6, "kept_unseen_months": 18,
-       "final_check_used": False, "missing": None, "series": SERIES}
+F = {"universe": {"kind": "sp500"}, "signals": ["mom_12_1"], "holds": {"top": 30, "keep_until_rank": 54}, "cadence": {"every": "week", "day": "tue"},
+     "filter": "none", "why": "Steady leaders keep leading for a few months."}
+CHART = [{"date": f"20{16 + i // 12}-{i % 12 + 1:02d}-01", "rule": 100 * (1.006 ** i) * (0.97 if 40 < i < 52 else 1),
+          "spy_same_exposure": 100 * (1.0055 ** i) * (0.95 if 40 < i < 50 else 1)} for i in range(96)]
+# the planned result of #1392 section 3 (not final): only for drawing the states; the runner does not exist yet
+RES = {"verdict": "did_not_pass", "after_costs_vs_spy": 1.1, "doubled_costs_vs_spy": 0.2, "luck_range": [-2.0, 4.1],
+       "power_line": {"could_detect_pts": 3.0, "shows_pts": 1.1}, "exposure_pct": 82, "window": {"from": "2016-01-01", "to": "2025-06-30"},
+       "deepest_fall": 18, "spy_deepest_fall": 24, "trades_week": 6, "idea_no_user": 2, "idea_no_programme": 31, "pass_mark_now": "2.4%",
+       "holdout": {"kept_unseen_from": "2025-07-01", "final_check_used": False}, "chart": CHART}
+MENU = {"signals": [{"key": k, "label": lbl, "text": t} for k, lbl, t in [
+    ("trend_90", "Steady 90-day rise", "The strongest, steadiest rise over the last 90 trading days."),
+    ("mom_12_1", "Strongest 12-month trend", "Rose the most over the past year, not counting the last month."),
+    ("mom_6_1", "Strongest 6-month trend", "Rose the most over the past six months, not counting the last month."),
+    ("near_high", "Nearest its 52-week high", "Closest to the highest price of the past year."),
+    ("above_avg_100", "Furthest above its 100-day average", "Furthest above the average price of the last 100 trading days."),
+    ("calm", "Calmest", "The smallest daily ups and downs.")]],
+    "signals_max": 2, "holds": {"top_min": 5, "top_max": 30, "keep_until_rank_max": 100}}
 
 
-def rule(i, name, state, **kw):
-    r = {"id": str(i), "name": name, "state": state, "fields": dict(F), "why": "Steady leaders keep leading for a few months.",
-         "created_at": "2026-12-12T19:00:00Z", "updated_at": "2026-12-12T19:00:00Z", "frozen_at": None if state == "draft" else "2026-12-12T20:00:00Z",
-         "idea_no": None if state == "draft" else i, "experiment_ends": None, "result": None}
-    r.update(kw)
-    return r
+def rule(i, name, state, test=None, result=None):
+    """A Rule object of migration 0073 (#1341), with `result` in #1392's planned shape where a state needs one."""
+    return {"id": i, "name": name, "state": state, "parent_id": None, "fields": copy.deepcopy(F),
+            "created_at": "2026-12-12T19:00:00Z", "updated_at": "2026-12-12T19:00:00Z",
+            "frozen_at": None if state == "draft" else "2026-12-12T20:00:00Z", "retired_at": None,
+            "readback": None, "plan_sha256": "a" * 64 if state == "draft" else None, "prereg_sha256": None if state == "draft" else "c" * 64,
+            "blocked_by": [], "can_freeze": state == "draft", "test": test, "result": result}
 
 
 SEED = [
-    rule(1, "12-month trend, weekly", "queued"),
-    rule(2, "Quality dip, weekly", "did_not_pass", result=RES),
-    rule(3, "Calm leaders, monthly", "passed", result={**RES, "after_costs": 4.6, "double_costs": 3.1, "luck_lo": 0.8, "luck_hi": 8.2}),
-    rule(4, "52-week highs", "could_not_run", result={"missing": "ten years of prices for 3 stocks of your list (CRWV, NBIS, SMCI)"}),
+    rule(1, "12-month trend, weekly", "frozen", {"state": "queued", "idea_no": 1}),
+    rule(2, "Quality dip, weekly", "tested", {"state": "done", "idea_no": 2}, RES),
+    rule(3, "Calm leaders, monthly", "tested", {"state": "done", "idea_no": 3},
+         {**RES, "verdict": "passed", "after_costs_vs_spy": 4.6, "doubled_costs_vs_spy": 3.1, "luck_range": [0.8, 8.2], "power_line": {"could_detect_pts": 3.0, "shows_pts": 4.6}}),
+    rule(4, "52-week highs", "frozen", {"state": "could_not_run", "idea_no": 4}, {"missing": "ten years of prices for 3 stocks of your list (CRWV, NBIS, SMCI)"}),
     rule(5, "Low-volatility leaders", "draft"),
-    rule(6, "Old idea", "retired", result=RES),
+    rule(6, "Old idea", "retired", {"state": "done", "idea_no": 6}),
 ]
 
 
 class RulesMock(mock_data.Mock):
-    """kb_rule* answered from a store; `missing=True` answers them as functions that do not exist."""
+    """kb_rule* of migration 0073 answered from a store; `missing=True` answers them as functions that do not exist."""
 
     def __init__(self, now, missing=False, left=2, rules=None, orders=False):
         super().__init__("running", now)
@@ -54,26 +66,42 @@ class RulesMock(mock_data.Mock):
         self.rules = copy.deepcopy(SEED if rules is None else rules)
 
     def budget(self):
-        return {"limit": 3, "used": 3 - self.left, "left": self.left, "resets_on": "2027-01-01"}
+        return {"limit": 3, "used": 3 - self.left, "left": self.left, "month": "2026-11", "resets_on": "2027-01-01"}
+
+    def find(self, rid):
+        return next((r for r in self.rules if str(r["id"]) == str(rid)), None)
 
     def rpc(self, fn, a):
         if fn == "kb_rules":
-            return {"budget": self.budget(), "ideas_tested": 4, "rules": self.rules}
-        if fn == "kb_rule":
-            return next((r for r in self.rules if r["id"] == str(a.get("p_id"))), None)
-        if fn == "kb_rule_save":
-            rid = a.get("p_id")
-            r = next((x for x in self.rules if x["id"] == rid), None)
+            for r in self.rules:
+                if r["state"] == "draft" and self.left <= 0:
+                    r["blocked_by"], r["can_freeze"] = [{"code": "budget_used_up", "resets_on": "2027-01-01"}], False
+            return {"rules": self.rules, "budget": self.budget(), "menu": MENU, "lists": [{"id": 3, "name": "AI infrastructure", "size": 7},
+                                                                                         {"id": 4, "name": "Dividend payers", "size": 5}], "max_rules": 50}
+        if fn == "kb_rule_result":
+            r = self.find(a.get("p_id"))
             if r is None:
+                return None
+            return {"rule": r, "plan_text": "# Written test plan\n\nHypothesis: " + str(r["fields"].get("why")) if r["state"] == "draft" else None,
+                    "prereg_text": None if r["state"] == "draft" else "# Written test plan (frozen)", "request": r["test"], "result": r["result"],
+                    "result_note": None}
+        if fn == "kb_rule_save":
+            body, r = a.get("p_rule") or {}, self.find(a.get("p_id"))
+            if r is None or r["state"] != "draft":
                 r = rule(len(self.rules) + 10, "", "draft")
                 self.rules.append(r)
-            r.update({"name": a.get("p_name"), "fields": a.get("p_fields"), "why": a.get("p_why")})
-            return r
+            r["name"] = body.get("name")
+            r["fields"] = {k: body.get(k) for k in ("universe", "signals", "holds", "cadence", "filter", "why")}
+            if body.get("universe", {}).get("kind") == "list":
+                r["fields"]["universe"]["list_name"] = {3: "AI infrastructure", 4: "Dividend payers"}.get(body["universe"].get("list_id"))
+            r["blocked_by"] = [] if body.get("why") else [{"code": "why_missing"}]
+            r["can_freeze"] = not r["blocked_by"] and self.left > 0
+            return {**r, "plan_text": "# Written test plan", "new_rule": False}
         if fn == "kb_rule_freeze":
-            r = next(x for x in self.rules if x["id"] == str(a.get("p_id")))
+            r = self.find(a.get("p_id"))
             self.left -= 1
-            r.update({"state": "queued", "idea_no": 5, "frozen_at": "2026-12-12T21:00:00Z"})
-            return {"rule": r, "budget": self.budget()}
+            r.update({"state": "frozen", "frozen_at": "2026-12-12T21:00:00Z", "plan_sha256": None, "test": {"state": "queued", "idea_no": 7}})
+            return {"rule": r, "request_id": 1, "state": "queued", "idea_no": 7, "prereg_sha256": "d" * 64, "budget": self.budget()}
         if fn == "kb_rule_orders":
             if not self.orders:
                 return None
@@ -219,7 +247,7 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.wait_for_timeout(300)
         pg.get_by_role("button", name="Freeze and test…").click()
         pg.wait_for_timeout(600)
-        look(pg, "r5_sheet", w, fails, must=("Before kaibo tests this", "cannot be edited", "This uses 1 of my 3 tests this month (2 left)", "idea 5 of yours"), blue=False)
+        look(pg, "r5_sheet", w, fails, must=("Before kaibo tests this", "cannot be edited", "This uses 1 of my 3 tests this month (2 left)", "idea 7 of yours"), blue=False)
         for cb in pg.locator(".rules-ticks input").all():
             cb.check()
         look(pg, "r5_ticked", w, fails, blue=False)

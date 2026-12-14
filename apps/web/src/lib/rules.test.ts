@@ -4,39 +4,79 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
   lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, stateLine, tiles, toggleSignal,
-  verdict, withEnter, withStay, type RuleFields,
+  toWire, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
-const f = (o: Partial<RuleFields> = {}): RuleFields => ({ ...DEFAULT_FIELDS, signals: ["trend_12_1"], ...o });
+const f = (o: Partial<RuleFields> = {}): RuleFields => ({ ...DEFAULT_FIELDS, signals: ["mom_12_1"], ...o });
 const budget = { limit: 3, used: 1, left: 2, resetsOn: "2027-01-01" };
 const okList = { name: "AI", accepted: 24, refused: [], checking: 0 };
 
 describe("the grammar (decision 25 section 2 point 1)", () => {
   it("has five fields and none for price, size, stop or exit", () => {
-    expect(Object.keys(DEFAULT_FIELDS).sort()).toEqual(["cadence", "enterN", "filter", "list", "signals", "stayM", "universe", "weekday"]);
+    expect(Object.keys(DEFAULT_FIELDS).sort()).toEqual(["cadence", "enterN", "filter", "list", "listId", "signals", "stayM", "universe", "weekday"]);
     expect(Object.keys(DEFAULT_FIELDS).join()).not.toMatch(/price|size|stop|exit|qty|weight/i);
   });
-  it("keeps N in 10..50 and M in N..150, whatever is stored", () => {
+  it("keeps N in 5..30 and M in N..100 (0073's menu), whatever is stored", () => {
     const x = normalise({ enterN: 3, stayM: 1 });
     expect([x.enterN, x.stayM]).toEqual([ENTER_MIN, ENTER_MIN]);
     expect(normalise({ enterN: 99, stayM: 999 })).toMatchObject({ enterN: ENTER_MAX, stayM: STAY_MAX });
-    expect(withEnter(f({ enterN: 30, stayM: 35 }), 40).stayM).toBe(40);
+    expect(withEnter(f({ enterN: 20, stayM: 22 }), 25).stayM).toBe(25);
     expect(withStay(f({ enterN: 30 }), 10).stayM).toBe(30);
   });
   it("allows one or two signals from the menu; a third replaces the second; unknown ones are dropped", () => {
-    expect(toggleSignal(["trend_12_1", "calm"], "near_52w_high")).toEqual(["trend_12_1", "near_52w_high"]);
-    expect(toggleSignal(["trend_12_1"], "trend_12_1")).toEqual([]);
-    expect(normalise({ signals: ["calm", "calm", "rsi" as never, "trend_12_1", "above_200d"] }).signals).toEqual(["calm", "trend_12_1"]);
+    expect(toggleSignal(["mom_12_1", "calm"], "near_high")).toEqual(["mom_12_1", "near_high"]);
+    expect(toggleSignal(["mom_12_1"], "mom_12_1")).toEqual([]);
+    expect(normalise({ signals: ["calm", "calm", "rsi" as never, "mom_12_1", "above_avg_100"] }).signals).toEqual(["calm", "mom_12_1"]);
   });
   it("reads the storage's snake_case fields", () => {
     expect(fieldsFrom({ universe: "list", list_name: "AI", signals: ["calm"], enter_n: 20, stay_m: 40, cadence: "monthly", weekday: 4, market_filter: "index_trend" }))
-      .toEqual({ universe: "list", list: "AI", signals: ["calm"], enterN: 20, stayM: 40, cadence: "monthly", weekday: 4, filter: "index_trend" });
+      .toEqual({ universe: "list", list: "AI", listId: null, signals: ["calm"], enterN: 20, stayM: 40, cadence: "monthly", weekday: 4, filter: "index_trend" });
+  });
+});
+
+describe("migration 0073's shapes (#1341)", () => {
+  const rule = { id: 7, name: "Calm momentum", state: "draft", plan_sha256: "a".repeat(64), can_freeze: false,
+    blocked_by: [{ code: "why_missing" }, { code: "tickers_not_accepted", symbols: ["ZZZ"] }],
+    fields: { universe: { kind: "list", list_id: 3, list_name: "Five" }, signals: ["mom_12_1", "calm"], holds: { top: 10, keep_until_rank: 20 },
+      cadence: { every: "week", day: "wed" }, filter: "index_trend", why: "Calm leaders." },
+    readback: [{ key: "picks_from", label: "Picks from", text: "the list Five" }] };
+  it("reads the nested fields, the plan hash and what blocks a freeze", () => {
+    const r = ruleFrom(rule)!;
+    expect(r.fields).toEqual({ universe: "list", list: "Five", listId: 3, signals: ["mom_12_1", "calm"], enterN: 10, stayM: 20, cadence: "weekly", weekday: 3, filter: "index_trend" });
+    expect([r.id, r.why, r.planSha?.length, r.canFreeze]).toEqual(["7", "Calm leaders.", 64, false]);
+    expect(r.blockedBy).toEqual(["Write one line on why this should work.", "Not accepted by the ticker check: ZZZ. Remove them in My lists first."]);
+    expect(r.readback).toEqual([{ label: "Picks from", text: "the list Five" }]);
+  });
+  it("writes exactly the keys kb_rule_save takes, none about size, stops, exits or prices", () => {
+    const w = toWire("Calm", ruleFrom(rule)!.fields, " x ");
+    expect(Object.keys(w).sort()).toEqual(["cadence", "filter", "holds", "name", "signals", "universe", "why"]);
+    expect(w).toMatchObject({ universe: { kind: "list", list_id: 3 }, holds: { top: 10, keep_until_rank: 20 }, cadence: { every: "week", day: "wed" }, why: "x" });
+    expect(JSON.stringify(w)).not.toMatch(/size|stop|exit|price/);
+    expect(toWire("m", f({ cadence: "monthly" }), "").cadence).toEqual({ every: "month" });
+  });
+  it("maps frozen / testing / tested and the request's state; a tested rule without a result gets no verdict", () => {
+    const st = (state: string, test?: unknown, result?: unknown) => ruleFrom({ ...rule, state, test, result })!.state;
+    expect(st("frozen", { state: "queued", idea_no: 1 })).toBe("queued");
+    expect(st("frozen", { state: "running" })).toBe("testing");
+    expect(st("frozen", { state: "could_not_run" })).toBe("could_not_run");
+    expect(st("tested", { state: "done" })).toBe("tested");
+    expect(st("tested", { state: "done" }, { verdict: "did_not_pass" })).toBe("did_not_pass");
+    expect(ruleFrom({ ...rule, state: "frozen", test: { state: "queued", idea_no: 4 } })!.ideaNo).toBe(4);
+  });
+  it("reads kb_rule_result's wrapper and #1392's planned result names", () => {
+    const r = ruleFrom({ rule: { ...rule, state: "tested" }, plan_text: null, prereg_text: "# plan", result_note: null,
+      result: { verdict: "passed", after_costs_vs_spy: 2.5, doubled_costs_vs_spy: 1.2, luck_range: [0.4, 4.6], power_line: { could_detect_pts: 2, shows_pts: 2.5 },
+        exposure_pct: 81, holdout: { kept_unseen_from: "2025-06-01", final_check_used: false }, idea_no_programme: 31, chart: [{ date: "2020-01-02", rule: 100, spy_same_exposure: 100 }] } })!;
+    expect(r.state).toBe("passed");
+    expect(r.preregText).toBe("# plan");
+    expect(tiles(r.result).map((t) => t.value)).toEqual(["+2.5% a year", "+1.2% a year", "unlikely", "above 2.0% a year"]);
+    expect(r.result?.series).toEqual([{ d: "2020-01-02", rule: 100, spy: 100 }]);
   });
 });
 
 describe("your rule in words", () => {
   it("uses the Rule page's five labels and says what each field does", () => {
-    const w = readBack(f({ signals: ["trend_12_1", "calm"], filter: "index_trend", weekday: 5 }));
+    const w = readBack(f({ signals: ["mom_12_1", "calm"], filter: "index_trend", weekday: 5 }));
     expect(w.map((l) => l.label)).toEqual(["Picks from", "Looks for", "Holds", "Decides", "Stays out when"]);
     expect(w[1].text).toContain("keeps only stocks that are also the calmest");
     expect(w[2].text).toBe("up to 30 stocks, bought from the top 30 of the list. It keeps a stock until it falls below rank 54");

@@ -66,6 +66,8 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
       <section className={`card rules-verdict ${r.state}`} aria-labelledby="vd-h">
         <h2 id="vd-h">{v.head}</h2>
         <p style={{ margin: 0 }}>{v.body}</p>
+        {res?.ideaProgramme && r.ideaNo && <p className="muted" style={{ marginBottom: 0 }}>This is idea {r.ideaNo} of yours and {res.ideaProgramme} of the programme
+          {res.passMark ? `; the pass mark for luck is now ${res.passMark}` : ""}. Every test raises the pass mark.</p>}
       </section>
 
       {hasResult && <>
@@ -82,7 +84,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
         </section>
         <section className="card" aria-labelledby="ku-h">
           <h2 id="ku-h">Kept unseen</h2>
-          <p style={{ marginTop: 0 }}>{res?.keptUnseenMonths ? `The last ${res.keptUnseenMonths} months of prices were kept unseen by this test.` : `How much was kept unseen is ${NOT_YET}.`}
+          <p style={{ marginTop: 0 }}>{res?.keptUnseenFrom ? `Prices from ${dateWord(res.keptUnseenFrom)} on were kept unseen by this test.` : `How much was kept unseen is ${NOT_YET}.`}
             {" "}{res?.finalCheckUsed ? "The one final check on them was used." : "One final check on them is possible, once."}</p>
           {!res?.finalCheckUsed && <><button type="button" disabled aria-describedby="fc-why">Ask for the final check…</button>
             <p id="fc-why" className="muted rules-note">The final check needs the test runner, which starts after {dateWord("2026-12-16")}.</p></>}
@@ -91,8 +93,10 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
 
       <section className="card" aria-labelledby="rd-h">
         <h2 id="rd-h">The rule, as frozen</h2>
-        <dl className="rule-lines">{readBack(r.fields).map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
+        <dl className="rule-lines">{(r.readback ?? readBack(r.fields)).map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
         {r.why && <p className="muted" style={{ marginBottom: 0 }}><b>The idea:</b> “{r.why}”</p>}
+        {r.preregText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as frozen</span></summary>
+          <div className="acc-body"><pre className="rules-plantext">{r.preregText}</pre></div></details>}
       </section>
 
       {r.state !== "retired" && (
