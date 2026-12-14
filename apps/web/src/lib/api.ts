@@ -391,6 +391,10 @@ export const api = {
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
   priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
+  /** #1363 / #1291 (migration 0075): live against the replay, from the weekly tracking report; null while not applied. */
+  tracking: async (run: number) => optional(() => rpc<unknown>("kb_tracking", { p_run: run, p_rule: null })),
+  /** #1290 (migration 0075): the month's statement and its fills ("YYYY-MM-01"; null: this month); null while not applied. */
+  statement: async (run: number, month: string | null) => optional(() => rpc<unknown>("kb_statement", { p_run: run, p_month: month })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
   /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from

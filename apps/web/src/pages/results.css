@@ -56,3 +56,18 @@ table.res-weektable { display: none; }
 .res-days { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .res-sk { display: flex; flex-direction: column; gap: 16px; }
 .res-first p { margin: 0; }
+
+/* #1363 / #1291 Against the test, #1290 Download (bff2) */
+.res-test, .res-dl { margin-bottom: 20px; }
+.res-test h2, .res-dl h2 { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+.res-test-verdict { margin: 0 0 6px; }
+.res-test-stale { padding: 6px 10px; border: 1px solid var(--warn-line); border-radius: var(--r-row); background: var(--amber-tint); }
+.res-dl-month { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: var(--t-sm); color: var(--text-2); }
+.res-dl-month select { min-height: 44px; }
+.res-dl-figs { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0 0 8px; }
+.res-dl-figs > div { display: contents; }
+.res-dl-figs dt { color: var(--text-2); font-size: var(--t-sm); }
+.res-dl-figs dd { margin: 0; text-align: right; white-space: nowrap; }
+.res-dl-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.res-dl-btns button { min-height: 44px; }
+.res-dl-figs dt.sub { padding-left: 12px; }

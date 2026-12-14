@@ -122,3 +122,54 @@ stock (the ledger's marks, raw prices of each day). #1375 (team:data) writes the
 every held stock; a later migration reads them here with the same shape (`complete: true`, `adjusted: true`,
 `sma100` filled, `source: "daily_close"`). Draw the line only through the points; mark the buy and sale sessions
 from `kb_book` / `kb_book_closed`.
+
+## `kb_tracking(p_run bigint, p_rule text default null)` (0075, #1363 / #1291)
+
+Live against the same rule replayed in SimBroker, from the newest weekly tracking report loaded into
+`kaibot.tracking_day` (`python -m kaibot.evaluation.tracking_load <report.json>`; 0076 holds the report of 4 Dec 2026).
+
+```jsonc
+{
+  "run_id": 1283812969414991, "rule": "trend_momentum", "computed_at": "2026-12-04T00:00:00+00:00",
+  "tolerance_bp": 10, "rolling_sessions": 20, "breach_sessions": 10,
+  "verdict": "not_judged",            // no_data | not_judged | tracking | not_tracking (decision 15 stop rule 2)
+  "reason": "3 of 20 sessions so far since the stock list changed.", "longest_breach": 0,
+  "compared": 13, "newer_sessions": 5,  // closed ledger sessions after the report's last one
+  "first": "2026-11-16", "last": "2026-12-04", "mean_abs_bp": 52.1,
+  "sessions": [ { "session": "2026-12-01", "live_ret": -0.00117, "replay_ret": -0.00566, "diff_bp": 44.85,
+                  "mad_bp": null, "segment": 2, "targets_match": false, "cause": null } ],   // oldest first
+  "rolling_bp": [ { "session": "...", "mad_bp": 12.3 } ],    // only sessions with a rolling-20 value
+  "segments": [ { "segment": 1, "universe": "the 288 plain keys (before #817)", "first": "2026-11-16", "last": "2026-11-30",
+                  "compared": 10, "mean_abs_bp": 42.61, "cumulative_bp": -60.81, "live_ret": 0.00202, "replay_ret": 0.007818 } ]
+}
+```
+
+`verdict: "no_data"` with empty lists when no report is loaded. A session with `live_ret: null` had no ledger row
+before it (#1250) and is not compared. `cause` stays null until #1241 splits the gap.
+
+## `kb_statement(p_run bigint, p_month date default null)` (0075, #1290)
+
+The month of `p_month` (null: this month in New York) from the ledger. Fills after the month's last closed session
+are not read.
+
+```jsonc
+{
+  "run_id": 1, "month": "2026-11", "from": "2026-11-01", "to": "2026-11-30", "closed": true,
+  "months": ["2026-12", "2026-11"],   // the run's months with a ledger session, newest first
+  "sessions": 10, "first": "2026-11-16", "last": "2026-11-30",
+  "start_usd": 95000, "end_usd": 95191.91, "deposits_usd": 0, "withdrawals_usd": 0,
+  "flows_note": "A paper pot has no deposits or withdrawals.",
+  "pnl_usd": 191.91, "realized_usd": -34.56, "dividends_usd": 0, "held_change_usd": 226.47,
+  "fees_usd": 0, "bought_usd": 15328.21, "sold_usd": 3177.24,
+  "spy_ret": 0.012, "same_spy_ret": 0.002, "same_spy_usd": 190.0,
+  "check": { "reconciles": true, "diff_usd": 0 },   // end - (start + deposits - withdrawals + pnl)
+  "breaks": [],                                     // sessions whose start value is not the previous close
+  "cash_check": { "start_usd": 95000, "end_usd": 82848.94, "expected_end_usd": 82849.03, "diff_usd": -0.09 },
+  "fills": [ { "ts": "...", "filled_at": "...", "session": "2026-11-18", "rule": "trend_momentum", "symbol": "XOM",
+               "side": "buy", "qty": 10, "px": 120.5, "value_usd": 1205, "fees_usd": 0, "order_id": "kb...", "reason": null } ],
+  "corporate_actions": [ { "ts": "...", "session": "...", "type": "split_booked", "symbol": "XYZ", "detail": "..." } ]
+}
+```
+
+With no closed session in the month: `sessions: 0` and nulls. The cash check is information: the paper venue's
+own fees and rounding move cash by cents that no fill carries.

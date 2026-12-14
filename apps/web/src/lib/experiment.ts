@@ -25,6 +25,9 @@ export interface Experiment {
   decided?: string | null;
   /** the engine says the ten-year test is being run again (heartbeat `retest: true`); absent: its label stands */
   retest?: boolean;
+  /** #1289: the owner's review date (`config/profiles.yaml` experiment_ends_on, heartbeat `ends_on`, #1390), ISO date;
+   *  null when the engine does not send it (an older engine) or none is set */
+  endsOn?: string | null;
 }
 
 /** Audit 4, W4-11 (#1225): the web no longer decides from a date of its own that a verdict is "being re-run" (it used
@@ -66,6 +69,7 @@ export function experimentsFrom(detail: unknown): Experiment[] {
       realMoney: r.real_money === true, level: str(r.level, 20),
       capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct),
       decided: str(r.decided, 10), retest: r.retest === true,
+      endsOn: typeof r.ends_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.ends_on) ? r.ends_on : null,
     });
   }
   return out;
@@ -104,6 +108,25 @@ export function experimentView(e: Experiment) {
     cap: e.capPct !== null ? `up to ${fmtPct(e.capPct)} invested` : null,
     stop: e.retirePct !== null ? `retires if it falls ${fmtPct(e.retirePct)} from its peak` : null,
   };
+}
+
+// ---------------------------------------------------------------- #1289: the review date
+
+/** Days a review line shows before the end date (audit 4 P-9: from Sun 24 Jan for 31 Jan). */
+export const REVIEW_LEAD_DAYS = 7;
+/** Today's date in Berlin, "YYYY-MM-DD" (the owner's calendar day). */
+export const berlinDate = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+
+/** #1289: Home's line under the experiment label. From 7 Berlin days before the end date: the date and that the review
+ *  is due; after it, that the review is pending; nothing before, nothing without a date, nothing once a verdict is
+ *  recorded (no such flag exists yet, so `verdictRecorded` is false today and the pending line stays). */
+export function reviewLine(endsOn: string | null | undefined, now: Date, verdictRecorded = false): string | null {
+  if (!endsOn || verdictRecorded || !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) return null;
+  const left = dayNo(endsOn) - dayNo(berlinDate(now));
+  if (left > REVIEW_LEAD_DAYS) return null;
+  if (left >= 0) return `The experiment ends on ${dateWord(endsOn, new Date(`${endsOn}T12:00:00Z`))} ${endsOn.slice(0, 4)}. Your review is due.`;
+  return "The experiment's end date has passed; your review is pending.";
 }
 
 // ---------------------------------------------------------------- the daily path's notes (heartbeat)

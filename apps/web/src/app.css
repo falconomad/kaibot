@@ -500,6 +500,9 @@ main > * { min-width: 0; max-width: 100%; }
   border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: var(--t-md); font-weight: 500; text-align: left; }
 .status-row:hover:not(:disabled) { filter: brightness(1.08); }
 .status-row .status-text { flex: 1; min-width: 0; }
+/* #1289: the review-date line under the experiment's label (one short line; wraps on a phone, never pushes the pot far) */
+.status-row .status-review { display: block; margin-top: 2px; font-size: var(--t-sm); font-weight: 400; color: var(--text-2);
+  white-space: normal; text-overflow: clip; }
 .status-row svg { flex: none; color: var(--text-2); }
 .status-row.breach { background: var(--down-tint); border-color: var(--loss-line); }
 .status-row.warn { background: var(--amber-tint); border-color: var(--warn-line); }

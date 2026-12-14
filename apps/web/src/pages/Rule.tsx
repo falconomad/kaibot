@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 import { engineChip, livePot, useRunCtx } from "../components/Shell";
 import { engineDetail, experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
+import { TrackingEvidence } from "../components/AgainstTest";
 import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
 import { api, type Level, type Overview, type Run } from "../lib/api";
@@ -330,7 +331,8 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
     <dl className="rule-ev">
       <div><dt>Ten-year test</dt><dd>{verdict}</dd></div>
       <div><dt>Why it runs anyway</dt><dd>A paper experiment, to check that live trading matches the test. It never trades real money.
-        Review date: {NOT_YET}.</dd></div>
+        Review date: {exp?.endsOn ? dateWord(exp.endsOn, new Date(`${exp.endsOn}T12:00:00Z`)) + ` ${exp.endsOn.slice(0, 4)}` : NOT_YET}.</dd></div>
+      <TrackingEvidence run={run} />
       <div><dt>On paper so far</dt><dd>{!paper ? "A replay on past data: no paper record."
         : series.isError ? <>The record couldn't load. {NAME} keeps trading. <button type="button" className="linkbtn" onClick={() => { void series.refetch(); }}>Try again</button></>
         : !last ? (series.isPending ? <span className="sk sk-line" role="status" aria-label="Loading" /> : "No closed session yet.")
