@@ -10,8 +10,9 @@ import { type ExtAnswer, parseExtended } from "./extended";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
-import { parseHistory } from "./history";
-import { fixInviteList } from "./invites";
+// lib/history.ts and lib/invites.ts are read only by pages loaded on demand (My lists, Settings): their parsers are
+// fetched with the answer, not in the first load (size budget, #297).
+const history = () => import("./history");
 export { coerce };
 
 const url = import.meta.env.VITE_SUPABASE_URL as string;
@@ -178,6 +179,10 @@ async function optional<T>(call: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** One RPC that may not be in the database yet (null until it is). For data modules outside the first load, such as
+ *  lib/rulesRpc.ts, so their functions stay out of `api` and out of the first screen's bytes (size budget, #297). */
+export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optional(() => rpc<unknown>(fn, args));
+
 // Postgres numerics arrive as strings; coerce the fields we do maths on.
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 /** A number the RPC may not send yet (an older migration): null unless it is a finite number. */
@@ -280,7 +285,6 @@ export async function meRepaired(me: () => Promise<Me | null>, repair: () => Pro
   return made ? (await me()) ?? first : first;
 }
 export interface InviteList { cap: number | null; taken: number | null; invites: InviteRow[] }
-export { fixInviteList };
 
 
 export const api = {
@@ -293,7 +297,10 @@ export const api = {
   inviteCreate: (email: string) => optional(() => rpc<InviteMade>("kb_invite_create", { p_email: email })),
   inviteCheck: (code: string, email?: string) =>
     optional(() => rpc<InviteCheck>("kb_invite_check", { p_code: code, p_email: email ?? null })),
-  inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
+  inviteList: async () => {
+    const raw = await optional(() => rpc<InviteList>("kb_invite_list"));
+    return (await import("./invites")).fixInviteList(raw);
+  },
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
   // Push notifications (migration 0074, #1233). Each is null until the migration is applied.
@@ -390,11 +397,11 @@ export const api = {
   /** #1015 (migration 0062): each ticker's 10-year history download status; null while 0062 isn't applied. */
   historyStatus: async (symbols: string[]) => {
     const r = await optional(() => rpc<unknown>("kb_history_status", { p_symbols: symbols }));
-    return r === null ? null : parseHistory(r);
+    return r === null ? null : (await history()).parseHistory(r);
   },
   /** #1015: "Download 10 years of history for backtesting?" -> Yes. Queues the tickers for the Mac's night job. */
   requestHistory: async (symbols: string[]) =>
-    parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
+    (await history()).parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
   // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
   book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
   /** #1321: the book at one session's close (kb_book's p_session), for what each stock added in a period. */
@@ -403,25 +410,9 @@ export const api = {
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
   priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
-  // Decision 25, the rule-card builder (#1341 #1342): lane builder-store's owner-only functions (migration 0073,
-  // PR #1393; shapes in the comment on #1341). Each is null while its function is not in the database; lib/rulesApi.ts
-  // parses the answers and keeps drafts on the device until then.
-  rules: async () => optional(() => rpc<unknown>("kb_rules")),
-  rule: async (id: string) => optional(() => rpc<unknown>("kb_rule_result", { p_id: Number(id) })),
-  saveRule: async (id: string | null, rule: Record<string, unknown>) =>
-    optional(() => rpc<unknown>("kb_rule_save", { p_rule: rule, p_id: id === null ? null : Number(id) })),
-  freezeRule: async (id: string, planSha: string) => optional(() => rpc<unknown>("kb_rule_freeze", { p_id: Number(id), p_plan_sha256: planSha })),
-  retireRule: async (id: string) => optional(() => rpc<unknown>("kb_rule_retire", { p_id: Number(id) })),
-  /** R8 "show me, I confirm" (decision 25 point 6): this week's order list of a paper experiment, and the answer. */
-  ruleOrders: async (id: string) => optional(() => rpc<unknown>("kb_rule_orders", { p_id: id })),
-  answerRuleOrders: async (id: string, week: string, answer: "approve" | "skip", idem: string) =>
-    optional(() => rpc<unknown>("kb_rule_orders_answer", { p_id: id, p_week: week, p_answer: answer, p_idem: idem })),
-  /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level). */
-  startRuleExperiment: async (id: string, endsOn: string, idem: string) =>
-    optional(() => rpc<unknown>("kb_rule_start_experiment", { p_id: id, p_ends_on: endsOn, p_confirm_first: 4, p_idem: idem })),
-  /** #1363 / #1291 (migration 0077): live against the replay, from the weekly tracking report; null while not applied. */
+  /** #1363 / #1291 (migration 0078): live against the replay, from the weekly tracking report; null while not applied. */
   tracking: async (run: number) => optional(() => rpc<unknown>("kb_tracking", { p_run: run, p_rule: null })),
-  /** #1290 (migration 0077): the month's statement and its fills ("YYYY-MM-01"; null: this month); null while not applied. */
+  /** #1290 (migration 0078): the month's statement and its fills ("YYYY-MM-01"; null: this month); null while not applied. */
   statement: async (run: number, month: string | null) => optional(() => rpc<unknown>("kb_statement", { p_run: run, p_month: month })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),

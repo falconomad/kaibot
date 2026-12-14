@@ -1,4 +1,4 @@
--- 0077: live against the replay (kb_tracking, #1363 / #1291) and the monthly statement with its fills
+-- 0078: live against the replay (kb_tracking, #1363 / #1291) and the monthly statement with its fills
 -- (kb_statement, #1290). After 0018 (ledger_day, ledger_position), 0020 (the multi-day events) and 0061
 -- (kaibot.is_owner with the second factor); independent of 0062-0076. Status (applied or pending):
 -- docs/ops/migrations_pending.md.
@@ -13,7 +13,7 @@
 --    return of the session, their difference in bp, the rolling-20 mean absolute difference, the universe segment,
 --    whether the journalled target list equalled the replay's on a decision session, and the cause split (null until
 --    #1241 computes one). Written only by Product with the SQL that `python -m kaibot.evaluation.tracking_load`
---    prints from a report (migration 0078 holds the report of 4 Dec 2026). Point-in-time: a report's rows are never
+--    prints from a report (migration 0079 holds the report of 4 Dec 2026). Point-in-time: a report's rows are never
 --    revised (the trigger refuses an update); a new report is new rows with a new `computed_at`. RLS on, no privilege
 --    for anon or authenticated; the engine never reads or writes it.
 -- 2) public.kb_tracking(p_run bigint, p_rule text default null): the newest report of the run (of `p_rule`, or of the
@@ -40,7 +40,7 @@
 --   select has_function_privilege('authenticated', 'public.kb_tracking(bigint, text)', 'execute');           -- true
 --   select has_function_privilege('anon', 'public.kb_statement(bigint, date)', 'execute');                   -- false
 --   select has_function_privilege('authenticated', 'public.kb_statement(bigint, date)', 'execute');          -- true
---   as the owner: select public.kb_tracking(<run>)->>'verdict';                       -- no_data until 0078 is applied
+--   as the owner: select public.kb_tracking(<run>)->>'verdict';                       -- no_data until 0079 is applied
 --   as the owner: select public.kb_statement(<run>, '2026-11-01')->'check';           -- reconciles true, diff_usd 0
 
 create table if not exists kaibot.tracking_day (

@@ -1,4 +1,4 @@
-// #1363 / #1291: live against the replay of the same rule (kb_tracking, migration 0077), in plain words and as a
+// #1363 / #1291: live against the replay of the same rule (kb_tracking, migration 0078), in plain words and as a
 // line pair for the pot chart. Pure: unit-tested in tracking.test.ts. Every field is untrusted jsonb: parsed here.
 // The numbers are the weekly tracking report's (src/kaibot/evaluation/tracking.py); nothing is computed here but the
 // compounding of the session returns the report gives, to draw them.

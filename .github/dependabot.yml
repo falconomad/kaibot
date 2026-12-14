@@ -48,6 +48,26 @@ updates:
       web-dev:
         dependency-type: development
     commit-message: {prefix: "Deps (web)"}
+  - package-ecosystem: npm  # decision 29: the native app. Expo pins react, react-native and the expo-* modules to one SDK:
+    # those move only with an SDK upgrade (`npx expo install --fix`), never one at a time
+    directory: /apps/mobile
+    schedule: {interval: weekly, day: monday, time: "06:17", timezone: Europe/Berlin}
+    cooldown: {default-days: 7}
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "expo*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native*"
+      - dependency-name: "@react-native*"
+      - dependency-name: "jest-expo"
+      - dependency-name: "babel-preset-expo"
+      - dependency-name: "eslint-config-expo"
+    groups:
+      mobile:
+        patterns: ["*"]
+    commit-message: {prefix: "Deps (mobile)"}
   - package-ecosystem: github-actions  # actions stay pinned by commit; Dependabot updates the sha and the tag comment
     directory: /
     schedule: {interval: weekly, day: monday, time: "06:17", timezone: Europe/Berlin}

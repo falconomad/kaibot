@@ -123,10 +123,10 @@ every held stock; a later migration reads them here with the same shape (`comple
 `sma100` filled, `source: "daily_close"`). Draw the line only through the points; mark the buy and sale sessions
 from `kb_book` / `kb_book_closed`.
 
-## `kb_tracking(p_run bigint, p_rule text default null)` (0077, #1363 / #1291)
+## `kb_tracking(p_run bigint, p_rule text default null)` (0078, #1363 / #1291)
 
 Live against the same rule replayed in SimBroker, from the newest weekly tracking report loaded into
-`kaibot.tracking_day` (`python -m kaibot.evaluation.tracking_load <report.json>`; 0078 holds the report of 4 Dec 2026).
+`kaibot.tracking_day` (`python -m kaibot.evaluation.tracking_load <report.json>`; 0079 holds the report of 4 Dec 2026).
 
 ```jsonc
 {
@@ -140,14 +140,14 @@ Live against the same rule replayed in SimBroker, from the newest weekly trackin
                   "mad_bp": null, "segment": 2, "targets_match": false, "cause": null } ],   // oldest first
   "rolling_bp": [ { "session": "...", "mad_bp": 12.3 } ],    // only sessions with a rolling-20 value
   "segments": [ { "segment": 1, "universe": "the 288 plain keys (before #817)", "first": "2026-11-16", "last": "2026-11-30",
-                  "compared": 10, "mean_abs_bp": 42.61, "cumulative_bp": -60.81, "live_ret": 0.00202, "replay_ret": 0.007818 } ]
+                  "compared": 10, "mean_abs_bp": 42.61, "cumulative_bp": -60.81, "live_ret": 0.00202, "replay_ret": 0.007918 } ]
 }
 ```
 
 `verdict: "no_data"` with empty lists when no report is loaded. A session with `live_ret: null` had no ledger row
 before it (#1250) and is not compared. `cause` stays null until #1241 splits the gap.
 
-## `kb_statement(p_run bigint, p_month date default null)` (0077, #1290)
+## `kb_statement(p_run bigint, p_month date default null)` (0078, #1290)
 
 The month of `p_month` (null: this month in New York) from the ledger. Fills after the month's last closed session
 are not read.

@@ -12,10 +12,14 @@ import { Rules } from "./Rules";
 import { RuleScreen } from "./RuleResult";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[] }));
+// The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
+  return { ...kit, api: { tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: [] }) } };
+});
+vi.mock("../lib/rulesRpc", () => {
   const budget = () => ({ limit: 3, used: 1, left: 2, resets_on: "2027-01-01" });
-  return { ...kit, api: {
+  return { rulesRpc: {
     rules: async () => (db.missing ? null : { budget: budget(), ideas_tested: 4, rules: db.rules }),
     rule: async (id: string) => (db.missing ? null : { rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
     saveRule: async (id: string | null, rule: Record<string, unknown>) => {
@@ -31,7 +35,6 @@ vi.mock("../lib/api", async () => {
       db.rules = db.rules.map((x) => (x.id === id ? r : x));
       return { rule: r, budget: { limit: 3, used: 2, left: 1 } };
     },
-    tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: [] }),
   } };
 });
 

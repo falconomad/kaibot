@@ -15,6 +15,8 @@
 /requirements-*.txt             @falconomad
 /apps/web/package.json          @falconomad
 /apps/web/package-lock.json     @falconomad
+/apps/mobile/package.json       @falconomad
+/apps/mobile/package-lock.json  @falconomad
 /Dockerfile                     @falconomad
 # Audit 3 O-6 (#840, M22 10B.7): once agents have their own GitHub identity, the owner's review is a second pair of
 # eyes. Besides the above, what decides which code the engine starts (the release pin, the auto-release job, the

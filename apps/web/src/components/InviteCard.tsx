@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, fixInviteList, type InviteMade, type InviteRow } from "../lib/api";
-import { INVITE_EMAIL_HELP, inviteErrorText } from "../lib/invites";
+import { api, type InviteMade, type InviteRow } from "../lib/api";
+import { INVITE_EMAIL_HELP, fixInviteList, inviteErrorText } from "../lib/invites";
 import { NAME } from "../brand/brand";
 import { dateWord } from "../lib/fmt";
 

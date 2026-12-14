@@ -126,7 +126,7 @@ def tracking(live: pd.Series, replay: pd.Series) -> dict:
             "cumulative_bp": float(d.sum()) if both.size else None,
             "longest_breach": int(best), "stop_rule_2_fired": bool(best >= BREACH_SESSIONS),
             "judged": bool(roll.notna().any()),
-            # #1363: each compared session's two returns, so kb_tracking (migration 0077) shows the page's own figures
+            # #1363: each compared session's two returns, so kb_tracking (migration 0078) shows the page's own figures
             "live_daily": [float(x) for x in live.reindex(both)],
             "replay_daily": [float(x) for x in replay.reindex(both)],
             "live_return": float((1 + live.reindex(both)).prod() - 1) if both.size else None,

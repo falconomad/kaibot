@@ -1,0 +1,7 @@
+{
+  "name": "@kaibot/shared",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pure TypeScript shared by apps/web and apps/mobile (decision 29). No DOM, no React Native, no env.",
+  "type": "module"
+}

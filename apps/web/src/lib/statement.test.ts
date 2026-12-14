@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cell, fillsCsv, monthWord, parseStatement, potCsv, statementCsv } from "./statement";
 
-// kb_statement's answer (migration 0077) for a month with two fills and a dividend
+// kb_statement's answer (migration 0078) for a month with two fills and a dividend
 const RAW = {
   run_id: 1, month: "2026-12", from: "2026-12-01", to: "2026-12-31", closed: true, months: ["2026-12", "2026-11"], sessions: 4,
   first: "2026-12-01", last: "2026-12-08", start_usd: 10050, end_usd: 10120, deposits_usd: 0, withdrawals_usd: 0, pnl_usd: 70,

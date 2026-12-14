@@ -1,4 +1,4 @@
-"""Migrations 0077 and 0078: live against the replay (kb_tracking, #1363 / #1291) and the monthly statement with its
+"""Migrations 0078 and 0079: live against the replay (kb_tracking, #1363 / #1291) and the monthly statement with its
 fills (kb_statement, #1290); the loader that turns a tracking report into kaibot.tracking_day rows.
 
 The file checks and the loader tests run everywhere; the SQL checks need the scratch Postgres of tests/pg_scratch.py
@@ -17,12 +17,12 @@ from test_tape_multiday_fills_sql import OWNER, PG, _ev, owner, psql  # noqa: F4
 from kaibot.evaluation import tracking, tracking_load
 
 ROOT = Path(__file__).resolve().parents[1]
-M77 = ROOT / "migrations" / "0077_tracking_and_statement.sql"
-M78 = ROOT / "migrations" / "0078_tracking_report_2026_12_04.sql"
+M78 = ROOT / "migrations" / "0078_tracking_and_statement.sql"
+M79 = ROOT / "migrations" / "0079_tracking_report_2026_12_04.sql"
 REPORT = ROOT / "docs" / "research" / "results" / "tracking" / "trend_momentum.json"
-needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migrations 0077-0078 applied")
+needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migrations 0078-0079 applied")
 
-# kaibot.ledger_day of run 1283812969414991 to 4 Dec 2026 (read from Supabase on 14 Dec 2026): what 0078 was built from
+# kaibot.ledger_day of run 1283812969414991 to 4 Dec 2026 (read from Supabase on 14 Dec 2026): what 0079 was built from
 LEDGER = [("2026-11-16", 95000, 95000), ("2026-11-17", 95000, 95000), ("2026-11-18", 95000, 94996.1),
           ("2026-11-19", 94996.1, 94809.71), ("2026-11-20", 94809.71, 94766.47), ("2026-11-23", 94766.47, 94821.32),
           ("2026-11-24", 94821.32, 95218.53), ("2026-11-25", 95218.53, 95160.3), ("2026-11-27", 95160.3, 95224.12),
@@ -38,8 +38,8 @@ def _code(path: Path) -> str:
 # ---------------------------------------------------------------- the files
 
 
-def test_0077_is_additive_and_owner_only():
-    s = _code(M77)
+def test_0078_is_additive_and_owner_only():
+    s = _code(M78)
     assert not re.search(r"\b(drop|truncate|alter function|delete from|insert into)\b", s)
     assert re.findall(r"create table if not exists (\w+\.\w+)", s) == ["kaibot.tracking_day"]
     assert "alter table kaibot.tracking_day enable row level security;" in s
@@ -50,21 +50,21 @@ def test_0077_is_additive_and_owner_only():
     assert s.count("language plpgsql stable security definer set search_path = '' as $$") == 2
     assert s.count("if not kaibot.is_owner() then raise exception 'not authorised'") == 2
     assert " to anon" not in s
-    assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M77.read_text().splitlines())
+    assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M78.read_text().splitlines())
 
 
-def test_0077_uses_the_stop_rule_of_tracking_py():
-    s = _code(M77)
+def test_0078_uses_the_stop_rule_of_tracking_py():
+    s = _code(M78)
     assert f"c_tol constant double precision := {tracking.STOP_BP:g};" in s
     assert f"c_roll constant int := {tracking.ROLLING};" in s and f"c_breach constant int := {tracking.BREACH_SESSIONS};" in s
 
 
-def test_0078_only_inserts_the_report_and_equals_the_loader():
-    s = _code(M78)
+def test_0079_only_inserts_the_report_and_equals_the_loader():
+    s = _code(M79)
     assert not re.search(r"\b(drop|truncate|alter|delete from|update|create)\b", s)
     assert s.count("insert into kaibot.tracking_day") == 1 and "on conflict (run_id, rule, computed_at, session) do nothing" in s
     rows = tracking_load.rows(json.loads(REPORT.read_text()), LEDGER_ROWS)
-    lines = [ln.strip().rstrip(",") for ln in M78.read_text().splitlines() if ln.strip().startswith("(1283812969414991,")]
+    lines = [ln.strip().rstrip(",") for ln in M79.read_text().splitlines() if ln.strip().startswith("(1283812969414991,")]
     want = ["(" + ", ".join(tracking_load._lit(r[c]) for c in tracking_load.COLS) + ")" for r in rows]
     assert lines == want and len(lines) == 13
 

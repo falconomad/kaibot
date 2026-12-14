@@ -1,7 +1,7 @@
 // #1290 (audit 4 P-7): Results, block 7 "Download" (docs/design/results_page.md): the month's statement, which must
 // add up to the ledger (start + deposits - withdrawals + result = end, kb_statement's check), and three CSV files:
 // the statement, its fills and the pot by day. Shown for every run with a ledger (also a past run: section 4).
-// The dashboard is the owner's only (main.tsx); kb_statement is owner-only in the database too (migration 0077).
+// The dashboard is the owner's only (main.tsx); kb_statement is owner-only in the database too (migration 0078).
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Run } from "../lib/api";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ageText, compared, gapText, hasTracking, parseTracking, trackingCurve, verdictText } from "./tracking";
 
-// kb_tracking's answer for the report of 4 Dec 2026 (migration 0078), shortened to three sessions
+// kb_tracking's answer for the report of 4 Dec 2026 (migration 0079), shortened to three sessions
 const RAW = {
   run_id: 1, rule: "trend_momentum", computed_at: "2026-12-04T00:00:00+00:00", tolerance_bp: 10, rolling_sessions: 20,
   breach_sessions: 10, verdict: "not_judged", reason: "3 of 20 sessions so far since the stock list changed.", longest_breach: 0,
