@@ -6,7 +6,7 @@ import { NAME } from "../brand/brand";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
 import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
-import { isStandalone } from "../pwa/install";
+import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
 import { useOnline } from "../components/Shell";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";

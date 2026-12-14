@@ -66,11 +66,10 @@ export async function keepStorage(w: { navigator: StorageNav; matchMedia?: Displ
   } catch { return null; }
 }
 
-type Display = { matchMedia?: (q: string) => { matches: boolean }; navigator: { standalone?: boolean } };
-/** Opened from the home screen, in its own window (iOS reports it on `navigator.standalone`). No window (a server
- *  render) is a browser tab. */
-export const isStandalone = (w: Display | undefined = typeof window === "undefined" ? undefined : window as unknown as Display): boolean =>
-  !!w && (w.navigator?.standalone === true || !!w.matchMedia?.("(display-mode: standalone)").matches);
+// isStandalone lives in ./standalone (re-exported here), so the sign-in page can ask it without pulling this file into
+// the first load (size budget, #297); this file comes with ./start, after the first screen.
+import { type Display, isStandalone } from "./standalone";
+export { isStandalone };
 
 export type Platform = "ios" | "android" | "other";
 /** iPadOS says it is a Mac; a Mac with a touch screen is an iPad. */
