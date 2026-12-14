@@ -2,15 +2,15 @@
   "about": "The size budget of the first load (#297). `npm run build` ends with scripts/size_budget.mjs, which fails when a number below is passed; the web CI job runs that build. Bytes. JavaScript and CSS are gzipped (level 9), fonts are the woff2 files as they are.",
   "rule": "JavaScript and CSS: the measured number plus 3%, rounded up to a whole kB (gzip differs by about 0.2% between zlib versions, and small fixes should not trip it). Fonts: the four preloaded weights and nothing more. To raise a budget: measure again, write the new number and date under `measured`, and say why in the PR.",
   "measured": {
-    "on": "2026-12-14",
-    "at": "main 0e60190 (over its budget after the rule builder #1427 and web8 #1418) plus lane data2's PR #1429 (no first-load change of its own), built with the CI job's placeholder env",
-    "first_load_js_gzip": 204494,
-    "first_load_css_gzip": 16372,
-    "preloaded_fonts": 41800
+    "on": "2026-11-18",
+    "at": "main 51aba17 plus the PR for the stakeholder's night report (marked pot, stop alarm by exit kind, engine asleep), built with the CI job's placeholder env",
+    "first_load_js_gzip": 197841,
+    "first_load_css_gzip": 16618,
+    "preloaded_fonts": 55760
   },
   "budget": {
-    "first_load_js_gzip": 211000,
-    "first_load_css_gzip": 17000,
+    "first_load_js_gzip": 204000,
+    "first_load_css_gzip": 18000,
     "preloaded_fonts": 56000
   }
 }
