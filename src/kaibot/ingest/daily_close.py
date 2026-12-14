@@ -7,7 +7,7 @@ no average). This module turns the Mac's daily bar store into rows of `kaibot.da
     symbol, session, close (split-adjusted as of `adjusted_as_of`), raw_close, sma100, adjusted_as_of
 
 - `close` is the store's close adjusted for splits and stock dividends as of the last complete session, exactly as
-  the rule sees prices (`DailyPanel.adjusted("split", source="auto")`, as `replay/multiday_core.py`); no cash
+  the rule sees prices (`DailyPanel.adjusted("split", source="auto")`, as the research replay does); no cash
   dividends (the signals ignore them, pre-registration item 1);
 - `sma100` is the mean of the last 100 such closes ending at the session, the same window as
   `strategies.momentum.below_average` (null with fewer than 100 closes, or a missing one inside the window);
