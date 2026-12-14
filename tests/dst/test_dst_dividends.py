@@ -9,7 +9,7 @@ The world (tests/dst/world.py) wires the venue and its ex-date record into its e
 the ledger's cash against its journalled fills and dividends; 7 and 7b: against the venue's cash plus what the venue
 owes on the accruals the engine journalled) see a dividend dropped or booked twice; a share of the seeds draw
 dividends (`DIVIDEND_SHARE`, their own stream). A payment at a different net amount leaves the ledger's cash at the
-accrued amount (#1307, open): its scenario is a strict xfail until the engine books the difference.
+accrued amount: fixed by #1307 (the engine books the difference); its scenario passes.
 """
 from __future__ import annotations
 
@@ -178,11 +178,10 @@ def test_a_doubled_dividend_is_caught(monkeypatch):
     assert any("the ledger's cash moved" in v for v in res.violations), res.report()
 
 
-@pytest.mark.xfail(strict=True, reason="#1307: a payment at a different net amount leaves the ledger at the accrual")
 def test_a_dividend_paid_at_a_different_net_amount_keeps_the_books_equal():
     """Paid at 90% of the declared amount. The engine journals `dividend_difference`; its books must
-    then follow the venue's cash (invariant 7). Strict: the day #1307 is fixed this test fails until the xfail goes
-    and `world.DIVIDEND_NET_IN_SEEDS` is switched on."""
+    then follow the venue's cash (invariant 7). #1307 fixed (lane engine2a, #1430): no longer an xfail;
+    `world.DIVIDEND_NET_IN_SEEDS` (the seeds' share) is still off, for its own change."""
     _, res = run(quiet({D1: ("B",)}, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
     assert res.ok, res.report()
 
