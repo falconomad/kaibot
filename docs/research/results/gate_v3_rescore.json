@@ -1,6 +1,6 @@
 {
  "generated_at": "2026-12-09T14:56:54+00:00",
- "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+ "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
  "window": [
   "2017-05-01",
   "2024-12-31"
@@ -28,12 +28,12 @@
    "p": null,
    "greyed": {
     "trend_momentum": {
-     "p": 0.07246376811594203,
+     "p": 0.21839080459770116,
      "why": [
-      "cost_model is 'not stated', Holm needs 'v2'",
+      "cost_model is 'v1', Holm needs 'v2'",
       "fill is 'not stated', Holm needs 'at_1550'"
      ],
-     "report": "engine_balanced_trend_momentum_pit_20261123T130025.json",
+     "report": "engine_balanced_trend_momentum_pit_20261209T145654.json",
      "label": "trend_momentum|base|1x|cap100|hold"
     },
     "trend_momentum_gbm": {
@@ -213,7 +213,7 @@
      "label": "pullback_uptrend|base|1x|cap100"
     },
     "weekly_fall_rebound": {
-     "p": 0.27136431784107945,
+     "p": 0.25537231384307846,
      "why": [
       "engine is 'research_harness', Holm needs 'simbroker'",
       "cost_model is 'not stated', Holm needs 'v2'",
@@ -221,7 +221,7 @@
       "fill is 'not stated', Holm needs 'at_1550'"
      ],
      "report": "oneshots_weekly_fall_rebound_20261130T093109.json",
-     "label": "weekly_fall_rebound_20|base|1x|cap100"
+     "label": "weekly_fall_rebound|base|1x|cap100"
     }
    }
   },
@@ -350,12 +350,12 @@
    "label": "rule|1x"
   },
   "trend_momentum": {
-   "p": 0.07246376811594203,
+   "p": 0.21839080459770116,
    "why": [
-    "cost_model is 'not stated', Holm needs 'v2'",
+    "cost_model is 'v1', Holm needs 'v2'",
     "fill is 'not stated', Holm needs 'at_1550'"
    ],
-   "report": "engine_balanced_trend_momentum_pit_20261123T130025.json",
+   "report": "engine_balanced_trend_momentum_pit_20261209T145654.json",
    "label": "trend_momentum|base|1x|cap100|hold"
   },
   "spy_trend_filter": {
@@ -435,7 +435,7 @@
    "label": "pullback_uptrend|base|1x|cap100"
   },
   "weekly_fall_rebound": {
-   "p": 0.27136431784107945,
+   "p": 0.25537231384307846,
    "why": [
     "engine is 'research_harness', Holm needs 'simbroker'",
     "cost_model is 'not stated', Holm needs 'v2'",
@@ -443,7 +443,7 @@
     "fill is 'not stated', Holm needs 'at_1550'"
    ],
    "report": "oneshots_weekly_fall_rebound_20261130T093109.json",
-   "label": "weekly_fall_rebound_20|base|1x|cap100"
+   "label": "weekly_fall_rebound|base|1x|cap100"
   },
   "spy_noise_band_carry": {
    "p": 0.007984031936127744,
@@ -470,18 +470,18 @@
  },
  "tbill": true,
  "registry": {
-  "configurations": 9876,
-  "rows": 893,
-  "runs": 893,
-  "superseded_rows": 293,
-  "configurations_replaced_by_reruns": 5284,
+  "configurations": 10890,
+  "rows": 526,
+  "runs": 526,
+  "superseded_rows": 0,
+  "configurations_replaced_by_reruns": 0,
   "unreadable_lines": 0,
   "by_strategy": {
-   "ath_breakout": 18,
-   "dip_reversal": 7251,
+   "ath_breakout": 9,
+   "dip_reversal": 8286,
    "filing_flags_study": 12,
-   "index_core": 18,
-   "index_core_trend_momentum": 18,
+   "index_core": 12,
+   "index_core_trend_momentum": 12,
    "market_alarm_study": 8,
    "mom_12_1_band": 38,
    "news_continuation": 6,
@@ -502,10 +502,21 @@
    "winners_run": 346
   },
   "sources": [
-   "file data/trials.jsonl: 893 rows"
-  ]
+   "file data/trials.jsonl: 526 rows"
+  ],
+  "short": "the trial registry read holds 526 rows (file data/trials.jsonl: 526 rows), fewer than the 893 a committed result read: it is not the complete registry (append-only, it never shrinks); the gate counts the 367 missing rows as trials of every family and book idea (#1441)",
+  "short_by": 367,
+  "floor": 893,
+  "note": "registry short by 367 rows; trials counted at the floor"
  },
  "reports_read": 62,
+ "series_rates": {
+  "file": "1f3d166278c55012.csv",
+  "sha256": "1f3d166278c55012b50bdd34db9efbd7697326fd0dccfef2fe90a6d727edd42a",
+  "rows": 1946,
+  "first": "2017-03-22",
+  "last": "2024-12-31"
+ },
  "other_files": [
   "filing_flags_study.json",
   "index_cost_calibration.json",
@@ -532,7 +543,7 @@
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "ath_breakout",
      "sha256": "12fe0766f5dde9609198cc47ccdd4486ce039719ff81a9474fc33d49eadd0994",
@@ -548,6 +559,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -662,22 +675,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 7.42320110547478e-07,
+       "dsr": 4.883628205902769e-07,
        "psr": 0.06662278936146394,
        "sharpe": -0.5356814565562681,
-       "hurdle": 1.181614258040351,
-       "n_trials": 1054,
+       "hurdle": 1.2112194670511924,
+       "n_trials": 1412,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.0007677774302876247,
+       "power": 0.0005774116163675965,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.599310690984726e-06,
+        "0.2": 2.2513795304804824e-05,
+        "0.3": 7.13912832465748e-05,
+        "0.5": 0.0005774116163675965
+       },
        "family": "new_highs_breakout",
-       "configurations": 1054,
+       "configurations": 1412,
+       "family_configurations": 1412,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 34,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 18,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -975,7 +999,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "f4dae301147ad8e5.csv",
+    "sha256": "f4dae301147ad8e568ceca6b779b39f36bf5ed0e3d91f687f89c3ba6b7b710d0",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "ath_breakout_k20",
@@ -995,7 +1027,7 @@
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "ath_breakout",
      "sha256": "12fe0766f5dde9609198cc47ccdd4486ce039719ff81a9474fc33d49eadd0994",
@@ -1011,6 +1043,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -1104,22 +1138,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 5.501012433662058e-07,
+       "dsr": 3.60050839451755e-07,
        "psr": 0.05960218520637165,
        "sharpe": -0.555436019452479,
-       "hurdle": 1.181614258040351,
-       "n_trials": 1054,
+       "hurdle": 1.2112194670511924,
+       "n_trials": 1412,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.0007677774302876247,
+       "power": 0.0005774116163675965,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.599310690984726e-06,
+        "0.2": 2.2513795304804824e-05,
+        "0.3": 7.13912832465748e-05,
+        "0.5": 0.0005774116163675965
+       },
        "family": "new_highs_breakout",
-       "configurations": 1054,
+       "configurations": 1412,
+       "family_configurations": 1412,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 34,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 18,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -1409,7 +1454,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "61439728c8093f94.csv",
+    "sha256": "61439728c8093f943ecb01f0485ca6309ce2e212dd31d439ff43523f70cba955",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "ath_breakout_k5",
@@ -1429,7 +1482,7 @@
     "rule": "ath_breakout",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "ath_breakout",
      "sha256": "12fe0766f5dde9609198cc47ccdd4486ce039719ff81a9474fc33d49eadd0994",
@@ -1445,6 +1498,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -1538,22 +1593,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 2.2009115553537413e-05,
+       "dsr": 1.5369800627573873e-05,
        "psr": 0.21528229631282983,
        "sharpe": -0.2824857479535022,
-       "hurdle": 1.181614258040351,
-       "n_trials": 1054,
+       "hurdle": 1.2112194670511924,
+       "n_trials": 1412,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.0007677774302876247,
+       "power": 0.0005774116163675965,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.599310690984726e-06,
+        "0.2": 2.2513795304804824e-05,
+        "0.3": 7.13912832465748e-05,
+        "0.5": 0.0005774116163675965
+       },
        "family": "new_highs_breakout",
-       "configurations": 1054,
+       "configurations": 1412,
+       "family_configurations": 1412,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 34,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 18,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -1843,7 +1909,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "fca7e5f1efe61391.csv",
+    "sha256": "fca7e5f1efe613918d9e714419fb840163becce8aaad617dfff59224219320e7",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "control",
@@ -1863,7 +1937,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -1874,6 +1948,8 @@
      "first_committed_at": "2026-11-22T17:48:59+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -1888,7 +1964,7 @@
      "not_retroactive": false,
      "neighbours_at_most": true,
      "committed_before_first_run": false,
-     "unchanged_since_logged_runs": true,
+     "unchanged_since_logged_runs": null,
      "declares_gate_v3": false,
      "in_a_family": true,
      "family": "intraday_dip_reversal",
@@ -1959,22 +2035,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 5.814532290151301e-27,
+       "dsr": 3.7065889458138864e-27,
        "psr": 2.409230502546485e-12,
        "sharpe": -2.5078439747044445,
-       "hurdle": 1.3705555696413243,
-       "n_trials": 7597,
+       "hurdle": 1.3856837482084967,
+       "n_trials": 8999,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.00011179127288680804,
+       "power": 9.47457379735365e-05,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.504852733236801e-07,
+        "0.2": 2.523055415527491e-06,
+        "0.3": 9.091147273652368e-06,
+        "0.5": 9.47457379735365e-05
+       },
        "family": "intraday_dip_reversal",
-       "configurations": 7597,
+       "configurations": 8999,
+       "family_configurations": 8999,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -2248,7 +2335,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "e204ebbdf176c5e9.csv",
+    "sha256": "e204ebbdf176c5e95aa6ad0b48d3e486ec022fd24735c11605e8e7e8720ccb59",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "high_vix",
@@ -2268,7 +2363,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -2279,6 +2374,8 @@
      "first_committed_at": "2026-11-22T17:48:59+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -2293,7 +2390,7 @@
      "not_retroactive": false,
      "neighbours_at_most": true,
      "committed_before_first_run": false,
-     "unchanged_since_logged_runs": true,
+     "unchanged_since_logged_runs": null,
      "declares_gate_v3": false,
      "in_a_family": true,
      "family": "intraday_dip_reversal",
@@ -2364,22 +2461,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 2.7253518345400126e-09,
+       "dsr": 2.1098925791656225e-09,
        "psr": 0.023946809912698423,
        "sharpe": -0.703436961738774,
-       "hurdle": 1.3705555696413243,
-       "n_trials": 7597,
+       "hurdle": 1.3856837482084967,
+       "n_trials": 8999,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.00011179127288680804,
+       "power": 9.47457379735365e-05,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.504852733236801e-07,
+        "0.2": 2.523055415527491e-06,
+        "0.3": 9.091147273652368e-06,
+        "0.5": 9.47457379735365e-05
+       },
        "family": "intraday_dip_reversal",
-       "configurations": 7597,
+       "configurations": 8999,
+       "family_configurations": 8999,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -2653,7 +2761,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "f80bad33f037e685.csv",
+    "sha256": "f80bad33f037e685569d8e6342f7032eac7afc403668f04d8e993036f4cf0965",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "mom_12_1_band",
@@ -2710,10 +2826,10 @@
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "mom_12_1_band",
-     "sha256": "3bd535bb5cb6e6ccf3fc799fe2bdd321af66323088e103142ae2e21ce85a238f",
+     "sha256": "0bb9024da47ce21bbdaea47ebb92b40d68eef428e4162ed1f94dd29e296f4442",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -2723,7 +2839,7 @@
       "names10",
       "risk15"
      ],
-     "committed_at": "2026-11-23T18:17:00+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -2752,9 +2868,12 @@
       "## Amendment 24 (22 Nov 2026, backend-quant, issue #444, M10 ticket 1.19, before its first live paper session): the rule runs on its own loop; the retired intraday rule leaves the live engine",
       "## Amendment 25 (22 Nov 2026, backend-quant, issue #533, before its first live paper session): \"Flatten and stop\" also waits for the run's orders that are open or whose fill is not booked",
       "## Amendment 26 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
-      "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came"
+      "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
+      "## Amendment 28 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -2863,6 +2982,10 @@
       {
        "amendment": "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
        "committed_at": "2026-11-23T18:17:00+01:00"
+      },
+      {
+       "amendment": "## Amendment 28 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -2985,6 +3108,11 @@
        "sha256": "3bd535bb5cb6e6ccf3fc799fe2bdd321af66323088e103142ae2e21ce85a238f",
        "committed_at": "2026-11-23T18:17:00+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "0bb9024da47ce21bbdaea47ebb92b40d68eef428e4162ed1f94dd29e296f4442",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -3093,23 +3221,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.0032473083247635585,
+       "dsr": 0.002298835666914619,
        "psr": 0.6719018479377206,
        "sharpe": 0.1613554945063199,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -3118,7 +3257,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.003 is below 0.9",
+      "why": "deflated Sharpe 0.002 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -3179,7 +3318,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -3310,6 +3449,11 @@
       "amendment": "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "committed_at": "2026-11-23T17:17:00Z",
       "why": "committed 2026-11-23T17:17:00Z, after the first logged run (2026-11-12T16:07:13Z)"
+     },
+     {
+      "amendment": "## Amendment 28 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:07:13Z)"
      }
     ],
     "tier": "full",
@@ -3538,7 +3682,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "50f467177017729b.csv",
+    "sha256": "50f467177017729b31cc178e32b929c823533fa8e2f388b1c155fb2f1b53ad62",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "mom_12_1_band",
@@ -3595,10 +3747,10 @@
     "rule": "mom_12_1_band",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "mom_12_1_band",
-     "sha256": "3bd535bb5cb6e6ccf3fc799fe2bdd321af66323088e103142ae2e21ce85a238f",
+     "sha256": "0bb9024da47ce21bbdaea47ebb92b40d68eef428e4162ed1f94dd29e296f4442",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -3608,7 +3760,7 @@
       "names10",
       "risk15"
      ],
-     "committed_at": "2026-11-23T18:17:00+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -3637,9 +3789,12 @@
       "## Amendment 24 (22 Nov 2026, backend-quant, issue #444, M10 ticket 1.19, before its first live paper session): the rule runs on its own loop; the retired intraday rule leaves the live engine",
       "## Amendment 25 (22 Nov 2026, backend-quant, issue #533, before its first live paper session): \"Flatten and stop\" also waits for the run's orders that are open or whose fill is not booked",
       "## Amendment 26 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
-      "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came"
+      "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
+      "## Amendment 28 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -3748,6 +3903,10 @@
       {
        "amendment": "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
        "committed_at": "2026-11-23T18:17:00+01:00"
+      },
+      {
+       "amendment": "## Amendment 28 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -3870,6 +4029,11 @@
        "sha256": "3bd535bb5cb6e6ccf3fc799fe2bdd321af66323088e103142ae2e21ce85a238f",
        "committed_at": "2026-11-23T18:17:00+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "0bb9024da47ce21bbdaea47ebb92b40d68eef428e4162ed1f94dd29e296f4442",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -3961,23 +4125,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.019675216363287618,
+       "dsr": 0.01491950259560861,
        "psr": 0.8624762323754795,
        "sharpe": 0.397491899112157,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -3986,7 +4161,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.020 is below 0.9",
+      "why": "deflated Sharpe 0.015 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -4043,7 +4218,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -4174,6 +4349,11 @@
       "amendment": "## Amendment 27 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "committed_at": "2026-11-23T17:17:00Z",
       "why": "committed 2026-11-23T17:17:00Z, after the first logged run (2026-11-12T16:07:13Z)"
+     },
+     {
+      "amendment": "## Amendment 28 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:07:13Z)"
      }
     ],
     "tier": "full",
@@ -4406,7 +4586,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "2273c6ed2b6a2f2b.csv",
+    "sha256": "2273c6ed2b6a2f2b9053b3ca35b70b36c7abe956be552b4b0400f71138afa707",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "mom_12_1_band_nofilter",
@@ -4463,7 +4651,7 @@
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -4570,23 +4758,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.003147853797561527,
+       "dsr": 0.002225913856805791,
        "psr": 0.6684042496583124,
        "sharpe": 0.15782411454328182,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -4595,7 +4794,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.003 is below 0.9",
+      "why": "deflated Sharpe 0.002 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -4885,7 +5084,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "4cb7298cf73e9855.csv",
+    "sha256": "4cb7298cf73e98550e6bd2394750224818e3dbd091b52ca4d8e6d2ebe3c773df",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "mom_12_1_band_nofilter",
@@ -4942,7 +5149,7 @@
     "rule": "mom_12_1_band_nofilter",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -5032,23 +5239,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.016534804275049705,
+       "dsr": 0.01244946489814855,
        "psr": 0.8464046982185891,
        "sharpe": 0.3718207686390392,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -5057,7 +5275,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.017 is below 0.9",
+      "why": "deflated Sharpe 0.012 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -5347,7 +5565,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "f5ca4a35d592b6c8.csv",
+    "sha256": "f5ca4a35d592b6c83621ff99820e249db59aca465834d0dc54b1fe1761e80c4e",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "mornings",
@@ -5367,7 +5593,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -5378,6 +5604,8 @@
      "first_committed_at": "2026-11-22T17:48:59+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -5392,7 +5620,7 @@
      "not_retroactive": false,
      "neighbours_at_most": true,
      "committed_before_first_run": false,
-     "unchanged_since_logged_runs": true,
+     "unchanged_since_logged_runs": null,
      "declares_gate_v3": false,
      "in_a_family": true,
      "family": "intraday_dip_reversal",
@@ -5463,22 +5691,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 4.889029119270723e-15,
+       "dsr": 3.537977274274551e-15,
        "psr": 2.823835798681669e-05,
        "sharpe": -1.4856684803187787,
-       "hurdle": 1.3705555696413243,
-       "n_trials": 7597,
+       "hurdle": 1.3856837482084967,
+       "n_trials": 8999,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.00011179127288680804,
+       "power": 9.47457379735365e-05,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.504852733236801e-07,
+        "0.2": 2.523055415527491e-06,
+        "0.3": 9.091147273652368e-06,
+        "0.5": 9.47457379735365e-05
+       },
        "family": "intraday_dip_reversal",
-       "configurations": 7597,
+       "configurations": 8999,
+       "family_configurations": 8999,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -5752,7 +5991,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "76e1b774d8e9f795.csv",
+    "sha256": "76e1b774d8e9f7957523f5b6295c693ba86a57c3ca4ff4df11640bca6f87b4bf",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "mornings_wide_stop",
@@ -5772,7 +6019,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -5783,6 +6030,8 @@
      "first_committed_at": "2026-11-22T17:48:59+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -5797,7 +6046,7 @@
      "not_retroactive": false,
      "neighbours_at_most": true,
      "committed_before_first_run": false,
-     "unchanged_since_logged_runs": true,
+     "unchanged_since_logged_runs": null,
      "declares_gate_v3": false,
      "in_a_family": true,
      "family": "intraday_dip_reversal",
@@ -5868,22 +6117,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 2.964753756489881e-10,
+       "dsr": 2.2718387291765817e-10,
        "psr": 0.008101787273062622,
        "sharpe": -0.8699121639613996,
-       "hurdle": 1.3705555696413243,
-       "n_trials": 7597,
+       "hurdle": 1.3856837482084967,
+       "n_trials": 8999,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.00011179127288680804,
+       "power": 9.47457379735365e-05,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.504852733236801e-07,
+        "0.2": 2.523055415527491e-06,
+        "0.3": 9.091147273652368e-06,
+        "0.5": 9.47457379735365e-05
+       },
        "family": "intraday_dip_reversal",
-       "configurations": 7597,
+       "configurations": 8999,
+       "family_configurations": 8999,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -6157,7 +6417,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "ffc0e0b8da4c1b98.csv",
+    "sha256": "ffc0e0b8da4c1b98d847e46ea48d8dfeccec396b4593c98cef9153f85d2e4fcd",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "news_continuation",
@@ -6177,7 +6445,7 @@
     "rule": "news_continuation",
     "family": "news_drift",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "news_continuation",
      "sha256": "533831f810a61682b3e09a56eb8edc70b034b3a3627031b80aef9322d9ebcc58",
@@ -6194,6 +6462,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -6279,22 +6549,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.0017290210879055763,
+       "dsr": 1.4033610343206962e-05,
        "psr": 0.0953895535511502,
        "sharpe": -0.48716703347019713,
-       "hurdle": 0.6015706701115355,
-       "n_trials": 12,
+       "hurdle": 1.072556119989898,
+       "n_trials": 379,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.05906836344385953,
+       "power": 0.0020780320641073397,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.548006737233614e-05,
+        "0.2": 0.00010938255980418291,
+        "0.3": 0.0003136181265271366,
+        "0.5": 0.0020780320641073397
+       },
        "family": "news_drift",
-       "configurations": 12,
+       "configurations": 379,
+       "family_configurations": 379,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 19,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -6304,7 +6585,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.002 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -6587,7 +6868,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "d993c8724fb70430.csv",
+    "sha256": "d993c8724fb7043065cf7b392a30a6324c10a3319c8d44d15e046796689b81e6",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "news_gap_week",
@@ -6607,7 +6896,7 @@
     "rule": "news_gap_week",
     "family": "news_drift",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "news_gap_week",
      "sha256": "be0e75a6ac81d0609c79c3b31f45f823f9978d55ee6d4f773496fce95d47a53d",
@@ -6623,6 +6912,8 @@
      "first_committed_at": "2026-11-21T02:35:11+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -6729,22 +7020,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.012881952637341204,
+       "dsr": 0.00020780054549295648,
        "psr": 0.28466731088592623,
        "sharpe": -0.20612307088474563,
-       "hurdle": 0.6015706701115355,
-       "n_trials": 12,
+       "hurdle": 1.072556119989898,
+       "n_trials": 379,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.05906836344385953,
+       "power": 0.0020780320641073397,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.548006737233614e-05,
+        "0.2": 0.00010938255980418291,
+        "0.3": 0.0003136181265271366,
+        "0.5": 0.0020780320641073397
+       },
        "family": "news_drift",
-       "configurations": 12,
+       "configurations": 379,
+       "family_configurations": 379,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 19,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -6754,7 +7056,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.013 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -7043,7 +7345,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "ad68bfc0e3c60f95.csv",
+    "sha256": "ad68bfc0e3c60f951ed8cf01298e87ae76b03234139d366a1704a3ecd3b4ca52",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "orb_stocks_in_play",
@@ -7063,7 +7373,7 @@
     "rule": "orb_stocks_in_play",
     "family": "opening_range_breakout",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "orb_stocks_in_play",
      "sha256": "6c47db75ad3cefc0287d91c025c98f3c34d8e8169c5f7650f8148c2fd0060e13",
@@ -7078,6 +7388,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -7163,22 +7475,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 5.491921447535447e-78,
+       "dsr": 4.401928102249958e-87,
        "psr": 3.408157429192351e-73,
        "sharpe": -11.453915512794495,
-       "hurdle": 0.3801789421663955,
-       "n_trials": 4,
+       "hurdle": 1.070180207582401,
+       "n_trials": 371,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.17106785208904496,
+       "power": 0.0021216026239544166,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.6472761872369906e-05,
+        "0.2": 0.00011224873003413785,
+        "0.3": 0.0003212833888724986,
+        "0.5": 0.0021216026239544166
+       },
        "family": "opening_range_breakout",
-       "configurations": 4,
+       "configurations": 371,
+       "family_configurations": 371,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 4,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -7465,7 +7788,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "f15d3626ab076250.csv",
+    "sha256": "f15d3626ab0762508e9be01edbccb26cded575a007bb90f9040aa3d5fd7ea42e",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "overnight_spy",
@@ -7485,7 +7816,7 @@
     "rule": "overnight_spy",
     "family": "overnight_premium",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "overnight_spy",
      "sha256": "b35fbfe77c6e83f32c25a579099106d32e8c833b5a3fac0952ee8ba2d3f41e0f",
@@ -7499,6 +7830,8 @@
      "first_committed_at": "2026-11-12T17:19:01+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -7584,22 +7917,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 8.863091988954558e-08,
+       "dsr": 2.7504948883946885e-08,
        "psr": 0.009405342430270146,
        "sharpe": -0.8688726738018817,
-       "hurdle": 1.0623793259397922,
-       "n_trials": 346,
+       "hurdle": 1.1410016409688128,
+       "n_trials": 713,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.002270547482575619,
+       "power": 0.0011234810548686695,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 1.574170831565255e-05,
+        "0.2": 5.1013909029682095e-05,
+        "0.3": 0.00015370517210287795,
+        "0.5": 0.0011234810548686695
+       },
        "family": "overnight_premium",
-       "configurations": 346,
+       "configurations": 713,
+       "family_configurations": 713,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 2,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -7881,7 +8225,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "b9aacfd91e002616.csv",
+    "sha256": "b9aacfd91e00261635f9c1a2ad4b66d2d3ec30d9800c9ca26905ee9d60a14be2",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "post_earnings_week",
@@ -7901,7 +8253,7 @@
     "rule": "post_earnings_week",
     "family": "earnings_drift",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "post_earnings_week",
      "sha256": "30eebcfdf16267dc786fb9a6155b4d3ce1887e4ed0531eeb566eda0d904e327c",
@@ -7917,6 +8269,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -8023,22 +8377,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.029872558535216844,
+       "dsr": 0.00027261724142640237,
        "psr": 0.3091934025004422,
        "sharpe": -0.18029102707398223,
-       "hurdle": 0.5011035172128521,
-       "n_trials": 7,
+       "hurdle": 1.0710776530885326,
+       "n_trials": 374,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.09946509059907227,
+       "power": 0.002105048409831363,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.609474647560208e-05,
+        "0.2": 0.00011115791429144805,
+        "0.3": 0.0003183677624351406,
+        "0.5": 0.002105048409831363
+       },
        "family": "earnings_drift",
-       "configurations": 7,
+       "configurations": 374,
+       "family_configurations": 374,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -8048,7 +8413,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.030 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -8337,7 +8702,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "b91cddcd3823fa3f.csv",
+    "sha256": "b91cddcd3823fa3facb71579824913da256c7004d780a6ece90bab8b7f2cc326",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "pullback_uptrend",
@@ -8357,7 +8730,7 @@
     "rule": "pullback_uptrend",
     "family": "short_term_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "pullback_uptrend",
      "sha256": "57693a0de82dfcda135b01dfa9cead6c621f037eb86276563ee45d84e8aa0552",
@@ -8374,6 +8747,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -8488,22 +8863,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.023565691708453084,
+       "dsr": 0.0009528295466443936,
        "psr": 0.4479488730706506,
        "sharpe": -0.04727004121378997,
-       "hurdle": 0.6698871434219078,
-       "n_trials": 18,
+       "hurdle": 1.074302506275801,
+       "n_trials": 385,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.039912339921987075,
+       "power": 0.0020465254647929923,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.476675621295948e-05,
+        "0.2": 0.00010731978549985134,
+        "0.3": 0.0003080927353541524,
+        "0.5": 0.0020465254647929923
+       },
        "family": "short_term_reversal",
-       "configurations": 18,
+       "configurations": 385,
+       "family_configurations": 385,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 39,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -8513,7 +8899,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.024 is below 0.9",
+      "why": "deflated Sharpe 0.001 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -8804,7 +9190,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "816ce93f0583ebee.csv",
+    "sha256": "816ce93f0583ebeeba47a441afc8c16f8ecfb2ae5c29727f05243680d7202ff4",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "rel_strength",
@@ -8824,7 +9218,7 @@
     "rule": "rel_strength",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "rel_strength",
      "sha256": "2470995969d3a851b3bb56fd4c23b008efec8fbc933be541726422f662c5edcf",
@@ -8841,6 +9235,8 @@
      "first_committed_at": "2026-11-12T17:19:01+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -8926,23 +9322,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.028808439437618245,
+       "dsr": 0.022174289906571876,
        "psr": 0.8973244973097014,
        "sharpe": 0.4592993993503554,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -8951,7 +9358,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.029 is below 0.9",
+      "why": "deflated Sharpe 0.022 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -9230,7 +9637,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "4ef60e729210681e.csv",
+    "sha256": "4ef60e729210681ef82c4d58cc2586493b2c8627634fe11993b97b872f5a6bb6",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band",
@@ -9250,7 +9665,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -9269,6 +9684,8 @@
       "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)",
@@ -9381,22 +9798,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.27781323565717697,
+       "dsr": 0.03739721687895066,
        "psr": 0.8790215870978413,
        "sharpe": 0.4255100460923469,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -9406,7 +9834,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.278 is below 0.9",
+      "why": "deflated Sharpe 0.037 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -9701,7 +10129,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "291de8789573e678.csv",
+    "sha256": "291de8789573e678e08d09cf80935f6c9984bb19cdabd711b1db7699dbd1da74",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band",
@@ -9721,7 +10157,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -9740,6 +10176,8 @@
       "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)",
@@ -9840,22 +10278,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.08775861559570113,
+       "dsr": 0.00535336174044027,
        "psr": 0.6599220899636662,
        "sharpe": 0.1492803113790858,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -9865,7 +10314,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.088 is below 0.9",
+      "why": "deflated Sharpe 0.005 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -10157,7 +10606,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "5e0b8ca17e547c41.csv",
+    "sha256": "5e0b8ca17e547c41bdfe74855f34ef508076458e8b83d1b75c7e267ab3e4c9da",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band",
@@ -10177,7 +10634,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -10196,6 +10653,8 @@
       "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)",
@@ -10296,22 +10755,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.0021052085588005834,
+       "dsr": 2.370889732820932e-05,
        "psr": 0.13955806546871646,
        "sharpe": -0.3891166958259733,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -10321,7 +10791,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.002 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -10613,7 +11083,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "512440c7efed5e2a.csv",
+    "sha256": "512440c7efed5e2ab212da47d2a8708701eb53c6a6c488c01f845aa5d4c119c3",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band",
@@ -10633,7 +11111,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -10652,6 +11130,8 @@
       "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)",
@@ -10752,22 +11232,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.0074946348573709885,
+       "dsr": 0.00013816654751091102,
        "psr": 0.2558548510302836,
        "sharpe": -0.23633531253148216,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -10777,7 +11268,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.007 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -11069,7 +11560,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "37be6a1073cad099.csv",
+    "sha256": "37be6a1073cad099c7ac8a9a10973f6a280dc22d321e9e2fd3675dc9ab8031f7",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band",
@@ -11089,7 +11588,7 @@
     "rule": "spy_noise_band",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_noise_band",
      "sha256": "054b6baf502bac3a9cf51c15aaab036b3a1414a61cdce1cd7b5571eaa3f8e1ed",
@@ -11108,6 +11607,8 @@
       "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, backend-quant, issue #149, before any control result was seen)",
@@ -11216,22 +11717,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.3798606787261474,
+       "dsr": 0.06711583659698277,
        "psr": 0.9268506693689348,
        "sharpe": 0.5285501212996355,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -11241,7 +11753,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.380 is below 0.9",
+      "why": "deflated Sharpe 0.067 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -11526,7 +12038,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "db2c26b0274fe53a.csv",
+    "sha256": "db2c26b0274fe53a30ed6fa4bccb46b2898baf3ba27a8cf307933379a079cb32",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band_carry",
@@ -11546,7 +12066,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -11636,22 +12156,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.25128466727155496,
+       "dsr": 0.03109750634084447,
        "psr": 0.8625994458804049,
        "sharpe": 0.3964412068180161,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -11661,7 +12192,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.251 is below 0.9",
+      "why": "deflated Sharpe 0.031 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -11930,7 +12461,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "5a0c4cb4a9a83107.csv",
+    "sha256": "5a0c4cb4a9a8310713de3c77a0afd82485bc6659c179a8d74b3129deb3af44f2",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band_carry",
@@ -11950,7 +12489,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -12028,22 +12567,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.10698569483125236,
+       "dsr": 0.007339127349166586,
        "psr": 0.6999685870660582,
        "sharpe": 0.18984848318353925,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -12053,7 +12603,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.107 is below 0.9",
+      "why": "deflated Sharpe 0.007 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -12319,7 +12869,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "63a45fe66f8bf207.csv",
+    "sha256": "63a45fe66f8bf207a008b6636641dc12bde6a05b95e4beca5356ea6dbb7a88bd",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band_carry",
@@ -12339,7 +12897,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -12417,22 +12975,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.008739450327151926,
+       "dsr": 0.0001725059849960137,
        "psr": 0.2735373263162162,
        "sharpe": -0.21713675481550485,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -12442,7 +13011,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.009 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -12708,7 +13277,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "ca3e5d239dff1d12.csv",
+    "sha256": "ca3e5d239dff1d12c7bcfdd2fa585d92c94d96b090e6a20e0419480220bb5e66",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_noise_band_carry",
@@ -12728,7 +13305,7 @@
     "rule": "spy_noise_band_carry",
     "family": "spy_intraday_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": null,
     "gate_a": {
      "preregistered": false,
@@ -12806,22 +13383,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.01990706130077151,
+       "dsr": 0.000563176349619407,
        "psr": 0.3885336155733491,
        "sharpe": -0.10220566800716098,
-       "hurdle": 0.6398270204256487,
-       "n_trials": 15,
+       "hurdle": 1.0734330448319018,
+       "n_trials": 382,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.04760680738936933,
+       "power": 0.0020621568437537434,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.512017449926246e-05,
+        "0.2": 0.00010834215580097279,
+        "0.3": 0.0003108322019377132,
+        "0.5": 0.0020621568437537434
+       },
        "family": "spy_intraday_momentum",
-       "configurations": 15,
+       "configurations": 382,
+       "family_configurations": 382,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 0,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -12831,7 +13419,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.020 is below 0.9",
+      "why": "deflated Sharpe 0.001 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -13097,7 +13685,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "56c3b1b1424c6282.csv",
+    "sha256": "56c3b1b1424c6282d9f3082b65cae333f149bddb5f81689f858e240509024f25",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_trend_filter",
@@ -13385,7 +13981,7 @@
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_trend_filter",
      "sha256": "64fdba6359073b27e4e4f3023a2287c2962c06e71b7899aabf3b0e07c9d9889e",
@@ -13404,6 +14000,8 @@
       "## Amendment 1 (13 Nov 2026, backend-quant, issue #201, before any run on real data)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (13 Nov 2026, backend-quant, issue #201, before any run on real data)",
@@ -13528,22 +14126,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.01416486697136299,
+       "dsr": 6.150386303564115e-05,
        "psr": 0.18275605033872702,
        "sharpe": -0.3301241234406468,
-       "hurdle": 0.4697989037273466,
-       "n_trials": 6,
+       "hurdle": 1.070779378094322,
+       "n_trials": 373,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.11546399565518342,
+       "power": 0.0021105373236161417,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.621997059726501e-05,
+        "0.2": 0.00011151934891954209,
+        "0.3": 0.0003193340582151284,
+        "0.5": 0.0021105373236161417
+       },
        "family": "index_trend_timing",
-       "configurations": 6,
+       "configurations": 373,
+       "family_configurations": 373,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 20,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -13553,7 +14162,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.014 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -13841,7 +14450,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "5fa03b25a92b85e0.csv",
+    "sha256": "5fa03b25a92b85e0af378c425c30e5ccbe4083569194e1cf116a1d6d86eb00a0",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "spy_trend_filter",
@@ -14129,7 +14746,7 @@
     "rule": "spy_trend_filter",
     "family": "index_trend_timing",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "spy_trend_filter",
      "sha256": "64fdba6359073b27e4e4f3023a2287c2962c06e71b7899aabf3b0e07c9d9889e",
@@ -14148,6 +14765,8 @@
       "## Amendment 1 (13 Nov 2026, backend-quant, issue #201, before any run on real data)"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (13 Nov 2026, backend-quant, issue #201, before any run on real data)",
@@ -14272,22 +14891,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.014200025761886132,
+       "dsr": 6.174305846885134e-05,
        "psr": 0.1830186609146865,
        "sharpe": -0.32975838277162106,
-       "hurdle": 0.4697989037273466,
-       "n_trials": 6,
+       "hurdle": 1.070779378094322,
+       "n_trials": 373,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.11546399565518342,
+       "power": 0.0021105373236161417,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.621997059726501e-05,
+        "0.2": 0.00011151934891954209,
+        "0.3": 0.0003193340582151284,
+        "0.5": 0.0021105373236161417
+       },
        "family": "index_trend_timing",
-       "configurations": 6,
+       "configurations": 373,
+       "family_configurations": 373,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 20,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -14297,7 +14927,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.014 is below 0.9",
+      "why": "deflated Sharpe 0.000 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -14587,7 +15217,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "48134f6414d67107.csv",
+    "sha256": "48134f6414d67107ae7073ba059c8f0fcaf8e3112ffffd8083ec4b946916b883",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_highs",
@@ -14607,7 +15245,7 @@
     "rule": "trend_highs",
     "family": "new_highs_breakout",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_highs",
      "sha256": "8e3c0e55788f94ef8c4dfa2d2443c518e9d317440c1cab3d4f0f53cef6641f67",
@@ -14627,6 +15265,8 @@
      "first_committed_at": "2026-11-12T17:19:01+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -14712,22 +15352,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 1.0186420234016323e-07,
+       "dsr": 6.524260714488294e-08,
        "psr": 0.027892937848093942,
        "sharpe": -0.6883772378707953,
-       "hurdle": 1.181614258040351,
-       "n_trials": 1054,
+       "hurdle": 1.2112194670511924,
+       "n_trials": 1412,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.0007677774302876247,
+       "power": 0.0005774116163675965,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.599310690984726e-06,
+        "0.2": 2.2513795304804824e-05,
+        "0.3": 7.13912832465748e-05,
+        "0.5": 0.0005774116163675965
+       },
        "family": "new_highs_breakout",
-       "configurations": 1054,
+       "configurations": 1412,
+       "family_configurations": 1412,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 34,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 18,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -15023,7 +15674,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "688b7b781b550b2c.csv",
+    "sha256": "688b7b781b550b2cc3db8a233539e34648caac5cd9d79f71209c6dde0917a1a5",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_momentum",
@@ -15080,10 +15739,10 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum",
-     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -15093,7 +15752,7 @@
       "nofilter",
       "risk15"
      ],
-     "committed_at": "2026-11-25T19:17:31+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -15126,9 +15785,12 @@
       "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
       "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
-      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -15253,6 +15915,10 @@
       {
        "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
        "committed_at": "2026-11-25T19:17:31+01:00"
+      },
+      {
+       "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -15395,6 +16061,11 @@
        "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
        "committed_at": "2026-11-25T19:17:31+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -15503,23 +16174,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.00022474664794327185,
+       "dsr": 0.00014625954450398038,
        "psr": 0.37046414357879265,
        "sharpe": -0.11939694243925927,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -15582,7 +16264,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -15733,6 +16415,11 @@
       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
       "committed_at": "2026-11-25T18:17:31Z",
       "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:06:41Z)"
      }
     ],
     "tier": "full",
@@ -15964,10 +16651,18 @@
     "mark": "Superseded by #812",
     "report": "engine_balanced_trend_momentum_pit_20261123T130025.json",
     "replacement": "replaced by the re-run on the corrected point-in-time view (#817; 716 keys in its view), job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637)",
-    "job": null,
-    "url": null,
+    "job": "engine-trend-momentum-pit-726-c5-2026-12-09",
+    "url": "https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637",
     "keys": 489,
     "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the corrected point-in-time view (#817; 716 keys in its view), job `engine-trend-momentum-pit-726-c5-2026-12-09`: [result](https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637)."
+   },
+   "data_snapshot": null,
+   "series": {
+    "file": "d790f8f92079ccd3.csv",
+    "sha256": "d790f8f92079ccd3f01182a5a695b2394d210d997d3cf9745e5ae481749569d9",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
    }
   },
   {
@@ -16025,10 +16720,10 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum",
-     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -16038,7 +16733,7 @@
       "nofilter",
       "risk15"
      ],
-     "committed_at": "2026-11-25T19:17:31+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -16071,9 +16766,12 @@
       "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
       "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
-      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -16198,6 +16896,10 @@
       {
        "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
        "committed_at": "2026-11-25T19:17:31+01:00"
+      },
+      {
+       "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -16340,6 +17042,11 @@
        "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
        "committed_at": "2026-11-25T19:17:31+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -16448,23 +17155,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.00012532880153707414,
+       "dsr": 8.021247824426436e-05,
        "psr": 0.3155943188182464,
        "sharpe": -0.17319773573071262,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -16527,7 +17245,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -16678,6 +17396,11 @@
       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
       "committed_at": "2026-11-25T18:17:31Z",
       "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:06:41Z)"
      }
     ],
     "tier": "full",
@@ -16905,7 +17628,15 @@
     ]
    },
    "universe_keys": 716,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "85d0cabe14b778e0.csv",
+    "sha256": "85d0cabe14b778e091f2ea6575e877194753da8da9541498763023ae33d39688",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_momentum",
@@ -16962,10 +17693,10 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum",
-     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -16975,7 +17706,7 @@
       "nofilter",
       "risk15"
      ],
-     "committed_at": "2026-11-25T19:17:31+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -17008,9 +17739,12 @@
       "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
       "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
-      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -17135,6 +17869,10 @@
       {
        "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
        "committed_at": "2026-11-25T19:17:31+01:00"
+      },
+      {
+       "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -17277,6 +18015,11 @@
        "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
        "committed_at": "2026-11-25T19:17:31+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -17385,23 +18128,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.00012035402917977979,
+       "dsr": 7.69406998401052e-05,
        "psr": 0.3120026995952087,
        "sharpe": -0.17683843644172115,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -17471,7 +18225,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -17622,6 +18376,11 @@
       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
       "committed_at": "2026-11-25T18:17:31Z",
       "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:06:41Z)"
      }
     ],
     "tier": "full",
@@ -17850,7 +18609,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "19987415b65584a9.csv",
+    "sha256": "19987415b65584a9e34f546069b88a152cdc6cfc17d1b4d0bfdd4588605a8ffe",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_momentum",
@@ -17907,10 +18674,10 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum",
-     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -17920,7 +18687,7 @@
       "nofilter",
       "risk15"
      ],
-     "committed_at": "2026-11-25T19:17:31+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -17953,9 +18720,12 @@
       "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
       "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
-      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -18080,6 +18850,10 @@
       {
        "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
        "committed_at": "2026-11-25T19:17:31+01:00"
+      },
+      {
+       "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -18222,6 +18996,11 @@
        "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
        "committed_at": "2026-11-25T19:17:31+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -18313,23 +19092,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.0036317316986585226,
+       "dsr": 0.002579149931044331,
        "psr": 0.6873948538582408,
        "sharpe": 0.1767114545546606,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -18338,7 +19128,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.004 is below 0.9",
+      "why": "deflated Sharpe 0.003 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -18395,7 +19185,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -18546,6 +19336,11 @@
       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
       "committed_at": "2026-11-25T18:17:31Z",
       "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:06:41Z)"
      }
     ],
     "tier": "full",
@@ -18778,7 +19573,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "8a28ab7502143966.csv",
+    "sha256": "8a28ab7502143966e25ecb2aca4f7a164a7f90a5056adbd2c778fa399a461901",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_momentum",
@@ -18798,10 +19601,10 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum",
-     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -18811,7 +19614,7 @@
       "nofilter",
       "risk15"
      ],
-     "committed_at": "2026-11-25T19:17:31+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -18844,9 +19647,12 @@
       "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
       "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
-      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -18971,6 +19777,10 @@
       {
        "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
        "committed_at": "2026-11-25T19:17:31+01:00"
+      },
+      {
+       "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -19113,6 +19923,11 @@
        "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
        "committed_at": "2026-11-25T19:17:31+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -19200,23 +20015,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.00011575126588696713,
+       "dsr": 7.390729458977076e-05,
        "psr": 0.30889855656302423,
        "sharpe": -0.1799452143555032,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -19277,7 +20103,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -19428,6 +20254,11 @@
       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
       "committed_at": "2026-11-25T18:17:31Z",
       "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:06:41Z)"
      }
     ],
     "tier": "full",
@@ -19654,7 +20485,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "e5df0d1b3e4896cb.csv",
+    "sha256": "e5df0d1b3e4896cb2884cfaa2161f6828a2257c5dc8b8c590cca95b6a4752ee9",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_momentum",
@@ -19674,10 +20513,10 @@
     "rule": "trend_momentum",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum",
-     "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
+     "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
      "status": "pre-registered",
      "date": "2026-11-12",
      "neighbours": [
@@ -19687,7 +20526,7 @@
       "nofilter",
       "risk15"
      ],
-     "committed_at": "2026-11-25T19:17:31+01:00",
+     "committed_at": "2026-12-12T21:18:44+01:00",
      "first_committed_at": "2026-11-12T15:20:30+01:00",
      "amendments": [
       "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -19720,9 +20559,12 @@
       "## Amendment 28 (22 Nov 2026, backend-quant, issue #535, before its first live paper session): an order called lost that the venue fills later is booked to its order",
       "## Amendment 29 (22 Nov 2026, backend-quant, issue #529, before its first live paper session): the owner books or accepts a fill whose report never came",
       "## Amendment 30 (25 Nov 2026, backend-quant, issue #461, M11 ticket 2.10, before its first use): the book's stop can be the Gate C bootstrap band, behind a switch that stays off",
-      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price"
+      "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
+      "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (12 Nov 2026, Product, before any run on real data)",
@@ -19847,6 +20689,10 @@
       {
        "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
        "committed_at": "2026-11-25T19:17:31+01:00"
+      },
+      {
+       "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+       "committed_at": "2026-12-12T21:18:44+01:00"
       }
      ],
      "versions": [
@@ -19989,6 +20835,11 @@
        "sha256": "a3636c8dcbb25332d617320ca8243b884f6e6c1808b29377427955c6daf0a0c1",
        "committed_at": "2026-11-25T19:17:31+01:00",
        "amended_only": true
+      },
+      {
+       "sha256": "351be4e62f6d4ed94f96a23abda710c52023d5738c5ed268faaad6c448fc216e",
+       "committed_at": "2026-12-12T21:18:44+01:00",
+       "amended_only": true
       }
      ]
     },
@@ -20076,23 +20927,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.00010475407975435485,
+       "dsr": 6.671307127712031e-05,
        "psr": 0.29970091968767953,
        "sharpe": -0.18947945233234678,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -20154,7 +21016,7 @@
      "the pre-registration does not declare its gate v3 role, kind, family and candidate pool (it predates decision 16): this is a re-score, not a verdict"
     ],
     "verdict": "fail",
-    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 written after the first run)",
+    "verdict_text": "fail, hindsight (Amendments 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 written after the first run)",
     "hindsight": [
      {
       "amendment": "## Amendment 2 (12 Nov 2026, Product, before any point-in-time run)",
@@ -20305,6 +21167,11 @@
       "amendment": "## Amendment 31 (25 Nov 2026, backend-quant, issue #454, M11 ticket 2.3, before its first run): one re-run that prices the near-close orders at the 15:50 price",
       "committed_at": "2026-11-25T18:17:31Z",
       "why": "committed 2026-11-25T18:17:31Z, after the first logged run (2026-11-12T16:06:41Z)"
+     },
+     {
+      "amendment": "## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send",
+      "committed_at": "2026-12-12T20:18:44Z",
+      "why": "committed 2026-12-12T20:18:44Z, after the first logged run (2026-11-12T16:06:41Z)"
      }
     ],
     "tier": "full",
@@ -20531,7 +21398,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "d7804cc54f6ca880.csv",
+    "sha256": "d7804cc54f6ca8806fca9129a5c15d6381f468f03c7517786ae1616ab38dc9be",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "trend_momentum_gbm",
@@ -20551,7 +21426,7 @@
     "rule": "trend_momentum_gbm",
     "family": "cross_sectional_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "trend_momentum_gbm",
      "sha256": "f8c737f6c1b9447d1d511952293fffffd467910b3a238b4e6e6be88beebefa07",
@@ -20570,6 +21445,8 @@
       "## Amendment 1 (22 Nov 2026, QA-Ops review of #576, before any code and any run): the correction, the hold-out and the model's reach, stated"
      ],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (22 Nov 2026, QA-Ops review of #576, before any code and any run): the correction, the hold-out and the model's reach, stated",
@@ -20689,23 +21566,34 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.00011286440715278743,
+       "dsr": 7.198687108503112e-05,
        "psr": 0.30757721289323964,
        "sharpe": -0.18114687920205305,
-       "hurdle": 1.1478576679955625,
-       "n_trials": 761,
+       "hurdle": 1.1885413746444096,
+       "n_trials": 1128,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.001054421783275753,
+       "power": 0.0007186614793877159,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 8.773107972378993e-06,
+        "0.2": 2.943668046403937e-05,
+        "0.3": 9.181358326533323e-05,
+        "0.5": 0.0007186614793877159
+       },
        "family": "cross_sectional_momentum",
-       "configurations": 761,
-       "trial_sharpes_used": 32,
+       "configurations": 1128,
+       "family_configurations": 1128,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
+       "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
-       "trial_sharpes_absolute_only_flagged": 261,
-       "whole_registry_configurations": 9876,
+       "trial_sharpes_absolute_only_flagged": 286,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
-       "variance_of_trial_sharpes": 4.585053172794844e-05,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
+       "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
       },
@@ -21000,7 +21888,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "3e50521f6e6ad4b6.csv",
+    "sha256": "3e50521f6e6ad4b6758c5ba891cb58192804110ab2f5c3a1c5f662ebfbdad83d",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "weekly_fall_rebound",
@@ -21020,7 +21916,7 @@
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "weekly_fall_rebound",
      "sha256": "77f35d6ed77a3eb34dd190bf421cf287ead6ce8df10081e349ebf6c4020b9c56",
@@ -21036,6 +21932,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -21150,22 +22048,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.1124125529350537,
+       "dsr": 0.009609425798523618,
        "psr": 0.7433690554586201,
        "sharpe": 0.23450336695682733,
-       "hurdle": 0.6698871434219078,
-       "n_trials": 18,
+       "hurdle": 1.074302506275801,
+       "n_trials": 385,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.039912339921987075,
+       "power": 0.0020465254647929923,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.476675621295948e-05,
+        "0.2": 0.00010731978549985134,
+        "0.3": 0.0003080927353541524,
+        "0.5": 0.0020465254647929923
+       },
        "family": "short_term_reversal",
-       "configurations": 18,
+       "configurations": 385,
+       "family_configurations": 385,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 39,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -21175,7 +22084,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.112 is below 0.9",
+      "why": "deflated Sharpe 0.010 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -21463,7 +22372,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "d9f610accd3621f8.csv",
+    "sha256": "d9f610accd3621f8604932d5cc9923e96f0431a6d3ab472a2ce76ca2f5922d07",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "weekly_fall_rebound_20",
@@ -21483,7 +22400,7 @@
     "rule": "weekly_fall_rebound",
     "family": "short_term_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "weekly_fall_rebound",
      "sha256": "77f35d6ed77a3eb34dd190bf421cf287ead6ce8df10081e349ebf6c4020b9c56",
@@ -21499,6 +22416,8 @@
      "first_committed_at": "2026-11-13T00:54:53+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -21613,22 +22532,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 0.12411986074440826,
+       "dsr": 0.011384320647351086,
        "psr": 0.7595869608338861,
        "sharpe": 0.2539529101675882,
-       "hurdle": 0.6698871434219078,
-       "n_trials": 18,
+       "hurdle": 1.074302506275801,
+       "n_trials": 385,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.039912339921987075,
+       "power": 0.0020465254647929923,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 3.476675621295948e-05,
+        "0.2": 0.00010731978549985134,
+        "0.3": 0.0003080927353541524,
+        "0.5": 0.0020465254647929923
+       },
        "family": "short_term_reversal",
-       "configurations": 18,
+       "configurations": 385,
+       "family_configurations": 385,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 39,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -21638,7 +22568,7 @@
        "trials": "family",
        "variance_floor": "1/(T-1)"
       },
-      "why": "deflated Sharpe 0.124 is below 0.9",
+      "why": "deflated Sharpe 0.011 is below 0.9",
       "judged": true
      },
      "s5": {
@@ -21921,7 +22851,15 @@
     ]
    },
    "universe_keys": 713,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "31c9f3f652eaeceb.csv",
+    "sha256": "31c9f3f652eaeceb2e74fe78d377a3ca7c0ba2bce66d162d9fdbc1a4c795a306",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "wide_stop",
@@ -21941,7 +22879,7 @@
     "rule": "dip_reversal",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "dip_reversal",
      "sha256": "f6f0c8a36c9564b0d2f027f7c958c6c3638701e36213dc77ec7e559c01f3a038",
@@ -21952,6 +22890,8 @@
      "first_committed_at": "2026-11-22T17:48:59+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -21966,7 +22906,7 @@
      "not_retroactive": false,
      "neighbours_at_most": true,
      "committed_before_first_run": false,
-     "unchanged_since_logged_runs": true,
+     "unchanged_since_logged_runs": null,
      "declares_gate_v3": false,
      "in_a_family": true,
      "family": "intraday_dip_reversal",
@@ -22037,22 +22977,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 6.880237138396612e-14,
+       "dsr": 4.9933632413130404e-14,
        "psr": 0.00019092233419223413,
        "sharpe": -1.2658032896191636,
-       "hurdle": 1.3705555696413243,
-       "n_trials": 7597,
+       "hurdle": 1.3856837482084967,
+       "n_trials": 8999,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.00011179127288680804,
+       "power": 9.47457379735365e-05,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.504852733236801e-07,
+        "0.2": 2.523055415527491e-06,
+        "0.3": 9.091147273652368e-06,
+        "0.5": 9.47457379735365e-05
+       },
        "family": "intraday_dip_reversal",
-       "configurations": 7597,
+       "configurations": 8999,
+       "family_configurations": 8999,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -22326,7 +23277,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "f8cef9be9006c9a4.csv",
+    "sha256": "f8cef9be9006c9a4903443efc16fc07812f709b321cb82536363cd36ae6e2bc4",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   },
   {
    "rule": "winners_run",
@@ -22346,7 +23305,7 @@
     "rule": "winners_run",
     "family": "intraday_dip_reversal",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "winners_run",
      "sha256": "d0c908698baf765c08acb17cfa8335373484ed43a5a1fbe97a0413c9790d5159",
@@ -22360,6 +23319,8 @@
      "first_committed_at": "2026-11-12T17:19:01+01:00",
      "amendments": [],
      "design_saw_holdout": null,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [],
      "versions": [
       {
@@ -22445,22 +23406,33 @@
      "s4": {
       "met": false,
       "numbers": {
-       "dsr": 5.265128839357396e-26,
+       "dsr": 3.3816964496938885e-26,
        "psr": 1.0720997345190407e-11,
        "sharpe": -2.424301984908341,
-       "hurdle": 1.3705555696413243,
-       "n_trials": 7597,
+       "hurdle": 1.3856837482084967,
+       "n_trials": 8999,
        "trial_sharpe_var": 0.0005181347150259067,
        "var_source": "variance of the logged trial Sharpes",
-       "power": 0.00011179127288680804,
+       "power": 9.47457379735365e-05,
        "power_ir": 0.5,
+       "power_grid": {
+        "0.1": 6.504852733236801e-07,
+        "0.2": 2.523055415527491e-06,
+        "0.3": 9.091147273652368e-06,
+        "0.5": 9.47457379735365e-05
+       },
        "family": "intraday_dip_reversal",
-       "configurations": 7597,
+       "configurations": 8999,
+       "family_configurations": 8999,
+       "primary_hypothesis": false,
+       "primary_why": "its pre-registration names no primary hypothesis",
        "trial_sharpes_used": 0,
        "trial_sharpe_series": "active_return",
        "trial_sharpes_absolute_only_flagged": 14,
-       "whole_registry_configurations": 9876,
+       "whole_registry_configurations": 11257,
        "sessions_judged": 1931,
+       "registry_short_by": 367,
+       "registry_note": "registry short by 367 rows; trials counted at the floor",
        "variance_of_trial_sharpes": null,
        "variance_floor": 0.0005181347150259067,
        "variance_floor_binds": true
@@ -22743,7 +23715,15 @@
     ]
    },
    "universe_keys": null,
-   "superseded": null
+   "superseded": null,
+   "data_snapshot": null,
+   "series": {
+    "file": "779d3ccadcc20fec.csv",
+    "sha256": "779d3ccadcc20fec0e7dc2d907dd77c9330bba95d7af7a4165351abab6059895",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   }
   }
  ],
  "books": [
@@ -22758,7 +23738,7 @@
     "gate_version": "3.1",
     "rule": "index_core",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "index_core",
      "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
@@ -22783,6 +23763,8 @@
       "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (22 Nov 2026, QA-Ops, before any run on real data)",
@@ -22924,13 +23906,19 @@
         "sharpe_spy": 0.8249779930680892,
         "sharpe_over_spy": 0.14306619734659837,
         "se": 0.1162798566067036,
-        "configurations": 18,
-        "hurdle": 0.2155681102110311,
-        "dsr": 0.26647398350079393,
+        "configurations": 379,
+        "hurdle": 0.34514604161596574,
+        "dsr": 0.041116429567267375,
         "psr": 0.890719019230554,
-        "power": 0.8778986207153794,
-        "power_ir": 0.5,
-        "why": "deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations)"
+        "power": 0.5200119059954496,
+        "power_sharpe_gain": 0.5,
+        "power_grid": {
+         "0.1": 0.0003497267602919545,
+         "0.2": 0.005706393059703771,
+         "0.3": 0.04747898568249992,
+         "0.5": 0.5200119059954496
+        },
+        "why": "deflated Sharpe over SPY's 0.041 is below 0.9 (N = 379 configurations)"
        }
       },
       "limit": {
@@ -22942,7 +23930,7 @@
         "trials": "book_idea"
        }
       },
-      "why": "the book's total return 29.05% is not above SPY's 180.16% over the same sessions (-151.11 points); deflated Sharpe over SPY's 0.266 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 29.05% is not above SPY's 180.16% over the same sessions (-151.11 points); deflated Sharpe over SPY's 0.041 is below 0.9 (N = 379 configurations)"
      },
      "b3": {
       "met": false,
@@ -22956,7 +23944,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "the book's total return 28.96% is not above SPY's 180.16% over the same sessions (-151.20 points); deflated Sharpe over SPY's 0.259 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 28.96% is not above SPY's 180.16% over the same sessions (-151.20 points); deflated Sharpe over SPY's 0.039 is below 0.9 (N = 379 configurations)"
      },
      "b4": {
       "met": false,
@@ -23040,7 +24028,9 @@
      "books": [
       "index_core"
      ],
-     "configurations": 18
+     "configurations": 379,
+     "short_by": 367,
+     "note": "registry short by 367 rows; trials counted at the floor"
     },
     "hindsight": [
      {
@@ -23401,8 +24391,8 @@
       "bootstrap_share_beating_spy": 0.0185,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.1162798566067036,
-      "hurdle": 0.2155681102110311,
-      "dsr": 0.26647398350079393,
+      "hurdle": 0.34514604161596574,
+      "dsr": 0.041116429567267375,
       "chance_met": false
      },
      "60": {
@@ -23421,8 +24411,8 @@
       "bootstrap_share_beating_spy": 0.011,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.09476470930997397,
-      "hurdle": 0.1756817551791777,
-      "dsr": 0.3653576823057419,
+      "hurdle": 0.28128400961013533,
+      "dsr": 0.07234632493586518,
       "chance_met": false
      },
      "120": {
@@ -23441,8 +24431,8 @@
       "bootstrap_share_beating_spy": 0.005,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.08299373131596362,
-      "hurdle": 0.15385985450306217,
-      "dsr": 0.44826189745139117,
+      "hurdle": 0.24634497047524276,
+      "dsr": 0.10667314672580074,
       "chance_met": false
      },
      "block_sensitive": false,
@@ -23450,6 +24440,21 @@
     }
    },
    "spy": "spy_total_return",
+   "cash": {
+    "judged": "zero",
+    "reported": "tbill",
+    "convention": "zero",
+    "decided_from": "2026-12-04",
+    "text": "0% judged here, T-bills shown (run before 04 Dec 2026)"
+   },
+   "series": {
+    "file": "147f8e10ec493e26.csv",
+    "sha256": "147f8e10ec493e264025ea9724a95ff7bdac83beec0e8cae3f496cf11bf44c18",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   },
+   "data_snapshot": null,
    "universe_keys": 489,
    "superseded": null,
    "sleeve_test": null,
@@ -23477,7 +24482,7 @@
     "gate_version": "3.1",
     "rule": "index_core",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "index_core",
      "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
@@ -23502,6 +24507,8 @@
       "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (22 Nov 2026, QA-Ops, before any run on real data)",
@@ -23643,13 +24650,19 @@
         "sharpe_spy": 0.8249779930680892,
         "sharpe_over_spy": 0.14107220823312017,
         "se": 0.11703518755587304,
-        "configurations": 18,
-        "hurdle": 0.21696839801708756,
-        "dsr": 0.25833392502336405,
+        "configurations": 379,
+        "hurdle": 0.34738804203481416,
+        "dsr": 0.03896264121406631,
         "psr": 0.8859722309905437,
-        "power": 0.8721879281433451,
-        "power_ir": 0.5,
-        "why": "deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations)"
+        "power": 0.5089483118709358,
+        "power_sharpe_gain": 0.5,
+        "power_grid": {
+         "0.1": 0.00034271266497723713,
+         "0.2": 0.005528382073302564,
+         "0.3": 0.04585402160130835,
+         "0.5": 0.5089483118709358
+        },
+        "why": "deflated Sharpe over SPY's 0.039 is below 0.9 (N = 379 configurations)"
        }
       },
       "limit": {
@@ -23661,7 +24674,7 @@
         "trials": "book_idea"
        }
       },
-      "why": "the book's total return 108.88% is not above SPY's 180.16% over the same sessions (-71.28 points); deflated Sharpe over SPY's 0.258 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 108.88% is not above SPY's 180.16% over the same sessions (-71.28 points); deflated Sharpe over SPY's 0.039 is below 0.9 (N = 379 configurations)"
      },
      "b3": {
       "met": false,
@@ -23675,7 +24688,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "the book's total return 108.48% is not above SPY's 180.16% over the same sessions (-71.68 points); deflated Sharpe over SPY's 0.252 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 108.48% is not above SPY's 180.16% over the same sessions (-71.68 points); deflated Sharpe over SPY's 0.037 is below 0.9 (N = 379 configurations)"
      },
      "b4": {
       "met": false,
@@ -23759,7 +24772,9 @@
      "books": [
       "index_core"
      ],
-     "configurations": 18
+     "configurations": 379,
+     "short_by": 367,
+     "note": "registry short by 367 rows; trials counted at the floor"
     },
     "hindsight": [
      {
@@ -24120,8 +25135,8 @@
       "bootstrap_share_beating_spy": 0.083,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.11703518755587304,
-      "hurdle": 0.21696839801708756,
-      "dsr": 0.25833392502336405,
+      "hurdle": 0.34738804203481416,
+      "dsr": 0.03896264121406631,
       "chance_met": false
      },
      "60": {
@@ -24140,8 +25155,8 @@
       "bootstrap_share_beating_spy": 0.052,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.09649942263944104,
-      "hurdle": 0.17889769373555142,
-      "dsr": 0.3475378669870295,
+      "hurdle": 0.28643304794296637,
+      "dsr": 0.06599009108023211,
       "chance_met": false
      },
      "120": {
@@ -24160,8 +25175,8 @@
       "bootstrap_share_beating_spy": 0.0285,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.08523556541748058,
-      "hurdle": 0.15801593066942024,
-      "dsr": 0.4212146823440358,
+      "hurdle": 0.25299926287530455,
+      "dsr": 0.09456625969661156,
       "chance_met": false
      },
      "block_sensitive": false,
@@ -24169,6 +25184,21 @@
     }
    },
    "spy": "spy_total_return",
+   "cash": {
+    "judged": "zero",
+    "reported": "tbill",
+    "convention": "zero",
+    "decided_from": "2026-12-04",
+    "text": "0% judged here, T-bills shown (run before 04 Dec 2026)"
+   },
+   "series": {
+    "file": "8674701a7401ab82.csv",
+    "sha256": "8674701a7401ab82a1e2812155e9679ad177f9307c7a892ea29efc54d7be744f",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   },
+   "data_snapshot": null,
    "universe_keys": 489,
    "superseded": null,
    "sleeve_test": null,
@@ -24196,7 +25226,7 @@
     "gate_version": "3.1",
     "rule": "index_core",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "index_core",
      "sha256": "3c5bba6d5fbb26800ea737823cf6eb67c46236e368d8ad724a9906121c96ea76",
@@ -24221,6 +25251,8 @@
       "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24, 25 and 26 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (22 Nov 2026, QA-Ops, before any run on real data)",
@@ -24362,13 +25394,19 @@
         "sharpe_spy": 0.8250115831435498,
         "sharpe_over_spy": 0.14041565638519057,
         "se": 0.1171694625862675,
-        "configurations": 18,
-        "hurdle": 0.2172173268977669,
-        "dsr": 0.25608094188206276,
+        "configurations": 379,
+        "hurdle": 0.3477866019967968,
+        "dsr": 0.03837708123352774,
         "psr": 0.884618955870012,
-        "power": 0.871161491849954,
-        "power_ir": 0.5,
-        "why": "deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations)"
+        "power": 0.5069955140471971,
+        "power_sharpe_gain": 0.5,
+        "power_grid": {
+         "0.1": 0.00034148889014377405,
+         "0.2": 0.005497494462448203,
+         "0.3": 0.04557203784960053,
+         "0.5": 0.5069955140471971
+        },
+        "why": "deflated Sharpe over SPY's 0.038 is below 0.9 (N = 379 configurations)"
        }
       },
       "limit": {
@@ -24380,7 +25418,7 @@
         "trials": "book_idea"
        }
       },
-      "why": "the book's total return 141.53% is not above SPY's 180.16% over the same sessions (-38.64 points); deflated Sharpe over SPY's 0.256 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 141.53% is not above SPY's 180.16% over the same sessions (-38.64 points); deflated Sharpe over SPY's 0.038 is below 0.9 (N = 379 configurations)"
      },
      "b3": {
       "met": false,
@@ -24394,7 +25432,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "the book's total return 140.96% is not above SPY's 180.16% over the same sessions (-39.20 points); deflated Sharpe over SPY's 0.249 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 140.96% is not above SPY's 180.16% over the same sessions (-39.20 points); deflated Sharpe over SPY's 0.037 is below 0.9 (N = 379 configurations)"
      },
      "b4": {
       "met": false,
@@ -24478,7 +25516,9 @@
      "books": [
       "index_core"
      ],
-     "configurations": 18
+     "configurations": 379,
+     "short_by": 367,
+     "note": "registry short by 367 rows; trials counted at the floor"
     },
     "hindsight": [
      {
@@ -24839,8 +25879,8 @@
       "bootstrap_share_beating_spy": 0.1815,
       "bootstrap_share_shallower_drawdown": 0.995,
       "se": 0.1171694625862675,
-      "hurdle": 0.2172173268977669,
-      "dsr": 0.25608094188206276,
+      "hurdle": 0.3477866019967968,
+      "dsr": 0.03837708123352774,
       "chance_met": false
      },
      "60": {
@@ -24859,8 +25899,8 @@
       "bootstrap_share_beating_spy": 0.134,
       "bootstrap_share_shallower_drawdown": 0.9975,
       "se": 0.09643521102476076,
-      "hurdle": 0.1787786535437747,
-      "dsr": 0.34538471808885596,
+      "hurdle": 0.2862424527248485,
+      "dsr": 0.06524483134602078,
       "chance_met": false
      },
      "120": {
@@ -24879,8 +25919,8 @@
       "bootstrap_share_beating_spy": 0.095,
       "bootstrap_share_shallower_drawdown": 0.999,
       "se": 0.08451833020778478,
-      "hurdle": 0.15668626753392217,
-      "dsr": 0.42367142615255,
+      "hurdle": 0.2508703395969469,
+      "dsr": 0.09562800513190275,
       "chance_met": false
      },
      "block_sensitive": false,
@@ -24888,6 +25928,21 @@
     }
    },
    "spy": "spy_total_return",
+   "cash": {
+    "judged": "zero",
+    "reported": "tbill",
+    "convention": "zero",
+    "decided_from": "2026-12-04",
+    "text": "0% judged here, T-bills shown (run before 04 Dec 2026)"
+   },
+   "series": {
+    "file": "71eae182513bdde4.csv",
+    "sha256": "71eae182513bdde4fca34e08f279ebc15bd12afca856906b588a395a4d2cb8b5",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   },
+   "data_snapshot": null,
    "universe_keys": 489,
    "superseded": null,
    "sleeve_test": null,
@@ -24916,7 +25971,7 @@
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "index_core_trend_momentum",
      "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
@@ -24941,6 +25996,8 @@
       "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (23 Nov 2026, quant research, before any run on real data)",
@@ -25090,13 +26147,19 @@
         "sharpe_spy": 0.8250115831435498,
         "sharpe_over_spy": 0.0599163367421281,
         "se": 0.13542725271290304,
-        "configurations": 18,
-        "hurdle": 0.2510649547594059,
-        "dsr": 0.07905617784987205,
+        "configurations": 379,
+        "hurdle": 0.40198002960117885,
+        "dsr": 0.005771572263743063,
         "psr": 0.6709089791622821,
-        "power": 0.7110976769255517,
-        "power_ir": 0.5,
-        "why": "deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations)"
+        "power": 0.2885012836792907,
+        "power_sharpe_gain": 0.5,
+        "power_grid": {
+         "0.1": 0.00022289029819156598,
+         "0.2": 0.0027772783522419923,
+         "0.3": 0.020946777434225385,
+         "0.5": 0.2885012836792907
+        },
+        "why": "deflated Sharpe over SPY's 0.006 is below 0.9 (N = 379 configurations)"
        }
       },
       "limit": {
@@ -25108,7 +26171,7 @@
         "trials": "book_idea"
        }
       },
-      "why": "the book's total return 36.80% is not above SPY's 180.16% over the same sessions (-143.36 points); deflated Sharpe over SPY's 0.079 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 36.80% is not above SPY's 180.16% over the same sessions (-143.36 points); deflated Sharpe over SPY's 0.006 is below 0.9 (N = 379 configurations)"
      },
      "b3": {
       "met": false,
@@ -25122,7 +26185,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "the book's total return 36.25% is not above SPY's 180.16% over the same sessions (-143.91 points); deflated Sharpe over SPY's 0.068 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 36.25% is not above SPY's 180.16% over the same sessions (-143.91 points); deflated Sharpe over SPY's 0.005 is below 0.9 (N = 379 configurations)"
      },
      "b4": {
       "met": false,
@@ -25307,7 +26370,9 @@
      "books": [
       "index_core_trend_momentum"
      ],
-     "configurations": 18
+     "configurations": 379,
+     "short_by": 367,
+     "note": "registry short by 367 rows; trials counted at the floor"
     },
     "hindsight": [
      {
@@ -25673,8 +26738,8 @@
       "bootstrap_share_beating_spy": 0.02,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.13542725271290304,
-      "hurdle": 0.2510649547594059,
-      "dsr": 0.07905617784987205,
+      "hurdle": 0.40198002960117885,
+      "dsr": 0.005771572263743063,
       "chance_met": false
      },
      "60": {
@@ -25693,8 +26758,8 @@
       "bootstrap_share_beating_spy": 0.0115,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.11028826033224363,
-      "hurdle": 0.20446045043465733,
-      "dsr": 0.09499597968663198,
+      "hurdle": 0.3273615706212569,
+      "dsr": 0.007654919360957767,
       "chance_met": false
      },
      "120": {
@@ -25713,8 +26778,8 @@
       "bootstrap_share_beating_spy": 0.005,
       "bootstrap_share_shallower_drawdown": 1.0,
       "se": 0.09880146570711243,
-      "hurdle": 0.1831653896908431,
-      "dsr": 0.10611782079734507,
+      "hurdle": 0.293266054756207,
+      "dsr": 0.009093121961770076,
       "chance_met": false
      },
      "block_sensitive": false,
@@ -25722,6 +26787,21 @@
     }
    },
    "spy": "spy_total_return",
+   "cash": {
+    "judged": "zero",
+    "reported": "tbill",
+    "convention": "zero",
+    "decided_from": "2026-12-04",
+    "text": "0% judged here, T-bills shown (run before 04 Dec 2026)"
+   },
+   "series": {
+    "file": "a28b70c501ff8047.csv",
+    "sha256": "a28b70c501ff804763f63a2efb9fcab14de193824f1b8a10ff62050961105e21",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   },
+   "data_snapshot": null,
    "universe_keys": 713,
    "superseded": null,
    "sleeve_test": {
@@ -25753,7 +26833,7 @@
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "index_core_trend_momentum",
      "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
@@ -25778,6 +26858,8 @@
       "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (23 Nov 2026, quant research, before any run on real data)",
@@ -25927,13 +27009,19 @@
         "sharpe_spy": 0.8249779930680892,
         "sharpe_over_spy": 0.12154047839145034,
         "se": 0.12173219810863346,
-        "configurations": 18,
-        "hurdle": 0.22567606001502521,
-        "dsr": 0.19615155324806302,
+        "configurations": 379,
+        "hurdle": 0.36132987725049515,
+        "dsr": 0.024430029028545283,
         "psr": 0.8409633589702722,
-        "power": 0.8344627806268463,
-        "power_ir": 0.5,
-        "why": "deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations)"
+        "power": 0.4433778095697062,
+        "power_sharpe_gain": 0.5,
+        "power_grid": {
+         "0.1": 0.00030367341420877597,
+         "0.2": 0.004569146003272979,
+         "0.3": 0.03710135861257723,
+         "0.5": 0.4433778095697062
+        },
+        "why": "deflated Sharpe over SPY's 0.024 is below 0.9 (N = 379 configurations)"
        }
       },
       "limit": {
@@ -25945,7 +27033,7 @@
         "trials": "book_idea"
        }
       },
-      "why": "the book's total return 121.79% is not above SPY's 180.16% over the same sessions (-58.38 points); deflated Sharpe over SPY's 0.196 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 121.79% is not above SPY's 180.16% over the same sessions (-58.38 points); deflated Sharpe over SPY's 0.024 is below 0.9 (N = 379 configurations)"
      },
      "b3": {
       "met": false,
@@ -25959,7 +27047,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "the book's total return 120.65% is not above SPY's 180.16% over the same sessions (-59.51 points); deflated Sharpe over SPY's 0.183 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 120.65% is not above SPY's 180.16% over the same sessions (-59.51 points); deflated Sharpe over SPY's 0.022 is below 0.9 (N = 379 configurations)"
      },
      "b4": {
       "met": false,
@@ -26144,7 +27232,9 @@
      "books": [
       "index_core_trend_momentum"
      ],
-     "configurations": 18
+     "configurations": 379,
+     "short_by": 367,
+     "note": "registry short by 367 rows; trials counted at the floor"
     },
     "hindsight": [
      {
@@ -26510,8 +27600,8 @@
       "bootstrap_share_beating_spy": 0.1085,
       "bootstrap_share_shallower_drawdown": 0.998,
       "se": 0.12173219810863346,
-      "hurdle": 0.22567606001502521,
-      "dsr": 0.19615155324806302,
+      "hurdle": 0.36132987725049515,
+      "dsr": 0.024430029028545283,
       "chance_met": false
      },
      "60": {
@@ -26530,8 +27620,8 @@
       "bootstrap_share_beating_spy": 0.0725,
       "bootstrap_share_shallower_drawdown": 0.9995,
       "se": 0.09819303669851606,
-      "hurdle": 0.18203743945588272,
-      "dsr": 0.2689134842470232,
+      "hurdle": 0.29146009394709077,
+      "dsr": 0.04177361255353112,
       "chance_met": false
      },
      "120": {
@@ -26550,8 +27640,8 @@
       "bootstrap_share_beating_spy": 0.046,
       "bootstrap_share_shallower_drawdown": 0.9995,
       "se": 0.085673398154685,
-      "hurdle": 0.15882761704831658,
-      "dsr": 0.3316998387273974,
+      "hurdle": 0.2542988537119798,
+      "dsr": 0.06062034978808216,
       "chance_met": false
      },
      "block_sensitive": false,
@@ -26559,6 +27649,21 @@
     }
    },
    "spy": "spy_total_return",
+   "cash": {
+    "judged": "zero",
+    "reported": "tbill",
+    "convention": "zero",
+    "decided_from": "2026-12-04",
+    "text": "0% judged here, T-bills shown (run before 04 Dec 2026)"
+   },
+   "series": {
+    "file": "60d96e9302b9289c.csv",
+    "sha256": "60d96e9302b9289c56ed75bedbe7b0ec5c0c5e14792b90bc2dde1a099197a57c",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   },
+   "data_snapshot": null,
    "universe_keys": 713,
    "superseded": null,
    "sleeve_test": {
@@ -26590,7 +27695,7 @@
     "gate_version": "3.1",
     "rule": "index_core_trend_momentum",
     "generated_at": "2026-12-09T14:56:54Z",
-    "gate_sha": "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013",
+    "gate_sha": "9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2",
     "prereg": {
      "rule": "index_core_trend_momentum",
      "sha256": "96be71192a2f71eb1998f3f4074e1b1467848fa3027f65083c1cb51c552a25d6",
@@ -26615,6 +27720,8 @@
       "## Amendment 7 (8 Dec 2026, Product-ops, decision 24 and #731 A1, after the runs of 24 to 30 Nov 2026): B2 is \"beat SPY outright\""
      ],
      "design_saw_holdout": true,
+     "primary": null,
+     "primary_declared_at": null,
      "amendment_log": [
       {
        "amendment": "## Amendment 1 (23 Nov 2026, quant research, before any run on real data)",
@@ -26764,13 +27871,19 @@
         "sharpe_spy": 0.8249779930680892,
         "sharpe_over_spy": 0.1007743418919738,
         "se": 0.10848688244308553,
-        "configurations": 18,
-        "hurdle": 0.20112092423748312,
-        "dsr": 0.17749202533657757,
+        "configurations": 379,
+        "hurdle": 0.3220146561509341,
+        "dsr": 0.02070866192460837,
         "psr": 0.8235316379059909,
-        "power": 0.9296820824859925,
-        "power_ir": 0.5,
-        "why": "deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations)"
+        "power": 0.6402266555026124,
+        "power_sharpe_gain": 0.5,
+        "power_grid": {
+         "0.1": 0.00043733262794297113,
+         "0.2": 0.008058690905877054,
+         "0.3": 0.06884132216169786,
+         "0.5": 0.6402266555026124
+        },
+        "why": "deflated Sharpe over SPY's 0.021 is below 0.9 (N = 379 configurations)"
        }
       },
       "limit": {
@@ -26782,7 +27895,7 @@
         "trials": "book_idea"
        }
       },
-      "why": "the book's total return 138.40% is not above SPY's 180.16% over the same sessions (-41.76 points); deflated Sharpe over SPY's 0.177 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 138.40% is not above SPY's 180.16% over the same sessions (-41.76 points); deflated Sharpe over SPY's 0.021 is below 0.9 (N = 379 configurations)"
      },
      "b3": {
       "met": false,
@@ -26796,7 +27909,7 @@
       "limit": {
        "costs_multiple": 2.0
       },
-      "why": "the book's total return 137.19% is not above SPY's 180.16% over the same sessions (-42.98 points); deflated Sharpe over SPY's 0.166 is below 0.9 (N = 18 configurations)"
+      "why": "the book's total return 137.19% is not above SPY's 180.16% over the same sessions (-42.98 points); deflated Sharpe over SPY's 0.018 is below 0.9 (N = 379 configurations)"
      },
      "b4": {
       "met": false,
@@ -26981,7 +28094,9 @@
      "books": [
       "index_core_trend_momentum"
      ],
-     "configurations": 18
+     "configurations": 379,
+     "short_by": 367,
+     "note": "registry short by 367 rows; trials counted at the floor"
     },
     "hindsight": [
      {
@@ -27347,8 +28462,8 @@
       "bootstrap_share_beating_spy": 0.147,
       "bootstrap_share_shallower_drawdown": 0.995,
       "se": 0.10848688244308553,
-      "hurdle": 0.20112092423748312,
-      "dsr": 0.17749202533657757,
+      "hurdle": 0.3220146561509341,
+      "dsr": 0.02070866192460837,
       "chance_met": false
      },
      "60": {
@@ -27367,8 +28482,8 @@
       "bootstrap_share_beating_spy": 0.102,
       "bootstrap_share_shallower_drawdown": 0.996,
       "se": 0.08835266019329288,
-      "hurdle": 0.16379462914548804,
-      "dsr": 0.23783589906297883,
+      "hurdle": 0.2622515354064989,
+      "dsr": 0.0338015122529159,
       "chance_met": false
      },
      "120": {
@@ -27387,8 +28502,8 @@
       "bootstrap_share_beating_spy": 0.063,
       "bootstrap_share_shallower_drawdown": 0.998,
       "se": 0.07856934390866697,
-      "hurdle": 0.14565760124901544,
-      "dsr": 0.2839128447909529,
+      "hurdle": 0.23321234505957014,
+      "dsr": 0.045934573864047853,
       "chance_met": false
      },
      "block_sensitive": false,
@@ -27396,6 +28511,21 @@
     }
    },
    "spy": "spy_total_return",
+   "cash": {
+    "judged": "zero",
+    "reported": "tbill",
+    "convention": "zero",
+    "decided_from": "2026-12-04",
+    "text": "0% judged here, T-bills shown (run before 04 Dec 2026)"
+   },
+   "series": {
+    "file": "bd9b64277674b9d9.csv",
+    "sha256": "bd9b64277674b9d95a1bfc20c4dcb23a3aaa27d04139c253a10596ed59ace6b1",
+    "rows": 1931,
+    "first": "2017-05-01",
+    "last": "2024-12-31"
+   },
+   "data_snapshot": null,
    "universe_keys": 713,
    "superseded": null,
    "sleeve_test": {
