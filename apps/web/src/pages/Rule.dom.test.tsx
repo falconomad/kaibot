@@ -156,5 +156,27 @@ describe("R2: the Change level sheet", () => {
     await act(async () => { button("Change level").click(); });
     await act(async () => { radio("conservative").click(); });
     expect(page()).toContain("The pot is 9.5% below its peak. At Steady the rule would end at 13%.");
+    expect(button(/^Change to Steady/).className).toBe("primary");
+  });
+
+  it("past the new level's end line the note is red and the confirm turns destructive, naming the end (#1353)", async () => {
+    const o = overview();
+    (o.heartbeat[0].detail as { multi_day: { book_line: { drawdown_pct: number } } }).multi_day.book_line.drawdown_pct = 15;
+    await open(o);
+    await act(async () => { button("Change level").click(); });
+    await act(async () => { radio("conservative").click(); });
+    expect(document.querySelector('[role="alert"].loss')?.textContent).toBe("The pot is 15% below its peak: at Steady kaibo ends this rule in the next session and sells every stock.");
+    const end = button(/^End the rule: change to Steady$/);
+    expect(end.className).toBe("destructive");
+    expect(page()).toMatch(/buys nothing new while the stocks are above the new limit/);
+    // Balanced (21%) is not past: the usual button
+    await act(async () => { radio("balanced").click(); });
+    expect(button(/^Change to Balanced from /).className).toBe("primary");
+    expect(sent.calls).toEqual([]);
+  });
+
+  it("Evidence: ideas tested is never a guessed number", async () => {
+    await open();
+    expect(page()).toMatch(/Ideas tested\s*not available yet/);
   });
 });
