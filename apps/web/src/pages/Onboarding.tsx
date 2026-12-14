@@ -132,7 +132,7 @@ export function Onboarding() {
             <p><b>What to expect:</b> success means beating SPY and cash after costs, by a small margin. Expect 4–5 losing days in 10, and some red weeks.
               The replays so far show no reliable edge.</p>
             <p><b>What it won't do:</b> promise profit, or go live on its own. That takes a rule passing the go / no-go test set in advance, on its live paper record, then a conversation.</p>
-            <p><b>What you keep:</b> pause entries, and flatten and stop. Level changes apply from the next session.</p>
+            <p><b>What you keep:</b> pause buying, and sell everything and end the run. Level changes apply from the next session.</p>
             <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
               I understand this is an experiment and losing days are part of it.

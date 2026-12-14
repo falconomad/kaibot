@@ -102,7 +102,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
     );
   else if (active && !engineLive)
     rows.push(
-      <StatusRow key="off" tone="warn" title={engine?.late ? "The engine hasn't started" : "The engine isn't running"} text={engine?.note || "Engine offline · no new trades until it is back"}>
+      <StatusRow key="off" tone="warn" title={engine?.late ? `${NAME} hasn't started` : `${NAME} is not running`} text={engine?.note || `${NAME} is not running · no new trades until it is back`}>
         <p>{engine?.late
           ? "The Mac should have started the engine by now, and it has not checked in. The market is not open yet: start it before the open."
           : "The market is open, but nothing new trades until the engine runs again."} Start it on your Mac: open Terminal in
@@ -142,7 +142,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
     );
   } else if (run.kind === "paper")
     rows.push(
-      <StatusRow key="phase" tone="info" title="Test phase" text="Test phase: paper only, testing the systems">
+      <StatusRow key="phase" tone="info" title="Paper only" text={`Paper only: ${NAME} is testing its systems`}>
         <p>{TEST_PHASE.text}</p>
         <p><a href={TEST_PHASE.url} target="_blank" rel="noopener noreferrer">{TEST_PHASE.link}<span className="sr-only"> (opens in a new tab)</span></a></p>
       </StatusRow>,

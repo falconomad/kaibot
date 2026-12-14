@@ -38,9 +38,9 @@ const ageText = (s: number) =>
   s < 120 ? `${Math.round(s)} s ago` : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 
 const PROC: Record<string, { name: string; what: string; staleS: number }> = {
-  engine: { name: "Engine", what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
+  engine: { name: NAME, what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
   // third audit, W-2: since #120 the watchdog never sells a multi-day stock (engine/watchdog.py, engine/failsafe.py)
-  watchdog: { name: "Watchdog", what: "separate process: if the engine goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none", staleS: 60 },
+  watchdog: { name: "Backup guard", what: `separate process: if ${NAME} goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none`, staleS: 60 },
 };
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
@@ -76,10 +76,10 @@ function Proc({ h }: { h: Heartbeat }) {
  *  put an emergency stop order under each multi-day stock that has no stop order (10% below the last price:
  *  engine/failsafe.py EMERGENCY_STOP_PCT, migration 0019) and sell day-trade shares only before the close. What they
  *  would do, not an order that exists now: whether a holding has a stop order is the book's to say (lib/stopfacts.ts). */
-export const WATCHDOG_TEXT = "A separate process on the same Mac. If the engine goes quiet while the market is open, it cancels buys that have not filled "
+export const WATCHDOG_TEXT = `A separate process on the same Mac. If ${NAME} goes quiet while the market is open, it cancels buys that have not filled `
   + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. "
   + "At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
-export const SAFETY_NET_TEXT = "If the engine's heartbeat is more than 3 minutes old while the market is open, the database does the watchdog's job by itself, even if your Mac is off: "
+export const SAFETY_NET_TEXT = `If ${NAME} has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: `
   + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. "
   + "At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 
@@ -236,7 +236,7 @@ export function Health() {
       <div className={`headline safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
         <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: LINE_DOT[line.tone] }} aria-hidden="true" />
         <span><b>{line.state}</b> {line.next}
-          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what="Engine" inline /></> : <> · has not checked in yet</>}</span></span>
+          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what={NAME} inline /></> : <> · has not checked in yet</>}</span></span>
       </div>
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
@@ -270,35 +270,35 @@ export function Health() {
       <ul className="rows">
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
-        <CheckRow ok={chip.live || chip.asleep} name="Engine" line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
+        <CheckRow ok={chip.live || chip.asleep} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
           : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
           <p>{PROC.engine.what}.</p>
-          <div className="kv"><span>Heartbeat state (the engine's own word)</span><span /><span className="v">{String(d.state ?? "—")}</span>
-            <span>Last heartbeat</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
-            {typeof d.code_sha === "string" && <><span>Code version</span><span /><span className="v num">{d.code_sha}</span></>}</div>
+          <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
+            <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
+            </div>
         </CheckRow>
-        <CheckRow ok={wdOk} name="Watchdog" line={watchdog ? `${String(wd.state ?? "watching")} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
+        <CheckRow ok={wdOk} name="Backup guard" line={watchdog ? `${procState(wd.state ?? "watching").toLowerCase()} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
           <p>{WATCHDOG_TEXT}</p>
         </CheckRow>
-        <CheckRow ok={h.deadman.armed} name="Safety net" line={h.deadman.armed ? `Armed · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not armed"}>
+        <CheckRow ok={h.deadman.armed} name="Last-resort stop" line={h.deadman.armed ? `Ready · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not ready"}>
           <p>{SAFETY_NET_TEXT}</p>
           <div className="kv">
-            <span>Armed (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
+            <span>Ready (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
             <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>
             <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
         </CheckRow>
         <CheckRow ok={d.account_clean !== false} name="Paper account" line={d.account_clean === false ? `Has positions or orders ${NAME} didn't place` : "Clean"}>
-          <p>{d.account_clean === false ? `The paper account holds positions or orders ${NAME} didn't place. Entries stay off until it is clean.`
+          <p>{d.account_clean === false ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
             : `The paper account holds only what ${NAME} placed.`}</p>
         </CheckRow>
         {recon ? (
-          <CheckRow id="books" ok={recon.ok} name="Books and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
+          <CheckRow id="books" ok={recon.ok} name="Records and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
             <ReconcileAccept state={recon} engineLive={chip.live} waiting={h.pending_commands.some((c) => c.kind === "accept_reconcile")} />
           </CheckRow>
         ) : (
-          <Sheet open={books} onClose={() => setBooks(false)} title="Books and broker">
-            <p>{NAME} hasn't reported a check of its books against the broker yet. The engine checks again at its next start
+          <Sheet open={books} onClose={() => setBooks(false)} title="Records and broker">
+            <p>{NAME} hasn't reported a check of its records against the broker yet. It checks again at its next start
               and shows any difference here.</p>
           </Sheet>
         )}
@@ -311,10 +311,10 @@ export function Health() {
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
-        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the bar for real money</span></span>
+        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the pass mark for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>
-      {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for the engine: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
+      {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
 
       <Accordion title="Technical details" hint="version, processes, LLM budget, halts, log">
         <VersionCard h={h} />
@@ -344,7 +344,7 @@ export function Health() {
               <tr key={i}>
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
                 <td title={`code: ${e.type}`}>{eventText(e)}
-                  {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the books</a></>}</td>
+                  {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
                 <td className="muted num" style={{ fontSize: 13, maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {summary(e.payload)}</td>
               </tr>))}</tbody>
@@ -392,12 +392,12 @@ function ShadowRow({ reviews }: { reviews: ShadowReview[] }) {
   return (
     <li>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="row-mid"><b>Pre-open reviewer</b>
+        <span className="row-mid"><b>News check</b>
           <span className="muted">{shadowLine(first)}{reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}</span>
-          <span className="observer-tag">observer · no effect on trades</span></span>
+          <span className="observer-tag">watching only · no effect on trades</span></span>
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Pre-open reviewer">
-        <p><span className="observer-tag">observer · no effect on trades</span></p>
+      <Sheet open={open} onClose={() => setOpen(false)} title="News check (watching only)">
+        <p><span className="observer-tag">watching only · no effect on trades</span></p>
         <p>Before the open an AI reviewer reads each multi-day plan and says what it would allow, halve or veto. It only
           watches: the plan, the orders and the fills are the same with it on or off. Its record is kept to judge it later.</p>
         <ul className="shadow-list">{reviews.map((r) => (

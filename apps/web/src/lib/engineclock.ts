@@ -2,6 +2,7 @@
 // starts on weekdays at 13:45 CET, before the 09:30 ET open. An engine that is off outside market hours is asleep, a
 // calm and neutral state; off during market hours (09:30-16:00 ET on a trading day) it is the amber warning.
 // Pure: unit-tested in nightfix.test.tsx.
+import { NAME } from "../brand/brand";
 import type { Heartbeat } from "./api";
 import { OPEN_MIN, closeMin, isTradingDay } from "./nyse";
 
@@ -55,19 +56,19 @@ export interface EngineClock { kind: "asleep" | "off" | "offline" | "late"; text
  *  wake time has passed without a heartbeat (amber, W-11); otherwise asleep (the Mac's night) or off (its waking
  *  hours), both neutral. */
 export function engineClock(now: Date, beat?: Pick<Heartbeat, "ts" | "detail"> | null, tz?: string): EngineClock {
-  if (marketHours(now, beat)) return { kind: "offline", text: "Engine offline · no new trades until it is back", wake: null };
+  if (marketHours(now, beat)) return { kind: "offline", text: `${NAME} is not running · no new trades until it is back`, wake: null };
   // W-11 (#886): the Mac's wake time has passed on a trading day and the engine has not checked in: amber, not calm
   const late = lateSince(now, beat);
   if (late) {
     const at = wakeText(now, late, tz);
-    return { kind: "late", text: `Engine expected since ${at}, not seen yet · check the Mac before the open`, wake: at };
+    return { kind: "late", text: `${NAME} expected since ${at}, not seen yet · check the Mac before the open`, wake: at };
   }
   const b = parts(now, ENGINE_WAKE.tz);
   // the Mac's waking hours, outside market hours (before the open, or between the close and 22:20): off, still calm
   if (!WEEKEND.includes(b.wd) && b.min >= ENGINE_WAKE.h * 60 + ENGINE_WAKE.m && b.min < ENGINE_SLEEP.h * 60 + ENGINE_SLEEP.m)
-    return { kind: "off", text: "Engine off · market closed", wake: null };
+    return { kind: "off", text: `${NAME} is not running · market closed`, wake: null };
   const wake = wakeText(now, nextWake(now), tz);
-  return { kind: "asleep", text: `Engine asleep · starts ${wake}`, wake };
+  return { kind: "asleep", text: `${NAME} asleep · starts ${wake}`, wake };
 }
 
 /** Third audit, W-11 (#886): how long after the Mac's wake time an engine that has not checked in counts as late. */

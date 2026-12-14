@@ -189,7 +189,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
       ) : (
         <div className="chart" ref={viewRef}>
           <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} role="img" aria-label={`${view === "peak" ? `Pot ${belowText(-lastP.a)}${endLine ? `; the rule ends at ${Number(endLine.toFixed(1))}% below peak` : ""}`
-              : view === "pct" ? `Pot ${pctText(lastP.a)} versus ${bench.short} ${pctText(lastP.b ?? 0)}` : `Pot ${money(last.pot)} versus ${bench.short} ${money(last.spy)}`} at the end${marks ? `; ${data.filter((d) => days.has(d.session)).length} order days marked` : ""}${markers.length ? `; ${markers.length} chapter change${markers.length === 1 ? "" : "s"} marked` : ""}`}
+              : view === "pct" ? `Pot ${pctText(lastP.a)} versus ${bench.short} ${pctText(lastP.b ?? 0)}` : `Pot ${money(last.pot)} versus ${bench.short} ${money(last.spy)}`} at the end${marks ? `; ${data.filter((d) => days.has(d.session)).length} order days marked` : ""}${markers.length ? `; ${markers.length} settings change${markers.length === 1 ? "" : "s"} marked` : ""}`}
             onPointerMove={move} onPointerLeave={() => setHover(null)}>
             {g.ticks.map((t) => (
               <g key={t}>

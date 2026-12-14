@@ -15,6 +15,7 @@ import { InviteCard } from "../components/InviteCard";
 import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
+import { NAME } from "../brand/brand";
 const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
 
 const STATUS: Record<string, string> = {
@@ -83,8 +84,8 @@ export function Settings() {
           <span>Level now</span><span /><span className="v">{plan.current ? LEVELS[plan.current].name : "—"}</span>
           <span>Scheduled change</span><span /><span className="v">{plan.next ? `${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}` : "none"}</span>
         </div>
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>A level change never applies mid-session: it starts a new segment at the next open, so each
-          level's statistics stay clean.</p>
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>A level change never applies mid-session: it applies from the next open, and the results
+          since your last change are shown on their own.</p>
       </section>
       {/* page_map_v5.md section 7: Pause and Sell everything moved to the Safety page (pages/Health.tsx) */}
       <p className="muted settings-safety" style={{ margin: 0 }}>Pause buying or sell everything on <Link to="/safety">Safety</Link>.</p>
@@ -105,7 +106,7 @@ export function Settings() {
         {/* page_map_v5.md section 7 (#1319): Start over is a plain row here, never the page's primary button. With a run in
             progress it sells that run's stocks and ends it; the wizard opens on a screen that says what it holds. */}
         <Link to="/start" className="more-row startover-row">
-          <span><b>{inProgress ? "Start over…" : "Start a new run…"}</b>
+          <span><b>Start over…</b>
             <span className="muted">{inProgress ? "Sells every stock of the run in progress and ends it, then starts a new run" : "A new amount and level"}</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
         </Link>
@@ -115,11 +116,11 @@ export function Settings() {
           and, for this run, the engine's own figures from its heartbeat. The day-rule table below is the retired rules'. */}
       <section className="card" aria-labelledby="lv-h">
         <h2 id="lv-h">The levels</h2>
-        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>What each level allows the book that trades now: it buys the strongest stocks of the
+        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>What each level allows the rule that trades now: it buys the strongest stocks of the
           S&amp;P 500 and holds them overnight, for weeks.</p>
         <table className="list" tabIndex={0} aria-label="The levels">
-          <thead><tr><th>Level</th><th className="r">Most invested</th><th className="r">Largest stock</th><th className="r">Stocks</th>
-            <th className="r">One sector</th><th className="r">Daily stop</th><th className="r">Book ends at</th></tr></thead>
+          <thead><tr><th>Level</th><th className="r">Most invested</th><th className="r">Most in one stock</th><th className="r">Stocks</th>
+            <th className="r">One sector</th><th className="r">Ends at</th></tr></thead>
           <tbody>{(Object.keys(LEVELS) as Level[]).map((k) => {
             const b = BOOK_LEVELS[k], cur = k === plan.current;
             const cap = cur && runRule?.capPct != null ? runRule.capPct : b.capPct;
@@ -128,22 +129,21 @@ export function Settings() {
               <tr key={k} style={cur ? { background: "var(--paper)" } : undefined}>
                 <td><b>{LEVELS[k].name}</b>{cur && <span className="muted"> · current</span>}</td>
                 <td className="r num">{cap}%</td><td className="r num">{b.namePct}%</td><td className="r num">{b.names}</td>
-                <td className="r num">{b.sectorPct}%</td><td className="r num">−{LEVELS[k].stop}%</td>
-                <td className="r num">−{end}% from peak</td>
+                <td className="r num">{b.sectorPct}%</td>
+                <td className="r num">{end}% below peak</td>
               </tr>
             );
           })}</tbody>
         </table>
         {line && <p style={{ fontSize: 14, marginBottom: 0 }}>This run now: {line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`},
-          ends at {Number(line.endPct.toFixed(1))}% (the engine&apos;s figure).</p>}
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The engine enforces these from config/profiles.yaml; the dashboard only shows them.
-          The book holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at
-          least {BOOK_LEVELS.aggressive.cashPct}% stays in cash. The daily stop blocks new buys for the rest of the day when the pot falls that much
-          in one day; the book keeps what it holds. At its end line the book sells everything and the run buys nothing more.</p>
+          ends at {Number(line.endPct.toFixed(1))}% below its peak ({NAME}&apos;s own figure).</p>}
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{NAME} enforces these itself; the dashboard only shows them.
+          The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at
+          least {BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, {NAME} sells everything and the run buys nothing more.</p>
         <Accordion title="Retired day rules" hint="switched off; not trading">
           <table className="list" tabIndex={0} aria-label="Retired day rules">
-            <thead><tr><th>Level</th><th className="r">Risk per trade</th><th className="r">Largest position</th>
-              <th className="r">Positions</th><th className="r">Run ends at</th><th>Strategies</th></tr></thead>
+            <thead><tr><th>Level</th><th className="r">Risk per trade</th><th className="r">Most in one stock</th>
+              <th className="r">Positions</th><th className="r">Ends at (below peak)</th><th>Rules</th></tr></thead>
             <tbody>{(Object.keys(LEVELS) as Level[]).map((k) => {
               const l = LEVELS[k];
               return (
@@ -151,13 +151,13 @@ export function Settings() {
                   <td><b>{l.name}</b></td>
                   <td className="r num">{l.risk}% ({money((run.amount_usd * l.risk) / 100)})</td>
                   <td className="r num">{l.pos}%</td><td className="r num">{l.maxPositions}</td>
-                  <td className="r num">−{l.runDd}%</td><td className="muted lv-strat">{l.strategies}</td>
+                  <td className="r num">{l.runDd}%</td><td className="muted lv-strat">{l.strategies}</td>
                 </tr>
               );
             })}</tbody>
           </table>
           <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>These applied to the intraday rules, which bought and sold within the day and are
-            switched off. They do not limit the book above.</p>
+            switched off. They do not limit the rule above.</p>
         </Accordion>
       </section>
 
