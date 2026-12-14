@@ -473,10 +473,13 @@ export function Shell() {
           </main>
         </div>
       )}
-      <LogoCredit />
       <TabBar dot={red.length ? "breach" : dot} />
-      {/* page_map_v5.md section 3: New run (now Settings › Runs › Start over…) and Sign out (the account menu) leave the footer */}
-      <div className="foot">Paper trading only · simulated money · <Link to="/how">Help</Link></div>
+      {/* W4-15 (#1267): the credit and the footer line sit in one footer landmark, so no content is outside a landmark.
+          page_map_v5.md section 3: New run (now Settings › Runs › Start over…) and Sign out (the account menu) leave it */}
+      <footer className="site-foot">
+        <LogoCredit />
+        <div className="foot">Paper trading only · simulated money · <Link to="/how">Help</Link></div>
+      </footer>
     </div>
   );
 }

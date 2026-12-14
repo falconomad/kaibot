@@ -69,7 +69,8 @@ describe("Content-Security-Policy (report-only)", () => {
   it("allows the Supabase project the engine and the scripts name, over https and wss, and no broker", () => {
     const url = /DEFAULT_SUPABASE_URL = "([^"]+)"/.exec(py)![1];
     const host = new URL(url).host;
-    expect(directive("connect-src")).toEqual(["'self'", `https://${host}`, `wss://${host}`]);
+    // #1255: plus GitHub's public REST API (Safety's "main is N commits ahead of the running release"; no token)
+    expect(directive("connect-src")).toEqual(["'self'", `https://${host}`, `wss://${host}`, "https://api.github.com"]);
     expect(csp).not.toMatch(/alpaca/);
   });
 });

@@ -80,7 +80,7 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
     expect(html).toMatch(/<select aria-label="Run shown"/);
     const t = text(html);
     for (const h of ["This run", "The levels", "All runs", "Account"]) expect(t).toContain(h);
-    expect(t).toContain("Pick a run in the Run menu above to look at it.");
+    expect(t).toContain("Pick one under \"Run shown\" above to look at it.");
   });
   it("one run: no picker, the run's name as before", () => {
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov() }), pickRun: () => {} } });

@@ -146,10 +146,10 @@ describe("3. the engine at night is asleep, not offline", () => {
   });
   it("23:35 CET: asleep, starting at 13:45 Berlin time, in the viewer's time", () => {
     const c = engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "Europe/Berlin");
-    expect(c).toMatchObject({ kind: "asleep", text: "kaibo asleep · starts 13:45" });
-    expect(engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "America/New_York").text).toBe("kaibo asleep · starts 07:45");
+    expect(c).toMatchObject({ kind: "asleep", text: "kaibo asleep · starts 13:45 (07:45 ET)" });
+    expect(engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "America/New_York").text).toBe("kaibo asleep · starts 07:45 ET");
     // Friday night: Monday
-    expect(engineClock(new Date("2026-11-20T22:35:00Z"), beat("2026-11-20T21:20:00Z"), "Europe/Berlin").text).toBe("kaibo asleep · starts Mon 13:45");
+    expect(engineClock(new Date("2026-11-20T22:35:00Z"), beat("2026-11-20T21:20:00Z"), "Europe/Berlin").text).toBe("kaibo asleep · starts Mon 13:45 (07:45 ET)"); // Product, 12 Dec: with its zone
   });
   it("offline during market hours is still the amber warning", () => {
     expect(engineClock(new Date("2026-11-19T15:00:00Z"), beat("2026-11-19T14:50:00Z", "trading"), "Europe/Berlin").kind).toBe("offline");

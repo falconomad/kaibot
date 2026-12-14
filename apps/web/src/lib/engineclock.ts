@@ -3,6 +3,7 @@
 // calm and neutral state; off during market hours (09:30-16:00 ET on a trading day) it is the amber warning.
 // Pure: unit-tested in nightfix.test.tsx.
 import { NAME } from "../brand/brand";
+import { clock } from "./fmt";
 import type { Heartbeat } from "./api";
 import { OPEN_MIN, closeMin, isTradingDay } from "./nyse";
 
@@ -43,10 +44,11 @@ export function nextWake(now: Date): Date {
   return new Date(now.getTime() + 86_400_000);
 }
 
-/** "13:45" in the viewer's time zone when it is within a day, else with its weekday ("Mon 13:45"). */
+/** "13:45 (07:45 ET)": the viewer's clock, then New York's (lib/fmt.ts clock, the time rule of content_guide.md section 4;
+ *  Product, 12 Dec 2026: "starts Mon 13:45" had no zone); with its weekday when more than a day away ("Mon 13:45 (07:45 ET)"). */
 export function wakeText(now: Date, at: Date, tz?: string): string {
   const zone = tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  const hm = clock(at, zone);
   return at.getTime() - now.getTime() < 86_400_000 ? hm : `${parts(at, zone).wd} ${hm}`;
 }
 

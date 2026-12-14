@@ -33,7 +33,7 @@ describe("Engine health page states", () => {
     expect(t).toContain("No process has reported yet.");
     expect(t).toContain("No halts recorded.");
     expect(t).toContain("Nothing logged yet.");
-    expect(t).toContain("No scan yet today");
+    expect(t).not.toContain("Today's scan"); // #1334 b: the retired dip rule's scan is no Safety row
     expect(t).toContain("Last-resort stop Not ready");
     expect(t).toContain("Code version running now not reported");
     expect(hasStatus(html)).toBe(false);

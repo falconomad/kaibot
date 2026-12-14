@@ -31,8 +31,9 @@ describe("Run & settings page states", () => {
   it("empty: a fresh run with no level change and no other runs", () => {
     const html = render(<Settings />, { ctx: ctxFor(paperRun({ level: null, started_on: null })) });
     const t = text(html);
-    expect(t).toContain("Scheduled change none");
-    expect(t).toContain("Started / ended — / —");
+    // #1335 a: two sentences, not a record card
+    expect(t).toContain("This run starts at the next open with $10,000.00. It waits for the next open; no level change is scheduled.");
+    expect(t).not.toContain("Scheduled change");
     expect(t).not.toContain("Pause entries");
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);

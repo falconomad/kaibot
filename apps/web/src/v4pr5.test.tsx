@@ -32,7 +32,7 @@ describe("Engine: status first", () => {
     expect(t).toContain("Safety checks kaibo Running · mac OK Backup guard watching");
     expect(t).toContain("Last-resort stop Ready");
     expect(t).toContain("Paper account Clean");
-    expect(t).toContain("Today Today's scan No scan yet today Trend momentum Experiment: failed the ten-year test Rule");
+    expect(t).toContain("Today Trend momentum Experiment: failed the ten-year test Rule"); // #1334 b: no day-scan row
     expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Technical details<\/span>/);
   });
 });
