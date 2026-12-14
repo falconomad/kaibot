@@ -39,6 +39,12 @@ export function OffNote() {
     </p>
   );
 }
+/** #1320 (UI-02, audit 5), stop-gap: the day rules are switched off (config/profiles.yaml `intraday.enabled: false`;
+ *  CLAUDE.md, M10 1.19). While they are, these pages show no apply flow ("Review & apply", "Apply at next open") and no
+ *  estimate that reads as current trading (trades a month, dollars a trade, the daily stop). The settings stay editable
+ *  and drafts are saved, but nothing here is scheduled. Whether to hide or remove these pages, and the Rule page that
+ *  replaces them, is the owner's decision (#1337); this flag only keeps them from looking live meanwhile. */
+export const DAY_RULES_ON = false;
 export const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export interface Ctx { b: Bounds; themes: Themes; universe: string[]; level: Level; levelName: string }

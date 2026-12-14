@@ -67,7 +67,8 @@ trap 'echo; echo "Stopped. Run again to resume."; exit 130' INT TERM
 LOG=logs/fetch_daily.log
 TO_LOG="$LOG"
 [ "$LOG" -ef /dev/stdout ] && TO_LOG=/dev/null
-awake .venv/bin/python scripts/fetch_daily.py --env "$ENV_FILE" --per-min "$PER_MIN" --lock-held ${ARGS[@]+"${ARGS[@]}"} \
+awake .venv/bin/python scripts/fetch_daily.py --env "$ENV_FILE" --per-min "$PER_MIN" --lock-held --incremental \
+  ${ARGS[@]+"${ARGS[@]}"} \
   2>&1 | tee "$TO_LOG"
 echo "Checking (offline)…"
 rc=0
@@ -113,5 +114,21 @@ fi
 if [ "$erc" = 1 ] && [ -f scripts/healthcheck.py ]; then
   .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily bars: $EVERDICT" >/dev/null 2>&1 \
     || echo "The session envelope check failed and its ping could not be sent."
+fi
+# #1238 (audit 4, D4-4): the committed S&P 500 membership against an index fund's holdings file (one request, no
+# key). Report only: the verdict (OK / WARN / UNREADABLE) goes into the log and never changes this script's exit code.
+echo "Comparing the membership with the fund's holdings…"
+.venv/bin/python scripts/fetch_index_holdings.py --data data 2>&1 | tee logs/index_holdings.log || true
+HVERDICT="$(tail -n 1 logs/index_holdings.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== index holdings check $(date '+%Y-%m-%d %H:%M:%S %Z'): $HVERDICT" >>"$LOG"
+fi
+# #1237 (audit 4, D4-3): the last session's closes and volumes against a second free source (Massive grouped daily,
+# one request). Report only: the verdict (OK / WARN / UNAVAILABLE) goes into the log, never into this exit code.
+echo "Comparing the last session with a second source…"
+.venv/bin/python scripts/fetch_crosscheck.py --data data --env "$ENV_FILE" 2>&1 | tee logs/second_source.log || true
+SVERDICT="$(tail -n 1 logs/second_source.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== second source check $(date '+%Y-%m-%d %H:%M:%S %Z'): $SVERDICT" >>"$LOG"
 fi
 exit "$rc"

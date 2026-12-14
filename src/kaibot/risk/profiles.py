@@ -36,6 +36,18 @@ def load_profiles(path: Path = DEFAULT_PATH) -> dict[str, RiskPolicy]:
     return out
 
 
+def allow_leverage(path: Path = DEFAULT_PATH) -> bool:
+    """Audit 4, S-1: `all_levels.allow_leverage`, read (before, no code did). The hard ceiling is no leverage, so
+    profiles may only say false (a file without the key says false); true is refused (ValueError: the engine does
+    not start). With it false the pre-send gate keeps a running cash budget (engine/execution.CashBudget): cash never
+    below zero after a send, so gross at live prices is at most 100% of equity."""
+    cfg = yaml.safe_load(path.read_text())
+    v = (cfg.get("all_levels") or {}).get("allow_leverage", False)
+    if v is not False:
+        raise ValueError(f"profile all_levels.allow_leverage={v!r}: the hard ceiling is no leverage (false only)")
+    return False
+
+
 def intraday_enabled(path: Path = DEFAULT_PATH) -> bool:
     """M10 1.19 (#444): whether the live engine builds the intraday path (profiles.yaml `intraday.enabled`). Off
     unless the file says `true`: a file without the key (an older copy) runs no intraday rule."""
@@ -168,7 +180,9 @@ def experiments(names_on, level: str, path: Path = DEFAULT_PATH) -> list[dict]:
         out.append({"strategy": n, "evidence": e.status, "experiment": e.experiment, "label": e.label,
                     "real_money": e.real_money, "decided": e.decided, "decision": e.decision, "level": level,
                     "max_exposure_pct": r.max_exposure_pct.get(level) if r else 0.0,
-                    "retire_drawdown_pct": r.retire_drawdown_pct.get(level) if r else None})
+                    "retire_drawdown_pct": r.retire_drawdown_pct.get(level) if r else None,
+                    # #1289: the owner's review date (experiment_ends_on), a record only: nothing acts on it
+                    "ends_on": str(r.experiment_ends_on) if r and r.experiment_ends_on else None})
     return out
 
 
@@ -210,3 +224,21 @@ def live_universe(path: Path = DEFAULT_PATH) -> str:
     if v not in LIVE_UNIVERSES:
         raise ValueError(f"multi_day.live_universe={v!r} must be one of {', '.join(LIVE_UNIVERSES)}")
     return str(v)
+
+
+PASS_CAP_DEFAULT = (120, 1.5)  # E-9 (#1194): orders per send pass, and their value as a multiple of equity
+
+
+def pass_cap(path: Path = DEFAULT_PATH) -> tuple[int, float]:
+    """E-9 (fourth audit, #1194): `multi_day.pass_cap` {max_orders, max_turnover}: the most one pass of the live
+    send loop sends, in orders (sales and buys) and in value as a multiple of the account's equity. A backstop
+    independent of the portfolio builder (which bounds the plan): generous, never binding on a normal day (a full
+    turnover of a 30-name book is 60 orders and 2x the invested value at most). Absent: PASS_CAP_DEFAULT. A value
+    that is not a positive number is refused (the engine does not start)."""
+    v = (yaml.safe_load(path.read_text()).get("multi_day") or {}).get("pass_cap") or {}
+    n = v.get("max_orders", PASS_CAP_DEFAULT[0])
+    x = v.get("max_turnover", PASS_CAP_DEFAULT[1])
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1 or isinstance(x, bool) \
+            or not isinstance(x, (int, float)) or not x > 0:
+        raise ValueError(f"multi_day.pass_cap={v!r}: max_orders a positive whole number, max_turnover above 0")
+    return int(n), float(x)

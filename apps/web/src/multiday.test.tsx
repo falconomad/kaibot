@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { Positions } from "./pages/Positions";
-import { bookLine, lineText, parsePlan, parseSold, reasonText, rowTag, sectorText, sellWhen } from "./lib/multiday";
+import { bookLine, lineText, parsePlan, parseSold, reasonText, readingsAsOf, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 import { etToday } from "./lib/derive";
 
@@ -19,12 +19,12 @@ const planRaw = { rules: [{ rule: "trend_momentum", decided_after_close_of: "202
     { symbol: "BAD", action: "launch" }], skipped: 1, note: null }] };
 
 describe("the shapes", () => {
-  it("the stop line: '2.2% below its peak · retires at 21%', only for this run, nothing when absent", () => {
+  it("the stop line: 'The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.', only for this run, nothing when absent", () => {
     const md = { book_line: { run_id: 1, equity: 10412.5, peak: 10650, peak_ts: "x", drawdown_pct: 2.23, end_pct: 21, ended: false } };
-    expect(lineText(bookLine(md, 1)!)).toBe("2.2% below its peak · retires at 21%");
+    expect(lineText(bookLine(md, 1)!)).toBe("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
     expect(bookLine(md, 2)).toBeNull();
-    expect(lineText(bookLine({ book_line: { ...md.book_line, drawdown_pct: 0 } }, 1)!)).toBe("At its peak · retires at 21%");
-    expect(lineText(bookLine({ book_line: { ...md.book_line, ended: true } }, 1)!)).toMatch(/^Stop line reached/);
+    expect(lineText(bookLine({ book_line: { ...md.book_line, drawdown_pct: 0 } }, 1)!)).toBe("The pot is at its peak. kaibo ends this rule if it falls 21% below its peak.");
+    expect(lineText(bookLine({ book_line: { ...md.book_line, ended: true } }, 1)!)).toBe("The pot fell 21% below its peak: kaibo ended this rule.");
     for (const bad of [undefined, {}, { book_line: { equity: 1 } }]) expect(bookLine(bad, 1)).toBeNull();
   });
   it("sell readings in words; a met one is flagged", () => {
@@ -36,6 +36,12 @@ describe("the shapes", () => {
       [true, "5.5% below its 100-day average: sells when below it"],
       [false, "Largest daily move 7.2% in 90 days: sells after one over 15%"]]);
     expect(sellWhen(undefined)).toEqual([]);
+  });
+  it("W4-08 (#1223): the readings carry the decision they were read at, said with its date", () => {
+    const r = sellWhen([{ code: "rank", reading: 10, threshold: 54, of: 268, met: false, as_of: "2026-12-08" }]);
+    expect(r[0].asOf).toBe("2026-12-08");
+    expect(readingsAsOf(r)).toBe("as of the decision after the close of Tue, Dec 8");
+    expect(readingsAsOf(sellWhen([{ code: "rank", reading: 10, threshold: 54, met: false }]))).toBeNull();
   });
   it("the plan: orders and their state; row tags; a bad order is dropped", () => {
     const plans = parsePlan(planRaw);
@@ -63,7 +69,7 @@ describe("Positions with #247's data", () => {
   it("shows the stop line, tonight's orders and the row tags", () => {
     const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov as never }), seeds: [{ key: ["book", 1], data: book }, { key: ["md-plan", 1], data: planRaw }] });
     const t = text(html);
-    expect(t).toContain("Multi-day book: 2.2% below its peak · retires at 21%");
+    expect(t).toContain("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
     expect(t).toMatch(/At the close of .* XOM Sell all 2 shares · fell out of the top ranks at the broker/);
     expect(t).toContain("AAPL Add 3 shares · in the top ranks at the broker · 1 of 4 held");
     expect(html).toMatch(/<b>XOM<\/b>.*?<span class="row-plan">Selling tonight<\/span>/);
@@ -76,5 +82,15 @@ describe("Positions with #247's data", () => {
   it("the styles keep a row's tag and the plan's lines inside a 375 px screen", () => {
     expect(css).toMatch(/\.nc-list li > \* \{ min-width: 0; overflow-wrap: anywhere; \}/);
     expect(css).toMatch(/\.row-plan \{[^}]*color: var\(--warn-text\)/);
+  });
+});
+
+describe("W4-03 (#1186): a sold holding's shares", () => {
+  it("never prints 0 sh for a sale (the TSLA row of 7 Dec before migration 0067)", () => {
+    expect(soldQtyText(0)).toBe("shares not booked");
+    expect(soldQtyText(4)).toBe("4 shares");
+    const [row] = parseSold([{ rule: "trend_momentum", symbol: "TSLA", opened_session: "2026-12-04", closed_session: "2026-12-07", qty: 4,
+      avg_cost: 412.15, exit_px: 360.995, pnl_usd: -204.62, dividends: 0, days_held: 3, reason: "stop" }]);
+    expect([row.closed, row.qty, row.pnl, reasonText(row.reason)]).toEqual(["2026-12-07", 4, -204.62, "safety stop"]);
   });
 });

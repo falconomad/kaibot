@@ -738,6 +738,12 @@ def make_beat(eng: Engine, lease: EngineLease, host: str, stop: dict):
     def beat(st: dict) -> None:
         if lease.degraded:  # M10 1.25: the heartbeat row and the lease belong to whoever holds the lease
             return
+        if getattr(lease, "lost", False):
+            # #1196: the fence (or an earlier beat) found the tenure gone. The heartbeat row is the other engine's
+            # now: no beat writes it, neither the send's (E-1: they go on for the rest of a fenced pass) nor the
+            # loop's after the tick; the main loop stops.
+            stop.update(now=True, lease_lost=True)
+            return
         try:
             lease.renew()
         except LeaseLost as e:

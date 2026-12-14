@@ -26,10 +26,12 @@ import pytest
 from scenarios import (
     lease_blip_drops_the_buy,
     positions_read_fails_the_minute,
+    quiet,
     quiet_in,
     refused_sale_not_sent_again,
+    tick_beats_do_not_renew,
 )
-from world import SUMMER, THANKSGIVING, Scenario, first_draw, run_scenario, run_seed, week_of
+from world import D1, SUMMER, THANKSGIVING, Scenario, first_draw, run_scenario, run_seed, week_of
 
 from kaibot.broker.faulty import (
     AUDIT2_FAULTS,
@@ -51,6 +53,12 @@ SEEDS = {
     "736": (83, 95),  # also 138: invariant 12b at f31614a (and before), held at 60c7b03
 }
 PLANTS = {"735": lease_blip_drops_the_buy, "737": positions_read_fails_the_minute, "736": refused_sale_not_sent_again}
+# #1196 (E-1): the send's first beat renews the lease in the same minute of the world's clock as the fence, so 735's
+# renewal spell meets the beat first and the buy waits ("lease unverified", sent at the next pass) instead of being
+# refused at the fence, where #735's bug is. The planted run of 735 therefore leaves the lease to the fence inside the
+# tick (`tick_beats_do_not_renew`, the beats themselves stay); the run as the engine is keeps E-1 whole. The fence-only
+# blip with E-1 whole is `test_a_blip_between_the_send_beat_and_the_fence_*` below.
+RETARGET = {"735": tick_beats_do_not_renew}
 WORDS = {"735": "invariant 12c", "737": "invariant 12a", "736": "invariant 12b"}
 
 
@@ -168,6 +176,8 @@ def test_the_fix_is_found_from_a_seed_when_it_is_taken_away(fix, seed, monkeypat
     res = run_seed(seed, week=week)
     assert res.ok, res.report()
     PLANTS[fix](monkeypatch)
+    if fix in RETARGET:
+        RETARGET[fix](monkeypatch)
     bad = run_seed(seed, week=week)
     assert any(WORDS[fix] in v for v in bad.violations), bad.report()
 
@@ -180,3 +190,68 @@ def test_a_refused_sale_is_sent_again_in_the_window_on_the_live_loop():
     assert res.ok, res.report()
     sells = [t for t in res.trace if " om_intent " in t and "-B-20261127-sell-" in t]
     assert [t[6:11] for t in sells] == ["12:50", "12:51", "12:52"], sells
+
+
+# ---------------------------------------------------------------- #735 behind E-1's beat (#1196)
+class _RenewDown:
+    """The store as the fence's renewal meets it in a blip: `calls` lease renewals fail (None: all of them, for this
+    fence call), everything else passes through."""
+
+    def __init__(self, inner, calls: int | None) -> None:
+        self.inner, self.left = inner, calls
+
+    def lease_renew(self, *a, **kw):
+        if self.left is None or self.left > 0:
+            if self.left is not None:
+                self.left -= 1
+            raise ConnectionError("blip: rpc engine_lease_renew -> connection reset")
+        return self.inner.lease_renew(*a, **kw)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def _blip_at_the_fence(mp, calls: int | None) -> list:
+    """The first entry's fence of the run meets a blip that the send's beat (a moment before, its renewal fine) did
+    not: the gap between the two calls that a minute-long spell of the world cannot fall into."""
+    from kaibot.engine.lease import EngineLease
+
+    real, hit = EngineLease.fence, []
+
+    def fence(self, reducing):
+        if hit or (reducing() if callable(reducing) else reducing):
+            return real(self, reducing)
+        hit.append(True)
+        store, self.store = self.store, _RenewDown(self.store, calls)
+        try:
+            return real(self, reducing)
+        finally:
+            self.store = store
+
+    mp.setattr(EngineLease, "fence", fence)
+    return hit
+
+
+@pytest.mark.parametrize(("calls", "saved_by"), [(1, "the fence's second try"), (None, "the next pass")])
+def test_a_blip_between_the_send_beat_and_the_fence_is_saved_by_735(calls, saved_by, monkeypatch):
+    """E-1 whole: the send's first beat renews fine, the fence's renewal right after fails. #735 sends the buy all the
+    same (a blip of one call: the fence's second try; a blip of the whole fence call: refused as "not proved", sent
+    again at the next pass of the window). Every buy of D1 reaches the venue in its window."""
+    hit = _blip_at_the_fence(monkeypatch, calls)
+    res = run_scenario(quiet({D1: ("B", "C")}, lease=True))
+    assert hit and res.ok, res.report()
+    refused = [t for t in res.trace if " om_state " in t and "lease not proved" in t]
+    assert bool(refused) == (calls is None), (saved_by, refused)
+    stamp = D1.replace("-", "")
+    for sym in ("B", "C"):
+        assert any(" om_intent " in t and f"-{sym}-{stamp}-" in t and "side=buy" in t for t in res.trace), sym
+
+
+@pytest.mark.parametrize("calls", [1, None])
+def test_a_blip_between_the_send_beat_and_the_fence_finds_735_taken_away(calls, monkeypatch):
+    """The same blip with #735 taken away (`lease_blip_drops_the_buy`) and E-1 whole: the buy the fence refused is
+    not sent again that day, and invariant 12c says so."""
+    _blip_at_the_fence(monkeypatch, calls)
+    lease_blip_drops_the_buy(monkeypatch)
+    bad = run_scenario(quiet({D1: ("B", "C")}, lease=True))
+    assert any("invariant 12c" in v for v in bad.violations), bad.report()

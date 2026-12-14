@@ -583,6 +583,31 @@ migration_record() {
   [ "$rc" = 0 ] || return 1  # a difference (1) or no history read (2): set up, so a real failure, never the warning
 }
 
+# Audit 4 O-5 (#1254): GitHub starts this repository's schedules 10 to 17 hours late, so the nightly soak and the
+# release gate lean on a clock that drifts. The daily job has a clock: its first run of the day (03:15 Berlin, about
+# 21:15 New York, after the close) dispatches the soak (dst.yml, its nightly-soak job), and the catch-up run (07:45
+# Berlin, at least an hour later) dispatches the release gate (release.yml), which then finds that soak. The
+# schedules stay as the fallback. Uses the gh CLI's own login on this Mac when there is one (no key of its own; it
+# needs the Actions permission); without gh or a login it says so and does nothing. Never fails the daily job.
+dispatch_ci() {
+  local day mark_soak mark_rel
+  day="$(date +%F)"; mark_soak="data/live/ci_soak.$day"; mark_rel="data/live/ci_release.$day"
+  if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
+    say "daily job: CI dispatch skipped (no gh CLI login on this Mac; GitHub's own schedules start the soak and release)"
+    return 0
+  fi
+  if [ ! -f "$mark_soak" ]; then
+    if gh workflow run dst.yml -R falconomad/kaibot --ref main </dev/null >/dev/null 2>&1; then
+      : > "$mark_soak"; say "daily job: nightly soak dispatched on GitHub (dst.yml, main)"
+    else say "daily job: WARNING the nightly soak could not be dispatched (gh workflow run dst.yml)"; return 1; fi
+  elif [ ! -f "$mark_rel" ] && [ -n "$(find "$mark_soak" -mmin +60 2>/dev/null)" ]; then
+    if gh workflow run release.yml -R falconomad/kaibot --ref main </dev/null >/dev/null 2>&1; then
+      : > "$mark_rel"; say "daily job: release gate dispatched on GitHub (release.yml, main)"
+    else say "daily job: WARNING the release gate could not be dispatched (gh workflow run release.yml)"; return 1; fi
+  fi
+  return 0
+}
+
 run_daily() {
   command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &  # -s too: as the engine (keep_awake)
   local failed=() warned=() rc done_mark="data/live/daily_job.$(date +%F)"
@@ -660,6 +685,7 @@ run_daily() {
       while IFS= read -r line; do say "daily job: $line"; done || rc=$?
     [ "$rc" = 0 ] || warned+=("new-listing watch agent not installed (exit $rc; see daily.log)")
   fi
+  dispatch_ci || warned+=("the nightly soak or release could not be started on GitHub (see daily.log)")
   if [ "$(date +%u)" = "${KAIBOT_MIGRATIONS_WEEKDAY:-6}" ]; then  # #888 (audit 3 O-14): Saturdays, after the week's applies
     rc=0; migration_record || rc=$?
     case "$rc" in

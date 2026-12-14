@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fixInviteList, type InviteMade, type InviteRow } from "../lib/api";
+import { INVITE_EMAIL_HELP, inviteErrorText } from "../lib/invites";
 import { NAME } from "../brand/brand";
+import { dateWord } from "../lib/fmt";
 
 // "Invite someone" (stakeholder, 24 Nov 2026; migration 0045). The dashboard holds no service key, so it cannot send
 // an email itself: it shows the link and the code to copy or share by mail. Supabase Auth sends the invitee their own
@@ -79,7 +81,7 @@ export function InviteCard() {
       if (r === null) { setErr(NOT_APPLIED); setState("error"); return; }
       setMade(r); setEmail(""); setState("idle");
       void qc.invalidateQueries({ queryKey: ["invites"] });
-    } catch (x) { setErr((x as Error).message); setState("error"); }
+    } catch (x) { setErr(inviteErrorText(x)); setState("error"); }  // W4-13 (#1227): plain words, not the server's
   }
 
   async function copy(what: "link" | "code", value: string) {
@@ -128,6 +130,7 @@ export function InviteCard() {
             <a className="btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} href={mailto(made, link)}>Share by email</a>
           </div>
           {copied && <p className="muted" style={{ margin: 0 }}>{copied}</p>}
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{INVITE_EMAIL_HELP}</p>
         </div>
       )}
       {!!list.data?.invites.length && (
@@ -138,7 +141,7 @@ export function InviteCard() {
             {list.data.invites.some((i) => i.can_revoke) && <th style={{ position: "relative" }}><span className="sr-only">Revoke</span></th>}</tr></thead>
           <tbody>{list.data.invites.map((i) => (
             <tr key={i.id}><td>{i.email}</td><td>{STATUS[i.status] ?? i.status}</td>
-              <td className="r num">{i.status === "open" ? new Date(i.expires_at).toLocaleDateString() : "—"}</td>
+              <td className="r num">{i.status === "open" ? dateWord(i.expires_at) : "—"}</td>
               {list.data!.invites.some((x) => x.can_revoke) && <td className="r"><RevokeCell invite={i} onDone={afterRevoke} /></td>}</tr>
           ))}</tbody>
         </table>

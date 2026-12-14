@@ -1,0 +1,72 @@
+// #1323 (UI-05, audit 5 section 5.11): what the run's two controls say. "Sell everything and end the run" confirms in a
+// sheet that names the count, the value and the real time the sales go out; "Pause buying" leaves a receipt. Labels
+// only: the commands sent are the same (`flatten_and_stop`, `pause`, `resume`). Pure: unit-tested in controlwords.test.ts.
+import type { Heartbeat, Overview } from "./api";
+import { addDays, closeMin, isTradingDay, OPEN_MIN } from "./nyse";
+import { clock, dateWord } from "./fmt";
+import { NAME } from "../brand/brand";
+
+const nyParts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit",
+  day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((p) => [p.type, p.value]));
+
+/** Is the regular session open now (New York's calendar and hours, lib/nyse)? */
+export function marketOpen(now: Date): boolean {
+  const p = nyParts(now), day = `${p.year}-${p.month}-${p.day}`, min = Number(p.hour) * 60 + Number(p.minute);
+  return isTradingDay(day) && min >= OPEN_MIN && min < closeMin(day);
+}
+
+/** The next regular open after `now`: the engine's own `next_open` when it sent one that is still ahead, else the next
+ *  trading day of lib/nyse's calendar (a date only: its clock time is then said as "09:30 ET"). */
+export function nextOpen(now: Date, beat?: Heartbeat | null): { iso: string | null; day: string } {
+  const sent = beat?.detail?.next_open;
+  if (typeof sent === "string" && Date.parse(sent) > now.getTime()) return { iso: sent, day: nyDay(new Date(sent)) };
+  const p = nyParts(now);
+  let d = `${p.year}-${p.month}-${p.day}`;
+  const min = Number(p.hour) * 60 + Number(p.minute);
+  if (!(isTradingDay(d) && min < OPEN_MIN)) d = addDays(d, 1);
+  for (let i = 0; i < 10 && !isTradingDay(d); i++) d = addDays(d, 1);
+  return { iso: null, day: d };
+}
+const nyDay = (d: Date) => { const p = nyParts(d); return `${p.year}-${p.month}-${p.day}`; };
+
+export interface FlattenWords { title: string; what: string; when: string; ends: string; confirm: string }
+
+/** The confirmation's sentences. `stocks` and `value` from the book (null while it loads); `started` the run's first
+ *  session; `zone` for tests. */
+export function flattenWords(o: { stocks: number | null; value: number | null; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
+  const { stocks, value } = o;
+  const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+  const what = stocks === null ? `${NAME} will sell every stock of this run at the market price.`
+    : stocks === 0 ? "This run holds no stocks, so nothing is sold."
+    : `${NAME} will sell all ${stocks === 1 ? "1 stock" : `${stocks} stocks`}${value !== null ? ` (about ${money(value)})` : ""} at the market price.`;
+  let when = "";
+  if (stocks !== 0) {
+    if (marketOpen(o.now)) when = "The market is open: the orders go out now, within about 10 seconds.";
+    else {
+      const n = nextOpen(o.now, o.beat);
+      when = `The market is closed, so the orders go out at the next open: ${dateWord(n.day)}, ${n.iso ? clock(n.iso, o.zone) : "09:30 ET"}.`;
+    }
+  }
+  return {
+    title: "Sell everything and end this run?",
+    what, when,
+    ends: `This ends the run${o.started ? ` that started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
+    confirm: stocks ? `Sell all ${stocks} and end the run` : "End the run",
+  };
+}
+
+export type PauseLine = { text: string; tone: "calm" | "warn" } | null;
+
+/** The line under "Pause buying" / "Resume buying": sent, then applied (with the time the engine applied it when the
+ *  page saw the change happen), and what pausing means for the weekly rule. */
+export function pauseLine(o: { paused: boolean; pending: Overview["pending_commands"]; sentAt: string | null; appliedAt: string | null; zone?: string }): PauseLine {
+  const cmd = o.pending.find((p) => p.kind === "pause" || p.kind === "resume");
+  if (cmd) return { text: `Sent ${clock(cmd.ts, o.zone)} · waiting for the engine to apply it`, tone: "warn" };
+  if (o.paused) {
+    const when = [o.sentAt ? `sent ${clock(o.sentAt, o.zone)}` : null, o.appliedAt ? `applied by the engine ${clock(o.appliedAt, o.zone)}` : null].filter(Boolean).join(" · ");
+    return { text: `Paused${when ? ` (${when})` : ""} · ${NAME} will not buy at the next weekly orders · sales still happen`, tone: "calm" };
+  }
+  if (o.appliedAt) return { text: `Buying again (applied by the engine ${clock(o.appliedAt, o.zone)})`, tone: "calm" };
+  return null;
+}
+

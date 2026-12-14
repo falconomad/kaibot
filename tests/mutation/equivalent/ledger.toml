@@ -4,40 +4,70 @@
 
 [[equivalent]]
 mutant = "kaibot.engine.ledger.x__key__mutmut_7"
+diff = "3b89c0a4c1b3"
 reason = "`partition(\"|\")` -> `rpartition`: the same split for every \"strategy|symbol\" key with one bar; neither a strategy name nor a ticker holds a bar"
 
 [[equivalent]]
 mutant = "kaibot.engine.ledger.x_actions_from_daily_store__mutmut_7"
+diff = "939bca0c5839"
 reason = "`to_dict(\"records\")` -> `to_dict(\"RECORDS\")`: pandas lower-cases the orient"
 
 [[equivalent]]
 mutant = "kaibot.engine.ledger.x_fees_from_activities__mutmut_19"
+diff = "d448d74f4076"
 reason = "the default status of a row without one, \"executed\", altered: it is only compared with \"canceled\", which neither word is"
 
 [[equivalent]]
 mutant = "kaibot.engine.ledger.x_fees_from_activities__mutmut_20"
+diff = "1d5ee0081bc2"
 reason = "the default status of a row without one, \"executed\", in capitals: lower-cased and compared with \"canceled\", which it is not either way"
 
 [[equivalent]]
-mutant = "kaibot.engine.ledger.xǁLedgerǁ_dividend__mutmut_1[13]"
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_dividend__mutmut_11"
+diff = "8ebe89aea9f4"
 reason = "`not holders or total_qty <= 0` -> `and`, or `< 0`: holders are the sleeves with more than 0 shares, so with any holder the total is above 0 and without one it is 0 and the loop has nothing to pay"
 
 [[equivalent]]
-mutant = "kaibot.engine.ledger.xǁLedgerǁ_spinoff__mutmut_1[57]"
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_dividend__mutmut_13"
+diff = "2a7d4438ed58"
+reason = "`not holders or total_qty <= 0` -> `and`, or `< 0`: holders are the sleeves with more than 0 shares, so with any holder the total is above 0 and without one it is 0 and the loop has nothing to pay"
+
+[[equivalent]]
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_spinoff__mutmut_15"
+diff = "a20dad9bf7b8"
 reason = "`not holders or total <= 0` -> `and`, or `< 0` (the sold-parent test): holders hold more than 0 shares, so the total is above 0 exactly when there is a holder"
 
 [[equivalent]]
-mutant = "kaibot.engine.ledger.xǁLedgerǁ_spinoff__mutmut_3[02]"
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_spinoff__mutmut_17"
+diff = "bd6217b22c66"
+reason = "`not holders or total <= 0` -> `and`, or `< 0` (the sold-parent test): holders hold more than 0 shares, so the total is above 0 exactly when there is a holder"
+
+[[equivalent]]
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_spinoff__mutmut_30"
+diff = "13d3fd708f5e"
 reason = "`not holders or total <= 0` -> `and`, or `< 0` (the guard): holders hold more than 0 shares, so the total is above 0 exactly when there is a holder"
 
 [[equivalent]]
-mutant = "kaibot.engine.ledger.xǁLedgerǁ_stock_merger__mutmut_2[24]"
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_spinoff__mutmut_32"
+diff = "2da1553b65ec"
+reason = "`not holders or total <= 0` -> `and`, or `< 0` (the guard): holders hold more than 0 shares, so the total is above 0 exactly when there is a holder"
+
+[[equivalent]]
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_stock_merger__mutmut_22"
+diff = "2e401502c52d"
+reason = "`not holders or total <= 0` -> `and`, or `< 0`: holders hold more than 0 shares, so the total is above 0 exactly when there is a holder"
+
+[[equivalent]]
+mutant = "kaibot.engine.ledger.xǁLedgerǁ_stock_merger__mutmut_24"
+diff = "b0a1a79d8b06"
 reason = "`not holders or total <= 0` -> `and`, or `< 0`: holders hold more than 0 shares, so the total is above 0 exactly when there is a holder"
 
 [[equivalent]]
 mutant = "kaibot.engine.ledger.xǁLedgerǁ_split__mutmut_26"
+diff = "05c62bd2bee2"
 reason = "`frac > 1e-9` -> `>=`: differs only for a fraction of exactly 1e-9 shares to the last bit (the fraction is a float difference; a billionth of a share)"
 
 [[equivalent]]
 mutant = "kaibot.engine.ledger.xǁLedgerǁ_stock_merger__mutmut_59"
+diff = "939017556732"
 reason = "`frac > 1e-9` -> `>=`: differs only for a fraction of exactly 1e-9 shares to the last bit (the fraction is a float difference; a billionth of a share)"

@@ -73,13 +73,13 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
   it("the old cards and tables, the inline Flatten-and-stop confirm, and the run picker in the Run line", () => {
     const other = paperRun({ id: 2, label: "Paper · Steady · $5,000" });
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
-    expect(html.match(/<table class="list"/g)).toHaveLength(2);
+    expect(html.match(/<table class="list"/g)).toHaveLength(3); // W4-05 (#1188): the levels, the retired day rules (accordion), all runs
     expect(html).not.toContain("level-card");
-    expect(html).toMatch(/<button class="danger full-sm">Flatten and stop<\/button>/);
+    expect(html).not.toContain("Flatten and stop"); // page map v5 (#1322): the controls are on Safety
     expect(html).not.toContain('role="dialog"');
     expect(html).toMatch(/<select aria-label="Run shown"/);
     const t = text(html);
-    for (const h of ["This run", "Controls", "The levels", "All runs", "Account"]) expect(t).toContain(h);
+    for (const h of ["This run", "The levels", "All runs", "Account"]) expect(t).toContain(h);
     expect(t).toContain("Pick a run in the Run menu above to look at it.");
   });
   it("one run: no picker, the run's name as before", () => {
@@ -93,7 +93,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const [e] = experimentsFrom({ experiments: [{ strategy: "trend_momentum", evidence: "failed_gate_b", experiment: true,
       label: "Experiment: failed the ten-year test", real_money: false, level: "balanced", max_exposure_pct: 60, retire_drawdown_pct: 21 }] });
     const t = text(renderToStaticMarkup(<ExperimentSheetBody e={e} />));
-    expect(t.match(/Experiment · ten-year test being re-run · paper only/g)).toHaveLength(1);
+    expect(t.match(/Experiment · failed the ten-year test · paper only/g)).toHaveLength(1);
     expect(t).toContain("Most it may hold up to 60% invested Stop line retires if it falls 21% from its peak");
     expect(t).not.toMatch(/Paper experiment|Trend momentum/);
   });
@@ -102,7 +102,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const next: Run = paperRun({ id: 4, status: "scheduled", amount_usd: 95000, level: "aggressive", created_at: "2026-11-16T20:00:00Z" });
     const o = { ...ov(), run: old, heartbeat: [{ process: "engine", ts: now, detail: { state: "market_closed", next_open: "2026-11-17T09:30:00-05:00" } }] };
     const row = text(renderToStaticMarkup(<MemoryRouter><NewRunRow next={next} overview={o} /></MemoryRouter>));
-    expect(row).toBe("New run: $95,000 · Hunter · starts at the open, 09:30 ET (15:30 CET)");
+    expect(row).toBe("New run: $95,000 · Hunter · starts at the open, 15:30 (09:30 ET)");
     const html = render(<Live />, { ctx: { ...ctxFor(old, { runs: [next, old], overview: o }) }, seeds: [{ key: ["trades-all", 3], data: { total: 0, rows: [] } }] });
     expect(text(html)).toContain("New run: $95,000 · Hunter · starts at the open");
     expect(text(html)).toContain("Last run (ended)");

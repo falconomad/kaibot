@@ -1,0 +1,6 @@
+/* #1331 (charts_v1 section 2): the pot chart's view switch, the below-peak swatch and the weekly-order marks. Tokens only. */
+.legend .sw.down { border-top: 2px solid var(--s-down); }
+.chart-ordermark { color: var(--slate); font-size: 0.75em; }
+.chart-views { margin-top: 10px; }
+.chart-views button { padding: 0 16px; }
+@media (prefers-reduced-motion: reduce) { .potchart .morph { transition: none; } }

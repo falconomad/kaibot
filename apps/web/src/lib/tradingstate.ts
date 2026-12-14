@@ -57,6 +57,7 @@ import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
 import { haltText } from "./derive";
+import { endedByRestart } from "./haltend";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
@@ -101,13 +102,20 @@ const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = f
 /** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
  *  connection (navigator.onLine); without one every figure on screen is the last answer, so the line says so first. */
 export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
-  events?: HealthEvent[], now = serverNow(), online = true): TradingState {
+  events?: HealthEvent[], now = serverNow(), online = true, dbDownSince: number | null = null): TradingState {
   const beat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const d = (beat?.detail ?? {}) as Record<string, unknown>;
   // rule 0 (W-12, #886): this device is offline. Nothing on screen updates, so no state of the engine is claimed.
   if (!online) {
     const seen = t(beat?.ts), mins = Number.isFinite(seen) ? Math.max(0, Math.round((now - seen) / 60_000)) : null;
     return make("offline", `this device has no connection${mins === null ? "" : ` · engine last heard from ${mins < 1 ? "under a minute" : `${mins} min`} ago`}`, "warn");
+  }
+  // rule 0b (M-2, #1279): the database did not answer this page. A heartbeat held past its limit is the page's last
+  // answer ageing, not the engine stopping: say the connection is lost and since when, never "off" or "needs you".
+  // `dbDownSince`: the last good answer (ms; NaN when unknown), null while the database answers.
+  if (dbDownSince !== null && (!beat || !((now - t(beat.ts)) / 1000 <= FRESH_S))) {
+    const at = Number.isFinite(dbDownSince) ? ` since ${new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(dbDownSince)}` : "";
+    return make("offline", `connection lost: no answer from ${NAME}'s database${at} · the engine's state is unknown here, not off`, "warn");
   }
   if (journalDamaged(events, beat)) return { ...make("stopped", JOURNAL_REASON, "red", true), journal: true };
 
@@ -143,7 +151,8 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   // lib/explain, which is not in the first load); a watchdog halt ends with a newer heartbeat (derive.haltResolved).
   // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
   const cleared = (h: Halt) => (events ?? []).some((e) => e.type === "halt_cleared" && obj(e.payload)?.kind === h.kind && t(e.ts) > t(h.ts));
-  const open = halts.filter((h) => !cleared(h) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
+  // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
+  const open = halts.filter((h) => !cleared(h) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
   if (open.length) return { ...make("selling_only", `halt: ${haltText(open[0]).slice(0, 80)}`, "red", true), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red", true);

@@ -71,12 +71,41 @@ def test_the_report_judges_the_pooled_record_and_prints_the_causes():
 
 
 def test_the_alarm_fires_on_a_fired_rule_or_a_stale_page():
-    today = date(2026, 12, 13)
-    assert tracking.alarm({"as_of": "2026-12-04"}, today).startswith("the tracking page is 9 days old")
-    assert tracking.alarm({"as_of": "2026-12-04", "written": "2026-12-07"}, today) is None
+    wed = date(2026, 12, 16)  # a Wednesday: 12 days after the 4 Dec page
+    assert tracking.alarm({"as_of": "2026-12-04"}, wed).startswith("the tracking page is 12 days old")
+    assert "regeneration was missed (no regeneration by the runner on record)" in tracking.alarm(
+        {"as_of": "2026-12-04"}, wed)
+    assert tracking.alarm({"as_of": "2026-12-04", "written": "2026-12-14"}, wed) is None
     assert "fired" in tracking.alarm({"written": "2026-12-12", "pooled": {"stop_rule_2_fired": True,
-                                                                          "longest_breach": 10}}, today)
-    assert tracking.alarm(None, today) == "no tracking page"
+                                                                          "longest_breach": 10}}, wed)
+    assert tracking.alarm(None, wed) == "no tracking page"
+
+
+def test_a_stale_page_is_an_alarm_only_on_a_weekday_after_a_missed_regeneration():
+    page = {"as_of": "2026-12-11", "written": "2026-12-14"}  # the w51 run of Mon 14 Dec
+    # the next Monday's run is due on 21 Dec: before it runs that morning the page is 7 days old, no alarm
+    assert tracking.alarm(page, date(2026, 12, 21)) is None
+    assert tracking.alarm(page, date(2026, 12, 22)) is None  # 8 days: not older than 8
+    # w52 missed on Mon 21 and Tue 22 Dec (the Mac was off): Wednesday is the alarm
+    assert "9 days old" in tracking.alarm(page, date(2026, 12, 23), regenerated=date(2026, 12, 14))
+    # a weekend never alarms: no run is due and the Mac is off
+    assert tracking.alarm(page, date(2026, 12, 26)) is None and tracking.alarm(page, date(2026, 12, 27)) is None
+    assert "14 days old" in tracking.alarm(page, date(2026, 12, 28), regenerated=date(2026, 12, 14))
+    # the runner did regenerate it (w52 ran on 21 Dec) but its results pull request is not merged: not this alarm
+    assert tracking.alarm(page, date(2026, 12, 23), regenerated=date(2026, 12, 21)) is None
+    # a page without `written` (written before #1241) is aged from its last session, as_of
+    assert tracking.alarm({"as_of": "2026-12-11"}, date(2026, 12, 21), regenerated=date(2026, 12, 14)) is None
+
+
+def test_the_runner_reads_the_newest_successful_weekly_run_from_done_json():
+    done = {"gate-c-tracking-2026-w50": {"status": "ok", "finished": "2026-12-07T13:40:00Z"},
+            "gate-c-tracking-2026-w51": {"status": "ok", "finished": "2026-12-15T03:10:00Z"},  # 14 Dec in New York
+            "gate-c-tracking-2026-w52": {"status": "failed", "finished": "2026-12-21T12:00:00Z"},
+            "gate-c-tracking-other": {"status": "ok", "finished": "2026-12-30T12:00:00Z"},
+            "listings-watch-report-2026-w52": {"status": "ok", "finished": "2026-12-21T12:00:00Z"}}
+    assert rr.last_regeneration(done) == date(2026, 12, 14)
+    assert rr.last_regeneration({}) is None
+    assert rr.last_regeneration({"gate-c-tracking-2026-w51": {"status": "ok", "finished": "?"}}) is None
 
 
 def test_the_runner_pings_fail_with_the_drift_alarm(tmp_path):
@@ -85,10 +114,17 @@ def test_the_runner_pings_fail_with_the_drift_alarm(tmp_path):
     page.write_text(json.dumps({"as_of": "2026-12-04"}))
     state = tmp_path / "state"
     state.mkdir()
-    res = rr.add_tracking_alarm({"j1": "ok"}, tmp_path, state, today=date(2026, 12, 14))
-    assert res["_tracking"].startswith("the tracking page is 10 days old")
-    assert rr.tick_problem(res, 50 * 2**30).startswith("runner drift alarm: the tracking page is 10 days old")
-    assert "_tracking" not in rr.add_tracking_alarm({"_locked": "busy"}, tmp_path, state, today=date(2026, 12, 14))
+    wed = date(2026, 12, 16)
+    res = rr.add_tracking_alarm({"j1": "ok"}, tmp_path, state, today=wed)
+    assert res["_tracking"].startswith("the tracking page is 12 days old")
+    assert rr.tick_problem(res, 50 * 2**30).startswith("runner drift alarm: the tracking page is 12 days old")
+    assert "_tracking" not in rr.add_tracking_alarm({"_locked": "busy"}, tmp_path, state, today=wed)
+    # the runner's own record of this week's run silences it until the results pull request is merged
+    (state / "done.json").write_text(json.dumps({"gate-c-tracking-2026-w51": {"status": "ok",
+                                                                              "finished": "2026-12-14T09:00:00Z"}}))
+    assert "_tracking" not in rr.add_tracking_alarm({}, tmp_path, state, today=wed)
+    (state / "done.json").write_text("{}")
+    assert "_tracking" not in rr.add_tracking_alarm({}, tmp_path, state, today=date(2026, 12, 19))  # Saturday
     page.write_text(json.dumps({"as_of": "2026-12-11", "written": "2026-12-14"}))
-    assert "_tracking" not in rr.add_tracking_alarm({}, tmp_path, state, today=date(2026, 12, 14))
+    assert "_tracking" not in rr.add_tracking_alarm({}, tmp_path, state, today=wed)
     assert rr.add_tracking_alarm({}, tmp_path / "elsewhere", state) == {}  # no tracking folder: nothing to say

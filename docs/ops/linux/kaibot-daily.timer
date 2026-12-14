@@ -1,0 +1,14 @@
+# Audit 4 O-7 (#1256): launchd's com.kaibot.daily ran Tuesday-Saturday 03:15 and 07:45 Berlin, which is Monday-Friday
+# about 21:15 and 01:45 (the next day) New York: after Alpaca's daily bar is complete (20:15 ET) and hours before the
+# open. The second run only refreshes what the first missed. Persistent replaces RunAtLoad's catch-up.
+[Unit]
+Description=Run the Kaibot daily job after each session
+
+[Timer]
+OnCalendar=Mon..Fri 21:15 America/New_York
+OnCalendar=Tue..Sat 01:45 America/New_York
+Persistent=true
+Unit=kaibot-daily.service
+
+[Install]
+WantedBy=timers.target

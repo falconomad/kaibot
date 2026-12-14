@@ -145,6 +145,12 @@ KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "ac
 BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
 # (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
+# fourth audit, E-2 (#1193): the share of the new weeks' seeds whose venue answers each submit slowly (`slow_venue`),
+# and the seconds an answer takes, drawn per try: 4 Dec took 4.9 s an order; 20 s is the adapter's deadline
+SLOW_SHARE = 0.3
+WD_POLL_S = 15  # E-1 (#1196): the watchdog's poll interval (engine/watchdog.POLL_S)
+DEADMAN_STALE_S = 180  # the SQL dead-man's age (engine/watchdog.DEADMAN_STALE_S)
+SLOW_SECONDS = ((1.0, 2.0, 5.0), (2.0, 5.0, 10.0, 20.0))
 PAPER_SPLIT_SHARE = 0.5  # #868 follow-up: the share of the new weeks' seeds whose paper venue leaves a split unapplied
 # audit 3, T-9 (#865): the share of the seeds drawn into the watchdog's close of an unbooked buy (#807's path): the
 # first buy's activity hidden for DROP_MINUTES' longest delay (1500 minutes, past the next session's close), the
@@ -418,6 +424,11 @@ class Scenario:
     reverse_splits: bool = False
     # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
     audit_v1_venue: bool = True
+    # audit 4, S-1: the run's level (its rule's exposure cap: 60% at balanced, 100% at aggressive, so the pot binds)
+    level: str = "balanced"
+    # fourth audit, E-2 (#1193): the seconds each answer to a submit takes, drawn per try (None: at once). The world's
+    # clock moves with them inside the pass, so a send can run past its window and past the close (invariant 9)
+    slow_venue: tuple | None = None
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -536,6 +547,10 @@ class Scenario:
         rp = random.Random(f"kaibot-dst-paper-split-{seed}")  # #868 follow-up: its own stream (nothing else moves)
         if week is not SUMMER and not book and rp.random() < PAPER_SPLIT_SHARE:
             paper_split = rp.choice(faulty.SUPPORT_SESSIONS)
+        slow = None
+        rs = random.Random(f"kaibot-dst-slow-venue-{seed}")  # E-2 (#1193): its own stream (nothing else moves)
+        if week is not SUMMER and rs.random() < SLOW_SHARE:
+            slow = rs.choice(SLOW_SECONDS)
         profile = profile.scaled(scale)
         rule = rule or ("real" if book and not wide else "scripted")
         if book:
@@ -560,7 +575,8 @@ class Scenario:
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
-                   split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split)
+                   split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
+                   slow_venue=slow)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -1193,6 +1209,8 @@ class World:
                                  forced=scenario.forced)
         self.faulty = self.broker  # (self.broker may become the lease's fence around it)
         self.faulty.paper_split_unapplied = scenario.paper_split  # #868 follow-up
+        self.faulty.slow_venue = scenario.slow_venue  # E-2 (#1193): the answers take time of the world's clock
+        self.faulty.on_slow = self._slow
         self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
         self.broker.reverse_splits = scenario.reverse_splits
         self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
@@ -1239,14 +1257,14 @@ class World:
             self.s = scenario = replace(scenario, plan=real_plan(self.rule_s, self.daily_all, week))
         else:
             self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
-        pol = load_profiles()["balanced"]
+        pol = load_profiles()[scenario.level]
         self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
-            self.rule_s, pol, rule_book_limits(MD, "balanced", research=True))))
+            self.rule_s, pol, rule_book_limits(MD, scenario.level, research=True))))
         self.rules = [self.rule]
         if scenario.rules == 2:
             r2 = Scripted2(plan=self.rule_s.plan)
             self.rules.append(ld.Rule(r2, ld.live_builder(r2, ld.live_limits(
-                r2, pol, rule_book_limits(MD, "balanced", research=True)))))
+                r2, pol, rule_book_limits(MD, scenario.level, research=True)))))
         self.jpath = self.root / "journal.sqlite"
         self.eng: Engine | None = None
         self.rep: Replicator | None = None
@@ -1283,8 +1301,41 @@ class World:
         self._first_ok: dict[str, datetime] = {}
         self._run_seen: datetime | None = None  # the first pass that saw the run (see _could_decide)
         self._first_due: dict[str, datetime] = {}
-        self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": "balanced"},
+        self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": self.s.level},
                                         "idempotency_key": "dst-run", "applied_at": None})
+
+    def _slow(self, seconds: float) -> None:
+        """E-2 (#1193): the venue's answer to a submit came `seconds` later: the world's clock moves inside the pass
+        (the engine's, the venue's and Supabase's clock alike). Noted as a fault of the venue (the pass is not a
+        clean one for invariant 11)."""
+        before = self.clock()
+        self.clock.set(before + timedelta(seconds=seconds))
+        self.faulty._note("slow_venue", f"{seconds:g} s")
+        # E-1 (#1196): the watchdog is its own process and polls every POLL_S while the engine's pass runs on; a
+        # live engine in a send beats from inside it (`LiveDaily._send_beat`), so the watchdog must find it fresh
+        if self.dog is None or self.healed or self.mac_asleep is not None or not self.alive():
+            return
+        k = int(before.timestamp() // WD_POLL_S) + 1
+        while k * WD_POLL_S <= self.clock().timestamp():
+            k += 1
+            try:
+                out = self.dog.step()
+            except Exception as e:
+                self.say(f"watchdog error {type(e).__name__}: {str(e)[:100]}")
+                continue
+            if out.get("state") == "engine_stale" and not self._other_faults_since(self.clock() - timedelta(
+                    seconds=DEADMAN_STALE_S)):
+                self.bad(f"the watchdog found the engine stale ({out.get('age_s')} s) in the middle of a send pass "
+                         "although the engine was alive and nothing else failed: the send does not beat")
+            if out.get("canceled") or out.get("closed") or out.get("stops"):
+                self.stats["watchdog_acts"] += 1
+
+    def _other_faults_since(self, t: datetime) -> bool:
+        """E-1: a fault other than the slow venue (a store write that failed, the network) since `t`: a beat may
+        have been lost, so a stale heartbeat is no defect then."""
+        m = f"{t.astimezone(UTC):%Y%m%dT%H%M}"
+        return any(x[0] >= m and x[1] != "slow_venue"
+                   for x in (*self.broker.log, *self.remote.log, *self.data.log))
 
     # ------------------------------------------------------------ small things
     def say(self, what: str) -> None:
@@ -1383,6 +1434,9 @@ class World:
         except BaseException:
             journal.close()
             raise
+        # engine/__main__: long steps (the send, E-1 #1196) report progress through the beat
+        eng.on_progress = (lambda st: self.beat(st)) if self.s.lease else \
+            (lambda st, _e=eng: _e.store.heartbeat(_e.process, st))
         self.eng, self.rep = eng, rep
         self.check.attach(eng)
         self.say("engine up")
@@ -1700,6 +1754,8 @@ class World:
             self.say("the kept faults end")
         if self.mac_asleep is not None and t >= self.mac_asleep.wake:
             self._wake(self.mac_asleep.wake)
+        if t < self.clock():  # E-2 (#1193): a slow pass ran past `t`: the loop was busy then, no other pass ran
+            return
         self.clock.set(t)
         self.owner()
         if self.mac_asleep is not None:
@@ -1852,6 +1908,16 @@ class World:
 
 
 # ---------------------------------------------------------------- the invariants
+def _trade_day(body: dict) -> str:
+    """T-3 (#1293): the New York day a journalled fill traded on: its venue time (`ts`), else its order's session."""
+    ts = body.get("ts")
+    if ts:
+        with contextlib.suppress(ValueError):
+            t = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            return f"{(t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(NY):%Y-%m-%d}"
+    return str(body.get("session") or "")[:10]
+
+
 class Checker:
     """The nine invariants and the eleventh (the tenth, the trading state, is checked at the order seam:
     World._state_seam),
@@ -1907,6 +1973,15 @@ class Checker:
         self.bought: dict[str, list[tuple[str, datetime]]] = {}
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
         self.withheld: set[tuple[str, str]] = set()
+        # #1183 (audit 4 T-1): (session, symbol) -> the shares the journal booked on that session's own market buys.
+        # 12d's "held" baseline is the book BEFORE the window's buys: a kill in the send minute lets the restarted
+        # engine book the first execution of the day's own buy before the checker's first look at the window
+        self.own_buys_booked: dict[tuple[str, str], float] = {}
+        # T-13 ruling (#1219): symbol -> the ex-dates of this run's booked splits (a carry is dropped after a split)
+        self.split_ex: dict[str, set[str]] = {}
+        # T-3 (#1293): symbol -> the splits folded, in order: ex date, ratio, cash-in-lieu price (None: kept), and the
+        # exact count after it; a fill folded later that traded before the ex date is in post-split terms
+        self.split_recs: dict[str, list[dict]] = {}
         self.sized: list[tuple[str, int]] = []  # (session, buys) the size check judged (15, #862)
         self.ruled: list[tuple[str, tuple, bool]] = []  # #862: (fill session, names wanted, market on) 15e judged
         self.resized: list[tuple] = []  # #862: (session, symbol, held, target) resize trades 15f saw
@@ -1974,7 +2049,13 @@ class Checker:
                     if row:
                         self.split_refs.add((b.get("run_id"), row))
                     sym = b["symbol"]
+                    if b.get("ex_date"):
+                        self.split_ex.setdefault(str(sym), set()).add(str(b["ex_date"])[:10])
                     total = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                    whole_cash = b.get("whole") and not b.get("kept") and b.get("price") is not None
+                    self.split_recs.setdefault(str(sym), []).append({
+                        "on": str(b.get("ex_date") or "")[:10], "ratio": float(b["ratio"]),
+                        "cil": float(b["price"]) if whole_cash else None, "exact": total})
                     if b.get("whole") and not b.get("kept") and b.get("price") is not None:
                         # audit v1 #1: the account's fraction sold at the price (cash in lieu); sleeves end whole
                         whole = math.floor(total + 1e-9)
@@ -2020,8 +2101,29 @@ class Checker:
                 if aid is not None:
                     self.booked.add(aid)
                 sign = 1.0 if b["side"] == "buy" else -1.0
-                self.fills_cash += -sign * float(b["qty"]) * float(b["px"]) - float(b.get("fees") or 0.0)
-                self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * float(b["qty"])
+                qty, px = float(b["qty"]), float(b["px"])
+                # T-3 (#1293): an execution that traded before a split folded already counts in post-split terms
+                # (the venue split it too): quantity x the ratios since, price / them, the cash unchanged; a whole
+                # split paid in cash in lieu ends at the venue's whole count, the difference at its price
+                recs = [r for r in self.split_recs.get(str(b["symbol"]), ())
+                        if _trade_day(b) and _trade_day(b) < r["on"]]
+                if recs:
+                    k = math.prod(r["ratio"] for r in recs)
+                    qty, px = qty * k, px / k
+                    for r in recs[:-1]:
+                        r["exact"] += sign * qty / math.prod(x["ratio"] for x in recs[recs.index(r) + 1:])
+                    r = recs[-1]
+                    old, r["exact"] = r["exact"], r["exact"] + sign * qty
+                    if r["cil"] is not None:
+                        d = (math.floor(r["exact"] + 1e-9) - math.floor(old + 1e-9)) - sign * qty
+                        self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + d
+                        self.fills_cash -= d * r["cil"]
+                own = str(b.get("coid") or "").split("-")
+                if b["side"] == "buy" and len(own) >= 4 and own[-2] in MARKET_PURPOSES and own[-4] == b["symbol"]:
+                    key = (f"{own[-3][:4]}-{own[-3][4:6]}-{own[-3][6:8]}", str(b["symbol"]))
+                    self.own_buys_booked[key] = self.own_buys_booked.get(key, 0.0) + float(b["qty"])
+                self.fills_cash += -sign * qty * px - float(b.get("fees") or 0.0)
+                self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * qty
             elif kind == "md_send":
                 if b.get("run_id") == self.rid:
                     self.sends.add(str(b.get("session")))
@@ -2032,7 +2134,9 @@ class Checker:
                     for sym, shares, *_ in b.get("targets") or []:
                         sl[(str(b.get("strategy")), str(sym))] = int(shares)
                 # finding 3: a name a decision's send leaves out keeps its shares (no resize week)
-                if b.get("decided") and str(b.get("session")) in self.decided:
+                # T-12 ruling (#1218): a late send (`late_of`) of a decided fill session is that decision's send too
+                if b.get("decided") and (str(b.get("session")) in self.decided
+                                         or (b.get("late_of") and str(b.get("late_of")) in self.decided)):
                     st = str(b.get("strategy"))
                     self.decided_send[st] = max(self.decided_send.get(st, ""), str(b.get("session")))
                 for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
@@ -2143,7 +2247,8 @@ class Checker:
                       f"(equity {eq:.0f}, close {close(s):.2f}, ATR {atr(s):.2f}), and it is not the last buy")
         spent = sum(q * close(s) for s, q in buys)
         room = cash + sales - CASH_RESERVE * eq
-        if spent > room + 0.01 * eq:
+        if buys and spent > room + 0.01 * eq:  # audit 4, S-1: a send without buys spends nothing (an up-day's
+            # send can leave the cash under the 3% reserve: the next sends judged against it buy nothing)
             w.bad(f"invariant 15c: the buys of {b['session']} cost {spent:.0f}, the cash, sales and reserve allow "
                   f"{room:.0f}")
         self.sized.append((str(b["session"]), len(buys)))
@@ -2307,7 +2412,10 @@ class Checker:
         today = f"{now:%Y-%m-%d}"
         close = w.close_of(today) if w.sim.calendar(today) is not None else None
         if purpose in MARKET_PURPOSES:
-            if day != f"{now:%Y%m%d}" or close is None or not (close - timedelta(minutes=10) <= w.clock() < close):
+            # E-2 (#1193): its window ends at the close less three minutes (the last minutes are the venue's, to
+            # fill it); an order after that, or after the close (Alpaca queues a DAY order for the next open), is out
+            if day != f"{now:%Y%m%d}" or close is None or not (close - timedelta(minutes=10) <= w.clock()
+                                                                 < close - timedelta(minutes=3)):
                 w.bad(f"{coid} left outside its window, at {now:%Y-%m-%d %H:%M:%S} New York"
                       + ("" if close is None or close.astimezone(NY).hour == 16
                          else f" (the session closes at {close.astimezone(NY):%H:%M})"))
@@ -2437,8 +2545,11 @@ class Checker:
         if start <= now < end:
             if day not in self.held_at:
                 book = eng.ledger.book(self.rid)
-                self.held_qty[day] = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
-                self.held_at[day] = set(self.held_qty[day])
+                held = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
+                self.held_at[day] = set(held)
+                # #1183: less what this window's own buys have already booked (a kill in the send minute books them
+                # at the restart, before this first look): the baseline is the book the send was sized from
+                self.held_qty[day] = {s: q - self.own_buys_booked.get((day, s), 0.0) for s, q in held.items()}
             blocked = self._buy_blocked(now, day)
             if blocked is not None:
                 self.buy_chances.setdefault(day, []).append((now, blocked))
@@ -2663,6 +2774,10 @@ class Checker:
             if have < want and any(s >= since and x == sym for s, x in self.withheld | self.lost_buys):
                 continue
             if have < want and sym in failsafe_sold:
+                continue
+            # T-13 ruling (#1219): a part-filled plan is not carried after a split of the name booked after its latest
+            # send target (its shares are on the old basis) until a later decision's send names it again
+            if have < want and any(ex > since for ex in self.split_ex.get(sym, ())):
                 continue
             # more shares than the target with no buy of the name since it was journalled: not a buy of the excess (a
             # decision taken while an earlier fill was not booked yet, its buy held back by the double-buy guard,

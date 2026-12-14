@@ -40,6 +40,12 @@ export function manifest() {
     icons: ICONS.filter((i) => i.use === "manifest").map((i) => ({
       src: `/${i.file}`, sizes: i.sizes.map((s) => `${s}x${s}`).join(" "), type: "image/png", purpose: i.purpose ?? "any",
     })),
+    // M-14 (audit 4, #1268): a long press on the home-screen icon (Android; iOS ignores it) opens these pages directly
+    shortcuts: [
+      { name: "Positions", url: "/positions" },
+      { name: "Activity", url: "/activity" },
+      { name: "Safety", url: "/safety" },
+    ],
   };
 }
 export const manifestJson = () => JSON.stringify(manifest(), null, 2) + "\n";

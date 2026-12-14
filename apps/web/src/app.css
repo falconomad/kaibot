@@ -202,7 +202,11 @@ button, .btn { font: inherit; font-size: 16px; font-weight: 600; min-height: 44p
 button:hover:not(:disabled), .btn:hover { filter: brightness(1.12); }
 button:active:not(:disabled), .btn:active { transform: scale(.97); }
 button.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
+a.btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 button.danger { background: transparent; border-color: var(--loss-line); color: var(--loss); }
+/* #1319 (UI-01): the destructive primary, for a button that sells or ends something (Start over, Flatten). Never blue. */
+button.destructive { background: var(--loss); border-color: var(--loss); color: var(--paper); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
@@ -238,6 +242,10 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 /* ---------- full-screen pages (sign in, onboarding, empty states) ---------- */
 .center { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .center .card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 28px; animation: kb-in var(--d-base) var(--ease) both; }
+/* #1319 (UI-01): step 0 of Start over, and the warning on its last step, in the destructive style */
+.startover { border-color: var(--loss-line); }
+.startover-warn { border: 1px solid var(--loss-line); background: var(--loss-tint); border-radius: 14px; padding: 12px 16px; margin: 8px 0; }
+.startover-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .steps { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .steps span { padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--stale); transition: color .3s var(--ease), background-color .3s var(--ease); }
 .steps span.on { background: var(--sea-tint); color: var(--ink); font-weight: 600; }
@@ -344,7 +352,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 table.list tr.expand td { background: var(--paper); white-space: normal; }
 .room-line { margin-top: 4px; font-size: 13px; }
 .expand-inner { max-width: 980px; }
-@media (max-width: 720px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
+@media (max-width: 760px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
 .grid.trade-grid { grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.4fr); align-items: start; }
 @media (max-width: 760px) { .grid.trade-grid { grid-template-columns: minmax(0, 1fr); } }
 .kv .bar-row { grid-column: 1 / -1; margin: -2px 0 4px; }
@@ -401,7 +409,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .chip-btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
 /* a selected filter is ink, not blue: blue is the one action on the screen */
 .chip-btn[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-@media (max-width: 720px) {
+@media (max-width: 760px) { /* #1336 g: one phone breakpoint, 760 px */
   .book-strip { flex-direction: column; }
 }
 
@@ -463,9 +471,21 @@ main > * { min-width: 0; max-width: 100%; }
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
-.sheet-body { padding: 4px 20px 24px; overflow-y: auto; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
+.sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
+/* #1333 g: the stock sheet as a side panel from 1,000 px: full height at the right edge, no grabber, a light scrim */
+@media (min-width: 1000px) {
+  .sheet-root.side { align-items: stretch; justify-content: flex-end; }
+  .sheet-root.side .sheet-scrim { background: transparent; }
+  .sheet-root.side .sheet { width: 440px; max-height: none; height: 100%; border-radius: 0; border: 0; border-left: 1px solid var(--line-strong);
+    animation-name: kb-side-in; }
+  .sheet-root.side.leaving .sheet { animation-name: kb-side-out; }
+  .sheet-root.side .sheet-grab { display: none; }
+  .sheet-root.side .sheet-head { cursor: auto; touch-action: auto; padding-top: 14px; }
+}
+@keyframes kb-side-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes kb-side-out { from { transform: none; } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .live-dot::after { display: none; } }
 .meters-home .meter .row { flex-direction: column; align-items: flex-start; gap: 2px; }
 /* #887 (nightly check:mobile red since 5 Dec, stress-home@375 "num sticks out"): the list rows' `.row` padding (16 px a
@@ -542,7 +562,7 @@ main > * { min-width: 0; max-width: 100%; }
 }
 /* #673: one row from 1280 px, the halt chip too: the trading chip gives way (its reason ends in an ellipsis; the full
    line is its title and what a screen reader hears), never the logo or the nav */
-@media (min-width: 1280px) { header.top { flex-wrap: nowrap; } nav.topnav { flex: none; } header.top .engine-chip { min-width: 0; } header.top .trading-line b { white-space: nowrap; } }
+@media (min-width: 1100px) { header.top { flex-wrap: nowrap; } nav.topnav { flex: none; } header.top .engine-chip { min-width: 0; } header.top .trading-line b { white-space: nowrap; } }
 
 /* ---------- v4 PR 4: rows (Positions, Activity) and their sheets ---------- */
 .pos-head { display: flex; flex-direction: column; gap: 8px; }
@@ -576,6 +596,9 @@ li > a.row, li > a.row:hover { text-decoration: none; }
   background: var(--surface-2); color: var(--text-2); }
 .row-ico.bought, .row-ico.took { color: var(--accent-text); } .row-ico.halt { color: var(--down); background: var(--down-tint); }
 .day-head { margin: 0; padding: 14px 16px 6px; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+/* #1325: a send day's summary beside its date, in sentence case */
+.day-head .day-sum { font-weight: 500; letter-spacing: 0; text-transform: none; }
+.order-fills { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-sm); }
 .pager { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .sheet-figure { margin: 4px 0 12px; font-size: var(--t-xl); letter-spacing: -0.03em; } .sheet-figure span { font-size: var(--t-md); font-weight: 600; }
 .sheet-bar { margin: 0 0 16px; } .pbar.wide { max-width: none; height: 6px; }
@@ -614,6 +637,9 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 @media (min-width: 761px) { .chips-scroll { margin: 0; padding: 0; flex-wrap: wrap; } }
 /* v4 rule: on phones a halt is a red row on Home and Engine and a red dot on the Engine tab; the strip is desktop-only */
 @media (max-width: 760px) { .riskstrip { display: none; } }
+/* M-1 (#1279): the device offline and the database out of reach are not halts: phones show those two strips, compact,
+   so the stale pot and positions on screen are dated (the halt strip stays desktop-only, as above) */
+@media (max-width: 760px) { .riskstrip.offline-strip, .riskstrip.db-down { display: block; padding: 8px 16px; font-size: 14px; line-height: 1.4; } }
 
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }
@@ -790,3 +816,73 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .ext-pot p { margin: 0; }
 .ext-pot .ext-hint { font-size: var(--t-cap); }
 .row-mid .ext-row { font-size: var(--t-cap); }
+
+/* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */
+.pos-table-wrap { display: none; }
+@media (min-width: 761px) {
+  .pos-table-wrap { display: block; overflow-x: auto; }
+  .rows.pos-rows { display: none; }
+}
+table.pos-table { width: 100%; }
+table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: 4px; padding-bottom: 4px; }
+table.pos-table td:last-child { white-space: normal; min-width: 180px; }
+table.pos-table .th-sort { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; border-radius: 0; }
+table.pos-table .pos-cell { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 0;
+  font: inherit; font-weight: 400; color: inherit; text-align: left; }
+table.pos-table tfoot th, table.pos-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: 600; text-align: left; }
+table.pos-table tfoot td.r { text-align: right; }
+/* ---------- audit 4, area M polish (#1268) ---------- */
+/* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
+   175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
+@media (max-height: 500px) and (pointer: coarse) { header.top { position: static; } }
+/* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */
+@media (pointer: coarse) { select, select.chip { font-size: 16px; } }
+/* M-9: a flick at the end of a sheet no longer scrolls the page behind it */
+.sheet-root, dialog.kb-sheet { overscroll-behavior: contain; }
+/* M-5 (#1232): the notices' wrapper adds no box (the page's spacing stays); on phones each row is one line, its sheet
+   holds the rest */
+.home-notices { display: contents; }
+@media (max-width: 760px) {
+  .home-notices .status-row .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+/* #1347 / #1322 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1099 px: 64 px tall,
+   the first four links and a More ▾ menu for Rule and Safety, the chip's dot and first word. 1100 px and up: every link.
+   The account menu (⚙: Settings, Help, Sign out) sits at the right from 761 px.
+   The menu is the design system's "menu": the sheet's surface, corner 16, hairline, --elev-sheet. */
+.navmenu { position: relative; display: none; }
+.navmenu-btn { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; height: auto; padding: 0 8px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--slate); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.navmenu-btn:hover:not(:disabled) { color: var(--ink); filter: none; } .navmenu-btn:active:not(:disabled) { transform: none; }
+.navmenu-btn.active, .navmenu-btn[aria-expanded=true] { color: var(--ink); background: var(--surface-2); }
+.navmenu-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: flex; flex-direction: column; min-width: 210px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--elev-sheet); animation: kb-fade var(--d-base) var(--ease) both; }
+.navmenu.end .navmenu-pop { left: auto; right: 0; }
+.navmenu-pop [role=menuitem] { display: flex; align-items: center; gap: 6px; min-height: 44px; height: auto; padding: 0 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--slate); font: inherit; font-size: 15px; font-weight: 500; text-align: left; justify-content: flex-start; cursor: pointer; }
+.navmenu-pop [role=menuitem]:hover, .navmenu-pop [role=menuitem]:focus-visible { background: var(--surface-2); color: var(--ink); filter: none; }
+.navmenu-pop [role=menuitem].active { color: var(--ink); }
+.navmenu-pop [role=menuitem].active::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--live); margin-left: -8px; margin-right: 2px; }
+.nav-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 999px; flex: none; }
+.nav-dot.breach { background: var(--down); } .nav-dot.offline { background: var(--amber); }
+@media (min-width: 761px) {
+  header.top { flex-wrap: nowrap; }
+  nav.topnav { flex-wrap: nowrap; flex: none; }
+  header.top .engine-chip { min-width: 0; flex: 0 1 auto; }
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+  header.top { min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
+  nav.topnav a.nav-fold { display: none; }
+  .navmenu.nav-more { display: block; }
+  header.top select.chip { display: none; } /* the run picker is in Run & settings */
+  /* the chip: its dot and first word; the whole line stays its title and what a screen reader hears */
+  header.top .ts-chip { padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
+  header.top .ts-chip .trading-line > b, header.top .ts-chip .trading-reason, header.top .ts-chip .fresh, header.top .ts-chip .chip-host {
+    position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header.top .ts-chip .trading-tl { display: inline; }
+}
+.navmenu.account-menu { display: block; flex: none; }
+.account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
+@media (max-width: 760px) { .navmenu.account-menu { display: none; } }
+/* #1323 (UI-05): the buttons of a confirmation sheet; the pause receipt while it waits */
+.sheet-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.pause-line.warn-text { color: var(--warn-text); }

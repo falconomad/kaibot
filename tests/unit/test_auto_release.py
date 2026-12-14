@@ -583,9 +583,13 @@ def routes(tmp, **over):
         f"GET repos/{R}/git/tags/{'t' * 40}": {"object": {"sha": OLD}},
         f"GET repos/{R}/compare/{OLD}...{SHA}": {"status": over.pop("newer", "ahead")},
         f"GET repos/{R}/actions/workflows/fuzz.yml/runs": {"workflow_runs": [
-            {"id": 80, "conclusion": "failure", "created_at": (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")},
-            {"id": 81, "conclusion": over.pop("fuzz", "success"),
-             "created_at": (now - timedelta(hours=over.pop("fuzz_age_h", 8))).strftime("%Y-%m-%dT%H:%M:%SZ")}]},
+            {"id": 80, "conclusion": "failure", "event": "schedule",
+             "created_at": (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"id": 81, "conclusion": over.pop("fuzz", "success"), "event": "schedule",
+             "created_at": (now - timedelta(hours=over.pop("fuzz_age_h", 8))).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            # T-4 (audit 4): a dispatched run counts like a scheduled one; any other event is not read
+            *({"id": 82, "conclusion": c, "event": e, "created_at": (now - timedelta(hours=1)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")} for e, c in over.pop("fuzz_newer", []))]},
         f"GET repos/{R}/issues": [
             {"number": 12, "title": "DST nightly soak found a failing seed"},
             {"number": 13, "title": "Nightly fuzzing found an input: x", "pull_request": {"url": "u"}},
@@ -689,11 +693,23 @@ def test_a_red_fuzz_run_whose_every_open_finding_is_known_does_not_refuse(tmp_pa
     assert any(c["path"].startswith(f"repos/{R}/contents/tests/fuzz/targets.py?ref={SHA}") for c in calls)
 
 
+@pytest.mark.parametrize("newer, go, line", [
+    ([("workflow_dispatch", "success")], "true", "fuzz: run 82 green"),  # the dispatch after the fix proves it
+    ([("workflow_dispatch", "failure")], "false", "the newest scheduled fuzz run (run 82) is failure"),
+    ([("pull_request", "success")], "false", "the newest scheduled fuzz run (run 81) is failure"),  # not read
+])
+def test_a_dispatched_fuzz_run_counts_like_a_scheduled_one(tmp_path, newer, go, line):
+    """T-4 (audit 4): scheduled fuzz runs start 8 to 16 hours late; a run dispatched on main after a fix (#1166) is
+    the newest run and decides, with the same checks; a red dispatched run refuses like a red scheduled one."""
+    r, o, summary, calls = play(tmp_path, "candidate", {}, fuzz="failure", fuzz_newer=newer)
+    assert o["go"] == go and line in r.stdout + summary, (r.stdout, summary)
+
+
 def test_a_green_fuzz_run_reads_no_issue(tmp_path):
     r, o, summary, calls = play(tmp_path, "candidate", {})
     assert o["go"] == "true" and "fuzz: run 81 green" in r.stdout
     fz = [c["path"] for c in calls if "fuzz.yml" in c["path"]]
-    assert fz and all("branch=main&event=schedule&status=completed" in p for p in fz)
+    assert fz and all("branch=main&status=completed" in p for p in fz)  # every event read, filtered by jq (T-4)
     assert not [c for c in calls if "/issues" in c["path"]]
 
 
@@ -781,7 +797,48 @@ def test_the_soak_writes_its_record():
     assert not result_record(SHA, 5, 0, [], {})["green"]
     assert not result_record(SHA, 5, 10, [], {"d": "FAIL y"})["green"]
     dst = (ROOT / ".github/workflows/dst.yml").read_text()
-    assert "--json soak.json --commit \"$GITHUB_SHA\"" in dst and "            soak.json\n" in dst
+    assert '--json "soak-$I.json" --commit "$GITHUB_SHA"' in dst and "            soak.json\n" in dst
+    b = result_record(SHA, 5, 40, [], {"d": "PASS"}, book_seeds=2, wide_seeds=1)
+    assert (b["book_seeds"], b["wide_seeds"]) == (2, 1)  # T-2: counted apart
+
+
+def test_the_soak_counts_its_big_book_and_full_index_seeds_by_the_modes_it_runs():
+    sys.path.insert(0, str(ROOT / "tests/dst"))
+    from soak import seed_mode
+
+    assert [s for s in range(80) if seed_mode(s) == "wide"] == [30, 70]
+    assert [s for s in range(80) if seed_mode(s) == "book"] == [10, 50]
+
+
+@pytest.mark.parametrize("shards, drills, ok", [
+    ([(320, []), (300, []), (310, []), (290, [])], True, True),
+    ([(320, []), (300, [1000123]), (310, []), (290, [])], True, False),  # a failing seed in shard 2
+    ([(320, []), (300, []), (310, [])], True, False),  # a shard that never reported
+    ([(320, []), (300, []), (310, []), (290, [])], False, False),  # shard 1's drill failed
+])
+def test_the_nightly_soak_adds_its_shards_up_for_the_release_gate(tmp_path, shards, drills, ok):
+    """T-2 (audit 4): the night runs in four shards; `nightly-soak` (the job the release gate reads by name) writes
+    one soak.json: every shard on this commit, the seeds summed, none failed, shard 1's drills passed."""
+    if not shutil.which("jq"):
+        pytest.skip("needs jq (the runner has it)")
+    doc = DST["jobs"]
+    assert doc["soak-shards"]["strategy"]["matrix"]["shard"] == [1, 2, 3, 4]
+    assert doc["nightly-soak"]["needs"] == "soak-shards" and "uses" not in str(doc["nightly-soak"]["steps"][1])
+    step = _dst_step("nightly-soak", "added up")
+    (tmp_path / "shards").mkdir()
+    for i, (n, failed) in enumerate(shards, 1):
+        d = ({"refused start loop": "PASS 12/12" if drills else "FAIL 3/12"} if i == 1 else {})
+        (tmp_path / "shards" / f"soak-{i}.json").write_text(json.dumps(
+            {"format": 1, "commit": SHA, "first_seed": 1000 + i, "seeds": n, "book_seeds": 15, "wide_seeds": 7,
+             "failed": len(failed), "failed_seeds": failed, "drills": d}))
+        (tmp_path / "shards" / f"soak-{i}.md").write_text(f"{n} seeds")
+        (tmp_path / "shards" / f"soak-{i}.log").write_text("log")
+    env = {"SHARDS": "4", "GITHUB_SHA": SHA, "PATH": os.environ["PATH"]}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, cwd=tmp_path)
+    rec = json.loads((tmp_path / "soak.json").read_text())
+    assert (r.returncode == 0) is ok and rec["green"] is ok, (r.stdout, r.stderr, rec)
+    assert rec["commit"] == SHA and rec["seeds"] == sum(n for n, _ in shards) and rec["drills_ok"] is drills
+    assert rec["wide_seeds"] == 7 * len(shards) and "seeds (" in (tmp_path / "soak.md").read_text()
 
 
 def test_a_push_never_cancels_the_soak_or_mains_dst():
@@ -800,7 +857,7 @@ def _dst_step(job: str, name_has: str) -> dict:
     return next(s for s in DST["jobs"][job]["steps"] if "run" in s and name_has in (s.get("name") or s.get("id", "")))
 
 
-@pytest.mark.parametrize("seeds, sizes", [("10000", [1000] * 10), ("2500", [1000, 1000, 500]), ("7", [7])])
+@pytest.mark.parametrize("seeds, sizes", [("10000", [400] * 25), ("2500", [400] * 6 + [100]), ("7", [7])])
 def test_the_fresh_seeds_are_split_into_shards_that_fit_the_job(tmp_path, seeds, sizes):
     on = DST.get(True, DST.get("on"))
     assert on["workflow_dispatch"]["inputs"]["seeds"]["default"] == "0"
@@ -815,10 +872,12 @@ def test_the_fresh_seeds_are_split_into_shards_that_fit_the_job(tmp_path, seeds,
     shards = json.loads(o["shards"])
     first = int(o["first"])
     assert [s["seeds"] for s in shards] == sizes and [s["i"] for s in shards] == list(range(1, len(sizes) + 1))
-    assert [s["first"] for s in shards] == [first + 1000 * k for k in range(len(sizes))]  # no seed twice
+    assert [s["first"] for s in shards] == [first + 400 * k for k in range(len(sizes))]  # no seed twice
     assert first >= 2_000_000_000  # above the nightly soak's range
-    assert DST["jobs"]["fresh-seeds"]["timeout-minutes"] <= 60 and "--minutes 35" in \
-        _dst_step("fresh-seeds", "shard")["run"]
+    # T-11 (audit 4): a shard of 400 seeds (17 to 40 minutes measured) inside its time box, the box inside the job's
+    assert DST["jobs"]["fresh-seeds"]["timeout-minutes"] <= 90 and "--minutes 60" in \
+        _dst_step("fresh-seeds", "shard")["run"] and DST["jobs"]["fresh-seeds"]["timeout-minutes"] >= 60 + 10
+    assert len(shards) <= 256  # the matrix limit
 
 
 @pytest.mark.parametrize("seeds", ["0x", "-3", "40001", "0"])
@@ -854,6 +913,9 @@ def test_the_fresh_seed_total_is_green_only_when_every_seed_ran_and_passed(tmp_p
     rec = json.loads((tmp_path / "fresh.json").read_text())
     assert (r.returncode == 0) is ok and rec["green"] is ok, (r.stdout, r.stderr, rec)
     assert "Fresh seeds on" in (tmp_path / "s").read_text()
+    n = sum(k for k, _ in shards)  # T-11: says honestly how many of the requested seeds ran
+    assert f"ran {n} of 2000 seeds" in (tmp_path / "s").read_text()
+    assert ("NOT all seeds ran" in (tmp_path / "s").read_text()) is (n < 2000)
     if not ok and any(f for _, f in shards):
         assert rec["failed_seeds"] == [2000000123] and "2000000123" in (tmp_path / "s").read_text()
 # ---------------------------------------------------------------------------------------------- #1145 (audit G1)

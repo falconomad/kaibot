@@ -1,11 +1,14 @@
+import { SPY_PRICE_ONLY } from "../lib/spydividend";
+import { serverNow } from "../lib/serverclock";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Meter, engineChip, useRunCtx } from "../components/Shell";
+import { engineChip, useRunCtx } from "../components/Shell";
+import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
-import { LEVELS, curve, stats } from "../lib/model";
-import { R, dateEt, day, money, pct, px, signedMoney, timeBoth, timeEt, tone } from "../lib/fmt";
+import { BOOK_LEVELS, LEVELS, curve, stats } from "../lib/model";
+import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { exitText, ruleName } from "../lib/explain";
 import { etToday } from "../lib/derive";
 import { StockCell } from "../components/StockBadge";
@@ -18,6 +21,7 @@ import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/H
 import { type StartState, startState } from "../lib/startstate";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";
+import { bookLine } from "../lib/multiday";
 import { DailyNoteCard } from "../components/DailyNote";
 import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
@@ -54,9 +58,9 @@ export function TradeRows({ rows }: { rows: Trade[] }) {
           <tr key={t.id} className="click" tabIndex={0} aria-label={`${t.symbol} trade on ${dateEt(t.entry_ts)}: open details`}
             onClick={() => nav(`/positions/${t.id}`)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nav(`/positions/${t.id}`); } }}>
-            <td title={`code: ${t.strategy}`}><StockCell symbol={t.symbol} sub={`${t.qty} sh · ${ruleName(t.strategy)}`} />
+            <td title={`code: ${t.strategy}`}><StockCell symbol={t.symbol} sub={`${shares(t.qty)} · ${ruleName(t.strategy)}`} />
               <RuleExperiment code={t.strategy} beats={beats} /></td>
-            <td className="num muted">{dateEt(t.entry_ts)} {timeEt(t.entry_ts)}</td>
+            <td className="num muted">{dateEt(t.entry_ts)} {clock(t.entry_ts)}</td>
             <td className="muted hide-sm" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}</td>
             <td className="r num hide-sm">{px(t.entry_px)} → {t.exit_px === null ? "open" : px(t.exit_px)}</td>
             <td className={`r num ${tone(t.pnl_usd)}`}>{signedMoney(t.pnl_usd)}</td>
@@ -98,7 +102,7 @@ export function StartBanner({ state: s }: { state: StartState }) {
 
 
 export function Live() {
-  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun } = useRunCtx();
+  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
   const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0) });
   // S48: chapter boundaries on the pot chart. Optional: if the RPC isn't there yet, the chart simply has no markers.
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, retry: false });
@@ -138,10 +142,17 @@ export function Live() {
   const ranges = rangesFor(c.length);
   const range = ranges.includes(rangePick) ? rangePick : "ALL";
   const keep = RANGES.find((r) => r[0] === range)![1];
+  // #1331 (charts_v1 section 2): how far each close is under the run's running peak (from the run's start, whatever the
+  // range), for the chart's Below peak view; and the dotted line is the same amount in SPY when every point carries it
+  // (owner's choice 1A, the fair comparison), SPY fully invested otherwise.
+  let peakSoFar = run.amount_usd;
+  const below = c.map((p) => { peakSoFar = Math.max(peakSoFar, p.pot); return peakSoFar > 0 ? Math.max(0, (1 - p.pot / peakSoFar) * 100) : 0; });
+  const sameAll = c.length > 0 && c.every((p) => p.spyMatched !== undefined);
   const shown = keep && c.length > keep ? c.slice(-keep - 1) : c;
+  const shownBelow = keep && below.length > keep ? below.slice(-keep - 1) : below;
   const s = stats(run.amount_usd, daily, trades.data.rows);
   const live = liveNow;
-  const chip = engineChip(overview, run, healthCache.data?.events);
+  const chip = engineChip(overview, run, healthCache.data?.events, serverNow(), link); // M-2 (#1279)
   const pot = end?.pot ?? live?.pot ?? run.amount_usd;
   const lastDay = [...daily].reverse().find((d) => d.trades > 0);
   const lastRows = lastDay ? trades.data.rows.filter((t) => t.entry_ts.slice(0, 10) === lastDay.session) : [];
@@ -181,20 +192,10 @@ export function Live() {
   // "at the last close" only when the pot is today's and the share could only be read from the last booked close.
   const inv = run.kind === "paper" ? investedShare(book, live, overview) : null;
   const caption = run.kind === "paper" ? chartCaption(c.filter((p) => !p.live).length, inv?.share ?? null,
-    inv?.at === "close" && src !== "close" && src !== "none") : null;
+    inv?.at === "close" && src !== "close" && src !== "none", sameAll) : null;
 
   return (
     <>
-      {newer && <NewRunRow next={newer} overview={overview} onShow={pickRun ? () => pickRun(newer.id) : undefined} />}
-      <HomeStatus run={run} overview={overview} risk={risk} engineLive={chip.live} engine={chip} book={book} events={healthCache.data?.events} />
-      {run.kind === "paper" && !ended && (
-        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
-      )}
-      <StartBanner state={startState(run, overview)} />
-      {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
-          own height when it will show (a paper run that is not over) */}
-      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
-
       {/* #738: each card has its own error boundary, so one broken card leaves the others on the page */}
       <ErrorBoundary name="Pot">
       <div className="home-band">
@@ -217,19 +218,35 @@ export function Live() {
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <p className="muted home-next">{next}</p>}
         </section>
-        {lv && meters && run.kind === "paper" && (
+        {meters?.limits && run.kind === "paper" && (
           <div className="desk-only meters home-meters" aria-label="Limits">
-            <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-            <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+            <LimitMeters meters={meters} />
           </div>
         )}
       </div>
       </ErrorBoundary>
 
+      {/* M-5 (audit 4, #1232): the pot and today's change come first, under the shell's red bar; the notices follow it,
+          one line each (their sheets say the rest), and the earnings card is never above the pot. At 320x568 with a
+          halt, "No decision today", the experiment and the earnings card the pot had moved under the tab bar. */}
+      <div className="home-notices">
+      {newer && <NewRunRow next={newer} overview={overview} onShow={pickRun ? () => pickRun(newer.id) : undefined} />}
+      <HomeStatus run={run} overview={overview} risk={risk} engineLive={chip.live} engine={chip} book={book} events={healthCache.data?.events} />
+      {run.kind === "paper" && !ended && (
+        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
+      )}
+      <StartBanner state={startState(run, overview)} />
+      {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
+          own height when it will show (a paper run that is not over) */}
+      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
+      </div>
+
       <ErrorBoundary name="Pot chart">
       <section aria-label="Pot over time" className="home-chart">
-        <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live}
-          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd } : { pot: shown[0].pot, spy: shown[0].spy }}
+        <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
+          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
+          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
+            : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
           markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
         {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
@@ -250,7 +267,7 @@ export function Live() {
         <summary><span>Details</span><span className="muted">vs S&amp;P 500, limits, go / no-go</span></summary>
         <div className="home-details-body">
           <div className="kv">
-            <span>S&amp;P 500 (SPY), same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
+            <span title={SPY_PRICE_ONLY}>S&amp;P 500 (SPY) price, same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
             <span>{vsSpyText(vsSpy, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSpy))}</span>
             {vsSame !== null && samePct !== null && <>
               <span title={SAME_AMOUNT_NOTE}>The same amount in SPY (at the pot&apos;s invested share){spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{samePct >= 0 ? "+" : ""}{pct(samePct)}</span>
@@ -258,10 +275,9 @@ export function Live() {
             </>}
           </div>
           {vsSame !== null && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
-          {lv && meters && run.kind === "paper" && (
+          {meters?.limits && run.kind === "paper" && (
             <div className="phone-only meters meters-home" aria-label="Limits">
-              <Meter label="Day vs stop" value={`${pct(meters.dayPct)} / −${lv.stop.toFixed(2)}%`} frac={meters.dayPct < 0 ? -meters.dayPct / lv.stop : 0} />
-              <Meter label="Run drawdown" value={`${meters.dd.toFixed(1)} / ${lv.runDd.toFixed(1)}%`} frac={meters.dd / lv.runDd} />
+              <LimitMeters meters={meters} />
             </div>
           )}
           {/* Third audit, W-8 (#885): the old "Evidence toward the go-live bar" counted the retired day rules' trades against
@@ -270,8 +286,11 @@ export function Live() {
               the limits shown are the running rule's own, from the heartbeat. */}
           <section aria-labelledby="bar-h">
             <h3 id="bar-h">Go / no-go</h3>
-            <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test on its live paper record,
-              which the engine works out after each close. Where it stands: <Link to="/gate">Go / no-go</Link>.</p>
+            {/* W4-06 (audit 4, #1220): the true state. The gate counts closed trades on the current code; the rule that trades
+                books none and the count starts again at each release, so the gate cannot judge it. */}
+            <p style={{ fontSize: 14, margin: 0 }}>No rule trades real money unless it passes the go / no-go test. The test counts closed
+              trades on the current code; the rule that trades now books none, so it can neither pass nor fail there, and real money
+              stays barred for it. Its paper run is judged by how closely it tracks its replay instead. Details: <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
           </section>
           {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
             <section aria-labelledby="rules-h">
@@ -288,7 +307,7 @@ export function Live() {
             started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
           <p className="muted" style={{ fontSize: 14, margin: 0 }}><Link to="/how">How {NAME} decides</Link>, in plain words.</p>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
-            {run.kind === "paper" && <> Pause or stop the run in <Link to="/settings">Run &amp; settings</Link>.</>}</p>
+            {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
         </div>
       </details>
     </>

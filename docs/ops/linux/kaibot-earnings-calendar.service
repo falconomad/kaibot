@@ -1,0 +1,14 @@
+# Audit 4 O-7 (#1256): the Linux counterpart of launchd's com.kaibot.earnings-calendar
+# (scripts/fetch_earnings_dates.sh --install-daily: a snapshot of the earnings calendar, daily 01:10 Mac time).
+[Unit]
+Description=Kaibot earnings calendar snapshot
+After=network-online.target data.mount
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kaibot
+Environment=KAIBOT_ENV_FILE=/run/kaibot/engine.env
+ExecStart=/opt/kaibot/scripts/fetch_earnings_dates.sh --snapshot
+TimeoutStartSec=30min
+User=kaibot

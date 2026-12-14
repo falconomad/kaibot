@@ -34,6 +34,7 @@ Every request runs under the shared `alpaca` budget of config/sources.yaml.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import os
@@ -47,7 +48,7 @@ import pyarrow.parquet as pq
 
 from kaibot.common.http import HttpError
 from kaibot.ingest.alpaca_history import ET, SIP_DELAY, parse_symbols
-from kaibot.ingest.nyse_sessions import not_a_session_bar
+from kaibot.ingest.nyse_sessions import not_a_session_bar, sessions
 
 STORE = "daily"
 START = date(2016, 1, 1)  # Alpaca's history begins in 2016
@@ -58,6 +59,12 @@ SKIP_STATUSES = (400, 404, 422)  # Alpaca's answers for a symbol it does not kno
 MAX_PAGES = 500  # ten years of one symbol are one page, all corporate actions a few dozen: more is a broken token
 ASOF_WINDOW_DAYS = 10  # an as-of request must return a bar this close to its date, or it is the wrong company
 DEAD_AFTER_DAYS = 10  # a series whose last bar is older than this has ended (delisted, acquired)
+MAX_ASKS = 3  # #1235: asks for one session before a live key still lacking its bar is recorded (halted or late)
+LAG_RECORD_SHARE = 0.01  # #1235: at most this share of the live keys (and at least LAG_RECORD_MIN) may be recorded
+LAG_RECORD_MIN = 5  # more lagging keys than that is a vendor late for the market, not halts: never recorded
+REVISION_FIELDS = ("o", "h", "l", "c", "v", "vw")  # #1236: the values of a stored bar a vendor may revise
+REVISION_ALARM = 20  # #1236: more changed values in one run than this is a WARNING (the report's verdict ALARM)
+REVISION_COLUMNS = ["key", "date", "field", "old", "new", "seen_at"]
 FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story S83 (#123): do not change
 
 BARS_SCHEMA = pa.schema([
@@ -73,10 +80,16 @@ REF_SCHEMA = pa.schema([("date", pa.date32()), ("c", pa.float64()), ("v", pa.flo
 CA_PATH = "/v1/corporate-actions"
 CA_ARRAYS = {"forward_splits": "forward_split", "reverse_splits": "reverse_split",
              "stock_dividends": "stock_dividend", "cash_dividends": "cash_dividend",
-             "spin_offs": "spin_off", "name_changes": "name_change"}
+             "spin_offs": "spin_off", "name_changes": "name_change",
+             # #1240 (audit 4, D4-6): the end of a listed life; information, never a price adjustment
+             "cash_mergers": "cash_merger", "stock_mergers": "stock_merger",
+             "stock_and_cash_mergers": "stock_and_cash_merger", "redemptions": "redemption",
+             "worthless_removals": "worthless_removal"}
 CA_TYPES = tuple(CA_ARRAYS.values())
 SHARE_TYPES = ("forward_split", "reverse_split", "stock_dividend")  # change the share count: `ratio`
 ADJUSTING_TYPES = (*SHARE_TYPES, "cash_dividend")  # what the reader applies to prices
+END_TYPES = ("cash_merger", "stock_merger", "stock_and_cash_merger", "redemption", "worthless_removal")  # #1240
+END_SLACK_DAYS = 30  # #1240: an end action dated up to this long after an ended series' last bar is that series' end
 CA_CHUNK = 50  # symbols per request (the documented limit is on rows, 1000 a page; the URL stays short)
 CA_PAGE = 1000
 CA_FUTURE_DAYS = 120  # announced actions that are not processed yet (a dividend is processed on its pay date)
@@ -153,6 +166,11 @@ def complete_through(now: datetime) -> date:
     return et.date() if et.time() >= COMPLETE_AT else et.date() - timedelta(days=1)
 
 
+def last_session(d: date) -> date:
+    """#1235: the last regular NYSE session on or before `d`."""
+    return sessions(d - timedelta(days=14), d)[-1]
+
+
 def _weekday_between(after: date, upto: date) -> bool:
     """Is there a Monday-Friday date d with after < d <= upto (a session that may be missing)?"""
     d = after + timedelta(days=1)
@@ -183,11 +201,73 @@ def complete_path(root: Path) -> Path:
     return Path(root) / "fetch_complete.json"
 
 
-def write_complete(root: Path, through: date, now: datetime, keys: int) -> None:
+def write_complete(root: Path, through: date, now: datetime, keys: int, coverage: Mapping | None = None,
+                   fingerprint: str | None = None) -> None:
     """#848 (audit 3 D-7): a full download of every key, its holes, manifest and corporate actions finished through
-    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available)."""
-    _write_json(complete_path(root), {"through": through.isoformat(), "keys": keys,
-                                      "finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+    session `through`. The live loader does not decide on session k before this says k (StoreLoader.available).
+    #1235: `coverage` (from `session_coverage`) adds `session`, `live`, `holding`, `ended` and `missing` (each key
+    recorded without the session's bar, with its last bar, asks and reason).
+    #1236: `fingerprint` (store_fingerprint's sha256) names the data the store holds at that moment, for each
+    decision taken on it to carry."""
+    doc = {"through": through.isoformat(), "keys": keys}
+    if coverage is not None:
+        doc |= {k: coverage[k] for k in ("session", "live", "holding", "ended", "missing")}
+    if fingerprint is not None:
+        doc["fingerprint"] = fingerprint
+    _write_json(complete_path(root), doc | {"finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+
+
+def lagging_path(root: Path) -> Path:
+    """#1235: how often each live key lacking the session's bar has been asked for it (one session at a time)."""
+    return Path(root) / "lagging.json"
+
+
+def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iterable[str], now: datetime) -> dict:
+    """#1235 (audit 4, D4-1): which requested keys hold session k = last_session(through).
+
+    A key with bars is `ended` when its last bar is more than DEAD_AFTER_DAYS before `through`, else live; a live key
+    whose last bar is before k lacks it. Each run that asked such a key (`asked`) counts one ask in lagging.json
+    (reset when k changes). A lagging key is `recorded` (halted or late, with a reason) once asked MAX_ASKS times for
+    k, and only while the lagging keys are few (at most max(LAG_RECORD_MIN, LAG_RECORD_SHARE of the live keys)): more
+    is a vendor late for the market and is never recorded. `complete` is True when no lagging key is unrecorded.
+    Keys without bars (holes) are not counted: holes.csv names them with their reason."""
+    root, k = Path(root), last_session(through)
+    asked = set(asked)
+    prev = {}
+    p = lagging_path(root)
+    if p.exists():
+        try:
+            prev = json.loads(p.read_text())
+        except (OSError, ValueError):
+            prev = {}
+    counts = prev.get("asks", {}) if isinstance(prev, dict) and prev.get("session") == k.isoformat() else {}
+    live = ended = 0
+    lag: list[tuple[str, str]] = []
+    for key in dict.fromkeys(keys):
+        bp = bars_path(root, key)
+        if not bp.exists():
+            continue
+        try:
+            last = date.fromisoformat(read_meta(bp)["last"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _dead(last, through):
+            ended += 1
+            continue
+        live += 1
+        if last < k:
+            lag.append((key, last.isoformat()))
+    asks = {key: int(counts.get(key, 0)) + (key in asked) for key, _ in lag}
+    _write_json(p, {"session": k.isoformat(), "asks": asks,
+                    "updated_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+    few = len(lag) <= max(LAG_RECORD_MIN, int(live * LAG_RECORD_SHARE))
+    missing = [{"key": key, "last": last, "asks": asks[key],
+                "reason": f"no bar of {k} after {asks[key]} asks (halted or late)"}
+               for key, last in lag if few and asks[key] >= MAX_ASKS]
+    pending = [key for key, _ in lag if key not in {m["key"] for m in missing}]
+    return {"session": k.isoformat(), "live": live, "holding": live - len(lag), "ended": ended, "missing": missing,
+            "lagging": [key for key, _ in lag], "pending": pending, "asks": asks, "few": few,
+            "complete": not pending}
 
 
 def read_complete(root: Path) -> dict | None:
@@ -393,7 +473,8 @@ def is_dead(last: date, through: date) -> bool:
 
 def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
     """Does a stored file already hold everything a request made now would return? Raw bars never change after
-    the fact, so a file is fresh until a new session may exist; an ended series (delisted) stays fresh for good."""
+    the fact, so a file is fresh until a new session may exist; an ended series (delisted) stays fresh for good.
+    #1235: a live series whose last bar is before the last session on or before its `through` is not fresh."""
     if not meta or meta.get("schema") != SCHEMA_VERSION or meta.get("start") != start.isoformat():
         return False
     if meta.get("asof") != (req.asof.isoformat() if req.asof else None):
@@ -402,7 +483,13 @@ def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
         got, last = date.fromisoformat(meta["through"]), date.fromisoformat(meta["last"])
     except (KeyError, TypeError, ValueError):
         return False
-    return not _weekday_between(got, through) or (req.asof is not None and _dead(last, got))
+    if req.asof is not None and _dead(last, got):
+        return True
+    if _weekday_between(got, through):
+        return False
+    # #1235 (audit 4, D4-1): a live series must hold the last session on or before its `through`; a key the vendor
+    # had not published yet is asked again (an ended series is not asked to hold it)
+    return _dead(last, got) or last >= last_session(got)
 
 
 @dataclass
@@ -415,6 +502,7 @@ class Outcome:
     requests: int = 0
     reference: bool = False
     reason: str = ""
+    revised: int = 0  # #1236: stored values the new answer changed (each one is a row of revisions.csv)
 
 
 def _hole(root: Path, req: Request, reason: str, start: date, through: date, now: datetime, http: int = 0,
@@ -427,7 +515,8 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 
 
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
-              refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False) -> Outcome:
+              refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False,
+              incremental: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
@@ -446,6 +535,10 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
                                                     or meta.get("reference") == "none"):
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
+    if incremental and not refresh and p.exists():  # #1269 D4-10: the last sessions only, a full download weekly
+        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter)
+        if inc is not None:
+            return inc
     def unusable(reason: str, http: int = 0, first: str = "", last: str = "") -> Outcome:
         if p.exists():  # bars stored earlier are never replaced by a hole: Alpaca's answer today may be a hiccup
             old = read_meta(p)
@@ -492,17 +585,208 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
                            n_req, ref_path(root, req.key).exists(),
                            f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
                            f"{old.get('rows')} ({old.get('first')}..{old.get('last')})")
+    revised = 0
+    if p.exists():  # #1236 (audit 4, D4-2): a vendor revision of a stored bar is recorded before the file is replaced
+        old = read_meta(p)
+        lim = date.fromisoformat(old["joined"]["until"]) if old.get("joined") else None
+        changes = bar_revisions(pq.read_table(p), table, req.key, now, after=lim)
+        revised = append_revisions(root, changes)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
-            "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "feed": "sip", "reference": ref_state}
+            "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "feed": "sip", "reference": ref_state,
+            "full_at": now.astimezone(UTC).isoformat(timespec="seconds")}  # D4-10: the last full download
     if ref_state == "ok":
         write_table(ref_rows, ref_path(root, req.key), {**meta, "adjustment": "all", "rows": ref_rows.num_rows})
     else:
         ref_path(root, req.key).unlink(missing_ok=True)
     write_table(table, p, {**meta, "adjustment": "raw"})  # last: a bar file means the key is complete
     marker.unlink(missing_ok=True)
-    return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok")
+    return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised)
+
+
+RECENT_SESSIONS = 10  # #1269 D4-10: an incremental fetch asks again for this many stored sessions (the overlap)
+FULL_EVERY = timedelta(days=7)  # #1269 D4-10: a key not fully downloaded for this long is downloaded in full
+
+
+def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, through: date, end: datetime,
+                  allow_shorter: bool) -> Outcome | None:
+    """#1269 (audit 4, D4-10): ask only from the RECENT_SESSIONS-th last stored session on, compare that overlap
+    with the stored bars (#1236: a changed value goes to revisions.csv) and append what is new; the adjusted
+    reference series is left as it is (its check compares steps, which a later fetch date does not move). None (the
+    caller downloads in full) for a file of another start, as-of date or schema, a joined file (#851), one with fewer
+    sessions than the overlap, or one not fully downloaded in FULL_EVERY. An answer that lacks a stored session of
+    the overlap is `shorter` (the file is kept), as for a full download."""
+    p = bars_path(root, req.key)
+    meta = read_meta(p)
+    if (meta.get("schema") != SCHEMA_VERSION or meta.get("start") != start.isoformat() or meta.get("joined")
+            or meta.get("asof") != (req.asof.isoformat() if req.asof else None)):
+        return None
+    try:
+        full_at = datetime.fromisoformat(str(meta.get("full_at")))
+    except ValueError:
+        return None
+    if now - full_at >= FULL_EVERY:
+        return None
+    old = pq.read_table(p)
+    old_days = old.column("date").to_pylist()
+    if len(old_days) <= RECENT_SESSIONS:
+        return None
+    since = old_days[-RECENT_SESSIONS]
+    try:
+        rows = fetch_daily(api, req.symbol, since, end, "raw", req.asof)
+    except HttpError as e:
+        if e.status not in SKIP_STATUSES:
+            raise
+        return Outcome(req.key, "kept", int(meta.get("rows") or 0), meta.get("first", ""), meta.get("last", ""), 1,
+                       ref_path(root, req.key).exists(), f"http_{e.status}")
+    new = bars_table(rows, through)
+    got = set(new.column("date").to_pylist())
+    lost = [d for d in old_days[-RECENT_SESSIONS:] if d not in got]
+    if not new.num_rows or (lost and not allow_shorter):
+        why = "no_bars" if not new.num_rows else (f"Alpaca's answer from {since} lacks {len(lost)} stored "
+                                                   f"session(s) ({lost[0]}..{lost[-1]})")
+        status = "kept" if not new.num_rows else "shorter"
+        return Outcome(req.key, status, int(meta.get("rows") or 0), meta.get("first", ""), meta.get("last", ""), 1,
+                       ref_path(root, req.key).exists(), why)
+    revised = append_revisions(root, bar_revisions(old, new, req.key, now))
+    import pyarrow.compute as pc
+
+    keep = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(
+        pc.less(old.column("date"), pa.scalar(since, pa.date32())))
+    table = pa.concat_tables([keep, new]).combine_chunks()
+    days = table.column("date").to_pylist()
+    first, last = days[0].isoformat(), days[-1].isoformat()
+    write_table(table, p, {**meta, "adjustment": "raw", "through": through.isoformat(), "first": first,
+                           "last": last, "rows": table.num_rows,
+                           "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "incremental_from":
+                           since.isoformat()})
+    p.with_suffix(".empty").unlink(missing_ok=True)
+    return Outcome(req.key, "fetched", table.num_rows, first, last, 1, ref_path(root, req.key).exists(),
+                   revised=revised)
+
+
+# ---------------------------------------------------------------- #1236 (D4-2): revisions and lineage
+
+
+def revisions_path(root: Path) -> Path:
+    """#1236: every stored bar value a later answer changed: key, date, field, old, new, seen_at (append only)."""
+    return Path(root) / "revisions.csv"
+
+
+def revisions_report_path(root: Path) -> Path:
+    """#1236: the last download's revision count and verdict (OK / ALARM), for the engine to read as an event."""
+    return Path(root) / "check" / "revisions.json"
+
+
+def _differs(a, b) -> bool:
+    if a is None or b is None:
+        return (a is None) != (b is None)
+    fa, fb = float(a), float(b)
+    if math.isnan(fa) or math.isnan(fb):
+        return math.isnan(fa) != math.isnan(fb)
+    return abs(fa - fb) > 1e-9 * max(1.0, abs(fa))
+
+
+def bar_revisions(old: pa.Table, new: pa.Table, key: str, now: datetime, after: date | None = None) -> list[dict]:
+    """Values of `old` (the stored bars) that `new` (the vendor's answer) changes, for the sessions both hold (and
+    after `after`, the join limit of a joined file). A session only in one of them is not a revision: a new session
+    is appended, a session the answer lacks is the `shorter` rule's business."""
+    seen = now.astimezone(UTC).isoformat(timespec="seconds")
+    have = {d: i for i, d in enumerate(old.column("date").to_pylist())}
+    cols_old = {f: old.column(f).to_pylist() for f in REVISION_FIELDS if f in old.column_names}
+    cols_new = {f: new.column(f).to_pylist() for f in cols_old}
+    out = []
+    for j, d in enumerate(new.column("date").to_pylist()):
+        i = have.get(d)
+        if i is None or (after is not None and d <= after):
+            continue
+        for f in cols_old:
+            if _differs(cols_old[f][i], cols_new[f][j]):
+                out.append({"key": key, "date": d.isoformat(), "field": f, "old": cols_old[f][i],
+                            "new": cols_new[f][j], "seen_at": seen})
+    return out
+
+
+def append_revisions(root: Path, rows: Sequence[Mapping]) -> int:
+    if not rows:
+        return 0
+    p = revisions_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    new = not p.exists()
+    with p.open("a", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=REVISION_COLUMNS)
+        if new:
+            w.writeheader()
+        w.writerows(rows)
+    return len(rows)
+
+
+def read_revisions(root: Path) -> list[dict]:
+    p = revisions_path(root)
+    if not p.exists():
+        return []
+    with p.open(newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int]) -> dict:
+    """#1236: the run's revisions in one small file; verdict ALARM above REVISION_ALARM changed values."""
+    n = sum(by_key.values())
+    doc = {"at": now.astimezone(UTC).isoformat(timespec="seconds"), "values": n,
+           "keys": sorted(k for k, v in by_key.items() if v), "alarm_above": REVISION_ALARM,
+           "verdict": "ALARM" if n > REVISION_ALARM else "OK"}
+    revisions_report_path(root).parent.mkdir(parents=True, exist_ok=True)
+    _write_json(revisions_report_path(root), doc)
+    return doc
+
+
+def content_sha(table: pa.Table, schema: pa.Schema | None = None) -> str:
+    """sha256 of a table's values (no file or schema metadata, no fetch times): the same rows give the same value."""
+    import pyarrow.ipc as ipc
+
+    t = table.replace_schema_metadata(None)
+    if schema is not None:
+        t = t.select(schema.names).cast(schema)
+    t = t.combine_chunks()
+    sink = pa.BufferOutputStream()
+    with ipc.new_stream(sink, t.schema) as w:
+        w.write_table(t)
+    return hashlib.sha256(sink.getvalue().to_pybytes()).hexdigest()
+
+
+def _file_sha(t: pa.Table, schema: pa.Schema) -> str:
+    return content_sha(t, schema)
+
+
+def store_fingerprint(root: Path, membership: Iterable[Path] | None = None) -> dict:
+    """#1236 (audit 4, D4-2): one sha256 over what a decision reads from the store: each key's bar values (by key
+    name), the action table's values and the membership files (sp500/*.csv and config/universe_history.yaml).
+    Fetch times do not enter it: two stores with the same data have the same fingerprint, a revised bar changes it.
+    {"sha256", "parts": {"bars", "actions", "membership"}}."""
+    root = Path(root)
+    h = hashlib.sha256()
+    for key in store_keys(root):
+        h.update(key.encode() + b"\0" + _file_sha(pq.read_table(bars_path(root, key)), BARS_SCHEMA).encode() + b"\n")
+    bars = h.hexdigest()
+    ap = actions_path(root)
+    actions = _file_sha(pq.read_table(ap), ACTIONS_SCHEMA) if ap.exists() else ""
+    if membership is None:
+        pkg = Path(__file__).with_name("sp500")
+        membership = [*sorted(pkg.glob("*.csv")), Path(__file__).resolve().parents[3] / "config" /
+                      "universe_history.yaml"]
+    m = hashlib.sha256()
+    for f in membership:
+        f = Path(f)
+        m.update(f.name.encode() + b"\0" + (f.read_bytes() if f.exists() else b"") + b"\n")
+    parts = {"bars": bars, "actions": actions, "membership": m.hexdigest()}
+    total = hashlib.sha256("|".join(f"{k}={v}" for k, v in sorted(parts.items())).encode()).hexdigest()
+    return {"sha256": total, "parts": parts}
+
+
+def actions_history_dir(root: Path) -> Path:
+    """#1236: earlier action tables, one file each, kept when a nightly table differs from the one before."""
+    return Path(root) / "actions_history"
 
 
 # ---------------------------------------------------------------- #851 (D-8): a rename the vendor does not carry
@@ -618,12 +902,25 @@ def normalise_action(kind: str, r: dict) -> list[dict]:
     elif kind == "name_change":
         symbols = [r.get("old_symbol"), r.get("new_symbol")]
         when = _day(r.get("process_date")) or when
+    elif kind in ("cash_merger", "stock_merger", "stock_and_cash_merger"):  # #1240: the acquired company's row
+        symbols = [r.get("acquiree_symbol")]
+        when = _day(r.get("effective_date")) or _day(r.get("process_date"))
+        if kind != "stock_merger":
+            cash = _num(r.get("rate"))
+            cash = cash if cash > 0 else math.nan
+        if kind != "cash_merger":
+            new, old = _num(r.get("acquirer_rate")), _num(r.get("acquiree_rate"))
+            ratio = new / old if new > 0 and old > 0 else math.nan
+    elif kind == "redemption":
+        cash = _num(r.get("rate"))
+        cash = cash if cash > 0 else math.nan
     if when is None or (kind in SHARE_TYPES and not ratio > 0) or (kind == "cash_dividend" and not cash > 0):
         return []
     base = {"type": kind, "ex_date": when, "ratio": ratio, "cash": cash, "special": _flag(r.get("special")),
             "foreign": _flag(r.get("foreign")), "process_date": _day(r.get("process_date")),
             "record_date": _day(r.get("record_date")), "payable_date": _day(r.get("payable_date")),
-            "cusip": str(r.get("cusip") or r.get("new_cusip") or r.get("source_cusip") or ""),
+            "cusip": str(r.get("cusip") or r.get("new_cusip") or r.get("source_cusip") or r.get("acquiree_cusip")
+                         or ""),
             "id": str(r.get("id") or ""), "raw": json.dumps(r, sort_keys=True)}
     return [{**base, "symbol": str(s).upper()} for s in dict.fromkeys(symbols) if s]
 
@@ -776,7 +1073,9 @@ def attribute_actions(rows: Iterable[dict], spans: Iterable[Span],
             if periods.get(s.key) and not owns(periods[s.key], r["symbol"], e, r["type"]):
                 continue
             lo_ok = e > s.first if r["type"] in ADJUSTING_TYPES else e >= s.first
-            if lo_ok and (not s.ended or e <= s.last):
+            # #1240: an end action (merger, removal) comes on or just after the last bar of the series it ends
+            upto = s.last + timedelta(days=END_SLACK_DAYS) if r["type"] in END_TYPES else s.last
+            if lo_ok and (not s.ended or e <= upto):
                 out.append({**r, "key": s.key})
     out.sort(key=lambda r: (r["key"], r["ex_date"], r["type"], r["id"], r["cusip"], r["raw"]))
     seen: set[tuple] = set()
@@ -792,6 +1091,68 @@ def attribute_actions(rows: Iterable[dict], spans: Iterable[Span],
         seen.add(ident)
         kept.append(r)
     return kept
+
+
+def _close_on_or_before(root: Path, key: str, day: date) -> float | None:
+    p = bars_path(root, key)
+    if not p.exists():
+        return None
+    t = pq.read_table(p, columns=["date", "c"])
+    best = None
+    for d, c in zip(t.column("date").to_pylist(), t.column("c").to_pylist(), strict=True):
+        if d <= day:
+            best = c
+    return best
+
+
+def end_outcomes(root: Path, now: datetime | None = None) -> list[dict]:
+    """#1240 (audit 4, D4-6): the outcome of each ended series (`Span.ended`) that has an end action in the stored
+    table: {"key", "type", "date", "last_bar", "last_close", "terminal_return", "outcome"}. The terminal return is
+    booked at the last bar (the hole policy): cash paid / last close - 1 for a cash merger or a redemption; the
+    acquirer's shares at its close on or before the action's date, plus any cash, / last close - 1 for a stock or
+    stock-and-cash merger (0.0, valued at the last price, when the acquirer is not in the store); -1 for a
+    worthless removal. The latest end action of a key counts. A live series is never given an outcome."""
+    root = Path(root)
+    ap = actions_path(root)
+    if not ap.exists():
+        return []
+    acts = [r for r in pq.read_table(ap).to_pylist() if r["type"] in END_TYPES]
+    ended = {s.key: s for s in store_spans(root) if s.ended}
+    latest: dict[str, dict] = {}
+    for r in sorted(acts, key=lambda r: (r["ex_date"], r["id"] or "")):
+        if r["key"] in ended:
+            latest[r["key"]] = r
+    out = []
+    for key, r in sorted(latest.items()):
+        s = ended[key]
+        last_close = _close_on_or_before(root, key, s.last)
+        if not last_close or last_close <= 0:
+            continue
+        kind, cash, ratio = r["type"], r["cash"], r["ratio"]
+        cash = 0.0 if cash is None or math.isnan(cash) else float(cash)
+        if kind == "worthless_removal":
+            tr, why = -1.0, "worthless removal"
+        elif kind in ("cash_merger", "redemption"):
+            if cash <= 0:
+                continue
+            tr, why = cash / last_close - 1.0, f"{kind.replace('_', ' ')}: {cash:g} a share in cash"
+        else:
+            try:
+                acquirer = str(json.loads(r["raw"] or "{}").get("acquirer_symbol") or "")
+            except ValueError:
+                acquirer = ""
+            px = _close_on_or_before(root, acquirer, r["ex_date"]) if acquirer else None
+            if ratio is None or math.isnan(ratio) or px is None:
+                tr = 0.0
+                why = (f"{kind.replace('_', ' ')} into {acquirer or 'an unnamed acquirer'}: valued at the last "
+                       "price (acquirer not in the store)")
+            else:
+                tr = (ratio * px + cash) / last_close - 1.0
+                why = (f"{kind.replace('_', ' ')}: {ratio:g} {acquirer} a share"
+                       + (f" plus {cash:g} in cash" if cash else ""))
+        out.append({"key": key, "type": kind, "date": r["ex_date"].isoformat(), "last_bar": s.last.isoformat(),
+                    "last_close": last_close, "terminal_return": max(-1.0, tr), "outcome": why})
+    return out
 
 
 def actions_table(rows: Sequence[dict]) -> pa.Table:
@@ -880,8 +1241,33 @@ def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CH
     info.update(rows=len(kept), fixes=len(kept) - n_alpaca, by_type=by_type, duplicates=sum(r["dup"] for r in kept),
                 first_ex_date=min(ex).isoformat() if ex else None, last_ex_date=max(ex).isoformat() if ex else None,
                 fetched_at=now.astimezone(UTC).isoformat(timespec="seconds"), schema=SCHEMA_VERSION)
-    write_table(actions_table(kept), actions_path(root), info)
+    table = actions_table(kept)
+    info["content_sha"] = content_sha(table, ACTIONS_SCHEMA)
+    _keep_previous_actions(root, info["content_sha"])
+    write_table(table, actions_path(root), info)
     return info
+
+
+def _keep_previous_actions(root: Path, new_sha: str) -> Path | None:
+    """#1236 (audit 4, D4-2): before the table is replaced, keep the stored one under actions_history/ when its
+    values differ from the new one (named by when it was fetched), so a re-dated or re-stated action has a record."""
+    p = actions_path(root)
+    if not p.exists():
+        return None
+    meta = read_meta(p)
+    try:
+        old_sha = meta.get("content_sha") or content_sha(pq.read_table(p), ACTIONS_SCHEMA)
+    except (OSError, pa.ArrowInvalid, KeyError):
+        old_sha = ""
+    if old_sha == new_sha:
+        return None
+    stamp = str(meta.get("fetched_at") or "unknown").replace(":", "-").replace("+00-00", "Z")
+    dest = actions_history_dir(root) / f"corporate_actions.{stamp}.parquet"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    import shutil
+
+    shutil.copy2(p, dest)
+    return dest
 
 
 # ---------------------------------------------------------------- status

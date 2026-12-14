@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Onboarding } from "./Onboarding";
-import { glitches, hasAlert, render, text } from "./testkit";
+import type { ReactElement } from "react";
+import { glitches, hasAlert, render as baseRender, text, type Seed } from "./testkit";
+
+// #1319: the wizard first asks for the runs. These tests are about the four steps with no run in progress (the first
+// sign-in, or after a run ended), so kb_runs answers an empty list unless a test seeds another answer.
+type Opts = Parameters<typeof baseRender>[1];
+const render = (el: ReactElement, opts: Opts = {}) =>
+  baseRender(el, { ...opts, seeds: [{ key: ["runs"], data: [] } as Seed, ...(opts?.seeds ?? [])] });
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
@@ -58,7 +65,7 @@ describe("Onboarding contract: what the engine runs now", () => {
     const t = text(render(<Onboarding />, { ...at, seeds: [health({ state: "market_closed", experiments: [exp] })] }));
     expect(t).not.toMatch(/ends each day flat|flat by 15:55|900/);
     expect(t).toContain("That takes a rule passing the go / no-go test set in advance, on its live paper record, then a conversation.");
-    expect(t).toContain("The Trend momentum paper experiment (its ten-year test is being re-run) holds stocks for weeks, overnight included, within the level's cap and stop line (at Balanced: up to 60% invested, retires if it falls 21% from its peak).");
+    expect(t).toContain("The Trend momentum paper experiment (it failed the ten-year test) holds stocks for weeks, overnight included, within the level's cap and stop line (at Balanced: up to 60% invested, retires if it falls 21% from its peak).");
     expect(t).toContain("No shorts or leverage, ever.");
     expect(t).not.toContain("No overnight positions");
   });

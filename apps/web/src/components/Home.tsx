@@ -80,7 +80,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
         text={<>{first}{risk.items.length > 1 ? <span className="muted"> · {risk.items.length - 1} more</span> : null}</>}>
         <ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul>
         <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
-        <p><Link to="/health">Engine health</Link></p>
+        <p><Link to="/safety">Safety</Link></p>
       </StatusRow>,
     );
   }
@@ -88,7 +88,7 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
     rows.push(
       <StatusRow key="off" tone="breach" phoneDup title="Stopped: its journal is damaged" text={engine.note}>
         <Suspense fallback={null}><JournalSteps stops={stops} /></Suspense>
-        <p><Link to="/health">Engine health</Link></p>
+        <p><Link to="/safety">Safety</Link></p>
       </StatusRow>,
     );
   else if (active && !engineLive && engine?.asleep)
