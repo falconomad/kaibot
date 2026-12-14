@@ -289,8 +289,8 @@ def test_observe_asks_each_table_for_its_newest_row_and_this_journals_range():
     want = [("heartbeat", {"process": "eq.engine"})]
     for t in sorted(JSEQ_TABLES):
         want += [(t, {"select": "jseq", "jseq": "not.is.null", "order": "id.desc", "limit": "1"}),
-                 (t, {"select": "jseq", "and": f"(jseq.gte.{lo},jseq.lt.{hi})", "order": "jseq.desc",
-                      "limit": "1"})]
+                 (t, {"select": "*", "and": f"(jseq.gte.{lo},jseq.lt.{hi})", "order": "jseq.desc",
+                      "limit": "1"})]  # #1442: the whole row, compared with this file's entry of that number
     want += [(t, {"select": "id", "and": f"(id.gte.{lo},id.lt.{hi})", "order": "id.desc", "limit": "1"})
              for t in sorted(ID_TABLES)]
     assert r.calls == want

@@ -463,6 +463,25 @@ class Journal:
         got = self._checked(rows)
         return got[0] if got else None
 
+    def at(self, seq: int) -> tuple | None:
+        """#1442: the entry with this number, checked (#496), or None (never written, or skipped by `skip_to`)."""
+        with self.lock:
+            rows = self.db.execute(f"select {SUM_COLUMNS} from entry where seq = ?", (int(seq),)).fetchall()
+        got = self._checked(rows)
+        return got[0] if got else None
+
+    def sum_at(self, seq: int) -> str | None:
+        """#1442: the stored checksum of entry `seq` (None: no such entry, or one written before checksums)."""
+        with self.lock:
+            r = self.db.execute("select sum from entry where seq = ?", (int(seq),)).fetchone()
+        return str(r[0]) if r and r[0] is not None else None
+
+    def tip(self) -> tuple[int, str | None]:
+        """#1442: the newest entry's number and checksum, read together (what a heartbeat names)."""
+        with self.lock:
+            r = self.db.execute("select seq, sum from entry order by seq desc limit 1").fetchone()
+        return (int(r[0]), str(r[1]) if r[1] is not None else None) if r else (0, None)
+
     def entries(self, after: int = 0, kinds: tuple[str, ...] | None = None, limit: int | None = None) -> list:
         """#496: every entry returned was checked against its checksum (JournalCorrupt names the first that fails;
         nothing after it is returned)."""
@@ -845,7 +864,10 @@ class JournalStore:
             self.beats[process] = detail
             return
         # which journal runs this engine, and how far it is: what the next start checks (verify_identity)
-        detail = {**detail, "journal": {"id": self.journal.journal_id, "seq": self.journal.last_seq()}}
+        # #1442: with the checksum of that entry, so a forked copy of this journal (same id, other entries under the
+        # same numbers) is told from the file that ran
+        seq, sm = self.journal.tip()
+        detail = {**detail, "journal": {"id": self.journal.journal_id, "seq": seq, **({"sum": sm} if sm else {})}}
         self.beats[process] = detail
         try:
             self._remote(lambda: self._quick().heartbeat(process, detail))
@@ -921,19 +943,22 @@ class JournalStore:
         hb = self.remote.select("heartbeat", {"process": f"eq.{process}"})
         detail = (hb[0].get("detail") or {}) if hb else {}
         j = detail.get("journal") if isinstance(detail, dict) else None
-        out: dict = {"heartbeat": {"id": j.get("id"), "seq": int(j.get("seq") or 0), "host": detail.get("host")}
+        out: dict = {"heartbeat": {"id": j.get("id"), "seq": int(j.get("seq") or 0), "host": detail.get("host"),
+                                   **({"sum": j["sum"]} if j.get("sum") else {})}
                      if isinstance(j, dict) and j.get("id") else None, "latest": None, "ours": None}
+        self._our_rows = {}  # #1442: the newest row of this journal's range per jseq table (`_forked`)
         lo, hi = self.journal.id_base, self.journal.id_base + ID_SPAN
         try:
-            latest, seq, ids = {}, 0, 0
+            latest, seq, ids, rows = {}, 0, 0, {}
             for t in sorted(JSEQ_TABLES):
                 r = self.remote.select(t, {"select": "jseq", "jseq": "not.is.null", "order": "id.desc", "limit": "1"})
                 if r and r[0].get("jseq") is not None:
                     latest[t] = divmod(int(r[0]["jseq"]), ID_SPAN)
-                r = self.remote.select(t, {"select": "jseq", "and": f"(jseq.gte.{lo},jseq.lt.{hi})",
+                r = self.remote.select(t, {"select": "*", "and": f"(jseq.gte.{lo},jseq.lt.{hi})",
                                            "order": "jseq.desc", "limit": "1"})
                 if r:
                     seq = max(seq, int(r[0]["jseq"]) - lo)
+                    rows[t] = r[0]  # #1442: the row itself, to compare with this file's entry of that number
             for t in sorted(ID_TABLES):
                 r = self.remote.select(t, {"select": "id", "and": f"(id.gte.{lo},id.lt.{hi})", "order": "id.desc",
                                            "limit": "1"})
@@ -944,6 +969,41 @@ class JournalStore:
                 raise
             return out  # before 0018: no jseq; the heartbeat is all there is
         out["latest"], out["ours"] = latest, {"seq": seq, "id": ids}
+        self._our_rows = rows
+        return out
+
+    def _forked(self, obs: dict) -> list[str]:
+        """#1442: is this file a forked copy of its journal (one journal id and epoch in two files, both written
+        after the copy)? Entry numbers cannot tell: the copy that did not run can hold MORE entries (a local record
+        at every refused start) than Supabase saw from the one that ran. So the entries Supabase last saw from this
+        journal must be this file's entries under those numbers: the heartbeat's entry by its checksum, and the
+        newest replicated row of each jseq table by its table and values. An entry this file does not hold yet is
+        the restored-backup check's case, not this one."""
+        out, j = [], self.journal
+        hb = obs.get("heartbeat")
+        # what an adoption (`--adopt-journal`) accepted stays accepted: only entries beyond what it saw are judged
+        if hb and hb["id"] == j.journal_id and hb.get("sum") and 0 < hb["seq"] <= j.last_seq() \
+                and hb["seq"] > self.known_journals.get(j.journal_id, -1):
+            mine = j.sum_at(hb["seq"])
+            if mine is not None and mine != str(hb["sum"]):
+                out.append(f"forked copy: the engine's last heartbeat came from another file of this journal (its "
+                           f"entry {hb['seq']} is not this file's entry {hb['seq']})")
+        for t, row in sorted((getattr(self, "_our_rows", None) or {}).items()):
+            n = int(row["jseq"]) - j.id_base
+            if not 0 < n <= j.last_seq() or n <= self.known_epochs.get(j.epoch, -1):
+                continue
+            e = j.at(n)
+            if e is None:  # a number skipped by an adoption (`skip_to`): nothing of this file's to compare
+                continue
+            op = e[3] if e[2] == "row" else None
+            same = isinstance(op, dict) and op.get("table") == t and op.get("op") == "insert" and all(
+                _same(v, row.get(k)) for k, v in (op.get("row") or {}).items()
+                if k in row and k != "id" and not (isinstance(v, int) and not isinstance(v, bool)))
+            if not same:
+                out.append(f"forked copy: Supabase's {t} row of entry {n} of this journal is not this file's entry "
+                           f"{n} ({e[2]}): another file of this journal ran after the "
+                           "copy")
+                break
         return out
 
     @staticmethod
@@ -981,6 +1041,7 @@ class JournalStore:
         if ours.get("seq", 0) > last or ours.get("id", 0) > self._max_id:
             problems.append(f"restored backup: Supabase holds rows of this journal up to entry {ours.get('seq')} / "
                             f"id {ours.get('id')}, beyond the end of the file (entry {last}, id {self._max_id})")
+        problems += self._forked(obs)
         for t, (ep, n) in sorted((obs.get("latest") or {}).items()):
             if ep != self.journal.epoch and n > self.known_epochs.get(ep, -1):
                 problems.append(f"stale standby: the newest {t} row in Supabase comes from another journal "

@@ -85,10 +85,11 @@ def test_recover_runs_its_parts_in_order_and_startup_runs_it_once(monkeypatch):
     for name in ("_restore_positions", "_attach_ledger", "_require_daily_path", "recover", "check_account"):
         setattr(eng, name, lambda n=name: order.append(n))
     eng._startup_reconcile = lambda why: order.append("reconcile")
+    eng._clear_superseded_halt = lambda: order.append("clear_halt")  # #1190: after engine_start, from the event log
     eng.store = type("S", (), {"active_run": lambda self: None, "event": lambda self, *a: order.append("event")})()
     eng.code = eng.fingerprint = None
     eng.pos = {}
     eng._rid = lambda: None
     Engine.startup(eng)
     assert order == ["_restore_positions", "_attach_ledger", "_require_daily_path", "recover", "check_account",
-                     "reconcile", "event"]
+                     "reconcile", "event", "clear_halt"]
