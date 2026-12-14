@@ -64,7 +64,12 @@ const pctText = (v: number) => `${v > 0.05 ? "+" : v < -0.05 ? "−" : ""}${Math
 const belowText = (v: number) => (v < 0.05 ? "At its peak" : `${Number(v.toFixed(1))}% below peak`);
 
 export function PotChart({ data: raw, start, markers = [], compact = false, base, caption = null, quiet = false, benchmark = "spy",
-  peaks, endLine = null, orderDays = [], views = false }: { data: Curve[]; start: number; markers?: ChartMarker[];
+  peaks, endLine = null, orderDays = [], views = false, benchLabel, band }: { data: Curve[]; start: number; markers?: ChartMarker[];
+  /** #1291: the dotted line is something else than SPY (the same rule replayed): its legend, short and table names */
+  benchLabel?: { legend: string; short: string; table: string };
+  /** #1291: a shaded area drawn in the $ view only (the tolerance around the replay): the values it spans, and its
+   *  path from the chart's scales (built by the caller, lib/tracking.ts, so this first-load component stays small) */
+  band?: { vals: number[]; path: (x: (i: number) => number, y: (v: number) => number) => string };
   compact?: boolean; base?: { pot: number; spy: number; same?: number }; caption?: string | null;
   /** #1331: how far each point is under the run's running peak, in per cent (from the run's start, not the range's);
    *  with it the "Below peak" view is offered */ peaks?: number[];
@@ -107,7 +112,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const g = useMemo(() => {
     let lo: number, hi: number;
     if (view === "usd") {
-      const vals = data.flatMap((d) => [d.pot, d.spy]).concat(start);
+      const vals = data.flatMap((d) => [d.pot, d.spy]).concat(start, ...(band?.vals ?? []));
       lo = Math.min(...vals); hi = Math.max(...vals);
       const pad = (hi - lo) * 0.08 || start * 0.01; lo -= pad; hi += pad;
     } else if (view === "pct") {
@@ -130,8 +135,9 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
       : `${pot}L${x(pts.length - 1).toFixed(1)},${H - M.b}L${x(0).toFixed(1)},${H - M.b}Z`;
     // the fill fades out within 32 units below the line's highest point: a flat line is a line, never a block
     const top = pts.length ? Math.min(...pts.map((p) => y(p.a))) : M.t;
-    return { x, y, ticks, pot, spy: view === "peak" ? "" : line("b"), area, step, fillTop: top, lo, hi };
-  }, [data, start, pts, view, endLine, M.b, M.r]);
+    const bandPath = view === "usd" && band ? band.path(x, y) : "";
+    return { x, y, ticks, pot, spy: view === "peak" ? "" : line("b"), area, step, fillTop: top, lo, hi, bandPath };
+  }, [data, start, pts, view, endLine, M.b, M.r, band]);
   const tk = (v: number) => (view === "usd" ? tick(v, g.step) : view === "pct" ? pctText(v) : `${Number((-v).toFixed(1))}%`);
   /** the axis line drawn strong: the start amount ($), 0% (%), the peak (Below peak) */
   const zero = view === "usd" ? start : 0;
@@ -143,9 +149,9 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   // `base.spy` is SPY fully invested's base; the same amount in SPY starts from the pot's base when measured from the start
   const from = same ? { pot: from0.pot, spy: base?.same ?? from0.pot, full: from0.spy } : { ...from0, full: from0.spy };
   const h = hover !== null ? data[hover] : null;
-  const bench = same ? { legend: "Same amount in SPY", short: "Same in SPY", table: "Same amount in SPY (price only)" }
-    : { legend: "SPY, same start", short: "SPY", table: "SPY price, same start" };
-  const exDiv = lastSpyExDividend(data.slice(1).map((d) => d.session));
+  const bench = benchLabel ?? (same ? { legend: "Same amount in SPY", short: "Same in SPY", table: "Same amount in SPY (price only)" }
+    : { legend: "SPY, same start", short: "SPY", table: "SPY price, same start" });
+  const exDiv = benchLabel ? null : lastSpyExDividend(data.slice(1).map((d) => d.session));
   const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day);
 
   function move(e: React.PointerEvent) {
@@ -166,7 +172,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           <span><i className="sw down" aria-hidden="true" />{NAME} <b className="num">{belowText(-lastP.a)}</b>
             {endLine ? <span className="muted"> · ends the rule at {Number(endLine.toFixed(1))}%</span> : null}</span>
         ) : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>}
-        {view !== "peak" && <span title={SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span><span className="sr-only">, price only</span></span>}
+        {view !== "peak" && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
         {same && view !== "peak" && <span className="muted" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(last.full)}</b> <span className="num">{changePct(last.full, from.full)}</span></span>}
         {marks && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Weekly orders</span>}
         <span className="spacer" />
@@ -232,6 +238,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
                 <path className="morph" d={g.area} fill="var(--s-down)" fillOpacity="0.24" />
                 <path className="morph" d={g.pot} fill="none" stroke="var(--s-down)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               </>) : (<>
+              {g.bandPath && <path d={g.bandPath} fill="var(--s-spy)" fillOpacity="0.12" stroke="none" data-band />}
               <path className="morph" d={g.area} fill="url(#kb-potfill)" />
               <path className="morph" d={g.spy} fill="none" stroke="var(--s-spy)" strokeWidth="1.5" strokeDasharray="0.1 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               <path className="morph" d={g.pot} fill="none" stroke="var(--s-pot)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />

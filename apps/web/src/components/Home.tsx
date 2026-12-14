@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Overview, Run } from "../lib/api";
 import { type Book, bookChecks, holdingView } from "../lib/book";
 import { TEST_PHASE, ruleName } from "../lib/explain";
-import { experimentTag, experimentsFrom, multiDayFrom, noDecisionText, parseRetired, retiredText } from "../lib/experiment";
+import { experimentTag, experimentsFrom, multiDayFrom, noDecisionText, parseRetired, retiredText, reviewLine } from "../lib/experiment";
 import { money, px, signedMoney, timeBoth } from "../lib/fmt";
 import { LEVELS } from "../lib/model";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
@@ -135,8 +135,11 @@ export const HomeStatus = memo(function HomeStatus({ run, overview, risk, engine
       </StatusRow>,
     );
   } else if (exps.length) {
+    // #1289: from 7 Berlin days before the experiment's end date, one line under its label (heartbeat ends_on)
+    const review = reviewLine(exps[0].endsOn, new Date());
     rows.push(
-      <StatusRow key="exp" tone="exp" title={ruleName(exps[0].strategy)} text={experimentTag(exps[0])}>
+      <StatusRow key="exp" tone="exp" title={ruleName(exps[0].strategy)} text={review
+        ? <>{experimentTag(exps[0])}<span className="status-review">{review}</span></> : experimentTag(exps[0])}>
         <ExperimentSheetBody e={exps[0]} md={md} />
       </StatusRow>,
     );
