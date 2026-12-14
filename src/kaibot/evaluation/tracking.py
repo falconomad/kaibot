@@ -284,7 +284,7 @@ def alarm(page: Mapping | None, today: date, regenerated: date | None = None) ->
 
 # ---------------------------------------------------------------- #1249 (audit 4 R-10): realised fills
 
-SEND_AT = (15, 50)  # the 15:50 ET send time the judged backtest fills at (replay/minute_1550.py)
+SEND_AT = (15, 50)  # the 15:50 ET send time the judged backtest fills at
 
 
 def _et(ts) -> datetime | None:
