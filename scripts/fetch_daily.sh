@@ -131,4 +131,13 @@ SVERDICT="$(tail -n 1 logs/second_source.log 2>/dev/null || true)"
 if [ "$TO_LOG" != /dev/null ]; then
   echo "== second source check $(date '+%Y-%m-%d %H:%M:%S %Z'): $SVERDICT" >>"$LOG"
 fi
+# #1375: the held stocks' split-adjusted closes and 100-day average into kaibot.daily_close (migration 0076), for the
+# stock sheet's chart. Reads only this store (up to its fetch-complete marker) and writes Supabase with the service
+# key; no market-data request. Display only: never changes this script's exit code.
+echo "Writing the held stocks' closes for the chart…"
+.venv/bin/python scripts/fetch_daily_close.py --data data --env "$ENV_FILE" 2>&1 | tee logs/daily_close.log || true
+CVERDICT="$(tail -n 1 logs/daily_close.log 2>/dev/null || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== daily closes $(date '+%Y-%m-%d %H:%M:%S %Z'): $CVERDICT" >>"$LOG"
+fi
 exit "$rc"
