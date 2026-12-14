@@ -347,7 +347,7 @@ export function Health() {
       </ul>
       {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
 
-      <Accordion title="Technical details" hint="version, processes, LLM budget, halts, log">
+      <Accordion title="Technical details" hint="version, processes, AI cost, halts, log">
         <VersionCard h={h} />
         {engine?.detail?.scan ? <ScanCard beat={engine} /> : null}
         <section className="card" aria-labelledby="proc-h">

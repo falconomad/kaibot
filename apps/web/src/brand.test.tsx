@@ -259,7 +259,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(head).toMatch(/padding: 0 6\.5px;/);
     expect(head).not.toMatch(/font-size/);
     expect(phone).toMatch(/header\.top \.pill \{ padding: 0 5\.5px; \}/);
-    expect(css.match(/\.pill[^{]*\{[^}]*font-size: (\d+)px/g)?.map((d) => Number(/(\d+)px$/.exec(d)?.[1])).every((v) => v >= 12)).toBe(true);
+    expect(css.match(/\.pill[^{]*\{[^}]*font-size: [^;]+/g)?.every((d) => /var\(--t-(cap|sm|md)\)$/.test(d))).toBe(true); // #1371: tokens, 13 px floor
     // place: 5 px after the logo, its top on the letters' top. The letters fill the logo's box, lifted 8% (.logo-word);
     // in the header the 44 px home link centres the logo
     expect(css).toMatch(/\n\.logo-word \{ transform: translateY\(-8%\); \}/);
@@ -297,7 +297,8 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(page).toBeLessThanOrEqual(0.85 * SIZE.header.phone);
     // and no page sets a larger <h1> inline (the trade's name is 28 px; sign-in, /register and New run 18-20 px)
     const sources = import.meta.glob("./pages/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    const inline = Object.values(sources).flatMap((src) => [...src.matchAll(/<h1 [^>]*fontSize: (\d+)/g)].map((m) => Number(m[1])));
+    const TOK: Record<string, number> = { "--t-xl": 28, "--t-lg": 20, "--t-md": 17 }; // #1371: inline sizes are tokens
+    const inline = Object.values(sources).flatMap((src) => [...src.matchAll(/<h1 [^>]*fontSize: "var\((--t-[a-z]+)\)"/g)].map((m) => TOK[m[1]] ?? 99));
     expect(inline.length).toBeGreaterThan(0);
     expect(Math.max(...inline)).toBeLessThanOrEqual(page);
   });

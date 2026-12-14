@@ -10,7 +10,7 @@
 import type { Halt, TapeItem } from "./api";
 import { haltText } from "./derive";
 import { EVENT_LABELS, EVENT_SEVERITY } from "./eventNames";
-import { plainWords } from "./words";
+import { plainWords } from "./plain";
 import { NAME } from "../brand/brand";
 
 export const KEY = "kb.lastLook";

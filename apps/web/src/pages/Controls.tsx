@@ -15,16 +15,17 @@ import { LEVELS } from "../lib/model";
 import { flattenState } from "../lib/startstate";
 import { intentKeys } from "../lib/intentkey";
 import { Link } from "react-router-dom";
+import { NAME } from "../brand/brand";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
  *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
 // #1323: "Sell everything and end the run" in the owner's words (docs/design/content_guide.md); the command is the same
 const FLATTEN_TEXT = {
-  sent: "Sell everything is sent. The engine picks it up within about 10 seconds.",
+  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds.`,
   waiting: "Sell everything is waiting: the sale is not complete yet, buys are blocked.",
-  engine_off: "Sell everything waits for the engine: its last heartbeat is more than 90 seconds old.",
+  engine_off: `Sell everything waits for ${NAME}: it has not checked in for more than 90 seconds.`,
 } as const;
-const FLATTEN_MORE = "The engine sends the sales while the market is open and tries again about every 10 seconds. With the market closed they go out at the next open. The run ends when everything is sold.";
+const FLATTEN_MORE = `${NAME} sends the sales while the market is open and tries again about every 10 seconds. With the market closed they go out at the next open. The run ends when everything is sold.`;
 
 export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const qc = useQueryClient();
@@ -56,7 +57,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
     <section className="card" aria-labelledby="ctl-h">
       <h2 id="ctl-h">Controls</h2>
       <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.
-        The engine applies a command within about 10 seconds; nothing here changes until it does.</p>
+        {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <button className="full-sm" disabled={cmd.isPending} onClick={() => send(paused ? "resume" : "pause")}>{paused ? "Resume buying" : "Pause buying"}</button>
