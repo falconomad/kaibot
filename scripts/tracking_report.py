@@ -108,7 +108,8 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
     cannot (then the caller stops before its hold-out read). The engine's file is never written."""
     from kaibot.engine.journal import Journal, live_store
 
-    out: dict = {"source": None, "run": None, "days": [], "decisions": {}, "unfilled": [], "problem": None}
+    out: dict = {"source": None, "run": None, "days": [], "decisions": {}, "unfilled": [], "orders": [], "fills": [],
+                 "unfilled_orders": [], "problem": None}
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "journal.sqlite"
         used, why = copy_journal(journal_sources(journal), copy)
@@ -133,8 +134,15 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
             out["decisions"] = {b["session"]: b for b in j.find("md_decision", strategy=rule)
                                 if b.get("target") is not None}
             # #1241: the sessions an order of the rule expired unfilled (one of the gap's causes)
-            out["unfilled"] = sorted({str(b.get("session"))[:10] for b in j.find("md_unfilled", strategy=rule)
-                                      if b.get("session")})
+            gone = j.find("md_unfilled", strategy=rule)
+            out["unfilled"] = sorted({str(b.get("session"))[:10] for b in gone if b.get("session")})
+            # #1249 (R-10): the rule's orders and their fills, for the fill-quality table (no minute bars)
+            out["unfilled_orders"] = gone
+            out["orders"] = [{k: b.get(k) for k in ("coid", "symbol", "side", "qty", "session", "created", "purpose")}
+                             for b in j.find("om_intent", strategy=rule)]
+            mine = {str(o["coid"]) for o in out["orders"]}
+            out["fills"] = [{k: b.get(k) for k in ("coid", "qty", "px", "ts")}
+                            for b in j.find("fill", strategy=rule) if str(b.get("coid")) in mine]
         finally:
             j.db.close()
     if not days:
@@ -145,6 +153,20 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
         out["problem"] = (f"run {run['id']} started on {run['started_on']} but {used} holds its ledger_day rows "
                           f"only from {days[0]['session']}")
     return out
+
+
+def spy_returns(data) -> pd.Series | None:
+    """R-15: SPY's return per session from the replay's own data (total return when the store has it, else the raw
+    close over the previous one), the series the page sets the paper record against."""
+    try:
+        if getattr(data, "spy_tr", None) is not None:
+            r = np.asarray(data.spy_tr, dtype=float)
+        else:
+            c = np.asarray(data.raw_c[:, data.spy], dtype=float)
+            r = np.r_[np.nan, c[1:] / c[:-1] - 1.0]
+    except (AttributeError, IndexError, TypeError):
+        return None
+    return pd.Series(r, index=pd.DatetimeIndex(np.asarray(data.dates, dtype="datetime64[ns]"))).dropna()
 
 
 def journal_decisions(journal: Path, rule: str) -> dict[str, dict]:
@@ -231,7 +253,8 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
            breaks: list[pd.Timestamp], universe_of: dict[str, int | None], as_of: str, notes: list[str],
            checked_targets: dict | None = None, decided: dict[str, str] | None = None,
            decisions: dict | None = None, unfilled: list[str] | None = None,
-           written: str | None = None, gaps: list[dict] | None = None) -> dict:
+           written: str | None = None, gaps: list[dict] | None = None, fills: list[dict] | None = None,
+           spy: pd.Series | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -249,6 +272,7 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
     whole = tracking.tracking(live, rep)
     causes = tracking.session_causes(whole["dates"], targets, decisions or {}, unfilled or ())
     pooled = {"tracking": whole, "causes": tracking.cause_split(whole, causes), "session_causes": causes}
+    active = tracking.active_vs_spy(live, spy) if spy is not None else None  # #1270 R-15
     return {"rule": RULE, "run": run, "as_of": as_of, "written": written or datetime.now(UTC).date().isoformat(),
             "pooled": {"stop_rule_2_fired": whole["stop_rule_2_fired"], "judged": whole["judged"],
                        "longest_breach": whole["longest_breach"], "mean_abs_bp": whole["mean_abs_bp"],
@@ -256,10 +280,11 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                        "session_causes": causes},
             "breaks": [b.date().isoformat() for b in breaks],
             "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
+            "fill_quality": fills, "active_vs_spy": active,
             "targets_free_run": free if checked_targets is not None else [], "notes": notes,
             "page": tracking.render(RULE, run, parts, targets, as_of, notes,
                                     free_run=free if checked_targets is not None else (), decided=decided,
-                                    pooled=pooled, gaps=gaps or ())}
+                                    pooled=pooled, gaps=gaps or (), fills=fills, active=active)}
 
 
 def main(argv: list[str] | None = None) -> dict:
@@ -287,6 +312,7 @@ def main(argv: list[str] | None = None) -> dict:
         decisions = {}
         unfilled: list[str] = []
         gaps = []
+        fills = None
     else:
         # #1104: everything the job needs from the paper account, read (and checked) BEFORE the hold-out read below
         rec = journal_record(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE, a.run_id)
@@ -296,6 +322,7 @@ def main(argv: list[str] | None = None) -> dict:
         run, days, decisions, unfilled = rec["run"], rec["days"], rec["decisions"], rec.get("unfilled") or []
         live = tracking.live_returns(days)  # #1250: a session after a missing ledger row is NaN, never differenced
         gaps = tracking.ledger_gaps(days)
+        fills = tracking.fill_quality(rec.get("orders") or [], rec.get("fills") or [], rec.get("unfilled_orders") or [])
         first, last = live.index[0].date().isoformat(), live.index[-1].date().isoformat()
         live_targets = {s: b["target"] for s, b in decisions.items()}
         if rec["source"].parent.name == SHARE.parent.name:
@@ -320,7 +347,7 @@ def main(argv: list[str] | None = None) -> dict:
     as_of = live.index[-1].date().isoformat()
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
                  decided={s: decided_note(b) for s, b in decisions.items()}, decisions=decisions,
-                 unfilled=unfilled, gaps=gaps)
+                 unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])
