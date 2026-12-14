@@ -3,12 +3,13 @@
 //
 // explainSignal: plain-language "why" for one Tape setup: what the rule saw and, if nothing was bought, the reason.
 import type { TapeItem } from "./api";
+import { NAME } from "../brand/brand";
 
 /** Engine v3 test phase (decision 15). One sentence for Live and Report, with the plan. */
 export const TEST_PHASE = {
-  text: "The engine is in a test phase while Engine v3 is built: the current rules trade on paper only to test the systems, not to make money.",
+  text: `${NAME} trades on paper only while its rules are tested: to test the systems, not to make money.`,
   url: "https://claude.ai/artifact/VSQymBFJQznrFhw5W3Gu7Q",
-  link: "Read the Engine v3 plan",
+  link: "Read the plan for the rules tested",
 } as const;
 
 /** "retired": decision 15 retired the rule, it keeps trading on paper only as a systems (plumbing) test.
@@ -24,22 +25,22 @@ export const RETIRED_TEXT = "retired, switched off";
 // W4-11 (#1225): the engine's verdict as it stands (the re-run on the full stock list reproduced the fail); no date of
 // the web's own softens it (lib/experiment.ts retesting)
 export const EXPERIMENT_LABEL = "Experiment: failed the ten-year test";
-export const RULES: Record<string, { name: string; status: RuleStatus; what: string }> = {
-  dip_reversal: { name: "Dip rule", status: "retired", what: "buys a sharp stock-specific fall with no company news, after a 5-minute higher low" },
-  spy_late_momentum: { name: "SPY late-day rule", status: "retired", what: "buys SPY in the last 30 minutes when the day is already strong" },
-  orb_stocks_in_play: { name: "Opening-breakout rule", status: "shadow", what: "a break above the first 5-minute high on heavy volume" },
-  news_continuation: { name: "News rule", status: "shadow", what: "follows a stock that moves on fresh news" },
-  trend_momentum: { name: "Trend momentum", status: "experiment", what: "holds the strongest steady uptrends for weeks" },
-  mom_12_1_band: { name: "12-month momentum", status: "failed", what: "holds last year's winners for months" },
-  spy_trend_filter: { name: "SPY trend filter", status: "failed", what: "holds SPY while it is above its 10-month average, otherwise cash" },
-  spy_noise_band: { name: "SPY noise band", status: "pending", what: "buys SPY when it leaves its usual intraday range" },
-  spy_noise_band_carry: { name: "SPY noise band, held overnight", status: "waiting", what: "the noise band, holding to the next open" },
+export const RULES: Record<string, { name: string; status: RuleStatus }> = {
+  dip_reversal: { name: "Dip rule", status: "retired" },
+  spy_late_momentum: { name: "SPY late-day rule", status: "retired" },
+  orb_stocks_in_play: { name: "Opening-breakout rule", status: "shadow" },
+  news_continuation: { name: "News rule", status: "shadow" },
+  trend_momentum: { name: "Trend momentum", status: "experiment" },
+  mom_12_1_band: { name: "12-month momentum", status: "failed" },
+  spy_trend_filter: { name: "SPY trend filter", status: "failed" },
+  spy_noise_band: { name: "SPY outside its normal range", status: "pending" },
+  spy_noise_band_carry: { name: "SPY outside its normal range, held overnight", status: "waiting" },
 };
 /** The Engine v3 rules, in the order the Gate page lists their ten-year verdicts. */
 export const V3_RULES = ["trend_momentum", "mom_12_1_band", "spy_trend_filter", "spy_noise_band", "spy_noise_band_carry"] as const;
-const STATUS_TEXT: Record<RuleStatus, string> = { retired: RETIRED_TEXT, shadow: "test only, never traded", candidate: "Engine v3 candidate, research only",
+const STATUS_TEXT: Record<RuleStatus, string> = { retired: RETIRED_TEXT, shadow: "test only, never traded", candidate: "candidate, research only",
   experiment: "Experiment · failed the ten-year test · paper only", failed: "failed the ten-year test",
-  pending: "ten-year test: waiting for the engine run", waiting: "waiting: tested after the noise band" };
+  pending: "ten-year test: waiting for its run", waiting: "waiting: tested after SPY outside its normal range" };
 /** The tag class of each status: failed is the red of a failed gate, pending the info blue, the rest neutral or amber. */
 export const STATUS_TAG: Record<RuleStatus, string> = { retired: "retired", shadow: "", candidate: "", experiment: "info",
   failed: "gate-fail", pending: "info", waiting: "gate-muted" };

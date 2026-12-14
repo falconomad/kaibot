@@ -56,10 +56,10 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
           <b>{v.head}</b>
           {v.rows.length > 0 && <div className="kv">{v.rows.map(([k, val]) => (
             <span key={k} style={{ display: "contents" }}><span>{k}</span><span /><span className="v">{val}</span></span>))}</div>}
-          {v.note && <p className="muted" style={{ fontSize: 14 }}>{v.note}</p>}
+          {v.note && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{v.note}</p>}
         </li>))}</ul>
       {state.more > 0 && <p className="muted">And {state.more} more that don't fit here, so the list can't be accepted from this page. It can be accepted on the computer that runs the engine (see docs/ops/ledger.md).</p>}
-      <p className="muted" style={{ fontSize: 14 }}>{state.ts ? `As the engine saw it at ${timeBoth(state.ts)}. ` : ""}A late booking often clears a difference by itself within the hour.</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{state.ts ? `As the engine saw it at ${timeBoth(state.ts)}. ` : ""}A late booking often clears a difference by itself within the hour.</p>
       {can && unbooked.length > 0 && (
         <form onSubmit={(e) => { e.preventDefault(); if (ready) cmd.mutate(); }}>
           <h3 className="section-h" style={{ marginTop: 16 }}>Decide on the fill{unbooked.length === 1 ? "" : "s"} the broker never reported</h3>

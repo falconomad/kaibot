@@ -113,7 +113,7 @@ export const REASON_MIN = 3, REASON_MAX = 200;
 
 /** The safety-check row's one line. */
 export function reconLine(s: ReconState): string {
-  if (s.ok) return "Match";
+  if (s.ok) return `${NAME}'s records match the broker`;
   const n = s.diffs.length + s.more;
   return `${n === 1 ? "1 difference" : n > 1 ? `${n} differences` : "Differ"} · new buys stopped`;
 }

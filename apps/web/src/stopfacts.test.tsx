@@ -313,9 +313,9 @@ describe("each text the audit named, with the book as it is", () => {
     expect(t).toContain(`kaibo applies its limits by itself. ${NO_STOP}`);
     expect(t).toContain(WATCHDOG_TEXT);
     expect(t).toContain(SAFETY_NET_TEXT);
-    expect(WATCHDOG_TEXT).toBe("A separate process on the same Mac. If the engine goes quiet while the market is open, it cancels buys that have not filled "
+    expect(WATCHDOG_TEXT).toBe("A separate process on the same Mac. If kaibo goes quiet while the market is open, it cancels buys that have not filled "
       + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
-    expect(SAFETY_NET_TEXT).toBe("If the engine's heartbeat is more than 3 minutes old while the market is open, the database does the watchdog's job by itself, even if your Mac is off: "
+    expect(SAFETY_NET_TEXT).toBe("If kaibo has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: "
       + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(claims(t)).toEqual([]);
   });

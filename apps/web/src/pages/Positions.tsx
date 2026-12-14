@@ -5,6 +5,7 @@
 // Stakeholder, 19 Nov 2026: while the market is open and the paper account holds exactly the book, a multi-day holding's
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
+import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -25,7 +26,7 @@ import { useBook } from "../components/useBook";
 import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
-import { RULES, exitText, ruleName } from "../lib/explain";
+import { exitText, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, verdictWords } from "../lib/experiment";
 import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
@@ -166,7 +167,7 @@ export function Positions() {
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
           {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
           {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
-          {book.isError && <ErrorState compact what="The multi-day book" error={book.error} retry={() => book.refetch()} />}
+          {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
@@ -288,7 +289,7 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
 
 function ExperimentInfo({ e }: { e: Experiment }) {
   const v = experimentView(e);
-  return <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: 14, marginTop: 6 }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
+  return <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: "var(--t-sm)", marginTop: 6 }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
 }
 
 /** The row's experiment tag: one word, as on Activity (mobile audit, 4 Dec 2026: the whole sentence, "Experiment: ten-year
@@ -353,10 +354,10 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
       <div className="kv">
         <span>Bought</span><span /><span className="v">{t.data ? `${dateEt(t.data.trade.entry_ts)} ${clock(t.data.trade.entry_ts)}` : ""} at {px(p.fill)}</span>
         {rule && <><span>Rule</span><span /><span className="v">{ruleName(rule)}</span></>}
-        {rule && RULES[rule] && <><span>Why</span><span /><span className="v">It {RULES[rule].what}</span></>}
+        {rule && RULE_WHAT[rule] && <><span>Why</span><span /><span className="v">It {RULE_WHAT[rule]}</span></>}
         {p.fill !== null && <><span>If it hits the stop</span><span /><span className="v loss">{signedMoney((p.stop - p.fill) * p.qty)}</span></>}
       </div>
-      <p className="muted" style={{ fontSize: 15 }}>{NAME} manages each trade itself; the stop and target rest at the broker.</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} manages each trade itself; the stop and target rest at the broker.</p>
       <StockSummary symbol={o.symbol} />
       <Link to={`/positions/${p.trade_id}`} className="btn sheet-cta">Full trade details</Link>
     </>
@@ -399,14 +400,14 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           <>
             <h3 className="sheet-sub">Sells when</h3>
             {/* W4-08 (#1223): these are the readings of one decision, dated, not of now */}
-            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: 14, margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
+            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
             <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}</ul>
           </>
         );
       })()}
-      {RULES[p.rule] && <p className="muted" style={{ fontSize: 15 }}>The rule {RULES[p.rule].what}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
+      {RULE_WHAT[p.rule] && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The rule {RULE_WHAT[p.rule]}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
       {/* N12 (#724): a tick is not the engine's view; the stop line reads confirmed closes */}
-      <p className="muted price-source" style={{ fontSize: 14 }}>{PRICE_SOURCE}</p>
+      <p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>
       <StockSummary symbol={o.symbol} />
       {/* #1333 e: the stock's own rows in Activity */}
       <Link to={`/activity?symbol=${encodeURIComponent(o.symbol)}`} className="btn sheet-cta">Orders for {o.symbol}</Link>
@@ -453,8 +454,8 @@ function NextClose({ orders, extra = [], today }: { orders: (ReturnType<typeof p
 /** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). */
 export function SoldList({ sold }: { sold: Sold[] }) {
   return (
-    <ul className="rows" aria-label="Sold from the multi-day book">
-      <li><h2 className="day-head">Sold from the multi-day book</h2></li>
+    <ul className="rows" aria-label="Sold from the pot">
+      <li><h2 className="day-head">Sold from the pot</h2></li>
       {sold.map((x) => (
         <li key={`${x.rule}-${x.symbol}-${x.closed}`}><div className="row">
           <StockBadge symbol={x.symbol} size={44} />
@@ -478,7 +479,7 @@ function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
         <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {clock(t.entry_ts)} at {px(t.entry_px)}</span>
         <span>Out</span><span /><span className="v">{t.exit_ts ? `${clock(t.exit_ts)} at ${px(t.exit_px)}` : "still open"}</span>
         <span>Why it closed</span><span /><span className="v">{exitText(t.exit_reason)}</span>
-        {t.verdict && <><span>Agent room</span><span /><span className="v">{t.verdict}</span></>}
+        {t.verdict && <><span>News check</span><span /><span className="v">{t.verdict}</span></>}
       </div>
       <StockSummary symbol={t.symbol} />
       <Link to={`/positions/${t.id}`} className="btn sheet-cta">Full trade details</Link>
