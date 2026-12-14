@@ -36,7 +36,8 @@ def _owned() -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("path", ["/uv.lock", "/pyproject.toml", "/requirements-*.txt", "/apps/web/package.json",
-                                  "/apps/web/package-lock.json", "/Dockerfile", "/.github/"])
+                                  "/apps/web/package-lock.json", "/apps/mobile/package.json",
+                                  "/apps/mobile/package-lock.json", "/Dockerfile", "/.github/"])
 def test_what_gets_installed_is_a_code_owner_path(path):
     assert _owned().get(path) == ["@falconomad"], path
 
@@ -45,7 +46,7 @@ def test_the_owned_patterns_cover_every_lock_file_in_the_repo():
     """A new requirements export or lock file must not fall outside the owner's review."""
     owned = _owned()
     files = [*ROOT.glob("requirements-*.txt"), ROOT / "uv.lock", ROOT / "apps" / "web" / "package-lock.json",
-             *(ROOT / ".github" / "audit").glob("*")]
+             ROOT / "apps" / "mobile" / "package-lock.json", *(ROOT / ".github" / "audit").glob("*")]
     for f in files:
         rel = "/" + str(f.relative_to(ROOT))
         assert any(rel == p or (p.endswith("/") and rel.startswith(p))

@@ -68,7 +68,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
-from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, gap_loss_ps, validate_book
+from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, book_gap_loss_ps, gap_loss_ps, validate_book
 from kaibot.strategies.base import TargetList
 
 Key = tuple[str, str]  # (strategy, symbol)
@@ -84,6 +84,9 @@ class Instrument:
     atr20: float
     sector: str | None = None
     can_open: bool = True  # False: no new position this time (see the module docstring)
+    # Read only by the controls that are OFF unless a builder names them (audit 4, #1208 and #1265):
+    beta: float | None = None  # beta to the index, for `book_gap_pct` (None: the floor, 1)
+    adv20: float | None = None  # 20-session average dollar volume, for `max_adv_pct` (None: no purchase)
 
 
 @dataclass(frozen=True)
@@ -172,6 +175,16 @@ class PortfolioBuilder:
     index_symbol: str | None = None  # #458: the index fund of an index core (None: no index mode, as before)
     sleeve_budget_pct: float | None = None  # #458/#459: everything but the index at most this % of equity
     index_ceiling_pct: float | None = None  # research only (module docstring): the index cap's ceiling, else 27
+    # Audit 4 area S (lane engine2b). Each is OFF (None) unless a builder names it; none of the live or research
+    # builders does until the trend_momentum amendment draft (docs/prereg/drafts/) is accepted. Ranked fill only.
+    # book_gap_pct (#1208, S-4): an outer guard on the BOOK gap scenario (gate.book_gap_loss: the index gaps
+    #   BOOK_GAP_INDEX_PCT and every name falls by its beta, floored at 1), % of equity; cuts purchases worst first.
+    # max_adv_pct (#1265, S-8): one purchase order at most this % of the name's `adv20` (a name without one buys
+    #   nothing while it is on); sales are never cut.
+    # atr_floor_pct (#1265, S-9): an ATR(20) below this % of the price is sized as this % of the price.
+    book_gap_pct: float | None = None
+    max_adv_pct: float | None = None
+    atr_floor_pct: float | None = None
 
     def __post_init__(self) -> None:
         ceil = BOOK_HARD_CEILINGS
@@ -196,6 +209,14 @@ class PortfolioBuilder:
         if self.sleeve_budget_pct is not None and (self.index_symbol is None or not 0 <= self.sleeve_budget_pct
                                                    <= 100):
             raise ValueError("sleeve_budget_pct is for the index mode, in [0, 100]")
+        for name, top in (("book_gap_pct", 100.0), ("max_adv_pct", 100.0), ("atr_floor_pct", 10.0)):
+            v = getattr(self, name)
+            if v is None:
+                continue
+            if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v) or not 0 < v <= top:
+                raise ValueError(f"{name}={v!r} must be a number in (0, {top:g}]")
+            if self.fill != "ranked":
+                raise ValueError(f"{name} is for the ranked fill")
 
     def build(self, targets: Iterable[TargetList], current: Mapping[Key, float], market: Mapping[str, Instrument],
               *, equity: float, budgets: Mapping[str, float] | None = None, index_up: bool | None = None,
@@ -408,6 +429,8 @@ class PortfolioBuilder:
         resize_of = {t.strategy: bool(t.resize) for t in lists}
         sell = [k for k in cur if k[0] in active and k not in listed]  # in the book's order
 
+        capped: set[Key] = set()  # S-9: sizes the per-name cap decided, not the volatility formula
+
         def size(key: Key) -> float | None:
             """shares = equity x k x weight / ATR(20), whole, under the per-name cap; None without a price or ATR."""
             inst = market.get(key[1])
@@ -417,7 +440,15 @@ class PortfolioBuilder:
             other = sum(q * px[k[1]] for k, q in cur.items() if k[1] == key[1] and k != key)  # other sleeves
             if other:
                 room -= other
-            return float(min(math.floor(eq * k_eff * listed[key] / inst.atr20), math.floor(room / inst.px)))
+            atr = inst.atr20
+            if self.atr_floor_pct is not None:
+                atr = max(atr, inst.px * self.atr_floor_pct / 100)
+            vol, by_cap = math.floor(eq * k_eff * listed[key] / atr), math.floor(room / inst.px)
+            if by_cap < vol:
+                capped.add(key)
+            else:
+                capped.discard(key)
+            return float(min(vol, by_cap))
 
         book_cap = min(lim.max_gross_pct, lim.max_overnight_pct) / 100 * eq
         cap = book_cap if self.sleeve_budget_pct is None else min(book_cap, self.sleeve_budget_pct / 100 * eq)
@@ -523,7 +554,8 @@ class PortfolioBuilder:
                     binding[key] = "sector"
                     skipped.append(Skip(*key, "sector"))
                     continue
-                why = "vol" if q == n else stop_reason(p) if q == room else "sector"
+                why = ("name_cap" if key in capped else "vol") if q == n else stop_reason(p) if q == room \
+                    else "sector"
                 exposure += q * p
                 if money is not None:
                     money -= q * p
@@ -547,6 +579,8 @@ class PortfolioBuilder:
                                    book_cap - exposure, money, len(sell))
             cur = {**cur, ikey: ihold} if ihold else cur
         guarded = self._guards(tgt, cur, fixed, sequence, market, px, eq, budgets, active, other_exposure)
+        for key, why in self._order_guards(tgt, cur, sequence, market).items():
+            guarded.setdefault(key, why)
         for key, why in guarded.items():
             binding[key] = f"guard:{why}"
         orders = {k: tgt[k] - cur.get(k, 0) for k in sequence if tgt[k] != cur.get(k, 0)}
@@ -616,6 +650,9 @@ class PortfolioBuilder:
                  eq * min(lim.max_gross_pct, 100 - lim.min_cash_pct) / 100 - max(other_exposure, 0.0)),
                 ("overnight", lambda k: True, px.__getitem__, eq * lim.max_overnight_pct / 100),
                 ("gap", lambda k: True, gap_ps, eq * lim.max_gap_loss_pct / 100)]
+        if self.book_gap_pct is not None:  # #1208: the book scenario, every name falling with the index
+            caps.append(("book_gap", lambda k: True, lambda sym: book_gap_loss_ps(px[sym], market[sym].beta),
+                         eq * self.book_gap_pct / 100))
         ix = self.index_symbol
         caps += [("name_cap", lambda k, s=s: k[1] == s, px.__getitem__, eq * lim.max_name_pct / 100)
                  for s in sorted({s for (_, s) in {**fixed, **tgt}}) if s != ix]
@@ -635,6 +672,26 @@ class PortfolioBuilder:
                 tgt[key] -= cut
                 guarded.setdefault(key, name)
         return guarded
+
+    def _order_guards(self, tgt: dict[Key, int], cur, sequence, market) -> dict[Key, str]:
+        """#1265 S-8: with `max_adv_pct`, a purchase (target above the current position) is cut to that share of the
+        name's 20-session average dollar volume, in whole shares; without a usable `adv20` it buys nothing. A sale
+        is never cut. Off (empty) without `max_adv_pct`."""
+        out: dict[Key, str] = {}
+        if self.max_adv_pct is None:
+            return out
+        for key in sequence:
+            grow = tgt[key] - cur.get(key, 0)
+            if grow <= 0:
+                continue
+            inst = market.get(key[1])
+            adv = inst.adv20 if inst is not None else None
+            p = inst.px if inst is not None else 0.0
+            most = math.floor(adv * self.max_adv_pct / 100 / p + 1e-9) if _ok(adv) and _ok(p) else 0
+            if grow > most:
+                tgt[key] = cur.get(key, 0) + max(most, 0)
+                out[key] = "adv"
+        return out
 
     def _fits(self, book: dict[Key, int], market, px, eq, budgets, active, other_exposure) -> bool:
         lim, tol = self.limits, 1e-9 * eq

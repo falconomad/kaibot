@@ -1,0 +1,38 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": true,
+    "types": [
+      "jest",
+      "node"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@kaibot/shared/*": [
+        "../../packages/shared/src/*"
+      ],
+      "@supabase/auth-js": [
+        "./node_modules/@supabase/auth-js"
+      ],
+      "@supabase/postgrest-js": [
+        "./node_modules/@supabase/postgrest-js"
+      ],
+      "@supabase/realtime-js": [
+        "./node_modules/@supabase/realtime-js"
+      ],
+      "@tanstack/react-query": [
+        "./node_modules/@tanstack/react-query"
+      ]
+    }
+  },
+  "include": [
+    "app",
+    "src",
+    "*.d.ts",
+    "../../packages/shared/src"
+  ]
+}

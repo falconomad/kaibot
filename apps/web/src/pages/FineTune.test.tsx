@@ -45,10 +45,10 @@ for (const [name, path, heading] of [["Fine-tune", FINE_TUNE, "Fine-tune"]] as c
       const html = at(path, [{ key, error: boom("kb_get_config does not exist") }]);
       const t = text(html);
       expect(hasAlert(html)).toBe(true);
-      expect(t).toContain("Strategy settings aren't available");
-      expect(t).toContain("kb_get_config does not exist");
-      expect(t).toContain("Nothing in the engine changed: these settings belong to the day rules, which are switched off.");
-      expect(html).toContain("</span>. Nothing in the engine changed"); // a space after the server's sentence (audit 5, 5.9 #6)
+      // #1335 i: the shared ErrorState: its title, the server's sentence behind Details, Try again
+      expect(t).toContain("Strategy settings (retired day rules) couldn't load.");
+      expect(t).toContain("Nothing in the engine changed.");
+      expect(html).toMatch(/<details class="state-detail"><summary>Details<\/summary><span class="muted num">kb_get_config does not exist<\/span>/);
       expect(html).toMatch(/<button type="button"[^>]*>Try again<\/button>/);
     });
 

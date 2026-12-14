@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+// Decision 25 (#1341): R3 Rules, R4 New rule and R5 Freeze and test, mounted in jsdom against a store of kb_rule*
+// answers, and with the storage missing (main today).
+// - R3: the live rule first, the budget always visible, groups in order; without the storage: said so, no count.
+// - R4: five fields, no Run button and no number about the future; a draft saves by itself (device when no storage).
+// - R5: two ticks before "Freeze and run the test"; freezing sends one key; the budget line names 1 of 3.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, reducedMotionOn, unmount } from "../a11y/dom";
+import { ctxFor, paperRun } from "./testkit";
+import { Rules } from "./Rules";
+import { RuleScreen } from "./RuleResult";
+
+const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[] }));
+// The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
+vi.mock("../lib/api", async () => {
+  const kit = await import("./testkit-api");
+  return { ...kit, api: { tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: [] }) } };
+});
+vi.mock("../lib/rulesRpc", () => {
+  const budget = () => ({ limit: 3, used: 1, left: 2, resets_on: "2027-01-01" });
+  return { rulesRpc: {
+    rules: async () => (db.missing ? null : { budget: budget(), ideas_tested: 4, rules: db.rules }),
+    rule: async (id: string) => (db.missing ? null : { rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
+    saveRule: async (id: string | null, rule: Record<string, unknown>) => {
+      db.saves.push({ id, rule });
+      if (db.missing) return null;
+      const r = { id: id ?? "9", name: rule.name, fields: rule, state: "draft", plan_sha256: "b".repeat(64), can_freeze: !!rule.why, plan_text: "# Plan" };
+      db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
+      return r;
+    },
+    freezeRule: async (id: string, sha: string) => {
+      db.freezes.push({ id, sha });
+      const r = { ...db.rules.find((x) => x.id === id)!, state: "frozen", test: { state: "queued", idea_no: 5 } };
+      db.rules = db.rules.map((x) => (x.id === id ? r : x));
+      return { rule: r, budget: { limit: 3, used: 2, left: 1 } };
+    },
+  } };
+});
+
+const ctx = ctxFor(paperRun({ level: "balanced" }));
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+const button = (name: string | RegExp) => [...document.querySelectorAll("button")].find((b) => (typeof name === "string" ? b.textContent === name : name.test(b.textContent ?? "")));
+const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sha256: "a".repeat(64), can_freeze: true, blocked_by: [],
+  fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
+    why: "Calm leaders keep leading." } };
+
+beforeEach(() => { db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
+afterEach(async () => { await unmount(); });
+
+describe("R3 Rules", () => {
+  it("shows the live rule first, the budget and the groups", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    const t = page();
+    expect(t).toContain("Tests left this month: 2 of 3");
+    expect(t.indexOf("Trend momentum")).toBeLessThan(t.indexOf("Quality dip"));
+    expect(t.indexOf("Tested")).toBeLessThan(t.indexOf("Drafts"));
+    expect(t).toContain("Draft · not frozen yet · costs nothing until tested");
+    expect(button("i")?.getAttribute("aria-label")).toBe("Why tests are limited");
+  });
+  it("without the storage: says so and invents no count", async () => {
+    db.missing = true;
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(page()).toContain("Tests left this month: not available yet (3 a month)");
+    expect(page()).toContain("Rule storage is not ready yet");
+  });
+});
+
+describe("R4 New rule and R5 Freeze and test", () => {
+  it("has no Run button and no number about the future", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    expect(button(/run/i)).toBeUndefined();
+    expect(page()).not.toMatch(/a year|trades a month|estimated|expected return/i);
+    for (const h of ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why should this work?", "Your rule in words", "kaibo sets these"]) expect(page()).toContain(h);
+    expect(button("Freeze and test…")?.disabled).toBe(true);
+    expect(page()).toContain("Choose what the rule looks for first.");
+  });
+  it("a draft saves by itself; on the device while the storage is missing", async () => {
+    db.missing = true;
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    await act(async () => { button(/Strongest 12-month trend/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1);
+    expect(page()).toMatch(/Draft saved on this device at \d\d:\d\d \(\d\d:\d\d ET\)\. Rule storage is not ready yet\./);
+    expect(JSON.parse(localStorage.getItem("kb.rules.drafts.v1")!)[0].fields.signals).toEqual(["mom_12_1"]);
+  });
+  it("freezes only after both ticks, with one key, and opens the queued result", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    const go = button("Freeze and test…")!;
+    expect(go.disabled).toBe(false);
+    await act(async () => { go.click(); });
+    await settle();
+    expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is idea 5 of yours");
+    expect(page()).toContain("The written test plan, as it will be frozen");
+    const confirm = button("Freeze and run the test")!;
+    expect(confirm.disabled).toBe(true);
+    const ticks = [...document.querySelectorAll<HTMLInputElement>(".rules-ticks input")];
+    await act(async () => { ticks[0].click(); });
+    expect(button("Freeze and run the test")!.disabled).toBe(true);
+    await act(async () => { ticks[1].click(); });
+    await act(async () => { button("Freeze and run the test")!.click(); });
+    await settle(); await settle();
+    expect(db.freezes).toEqual([{ id: "5", sha: "a".repeat(64) }]);
+  });
+});

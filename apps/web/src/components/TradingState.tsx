@@ -23,7 +23,7 @@ export function TradingLine({ s, className = "", market }: { s: TradingState; cl
       <span className="trading-reason"> — {engineWords(s.reason)}</span>
       {market && <>
         <span className="trading-short trading-ss" aria-hidden="true"> · {MARKET_SHORT[market]}</span>
-        <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>
+        {MARKET_TINY[market] && <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>}
       </>}
       {s.needsYou && <span className="sr-only"> (needs you)</span>}
     </span>

@@ -10,8 +10,9 @@ import { type ExtAnswer, parseExtended } from "./extended";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
-import { parseHistory } from "./history";
-import { fixInviteList } from "./invites";
+// lib/history.ts and lib/invites.ts are read only by pages loaded on demand (My lists, Settings): their parsers are
+// fetched with the answer, not in the first load (size budget, #297).
+const history = () => import("./history");
 export { coerce };
 
 const url = import.meta.env.VITE_SUPABASE_URL as string;
@@ -56,8 +57,13 @@ export interface Overview {
   segments?: { level: Level; from_session: string }[];
   halts_today?: Halt[];
 }
-/** kb_push_list (decision 28): one row per device that receives notifications. */
-export interface PushDevice { endpoint: string; device: string | null; kinds: string[]; created_at: string; last_ok: string | null; last_error: string | null }
+/** kb_notify_status (migration 0074): the sender's public key, whether it is running, the owner's devices, the last notifications. */
+export interface NotifyDevice { endpoint: string; channel: "webpush" | "expo"; device: string | null; categories: string[]; quiet_from: string | null;
+  quiet_until: string | null; tz: string; active: boolean; created_at: string; last_ok: string | null; last_error: string | null; last_error_at: string | null }
+export interface NotifyStatus { vapid_public: string | null; dry_run: boolean; sender_seen: string | null; devices: NotifyDevice[];
+  recent: { title: string; body: string; category: string; created_at: string; dry_run: boolean; status: string; url: string }[] }
+export interface NotifySubscribe { channel: "webpush" | "expo"; endpoint: string; p256dh: string | null; auth: string | null; device: string;
+  categories: string[]; quietFrom: string | null; quietUntil: string | null; tz: string }
 export interface Halt { kind: string; reason: string; ts: string; run_id?: number | null; session?: string | null }
 export interface Evidence {
   n: number; pnl: number; mean_r: number | null; sd_r: number | null; t: number | null; ci_lo: number | null; ci_hi: number | null;
@@ -173,6 +179,10 @@ async function optional<T>(call: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** One RPC that may not be in the database yet (null until it is). For data modules outside the first load, such as
+ *  lib/rulesRpc.ts, so their functions stay out of `api` and out of the first screen's bytes (size budget, #297). */
+export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optional(() => rpc<unknown>(fn, args));
+
 // Postgres numerics arrive as strings; coerce the fields we do maths on.
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 /** A number the RPC may not send yet (an older migration): null unless it is a finite number. */
@@ -275,7 +285,6 @@ export async function meRepaired(me: () => Promise<Me | null>, repair: () => Pro
   return made ? (await me()) ?? first : first;
 }
 export interface InviteList { cap: number | null; taken: number | null; invites: InviteRow[] }
-export { fixInviteList };
 
 
 export const api = {
@@ -288,14 +297,24 @@ export const api = {
   inviteCreate: (email: string) => optional(() => rpc<InviteMade>("kb_invite_create", { p_email: email })),
   inviteCheck: (code: string, email?: string) =>
     optional(() => rpc<InviteCheck>("kb_invite_check", { p_code: code, p_email: email ?? null })),
-  inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
+  inviteList: async () => {
+    const raw = await optional(() => rpc<InviteList>("kb_invite_list"));
+    return (await import("./invites")).fixInviteList(raw);
+  },
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
-  // Web push (decision 28, #1233; Backend-quant's migration). Each is null until the migration is applied.
-  pushList: () => optional(() => rpc<PushDevice[]>("kb_push_list")),
-  pushSubscribe: (s: { endpoint: string; p256dh: string; auth: string; kinds: string[]; device: string }) =>
-    optional(() => rpc<{ ok: boolean }>("kb_push_subscribe", { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_kinds: s.kinds, p_device: s.device })),
-  pushUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_push_unsubscribe", { p_endpoint: endpoint })),
+  // Push notifications (migration 0074, #1233). Each is null until the migration is applied.
+  notifyStatus: async (endpoint?: string | null) => {
+    const s = await optional(() => rpc<Partial<NotifyStatus> | null>("kb_notify_status", { p_endpoint: endpoint ?? null }));
+    if (!s || typeof s !== "object") return null;
+    return { vapid_public: typeof s.vapid_public === "string" && s.vapid_public ? s.vapid_public : null, dry_run: s.dry_run === true,
+      sender_seen: s.sender_seen ?? null, devices: Array.isArray(s.devices) ? s.devices : [], recent: Array.isArray(s.recent) ? s.recent : [] } as NotifyStatus;
+  },
+  notifySubscribe: (s: NotifySubscribe) => optional(() => rpc<{ ok: boolean }>("kb_notify_subscribe", {
+    p_channel: s.channel, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_device: s.device, p_categories: s.categories,
+    p_quiet_from: s.quietFrom, p_quiet_until: s.quietUntil, p_tz: s.tz })),
+  notifyUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_notify_unsubscribe", { p_endpoint: endpoint })),
+  notifyTest: (endpoint: string | null) => optional(() => rpc<{ ok: boolean; devices: number }>("kb_notify_test", { p_endpoint: endpoint })),
   runs: async () => (await rpc<Run[]>("kb_runs")).map(fixRun),
   overview: async (run: number) => {
     const o = await rpc<Overview>("kb_overview", { p_run: run });
@@ -378,11 +397,11 @@ export const api = {
   /** #1015 (migration 0062): each ticker's 10-year history download status; null while 0062 isn't applied. */
   historyStatus: async (symbols: string[]) => {
     const r = await optional(() => rpc<unknown>("kb_history_status", { p_symbols: symbols }));
-    return r === null ? null : parseHistory(r);
+    return r === null ? null : (await history()).parseHistory(r);
   },
   /** #1015: "Download 10 years of history for backtesting?" -> Yes. Queues the tickers for the Mac's night job. */
   requestHistory: async (symbols: string[]) =>
-    parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
+    (await history()).parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
   // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
   book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
   /** #1321: the book at one session's close (kb_book's p_session), for what each stock added in a period. */
