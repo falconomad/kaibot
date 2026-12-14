@@ -12,6 +12,7 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import Any
 
+from kaibot.broker import keepalive
 from kaibot.engine import event_names
 
 
@@ -56,7 +57,7 @@ class Store:
         for attempt in range(attempts):
             try:
                 req = urllib.request.Request(url, data=data, headers=h, method=method)
-                with urllib.request.urlopen(req, timeout=timeout) as r:
+                with keepalive.open_url(req, timeout=timeout) as r:  # E-7 (#1196): connection kept per host
                     raw = r.read()
                     return json.loads(raw) if raw else None
             except urllib.error.HTTPError as e:
