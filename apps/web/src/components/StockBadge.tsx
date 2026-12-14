@@ -1,7 +1,10 @@
 import { useEffect, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 import meta from "../data/symbols.json";
 import tiles from "../data/logo_colors.json";
-import { TICKER, TICKERLOGOS, cachedTile, lookupDomain, peekDomain, sampleAndStore, tickerLogo } from "../lib/logos";
+import {
+  TICKER, TICKERLOGOS, cachedTile, firstSample, hasImage, isBroken, keepImage, lookupDomain, markBroken, peekDomain, sampleAndStore,
+  tickerLogo,
+} from "../lib/logos";
 
 type Meta = Record<string, { name: string; logo: string | null; industry: string | null; domain?: string | null }>;
 const META = meta as Meta;
@@ -60,7 +63,8 @@ function tint(s: string) {
 }
 
 /** A company tile: an iOS-style squircle (app.css .badge) with the company's logo on its own colour, or its initials.
- *  The tile is laid out at its size before the logo arrives, and the logo fades in when it has loaded. */
+ *  The tile is laid out at its size before the logo arrives, and the logo fades in when it has loaded, the first time
+ *  only: an image already loaded on this page (lib/logos.ts keepImage) is drawn at once, eager, already faded in. */
 /** Every tile is drawn 8% larger than the size it is given (stakeholder, 17 Nov 2026: "increase logo sizes in all
  *  screens up by 5-10%"), so call sites keep their sizes and the scale lives here. */
 export const TILE_SCALE = 1.08;
@@ -81,20 +85,26 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
   if (!found)
     return <span className="badge logo" style={{ ...box, "--tile-bg": PENDING.bg, "--tile-pad": `${PENDING.pad}%` } as CSSProperties} {...sr} />;
   const domain = found.domain;
-  const src = logoSources(symbol, domain).find((s) => !failed.includes(s));
+  const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
   const cdn = !!src && !!domain && src.startsWith(TICKERLOGOS);
   const t = TILES[symbol];
   // A precomputed colour only for the image it was sampled from; the tickerlogos image otherwise takes the browser's
   // sample for its domain once there is one; anything else (FMP, not sampled yet) sits on the soft white tile.
   const own = src && t?.sampled && t.bg && t.from === src ? { bg: t.bg, pad: t.pad } : null;
   const tile = own ?? (cdn ? cachedTile(domain) : undefined) ?? PENDING;
+  const kept = !!src && hasImage(src);   // loaded before on this page: drawn at once, no fade, no colour step
   if (src)
     return (
       <span className="badge logo" style={{ ...box, "--tile-bg": tile.bg, "--tile-pad": `${tile.pad}%` } as CSSProperties} {...sr}>
-        <img key={src} src={src} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer"
-          crossOrigin={cdn ? "anonymous" : undefined} className={loaded ? "loaded" : undefined}
-          onLoad={(e: SyntheticEvent<HTMLImageElement>) => { setLoaded(true); if (cdn && !own && !cachedTile(domain)) scheduleSample(domain!, e.currentTarget, () => resampled((n) => n + 1)); }}
-          onError={() => { setLoaded(false); setFailed((f) => [...f, src]); }} />
+        <img key={src} src={src} alt="" width={size} height={size} loading={kept ? "eager" : "lazy"} decoding={kept ? "sync" : "async"}
+          referrerPolicy="no-referrer" crossOrigin={cdn ? "anonymous" : undefined} className={loaded || kept ? "loaded" : undefined}
+          onLoad={(e: SyntheticEvent<HTMLImageElement>) => {
+            const img = e.currentTarget;
+            keepImage(src, img);
+            if (!kept) setLoaded(true);
+            if (cdn && !own && !cachedTile(domain) && firstSample(domain!)) scheduleSample(domain!, img, () => resampled((n) => n + 1));
+          }}
+          onError={() => { markBroken(src); setLoaded(false); setFailed((f) => [...f, src]); }} />
       </span>
     );
   // The initials fit inside the tile's curve (about 84% of its width, a bold capital about 0.72 of the size wide), at the

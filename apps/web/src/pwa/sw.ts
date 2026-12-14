@@ -12,13 +12,29 @@
 //   stored under a script's name).
 // A new build has a new list, so a new store name; the old store is deleted when the new worker takes over.
 // Used by vite.config.ts and the tests only: none of this ships in the app's JavaScript.
+// Logos (owner, 14 Dec 2026): the one exception to "another host passes straight through" is the company-logo CDN
+// (cdn.tickerlogos.com, GETs only), kept in its own bucket LOGO_CACHE so a restarted app draws its logos without asking
+// again. Cache-first; each entry is kept LOGO_DAYS days, a 404 (and an opaque answer, whose status cannot be read)
+// one day; at most LOGO_MAX entries, the oldest stored dropped past that. Only a 200 is stored, plus a 404 and an
+// opaque answer to a no-cors request; anything else (an error, a redirect) passes on and is never stored. A logo is
+// public and holds no price or account, so it may be shown from the store. The bucket is never a shell store, so a new
+// build keeps it; sign-out deletes it (lib/session.ts).
 // Push (migration 0074, #1233): the worker also shows the notifications the sender (supabase/functions/notify-send)
 // pushes, and a tap opens the page the notification names, in the open app if there is one. Nothing is stored.
 
 import { BRAND } from "../brand/brand";
+import { LOGO_CACHE } from "./logobucket";
+
+export { LOGO_CACHE };
 
 export const SW_PATH = "sw.js";
 export const CACHE_PREFIX = "kb-shell-";
+/** Only https://cdn.tickerlogos.com/* lives in the logo bucket LOGO_CACHE (Cache Storage). */
+export const LOGO_HOST = "cdn.tickerlogos.com";
+export const LOGO_DAYS = 30;
+export const LOGO_MAX = 600;
+/** Marks the small entry that holds when its logo was stored and for how long (a key of the logo bucket only). */
+export const LOGO_STAMP = "kb-stored";
 /** The fonts index.html preloads (public/fonts). */
 export const SHELL_FONTS = [400, 500, 600, 700].map((w) => `/fonts/outfit-core-${w}-normal.woff2`);
 
@@ -38,11 +54,16 @@ export function shellVersion(files: string[]): string {
 export function swSource(files: string[]): string {
   return `// The app shell only. Written by the build (apps/web/src/pwa/sw.ts); do not edit.
 // Never stored: anything from another host (the data API, sign-in, prices), /api/*, anything that is not a GET.
+// The one exception: company logos from the logo CDN, in their own bucket (cache-first, 30 days, at most 600).
 const CACHE = ${JSON.stringify(CACHE_PREFIX + shellVersion(files))};
 const SHELL = ${JSON.stringify(files)};
 const KEEP = new Set(SHELL);
 const ASSET = /^\\/assets\\/[^/]+\\.(?:js|css)$/;
 const CODE = /javascript|text\\/css/;
+const LOGOS = ${JSON.stringify(LOGO_CACHE)};
+const LOGO_HOST = ${JSON.stringify(LOGO_HOST)};
+const DAY = 864e5, LOGO_TTL = ${LOGO_DAYS} * DAY, LOGO_MAX = ${LOGO_MAX};
+const STAMP = ${JSON.stringify("?" + LOGO_STAMP + "=")};
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -60,10 +81,50 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
+// The logo bucket. Each logo URL (no query string) has a stamp entry "<url>?kb-stored=" whose body is
+// "<stored at ms> <kept for ms>". Cache Storage keeps entries in the order they were put, so the first logos in keys()
+// are the oldest stored.
+const stampKey = (u) => u + STAMP;
+async function logo(req) {
+  const key = req.url, cache = await caches.open(LOGOS);
+  const hit = await cache.match(key);
+  let fresh = false;
+  if (hit) {
+    const s = await cache.match(stampKey(key));
+    const [at, ttl] = s ? (await s.text()).split(" ").map(Number) : [0, 0];
+    fresh = Date.now() - at < ttl && (hit.type !== "opaque" || req.mode === "no-cors");
+    if (fresh) return hit;
+  }
+  let res;
+  try { res = await fetch(req); } catch (e) {
+    if (hit && (hit.type !== "opaque" || req.mode === "no-cors")) return hit;   // offline: an old logo beats none
+    throw e;
+  }
+  const ttl = res.status === 200 ? LOGO_TTL : res.status === 404 || (res.type === "opaque" && req.mode === "no-cors") ? DAY : 0;
+  if (ttl) {
+    try {
+      await cache.put(key, res.clone());
+      await cache.put(stampKey(key), new Response(Date.now() + " " + ttl));
+      await trimLogos(cache);
+    } catch (e) { /* a full quota only costs the cache */ }
+  } else if (hit) {
+    await cache.delete(key); await cache.delete(stampKey(key));
+  }
+  return res;
+}
+async function trimLogos(cache) {
+  const keys = (await cache.keys()).filter((r) => !r.url.endsWith(STAMP));
+  for (const r of keys.slice(0, Math.max(0, keys.length - LOGO_MAX))) { await cache.delete(r); await cache.delete(stampKey(r.url)); }
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (url.protocol === "https:" && url.hostname === LOGO_HOST && !url.search && url.pathname.length > 1) {
+    event.respondWith(logo(req));
+    return;
+  }
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).catch(async () => (await (await caches.open(CACHE)).match("/")) || Response.error()));
