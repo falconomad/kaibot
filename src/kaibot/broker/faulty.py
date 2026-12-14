@@ -41,6 +41,10 @@ venue (FaultyBroker)
                               the venue's front end, an HTML page and no order made (audit 4, E-4; 12 Dec 2026 08:57
                               UTC). Only when a hand-written scenario names it (`Forced("auth_burst",
                               "<call>|<minute>")`), never drawn: no seed's run changes
+    duplicate_answer          the venue TAKES the order and answers its submit `param` (a status: 422, 429, 403...)
+                              with the duplicate client order id body, as when the adapter's read-back finds nothing
+                              yet (fuzz run 49018996752). Only when a hand-written scenario names it (`Forced(
+                              "duplicate_answer", "<coid|symbol|side>", status)`), once per order, never drawn
     network_down              the host's network is down for a spell of 1, 3 or 10 minutes: every call of the venue,
                               the market data and the store fails together (no answer), the engine stays alive
                               (final tests audit, finding 5; the same spell in all three wrappers, `network_down`)
@@ -441,6 +445,10 @@ class FaultyBroker(BrokerBase):
                 o = self.sim.submit(order)
             finally:
                 self.sim.script._plans.clear()  # a plan the venue refused the order before taking must not leak
+            dup = self._forced("duplicate_answer", coid, *also) if self.armed and had is None else None
+            if dup is not None:  # taken, and answered with the duplicate refusal (the order is there)
+                self._note("duplicate_answer", f"{coid} {dup.param}")
+                raise BrokerError(int(dup.param or 422), '{"code":40010001,"message":"client_order_id must be unique"}')
             if had is None and self._hit("submit_timeout_accepted", key, also=also):
                 self._note("submit_timeout_accepted", coid)
                 if self._hit("lookup_lag", key, also=also):
