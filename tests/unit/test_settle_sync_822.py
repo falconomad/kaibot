@@ -22,7 +22,7 @@ def _path(now, *, live=(), settling=()):
     noop = lambda *a, **k: None  # noqa: E731
     me = SimpleNamespace(_manager=lambda: om, now=lambda: now[0], _synced=T0, _report_unfilled=noop,
                          _report_refused=noop, _adopt_filled_stops=noop, _book_failsafe_closes=noop, _prune=noop,
-                         _cancel_due=noop)
+                         _cancel_due=noop, _gone_retry={})
     return me, om
 
 
