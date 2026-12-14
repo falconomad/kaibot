@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, fixInviteList, type InviteMade, type InviteRow } from "../lib/api";
-import { INVITE_EMAIL_HELP, inviteErrorText } from "../lib/invites";
+import { api, type InviteMade, type InviteRow } from "../lib/api";
+import { INVITE_EMAIL_HELP, fixInviteList, inviteErrorText } from "../lib/invites";
 import { NAME } from "../brand/brand";
 import { dateWord } from "../lib/fmt";
 
@@ -134,14 +134,15 @@ export function InviteCard() {
         </div>
       )}
       {!!list.data?.invites.length && (
-        <table className="list" aria-label="Invites" style={{ marginTop: 10 }}>
+        <table className="list invite-table" aria-label="Invites" style={{ marginTop: 10 }}>
           <thead><tr><th>Email</th><th>Status</th><th className="r">Expires</th>
             {/* position: relative keeps the absolute .sr-only label inside the table's sideways scroller on a phone; without
                 it the label sat past the screen edge and made the page 397 px wide at 375 and 390 px */}
             {list.data.invites.some((i) => i.can_revoke) && <th style={{ position: "relative" }}><span className="sr-only">Revoke</span></th>}</tr></thead>
           <tbody>{list.data.invites.map((i) => (
-            <tr key={i.id}><td>{i.email}</td><td>{STATUS[i.status] ?? i.status}</td>
-              <td className="r num">{i.status === "open" ? dateWord(i.expires_at) : "—"}</td>
+            <tr key={i.id}><td className="inv-email">{i.email}</td><td data-label="Status">{STATUS[i.status] ?? i.status}</td>
+              {/* #1335 b: on phones each invite is a row of its own (app.css), the expiry in words, never cut to "Exp" */}
+              <td className="r num" data-label="Expires">{i.status === "open" ? dateWord(i.expires_at) : "—"}</td>
               {list.data!.invites.some((x) => x.can_revoke) && <td className="r"><RevokeCell invite={i} onDone={afterRevoke} /></td>}</tr>
           ))}</tbody>
         </table>

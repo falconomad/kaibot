@@ -403,13 +403,18 @@ class BookRisk:
         5. each rule of the book is RETIRED (`LiveDaily.retire`: journal `md_retired` and a `multi_day_retired` halt
            row): it trades in no later run either, until the stakeholder re-enables it (KAIBOT_REENABLE)."""
         dd = drawdown_pct(peak, equity)
+        # #1207 (audit 4 S-3): the end line is a trigger, not a bound on the loss. `past_line_pct` says how far the
+        # fall went past it before the sale starts (a gap, or a fall between two checks); the sale comes on top.
+        past = round(max(dd - end, 0.0), 3)
         body = {"run_id": rid, "rules": rules, "peak": round(peak, 2), "equity": round(equity, 2),
-                "drawdown_pct": round(dd, 3), "end_pct": end, "ts": self.now().isoformat()}
+                "drawdown_pct": round(dd, 3), "end_pct": end, "past_line_pct": past, "ts": self.now().isoformat()}
         if stop is not None:  # #461: the band ended it (decision 17 section 4); mode fixed: the body is unchanged
             body.update({"why": "band_99", "horizon": stop.horizon, "line_pct": round(stop.line * 100, 3)})
         self.journal.append("md_book_end", body)
-        reason = (f"multi-day book drawdown {dd:.1f}% reached its end of {end:g}% (peak {peak:,.2f}, now "
-                  f"{equity:,.2f}): no new multi-day trades in this run, the book is sold at market")
+        over = f", {past:.1f} points past the line (a gap or a fall between checks)" if past >= 0.05 else ""
+        reason = (f"multi-day book drawdown {dd:.1f}% reached its end of {end:g}%{over} (peak {peak:,.2f}, now "
+                  f"{equity:,.2f}): no new multi-day trades in this run, the book is sold at market; the line is "
+                  f"when the sale starts, not the most the book can lose")
         log.error("%s", reason)
         self.store.insert("halt", {"run_id": rid, "kind": "book_drawdown", "reason": reason,
                                    "session": str(self.day.day) if self.day else None}, returning=False)

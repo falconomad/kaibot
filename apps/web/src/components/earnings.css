@@ -13,6 +13,6 @@
 .er-sub { font-size: 13px; color: var(--slate); }
 .er-est { flex: none; font-size: 13px; color: var(--slate); text-align: right; }
 .er-empty { margin: 0; font-size: var(--t-sm); color: var(--slate); }
-.er-src { margin: 0; font-size: 12px; color: var(--stale); }
+.er-src { margin: 0; font-size: var(--t-cap); color: var(--stale); }
 .er-stale { color: var(--stale); }
 @media (max-width: 420px) { .er-row { flex-wrap: wrap; row-gap: 0; } .er-est { flex-basis: 100%; padding-left: 68px; text-align: left; } }

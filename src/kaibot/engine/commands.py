@@ -20,6 +20,7 @@ from kaibot.engine.core_common import (
     RUN_AMOUNT_MIN_USD,
     FlattenIncomplete,
     _brief,
+    _et,
     log,
 )
 from kaibot.engine.orders import St, _day_over
@@ -42,6 +43,9 @@ def run_refusal(amount, level, policies) -> str | None:
     if not isinstance(level, str) or level not in policies:
         return f"unknown level {_brief(level)}"
     return None
+
+
+SPLIT_CREDIT_WAIT_DAYS = 10  # seed 2797242447: how long a booked split's new shares are expected at the paper venue
 
 
 class Commands:
@@ -218,10 +222,36 @@ class Commands:
             return False
         if not all(float((have.get(s) or {}).get("qty") or 0) <= 0 for s in symbols):
             return False
+        if self._split_credit_due(symbols, have):  # seed 2797242447: support's correction is still to come
+            return False
         rid = self._rid()
         b = self.ledger.book(rid) if rid is not None else None
         booked = b.qty_by_symbol() if b is not None else {}
         return all(float((have.get(s) or {}).get("qty") or 0) <= float(booked.get(s, 0.0)) + 1e-9 for s in unbooked)
+
+    def _split_credit_due(self, symbols, have: Mapping) -> set[str]:
+        """Seed 2797242447 (the #1179 group): the sleeves whose shares the venue does not hold yet because Alpaca's
+        paper venue has not applied a split the run booked (ex-date in the last `SPLIT_CREDIT_WAIT_DAYS` days):
+        support's correction credits them later, and a run ended before that never sells them. "Flatten and stop"
+        waits for them (entries stay blocked); the flatten sells them once the venue shows them. Never raises."""
+        try:
+            rid = self._rid()
+            b = self.ledger.book(rid) if rid is not None else None
+            booked = b.qty_by_symbol() if b is not None else {}
+            short = {s for s in symbols if float((have.get(s) or {}).get("qty") or 0) + 1e-9 < float(booked.get(s, 0))}
+            if not short:
+                return set()
+            since = str((self.now().astimezone(_et()) - timedelta(days=SPLIT_CREDIT_WAIT_DAYS)).date())
+            due = {str(x.get("symbol")) for _, _, _, x in self.journal.entries(kinds=("split",))
+                   if x.get("run_id") == rid and str(x.get("ex_date"))[:10] >= since} & short
+        except Exception as e:
+            log.warning("flatten and stop: the paper split check failed (%s): not waited for", e)
+            return set()
+        if due and getattr(self, "_split_due_said", None) != due:
+            self._split_due_said = due
+            log.warning("flatten and stop waits for the paper venue's split correction of %s: the ledger's new shares "
+                        "are not at the venue yet; they are sold when support credits them", sorted(due))
+        return due
 
     def _cmd_unbooked_aged(self, cid: str, kind: str) -> None:
         """QA-Ops on #544: the bound of a command's wait for an unbooked fill (#533), as #524 bounds a sale's. Its
