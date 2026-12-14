@@ -6,7 +6,8 @@ and book row, the series the gate actually read, on the research window (plus th
 close exposure is the sleeve's starting exposure, amendment 1): `net`, `spy`, `exposure`, `costs`,
 `exposure_intraday`. Hold-out sessions are never written. The Treasury-bill rate the sleeves were judged with goes in
 one more file (`rates`). Each file is a plain CSV (readable, and scanned as text by the repository's checks) named
-after the sha256 of its text, and that hash is in the row's `series` entry of `gate_v3_rescore.json`, so the series id of a row is its content hash.
+after the sha256 of its text, and that hash is in the row's `series` entry of `gate_v3_rescore.json`, so the
+series id of a row is its content hash.
 
 `check(results_dir)` then re-derives, from the committed files alone, the numbers that depend only on the series:
 S1 and S2 for a sleeve (the active return against its benchmark, its bootstrap interval, the cost multiples) and
