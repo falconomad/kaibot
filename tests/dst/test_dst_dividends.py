@@ -178,11 +178,10 @@ def test_a_doubled_dividend_is_caught(monkeypatch):
     assert any("the ledger's cash moved" in v for v in res.violations), res.report()
 
 
-@pytest.mark.xfail(strict=True, reason="#1307: a payment at a different net amount leaves the ledger at the accrual")
 def test_a_dividend_paid_at_a_different_net_amount_keeps_the_books_equal():
     """Paid at 90% of the declared amount. The engine journals `dividend_difference`; its books must
-    then follow the venue's cash (invariant 7). Strict: the day #1307 is fixed this test fails until the xfail goes
-    and `world.DIVIDEND_NET_IN_SEEDS` is switched on."""
+    then follow the venue's cash (invariant 7). #1307 is fixed (#1430): no longer an xfail; switching on
+    `world.DIVIDEND_NET_IN_SEEDS` is the DST lane's call."""
     _, res = run(quiet({D1: ("B",)}, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
     assert res.ok, res.report()
 
