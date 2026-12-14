@@ -8,7 +8,7 @@
 //   and only delayed_sip for the next hour. Never anything but a GET to that one address.
 // - At most one upstream read a minute per instance; the answer is {available, as_of, window, feed, prints}.
 import { describe, expect, it } from "vitest";
-import { MIN_GAP_MS, SNAPSHOTS_URL, handle, newCache, printsOf, snapshotsUrl } from "../api/extended";
+import { EXCLUDED_CONDITIONS, MAX_CALLERS, MIN_GAP_MS, SNAPSHOTS_URL, cacheFor, handle, newCache, printsOf, snapshotsUrl, windowStart } from "../api/extended";
 import { extWindow } from "../api/_extsession";
 import SOURCE from "../api/extended.ts?raw";
 import VERCEL from "../vercel.json";
@@ -89,7 +89,8 @@ describe("GET /api/extended", () => {
   });
 
   it("is gentle: at most one upstream read a minute per instance", async () => {
-    const s = stub(), c = newCache();
+    // #1269 D4-9: the prints must be pre-market's own (after 04:00 ET), or they are not shown under that label
+    const s = stub({ snaps: { ABBV: trade(287.1, "2026-12-08T12:59:00Z"), XOM: trade(161.2, "2026-12-08T13:01:00Z") } }), c = newCache();
     let t = PRE;
     await Promise.all([handle(req(), ENV, s.f, () => t, c), handle(req(), ENV, s.f, () => t, c)]);
     t += 30_000;
@@ -145,5 +146,52 @@ describe("GET /api/extended", () => {
     expect(snapshotsUrl(["BRK.B"], "sip")).toBe(`${SNAPSHOTS_URL}?symbols=BRK.B&feed=sip`);
     expect(SOURCE).not.toMatch(/\/v2\/orders|\/v2\/positions|method: "(POST|DELETE|PATCH|PUT)", signal, *\n?\s*headers: \{ "APCA/);
     expect((VERCEL.functions as Record<string, { maxDuration: number }>)["api/extended.ts"].maxDuration).toBeLessThanOrEqual(10);
+  });
+});
+
+// #1269 D4-9 (audit 4, for area W): a latest trade only under the label of its own window, only a priced trade, and one
+// cache per caller.
+describe("D4-9: the latest trade belongs to the window it is shown in", () => {
+  it("the window's start: 04:00 pre-market, the close after hours, 20:00 the evening before overnight", () => {
+    expect(new Date(windowStart(PRE)!).toISOString()).toBe("2026-12-08T09:00:00.000Z");      // 04:00 ET (EST)
+    expect(new Date(windowStart(AFTER)!).toISOString()).toBe("2026-12-07T21:00:00.000Z");    // 16:00 ET
+    expect(new Date(windowStart(OVERNIGHT)!).toISOString()).toBe("2026-12-08T01:00:00.000Z"); // Mon 20:00 ET
+    expect(new Date(windowStart(Date.parse("2026-12-08T02:30:00Z"))!).toISOString()).toBe("2026-12-08T01:00:00.000Z"); // 21:30 ET
+    expect(windowStart(REGULAR)).toBeNull();
+    expect(windowStart(SATURDAY)).toBeNull();
+  });
+
+  it("the regular session's last print is not shown as pre-market; a future or excluded trade is not shown", () => {
+    const since = windowStart(PRE)!;
+    const snaps = {
+      XOM: trade(160.62, "2026-12-07T20:59:59Z"),                                   // Monday's last regular print
+      ABBV: trade(287.1, "2026-12-08T12:59:00Z"),                                    // pre-market
+      MA: trade(510, "2026-12-08T14:30:00Z"),                                        // after the clock: not read
+      TMO: { latestTrade: { t: "2026-12-08T13:00:00Z", p: 520, c: ["@", "Z"] } },     // sold out of sequence
+      V: { latestTrade: { t: "2026-12-08T13:01:00Z", p: 330, c: ["@", "T", "I"] } },  // form T odd lot: kept
+    };
+    const syms = ["ABBV", "MA", "TMO", "V", "XOM"];
+    expect(printsOf(snaps, syms, since, PRE).map((p) => p.symbol)).toEqual(["ABBV", "V"]);
+    expect(printsOf(snaps, syms, null, PRE)).toEqual([]);   // no window: nothing
+    expect(printsOf(snaps, syms).map((p) => p.symbol)).toEqual(["ABBV", "MA", "V", "XOM"]); // without a window: as before, conditions still read
+    expect(["Z", "U", "4", "9", "W"].every((c) => EXCLUDED_CONDITIONS.has(c))).toBe(true);
+    expect(["@", "T", "I", "F"].some((c) => EXCLUDED_CONDITIONS.has(c))).toBe(false);
+  });
+
+  it("through the route: a stock with no trade in the window has no print", async () => {
+    const s = stub({ snaps: { ABBV: trade(287.1, "2026-12-08T12:59:00Z"), XOM: trade(160.62, "2026-12-07T20:59:59Z") } });
+    const a = await body(await handle(req(), ENV, s.f, () => PRE, newCache()));
+    expect((a.prints as { symbol: string }[]).map((p) => p.symbol)).toEqual(["ABBV"]);
+  });
+
+  it("one cache per caller, by the session's user id; at most MAX_CALLERS kept", () => {
+    const tok = (sub: string) => `Bearer h.${btoa(JSON.stringify({ sub })).replace(/=+$/, "")}.s`;
+    const m = new Map();
+    const a = cacheFor(tok("u1"), m), b = cacheFor(tok("u2"), m);
+    expect(a).not.toBe(b);
+    expect(cacheFor(tok("u1"), m)).toBe(a);
+    expect(cacheFor("Bearer abc.def.ghi", m)).not.toBe(a);   // unreadable token: its own cache
+    for (let i = 0; i < MAX_CALLERS + 3; i++) cacheFor(tok(`x${i}`), m);
+    expect(m.size).toBe(MAX_CALLERS);
   });
 });
