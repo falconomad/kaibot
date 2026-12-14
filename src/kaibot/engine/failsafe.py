@@ -13,6 +13,12 @@ what the book says (which sleeve holds which shares, at which stop):
 3. raise the alarm (the caller writes the halt and the event);
 4. at the close minus 5 minutes (watchdog) or 4 minutes (dead-man), sell only the INTRADAY shares: the shares of
    a symbol that no multi-day sleeve explains. With no multi-day shares anywhere this is exactly the old flatten.
+   Seed 772049902 (14 Dec 2026): except a symbol with a REVERSE split in the last SPLIT_HOLD_DAYS days whose venue
+   count differs from the book's (a paper split not applied yet: the venue's excess does not exist); it is held with
+   an alarm. Reverse: the ratio the ledger booked is below 1; for a split only the venue posted (no ratio on its
+   SPLIT row) the venue's own prices tell (`split_reverse_like`), and with no usable price it is held too. A forward
+   split left unapplied shows FEWER shares than exist: selling them is no wrong order (seed 2797244405), as before.
+   The watchdog applies this; the database dead-man (its SQL in migrations/) does not know the splits yet.
 
 Which shares are multi-day, per symbol: the larger of what the book says (the local journal, else the ledger rows in
 Supabase) and what the multi-day stops at the broker cover (their client ids name the strategy and the symbol), and
@@ -31,7 +37,7 @@ import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from kaibot.risk.gate import GAP_SCENARIO_PCT
@@ -58,6 +64,16 @@ EPS = 1e-9
 # Audit 3 E-7 (#855): the purpose part of a fail-safe's SALE of intraday shares, kbdm-intraday-<symbol>-<session>-x.g<n>
 # (#585: the watchdog and the dead-man, migration 0044, send it under the same id; before 0044 `-x` with a timestamp)
 SALE_PURPOSE = re.compile(r"^x(\.g\d+)?$")
+# Soak seed 772049902 (14 Dec 2026): how long after a split's ex-date a symbol whose venue count differs from the book
+# is not sold by the flatten. The paper venue may leave a split unapplied until support corrects it by hand
+# (#1179/#1180; commands.SPLIT_CREDIT_WAIT_DAYS is the same wait for "Flatten and stop"): shares the venue shows
+# beyond the book's after a reverse split do not exist in post-split terms, and selling them is a wrong order
+SPLIT_HOLD_DAYS = 10
+# Seed 772049902: a split only the venue posted carries no ratio. An unapplied reverse split leaves the venue's average
+# entry price on the old basis and its current price on the new one, current / entry = 1 / ratio (2 for 1-for-2);
+# an unapplied forward split gives 1 / ratio below 1 (0.5 for 2-for-1), an applied one about 1. Entry / current
+# below this is taken as reverse-like (also a stock up a third since its entry: then held too, never sold wrongly)
+SPLIT_REVERSE_PRICE = 0.75
 
 
 def clean(x) -> str:
@@ -113,6 +129,9 @@ class BookView:
     sleeves: list[SleeveView] = field(default_factory=list)
     source: str = "none"
     run_id: int | None = None
+    # seed 772049902: symbol -> the ratio (new per old) of the split the ledger booked in the last SPLIT_HOLD_DAYS
+    # days (`recent_splits`; the smallest when several)
+    split_names: Mapping[str, float] = field(default_factory=dict)
 
     def multi_day(self, names: Iterable[str] | None = None) -> list[SleeveView]:
         return [s for s in self.sleeves if s.qty > EPS and is_multi_day(s.strategy, names)]
@@ -135,6 +154,8 @@ class Plan:
     sell: list[tuple[str, int, list[str]]] = field(default_factory=list)  # (symbol, intraday shares, orders to cancel)
     multi_day: dict[str, float] = field(default_factory=dict)  # symbol -> shares kept over the close
     unprotected: dict[str, float] = field(default_factory=dict)  # symbol -> multi-day shares no stop could cover
+    # seed 772049902: symbol -> the venue's shares the flatten did not sell (a recent split, counts differ)
+    split_held: dict[str, float] = field(default_factory=dict)
     alarms: list[str] = field(default_factory=list)
 
     def summary(self) -> dict:
@@ -199,10 +220,16 @@ def split_like(have: float, book: float) -> float | None:
 
 
 def plan(positions: Mapping[str, dict], orders: list[dict], book: BookView | None, *, flatten: bool,
-         names: Iterable[str] | None = None) -> Plan:
+         names: Iterable[str] | None = None, split_names: Iterable[str] = ()) -> Plan:
     """The fail-safe plan for a silent engine. `positions`: the broker's, by symbol (qty, current_price); `orders`:
-    its open orders (Alpaca shape, legs nested); `flatten`: it is the close minus 5 (or 4) minutes."""
+    its open orders (Alpaca shape, legs nested); `flatten`: it is the close minus 5 (or 4) minutes.
+    `split_names`: symbols the venue posted a split for in the last SPLIT_HOLD_DAYS days (ratio unknown; the book's
+    own `split_names` carry theirs): at the flatten, such a symbol whose split is reverse (`split_reverse_like`) and
+    whose venue count differs from the book's is not sold (seed 772049902: the paper venue's unapplied reverse
+    split), it is held with an alarm."""
     names = tuple(names if names is not None else multi_day_names())
+    booked_splits = dict(book.split_names) if book is not None else {}
+    venue_splits = set(split_names)
     out = Plan()
     out.cancel = [{"id": o["id"], "symbol": o.get("symbol")} for o in orders if is_entry(o)]
     canceled = {o["id"] for o in out.cancel}
@@ -284,6 +311,14 @@ def plan(positions: Mapping[str, dict], orders: list[dict], book: BookView | Non
         intraday = int(math.floor(have - md + EPS))
         if not flatten or intraday < 1:
             continue
+        if abs(have - book_md) > EPS and split_reverse_like(sym, p, booked_splits, venue_splits):
+            # seed 772049902: a reverse split in the last days and the venue's count is not the book's: the excess
+            # may be a paper split support has not corrected (shares that do not exist): never sold by a fail-safe
+            out.split_held[sym] = have
+            out.alarms.append(f"{sym}: the broker holds {have:g} shares, the book {book_md:g}, and {sym} split in the "
+                              f"last {SPLIT_HOLD_DAYS} days (a paper split not applied yet?): nothing sold at the "
+                              f"flatten; the owner checks the position")
+            continue
         if md <= EPS:
             out.close.append(sym)
         else:  # keep the multi-day shares and their stops; free and sell the rest
@@ -292,6 +327,24 @@ def plan(positions: Mapping[str, dict], orders: list[dict], book: BookView | Non
     if book is None or book.source == "none":
         out.alarms.append("book unknown: multi-day shares taken from the resting multi-day stops only")
     return out
+
+
+def split_reverse_like(sym: str, position: Mapping, booked: Mapping[str, float], venue: Iterable[str]) -> bool:
+    """Seed 772049902: `sym` had a split in the last SPLIT_HOLD_DAYS days that may leave the venue showing shares
+    that do not exist (a reverse split the paper venue has not applied). The ledger's booked ratio decides; for a
+    split only the venue posted, its prices (SPLIT_REVERSE_PRICE); no usable price: True (held, never sold wrongly).
+    No recent split, or a forward one: False (the flatten as before)."""
+    if sym in booked:
+        return float(booked[sym]) < 1 - EPS
+    if sym not in set(venue):
+        return False
+    try:
+        entry, last = float(position.get("avg_entry_price") or 0), float(position.get("current_price") or 0)
+    except (TypeError, ValueError):
+        return True
+    if not (entry > 0 and last > 0 and math.isfinite(entry) and math.isfinite(last)):
+        return True
+    return entry / last < SPLIT_REVERSE_PRICE
 
 
 def _stop_price(stop: float | None, last: float | None) -> tuple[float | None, str]:
@@ -452,6 +505,32 @@ def pending_from_journal(journal, today) -> dict[tuple[str, str], float]:
     return out
 
 
+def recent_splits(journal, run_id: int | None, today: date, days: int = SPLIT_HOLD_DAYS) -> dict[str, float]:
+    """Seed 772049902: symbol -> ratio (new shares per old; the smallest when several) of the splits `run_id`'s
+    ledger booked with an ex-date in the last `days` days (the journal's `split` rows; the ex-date from the row or
+    its `split:<symbol>:<ex date>:<ratio>` key). A row without a usable ratio counts as 0 (reverse: held). Never
+    raises: unreadable is none."""
+    out: dict[str, float] = {}
+    try:
+        since = str(today - timedelta(days=days))
+        for _, _, _, x in journal.entries(kinds=("split",)):
+            sym, ref = x.get("symbol"), str(x.get("ref") or "")
+            on = str(x.get("ex_date") or "")[:10] or (ref.split(":")[2] if ref.startswith("split:")
+                                                       and ref.count(":") >= 3 else "")
+            if x.get("run_id") != run_id or not sym or not on or on < since:
+                continue
+            try:
+                r = float(x.get("ratio"))
+                r = r if r > 0 and math.isfinite(r) else 0.0
+            except (TypeError, ValueError):
+                r = 0.0
+            out[str(sym)] = min(out.get(str(sym), r), r)
+        return out
+    except Exception:
+        log.exception("the journal's split rows are unreadable: no recent split known from the book")
+        return {}
+
+
 def book_from_journal(journal, run_id: int | None = None, today=None) -> BookView:
     """The ledger's sleeves of `run_id` (default: the last run the journal opened) with their stops; with `today`
     (the ET date), plus the shares today's daily-path buys may have added unbooked (`pending_from_journal`)."""
@@ -471,7 +550,8 @@ def book_from_journal(journal, run_id: int | None = None, today=None) -> BookVie
     for k, q in (pending_from_journal(journal, today) if today is not None else {}).items():
         qty[k] = qty.get(k, 0.0) + q
     return BookView([SleeveView(k[0], k[1], q, stops.get(k), opened_today=k not in held) for k, q in qty.items()],
-                    "journal", run_id)
+                    "journal", run_id,
+                    split_names=recent_splits(journal, run_id, today) if today is not None else {})
 
 
 def book_from_store(store) -> BookView:
