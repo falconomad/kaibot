@@ -699,16 +699,26 @@ def verdict_text(verdict: str, late: Sequence[Mapping]) -> str:
     return f"{verdict}, hindsight ({which} written after the first run)"
 
 
+def registry_line(numbers: Mapping) -> str | None:
+    """#1441: the visible line under a mark scored on a short registry with its lost trials counted."""
+    note = numbers.get("registry_note") or numbers.get("note")
+    return None if not note else f"- Trial registry: {note} (#1441)."
+
+
 def book_configurations(gate: GateV3, book: str, registry: Registry | None, unlogged: int = 0) -> dict:
     """#701 (decision 18): the configurations tried for the book's IDEA: every book listed with the same `idea`,
     counted with `count_configurations` (not rows), plus `unlogged` (a run being judged before its rows are
     appended). `configurations` is None without a registry."""
     idea = gate.book_idea(book)
     books = sorted(set(gate.books_of_idea(idea)) | {book})
-    if registry is not None and registry.short:  # #1441: no N from a registry that is not the complete one
+    if registry is not None and registry.short and not registry.short_note:
+        # #1441: a short registry without a known floor: no N
         return {"idea": idea, "books": books, "configurations": None, "short": registry.short}
     n = None if registry is None else \
         count_configurations([r for r in registry.rows if r.get("strategy") in books]) + int(unlogged)
+    if registry is not None and registry.short_note:  # #1441: the lost rows count against the idea too
+        return {"idea": idea, "books": books, "configurations": n + registry.missing, "short_by": registry.missing,
+                "note": registry.short_note}
     return {"idea": idea, "books": books, "configurations": n}
 
 
@@ -895,15 +905,17 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
     fam = gate.family_of(rule)
     if registry is None or fam is None:
         return _mark(None, {}, limit, "no trial registry was supplied" if fam else "the rule is in no family")
-    if registry.short:  # #1441: N from a registry that lost rows would deflate by too few trials
+    if registry.short and not registry.short_note:  # #1441: lost rows of unknown number: no N, not scored
         return _mark(None, {"family": fam}, limit, registry.short)
     members = set(gate.families[fam]["rules"])
     rows = [r for r in registry.rows if r.get("strategy") in members]
-    n = count_configurations(rows)
+    lost = registry.missing if registry.short_note else 0  # #1441: each lost row may have been this family's
+    logged = count_configurations(rows)
+    n = logged + lost
     sharpes = [s for m in members for s in registry.active_daily_sharpes().get(m, [])]
     flagged = sum(n for m, n in registry.absolute_only().items() if m in members)
     var = float(np.var(sharpes, ddof=1)) if len(sharpes) > 1 else None
-    if n < 1:
+    if logged < 1:
         return _mark(None, {"family": fam, "configurations": 0}, limit,
                      "the registry holds no trial of this family: the run itself must be logged first")
     family_n = n
@@ -931,7 +943,8 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
                        "primary_why": (primary or {}).get("why"), "trial_sharpes_used": len(sharpes) if var
                        else 0, "trial_sharpe_series": "active_return",
                        "trial_sharpes_absolute_only_flagged": flagged,
-                       "whole_registry_configurations": registry.configurations, "sessions_judged": t,
+                       "whole_registry_configurations": registry.counted_configurations, "sessions_judged": t,
+                       **({"registry_short_by": lost, "registry_note": registry.short_note} if lost else {}),
                        "variance_of_trial_sharpes": var, "variance_floor": floor,
                        "variance_floor_binds": bool(floor is not None and (var is None or var < floor))},
                  limit, "" if met else f"deflated Sharpe {d.dsr:.3f} is below {lim:g}")
@@ -1605,6 +1618,8 @@ def render_sleeve(rep: dict) -> str:
         out.append(f"- Deflated Sharpe {n4['dsr']:.3f} against {n4['configurations']:,} configurations of the "
                    f"family (the whole registry holds {n4['whole_registry_configurations']:,}).")
     out.append("- " + power_line(n4, "information ratio"))
+    if (rl := registry_line(n4)) is not None:
+        out.append(rl)
     out += ["", f"gate_v3.yaml sha256 `{rep['gate_sha']}`. Generated {rep['generated_at']}."]
     return "\n".join(out) + "\n"
 
@@ -1660,6 +1675,8 @@ def render_book(rep: dict) -> str:
                    + f"; N = {nb.get('configurations') if nb.get('configurations') is not None else 'unknown'} "
                      f"configurations of the idea `{nb.get('idea')}` ({', '.join(nb.get('books') or [])}).")
     out.append("- " + power_line({**ch, "configurations": nb.get("configurations")}, "Sharpe gain over SPY"))
+    if (rl := registry_line(nb)) is not None:
+        out.append(rl)
     out += render_control_book(m.get("b7") or {})
     out += ["", f"gate_v3.yaml sha256 `{rep['gate_sha']}`. Generated {rep['generated_at']}."]
     return "\n".join(out) + "\n"
