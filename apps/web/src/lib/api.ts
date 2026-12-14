@@ -403,6 +403,22 @@ export const api = {
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
   /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
   priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
+  // Decision 25, the rule-card builder (#1341 #1342): lane builder-store's owner-only functions (migration 0073,
+  // PR #1393; shapes in the comment on #1341). Each is null while its function is not in the database; lib/rulesApi.ts
+  // parses the answers and keeps drafts on the device until then.
+  rules: async () => optional(() => rpc<unknown>("kb_rules")),
+  rule: async (id: string) => optional(() => rpc<unknown>("kb_rule_result", { p_id: Number(id) })),
+  saveRule: async (id: string | null, rule: Record<string, unknown>) =>
+    optional(() => rpc<unknown>("kb_rule_save", { p_rule: rule, p_id: id === null ? null : Number(id) })),
+  freezeRule: async (id: string, planSha: string) => optional(() => rpc<unknown>("kb_rule_freeze", { p_id: Number(id), p_plan_sha256: planSha })),
+  retireRule: async (id: string) => optional(() => rpc<unknown>("kb_rule_retire", { p_id: Number(id) })),
+  /** R8 "show me, I confirm" (decision 25 point 6): this week's order list of a paper experiment, and the answer. */
+  ruleOrders: async (id: string) => optional(() => rpc<unknown>("kb_rule_orders", { p_id: id })),
+  answerRuleOrders: async (id: string, week: string, answer: "approve" | "skip", idem: string) =>
+    optional(() => rpc<unknown>("kb_rule_orders_answer", { p_id: id, p_week: week, p_answer: answer, p_idem: idem })),
+  /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level). */
+  startRuleExperiment: async (id: string, endsOn: string, idem: string) =>
+    optional(() => rpc<unknown>("kb_rule_start_experiment", { p_id: id, p_ends_on: endsOn, p_confirm_first: 4, p_idem: idem })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
   /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from
