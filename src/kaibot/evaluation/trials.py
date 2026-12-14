@@ -449,9 +449,25 @@ class Registry:
     rows: tuple[dict, ...]  # one per trial
     sources: tuple[str, ...] = ()  # what was read, for the report
     unreadable: int = 0  # lines that were not JSON objects; each counts as one configuration
-    # #1441: why this is not the complete registry (fewer rows than the committed floor), or None. The gate does
-    # not score S4 or a book's chance test on a short registry (gate_v3.s4, gate_v3.book_configurations)
+    # #1441: why this is not the complete registry (fewer rows than the committed floor), or None. With a known
+    # floor the gate scores as normal and counts the `missing` rows as trials of every family and book idea
+    # (Product, 14 Dec 2026: the 367 rows lost on 10 Dec still count against every new result). A short registry
+    # without a known floor (`missing` 0) is not scored: S4 and a book's chance test stay incomplete.
     short: str | None = None
+    floor: int = 0  # the committed floor the registry was checked against (0: none)
+    missing: int = 0  # rows below the floor: each a trial of unknown family, counted at least once
+
+    @property
+    def short_note(self) -> str | None:
+        """The visible note on every mark that counts the lost rows; None when nothing is counted."""
+        if not (self.short and self.missing > 0):
+            return None
+        return f"registry short by {self.missing} rows; trials counted at the floor"
+
+    @property
+    def counted_configurations(self) -> int:
+        """The whole registry's configurations with the lost rows counted (one configuration each, the least)."""
+        return self.configurations + (self.missing if self.short else 0)
 
     @property
     def configurations(self) -> int:
@@ -523,7 +539,9 @@ class Registry:
                 "superseded_rows": sum(1 for r in self.rows if r.get("superseded_by")),
                 "configurations_replaced_by_reruns": sum(sup.values()), "unreadable_lines": self.unreadable,
                 "by_strategy": dict(sorted(self.by_strategy().items())), "sources": list(self.sources),
-                **({"short": self.short} if self.short else {})}
+                **({"short": self.short} if self.short else {}),
+                **({"short_by": self.missing, "floor": self.floor, "note": self.short_note}
+                   if self.short_note else {})}
 
 
 def _select_all(store, table: str, columns: str) -> list[dict]:
@@ -575,8 +593,8 @@ def load(store=None, trials_file: Path | str | None = None, *, floor: int | None
     file. A source that fails is skipped and named in `sources`; it never raises.
 
     #1441: `floor`, the fewest rows the complete registry holds (default: `committed_floor()` when `trials_file` is
-    this machine's registry, else none). Fewer rows read in all marks the registry `short`, and the gate does not
-    score on it."""
+    this machine's registry, else none). Fewer rows read in all marks the registry `short` and records how many
+    are `missing`; the gate then counts them as trials of every family and book idea (#1441 follow-up)."""
     sources: list[list[dict]] = []
     notes: list[str] = []
     if store is not None:
@@ -614,12 +632,14 @@ def load(store=None, trials_file: Path | str | None = None, *, floor: int | None
         floor = committed_floor() if trials_file is not None and _machine_registry(trials_file) else 0
     have = len(rows_all) + bad
     short = None
+    missing = 0
     if floor and have < floor:
+        missing = floor - have
         short = (f"the trial registry read holds {have} rows ({'; '.join(notes) or 'no source'}), fewer than the "
-                 f"{floor} a committed result read: it is not the complete registry (append-only, it never shrinks), "
-                 "so the gate does not score on it until the complete file is back (#1441)")
+                 f"{floor} a committed result read: it is not the complete registry (append-only, it never shrinks); "
+                 f"the gate counts the {missing} missing rows as trials of every family and book idea (#1441)")
         log.error("%s", short)
-    return Registry(rows_all, tuple(notes), bad, short)
+    return Registry(rows_all, tuple(notes), bad, short, int(floor or 0), missing)
 
 
 # ---------------------------------------------------------------- the database copy (after migration 0015)

@@ -258,6 +258,19 @@ lists the closing auction among the owner's rows. This section implements option
 send window or live setting changes) and asks the owner to confirm on #731. If the owner picks option A instead,
 the line goes back by decision record.
 
+## 13. A trial registry that lost rows is counted at its floor (#1441, Product, 14 Dec 2026)
+
+The research workspace was reset on 10 Dec 2026 and `data/trials.jsonl` lost 367 rows (893 on 9 Dec, 526 from
+12 Dec). They cannot be recovered: the Mac's copy has held 526 rows since 25 Nov, and `kaibot.trial` and
+`kaibot.trial_registry` are empty. The committed floor (`src/kaibot/evaluation/registry_floor.json`, 893 rows) tells
+a short registry. Rather than leave every later test "incomplete", the gate counts the lost rows: when the registry is
+short and the floor is known, each of the K missing rows counts as one configuration (the least a row stands for) of
+every family and every book idea, so N for the deflated Sharpe (S4) and for a book's chance test (B2, B3) is the
+logged configurations plus K, and the whole registry is counted at the floor. The mark is scored as normal and
+prints "registry short by K rows; trials counted at the floor". The lost trials still count against every new
+result, which is the conservative side: a larger N only raises the hurdle. Holm's correction across families reads
+no registry count and is unchanged. Only a registry that is short with no known floor stays "incomplete".
+
 ## The configuration this record adopts
 
 Every gate report records the sha256 of `config/gate_v3.yaml` as `gate_sha`. A test
