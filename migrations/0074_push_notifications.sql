@@ -1,13 +1,13 @@
--- 0073: push notifications on the owner's phone (owner's request of 12 Dec 2026; #1233 M-7, #1376; decision 27/28).
+-- 0074: push notifications on the owner's phone (owner's request of 12 Dec 2026; #1233 M-7, #1376; decision 27/28).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md. Design and the owner's phone steps:
 -- docs/ops/notifications.md.
 --
 -- What the owner gets, from what the engine ALREADY journals in kaibot.event (the engine is not changed by a byte):
 --   plan      as soon as the decision is journalled (`multi_day_decision`): "Plan for Wed 16 Dec, 21:50 (15:50 ET)",
---             "Sell 2 (PFE, BIIB), buy 3 (COST, …)."
+--             "Sell 2 (PFE, BIIB), buy up to 3 (COST, …)."
 --   reminder  10 minutes before the send window (the decision's fill session, its close from
---             kaibot.market_calendar_exception, less 10 minutes): "Orders go out in 10 minutes: 2 sells, 3 buys".
+--             kaibot.market_calendar_exception, less 10 minutes): "Orders go out in 10 minutes: 2 sells, up to 3 buys".
 --   order     one per order, when its outcome is final (`multi_day_orders` + every `multi_day_fill` of it, partial
 --             fills folded in; `multi_day_unfilled` or the close + 20 minutes ends it): "Bought 6 COST at $912.40",
 --             "Sold 140 PFE at $28.38 · ▼ −$17.35" (the gain or loss against the book's average cost of the last
@@ -33,8 +33,10 @@
 --   3. The Edge Function `notify-send` (supabase/functions/notify-send) claims the due deliveries with the service
 --      key (kb_notify_claim), sends them (standard Web Push with VAPID to the installed web app, or Expo's free push
 --      service to the native app), and reports back (kb_notify_report). It has no input: a call only drains the
---      queue. Its VAPID key pair is made by the function itself on its first run and kept in Vault
---      ('kaibot_notify_vapid_private'); only the public half is in kaibot.notify_config (the web app reads it).
+--      queue. Its VAPID key pair is two Edge Function secrets (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY; made once in a
+--      workspace, never printed or committed); the app subscribes with the same public key (VITE_VAPID_PUBLIC_KEY in
+--      Vercel). The sender writes its public key to kaibot.notify_config on each run (kb_notify_sender_key), so the
+--      app can show when the two differ. Nothing of the private key is in the database.
 --   Dry run: `update kaibot.notify_config set dry_run = true;` writes every would-be notification (message and
 --   delivery rows, status 'dry_run') and sends nothing. A test notification (kb_notify_test) is always sent.
 --
@@ -61,7 +63,11 @@ create table if not exists kaibot.notify_config (
   dry_run boolean not null default false,
   sender_url text,                      -- the Edge Function, poked through pg_net; null: nothing is poked
   tz text not null default 'Europe/Berlin',  -- the owner's time first in every text, ET in brackets
-  vapid_public text,                    -- written by the sender on its first run; the web app subscribes with it
+  -- the rule's most names (config/profiles.yaml `max_names`, the pre-registration: 30). The decision journals the ranked
+  -- buy CANDIDATES (up to 60), not the buys: the plan names at most the free places (max_names less the stocks kept)
+  -- and says "up to", since cash can still make it fewer. The orders and the summary say what was really bought.
+  max_names int not null default 30 check (max_names between 1 and 200),
+  vapid_public text,                    -- the sender's public key, written on each run (a check for the app)
   vapid_subject text not null default 'https://kaibot-zeta.vercel.app',
   last_claim_at timestamptz,            -- the sender's last run (Settings shows whether it is running)
   last_poke_at timestamptz
@@ -378,6 +384,11 @@ begin
     buys := coalesce((select array_agg(b order by o) from jsonb_array_elements_text(
                case when jsonb_typeof(p->'buy_candidates') = 'array' then p->'buy_candidates'
                     when jsonb_typeof(p->'buy') = 'array' then p->'buy' else '[]'::jsonb end) with ordinality b(b, o)), '{}');
+    -- only as many candidates as there are free places (held less sold, against max_names)
+    buys := buys[1:greatest(0, (select c.max_names from kaibot.notify_config c)
+                 - ((select count(*) from jsonb_object_keys(case when jsonb_typeof(p->'held') = 'object' then p->'held' else '{}'::jsonb end))::int
+                    - cardinality(sells)))];
+    buys := coalesce(buys, '{}');
     c_at := kaibot.notify_close_at(d);
     s_at := c_at - interval '10 minutes';
     insert into kaibot.notify_send (strategy, session, decision_event_id, send_at, close_at, sells, buys, held)
@@ -394,7 +405,7 @@ begin
       title := 'Plan for ' || coalesce(kaibot.notify_when(s_at, tz), kaibot.notify_day(d));
       body := concat_ws(', ',
                 case when cardinality(sells) > 0 then 'sell ' || cardinality(sells) || ' (' || kaibot.notify_names(sells) || ')' end,
-                case when cardinality(buys) > 0 then 'buy ' || cardinality(buys) || ' (' || kaibot.notify_names(buys) || ')' end);
+                case when cardinality(buys) > 0 then 'buy up to ' || cardinality(buys) || ' (' || kaibot.notify_names(buys) || ')' end);
       body := upper(left(body, 1)) || substr(body, 2) || '.';
     end if;
     perform kaibot.notify_emit('plan:' || rule || ':' || d, 'plan', title, body, '/activity', 'plan-' || d, e.id,
@@ -540,7 +551,7 @@ begin
     if kaibot.notify_emit('reminder:' || s.strategy || ':' || s.session, 'reminder',
          'Orders go out in ' || mins || ' minute' || case when mins = 1 then '' else 's' end || ': '
            || concat_ws(', ', case when cardinality(s.sells) > 0 then kaibot.notify_count(cardinality(s.sells), 'sell', 'sells') end,
-                              case when cardinality(s.buys) > 0 then kaibot.notify_count(cardinality(s.buys), 'buy', 'buys') end),
+                              case when cardinality(s.buys) > 0 then 'up to ' || kaibot.notify_count(cardinality(s.buys), 'buy', 'buys') end),
          'At ' || kaibot.notify_clock(s.send_at, tz) || '. '
            || initcap(left(concat_ws('; ', case when cardinality(s.sells) > 0 then 'sell ' || kaibot.notify_names(s.sells) end,
                               case when cardinality(s.buys) > 0 then 'buy ' || kaibot.notify_names(s.buys) end), 1))
@@ -753,33 +764,16 @@ begin
   return n;
 end $$;
 
--- the VAPID key pair: the sender reads it, and makes it once (the first run) when there is none
-create or replace function public.kb_notify_vapid() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare
-  priv text;
-begin
-  select s.decrypted_secret into priv from vault.decrypted_secrets s where s.name = 'kaibot_notify_vapid_private';
-  if priv is null then
-    return null;
-  end if;
-  return jsonb_build_object('public', (select c.vapid_public from kaibot.notify_config c), 'private', priv,
-                            'subject', (select c.vapid_subject from kaibot.notify_config c));
-end $$;
-
-create or replace function public.kb_notify_vapid_init(p_public text, p_private text) returns jsonb
+-- the VAPID public key the sender signs with (its Edge Function secret VAPID_PUBLIC_KEY): written on every run, so
+-- the app can tell when its own key (VITE_VAPID_PUBLIC_KEY in Vercel) is a different one. The private key never
+-- reaches the database: it is only an Edge Function secret (VAPID_PRIVATE_KEY).
+create or replace function public.kb_notify_sender_key(p_public text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform pg_advisory_xact_lock(hashtext('kaibot_notify_vapid'));
-  if exists (select 1 from vault.decrypted_secrets s where s.name = 'kaibot_notify_vapid_private') then
-    return public.kb_notify_vapid();  -- another run made it first: that one is kept
+  if p_public is null or p_public !~ '^[A-Za-z0-9_-]{86,88}$' then
+    raise exception 'not a VAPID public key' using errcode = '22023';
   end if;
-  if p_public !~ '^[A-Za-z0-9_-]{80,100}$' or coalesce(length(p_private), 0) < 40 then
-    raise exception 'not a VAPID key pair' using errcode = '22023';
-  end if;
-  perform vault.create_secret(p_private, 'kaibot_notify_vapid_private', 'kaibot push notifications: VAPID private key (JWK)');
-  update kaibot.notify_config set vapid_public = p_public;
-  return public.kb_notify_vapid();
+  update kaibot.notify_config set vapid_public = p_public where vapid_public is distinct from p_public;
 end $$;
 
 -- ---------------------------------------------------------------- the app's side (owner only)
@@ -881,8 +875,7 @@ begin
       'kaibot.notify_emit(text, text, text, text, text, text, bigint, timestamptz, timestamptz, bigint)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
-  foreach f in array array['public.kb_notify_claim(int)', 'public.kb_notify_report(jsonb)', 'public.kb_notify_vapid()',
-                           'public.kb_notify_vapid_init(text, text)'] loop
+  foreach f in array array['public.kb_notify_claim(int)', 'public.kb_notify_report(jsonb)', 'public.kb_notify_sender_key(text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;

@@ -93,7 +93,8 @@ the engine (it would hold a push key and open connections to phones' push servic
 
 Built as recorded (A, one Edge Function `notify-send`, pg_cron and pg_net), with three changes the owner's request
 asks for or that remove a step: (1) the kinds are the owner's: plan, reminder, each order, summary and safety, all on
-by default, with tickers and amounts in the text; (2) the VAPID key pair is made by the sender on its first run and the
-private half goes straight to Vault, the app reads the public half from the database: the owner has no key step and
-nothing is set in Vercel (section 5, steps 1 and 2, fall away); (3) the native app (Expo push) is served by the same
+by default, with tickers and amounts in the text; (2) the VAPID key pair is kept as section 5 has it (made once
+outside the repo, the private half only as the Edge Function secret `VAPID_PRIVATE_KEY`, the public half as
+`VAPID_PUBLIC_KEY` there and `VITE_VAPID_PUBLIC_KEY` in Vercel; no Vault, nothing of the private key in the database),
+and the sender reports its public key to the database so the app refuses to subscribe with a different one; (3) the native app (Expo push) is served by the same
 sender. Details, the deploy and the owner's phone steps: `docs/ops/notifications.md`.

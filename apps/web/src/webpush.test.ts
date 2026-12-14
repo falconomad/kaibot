@@ -1,8 +1,8 @@
-// The push sender's encryption and VAPID signing (supabase/functions/notify-send/webpush.ts, migration 0073), run
+// The push sender's encryption and VAPID signing (supabase/functions/notify-send/webpush.ts, migration 0074), run
 // here because the web job is where TypeScript is tested. RFC 8291's own example must come out byte for byte, a fresh
 // message must decrypt with the browser's half of the keys, and the VAPID token must verify with the public key.
 import { describe, expect, it } from "vitest";
-import { b64u, encrypt, generateVapidKeys, pushRequest, unb64u, vapidAuthorization } from "../../../supabase/functions/notify-send/webpush";
+import { b64u, encrypt, generateVapidKeys, privateJwkFrom, pushRequest, unb64u, vapidAuthorization } from "../../../supabase/functions/notify-send/webpush";
 
 const enc = new TextEncoder();
 const buf = (u: Uint8Array): ArrayBuffer => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
@@ -72,6 +72,21 @@ describe("VAPID (RFC 8292)", () => {
     const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, buf(unb64u(m[3])), buf(enc.encode(`${m[1]}.${m[2]}`)));
     expect(ok).toBe(true);
     expect(unb64u(m[3])).toHaveLength(64);  // JOSE's raw r || s, as push services require
+  });
+
+  it("takes the Edge Function secrets as `web-push generate-vapid-keys` prints them (public point, private d)", async () => {
+    const v = await generateVapidKeys();
+    const d = JSON.parse(v.privateJwk).d as string;
+    const jwk = privateJwkFrom(v.publicKey, d);
+    expect(JSON.parse(jwk)).toEqual(JSON.parse(v.privateJwk));
+    expect(privateJwkFrom(v.publicKey, v.privateJwk)).toBe(jwk);  // a JWK works too
+    const h = await vapidAuthorization("https://web.push.apple.com/abc", "https://x", v.publicKey, jwk, 1_765_000_000);
+    const m = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(h)!;
+    const pub = await crypto.subtle.importKey("raw", buf(unb64u(v.publicKey)), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, buf(unb64u(m[3])), buf(enc.encode(`${m[1]}.${m[2]}`)))).toBe(true);
+    const other = await generateVapidKeys();
+    expect(() => privateJwkFrom(v.publicKey, other.privateJwk)).toThrow(/does not match/);
+    expect(() => privateJwkFrom(v.publicKey, "short")).toThrow(/32 bytes/);
   });
 
   it("refuses a push endpoint that is not https", async () => {

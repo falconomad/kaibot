@@ -166,7 +166,7 @@ describe("the service worker", () => {
   });
 });
 
-// Push (migration 0073, #1233): a push shows a notification (never stores anything); a tap opens the app on the page
+// Push (migration 0074, #1233): a push shows a notification (never stores anything); a tap opens the app on the page
 // the message names, only a path on this site.
 describe("push and notificationclick", () => {
   function pushScope() {

@@ -12,7 +12,7 @@
 //   stored under a script's name).
 // A new build has a new list, so a new store name; the old store is deleted when the new worker takes over.
 // Used by vite.config.ts and the tests only: none of this ships in the app's JavaScript.
-// Push (migration 0073, #1233): the worker also shows the notifications the sender (supabase/functions/notify-send)
+// Push (migration 0074, #1233): the worker also shows the notifications the sender (supabase/functions/notify-send)
 // pushes, and a tap opens the page the notification names, in the open app if there is one. Nothing is stored.
 
 import { BRAND } from "../brand/brand";

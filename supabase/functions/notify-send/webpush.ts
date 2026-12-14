@@ -91,6 +91,19 @@ export async function generateVapidKeys(): Promise<{ publicKey: string; privateJ
   return { publicKey: b64u(raw), privateJwk: JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d }) };
 }
 
+/** The private JWK from the public key (65-byte point) and the private key: its scalar d (URL-safe base64, as
+ *  `web-push generate-vapid-keys` prints it) or a JWK already. Checks that the two halves belong together. */
+export function privateJwkFrom(publicKey: string, privateKey: string): string {
+  const { x, y } = xy(unb64u(publicKey));
+  if (privateKey.startsWith("{")) {
+    const j = JSON.parse(privateKey) as { x?: string; y?: string; d?: string };
+    if (!j.d || (j.x && j.x !== x) || (j.y && j.y !== y)) throw new Error("the VAPID private key does not match the public key");
+    return JSON.stringify({ kty: "EC", crv: "P-256", x, y, d: j.d });
+  }
+  if (!/^[A-Za-z0-9_-]{43}$/.test(privateKey) || unb64u(privateKey).length !== 32) throw new Error("the VAPID private key is not 32 bytes");
+  return JSON.stringify({ kty: "EC", crv: "P-256", x, y, d: privateKey });
+}
+
 /** `Authorization: vapid t=<JWT>, k=<public key>` for one push service (its origin is the token's audience). */
 export async function vapidAuthorization(endpoint: string, subject: string, publicKey: string, privateJwk: string,
                                          nowS = Math.floor(Date.now() / 1000)): Promise<string> {

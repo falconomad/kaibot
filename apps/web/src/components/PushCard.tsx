@@ -1,19 +1,20 @@
-// Settings > This device > Notifications (migration 0073, #1233; docs/ops/notifications.md). Push notifications for
+// Settings > This device > Notifications (migration 0074, #1233; docs/ops/notifications.md). Push notifications for
 // the plan, the reminder, every order, the summary and safety, on this device. Off until the owner turns them on here,
 // from a tap (the browser asks for permission only then; on an iPhone only in the Home Screen app, iOS 16.4 or later).
 // Lazy: nothing of it is in the first load. Lane web2 built the first card here (#1379); lane notify (#1400) rebuilt it
-// on the database and sender of migration 0073.
+// on the database and sender of migration 0074.
 import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pushSupport, subscriptionParts } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 
-export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0073) is not applied. Nothing to do on this phone; check again later.";
+export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
 export const PUSH_NO_SENDER = "Almost ready: the notification sender has not run yet. Check again in a few minutes.";
+export const PUSH_KEY_MISMATCH = "Not ready: the app and the notification sender use different keys, so this device could not receive anything. Nothing to do on this phone; it is being fixed.";
 export const PUSH_HOME_SCREEN = `On an iPhone, notifications work only in the ${NAME} app on the Home Screen (iOS 16.4 or later), not in Safari. Add it to the Home Screen, open it from the icon, sign in, and turn them on here.`;
 export const PUSH_OLD_IOS = "This iPhone needs iOS 16.4 or later for notifications (Settings > General > Software Update).";
 export const PUSH_UNSUPPORTED = "This browser can't receive notifications.";
@@ -71,7 +72,9 @@ export function PushCard() {
   if (status.isLoading || mine === undefined) return section(<p className="muted" style={{ marginBottom: 0 }}>Checking…</p>);
   if (status.isError) return section(<p className="loss" role="alert" style={{ marginBottom: 0 }}>Couldn't read the notification settings: {(status.error as Error).message}</p>);
   if (status.data === null || status.data === undefined) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-not-set-up">{PUSH_NOT_SET_UP}</p>);
-  const key = status.data.vapid_public;
+  const picked = pickKey(APP_VAPID_KEY, status.data.vapid_public);
+  if (picked.mismatch) return section(<p className="loss" role="alert" style={{ marginBottom: 0 }} data-note="push-key-mismatch">{PUSH_KEY_MISMATCH}</p>);
+  const key = picked.key;
   if (!key) return section(<p className="muted" style={{ marginBottom: 0 }} data-note="push-no-sender">{PUSH_NO_SENDER}</p>);
   // the database's state first (as lane web2's card): until it is set up no device can get a notification
   if (support === "unsupported") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_UNSUPPORTED}</p>);

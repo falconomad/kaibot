@@ -1,4 +1,4 @@
-// Push notifications on this device (migration 0073, #1233; docs/ops/notifications.md). Standard Web Push with VAPID:
+// Push notifications on this device (migration 0074, #1233; docs/ops/notifications.md). Standard Web Push with VAPID:
 // the browser's own Push API, no SDK. This file asks the browser for a subscription (only from a tap: iOS requires
 // it), and hands it to the database (kb_notify_subscribe). The sender is the Edge Function notify-send; its public
 // key comes from the database (kb_notify_status), so nothing has to be set in Vercel. Nothing is decided by a
@@ -35,6 +35,16 @@ export function pushSupport(w: Env = window as unknown as Env): PushSupport {
 export function iosVersion(ua: string): number | null {
   const m = /OS (\d+)[_.](\d+)/.exec(ua);
   return /iPhone|iPad|iPod/.test(ua) && m ? Number(m[1]) + Number(m[2]) / 100 : null;
+}
+
+/** The app's VAPID public key (VITE_VAPID_PUBLIC_KEY in Vercel; the sender's VAPID_PUBLIC_KEY is the same value). */
+export const APP_VAPID_KEY: string | null = ((import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? "").trim() || null;
+
+/** The key to subscribe with: the app's own, else the one the sender last reported (kb_notify_status). When both are
+ *  known and differ, no subscription made here could ever receive a notification: say so instead of subscribing. */
+export function pickKey(app: string | null, sender: string | null): { key: string | null; mismatch: boolean } {
+  if (app && sender && app !== sender) return { key: null, mismatch: true };
+  return { key: app ?? sender, mismatch: false };
 }
 
 /** The VAPID public key (URL-safe base64) as the bytes PushManager.subscribe wants. */

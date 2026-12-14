@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// Settings > This device > Notifications (migration 0073, #1233): which devices can, the key and the subscription as
+// Settings > This device > Notifications (migration 0074, #1233): which devices can, the key and the subscription as
 // the database wants them, and the card's states: not set up, sender not run yet, Home Screen first (iPhone), old
 // iOS, blocked, off, on (categories, quiet hours, test), and the note that a large send means many notifications.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, doing, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { auditNode, lines } from "./a11y/axe";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pushSupport, subscriptionParts } from "./lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pickKey, pushSupport, subscriptionParts } from "./lib/push";
 import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_NOT_SET_UP, PUSH_OLD_IOS } from "./components/PushCard";
 
 const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
@@ -35,6 +35,13 @@ describe("the pieces", () => {
     expect(iosVersion(IPHONE)).toBe(17.02);
     expect(iosVersion(OLD_IPHONE)).toBe(16.03);
     expect(iosVersion(MAC)).toBeNull();
+  });
+  it("the key: the app's own (Vercel), else the sender's; two different keys are refused", () => {
+    expect(pickKey(KEY, null)).toEqual({ key: KEY, mismatch: false });
+    expect(pickKey(null, KEY)).toEqual({ key: KEY, mismatch: false });
+    expect(pickKey(KEY, KEY)).toEqual({ key: KEY, mismatch: false });
+    expect(pickKey(KEY, KEY.replace("B", "C"))).toEqual({ key: null, mismatch: true });
+    expect(pickKey(null, null)).toEqual({ key: null, mismatch: false });
   });
   it("the key's bytes; the subscription's parts; the device's name; every category on by default", () => {
     expect(keyBytes(KEY)).toHaveLength(65);

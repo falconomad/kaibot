@@ -56,7 +56,7 @@ export interface Overview {
   segments?: { level: Level; from_session: string }[];
   halts_today?: Halt[];
 }
-/** kb_notify_status (migration 0073): the sender's public key, whether it is running, the owner's devices, the last notifications. */
+/** kb_notify_status (migration 0074): the sender's public key, whether it is running, the owner's devices, the last notifications. */
 export interface NotifyDevice { endpoint: string; channel: "webpush" | "expo"; device: string | null; categories: string[]; quiet_from: string | null;
   quiet_until: string | null; tz: string; active: boolean; created_at: string; last_ok: string | null; last_error: string | null; last_error_at: string | null }
 export interface NotifyStatus { vapid_public: string | null; dry_run: boolean; sender_seen: string | null; devices: NotifyDevice[];
@@ -296,7 +296,7 @@ export const api = {
   inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
-  // Push notifications (migration 0073, #1233). Each is null until the migration is applied.
+  // Push notifications (migration 0074, #1233). Each is null until the migration is applied.
   notifyStatus: async (endpoint?: string | null) => {
     const s = await optional(() => rpc<Partial<NotifyStatus> | null>("kb_notify_status", { p_endpoint: endpoint ?? null }));
     if (!s || typeof s !== "object") return null;

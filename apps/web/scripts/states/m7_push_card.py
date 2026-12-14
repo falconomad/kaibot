@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
-"""M-7 (#1233): Settings' Notifications card, before the database update of migration 0073 (the check's mock has no
+"""M-7 (#1233): Settings' Notifications card, before the database update of migration 0074 (the check's mock has no
 kb_notify_status, or no sender key yet), says it is not set up yet (or almost ready) and offers no switch; at 320 and 393 px it fits."""
 from __future__ import annotations
 

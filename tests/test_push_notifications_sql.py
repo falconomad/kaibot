@@ -1,4 +1,4 @@
-"""Migration 0073: push notifications from the engine's own events (owner's request of 12 Dec 2026; #1233, #1376).
+"""Migration 0074: push notifications from the engine's own events (owner's request of 12 Dec 2026; #1233, #1376).
 
 The engine is not changed: an AFTER INSERT trigger on kaibot.event appends one row to kaibot.notify_outbox (and can
 never fail or hold the event insert), and kaibot.notify_tick() (pg_cron, every minute) turns the outbox into
@@ -62,7 +62,7 @@ def test_owner_functions_follow_0067s_pattern():
         head = s[i:s.index("begin", i) + 200]
         assert "security definer set search_path = ''" in head
         assert "if not kaibot.is_owner() then raise exception 'not authorised'" in head
-    for fn in ("kb_notify_claim", "kb_notify_report", "kb_notify_vapid", "kb_notify_vapid_init"):
+    for fn in ("kb_notify_claim", "kb_notify_report", "kb_notify_sender_key"):
         assert f"'public.{fn}(" in s  # granted to service_role only (the rights block)
     assert " to anon" not in s
 
@@ -175,6 +175,29 @@ def test_the_week_of_9_dec_plan_reminder_each_sale_and_the_summary():
     assert {m["status"] for m in msgs} == {"pending"}
     # the two sales add up to the session's reported result (session_end 429.34)
     assert round(446.69 - 17.35, 2) == 429.34
+
+
+# the decision of 4 Dec 2026 (recorded from production): 6 held, nothing to sell, 41 ranked buy CANDIDATES; with
+# max_names 30 there were 24 free places (and 20 were bought on 2 Dec's send, cash being the limit)
+CAND_1204 = ["GILD", "ULTA", "A", "MCK", "HCA", "KR", "BDX", "PG", "ISRG", "DIS", "TSLA", "CME", "MAR", "V", "RSG", "KDP",
+             "DHR", "LLY", "REGN", "HLT", "MA", "WMT", "AAPL", "MO", "COST", "ADP", "ICE", "COP", "KO", "AMGN", "EW", "ROP",
+             "MDT", "PSX", "CVX", "HUM", "ECL", "ED", "RMD", "SNPS", "PGR"]
+DEC_1204 = {"buy": CAND_1204[:10], "buy_candidates": CAND_1204, "sell": {}, "decides": True, "session": "2026-12-01",
+            "strategy": RULE, "fill_session": "2026-12-02",
+            "held": {"APA": 26, "BBY": 23, "PFE": 59, "TMO": 4, "ABBV": 5, "BIIB": 11}}
+
+
+@needs_pg
+def test_the_plan_names_only_as_many_buys_as_there_are_free_places():
+    msgs = run([_ev("2026-12-02 02:00:00+00", "multi_day_decision", DEC_1204)], ["2026-12-02 02:01:00+00", "2026-12-02 20:41:00+00"])
+    plan = next(m for m in msgs if m["category"] == "plan")
+    assert plan["title"] == "Plan for Wed 2 Dec, 21:50 (15:50 ET)"
+    assert plan["body"].startswith("Buy up to 24 (GILD, ULTA, A")
+    rem = next(m for m in msgs if m["category"] == "reminder")
+    assert rem["title"] == "Orders go out in 9 minutes: up to 24 buys"
+    full = {**DEC_1209, "held": {f"S{i}": 1 for i in range(30)}, "sell": {"S0": "rank"}, "buy_candidates": ["COST", "AAPL"]}
+    msgs = run([_ev("2026-12-09 02:56:12+00", "multi_day_decision", full)], ["2026-12-09 02:57:00+00"])
+    assert [m["body"] for m in msgs] == ["Sell 1 (S0), buy up to 1 (COST)."]  # 30 held, 1 sold: one free place
 
 
 @needs_pg
@@ -416,8 +439,8 @@ def test_nobody_but_the_owner():
         _as_owner("select public.kb_notify_subscribe('webpush', 'https://x.example/1', 'k', 'a', 'x', null, null, null, null)", OTHER)
     with pytest.raises(AssertionError, match="not authorised"):
         _as_owner("select public.kb_notify_status()", OTHER)
-    for fn in ("public.kb_notify_claim(int)", "public.kb_notify_report(jsonb)", "public.kb_notify_vapid()",
-               "public.kb_notify_vapid_init(text, text)", "kaibot.notify_tick(timestamptz)"):
+    for fn in ("public.kb_notify_claim(int)", "public.kb_notify_report(jsonb)", "public.kb_notify_sender_key(text)",
+               "kaibot.notify_tick(timestamptz)"):
         assert psql(f"select has_function_privilege('authenticated', '{fn}', 'execute');") == "f", fn
     assert psql("select has_function_privilege('anon', 'public.kb_notify_test(text)', 'execute');") == "f"
     assert psql("select has_table_privilege('authenticated', 'kaibot.notify_device', 'select');") == "f"
@@ -457,13 +480,15 @@ def test_claim_and_report_sent_gone_and_retried():
 
 
 @needs_pg
-def test_the_vapid_key_is_made_once():
+def test_the_sender_reports_only_its_public_key():
     out = psql("""begin;
       set local role service_role;
-      select public.kb_notify_vapid() is null;
-      select public.kb_notify_vapid_init(repeat('A', 87), '{"kty":"EC","crv":"P-256","d":"0123456789abcdefghijklmnopqrstuvwxyzABCDE"}')->>'public';
-      select public.kb_notify_vapid_init(repeat('B', 87), '{"kty":"EC","d":"another one, never kept, the first wins....."}')->>'public';
+      select public.kb_notify_sender_key(repeat('A', 87));
+      select public.kb_notify_sender_key(repeat('A', 87));
       reset role;
-      select count(*) from vault.secrets where name = 'kaibot_notify_vapid_private';
+      select vapid_public = repeat('A', 87) from kaibot.notify_config;
       rollback;""").splitlines()
-    assert out == ["t", "A" * 87, "A" * 87, "1"]
+    assert out[-1] == "t"
+    with pytest.raises(AssertionError, match="not a VAPID public key"):
+        psql("begin; set local role service_role; select public.kb_notify_sender_key('{\"d\": \"a private key\"}'); rollback;")
+    assert "vault" not in _code()  # the private key never reaches the database

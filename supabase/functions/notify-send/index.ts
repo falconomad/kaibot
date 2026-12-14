@@ -1,4 +1,4 @@
-// notify-send: the one sender of kaibo's push notifications (migration 0073, docs/ops/notifications.md).
+// notify-send: the one sender of kaibo's push notifications (migration 0074, docs/ops/notifications.md).
 //
 // It takes no input. Each call (pg_cron's poke through pg_net when something is due, or anyone else) only drains the
 // queue the database has already written: it claims the due deliveries with the service key (kb_notify_claim),
@@ -6,10 +6,12 @@
 //   - webpush: standard Web Push with VAPID (./webpush.ts, WebCrypto only) to the installed web app (iPhone with
 //     iOS 16.4 or later from the Home Screen, Android, desktop browsers);
 //   - expo: Expo's free push service (https://exp.host/--/api/v2/push/send) to the native app's Expo push token.
-// The VAPID key pair is made here on the first run and kept in Vault through kb_notify_vapid_init (only the public
-// half is readable by the app). No key is ever logged or returned.
+// The VAPID key pair is two Edge Function secrets: VAPID_PUBLIC_KEY (the uncompressed P-256 point, URL-safe base64;
+// the same value as VITE_VAPID_PUBLIC_KEY in Vercel) and VAPID_PRIVATE_KEY (the private scalar d, URL-safe base64, or
+// the private JWK). VAPID_SUBJECT is optional (default: the app's address). No key is ever logged or returned; only the
+// public half is written to the database (kb_notify_sender_key) so the app can tell when the two keys differ.
 
-import { generateVapidKeys, pushRequest, type Vapid } from "./webpush.ts";
+import { privateJwkFrom, pushRequest, type Vapid } from "./webpush.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL") ?? "";
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -25,15 +27,16 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return (await r.json()) as T;
 }
 
-type Vk = { public: string; private: string; subject: string } | null;
+let cached: Vapid | null = null;
 async function vapid(): Promise<Vapid> {
-  let v = await rpc<Vk>("kb_notify_vapid");
-  if (!v) {
-    const made = await generateVapidKeys();
-    v = await rpc<Vk>("kb_notify_vapid_init", { p_public: made.publicKey, p_private: made.privateJwk });
-  }
-  if (!v) throw new Error("no VAPID key pair");
-  return { publicKey: v.public, privateJwk: v.private, subject: v.subject };
+  if (cached) return cached;
+  const pub = (Deno.env.get("VAPID_PUBLIC_KEY") ?? "").trim();
+  const priv = (Deno.env.get("VAPID_PRIVATE_KEY") ?? "").trim();
+  if (!pub || !priv) throw new Error("VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY is not set");
+  const subject = (Deno.env.get("VAPID_SUBJECT") ?? "").trim() || "https://kaibot-zeta.vercel.app";
+  cached = { publicKey: pub, privateJwk: privateJwkFrom(pub, priv), subject };
+  await rpc<null>("kb_notify_sender_key", { p_public: pub });
+  return cached;
 }
 
 interface Delivery {
@@ -105,7 +108,7 @@ async function drain(): Promise<{ sent: number; failed: number }> {
 Deno.serve(async () => {
   if (!URL_ || !KEY) return new Response(JSON.stringify({ error: "not configured" }), { status: 500 });
   try {
-    await vapid();  // made on the first run, so the app can subscribe before anything is due
+    await vapid();  // fails early (and visibly in the logs) when a secret is missing
     const r = await drain();
     return new Response(JSON.stringify(r), { headers: { "Content-Type": "application/json" } });
   } catch (e) {

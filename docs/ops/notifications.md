@@ -5,18 +5,22 @@ Built by lane notify (#1233 M-7, #1376) on decision 28 (`docs/decisions/28_web_p
 with VAPID, one Supabase Edge Function as sender) and lane web2's first card (#1379). Free only, no app store, no paid account. Changes no trading behaviour.
 
 What changed against decision 28: the owner asked for every order with its ticker and price, so tickers and amounts
-are shown on the lock screen (decision 28 proposed none); the VAPID key pair is made by the sender itself, so the owner has no key step and nothing is set in Vercel (decision 28 section 5 had the owner make it); every kind is on by default; there is a test button.
+are shown on the lock screen (decision 28 proposed none); the VAPID key pair stays as decision 28 section 5 has it (private key only as an Edge Function secret, public key in Vercel), with one check added: the sender reports its public key to the database, so the app refuses to subscribe with a different one; every kind is on by default; there is a test button.
 
 ## What she gets
 
 | Kind (Settings switch) | When | Example | Tap opens |
 |---|---|---|---|
-| Plan | as soon as the decision is journalled (`multi_day_decision`), usually the night before | **Plan for Wed 16 Dec, 21:50 (15:50 ET)** · Sell 2 (PFE, BIIB), buy 3 (COST, …). | Activity |
-| Reminder | 10 minutes before the send window (the session's close less 10 minutes; early closes from the calendar) | **Orders go out in 10 minutes: 2 sells, 3 buys** · At 21:50 (15:50 ET). Sell PFE, BIIB; buy COST, … | Activity |
+| Plan | as soon as the decision is journalled (`multi_day_decision`), usually the night before | **Plan for Wed 16 Dec, 21:50 (15:50 ET)** · Sell 2 (PFE, BIIB), buy up to 3 (COST, …). | Activity |
+| Reminder | 10 minutes before the send window (the session's close less 10 minutes; early closes from the calendar) | **Orders go out in 10 minutes: 2 sells, up to 3 buys** · At 21:50 (15:50 ET). Sell PFE, BIIB; buy COST, … | Activity |
 | Each order | when the order's outcome is final: all shares filled, or the engine says it expired, or the close + 20 min | **Bought 6 COST at $912.40** · **Sold 140 PFE at $28.38 · ▼ −$17.35** · **Bought 26 of 48 APA at $45.54** (22 not filled: …) · **Sale of 140 PFE not filled** (the broker refused it: …) · **Buy of COST not sent** (held back before sending: …) | Activity |
 | Summary | when every order of the send is final (or the close + 25 min) | **Orders done: 2 sold, 3 bought, all filled** | Activity |
 | Safety (on by default, also in quiet hours) | a halt; a critical engine event (books differ, sale refused all window, due sale not sent, watchdog sold, account restricted, ...); a last-resort stop's sale; kaibo not running in market hours | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
 
+- Buys in the plan: the decision journals the ranked buy candidates (up to 60), not the buys. The plan names only as
+  many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, less the stocks
+  kept) and says "up to": cash can make it fewer (4 Dec: 24 free places, 20 bought). The order notifications and the
+  summary say what was really bought.
 - Times: her time first, US market time in brackets (content guide section 4), from `kaibot.notify_config.tz`
   (Europe/Berlin).
 - A sale's gain or loss is against the book's average cost at the last close before the sale
@@ -42,10 +46,13 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
   block: a broken, missing or locked outbox never fails or holds the engine's insert (tests/test_push_notifications_sql.py).
 - Dry run: `update kaibot.notify_config set dry_run = true;` writes every would-be notification (rows with status
   `dry_run`) and sends nothing. The test button still sends. Back: `... set dry_run = false;`.
-- Keys: the VAPID key pair is made by `notify-send` itself on its first run (WebCrypto) and the private half is
-  stored in Vault as `kaibot_notify_vapid_private`; it is never printed, logged, committed or sent anywhere but Vault.
-  The public half is in `kaibot.notify_config.vapid_public`; the app reads it through `kb_notify_status`, so nothing is
-  set in Vercel. Expo needs no key.
+- Keys: two Edge Function secrets of `notify-send`: `VAPID_PUBLIC_KEY` (87 characters, URL-safe base64) and
+  `VAPID_PRIVATE_KEY` (43 characters, or the private JWK); `VAPID_SUBJECT` is optional (default: the dashboard's
+  https address). The private key is never printed, logged, committed, posted or in the database. The same public key
+  goes to Vercel as `VITE_VAPID_PUBLIC_KEY`. The sender writes its public key (only that) to
+  `kaibot.notify_config.vapid_public` on every run (`kb_notify_sender_key`): the app uses it when Vercel has none, and
+  refuses to subscribe ("the app and the notification sender use different keys") when the two differ. Expo needs no
+  key.
 - `notify-send` is deployed with JWT verification off: it takes no input and only drains what the database has
   already queued, with its own service key, so a stray call sends nothing that was not due.
 - What the engine does not journal (engine issues for after the 16 Dec release): the order's fees per fill (the gain
@@ -54,11 +61,19 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
 
 ## Deploy (Product, outside 09:30-16:00 ET, before Tue 15 Dec's decision)
 
-1. Apply `migrations/0073_push_notifications.sql` (docs/ops/migrations_pending.md, step 60) and run its checks.
-2. Deploy the Edge Function `supabase/functions/notify-send` (index.ts and webpush.ts), JWT verification off.
-3. Call it once (`curl -X POST https://<project>.supabase.co/functions/v1/notify-send`): it makes the key pair.
-   Check: `select vapid_public is not null from kaibot.notify_config;` true.
-4. The dashboard deploys on merge; Settings > This device > Notifications then offers "Turn on for this device".
+1. Apply `migrations/0074_push_notifications.sql` (docs/ops/migrations_pending.md, step 61) and run its checks.
+2. Make the VAPID key pair once, where nobody else sees it (the owner's Mac): `npx web-push generate-vapid-keys`.
+   Store both halves as Edge Function secrets (Supabase dashboard > Edge Functions > Secrets, or the Supabase
+   connector's secret prompt, where the value is typed into the dashboard and never passes through an agent):
+   `VAPID_PUBLIC_KEY` = the public key, `VAPID_PRIVATE_KEY` = the private key. Keep no other copy (or only in
+   `~/Projects/kaibot-secrets`).
+3. Deploy the Edge Function `supabase/functions/notify-send` (index.ts and webpush.ts), JWT verification off.
+4. Call it once (`curl -X POST https://<project>.supabase.co/functions/v1/notify-send`): `{"sent":0,"failed":0}`.
+   Check: `select vapid_public is not null from kaibot.notify_config;` true. (An error `VAPID_PUBLIC_KEY or
+   VAPID_PRIVATE_KEY is not set` in the function's logs: step 2 is missing.)
+5. Vercel, Production: `VITE_VAPID_PUBLIC_KEY` = `select vapid_public from kaibot.notify_config;` (public, safe to
+   copy), then redeploy. Optional: without it the app uses the database's copy.
+6. Settings > This device > Notifications then offers "Turn on for this device".
 
 ## What she does on her iPhone (the free path on iPhone)
 
