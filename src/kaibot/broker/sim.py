@@ -28,6 +28,13 @@ Alpaca's rules, checked when an order is submitted (docs/research/engine_v3/note
 and as time passes: day orders (and day legs) expire at the session's close, GTC orders and legs are cancelled
 90 days after creation at 16:15 ET.
 
+Fill model (issue #1249, audit 4 R-10; research only, default off): `fill_model=FillModel(...)` gives an order worked
+at a print (`opg`, `cls` or near-close) a fill share drawn per order: in full with `p_full`, in part with `p_part`
+(a uniform share, whole shares; the rest expires at the close as an unfilled day order of the paper venue does) and
+otherwise not at all. `slip_bp` moves every modelled market, stop and print price against the order on top of the
+cost model; a limit still fills at its limit. The draw is a hash of the seed and the order (symbol, session, client
+order id, side), so a replay with the same seed gives the same book. A scripted fill (`script.fills`) wins over it.
+
 Deterministic: time comes from the injected clock, prices from the bars, ids from a counter; no randomness.
 `script` lets a test make the venue reject, time out, fill in parts, sit on an order or report a fill twice;
 `down` cuts the network (every call raises BrokerError 0). `replace_new_id` makes `replace` behave as Alpaca's
@@ -39,6 +46,7 @@ does is the open question of issue #11, so the order manager is tested against b
 from __future__ import annotations
 
 import bisect
+import hashlib
 import itertools
 import math
 from collections.abc import Callable, Mapping
@@ -192,6 +200,69 @@ class AuctionImpactCosts(ShadowCosts):
         return self.price(side, price, qty, sig, vol)
 
 
+def fill_key(symbol: str, session: str, coid: str, side: str) -> str:
+    """The key of one order's fill draw (#1249): stable across runs (the client order id, not the venue's id)."""
+    return f"{symbol}|{session}|{coid}|{side}"
+
+
+def _uniform(key: str) -> float:
+    return int.from_bytes(hashlib.blake2b(key.encode(), digest_size=8).digest(), "big") / 2**64
+
+
+@dataclass(frozen=True)
+class FillModel:
+    """Research-only fill share and slippage for SimBroker (issue #1249, audit 4 R-10). The defaults are neutral:
+    every order fills in full at the cost model's price, exactly as without a model. Any other value is a parameter
+    change of the run that uses it: it needs its pre-registration amendment and logs a trial.
+
+    `p_full`: chance an order worked at a print fills in full; `p_part`: chance it fills in part (a uniform share of
+    its quantity); otherwise it does not fill and expires at the close. `slip_bp`: basis points every modelled market,
+    stop and print price moves against the order on top of the cost model. `seed`: the run's seed for the draws."""
+
+    p_full: float = 1.0
+    p_part: float = 0.0
+    slip_bp: float = 0.0
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        for k in ("p_full", "p_part", "slip_bp"):
+            if not math.isfinite(getattr(self, k)):
+                raise ValueError(f"FillModel.{k} must be finite")
+        if not (0.0 <= self.p_full <= 1.0 and 0.0 <= self.p_part <= 1.0 and self.p_full + self.p_part <= 1.0 + 1e-12):
+            raise ValueError("FillModel needs 0 <= p_full, p_part and p_full + p_part <= 1")
+        if self.slip_bp < 0:
+            raise ValueError("FillModel.slip_bp must be >= 0 (slippage is against the order)")
+
+    @property
+    def neutral(self) -> bool:
+        return self.p_full >= 1.0 and self.slip_bp == 0.0
+
+    def share(self, key: str) -> float:
+        """The share of the order's quantity that fills: 1.0, a share in (0, 1), or 0.0."""
+        u = _uniform(f"{self.seed}|{key}|state")
+        if u < self.p_full:
+            return 1.0
+        if u < self.p_full + self.p_part:
+            return _uniform(f"{self.seed}|{key}|part")
+        return 0.0
+
+    def expected_share(self) -> float:
+        return self.p_full + self.p_part / 2
+
+    def slip(self, side: str, px: float) -> float:
+        if not self.slip_bp:
+            return px
+        return px * (1 + self.slip_bp / 1e4) if side == "buy" else px * (1 - self.slip_bp / 1e4)
+
+
+def _part_qty(left: float, share: float) -> float:
+    """The shares of `left` that a drawn share fills: whole shares for a whole order, else to 1e-9."""
+    if share >= 1.0:
+        return left
+    x = left * share
+    return float(math.floor(x + 1e-9)) if float(left).is_integer() else round(x, 9)
+
+
 @dataclass
 class _Plan:
     kind: str  # reject | timeout | fills | hold | duplicate
@@ -251,7 +322,7 @@ class SimBroker(BrokerBase):
     def __init__(self, bars: BarHistory, clock: Callable[[], datetime], *, costs: ShadowCosts | None = COSTS_V1,
                  cash: float | None = 100_000.0, calendar: Mapping[str, tuple[str, str]] | None = None,
                  cash_at: str = "submit", replace_new_id: bool = False, replaced_leg: str = "nested",
-                 near_close: time | None = None):
+                 near_close: time | None = None, fill_model: FillModel | None = None):
         """`costs=None` fills at raw bar prices; `cash=None` keeps no cash book (the account then reports no
         buying power); `calendar` {date: (open, close)} in ET, by default every date with bars, 09:30-16:00.
 
@@ -265,7 +336,10 @@ class SimBroker(BrokerBase):
         `near_close` (ET wall time, issue #333; None: off): a DAY market order submitted at or after it is worked as
         a closing-print order (see the module's fill rules), and with cash_at="fill" its buy is checked at the
         print. Scripted partial fills (`script.fills`) give such an order its first part at the print; the rest
-        expires at the close, as Alpaca paper's random partial fills of a late order do."""
+        expires at the close, as Alpaca paper's random partial fills of a late order do.
+
+        `fill_model` (#1249, research only; None: off): the fill share of orders worked at a print and the slippage
+        of modelled prices (see `FillModel`). The neutral model changes nothing."""
         if cash_at not in ("submit", "fill"):
             raise ValueError("cash_at is submit or fill")
         if replaced_leg not in ("nested", "detached"):
@@ -288,6 +362,7 @@ class SimBroker(BrokerBase):
         self._gone: dict[str, dict] = {}  # legs a nested replace took out of their parent's list
         self.cash_at = cash_at
         self.near_close = near_close
+        self.fill_model = None if fill_model is None or fill_model.neutral else fill_model
         self.bars, self.clk = bars, clock
         self.costs = costs
         self.cash = cash
@@ -793,6 +868,14 @@ class SimBroker(BrokerBase):
                     if part <= 0:
                         return
                     left = part
+                elif plan is None and self.fill_model is not None:  # #1249: the research fill model's draw
+                    key = fill_key(o["symbol"], str(t.astimezone(NY).date()), o.get("client_order_id") or o["id"],
+                                   side)
+                    q = _part_qty(left, self.fill_model.share(key))
+                    if q <= 0:
+                        return  # nothing fills: the order expires at the close
+                    if q < left - 1e-9:
+                        part = left = q
                 px = self._auction(side, price, left, o["symbol"], bar, t)
                 cut = side == "buy" and self.cash is not None and self.cash_at == "fill" and px * left > self.cash
                 if cut:
@@ -853,8 +936,15 @@ class SimBroker(BrokerBase):
                     child["status"] = "canceled"
 
     # ---------- prices ----------
+    def _slip(self, side: str, px: float) -> float:
+        return px if self.fill_model is None else self.fill_model.slip(side, px)
+
     def _market(self, side: str, price: float, qty: float, symbol: str, bar: Bar, t: datetime,
                 gapped: bool = False) -> float:
+        return self._slip(side, self._market_px(side, price, qty, symbol, bar, t, gapped))
+
+    def _market_px(self, side: str, price: float, qty: float, symbol: str, bar: Bar, t: datetime,
+                   gapped: bool = False) -> float:
         if self.costs is None:
             return price
         sigma = self.bars.sigma_1m(symbol, t.astimezone(NY).date())
@@ -872,6 +962,9 @@ class SimBroker(BrokerBase):
         return bool(ok(side, limit, bar.l, bar.h, key))
 
     def _auction(self, side: str, price: float, qty: float, symbol: str, bar: Bar, t: datetime) -> float:
+        return self._slip(side, self._auction_px(side, price, qty, symbol, bar, t))
+
+    def _auction_px(self, side: str, price: float, qty: float, symbol: str, bar: Bar, t: datetime) -> float:
         if self.costs is None:
             return price
         at = getattr(self.costs, "auction_fill_at", None)  # AuctionCostsV2 (#559): the print's venue from its time

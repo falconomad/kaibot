@@ -111,7 +111,7 @@ describe("R2: the Change level sheet", () => {
     for (const [cap] of [[30], [60], [100]]) expect(page()).toContain(`Up to ${cap}% of the pot in stocks (about $${about(POT, cap).toLocaleString("en-US")}).`);
     expect(page()).toContain("Ends the rule at 13% below the peak.");
     // what a lower level does to the stocks held is not stated until Backend answers (#1353)
-    expect(page()).toContain("What a level change does to the stocks kaibo already holds: not available yet.");
+    expect(page()).toContain("kaibo keeps the stocks it holds and sells them only as the rule says."); // #1353 answered
     expect(page()).not.toMatch(/sells down|keeps what it holds and buys only/);
     await act(async () => { radio("balanced").click(); });
     await act(async () => { radio("balanced").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
@@ -156,5 +156,27 @@ describe("R2: the Change level sheet", () => {
     await act(async () => { button("Change level").click(); });
     await act(async () => { radio("conservative").click(); });
     expect(page()).toContain("The pot is 9.5% below its peak. At Steady the rule would end at 13%.");
+    expect(button(/^Change to Steady/).className).toBe("primary");
+  });
+
+  it("past the new level's end line the note is red and the confirm turns destructive, naming the end (#1353)", async () => {
+    const o = overview();
+    (o.heartbeat[0].detail as { multi_day: { book_line: { drawdown_pct: number } } }).multi_day.book_line.drawdown_pct = 15;
+    await open(o);
+    await act(async () => { button("Change level").click(); });
+    await act(async () => { radio("conservative").click(); });
+    expect(document.querySelector('[role="alert"].loss')?.textContent).toBe("The pot is 15% below its peak: at Steady kaibo ends this rule in the next session and sells every stock.");
+    const end = button(/^End the rule: change to Steady$/);
+    expect(end.className).toBe("destructive");
+    expect(page()).toMatch(/buys nothing new while the stocks are above the new limit/);
+    // Balanced (21%) is not past: the usual button
+    await act(async () => { radio("balanced").click(); });
+    expect(button(/^Change to Balanced from /).className).toBe("primary");
+    expect(sent.calls).toEqual([]);
+  });
+
+  it("Evidence: ideas tested is never a guessed number", async () => {
+    await open();
+    expect(page()).toMatch(/Ideas tested\s*not available yet/);
   });
 });

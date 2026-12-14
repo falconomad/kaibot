@@ -2,7 +2,7 @@
 
     PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py 1234 [--trace] [--no-faults] [--only FAULT ...]
         [--week summer|thanksgiving|thanksgiving_no_calendar|march_gap|october_gap] [--book-loop | --intraday]
-        [--liveness] [--book 80] [--wide] [--scripted]
+        [--liveness] [--book 80] [--wide] [--scripted] [--dividends] [--two-hosts]
 
 Without --week the seed runs in the week it draws (world.week_of), on the engine that week uses.
 
@@ -43,6 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--wide", action="store_true", help="the big book on the full index's store keys (#849)")
     ap.add_argument("--scripted", action="store_true",
                     help="the big book on the scripted plan (big_plan), not the real rule (#862)")
+    ap.add_argument("--dividends", action="store_true",
+                    help="the seed's dividend draw at the venue, all of it (#1215; world.DIVIDEND_*_IN_SEEDS)")
+    ap.add_argument("--two-hosts", dest="two_hosts", action="store_true",
+                    help="the seeded two-host mode (#1215, tests/dst/hosts.py: the Mac and the VM on one lease)")
     a = ap.parse_args(argv)
     week = next((w for w in WEEKS if w.name == a.week), None)
     logging.basicConfig(level=logging.INFO if a.log else logging.CRITICAL)
@@ -52,17 +56,30 @@ def main(argv: list[str] | None = None) -> int:
     for seed in a.seeds:
         t0 = time.time()
         net_guard.take()
+        if a.two_hosts:
+            from hosts import run_two_host_seed
+
+            w, res = run_two_host_seed(seed)
+            print(res.report(tail=10_000 if a.trace else 60) if not res.ok or a.trace else f"seed {seed}: ok")
+            print(f"  {time.time() - t0:.1f} s  {w.plan}")
+            bad += _tried(seed) | (not res.ok)
+            continue
         res = run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=a.book_loop,
                                                     liveness=a.liveness, book=a.book, wide=a.wide,
-                                                    rule="scripted" if a.scripted else None))
+                                                    rule="scripted" if a.scripted else None,
+                                                    dividends=True if a.dividends else None))
         print(res.report(tail=10_000 if a.trace else 60) if not res.ok or a.trace else f"seed {seed}: ok")
         print(f"  {time.time() - t0:.1f} s  {res.stats}")
-        bad += not res.ok
-        tried = net_guard.take()
-        if tried:
-            print(f"seed {seed}: tried to reach a real Supabase project (#1440):\n" + "\n".join(tried))
-            bad += res.ok
+        bad += _tried(seed) | (not res.ok)
     return 1 if bad else 0
+
+
+def _tried(seed: int) -> bool:
+    """#1440: the seed tried to reach a real Supabase project (the engine may have taken the refusal for an outage)."""
+    tried = net_guard.take()
+    if tried:
+        print(f"seed {seed}: tried to reach a real Supabase project (#1440):\n" + "\n".join(tried))
+    return bool(tried)
 
 
 if __name__ == "__main__":
