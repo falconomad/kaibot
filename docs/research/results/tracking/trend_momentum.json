@@ -8,7 +8,7 @@
   "started_on": "2026-11-16",
   "status": "running"
  },
- "as_of": "2026-12-04",
+ "as_of": "2026-12-11",
  "breaks": [
   "2026-12-01"
  ],
@@ -20,6 +20,7 @@
    "tracking": {
     "sessions": 10,
     "missing_in_replay": [],
+    "gap_sessions": [],
     "daily_bp": [
      0.0,
      0.0,
@@ -67,33 +68,48 @@
   },
   {
    "first": "2026-12-01",
-   "last": "2026-12-04",
-   "universe": "every point-in-time member",
+   "last": "2026-12-11",
+   "universe": "every point-in-time member; recorded sizes 268 to 268",
    "tracking": {
-    "sessions": 3,
+    "sessions": 7,
     "missing_in_replay": [],
+    "gap_sessions": [
+     "2026-12-03"
+    ],
     "daily_bp": [
      44.85,
-     81.44,
-     -86.08
+     -97.3,
+     -2.75,
+     -0.61,
+     -18.84,
+     -7.71,
+     0.63
     ],
     "dates": [
      "2026-12-01",
-     "2026-12-03",
-     "2026-12-04"
+     "2026-12-04",
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-09",
+     "2026-12-10",
+     "2026-12-11"
     ],
     "rolling_bp": [
      null,
      null,
+     null,
+     null,
+     null,
+     null,
      null
     ],
-    "mean_abs_bp": 70.79139369984789,
-    "cumulative_bp": 40.212164697355945,
+    "mean_abs_bp": 24.66849195445938,
+    "cumulative_bp": -81.72649016050221,
     "longest_breach": 0,
     "stop_rule_2_fired": false,
     "judged": false,
-    "live_return": 0.006155880263354341,
-    "replay_return": 0.002077509243415987
+    "live_return": -0.027364085807254357,
+    "replay_return": -0.019431462155690693
    }
   }
  ],
@@ -107,7 +123,118 @@
    "only_replay": [
     "MAR",
     "TSLA"
-   ]
+   ],
+   "edge": "band edge",
+   "ranked_live": 265,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-11-24",
+   "same": true,
+   "names_live": 6,
+   "names_replay": 6,
+   "only_live": [],
+   "only_replay": [],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-12-01",
+   "same": false,
+   "names_live": 47,
+   "names_replay": 87,
+   "only_live": [],
+   "only_replay": [
+    "AIZ@2026-11-05",
+    "ALLE@2026-11-05",
+    "AMT",
+    "AWK@2026-11-05",
+    "BR@2026-11-05",
+    "BRK.B@2026-11-05",
+    "CAH@2026-11-05",
+    "CBOE@2026-11-05",
+    "CDW@2026-11-05",
+    "CHD@2026-11-05",
+    "COR@2026-11-05",
+    "CPAY@2026-11-05",
+    "CRL@2026-11-05",
+    "CTAS@2026-11-05",
+    "DG",
+    "DGX@2026-11-05",
+    "EG@2026-11-05",
+    "EXPD@2026-11-05",
+    "FAST",
+    "FDS@2026-11-05",
+    "GEHC@2026-11-05",
+    "HAS@2026-11-05",
+    "LH@2026-11-05",
+    "MAS@2026-11-05",
+    "MSCI@2026-11-05",
+    "MSI@2026-11-05",
+    "MTD@2026-11-05",
+    "NDAQ@2026-11-05",
+    "NXPI",
+    "RVTY@2026-11-05",
+    "SPGI",
+    "SWKS@2026-11-05",
+    "TYL@2026-11-05",
+    "UHS@2026-11-05",
+    "VLTO@2026-11-05",
+    "VRSN@2026-11-05",
+    "VTRS@2026-11-05",
+    "WAT@2026-11-05",
+    "WRB@2026-11-05",
+    "WST@2026-11-05"
+   ],
+   "edge": "inside the band",
+   "ranked_live": 268,
+   "ranked_replay": 498,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-12-08",
+   "same": true,
+   "names_live": 24,
+   "names_replay": 24,
+   "only_live": [],
+   "only_replay": [],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 497,
+   "held_only_live": [],
+   "held_only_replay": []
+  }
+ ],
+ "ledger_gaps": [
+  {
+   "missing": [
+    "2026-12-02"
+   ],
+   "carried_by": "2026-12-03"
+  }
+ ],
+ "targets_free_run": [
+  {
+   "session": "2026-11-17",
+   "same": false,
+   "names_live": 46,
+   "names_replay": 48,
+   "only_live": [],
+   "only_replay": [
+    "MAR",
+    "TSLA"
+   ],
+   "edge": "band edge",
+   "ranked_live": 265,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
   },
   {
    "session": "2026-11-24",
@@ -135,18 +262,160 @@
     "REGN",
     "ULTA",
     "V"
+   ],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": [
+    "A",
+    "BDX",
+    "CME",
+    "COP",
+    "CVX",
+    "DHR",
+    "DIS",
+    "GILD",
+    "HCA",
+    "IQV",
+    "ISRG",
+    "KDP",
+    "KR",
+    "MA",
+    "MCK",
+    "MDT",
+    "MPC",
+    "PSX",
+    "REGN",
+    "SNPS",
+    "ULTA",
+    "V",
+    "VLO"
    ]
   },
   {
    "session": "2026-12-01",
    "same": false,
    "names_live": 47,
-   "names_replay": 48,
+   "names_replay": 87,
    "only_live": [],
    "only_replay": [
-    "DG"
+    "AIZ@2026-11-05",
+    "ALLE@2026-11-05",
+    "AMT",
+    "AWK@2026-11-05",
+    "BR@2026-11-05",
+    "BRK.B@2026-11-05",
+    "CAH@2026-11-05",
+    "CBOE@2026-11-05",
+    "CDW@2026-11-05",
+    "CHD@2026-11-05",
+    "COR@2026-11-05",
+    "CPAY@2026-11-05",
+    "CRL@2026-11-05",
+    "CTAS@2026-11-05",
+    "DG",
+    "DGX@2026-11-05",
+    "EG@2026-11-05",
+    "EXPD@2026-11-05",
+    "FAST",
+    "FDS@2026-11-05",
+    "GEHC@2026-11-05",
+    "HAS@2026-11-05",
+    "LH@2026-11-05",
+    "MAS@2026-11-05",
+    "MSCI@2026-11-05",
+    "MSI@2026-11-05",
+    "MTD@2026-11-05",
+    "NDAQ@2026-11-05",
+    "NXPI",
+    "RVTY@2026-11-05",
+    "SPGI",
+    "SWKS@2026-11-05",
+    "TYL@2026-11-05",
+    "UHS@2026-11-05",
+    "VLTO@2026-11-05",
+    "VRSN@2026-11-05",
+    "VTRS@2026-11-05",
+    "WAT@2026-11-05",
+    "WRB@2026-11-05",
+    "WST@2026-11-05"
+   ],
+   "edge": "inside the band",
+   "ranked_live": 268,
+   "ranked_replay": 498,
+   "held_only_live": [],
+   "held_only_replay": [
+    "A",
+    "BDX",
+    "CME",
+    "COP",
+    "CVX",
+    "DHR",
+    "DIS",
+    "GILD",
+    "HCA",
+    "IQV",
+    "ISRG",
+    "KDP",
+    "KR",
+    "MA",
+    "MCK",
+    "MDT",
+    "REGN",
+    "ULTA",
+    "V"
+   ]
+  },
+  {
+   "session": "2026-12-08",
+   "same": false,
+   "names_live": 24,
+   "names_replay": 26,
+   "only_live": [
+    "HLT",
+    "LLY",
+    "MAR",
+    "PG",
+    "RSG",
+    "WMT"
+   ],
+   "only_replay": [
+    "COP",
+    "CRL@2026-11-05",
+    "HAS@2026-11-05",
+    "MDT",
+    "MTD@2026-11-05",
+    "REGN",
+    "RVTY@2026-11-05",
+    "TYL@2026-11-05"
+   ],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 497,
+   "held_only_live": [
+    "HLT",
+    "LLY",
+    "MAR",
+    "PG",
+    "RSG",
+    "WMT"
+   ],
+   "held_only_replay": [
+    "COP",
+    "CRL@2026-11-05",
+    "CVX",
+    "HAS@2026-11-05",
+    "MDT",
+    "MTD@2026-11-05",
+    "REGN",
+    "RVTY@2026-11-05",
+    "SWKS@2026-11-05",
+    "TYL@2026-11-05"
    ]
   }
  ],
- "notes": []
+ "notes": [
+  "The live universe is the full index (#849): the replay does not apply its ticker boundary yet, so its target lists name store keys where the journal names tickers."
+ ]
 }
