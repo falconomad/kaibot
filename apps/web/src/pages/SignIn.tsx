@@ -11,6 +11,12 @@ import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signin
 import { useOnline } from "../components/Shell";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
 
+/** #1335 e: what kaibo is, in one line, on the sign-in card (was only "Private dashboard."). */
+export const ABOUT = `${NAME} is an experiment: it trades US stocks by one fixed rule, on paper, with simulated money. This dashboard is private.`;
+/** #1335 d: said on press, instead of a dimmed button that does not say why. */
+export const EMAIL_NEEDED = "Type your e-mail address first: the one your invite was sent to.";
+export const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
 /** Owner report, 5 Dec: from the home screen the emailed link opens the browser, never this app, so there the code is
@@ -33,6 +39,8 @@ export function SignIn() {
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
+    // #1335 d: the button stays enabled; an empty or malformed address is said in words on press
+    if (!looksLikeEmail(email)) { setErr(EMAIL_NEEDED); setState("error"); return; }
     const turn = takeAttempt();
     if (!turn.ok) { setErr(TOO_MANY(turn.waitMs)); setState("error"); return; }
     setState("sending");
@@ -45,7 +53,7 @@ export function SignIn() {
 
   return (
     <div className="center">
-      <form className="card" onSubmit={send}>
+      <form className="card" onSubmit={send} noValidate>
         <div className="brand-row"><Logo animate idle large />
           <span className="pill">PAPER</span></div>
         {state === "sent" ? (
@@ -70,12 +78,13 @@ export function SignIn() {
           <>
             <h1 style={{ margin: 0, fontSize: 18 }}>Sign in</h1>
             {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
-            <p className="muted" style={{ margin: 0 }}>{app ? "Private dashboard. We'll email you a one-time code to type here; no password."
-              : "Private dashboard. We'll email you a one-time link and code; no password."}</p>
+            <p style={{ margin: 0 }}>{ABOUT}</p>
+            <p className="muted" style={{ margin: 0 }}>{app ? "We'll email you a one-time code to type here; no password."
+              : "We'll email you a one-time link and code; no password."}</p>
             <label className="cap" htmlFor="email">Email</label>
             <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
-            <button className="primary" disabled={state === "sending" || !email}>{state === "sending" ? "Sending…" : app ? "Email me a code" : "Email me a link"}</button>
+            <button className="primary" disabled={state === "sending"}>{state === "sending" ? "Sending…" : app ? "Email me a code" : "Email me a link"}</button>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>Got an invite? <a href="/register">Register with your code</a>.</p>
           </>
         )}
@@ -107,7 +116,7 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
   const title = offline ? "You seem to be offline." : unreachable ? `${DB_DOWN}.` : failed ? "Couldn't check who owns this dashboard" : "Not your dashboard";
   const why = offline ? "Nothing in the engine changed. This screen tries again when the connection is back."
     : unreachable ? `${DB_DOWN_WHY} Nothing in the engine changed.`
-    : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you.`;
+    : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you. Invited? Sign in with the e-mail the invite was sent to.`; // #1335 f
   return (
     <div className="center"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
       <h1 style={{ margin: 0, fontSize: 18 }}>{title}</h1>

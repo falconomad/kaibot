@@ -15,6 +15,7 @@
 // to it, only the heartbeat's copies show.
 import type { MultiDay } from "./experiment";
 import { marketHours } from "./engineclock";
+import { NAME } from "../brand/brand";
 
 type Ev = { type: string; ts: string; run_id?: number | null; payload: Record<string, unknown> };
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -101,7 +102,8 @@ export const isToday = (n: DailyNote, now = new Date()) => n.session === etDay(n
 
 /** Who wrote it, in plain words. */
 export const noteLabel = (n: DailyNote, now?: Date) => n.source === "model"
-  ? `Written by AI from ${!now || isToday(n, now) ? "today's" : "that day's"} records` : "Written from a fixed template, not by AI";
+  // #1332 h: the template's label in plain words; how it was written stays in the note's sheet
+  ? `Written by AI from ${!now || isToday(n, now) ? "today's" : "that day's"} records` : `${NAME}'s summary`;
 
 /** After the close and until the next open: never during market hours, and not for a note older than four days. */
 export function showNote(n: DailyNote, now = new Date()): boolean {

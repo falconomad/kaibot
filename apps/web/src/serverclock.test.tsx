@@ -101,10 +101,10 @@ describe("#886 (W-11): the engine is late before the open", () => {
     expect(x.kind).toBe("not_running");
     expect(x.tone).toBe("warn");
     expect(x.needsYou).toBe(true);
-    expect(tradingLine(x)).toMatch(/^Not running — expected since \d\d:\d\d, not seen yet$/);
+    expect(tradingLine(x)).toMatch(/^Not running — expected since \d\d:\d\d( \(\d\d:\d\d ET\)| ET), not seen yet$/);
     const c = engineChip({ heartbeat: [FRI] } as unknown as Overview, run());
     expect([c.text, c.live, c.asleep, c.late]).toEqual(["Engine late", false, false, true]);
-    expect(c.note).toMatch(/^Engine expected since \d\d:\d\d, not seen yet · check the Mac before the open$/);
+    expect(c.note).toMatch(/^Engine expected since \d\d:\d\d( \(\d\d:\d\d ET\)| ET), not seen yet · check the Mac before the open$/);
     expect(lateSince(new Date(mon("08:50")), FRI)?.toISOString()).toBe("2026-11-30T12:45:00.000Z"); // 13:45 CET
   });
   it("no heartbeat at all is late too", () => {
