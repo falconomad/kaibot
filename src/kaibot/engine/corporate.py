@@ -328,6 +328,7 @@ class CorporateActions:
             log.info("late corporate actions: broker positions unreadable (%s): checked again next minute",
                      type(e).__name__)
             return
+        self._retry_split_fractions(b, bpos)  # seed 2797251351: a fraction sale lost at the session start
         unsettled = {p.symbol for p in self.pos.values() if p.status != "open" or p.exit_order_id}
         unsettled |= {k[1] for x in self._md_exits.values() for k, _ in x["keys"]} | self.daily.working_symbols()
         mine = b.qty_by_symbol()
@@ -833,7 +834,16 @@ class CorporateActions:
         """Audit v1 #1: the venue kept the account's fraction of a split (its count is not whole). The sleeve that
         holds it (`Ledger._split_whole`) sells it at the venue: one fractional DAY market sale through the order
         manager (`split_fraction`, its intent journalled first; an open one is reused, never doubled). Its fill is
-        booked as any sale, and the books and the venue are whole again. Never raises."""
+        booked as any sale, and the books and the venue are whole again. Never raises.
+        10,000-seed run of 14 Dec (seeds 2797258628, 2797258759): only while the session is open. The after-close
+        read of the late corporate actions (`_late_actions_closed`) sent this market sale with the market closed;
+        once the session's close is booked (`Day.finalized`) nothing is sent: the next open sells it (its session
+        start, then `_retry_split_fractions`)."""
+        d = getattr(self, "day", None)
+        if d is not None and getattr(d, "finalized", False):
+            if any(s.qty - math.floor(s.qty + 1e-9) > 1e-9 for s in b.sleeves.values()):
+                log.info("split fraction of %s: the session is closed, sold at the next open", today)
+            return
         rid = self._rid()
         session = str(today)
         for (strategy, sym), s in list(b.sleeves.items()):
@@ -855,6 +865,28 @@ class CorporateActions:
                 self.store.event("corporate_actions_error", {"day": session, "symbol": sym,
                                                              "error": f"split fraction not sold: {e}"[:200],
                                                              "action": "sold again at the next check"}, rid)
+
+    def _retry_split_fractions(self, b, bpos: Mapping[str, dict]) -> None:
+        """Seed 2797251351 (10,000-seed run of 14 Dec): the session start's fraction sale was killed before its
+        submit and called lost; nothing sold it again that session, the sleeve kept its fraction and the due full
+        sale was refused all window ("whole shares only"). While the session is open, a fraction the venue still
+        keeps (its count is not whole) is sold again, at most every `LATE_RETRY_MIN` minutes, through
+        `_sell_split_fractions`: an open sale is reused, an attempt called lost is sent again under its own client
+        id (`OrderManager.next_coid`), never two."""
+        if not any(s.qty - math.floor(s.qty + 1e-9) > 1e-9 and (bpos.get(sym) or {}).get("qty") is not None
+                   and abs(float(bpos[sym]["qty"]) - round(float(bpos[sym]["qty"]))) > 1e-9
+                   for (_, sym), s in b.sleeves.items()):
+            return
+        d = getattr(self, "day", None)
+        if d is None or getattr(d, "finalized", False):
+            return
+        now = self.now()
+        last = getattr(self, "_frac_at", None)
+        if last is not None and last[0] == d.day and timedelta(0) <= now - last[1] \
+                < timedelta(minutes=self.LATE_RETRY_MIN):
+            return
+        self._frac_at = (d.day, now)
+        self._sell_split_fractions(b, d.day, bpos)
 
     def _book_action(self, b, a: Action) -> None:
         if not b.holders(a.symbol):
