@@ -119,9 +119,3 @@ was = 'null'
 now = '{"late": false, "names": [], "note": "not a decision day", "session": "2026-08-05"}'
 reason = "M9 1.2 (#427, PR #525): Flatten and stop stays pending until the book is flat, so the run goes on deciding"
 
-[[ack]]
-journal = "pre_m9_flatten_partial"
-key = "send 2026-08-05"
-was = 'null'
-now = '{"late_of": null, "targets": []}'
-reason = "M9 1.2 (#427): the run is still open on D3 (the flatten is pending), so its window journals a send"
