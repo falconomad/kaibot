@@ -797,7 +797,8 @@ class CorporateActions:
             return a
         r = float(a.ratio)
         holders = b.holders(a.symbol)
-        exact = [s.qty * r for s in holders]
+        on = a.ref.split(":")[2] if a.ref.startswith("split:") and a.ref.count(":") >= 3 else str(a.ex_date)[:10]
+        exact = [max(b.split_exact(s, on, r), 0.0) for s in holders]  # #1446: the shares held over the ex-date
         if not holders or all(abs(x - round(x)) <= 1e-9 for x in exact):
             return a
         total = sum(exact)
@@ -812,6 +813,11 @@ class CorporateActions:
                     cil += max(float(row.get("net_amount") or 0.0), 0.0)
                 except (TypeError, ValueError):
                     continue
+        if not cil > 0 and frac > 1e-9 and (venue is None or abs(float(venue)) <= 1e-9):
+            # triage 4 (seed 2797267813): the venue no longer holds the stock (a fail-safe sold it before this
+            # late booking) and Alpaca paid no cash in lieu: its flat count says nothing about the fraction. The
+            # fraction stays in the ledger, so the venue's sale of it (34.5, not 34) is booked against it
+            kept = True
         if cil > 0 and frac > 1e-9 and not kept:
             px = cil / frac
         if px is None:
