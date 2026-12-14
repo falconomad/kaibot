@@ -12,10 +12,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { RadioGroup } from "../components/ConfigControls";
-import { ListCheck, ListPicker, useListCheck, useSavedList } from "../components/RuleListPick";
+import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
+import { ThemeLists } from "../components/ThemePick";
 import { freeze, freezeError, library, saveDraft } from "../lib/rulesApi";
 import {
-  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LOCKED_WHY, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
+  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, LOCKED_WHY, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
   lockedRows, readBack, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
 import { clock } from "../lib/fmt";
@@ -59,11 +60,22 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   const list = useSavedList(fields.universe === "list" ? fields.list : null);
   const check = useListCheck(fields.universe === "list" ? list : null);
   const level = run.level ?? "balanced";
+  // Field 1 offers three choices; a theme is saved as one of the owner's lists, so the stored universe stays sp500 | list.
+  const [pick, setPick] = useState<"sp500" | "theme" | "list">(fields.universe);
+  const [fromTheme, setFromTheme] = useState<string | null>(null);
+  // a list chosen or saved before the library knew it: fill in its id once the library has it (0073 stores list_id)
+  useEffect(() => {
+    if (fields.universe !== "list" || !fields.list || fields.listId !== null) return;
+    const id = lib.data?.lists.find((l) => l.name === fields.list)?.id;
+    if (id !== undefined) edit(() => setFields((f) => (f.list === fields.list && f.listId === null ? { ...f, listId: id } : f)));
+  }, [lib.data, fields.universe, fields.list, fields.listId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edit = (fn: () => void) => { dirty.current = true; fn(); };
   // Saves by itself, 0.8 s after the last change.
   useEffect(() => {
     if (!dirty.current) return;
+    // the server takes a list only by its id (0073): wait until the chosen list's id is known, then save
+    if (lib.data?.storage && fields.universe === "list" && fields.listId === null) return;
     const t = setTimeout(async () => {
       setSave({ kind: "saving" });
       try {
@@ -91,12 +103,23 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   const words = readBack(fields, check.info);
 
   const cards: ReactNode[] = [
-    <Field key="u" n={1} title="Picks from" hint="Where the rule looks for stocks.">
-      <RadioGroup label="Picks from" className="rules-choices" optClass="rules-choice" value={fields.universe}
-        onChange={(v) => edit(() => setFields((f) => ({ ...f, universe: v, list: v === "sp500" ? null : f.list })))}
-        options={[{ value: "sp500", label: "The S&P 500", content: <Choice title="The S&P 500" line="About 500 large US companies." /> },
-          { value: "list", label: "One of my lists", content: <Choice title="One of my lists" line="Every ticker must pass the ticker check; at least 20 stocks." /> }]} />
-      {fields.universe === "list" && <>
+    <Field key="u" n={1} title="Picks from" hint="Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.">
+      <RadioGroup label="Picks from" className="rules-choices" optClass="rules-choice" value={pick}
+        onChange={(v) => {
+          setPick(v); setFromTheme(null);
+          // choosing a theme starts from no list: the rule picks from the theme's list once it is saved
+          edit(() => setFields((f) => (v === "sp500" ? { ...f, universe: "sp500", list: null, listId: null }
+            : v === "theme" ? { ...f, universe: "list", list: null, listId: null } : { ...f, universe: "list" })));
+        }}
+        options={[{ value: "sp500" as const, label: "The S&P 500", content: <Choice title="The S&P 500" line="About 500 large US companies." /> },
+          { value: "theme" as const, label: "A theme", content: <Choice title="A theme" line="Start from stocks grouped by theme; saved as one of your lists." /> },
+          { value: "list" as const, label: "One of my lists", content: <Choice title="One of my lists" line={`Every ticker must pass the ticker check; at least ${LIST_MIN} stocks.`} /> }]} />
+      {pick === "theme" && <ThemeLists idPrefix="rb-th" onSaved={(nm) => {
+        setPick("list"); setFromTheme(nm);
+        edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
+      }} />}
+      {pick === "list" && <>
+        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in Stock lists ›</Link></p>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} />}
       </>}
@@ -174,7 +197,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
       <ul className="rule-locked">
         {lockedRows(level).map((r) => <li key={r.label}><Lock /><span><span className="rule-locked-label">{r.label}</span><span className="muted">{r.value}</span></span></li>)}
       </ul>
-      <p className="muted" style={{ marginBottom: 0, fontSize: 15 }}>{LOCKED_WHY}</p>
+      <p className="muted" style={{ marginBottom: 0, fontSize: "var(--t-sm)" }}>{LOCKED_WHY}</p>
     </section>
   );
 

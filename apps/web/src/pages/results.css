@@ -12,19 +12,19 @@
 .res-tile:nth-child(2n) { border-left: 1px solid var(--line); }
 .res-tile:nth-child(n+3) { border-top: 1px solid var(--line); }
 .res-tile-l { font-size: var(--t-sm); color: var(--text-2); }
-.res-tile-v { font-size: 20px; font-weight: 600; }
+.res-tile-v { font-size: var(--t-lg); font-weight: 600; }
 .res-tile-s { font-size: var(--t-sm); }
 @media (min-width: 761px) {
   .res-figs { grid-template-columns: repeat(4, 1fr); }
   .res-tile:nth-child(n) { border-top: 0; border-left: 1px solid var(--line); }
   .res-tile:first-child { border-left: 0; }
 }
-.res-cmp { font-size: 15px; margin: 10px 0 16px; }
+.res-cmp { font-size: var(--t-sm); margin: 10px 0 16px; }
 .res-chart { margin-bottom: 20px; }
 
 /* week by week: rows on phones and tablets, a table on desktop */
 .res-weeks { margin-bottom: 20px; }
-.res-weeks h2 { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+.res-weeks h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 10px; }
 .res-week { text-align: left; cursor: pointer; background: transparent; color: inherit; }
 .res-week .row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
 .res-noorders { color: var(--text-3); }
@@ -40,7 +40,7 @@ table.res-weektable { display: none; }
 .res-helped { margin-bottom: 20px; }
 .res-hh { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 359px) { .res-hh { grid-template-columns: 1fr; } }
-.res-helped h3, .res-weekdetail h3 { font-size: 15px; font-weight: 600; margin: 8px 0 6px; }
+.res-helped h3, .res-weekdetail h3 { font-size: var(--t-sm); font-weight: 600; margin: 8px 0 6px; }
 .res-hhlist { list-style: none; margin: 0; padding: 0; }
 .res-hhlist li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
 .res-hhlist li:first-child { border-top: 0; }
@@ -56,3 +56,18 @@ table.res-weektable { display: none; }
 .res-days { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .res-sk { display: flex; flex-direction: column; gap: 16px; }
 .res-first p { margin: 0; }
+
+/* #1363 / #1291 Against the test, #1290 Download (bff2) */
+.res-test, .res-dl { margin-bottom: 20px; }
+.res-test h2, .res-dl h2 { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+.res-test-verdict { margin: 0 0 6px; }
+.res-test-stale { padding: 6px 10px; border: 1px solid var(--warn-line); border-radius: var(--r-row); background: var(--amber-tint); }
+.res-dl-month { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: var(--t-sm); color: var(--text-2); }
+.res-dl-month select { min-height: 44px; }
+.res-dl-figs { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0 0 8px; }
+.res-dl-figs > div { display: contents; }
+.res-dl-figs dt { color: var(--text-2); font-size: var(--t-sm); }
+.res-dl-figs dd { margin: 0; text-align: right; white-space: nowrap; }
+.res-dl-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.res-dl-btns button { min-height: 44px; }
+.res-dl-figs dt.sub { padding-left: 12px; }

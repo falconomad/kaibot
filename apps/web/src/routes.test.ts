@@ -12,7 +12,7 @@ describe("lazy routes (#80)", () => {
   it("imports no other page eagerly: every other page goes through a loader", () => {
     const eagerPages = [...mainSrc.matchAll(/from "\.\/pages\/(\w+)"/g)].map((m) => m[1]).sort();
     expect(eagerPages).toEqual(["Live", "SignIn"]);
-    expect(Object.keys(ROUTE_LOADERS)).toHaveLength(15); // #724: /how; decision 25: /rule/rules, one rule, R7/R8
+    expect(Object.keys(ROUTE_LOADERS)).toHaveLength(16); // #724: /how; decision 25: /rule/rules, one rule, R7/R8; /rule/lists
     for (const path of Object.keys(ROUTE_LOADERS)) expect(mainSrc).toContain(`load["${path}"]()`);
   });
 

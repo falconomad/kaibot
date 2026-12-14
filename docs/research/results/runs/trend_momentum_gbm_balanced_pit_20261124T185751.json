@@ -114,9 +114,9 @@
   "job": "tm-gbm-pit-after812-2026-11-27",
   "keys": 489,
   "mark": "Superseded by #812",
-  "replacement": "replaced by the re-run on the 726-key view, job `tm-gbm-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7228000678)",
+  "replacement": "replaced by the re-run on the corrected point-in-time view (#817), job `tm-gbm-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7228000678)",
   "report": "trend_momentum_gbm_balanced_pit_20261124T185751.json",
-  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the 726-key view, job `tm-gbm-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7228000678).",
+  "text": "**Superseded by #812** (the 501-key point-in-time view; run before the fix of #817, 27 Nov 2026 18:22 UTC; 489 stocks in its view): replaced by the re-run on the corrected point-in-time view (#817), job `tm-gbm-pit-after812-2026-11-27`: [result](https://github.com/falconomad/kaibot/issues/812#issuecomment-7228000678).",
   "url": "https://github.com/falconomad/kaibot/issues/812#issuecomment-7228000678"
  },
  "universe_keys": 489,

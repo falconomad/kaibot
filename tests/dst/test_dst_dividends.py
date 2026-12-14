@@ -1,29 +1,44 @@
-"""Audit 4, T-7 (#1215), part 1: cash dividends at the simulated venue (tests/dst/dividends.py).
+"""Audit 4, T-7 (#1215): cash dividends at the simulated venue (tests/dst/dividends.py), and the DST world seeing them.
 
 The venue (`Dividends` over the DST world's `FaultyBroker`) declares a dividend for an ex-date, entitles the shares it
 holds at that session's open, and pays one to three sessions later with a `DIV` activity: sometimes a different net
 amount, sometimes listed twice. The engine accrues it at the ex-date from its ex-date source (`ex_dividends`, as
 `engine/dividends.ExDateDividends` serves it live) and matches the payment to the accrual (S78, #118).
 
-Part 2 (after the soak-checker PRs on world.py): the world wires the venue and its ex-date record into its engine, its
-cash checks (the ledger's cash against its journalled fills, invariants 7 and 7b) count the dividends booked and the
-accruals not yet paid, its seeds draw `ca_dividend`, and two planted bugs (a dropped dividend, a payment booked again
-over its accrual) are shown caught. A first run of that wiring (12 Dec 2026) also showed an engine gap: a payment at a
-different net amount leaves the ledger's cash at the accrued amount (only a `dividend_difference` event).
+The world (tests/dst/world.py) wires the venue and its ex-date record into its engine; its cash checks (invariant 1:
+the ledger's cash against its journalled fills and dividends; 7 and 7b: against the venue's cash plus what the venue
+owes on the accruals the engine journalled) see a dividend dropped or booked twice; a share of the seeds draw
+dividends (`DIVIDEND_SHARE`, their own stream). A payment at a different net amount leaves the ledger's cash at the
+accrued amount: fixed by #1307 (the engine books the difference); its scenario passes.
 """
-
 from __future__ import annotations
 
 from datetime import date
 
 import pandas as pd
 import pytest
+import world
 from dividends import Dividends
-from world import D1, D2, D3, Venue, et, minute_frames
+from scenarios import quiet
+from world import (
+    D1,
+    D2,
+    D3,
+    DIVIDEND_IN_SEEDS,
+    DIVIDEND_SHARE,
+    Scenario,
+    Venue,
+    World,
+    dividend_draw,
+    et,
+    minute_frames,
+)
 
 from kaibot.broker.faulty import NO_FAULTS, FaultyBroker, Forced
 from kaibot.broker.protocol import OrderRequest
+from kaibot.engine import corporate
 from kaibot.engine.clock import SimClock
+from kaibot.engine.ledger import Ledger
 from kaibot.replay.history import HistoricalData
 
 
@@ -104,3 +119,93 @@ def test_the_draw_is_the_seeds_and_stops_when_disarmed():
     b2, _, _ = venue()
     b2.dividend_p, b2.armed = 1.0, False
     assert b2.declared("B", D2) is None
+
+
+# ---------------------------------------------------------------- the engine against the dividend venue (part 2)
+# B is bought in D1's window and held over D1's close; it goes ex on D2 at 0.37 a share and is paid on D3
+EX_D2 = (Forced("ca_dividend", f"B|{D2}", 0.37), Forced("ca_dividend_pay", f"B|{D2}", 1))
+
+
+def run(scenario: Scenario) -> tuple[World, world.Result]:
+    w = World(scenario)
+    return w, w.run()
+
+
+def paid(w: World) -> list[dict]:
+    return [a for a in w.sim.non_trade if a["activity_type"] == "DIV"]
+
+
+def test_a_dividend_accrued_at_the_ex_date_and_paid_later_keeps_every_invariant():
+    w, res = run(quiet({D1: ("B",)}, forced=EX_D2))
+    assert res.ok, res.report()
+    got = paid(w)
+    assert len(got) == 1 and got[0]["date"] == D3 and float(got[0]["net_amount"]) > 0, got
+    assert w.check.accrued == {("B", D2)} and w.check.kinds.get("div_accrual") == 1, w.check.kinds
+    assert w.check.kinds.get("div_paid") == 1 and w.check.kinds.get("dividend") == 1, w.check.kinds
+
+
+def test_a_dividend_still_owed_at_the_end_counts_as_the_venues():
+    """Paid three sessions after D2, after the run: at quiescence the ledger has it, the venue's cash does not, and
+    the venue's receivable on the engine's accrual makes up the difference."""
+    w, res = run(quiet({D1: ("B",)}, forced=(EX_D2[0], Forced("ca_dividend_pay", f"B|{D2}", 3))))
+    assert res.ok, res.report()
+    assert not paid(w) and w.faulty.receivable(w.check.accrued) > 0
+
+
+def test_a_dividend_listed_twice_is_booked_once():
+    """The DIV row in every read twice (the same id), at the declared amount: the books still equal the venue.
+    #1394 fixed (lane engine2c, #1439): no longer an xfail; `world.DIVIDEND_TWICE_IN_SEEDS` is still off."""
+    w, res = run(quiet({D1: ("B",)}, forced=EX_D2 + (Forced("ca_dividend_twice", f"B|{D2}", True),)))
+    assert res.ok, res.report()
+    assert len(paid(w)) == 1
+
+
+def test_a_dropped_dividend_is_caught(monkeypatch):
+    """T-6's plant 5: the ledger never books a dividend. Its cash is no longer the fold of its journal (invariant
+    1), and the venue's cash plus what it owes is more than the ledger's (7, 7b)."""
+    monkeypatch.setattr(Ledger, "_dividend", lambda self, b, e: None)
+    _, res = run(quiet({D1: ("B",)}, forced=EX_D2))
+    assert not res.ok, f"the dropped dividend went unnoticed\n{res.report()}"
+    assert any("the ledger's cash moved" in v for v in res.violations), res.report()
+
+
+def test_a_doubled_dividend_is_caught(monkeypatch):
+    """Plant: the payment is not matched to its accrual (S78 taken away), so it is booked a second time."""
+    monkeypatch.setattr(corporate.CorporateActions, "_match_dividend_payments", lambda self, rows: list(rows))
+    _, res = run(quiet({D1: ("B",)}, forced=EX_D2))
+    assert not res.ok, f"the doubled dividend went unnoticed\n{res.report()}"
+    assert any("the ledger's cash moved" in v for v in res.violations), res.report()
+
+
+def test_a_dividend_paid_at_a_different_net_amount_keeps_the_books_equal():
+    """Paid at 90% of the declared amount. The engine journals `dividend_difference`; its books must
+    then follow the venue's cash (invariant 7). #1307 fixed (lane engine2a, #1430): no longer an xfail;
+    `world.DIVIDEND_NET_IN_SEEDS` (the seeds' share) is still off, for its own change."""
+    _, res = run(quiet({D1: ("B",)}, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
+    assert res.ok, res.report()
+
+
+def test_a_share_of_the_seeds_draws_dividends_from_its_own_stream():
+    """The seeds' dividends: about DIVIDEND_SHARE of the seeds draw them, only on the live process's engine with three
+    stocks (not the big book, not the retired intraday build), and nothing else a seed draws moves (the plan, the
+    outages, the faults are the same with the draw on and off)."""
+    drawn = [s for s in range(1, 401) if dividend_draw(s)[0] > 0]
+    assert 0.2 * 400 < len(drawn) < 0.4 * 400, len(drawn)
+    assert DIVIDEND_SHARE == 0.3
+    for s in drawn[:20]:
+        on, off = Scenario.from_seed(s, dividends=True), Scenario.from_seed(s, dividends=False)
+        assert on.dividend_p == dividend_draw(s)[0] and off.dividend_p == 0
+        assert Scenario.from_seed(s).dividend_p == (on.dividend_p if DIVIDEND_IN_SEEDS else 0)
+        assert Scenario.from_seed(s, book_loop=False, dividends=True).dividend_p == 0
+        assert (on.plan, on.ready, on.outages, on.flatten, on.profile, on.watchdog, on.forced) == (
+            off.plan, off.ready, off.outages, off.flatten, off.profile, off.watchdog, off.forced)
+    assert all(Scenario.from_seed(s, book=80, rule="scripted", dividends=True).dividend_p == 0 for s in drawn[:3])
+
+
+def test_shares_bought_in_the_ex_date_session_earn_nothing():
+    """B is bought in D2's window and goes ex on D2: the venue held none at D2's open and pays nothing; the engine's
+    books must not carry the dividend either (invariant 7, 7b). #1395 fixed (lane engine2c, #1439): no longer an
+    xfail; `world.DIVIDEND_IN_SEEDS` is still off."""
+    w, res = run(quiet({D2: ("B",)}, forced=(Forced("ca_dividend", f"B|{D2}", 0.37),)))
+    assert not paid(w) and not w.faulty.receivable()
+    assert res.ok, res.report()

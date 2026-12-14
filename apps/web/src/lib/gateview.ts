@@ -10,7 +10,7 @@ const GATE_ROWS: { key: string; label: string; fmt: (v: number) => string; lim: 
   { key: "deflated_sharpe", label: "Deflated Sharpe (probability)", fmt: (v) => v.toFixed(2), lim: (l) => `> ${l}` },
   { key: "random_pct", label: "Beats random entries (percentile)", fmt: (v) => `${v.toFixed(1)}%`, lim: (l) => `≥ ${l}%` },
   { key: "sharpe_vs_spy", label: "Sharpe vs SPY (annualised)", fmt: (v) => v.toFixed(2), lim: (l) => `> SPY ${l.toFixed(2)}` },
-  { key: "drawdown", label: "Max drawdown", fmt: (v) => `${(v * 100).toFixed(1)}%`, lim: (l) => `≤ ${(l * 100).toFixed(0)}%` },
+  { key: "drawdown", label: "Furthest below peak", fmt: (v) => `${(v * 100).toFixed(1)}%`, lim: (l) => `≤ ${(l * 100).toFixed(0)}%` },
 ];
 
 /** Rows for one strategy. Below the bar's sample size a met row is never shown as a pass ("can only kill"). */
@@ -30,17 +30,17 @@ export function gateRows(st: GateStrategy): { key: string; label: string; value:
 // #1339 (UI-15): the verdicts in plain words, never the test's own vocabulary ("can only kill", "Keep collecting")
 export function gateStatusText(s: GateStrategy["status"]): { label: string; tone: "pass" | "fail" | "warn" | "muted" } {
   switch (s) {
-    case "pass": return { label: "Cleared the bar", tone: "pass" };
+    case "pass": return { label: "Passed", tone: "pass" };
     case "kill": return { label: "Failed", tone: "fail" };
     case "fail": return { label: "Not yet", tone: "warn" };
-    default: return { label: "Too early: it can only fail for now", tone: "muted" };
+    default: return { label: "Too early to pass. It can only fail.", tone: "muted" };
   }
 }
 
 export function gateOverallText(o: GateOverall | undefined): string {
-  if (o === "discuss") return "A strategy cleared the pre-registered bar. That opens a written go-live discussion. Nothing switches automatically.";
-  if (o === "kill") return "Every live strategy met a kill criterion. Stop or redesign before collecting more data.";
-  return "No rule has cleared the bar for real money yet.";
+  if (o === "discuss") return "A rule passed the pass mark set in its written test plan. That opens a written discussion about real money. Nothing switches automatically.";
+  if (o === "kill") return "Every rule on paper failed one of its tests. Stop or redesign it before collecting more weeks.";
+  return "No rule has passed the pass mark for real money yet.";
 }
 
 /** Audit 4, W4-06 (#1220): the gate counts on the current code only (`frozen_since`), so its session count starts again

@@ -18,10 +18,14 @@ import { ROUTE_LOADERS as load } from "./routes";
 import { STALE } from "./lib/poll";
 import { primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
+import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
+import { SafetyFallback } from "./components/SafetyFallback";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
-const Health = lazy(() => load["/safety"]().then((m) => ({ default: m.Health })));
+// #1443: Safety holds Pause and Sell everything. Its chunk is warmed after the first screen (lib/prefetch.ts), its import
+// tries twice, and if it still cannot load the route shows an inline "Pause buying" (components/SafetyFallback.tsx).
+const Health = lazy(() => importWithRetry(() => load["/safety"]()).then((m) => ({ default: m.Health })));
 const Tape = lazy(() => load["/activity"]().then((m) => ({ default: m.Tape })));
 const Results = lazy(() => load["/results"]().then((m) => ({ default: m.Results })));
 const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
@@ -30,6 +34,7 @@ const Rule = lazy(() => load["/rule"]().then((m) => ({ default: m.Rule })));
 // #1320: the retired day rules' pages, behind the Rule page's "Retired day-rule settings" row (not in the navigation)
 const Strategy = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.Strategy })));
 const StrategyHome = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.StrategyHome })));
+const StockLists = lazy(() => load["/rule/lists"]().then((m) => ({ default: m.StockLists })));
 const FineTune = lazy(() => load["/rule/retired/fine-tune"]().then((m) => ({ default: m.FineTune })));
 // Decision 25 (#1341 #1342): the rule-card builder under /rule
 const Rules = lazy(() => load["/rule/rules"]().then((m) => ({ default: m.Rules })));
@@ -46,8 +51,8 @@ const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Mem
 /** A lazy page inside the shell: while its chunk loads, the header and nav stay put and only the page area shows a skeleton.
  *  Each page has its own error boundary (#738): a page that throws (or whose chunk fails) shows a short message with
  *  Retry in the page area, and the header, the navigation and the halt bar keep working. */
-const page = (name: string, el: ReactNode, variant: "list" | "detail" = "list") => (
-  <PageBoundary key={name} name={name}><Suspense fallback={<Skeleton variant={variant} />}>{el}</Suspense></PageBoundary>
+const page = (name: string, el: ReactNode, variant: "list" | "detail" = "list", fallback?: (retry: () => void) => ReactNode) => (
+  <PageBoundary key={name} name={name} fallback={fallback}><Suspense fallback={<Skeleton variant={variant} />}>{el}</Suspense></PageBoundary>
 );
 
 // Polls pause in hidden tabs; a refocus refetches only data older than 30 s (lib/poll.ts), so switching back to the tab
@@ -95,6 +100,9 @@ function Gate() {
   const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
   const { pathname, search } = useLocation();
+  // #1443: once the owner's dashboard is on the screen, warm the Safety page's chunk at the next idle moment
+  const isOwner = !!session && !code && owner.data === true;
+  useEffect(() => { if (isOwner) prefetchSafetyWhenIdle(); }, [isOwner]);
 
   if (session === undefined) return <Skeleton variant="center" />;
   if (!session) return pathname === "/register"
@@ -127,7 +135,7 @@ function Gate() {
         <Route path="results" element={page("Results", <Results />)} />
         <Route path="report" element={<Moved to="/results" />} />
         {/* page_map_v5.md section 8: Engine is now Safety (with the controls from Run & settings) */}
-        <Route path="safety" element={page("Safety", <Health />)} />
+        <Route path="safety" element={page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />)} />
         <Route path="health" element={<Moved to="/safety" />} />
         {/* #1339 (page_map_v5 section 8): Go / no-go and Strategy are the Rule page now; old links keep working */}
         <Route path="rule" element={page("Rule", <Rule />)} />
@@ -135,6 +143,7 @@ function Gate() {
           <Route index element={<StrategyHome />} />
           <Route path="fine-tune" element={<FineTune />} />
         </Route>
+        <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
         <Route path="rule/rules" element={page("Rules", <Rules />)} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />

@@ -46,6 +46,15 @@ levels:
 # the level's cap (separate from the intraday run end in `levels`, which is unchanged). Each value may only tighten
 # BOOK_HARD_CEILINGS in risk/gate.py (min_cash_pct is a floor). While all_levels.allow_overnight is false the live
 # loader sets max_overnight_pct to 0.
+# What two of these numbers are NOT (audit 4, #1207 S-3 and #1208 S-4; comments only, no value changes):
+# - run_drawdown_end_pct is the line at which the book is SOLD (two checks a minute apart), not the most it can lose:
+#   the rule has no exit between its weekly decisions, so a one-day crash goes past it (the audit's 1987-style probe:
+#   -24% in a day, 33% from the peak at Hunter).
+# - max_gap_loss_pct measures each name's gap ALONE (max(10%, 3 x ATR20)); for this rule it is at most ~9.7% and never
+#   binds. A book scenario that can bind (every name falling with the index) is drafted, off, in
+#   docs/prereg/drafts/trend_momentum_amendment_32_draft.md.
+# S-10: Hunter's book values equal BOOK_HARD_CEILINGS in six of nine fields (sector 40, names 30, cash 1, gap 15, end
+# 27, gross 100): "only tighten" leaves Hunter no room there, by the stakeholder's choice ("option A, as tested").
 multi_day:
   provisional: false
   levels:
@@ -57,7 +66,7 @@ multi_day:
       max_sector_pct: 40       # Amendment 4
       max_names: 30            # the pre-registration
       min_cash_pct: 1          # the hard floor; the pre-registered 3% reserve is the builder's (Amendment 3)
-      max_gap_loss_pct: 15     # gap scenario: max(10%, 3 x ATR20) on every overnight position; the hard ceiling
+      max_gap_loss_pct: 15     # per-name gap scenario max(10%, 3 x ATR20); the hard ceiling; cannot bind here (S-4)
       run_drawdown_end_pct: 13 # the book's own run end (Careful: 1.5 x 8.57%)
     balanced:
       <<: *md_default
@@ -66,7 +75,7 @@ multi_day:
     aggressive:
       <<: *md_default
       max_name_pct: 20
-      run_drawdown_end_pct: 27 # 1.5 x 18.27%; BOOK_HARD_CEILINGS
+      run_drawdown_end_pct: 27 # 1.5 x 18.27%; BOOK_HARD_CEILINGS; a trigger, a gap can go past it (S-3)
   # Multi-day rules on the live (paper) path. Only with KAIBOT_MULTIDAY=on (default off), and only a rule with
   # `enabled: true` that passed Gate B or is a stakeholder experiment (strategies/registry.EVIDENCE). Stakeholder,
   # 13 Nov 2026 (decision 15 section 11): trend_momentum FAILED Gate B and runs as a paper EXPERIMENT only, never

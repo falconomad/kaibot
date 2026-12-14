@@ -1,7 +1,8 @@
-# Third audit, W-18 (#887): the web's three browser checks, every night, at 390 px and at the smallest phone, 360 px.
+# Third audit, W-18 (#887): the web's browser checks, every night, at 390 px and at the smallest phone, 360 px.
 #   check:mobile  both themes, --interact --stress (Home, Positions and Activity are also measured at 360x640)
 #   check:a11y    keyboard, focus, axe, at 390 and again at 360
 #   check:pwa     installable, the worker holds only the app shell, opens offline, at 390 and again at 360
+#   check:states  the audit 4 states (scripts/states/*.py: sign-in link, offline start, pot first, ...), each at its own size
 # Too slow for the `ci` web job (check:mobile alone is about 9 minutes, #673), so they run here instead of by hand.
 # Read-only token, no secret: every request of the checks is answered by the mock (scripts/mobile_check.py), never by
 # Supabase, Alpaca or Vercel. Playwright is installed from a hash-locked requirements file.
@@ -25,12 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: {version: "0.11.32", enable-cache: true}
       - run: npm ci --no-audit --no-fund
       - name: Playwright (hash-locked) and its Chromium
@@ -48,3 +49,6 @@ jobs:
         run: |
           PATH=/tmp/pw/bin:$PATH npm run check:pwa
           PATH=/tmp/pw/bin:$PATH npm run check:pwa -- --width 360
+      - name: check:states (the audit 4 states, one module each in scripts/states/)
+        if: ${{ !cancelled() }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:states

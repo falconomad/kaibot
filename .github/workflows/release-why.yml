@@ -1,0 +1,74 @@
+# Audit 4 O-6 (#1255): why main is not released yet, as a commit status anyone can read without a token.
+# scripts/release_why.py reads GitHub's record (main's head, the newest rel-* tag, the newest release.yml run and its
+# own "No release: ..." reason) and this posts that one line as the status `release/why` on main's head and on the
+# newest release's commit: GET /repos/falconomad/kaibot/commits/<sha>/statuses (the Safety page can read it).
+# A status only: it is no check, so it never blocks a pull request or a release, and it is always "success".
+# Twice a day, a few minutes after release.yml's two crons (13:47 and 20:17 UTC), or by hand.
+#
+# Two jobs, as release.yml: `why` checks out only the one script and holds a read-only token; `post` holds the only
+# write token (statuses) and runs no repository code, only `gh api` (tests/unit/test_ci_supply_chain.py).
+name: release-why
+on:
+  schedule:
+    - cron: "29 15 * * *"
+    - cron: "53 21 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-why
+  cancel-in-progress: true
+jobs:
+  why:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # the release run, its jobs and the candidate job's log
+    outputs:
+      main: ${{ steps.why.outputs.main }}
+      newest_sha: ${{ steps.why.outputs.newest_sha }}
+      line: ${{ steps.why.outputs.line }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release_why.py
+          sparse-checkout-cone-mode: false
+      - id: why
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_why.py > why.json
+          cat why.json
+          {
+            echo "main=$(jq -r .main why.json)"
+            echo "newest_sha=$(jq -r '.newest_sha // ""' why.json)"
+            echo "line=$(jq -r .why why.json | tr -d '\r\n')"
+          } >> "$GITHUB_OUTPUT"
+          echo "Why main is not released: $(jq -r .why why.json)" >> "$GITHUB_STEP_SUMMARY"
+  post:
+    needs: why
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write  # the `release/why` status: the only thing this job writes
+    steps:
+      - name: post release/why on main's head and on the newest release's commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MAIN: ${{ needs.why.outputs.main }}
+          NEWEST: ${{ needs.why.outputs.newest_sha }}
+          LINE: ${{ needs.why.outputs.line }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          for sha in $(printf '%s\n%s\n' "$MAIN" "$NEWEST" | sed '/^$/d' | sort -u); do
+            case "$sha" in *[!0-9a-f]*) echo "::error::bad commit '$sha'"; exit 1 ;; esac
+            gh api -X POST "repos/$REPO/statuses/$sha" -f state=success -f context=release/why \
+              -f description="$LINE" -f target_url="$RUN_URL" --jq '"posted on \(.url | split("/") | last)"'
+          done

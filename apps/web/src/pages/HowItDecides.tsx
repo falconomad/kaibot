@@ -61,8 +61,8 @@ export function HowItDecides() {
           {s.p.map((t) => <p key={t} style={{ margin: "0 0 8px" }}>{t}</p>)}
         </section>
       ))}
-      <p className="muted" style={{ fontSize: 14, margin: 0 }}>Paper trading only: simulated money, a paper account at the broker. {TEST_PHASE.text}</p>
-      <p className="muted" style={{ fontSize: 14, margin: 0 }}>
+      <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Paper trading only: simulated money, a paper account at the broker. {TEST_PHASE.text}</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>
         What it did today is on <Link to="/activity">Activity</Link>; whether it is running and safe is on <Link to="/safety">Safety</Link>.
       </p>
     </>

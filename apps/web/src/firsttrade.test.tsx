@@ -13,7 +13,7 @@ describe("the phone chart's live point", () => {
     const html = renderToStaticMarkup(<PotChart data={data} start={10000} compact />);
     expect(html).toMatch(/<span class="chart-point" aria-hidden="true" style="left:87\.89\d*%;top:10\.86\d*%"><\/span>/);
     expect(renderToStaticMarkup(<PotChart data={data} start={10000} />)).not.toContain("chart-point");
-    expect(css).toMatch(/\.chart-point \{ display: none; position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 999px;/);
+    expect(css).toMatch(/\.chart-point \{ display: none; position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: var\(--r-pill\);/);
     expect(css).toMatch(/@media \(max-width: 760px\) \{ \.potchart\.compact \.chart-point \{ display: block; \} \}/);
   });
 });

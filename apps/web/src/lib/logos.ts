@@ -6,6 +6,11 @@
 // Tile colour for any ticker: the tickerlogos image is drawn on a small canvas after it has loaded and read back with
 // the rule of scripts/logo_colors.py, kept per domain in localStorage. Until then, or when it cannot be read, the soft
 // white tile. Every storage call is wrapped: private mode, a full quota or storage turned off only cost the cache.
+//
+// The images themselves (owner, 14 Dec 2026: "logos are re-fetched and re-drawn on every tab switch"): an image that
+// has loaded is kept decoded in memory for the page's life (keepImage), so a tile that mounts again draws it at once,
+// on its stored colour, with no placeholder and no fade. Across restarts the service worker keeps the tickerlogos files
+// in its own Cache Storage bucket (pwa/sw.ts). Images never go to localStorage.
 import meta from "../data/symbols.json";
 
 export const TICKERLOGOS = "https://cdn.tickerlogos.com/";
@@ -185,8 +190,46 @@ export function sampleAndStore(domain: string, img: HTMLImageElement, makeCanvas
   return t;
 }
 
+// ------------------------------------------------------------------ images kept for the page's life (memory only)
+/** At most this many decoded images are held; past it the one used longest ago is let go. */
+export const MAX_IMAGES = 400;
+const images = new Map<string, HTMLImageElement>();   // URL -> the loaded image, most recently used last
+const broken = new Set<string>();                     // URLs that failed on this page (404, not an image)
+const tried = new Set<string>();                      // domains whose colour step already ran on this page
+
+/** Whether this URL's image has loaded on this page and is still held: the tile can draw it at once. */
+export function hasImage(src: string): boolean {
+  const img = images.get(src);
+  if (!img) return false;
+  images.delete(src); images.set(src, img);
+  return true;
+}
+
+/** Keep a loaded image (decoded) for the rest of the page's life. */
+export function keepImage(src: string, img: HTMLImageElement) {
+  images.delete(src); broken.delete(src); images.set(src, img);
+  while (images.size > MAX_IMAGES) images.delete(images.keys().next().value as string);
+  try { img.decode?.().catch(() => { /* still drawable once loaded */ }); } catch { /* no decode() */ }
+}
+
+/** A source that failed to load is skipped by tiles mounted later on this page (only while online: offline it is
+ *  tried again on the next mount). */
+export function markBroken(src: string) {
+  images.delete(src);
+  if (globalThis.navigator?.onLine !== false) broken.add(src);
+}
+export const isBroken = (src: string) => broken.has(src);
+
+/** True once per domain per page: the colour step runs at most once, even when its sample cannot be read. */
+export function firstSample(domain: string): boolean {
+  if (tried.has(domain)) return false;
+  tried.add(domain);
+  return true;
+}
+
 /** Tests only: forget this page's caches (and, unless asked to keep it, what localStorage holds). */
 export function _resetLogoCaches({ keepStorage = false } = {}) {
   saved = null; tiles = null; session.clear(); inflight.clear(); queue.length = 0; active = 0;
+  images.clear(); broken.clear(); tried.clear();
   if (!keepStorage) try { globalThis.localStorage?.removeItem(DOMAINS_KEY); globalThis.localStorage?.removeItem(TILES_KEY); } catch { /* none */ }
 }

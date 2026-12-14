@@ -14,6 +14,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
+import numpy as np
+
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
 from kaibot.broker.protocol import OrderRequest
@@ -107,6 +109,8 @@ class CorporateActions:
         self._ca_split_wait = (today, {s: w for s, w in wait.items() if b.holders(s)})
         if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
             self._adopt_actions(b, today)
+        if self.corporate_actions is None and self.daily is not None:
+            self._unapplied_actions(b, today)
         if self.daily is not None and {k: s.qty for k, s in b.sleeves.items()} != shares0:
             self._write_positions(b, today)
 
@@ -502,6 +506,72 @@ class CorporateActions:
                                                                   "action": "entries stay blocked: check the "
                                                                             "paper account"}, self._rid())
 
+    UNAPPLIED_AFTER_SESSIONS = 2  # #1204: weekdays after its date before an action the venue ignores is raised
+
+    def _unapplied_actions(self, b, today: date) -> None:
+        """#1204 (audit 4, E-12): `_adopt_actions` adopts a symbol change, a merger or a spin-off from what the venue
+        shows, and the paper venue applies none (Alpaca support, 12 Dec, #868). Here, any such action on record for
+        a held stock, from either source (Alpaca's record `recent_actions`, 10 days back; the daily store's action
+        table `store_actions`, 60 days back), that the venue has not applied UNAPPLIED_AFTER_SESSIONS weekdays after
+        its date (the old symbol is still at the venue; for a spin-off, the new one is not):
+        - one `corporate_action_not_adopted` event per action, ever (journalled `ca_unapplied` first), naming the
+          support request to make;
+        - no buy and no add of that stock while it lasts (`_ca_unapplied`, read by the daily path's corporate-action
+          guard, `LiveDaily._ca_cut`). Sales are never touched; the next decision keeps or sells it as before.
+        Rebuilt at every corporate-action read, so it ends once the venue applies the action. Never raises."""
+        held = {s for s, q in b.qty_by_symbol().items() if q > 1e-9}
+        out: dict[str, str] = {}
+        store_actions = getattr(self, "store_actions", None)
+        if not held or (self.recent_actions is None and store_actions is None):
+            self._ca_unapplied = out
+            return
+        try:
+            bpos = dict(self.broker.positions())
+        except Exception as e:
+            log.info("unapplied corporate actions: positions unreadable (%s): kept as they were", type(e).__name__)
+            return
+        links: list = []
+        failed = False
+        for name, src in (("alpaca", self.recent_actions), ("store", store_actions)):
+            if src is None:
+                continue
+            try:
+                links += [(name, x) for x in src(today, sorted(held)) or ()]
+            except Exception as e:
+                failed = True  # a hold already raised stays until a read answers
+                log.warning("unapplied corporate actions: the %s record is unreadable (%s)", name, e)
+        if failed:
+            out.update({s: w for s, w in getattr(self, "_ca_unapplied", {}).items() if s in held and s in bpos})
+        said = {(x.get("symbol"), x.get("kind"), x.get("on"))
+                for *_, x in self.journal.entries(kinds=("ca_unapplied",)) if x.get("run_id") == b.run_id}
+        for name, x in links:
+            if x.kind == "split" or x.symbol not in held or not x.on or x.on > str(today):
+                continue  # splits: #1180/#1181
+            if x.symbol not in bpos or (x.kind == "spin_off" and x.new_symbol in bpos):
+                continue  # applied (or being adopted)
+            try:
+                waited = int(np.busday_count(date.fromisoformat(x.on), today))
+            except ValueError:
+                continue
+            if waited < self.UNAPPLIED_AFTER_SESSIONS:
+                continue
+            what = x.kind.replace("_", " ") + (f" into {x.new_symbol}" if x.new_symbol else "")
+            out[x.symbol] = f"{what} of {x.on} not applied by the venue"
+            key = (x.symbol, x.kind, x.on)
+            if key in said:
+                continue
+            said.add(key)
+            body = {"run_id": b.run_id, "symbol": x.symbol, "kind": x.kind, "new_symbol": x.new_symbol, "on": x.on,
+                    "ratio": x.ratio, "ref": x.ref, "source": name, "day": str(today)}
+            self.journal.append("ca_unapplied", body)
+            self.store.event("corporate_action_not_adopted", {
+                "kind": x.kind, "symbol": x.symbol, "new_symbol": x.new_symbol, "on": x.on, "source": name,
+                "why": f"the venue has not applied the {what} of {x.on} after {waited} sessions",
+                "action": f"no buys of {x.symbol} until it is applied; ask Alpaca support to apply the {what} of "
+                          f"{x.symbol} to the paper account, and whether {x.symbol} stays sellable there"},
+                self._rid())
+        self._ca_unapplied = out
+
     def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
         """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,
         the run sold the stock, and Alpaca support's correction then credited the split's new shares to the holder
@@ -709,7 +779,7 @@ class CorporateActions:
         px = float(x.ratio)
         try:
             rows = self.broker.activities(self.now() - timedelta(days=10), types=("MA",))
-            paid = 0.0
+            paid = removed = 0.0
             for r in rows:
                 if r.get("symbol") != x.symbol:
                     continue
@@ -720,7 +790,17 @@ class CorporateActions:
                     paid = 0.0
                     break
                 paid += amt if amt > 0 else 0.0
-            if paid > 0 and qty > 0:
+                try:  # the removal row names the shares removed (a negative quantity)
+                    q = float(r.get("qty") or 0.0)
+                except (TypeError, ValueError):
+                    q = 0.0
+                removed += -q if math.isfinite(q) and q < 0 else 0.0
+            # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
+            # part booked late (an execution whose activity came after the merger) is priced the same, so the
+            # cash is paid once in all, not once per part
+            if paid > 0 and removed > 1e-9:
+                px = paid / removed
+            elif paid > 0 and qty > 0:
                 px = paid / qty
         except Exception:
             log.exception("cash merger %s: Alpaca's MA rows unreadable (the record's rate is used)", x.symbol)
@@ -741,17 +821,64 @@ class CorporateActions:
 
     def _accrue_dividends(self, b, today: date) -> None:
         """S78 (#118): the dividends going ex today, booked to the sleeves holding the stock at this open (they held
-        it over the last close) and journalled as receivables until Alpaca pays them."""
+        it over the last close) and journalled as receivables until Alpaca pays them.
+
+        #1395: only the shares held over the last close are entitled. This step also runs inside the ex-date session
+        (`_late_actions` for a fresh holding, a restart), when the sleeves already hold the session's own buys: the
+        accrual is taken on the shares as of the open (`_held_at_open`). Nothing held at the open: no accrual (the
+        venue pays none). A book that traded the stock in the session is booked by amount in that split (`by`, the
+        ledger's #1307 form); an untouched book exactly as before (per share)."""
         held = sorted({sym for (_, sym), sl in b.sleeves.items() if sl.qty > 0})
         known = {e[3]["ref"] for e in self.journal.entries(kinds=("div_accrual",))}  # ever accrued (review B3)
         for x in self.ex_dividends(today, held) or ():
             if x.ref in known or not b.holders(x.symbol):
                 continue
-            amount = x.per_share * b.qty_by_symbol().get(x.symbol, 0.0)
-            self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
+            now = {s.strategy: s.qty for s in b.holders(x.symbol)}
+            at_open = self._held_at_open(b, x.symbol, x.ex_date)
+            tq = sum(at_open.values())
+            if tq <= 1e-9:
+                log.info("dividend %s: no shares of %s held over the close before its ex-date %s: nothing accrued",
+                         x.ref, x.symbol, x.ex_date)
+                continue
+            amount = x.per_share * tq
+            by = {k: q / tq for k, q in at_open.items()}  # #1307: the accrual's split, for the payment's difference
+            if at_open == now:
+                self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
+            else:
+                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref)
             self.journal.append("div_accrual", {"ref": x.ref, "symbol": x.symbol, "ex_date": x.ex_date,
                                                 "pay_date": x.pay_date, "per_share": x.per_share,
-                                                "amount": round(amount, 6), "run_id": b.run_id})
+                                                "amount": round(amount, 6), "run_id": b.run_id, "by": by})
+
+    def _held_at_open(self, b, symbol: str, ex_date: str) -> dict[str, float]:
+        """#1395: strategy -> the shares of `symbol` each sleeve held at the ex-date's open: its quantity now, less
+        the run's journalled fills that traded on or after the ex-date (buys out, sales back: a share sold on the
+        ex-date was held over the close). A fill whose trade day is unknown counts as held over (as `_held_over`)."""
+        out = {s.strategy: s.qty for s in b.holders(symbol)}
+        on = str(ex_date)[:10]
+        for f in self._run_trades(b, symbol):
+            day = _trade_day(f)
+            if f["_kind"] != "fill" or not day or day < on:
+                continue
+            k = str(f.get("strategy"))
+            q = float(f.get("qty") or 0)
+            out[k] = out.get(k, 0.0) + (-q if f.get("side") == "buy" else q)
+        return {k: q for k, q in out.items() if q > 1e-9}
+
+    def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str) -> None:
+        """#1395: an ex-date dividend booked as an amount in the split `by` (the ledger's `dividend` with `by`), with
+        the day's adjustment and the `dividend_booked` event of `_book_action`."""
+        if ref in b.booked:
+            return
+        div0 = b.dividends_total
+        self._book("dividend", {"run_id": b.run_id, "symbol": symbol, "ex_date": ex_date, "amount": amount,
+                                "ref": ref, "by": dict(by)})
+        if self.day is not None:
+            self.day.adjust += b.dividends_total - div0
+        if b.dividends_total != div0:
+            self.store.event("dividend_booked", {"symbol": symbol, "ex_date": ex_date, "ref": ref, "ratio": None,
+                                                 "cash": round(b.dividends_total - div0, 4), "note": None},
+                             self._rid())
 
     def _match_dividend_payments(self, rows: list[dict]) -> list[dict]:
         """S78: a DIV payment that pays an accrual is not booked again (journalled as `div_paid`); every other row
@@ -760,13 +887,15 @@ class CorporateActions:
         paid = {e[3].get("activity") for e in entries if e[2] == "div_paid"}
         acc = open_accruals(entries)
         out = []
+        seen: set[str] = set()  # #1394: a DIV row the read lists twice (one id) is matched or passed on once
         for r in rows:
             aid = f"alpaca:{r.get('id')}"
             if r.get("activity_type") != "DIV":
                 out.append(r)
                 continue
-            if aid in paid:
-                continue  # matched on an earlier day
+            if aid in paid or aid in seen:
+                continue  # matched on an earlier day; #1394: or listed again in this read
+            seen.add(aid)
             ref = match_payment(r, acc)
             if ref is None:
                 out.append(r)
@@ -777,12 +906,41 @@ class CorporateActions:
                 self._payload_refused(aid, f"dividend payment {aid} of {r.get('symbol')}: {e}")
                 continue  # the accrual stays a receivable; the row is not booked either
             accrued = float(acc[ref]["amount"])
+            booked = self._true_up_dividend(acc[ref], aid, net - accrued)
             self.journal.append("div_paid", {"ref": ref, "activity": aid, "net_amount": net, "accrued": accrued})
             acc.pop(ref)
             if abs(net - accrued) > 0.01:
                 self.store.event("dividend_difference", {"ref": ref, "accrued": round(accrued, 2),
-                                                         "paid": round(net, 2)}, self._rid())
+                                                         "paid": round(net, 2), "booked": round(booked, 2)},
+                                 self._rid())
         return out
+
+    def _true_up_dividend(self, accrual: Mapping, aid: str, diff: float) -> float:
+        """#1307: a payment at a different net amount than its accrual (a withholding, a correction): the difference
+        is booked once, under the payment's ref (`divpaid:<activity>`), to the strategies of the accrual in its split
+        (`by`), held or not, so the ledger's cash ends at what the venue paid. Booked before its `div_paid` (a crash
+        in between books it again under the same ref: skipped). An accrual journalled before its split was: the
+        run's cash and dividends only, no strategy. Returns what was booked (0.0: nothing)."""
+        if abs(diff) < 1e-9 or not math.isfinite(diff):
+            return 0.0
+        b = self.ledger.book(accrual.get("run_id") or self._rid())
+        if b is None:
+            return 0.0
+        ref = f"divpaid:{aid}"
+        if ref in b.booked:
+            return diff
+        by = accrual.get("by")
+        if not isinstance(by, Mapping):
+            by = {}
+            log.warning("dividend %s paid %+.2f off its accrual, which has no split: booked to the run only",
+                        accrual.get("ref"), diff)
+        div0 = b.dividends_total
+        self._book("dividend", {"run_id": b.run_id, "symbol": accrual.get("symbol"),
+                                "ex_date": accrual.get("ex_date"), "amount": round(diff, 6), "ref": ref,
+                                "by": dict(by)})
+        if self.day is not None:
+            self.day.adjust += b.dividends_total - div0
+        return diff
 
     def _whole_split(self, b, a: Action, bpos: Mapping[str, dict], rows: list[dict]) -> Action:
         """Audit v1 #1: a live split that leaves a fraction of a share in any sleeve is booked whole
@@ -797,7 +955,8 @@ class CorporateActions:
             return a
         r = float(a.ratio)
         holders = b.holders(a.symbol)
-        exact = [s.qty * r for s in holders]
+        on = a.ref.split(":")[2] if a.ref.startswith("split:") and a.ref.count(":") >= 3 else str(a.ex_date)[:10]
+        exact = [max(b.split_exact(s, on, r), 0.0) for s in holders]  # #1446: the shares held over the ex-date
         if not holders or all(abs(x - round(x)) <= 1e-9 for x in exact):
             return a
         total = sum(exact)
@@ -812,6 +971,11 @@ class CorporateActions:
                     cil += max(float(row.get("net_amount") or 0.0), 0.0)
                 except (TypeError, ValueError):
                     continue
+        if not cil > 0 and frac > 1e-9 and (venue is None or abs(float(venue)) <= 1e-9):
+            # triage 4 (seed 2797267813): the venue no longer holds the stock (a fail-safe sold it before this
+            # late booking) and Alpaca paid no cash in lieu: its flat count says nothing about the fraction. The
+            # fraction stays in the ledger, so the venue's sale of it (34.5, not 34) is booked against it
+            kept = True
         if cil > 0 and frac > 1e-9 and not kept:
             px = cil / frac
         if px is None:
@@ -835,6 +999,12 @@ class CorporateActions:
         holds it (`Ledger._split_whole`) sells it at the venue: one fractional DAY market sale through the order
         manager (`split_fraction`, its intent journalled first; an open one is reused, never doubled). Its fill is
         booked as any sale, and the books and the venue are whole again. Never raises.
+
+        #1203 (audit 4, E-8): sent only inside the regular session of `today` (`_fraction_session_open`; the
+        corporate-action read also runs after the close, where Alpaca would queue a DAY order for the next open),
+        and an open `split_fraction` order of the sleeve is reused whatever its day (its client id carries the day
+        it was sent, so a new day's id would have been a second sale).
+
         10,000-seed run of 14 Dec (seeds 2797258628, 2797258759): only while the session is open. The after-close
         read of the late corporate actions (`_late_actions_closed`) sent this market sale with the market closed;
         once the session's close is booked (`Day.finalized`) nothing is sent: the next open sells it (its session
@@ -846,15 +1016,23 @@ class CorporateActions:
             return
         rid = self._rid()
         session = str(today)
+        in_session: bool | None = None
         for (strategy, sym), s in list(b.sleeves.items()):
             part = s.qty - math.floor(s.qty + 1e-9)
             venue = (bpos.get(sym) or {}).get("qty")
             if part <= 1e-9 or venue is None or abs(float(venue) - round(float(venue))) <= 1e-9:
                 continue
+            if in_session is None:
+                in_session = self._fraction_session_open(today)
+            if not in_session:
+                log.info("split fraction of %s (%s): %g kept until the regular session", sym, strategy, part)
+                continue
             try:
                 om = self._md_om(rid)
                 if om is None:
                     raise RuntimeError("no order manager for the run")
+                if om.working(symbol=sym, strategy=strategy, purposes=("split_fraction",)):
+                    continue  # an open sale of the fraction, of this or an earlier day: reused, never doubled
                 coid = om.next_coid(rid, strategy, sym, session, "split_fraction", side="sell")
                 om.submit(OrderRequest(sym, "sell", round(part, 9), "market", "day", coid), strategy=strategy,
                           purpose="split_fraction", session=session, meta={"reason": "split_fraction"},
@@ -865,6 +1043,18 @@ class CorporateActions:
                 self.store.event("corporate_actions_error", {"day": session, "symbol": sym,
                                                              "error": f"split fraction not sold: {e}"[:200],
                                                              "action": "sold again at the next check"}, rid)
+
+    def _fraction_session_open(self, today: date) -> bool:
+        """#1203: is now inside the regular session of `today` (the engine's session: its open, up to a minute
+        before its close, early closes included)? False without a session of that day. Never raises."""
+        try:
+            d = self.day
+            if d is None or d.day != today:
+                return False
+            now = self.now()
+            return d.open_utc <= now < d.open_utc + timedelta(minutes=int(d.n_min) - 1)
+        except Exception:
+            return False
 
     def _retry_split_fractions(self, b, bpos: Mapping[str, dict]) -> None:
         """Seed 2797251351 (10,000-seed run of 14 Dec): the session start's fraction sale was killed before its

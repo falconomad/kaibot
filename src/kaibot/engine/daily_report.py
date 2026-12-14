@@ -41,7 +41,7 @@ import logging
 import subprocess
 import time
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -90,7 +90,7 @@ def load_fixture(directory: Path = FIXTURE):
 
 
 def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str, screen=None,
-               tickers: list[str] | None = None):
+               tickers: list[str] | None = None, today: date | None = None):
     """The daily store (#124) under `data/daily`: `mode` "pit" (the S&P 500 as it was, #123), "today" (the stocks
     of `universe_file`) or "list" (#1015: exactly `tickers`, a hand-picked custom list, each read under its store key;
     research only, labelled `history_requests.BIAS_LABEL`). The same preparation as scripts/momentum_core.py
@@ -116,7 +116,9 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
                          "(docs/ops/daily_bars.md)")
     member, tr = None, {}
     if mode == "pit":
-        ms = Membership.load(universe=Path(universe_file), store=root)  # #846: the store names its keys
+        # #846: the store names its keys. D4-7: `today` (the live path: the view's last session) fixes which rows of
+        # the membership are in force; None (research) keeps the clock's date, as before
+        ms = Membership.load(universe=Path(universe_file), store=root, today=today)
         cand = [*stocks, *sorted(have - set(stocks) - set(etfs) - {spy})]
         # #845 (audit 3, D-3): by the stored bars, never a retired ticker's dead file while the view needs later days
         km = ms.key_map(cand, last_bar=store_last_bar(root), end=view_end(end))
