@@ -1133,6 +1133,12 @@ class LiveDaily:
         om = self.om
         return set(om.by_id) if om is not None else set()
 
+    def _retry_gone(self) -> None:
+        """Soak of 13 Dec 2026: `cancel_symbol` again for each removed stock whose fail-safe stops could not be
+        adopted (open orders unreadable at the merger)."""
+        for sym, why in list(self._gone_retry.items()):
+            self.cancel_symbol(sym, why)
+
     def _adopt_gone(self, symbol: str) -> list[str] | None:
         """Soak of 13 Dec 2026 (seed 626475047): every resting fail-safe stop of this path's rules in `symbol`, a
         stock no sleeve holds any more, adopted into the order manager so it can be cancelled. None when the open
@@ -1402,8 +1408,7 @@ class LiveDaily:
         self._report_unfilled(om)
         self._report_refused(om)
         self._adopt_filled_stops(om)
-        for sym, why in list(self._gone_retry.items()):  # soak 13 Dec: a merger's fail-safe stop not adopted yet
-            self.cancel_symbol(sym, why)
+        self._retry_gone()  # soak 13 Dec: a merger's fail-safe stop not adopted yet
         self._book_failsafe_closes(om)
         self._prune()
         self._cancel_due()  # an order that was unconfirmed when the halt came is cancelled once it is confirmed
