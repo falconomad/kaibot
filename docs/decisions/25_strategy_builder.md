@@ -21,9 +21,11 @@
   passed the book test on paper (otherwise it is 'a machine for failing honestly'), and not before tenancy (decision
   27, #1260; #478), because trials are counted per user. Audit 4's roadmap places it in stage D (June to September
   2027), paper only."
-  Note: "only after it has passed its own test" is stricter than section 2 point 6 and section 4, which allow a rule
-  that did not pass to run as a labelled, dated experiment. Until the owner says otherwise, the stricter wording
-  applies (Product to confirm with the owner).
+- **Only a rule that passed may run as a paper experiment (the owner, 14 Dec 2026, 21:13 Berlin, in chat with
+  Product).** The record used to carry two versions: the line above ("only after it has passed its own test") and
+  section 2 point 6 and section 4, which let a rule that did not pass run as a labelled, dated experiment. The owner
+  chose the stricter one. Sections 2 and 4 now say so; the server refuses the start of an experiment for any rule
+  whose test did not pass (#1474).
 
 ## 1. The problem it solves
 
@@ -60,9 +62,10 @@ first run; every run is a trial; settings only tighten; one engine for test and 
 5. **Results in the gate's language.** After costs and at doubled costs, against SPY at the rule's own exposure,
    the chance interval and the power line ("this test could detect an edge of N points; yours shows M"). No equity
    curve without the benchmark, no "optimise", no sorting of variants by return (decision 26 row 3).
-6. **Promotion.** Paper only. A rule goes on a user's paper pot only if it passed the sleeve test inside a book that
-   passed the book test; otherwise only as a labelled **experiment** with an end date and a retirement drawdown,
-   the mechanism `trend_momentum` uses today. Earned autonomy: the first four rebalances of a new rule run in "show
+6. **Promotion.** Paper only. A rule runs on a paper pot only as a labelled **paper experiment** with an end date
+   and a retirement drawdown (the mechanism `trend_momentum` uses today), and **only if it passed its own test**
+   (owner, 14 Dec 2026). A rule whose test did not pass, or has no result, cannot run on paper at all; it can be
+   kept, read, copied into a new rule (a new test) or retired. Earned autonomy: the first four rebalances of a new rule run in "show
    me, I confirm" mode.
 7. **Natural language second, and only as a drafter.** An LLM may turn a sentence into a **draft of the five
    fields** as a typed contract (`agents/contracts.py` style), or answer "that needs a feature we do not have".
@@ -82,7 +85,8 @@ that produces a finished strategy, a marketplace or sharing of rules with others
 - A rule built in the UI produces the same decisions in `SimBroker` and on paper (replay equal).
 - Every run has a `trial` row; the budget is enforced server-side, not only in the UI.
 - The hold-out is unreachable from the builder (a test proves it).
-- A rule that fails cannot be switched on except as a labelled, dated experiment.
+- A rule whose test did not pass cannot be switched on at all: the start of a paper experiment (R7) is refused by
+  the server, not only hidden in the UI, and a test proves it (#1474).
 
 ## 5. Effort and dependencies (from the product note)
 
@@ -96,6 +100,7 @@ per-family rule (decision 23), and a book that passed on paper.
   drafts; enforced on the server).
 - "Show me, I confirm" for the first four rebalances: not asked separately; it stays because the decision was
   accepted as written. The lawyer's answer (#1276) may still make it permanent for other users.
+- Paper experiments (14 Dec 2026): only a rule that **passed** its test may start one (section 2 point 6).
 - Build order: dashboard and storage first (from 12 Dec 2026); the engine side (the runner that turns a queued test
   into a `SimBroker` run through the one decision core, and the compile into `Strategy`) after the 16 Dec release.
 

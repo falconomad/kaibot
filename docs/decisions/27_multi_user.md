@@ -4,6 +4,10 @@
   it in January**, which is when decision 22 row 12 ("read-only viewers or a pot per person, and the data
   licences: decide in January") falls due. Sections 2 and 3 are the owner's to take; section 4 (one milestone, no
   duplicates) is backlog housekeeping that Product does now, because it holds whatever she decides.
+- **Amended by the owner on 14 Dec 2026, 21:13 Berlin (#1276, option C): never offer pots to others.** Invited
+  people only watch the owner's run (step A). Step B (a member's own paper pot, a member's paper account) is **out
+  of scope**, so Alpaca Connect is not needed for members and no lawyer's opinion is commissioned for this shape.
+  Section 0 below says what this changes; where the sections after it still describe step B, section 0 applies.
 - **Supersedes:** the draft precondition of `13_multi_user_launch.md` ("only after the engine passes the M4
   go/no-go bar") and the M6 milestone. Decision 13's list of what other users need stays valid as a checklist.
 - **What it changes:** nothing in code, configuration or the live engine. It names the product for invited users,
@@ -11,6 +15,24 @@
 - **Related:** decision 26 (what will not be built), decision 25 (strategy builder, which also waits for tenancy),
   #1276 (owner decision: the lawyer), #1261 (Alpaca Connect's conditions on #480 and #479; section 6, checked
   against Alpaca's pages on 14 Dec 2026).
+
+## 0. The owner's decision of 14 Dec 2026 (#1276)
+
+Owner, 14 Dec 2026 ([comment 7712509730](https://github.com/falconomad/kaibot/issues/1276#issuecomment-7712509730)):
+"**C, never offer pots to others.** Invited people only watch the owner's run. No lawyer's opinion needed for that
+shape; multi-user stories that give others a pot are out of scope."
+
+| Before | Now |
+|---|---|
+| Step A (viewer), then step B (own paper pot) | **Step A only.** Step B is out of scope, not deferred |
+| Members connect their own Alpaca paper account by Alpaca Connect (#480) | **Out of scope.** No member pots and no member paper accounts, so Alpaca Connect is **not needed for members**. Section 6 is kept as research for the record; the owner's Connect steps there are not needed |
+| A worker per member account (#479), member runs in every table (#478's carried-over line), "consent before a run can start" (#91), "revokes broker access" (#90), "engine health per customer" (#92) | **Out of scope** for members. The single owner's run is the only run. #478's access rules and #477 fencing still protect the owner and the viewer screens |
+| The lawyer's opinion before any build work (#84) | **Not commissioned** for the viewer-only shape (the owner's words above) |
+| Named positions on the viewer screen "only if the lawyer's answer allows it" | **Stay off**: with no opinion, viewers see aggregate figures only (decision 26 row 9; audit 4 P-3 on section 86 WpHG). Turning them on would need the opinion first, which is the owner's call |
+| Real money for anyone but the owner | Unchanged: excluded (decision 26 rows 8 and 12) |
+
+The M13 and M29 issues that assumed member pots carry the comment "out of scope by owner decision #1276"; they are
+not closed. Gates for step A in section 3 are unchanged.
 
 ## 1. Why one record
 
@@ -43,9 +65,9 @@ the failed test, and keeps it, stricter, for anything with money.
 
 | Before this | Needed first |
 |---|---|
-| Any build work for step A or B starts | This record accepted; the owner's decision on the lawyer (#1276) taken and the opinion commissioned with the five questions of the product note section 9 (#84 records the answer) |
+| Any build work for step A starts | This record accepted; the owner's decision on the lawyer (#1276): **taken 14 Dec 2026, option C**, no opinion commissioned for the viewer-only shape (section 0) |
 | **Step A, viewer** goes live | #895 (owner's second factor for commands, a licence line per data source, the stray account settled); #896 (what a member sees, with cross-member tests); the experiment label on every member screen |
-| **Step B, own paper pot** goes live | The lawyer's written answers to questions 1 and 2; Alpaca's Connect application accepted for paper, and its written answers on invited members' paper accounts and on showing derived data on file (#1261; conditions and the owner's steps in section 6); M13's conditions before a second user of any kind: #478 tenancy, #479 worker per account, #477 fencing, #480 OAuth, the order-rate and exposure kill switches fired deliberately; consent and terms (#91); privacy (#90) |
+| ~~**Step B, own paper pot** goes live~~ **Out of scope (#1276, section 0)** | Kept for the record: the lawyer's written answers to questions 1 and 2; Alpaca's Connect application accepted for paper, and its written answers on invited members' paper accounts and on showing derived data on file (#1261; conditions and the owner's steps in section 6); M13's conditions before a second user of any kind: #478 tenancy, #479 worker per account, #477 fencing, #480 OAuth, the order-rate and exposure kill switches fired deliberately; consent and terms (#91); privacy (#90) |
 | Charging money | A company; Alpaca's written approval for a commercial app; pricing only if the owner chooses to charge (#93) |
 | Real money for anyone but the owner | Out of scope of this record: a rule that passed the gate, a written opinion, a licence or licensed partner, Alpaca live approval, licensed data (decision 26 rows 8 and 12) |
 
@@ -71,15 +93,23 @@ the failed test, and keeps it, stricter, for anything with money.
   with the cloud move, independently.
 - **No M13 story for step B starts** before the step's gates in section 3 except as design notes; #478 and #477 may
   start once this record is accepted, because they also protect the single owner.
+- **Since 14 Dec 2026 (#1276):** #480 (OAuth), #479 (worker per account) and the member-pot parts of #478, #90, #91
+  and #92 are out of scope and leave the order of work; their issues stay open with the comment "out of scope by
+  owner decision #1276" until Product re-scopes or closes them.
 
 ## 5. Open for the owner when accepting
 
-1. Step A only, or A then B? (Proposal: A in February if #895/#896 are done; B not before the lawyer's answers.)
-2. Named positions on the viewer screen: off until the lawyer answers (proposal), or aggregate only for good.
+1. Step A only, or A then B? **Answered 14 Dec 2026 (#1276): step A only; B is out of scope.** A in February if
+   #895/#896 are done.
+2. Named positions on the viewer screen: **off** (no opinion is commissioned, section 0); aggregate figures only.
 3. The number of invited members (proposal: at most 10) and EU-only.
 4. Confirm that the passed-gate precondition is lifted for paper and kept for money (section 3).
 
 ## 6. Alpaca Connect's conditions (checked by Product on 14 Dec 2026, #1261)
+
+> **Not needed for members (owner decision #1276, 14 Dec 2026).** Member pots and member paper accounts are out of
+> scope, so Kaibot does not register a Connect app and the owner's steps below are not to be done. The research is
+> kept for the record, in case the owner ever reopens step B by a new decision.
 
 Step B places paper orders in other people's Alpaca accounts. Alpaca allows that only through **Alpaca Connect**, its
 OAuth programme. What Alpaca's own pages say today (each page read on 13-14 Dec 2026; "modified" is the page's own

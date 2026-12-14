@@ -18,10 +18,11 @@ written as such, never left blank. No forecast and no promise.
   (`config/profiles.yaml` `experiment_ends_on`; label "<experiment_label>"). Pre-registration:
   `docs/prereg/<rule>.md` (amendments up to <n>).
 - **What it was for:** <from decision 23: e.g. "to measure tracking, fills and stops">.
-- **What this review judges:** <the owner's choice on #1273 (or its successor), quoted>. If that choice was not
-  taken before the review, say so here and judge nothing.
+- **What this review judges:** the owner's choice on #1273 (14 Dec 2026, decision 24 section 8.1): "whether the
+  live book tracked its own test and stayed inside its risk lines (drawdown, cash, exposure); SPY stays as a
+  comparison, not pass/fail". Sections 2 and 2b decide; section 1's SPY rows are printed, never judged.
 
-## 1. Result (after costs, same sessions)
+## 1. Result (after costs, same sessions; SPY is a comparison, not pass or fail)
 
 | | Value | Source |
 |---|---|---|
@@ -41,6 +42,18 @@ written as such, never left blank. No forecast and no promise.
 | Mean absolute daily gap, live against replay, pooled window | | | tracking page (#1241), date |
 | Gap by cause: unfilled orders / data timing / universe / other | | | |
 | Sessions where the target lists differed from the replay's | | | |
+
+## 2b. Did it stay inside its risk lines?
+
+| | Value | Its line | Inside? | Source |
+|---|---|---|---|---|
+| Largest drawdown of the pot | | the retirement line (27% for `trend_momentum`) | | |
+| Cash share: highest, and sessions above the line | | the level's cash line | | |
+| Invested share: highest | | the rule's cap | | |
+| Largest single name and largest sector | | the level's caps and `HARD_CEILINGS` | | |
+| Sessions with a breach, and what the engine did | | none | | |
+
+Each line is the one in force at the run's commit (`config/profiles.yaml`, `risk/gate.py`), named with that commit.
 
 ## 3. Fills, stops and operations
 
