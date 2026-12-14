@@ -1537,7 +1537,17 @@ class World:
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
-            self.daily_all = daily_from(self.history.frames, self.week, self.stocks, self._shapes)
+            old, self.daily_all = self.daily_all, daily_from(self.history.frames, self.week, self.stocks, self._shapes)
+            if a["kind"] == "split":  # triage 5 (soak run 49354192002): the real store keeps its bars RAW (as traded,
+                # ingest/daily_bars.py) and adjusts only the signals at read time; so here only the sig_* series
+                # follow the split, and the raw columns of the sessions before the ex-date stay as they were. A view
+                # loaded after the split (a late decision, a restart) then sizes on the raw close / the split ratio
+                # once, as live, not on an already adjusted close divided again (B resized from 12 to 2, not 5)
+                new = self.daily_all
+                before = (new.dates < np.datetime64(str(a["on"])[:10], "D"))[:, None]
+                keep = {f: np.where(before, getattr(old, f), getattr(new, f))
+                        for f in ("raw_o", "raw_c", "raw_h", "raw_l", "raw_v", "v_first", "v_last")}
+                self.daily_all = replace(new, **keep)
             if self.wide is not None:
                 self.store_all = store_view(self.daily_all, self.wide)
 
@@ -2423,12 +2433,14 @@ class Checker:
         lim = w.rule.builder.limits
         kk = min(float(w.rule.builder.k), lim.atr_risk_pct / 100)
 
+        # triage 5: the split-adjusted series (the shares of now, as the fold's `held`); the raw ones where the
+        # stock has not split, and as traded before an ex-date where it has (the store keeps its bars raw)
         def close(s):
-            return float(data.raw_c[k, col[s]])
+            return float(data.sig_c[k, col[s]])
 
         def atr(s):
             j = col[s]
-            h, lo, c = data.raw_h[k - 19:k + 1, j], data.raw_l[k - 19:k + 1, j], data.raw_c[k - 20:k, j]
+            h, lo, c = data.sig_h[k - 19:k + 1, j], data.sig_l[k - 19:k + 1, j], data.sig_c[k - 20:k, j]
             return float(np.mean(np.maximum(h - lo, np.maximum(abs(h - c), abs(lo - c)))))
 
         held = {s: q for s, q in self.fills_qty.items() if abs(q) > 1e-9}
