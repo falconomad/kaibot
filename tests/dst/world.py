@@ -1918,6 +1918,25 @@ def _trade_day(body: dict) -> str:
     return str(body.get("session") or "")[:10]
 
 
+def left_final_state(was: str | None, now: str, reason: str, *, lost: bool, venue: str | None) -> bool:
+    """Whether an `om_state` from `was` to `now` leaves a final state (a violation). #944: a "lost" verdict is the
+    manager's reading, not the venue's word: the next order of the decision is that same client id sent again
+    (`OrderManager.lost_attempt`), so a record rejected as lost may become an intent again, with exactly that reason;
+    and a rejected record the venue took after all becomes accepted, filled or partially filled. Seed 2797257242
+    (10,000-seed run of 14 Dec): an order called lost and then found at the venue part filled and ended (a DAY
+    order expired, or canceled) is adopted in that final state: allowed only for a lost verdict, adopted from the
+    venue (`adopted:`), and when the venue's own record of that client id (`venue`) says exactly that state.
+    Nothing else leaves a final state."""
+    if was not in TERMINAL or now == was:
+        return False
+    if was == "rejected" and now == "intent" and lost and reason.startswith("resent: called lost"):
+        return False
+    if was == "rejected" and now in ("accepted", "filled", "partially_filled"):
+        return False
+    return not (was == "rejected" and now in ("expired", "canceled") and lost and reason.startswith("adopted:")
+                and venue == now)
+
+
 class Checker:
     """The nine invariants and the eleventh (the tenth, the trading state, is checked at the order seam:
     World._state_seam),
@@ -2028,10 +2047,11 @@ class Checker:
                 # #944: a "lost" verdict is the manager's reading, not the venue's word: the next order of the
                 # decision is that same client id sent again (`OrderManager.lost_attempt`), so a record rejected as
                 # lost may become an intent again, with exactly that reason. Nothing else leaves a final state
-                resent = (was == "rejected" and now == "intent" and self.lost_reason.get(b["coid"], False)
-                          and str(b.get("reason") or "").startswith("resent: called lost"))
-                if was in TERMINAL and now != was and not resent and not (
-                        was == "rejected" and now in ("accepted", "filled", "partially_filled")):
+                venue = next((str(o.get("status")) for o in w.sim.orders.values()
+                              if o.get("client_order_id") == b["coid"]), None) \
+                    if was == "rejected" and now in ("expired", "canceled") else None  # the venue's own record
+                if left_final_state(was, now, str(b.get("reason") or ""), lost=self.lost_reason.get(b["coid"], False),
+                                    venue=venue):
                     w.bad(f"{b['coid']} left its final state {was} for {now}")
                 self.state[b["coid"]] = now
                 self.lost_reason[b["coid"]] = now == "rejected" and str(b.get("reason") or "").startswith("lost")
