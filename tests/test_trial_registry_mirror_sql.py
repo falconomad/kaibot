@@ -45,9 +45,10 @@ def test_0068_is_additive_and_every_function_checks_the_helper_first():
     assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M68.read_text().splitlines())
 
 
-def test_the_migration_record_lists_0068_as_pending():
+def test_the_migration_record_lists_0068_as_applied():
+    """0068 was pending until Product applied it on 12 Dec 2026 (history row 20261212174102, read 14 Dec)."""
     doc = (ROOT / "docs" / "ops" / "migrations_pending.md").read_text()
-    assert re.search(r"^- 0068: \*\*pending\*\*", doc, re.M)
+    assert re.search(r"^- 0068: \*\*applied by Product on 12 Dec 2026", doc, re.M)
     assert "migrations/0068_trial_registry_mirror.sql" in doc
 
 
