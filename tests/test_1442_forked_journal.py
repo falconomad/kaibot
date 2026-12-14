@@ -93,3 +93,18 @@ def test_a_heartbeat_without_a_checksum_is_judged_as_before(tmp_path):
     hb["detail"] = {**hb["detail"], "journal": {k: v for k, v in hb["detail"]["journal"].items() if k != "sum"}}
     a.journal.close()
     assert JournalStore(Journal(tmp_path / "a.sqlite"), remote, live=True).verify_identity()["ok"]
+
+
+def test_an_adopted_fork_starts_until_the_other_file_runs_again(tmp_path):
+    """The owner's `--adopt-journal` accepts what it saw (heartbeat and rows); a new heartbeat or row of the other
+    file afterwards is judged again."""
+    remote = Remote()
+    a, _, order = _fork(tmp_path, remote)
+    b = JournalStore(Journal(tmp_path / "b.sqlite"), remote, live=True)
+    b.verify_identity(adopt=True)
+    b.journal.close()
+    assert JournalStore(Journal(tmp_path / "b.sqlite"), remote, live=True).verify_identity()["ok"]
+    fills(a, order, 1, px=40.0)
+    Replicator(a.journal, remote).pump()  # A's next row reaches Supabase
+    with pytest.raises(IdentityError, match="forked copy"):
+        JournalStore(Journal(tmp_path / "b.sqlite"), remote, live=True).verify_identity()

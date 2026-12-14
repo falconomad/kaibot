@@ -981,14 +981,16 @@ class JournalStore:
         the restored-backup check's case, not this one."""
         out, j = [], self.journal
         hb = obs.get("heartbeat")
-        if hb and hb["id"] == j.journal_id and hb.get("sum") and 0 < hb["seq"] <= j.last_seq():
+        # what an adoption (`--adopt-journal`) accepted stays accepted: only entries beyond what it saw are judged
+        if hb and hb["id"] == j.journal_id and hb.get("sum") and 0 < hb["seq"] <= j.last_seq() \
+                and hb["seq"] > self.known_journals.get(j.journal_id, -1):
             mine = j.sum_at(hb["seq"])
             if mine is not None and mine != str(hb["sum"]):
                 out.append(f"forked copy: the engine's last heartbeat came from another file of this journal (its "
                            f"entry {hb['seq']} is not this file's entry {hb['seq']})")
         for t, row in sorted((getattr(self, "_our_rows", None) or {}).items()):
             n = int(row["jseq"]) - j.id_base
-            if not 0 < n <= j.last_seq():
+            if not 0 < n <= j.last_seq() or n <= self.known_epochs.get(j.epoch, -1):
                 continue
             e = j.at(n)
             if e is None:  # a number skipped by an adoption (`skip_to`): nothing of this file's to compare
