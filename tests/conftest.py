@@ -40,6 +40,9 @@ def pytest_configure(config: pytest.Config) -> None:
     (KAIBOT_TEST_PG) get one: a private local cluster with every migration (tests/pg_scratch.py), one database per
     xdist worker. Never Supabase. Without Postgres binaries, or with KAIBOT_TEST_PG set already, nothing changes."""
     global _SCRATCH
+    import net_guard
+
+    net_guard.install()  # #1440: a connection to a real *.supabase.co host fails the test (see _no_real_supabase)
     from kaibot.engine import event_names
 
     event_names.STRICT = True  # M10 1.22 (#447): an event name the registry lacks fails the test that writes it
@@ -92,6 +95,23 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             tr.write_line(f"{n} tests skipped, more than the {limit} docs/ops/skipped_tests.md accounts for: "
                           "write the new skip down there (or make it run)", red=True)
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+# ---------------------------------------------------------------- #1440: no test reaches a real Supabase project
+
+
+@pytest.fixture(autouse=True)
+def _no_real_supabase():
+    """#1440: tests/net_guard.py refuses every connection to a *.supabase.co host. The code under test may catch that
+    error (it reads like an outage), so the attempt is also recorded and fails the test here, loudly."""
+    import net_guard
+
+    net_guard.take()
+    yield
+    tried = net_guard.take()
+    if tried:
+        pytest.fail("#1440: this test tried to reach a real Supabase project (use the fake store):\n"
+                    + "\n".join(tried), pytrace=False)
 
 
 # ---------------------------------------------------------------- M11 2.6: the hold-out and synthetic test data
