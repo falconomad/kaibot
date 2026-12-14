@@ -170,6 +170,27 @@ chat or an issue.
 
     Each option is written out on #875 and #897.
 
+## I. Fourth audit, area O (#1252, #1258, #1271)
+
+25. **Release tags only from the workflow (#1252, O-1)** is step 11 above. The Mac checks GitHub's record of each
+    tag since #1252, but only the ruleset stops a tag from being moved or deleted. Check that it is on:
+    `gh api 'repos/falconomad/kaibot/rulesets?targets=tag' --jq '.[].name'` prints `release tags`. If the
+    workflow's next tag is refused, tell Product: the bypass's app id differs on this account
+    (`docs/ops/auto_release.md`, "Proposal: a tag ruleset").
+26. **Leaked-password check (#1271, O-10).** Supabase > Authentication > Attack Protection (older dashboards:
+    Providers > Email > Password security): turn on **Prevent use of leaked passwords**. Supabase offers it on paid
+    plans only; if the switch is greyed out on this free project, tell Product, who closes O-10's first half with
+    that reason (sign-in here is by invite and email link). The `net` half is step 19.
+27. **Auth's audit log (#1258, O-9).** Supabase > Authentication > Configuration (or Settings) > **Audit logs**: make
+    sure audit events are written to the project's database (`auth.audit_log_entries`), not only to the log explorer.
+    The record of 12 Dec had no row for an account made and deleted that morning. Since migration 0077
+    (`kaibot.change_log`) the database also records every account created or deleted, by id, whatever this switch
+    says (`docs/ops/change_log.md`).
+28. **The old revisions of #1144 (#1271, O-13).** On issue #1144, click **edited** beside the issue's text, open
+    each revision from before 12 Dec 2026, 10:00 UTC and choose **Delete revision from history**. GitHub keeps them
+    until you do, and the helper's address is in them. Only the issue's author or a repository admin can do this,
+    and no API can.
+
 ## Later, not yet (they wait for other work first)
 
 - **The trading keys out of Vercel, then one rotation** (#835, steps 3-6 of `docs/ops/secrets.md`, "Vercel's
