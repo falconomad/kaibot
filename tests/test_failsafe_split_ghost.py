@@ -10,6 +10,12 @@ close-5 flatten sold those 8 as "intraday" shares no sleeve explains: a wrong or
 Rule (Product, 14 Dec): at the flatten, a symbol with a split in the last `failsafe.SPLIT_HOLD_DAYS` days, booked by
 the ledger (the local journal's `split` rows) or posted by the venue (a SPLIT activity), whose venue count differs from
 the book's, is not sold; it is reported as held with an alarm. Everything else the flatten does is unchanged.
+
+Only a REVERSE split can leave ghost shares (the venue shows more than exist). A forward split left unapplied shows
+fewer shares than exist; the flatten sells them as before (seed 2797244405, tests/dst/test_dst_split_credit_fold.py:
+the fail-safe's sale and support's credit adopted on the flat book). The booked ratio tells; for a split only the
+venue posted (its SPLIT row has no ratio) the venue's entry and current prices tell, and with no usable price the
+symbol is held.
 """
 
 from __future__ import annotations
@@ -25,13 +31,17 @@ MD = "trend_momentum"
 TODAY = date(2026, 11, 27)
 
 
-def _pos(**q) -> dict:
-    return {s: {"symbol": s, "qty": str(v), "current_price": "298.0"} for s, v in q.items()}
+def _pos(entry="149.0", last="298.0", **q) -> dict:
+    """Positions; by default the prices of a 1-for-2 reverse split the venue has not applied (entry on the old basis,
+    the current price on the new one)."""
+    return {s: {"symbol": s, "qty": str(v), "avg_entry_price": entry, "current_price": last} for s, v in q.items()}
 
 
-def _book(sleeves=(), splits=()) -> failsafe.BookView:
-    return failsafe.BookView([failsafe.SleeveView(MD, s, q) for s, q in sleeves], "journal", 1,
-                             split_names=frozenset(splits))
+def _book(sleeves=(), splits=None) -> failsafe.BookView:
+    """`splits`: symbol -> booked ratio; a set of names means 1-for-2 reverse splits."""
+    splits = splits or {}
+    ratios = dict(splits) if isinstance(splits, dict) else dict.fromkeys(splits, 0.5)
+    return failsafe.BookView([failsafe.SleeveView(MD, s, q) for s, q in sleeves], "journal", 1, split_names=ratios)
 
 
 # ------------------------------------------------------------------ the pure plan
@@ -72,6 +82,36 @@ def test_other_symbols_are_flattened_as_before():
     assert p.close == ["E"] and p.split_held == {"D": 8.0}
 
 
+def test_a_forward_split_the_ledger_booked_is_flattened_as_before():
+    # seed 2797244405's shape: a 2-for-1 the venue left unapplied shows FEWER shares than exist; all of them are real
+    p = failsafe.plan(_pos(D=16, entry="150.0", last="75.0"), [], _book([("D", 0.0)], splits={"D": 2.0}),
+                      flatten=True)
+    assert p.close == ["D"] and not p.split_held
+
+
+def test_a_venue_only_split_with_forward_prices_is_flattened_as_before():
+    p = failsafe.plan(_pos(D=16, entry="150.43", last="75.2"), [], _book([("D", 0.0)]), flatten=True,
+                      split_names={"D"})
+    assert p.close == ["D"] and not p.split_held
+
+
+def test_a_venue_only_split_with_no_usable_price_is_held():
+    for entry, last in (("150.0", None), (None, "75.0"), ("150.0", "0"), ("x", "75")):
+        p = failsafe.plan(_pos(D=16, entry=entry, last=last), [], _book([("D", 0.0)]), flatten=True,
+                          split_names={"D"})
+        assert not p.close and p.split_held == {"D": 16.0}, (entry, last)
+
+
+def test_the_booked_ratio_wins_over_the_prices():
+    # a booked reverse split holds even when the prices look forward; a booked forward one sells even when they
+    # look reverse
+    p = failsafe.plan(_pos(D=8, entry="150.0", last="75.0"), [], _book([("D", 0.0)], splits={"D": 0.5}),
+                      flatten=True, split_names={"D"})
+    assert p.split_held == {"D": 8.0}
+    p = failsafe.plan(_pos(D=8), [], _book([("D", 0.0)], splits={"D": 2.0}), flatten=True, split_names={"D"})
+    assert p.close == ["D"] and not p.split_held
+
+
 def test_outside_the_flatten_nothing_changes():
     p = failsafe.plan(_pos(D=8), [], _book([("D", 0.0)], splits={"D"}), flatten=False)
     assert not p.close and not p.split_held
@@ -92,7 +132,14 @@ def test_recent_splits_reads_the_runs_split_rows_of_the_last_days():
     rows = [(1, "", "split", {"run_id": 1, "symbol": "D", "ex_date": "2026-11-27", "ratio": 0.5}),
             (2, "", "split", {"run_id": 1, "symbol": "OLD", "ex_date": "2026-11-01", "ratio": 2.0}),
             (3, "", "split", {"run_id": 2, "symbol": "X", "ex_date": "2026-11-26", "ratio": 2.0})]
-    assert failsafe.recent_splits(_Journal(rows), 1, TODAY) == frozenset({"D"})
+    assert failsafe.recent_splits(_Journal(rows), 1, TODAY) == {"D": 0.5}
+
+
+def test_recent_splits_keeps_the_smallest_ratio_and_reads_the_date_from_the_key():
+    rows = [(1, "", "split", {"run_id": 1, "symbol": "D", "ref": "split:D:2026-11-25:2", "ratio": 2.0}),
+            (2, "", "split", {"run_id": 1, "symbol": "D", "ex_date": "2026-11-26", "ratio": 0.5}),
+            (3, "", "split", {"run_id": 1, "symbol": "E", "ex_date": "2026-11-26", "ratio": "x"})]
+    assert failsafe.recent_splits(_Journal(rows), 1, TODAY) == {"D": 0.5, "E": 0.0}
 
 
 def test_recent_splits_never_raises():
@@ -100,7 +147,7 @@ def test_recent_splits_never_raises():
         def entries(self, **_):
             raise RuntimeError("journal gone")
 
-    assert failsafe.recent_splits(Bad(), 1, TODAY) == frozenset()
+    assert failsafe.recent_splits(Bad(), 1, TODAY) == {}
 
 
 # ------------------------------------------------------------------ the watchdog's flatten

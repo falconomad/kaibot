@@ -292,6 +292,7 @@ class Watchdog:
         self._protected_at: datetime | None = None
         self._sent: dict[tuple[str, str], tuple[datetime, int]] = {}  # stops sent: (strategy, symbol) -> (when, qty)
         self._listed: set[str] = set()
+        self._split_names: set[str] = set()  # seed 772049902: the venue's recent SPLIT rows (read at the flatten)
         self._gen: dict[tuple, int] = {}  # #585: (purpose, strategy, symbol, session) -> the generation in use
         self._alarms: tuple = ()
         self.tripped = False
@@ -400,8 +401,7 @@ class Watchdog:
                         type(e).__name__, str(e)[:120])
             return set()
 
-    def _plan(self, flatten: bool, orders: list[dict] | None = None,
-              split_names: set[str] | frozenset[str] = frozenset()) -> failsafe.Plan:
+    def _plan(self, flatten: bool, orders: list[dict] | None = None) -> failsafe.Plan:
         positions = self.broker.positions()
         if orders is None:
             try:
@@ -410,7 +410,9 @@ class Watchdog:
                 log.exception("open-orders read failed: multi-day shares from the book only")
                 orders = []
         self._listed = {str(o.get("client_order_id") or "") for o in orders}  # #585: what this plan counted
-        p = failsafe.plan(positions, orders, self._read_book(), flatten=flatten, split_names=split_names)
+        # seed 772049902: the venue's recent SPLIT rows, read by the flatten just before (`_venue_splits`)
+        p = failsafe.plan(positions, orders, self._read_book(), flatten=flatten,
+                          split_names=self._split_names if flatten else ())
         now = self.now()
         kept = []
         for st in p.stops:  # a stop this watchdog sent a moment ago may not be listed yet: never send it twice
@@ -561,14 +563,16 @@ class Watchdog:
         failed: dict[str, str] = {}
         out.setdefault("kept", {})
         try:
-            p = self._plan(True, split_names=self._venue_splits())
+            self._split_names = self._venue_splits()
+            p = self._plan(True)
+            held = dict(getattr(p, "split_held", None) or {})
             if not p.multi_day:
-                # nothing held overnight: exactly the old flatten (seed 772049902: but a recent split's ghost is held)
-                p.close = [s for s in self.broker.positions() if s not in p.split_held]
-            if p.split_held:
-                out["split_held"] = dict(p.split_held)
-                log.error("close minus 5 min: not sold, a recent split and the venue's count is not the book's: %s",
-                          p.split_held)
+                # nothing held overnight: exactly the old flatten (seed 772049902: but a reverse split's ghost is held)
+                p.close = [s for s in self.broker.positions() if s not in held]
+            if held:
+                out["split_held"] = held
+                log.error("close minus 5 min: not sold, a recent reverse split and the venue's count is not the "
+                          "book's: %s", held)
             jobs = [(s, None, []) for s in p.close] + list(p.sell)
             out["kept"] = p.multi_day
         except Exception as e:
