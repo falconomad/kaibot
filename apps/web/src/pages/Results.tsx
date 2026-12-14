@@ -200,13 +200,15 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
       <ul className="rows res-weekrows" aria-label="Weeks, newest first">
         {rows.map((w) => (
           <li key={w.monday}>
-            {/* axe label-content-name-mismatch: the spoken name starts with the words on the button (lane web8) */}
-            <button type="button" className="row res-week" aria-label={`${span(w.fig.from, w.fig.to)}${w.soFar ? " · so far" : ""}: ${w.said}`} onClick={() => onOpen(w)}>
+            {/* axe label-content-name-mismatch: no aria-label; the name is the week's visible words, then the spoken
+                summary (results_page.md section 7); the figures shown are not read twice (lane web8) */}
+            <button type="button" className="row res-week" onClick={() => onOpen(w)}>
               <span className="row-mid">
                 <b>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : w.fig.sessions < 5 ? ` · ${w.fig.sessions} session${w.fig.sessions === 1 ? "" : "s"}` : ""}</b>
-                <span className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "Orders loading…" : w.sentence}</span>
+                <span className="sr-only">: {w.said}</span>
+                <span aria-hidden="true" className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "Orders loading…" : w.sentence}</span>
               </span>
-              <span className="row-end num">
+              <span className="row-end num" aria-hidden="true">
                 <b className={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</b>
                 <span className="muted">SPY {arrowPct(w.fig.spyPct)}</span>
               </span>
