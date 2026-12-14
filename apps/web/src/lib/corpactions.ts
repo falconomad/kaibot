@@ -68,17 +68,17 @@ export function caEvent(e: Ev): CaEvent | null {
   if (e.type === "spin_off_adopted") {
     const parent = words(p.parent, 10), symbol = words(p.symbol, 10), q = qtyOf(p.qty);
     return parent && symbol ? { ts: e.ts, type: e.type, symbol, head: `Added ${shares(q)}${symbol} from the ${parent} spin-off: sells at tonight's close`, tone: "note", icon: "bought",
-      line: "Multi-day book", detail: `${parent} spun off ${symbol}, and the shares arrived in the paper account. ${NAME} took them into its books and sells them at the next closing auction; it doesn't keep stocks it didn't choose.` } : null;
+      line: "The pot", detail: `${parent} spun off ${symbol}, and the shares arrived in the paper account. ${NAME} took them into its books and sells them at the next closing auction; it doesn't keep stocks it didn't choose.` } : null;
   }
   if (e.type === "symbol_change_adopted") {
     const from = words(p.symbol, 10), to = words(p.new_symbol, 10);
     return from && to ? { ts: e.ts, type: e.type, symbol: to, head: `Renamed: ${from} is now ${to}`, tone: "note", icon: "took",
-      line: "Multi-day book", detail: `${from} trades as ${to} from now on. Same shares, same cost; the books follow the new ticker.` } : null;
+      line: "The pot", detail: `${from} trades as ${to} from now on. Same shares, same cost; the books follow the new ticker.` } : null;
   }
   if (e.type === "corporate_action_not_adopted") {
     const symbol = words(p.symbol, 10), kind = KIND[String(p.kind)] ?? words(p.kind, 30)?.replace(/_/g, " ") ?? "corporate action", why = words(p.why, 200);
     return symbol ? { ts: e.ts, type: e.type, symbol, head: `Couldn't take in the ${symbol} ${kind}: no new buys until it's checked`, tone: "alert", icon: "halt",
-      line: "Multi-day book", detail: `The books and the paper account disagree after the ${symbol} ${kind}${why ? `: ${why}` : ""}. New buys stay blocked until the paper account is checked.` } : null;
+      line: "The pot", detail: `The books and the paper account disagree after the ${symbol} ${kind}${why ? `: ${why}` : ""}. New buys stay blocked until the paper account is checked.` } : null;
   }
   return null;
 }

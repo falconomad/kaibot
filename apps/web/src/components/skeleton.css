@@ -1,0 +1,7 @@
+/* #1371 (type_shape_scale.md section 3): a skeleton takes the corner of what it stands for: a line of text 8, a row
+   16, a card 24, a chip or a round tile the pill. Classes, not inline radii. (.sk-row is the layout of a row of
+   skeleton cards, app.css; the row shape is .sk-box.) */
+.sk.sk-line { border-radius: var(--r-tag); }
+.sk.sk-box { border-radius: var(--r-row); }
+.sk.sk-card { border-radius: var(--r-card); }
+.sk.sk-chip { border-radius: var(--r-pill); }

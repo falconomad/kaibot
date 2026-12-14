@@ -117,9 +117,9 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("a sale the watchdog made is listed under Buys & sells from kb_health, before 0056, with its reason and time", async () => {
     await start(TAPE, [WD]);
     await activate(chip("Orders"));
-    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the watchdog while the engine was down · 21:31 (15:31 ET) | $2,906.20");
+    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the backup guard while kaibo was down · 21:31 (15:31 ET) | $2,906.20");
     await activate(row("BIIB"));
-    expect(sheet()).toContain("Why it soldclosed by the watchdog while the engine was down");
+    expect(sheet()).toContain("Why it soldclosed by the backup guard while kaibo was down");
     expect(sheet()).toContain("Filled at the broker Mon 30 Nov 15:31:02 ET (21:31:02 CET)");
   });
 
@@ -134,7 +134,7 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("a fail-safe stop's fill says so, whatever the decision said for the stock", async () => {
     await start([DM, ...TAPE]);
     await activate(chip("Orders"));
-    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · fail-safe stop filled while the engine was down · 20:02 (14:02 ET) | $2,460.40");
+    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · last-resort stop filled while kaibo was down · 20:02 (14:02 ET) | $2,460.40");
   });
 
   it("a row without the broker's time keeps the booking time and its sheet says which it is", async () => {

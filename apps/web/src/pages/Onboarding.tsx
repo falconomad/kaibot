@@ -61,10 +61,10 @@ export function Onboarding() {
           : runs.isError ? <ErrorState what="Your runs" error={runs.error} retry={() => { void runs.refetch(); }} />
           : current && !overSeen ? (
           <section className="card startover" aria-labelledby="over-h">
-            <h1 id="over-h" style={{ margin: "0 0 8px", fontSize: 20 }}>You have a run in progress</h1>
+            <h1 id="over-h" style={{ margin: "0 0 8px", fontSize: "var(--t-lg)" }}>You have a run in progress</h1>
             {book.isPending ? <p className="skeleton" role="status">Loading what this run holds…</p>
               : book.isError || !held ? <ErrorState what="What this run holds" error={book.error} retry={() => { void book.refetch(); }} />
-              : <p className="num" style={{ fontSize: 18 }}>{current.label ?? `Run ${current.id}`}: {held.stocks
+              : <p className="num" style={{ fontSize: "var(--t-lg)" }}>{current.label ?? `Run ${current.id}`}: {held.stocks
                   ? `${stocksWord(held.stocks)} worth ${money(held.invested)}`
                   : "no stocks"}{held.pot !== null ? `, pot ${money(held.pot)}` : ""}{current.started_on ? `, started ${dateWord(current.started_on)}` : ""}.</p>}
             <p><b>Starting over {held && held.stocks ? `sells all ${stocksWord(held.stocks)}` : "sells everything it holds"} as soon as the market is open, and ends this run for good.</b>{" "}
@@ -81,7 +81,7 @@ export function Onboarding() {
 
         {step === 1 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 4px", fontSize: 20 }}>How much paper money should {NAME} trade?</h1>
+            <h1 style={{ margin: "0 0 4px", fontSize: "var(--t-lg)" }}>How much paper money should {NAME} trade?</h1>
             <p className="muted" style={{ marginTop: 0 }}>Simulated money only. {NAME} keeps its own ledger at exactly this amount and never uses more.</p>
             <div style={{ display: "flex", alignItems: "center", gap: 12, maxWidth: "100%" }}>
               <button aria-label="Less" onClick={() => setAmount(clamp(amount - 500))}>−</button>
@@ -90,14 +90,14 @@ export function Onboarding() {
                 onBlur={() => setAmount(clamp(amount))} />
               <button aria-label="More" onClick={() => setAmount(clamp(amount + 500))}>+</button>
             </div>
-            <p className="muted" style={{ fontSize: 13 }}>$1,000 to $100,000 · trades in USD</p>
+            <p className="muted" style={{ fontSize: "var(--t-cap)" }}>$1,000 to $100,000 · trades in USD</p>
           </section>
         )}
 
         {step === 2 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 4px", fontSize: 20 }}>Choose a level</h1>
-            <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setLevelInfo(true)} style={{ minHeight: 44, fontSize: 15 }}>What does a level mean?</button>
+            <h1 style={{ margin: "0 0 4px", fontSize: "var(--t-lg)" }}>Choose a level</h1>
+            <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setLevelInfo(true)} style={{ minHeight: 44, fontSize: "var(--t-sm)" }}>What does a level mean?</button>
             <Sheet open={levelInfo} onClose={() => setLevelInfo(false)} title="What a level means">
               <p>A level sets how much room {NAME} has: how much of the pot it may put in stocks, the most in any one stock, and how far the pot
                 may fall below its peak before the rule ends.</p>
@@ -118,13 +118,13 @@ export function Onboarding() {
                 );
               })}
             </div>
-            <p className="muted" style={{ fontSize: 13 }}>Only limits are shown, because they are rules, not forecasts.</p>
+            <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Only limits are shown, because they are rules, not forecasts.</p>
           </section>
         )}
 
         {step === 3 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>The contract</h1>
+            <h1 style={{ margin: "0 0 8px", fontSize: "var(--t-lg)" }}>The contract</h1>
             {exps.length ? (
               <p><b>What {NAME} does:</b> trades liquid US stocks with paper money, on its own.
                 {exps.map((e) => {
@@ -138,8 +138,8 @@ export function Onboarding() {
             )}
             <p><b>What to expect:</b> success means beating SPY and cash after costs, by a small margin. Expect 4–5 losing days in 10, and some red weeks.
               The replays so far show no reliable edge.</p>
-            <p><b>What it won't do:</b> promise profit, or go live on its own. That takes a rule passing the go / no-go test set in advance, on its live paper record, then a conversation.</p>
-            <p><b>What you keep:</b> pause entries, and flatten and stop. Level changes apply from the next session.</p>
+            <p><b>What it won't do:</b> promise profit, or go live on its own. That takes a rule passing the pass mark set in advance in its written test plan, on its live paper record, then a conversation.</p>
+            <p><b>What you keep:</b> pause buying, and sell everything and end the run. Level changes apply from the next session.</p>
             <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
               I understand this is an experiment and losing days are part of it.
@@ -149,8 +149,8 @@ export function Onboarding() {
 
         {step === 4 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>Ready</h1>
-            <p className="num" style={{ fontSize: 18 }}>{money(amount)} · {lv.name} · up to {BOOK_LEVELS[level].capPct}% in stocks · ends at {BOOK_LEVELS[level].endPct}% below the peak</p>
+            <h1 style={{ margin: "0 0 8px", fontSize: "var(--t-lg)" }}>Ready</h1>
+            <p className="num" style={{ fontSize: "var(--t-lg)" }}>{money(amount)} · {lv.name} · up to {BOOK_LEVELS[level].capPct}% in stocks · ends at {BOOK_LEVELS[level].endPct}% below the peak</p>
             {current && held && (
               <div className="startover-warn" role="note">
                 <p style={{ margin: 0 }}><b>{held.stocks

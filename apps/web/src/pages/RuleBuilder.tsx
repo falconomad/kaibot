@@ -174,7 +174,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
       <ul className="rule-locked">
         {lockedRows(level).map((r) => <li key={r.label}><Lock /><span><span className="rule-locked-label">{r.label}</span><span className="muted">{r.value}</span></span></li>)}
       </ul>
-      <p className="muted" style={{ marginBottom: 0, fontSize: 15 }}>{LOCKED_WHY}</p>
+      <p className="muted" style={{ marginBottom: 0, fontSize: "var(--t-sm)" }}>{LOCKED_WHY}</p>
     </section>
   );
 

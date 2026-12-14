@@ -100,13 +100,13 @@ export function MfaCard() {
   return (
     <section className="card" aria-labelledby="mfa-h">
       <h2 id="mfa-h" style={{ marginBottom: 4 }}>Two-factor sign-in</h2>
-      <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>
+      <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>
         {list.isPending ? "Sign-in can also ask for the 6-digit code from an authenticator app."
           : verified.length > 0 ? "On. Each new sign-in asks for the 6-digit code from your authenticator app after the email link."
           : "Off. Add an authenticator app (1Password, Google Authenticator, Authy …) and sign-in will also ask for its 6-digit code."}
       </p>
 
-      {verified.length > 0 && <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>{LOST_AUTHENTICATOR}</p>}
+      {verified.length > 0 && <p className="muted" style={{ fontSize: "var(--t-cap)", marginTop: 0 }}>{LOST_AUTHENTICATOR}</p>}
 
       {list.isError && <p className="loss" role="alert">Couldn't load your authenticator apps: {(list.error as Error).message}{" "}
         <button type="button" onClick={() => { void list.refetch(); }}>Try again</button></p>}
@@ -128,7 +128,7 @@ export function MfaCard() {
         <form onSubmit={confirm} style={{ display: "grid", gap: 10 }}>
           <p style={{ margin: 0 }}>1. Scan this QR code with your authenticator app.</p>
           <img src={enrolling.qr} alt={`QR code to add ${NAME} to your authenticator app`} width={180} height={180}
-            style={{ background: "#fff", padding: 8, borderRadius: 8 }} />
+            style={{ background: "#fff", padding: 8, borderRadius: "var(--r-tag)" }} />
           <p style={{ margin: 0 }}>Or type this key into the app:</p>
           <code aria-label="Secret key" style={{ wordBreak: "break-all", userSelect: "all" }}>{enrolling.secret}</code>
           {/* M-11 (audit 4, #1268): on the phone itself the QR code can't be scanned by the same phone. The otpauth link opens
