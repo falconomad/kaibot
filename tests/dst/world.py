@@ -2062,6 +2062,15 @@ class Checker:
                         self.fills_cash += (total - whole) * float(b["price"])
                         total = float(whole)
                     self.fills_qty[sym] = total
+            elif kind == "split_credit":  # #1181: support's correction of a split the paper venue did not apply,
+                # credited after the run sold the stock: the venue's new whole shares, no cash. Nightly soak of 13 Dec
+                # 2026 (seed 626374707): never folded here, so the ledger's credited shares read as shares with no
+                # fill. Once per split key, shared with `split` (the ledger's `_seen`: no SPLIT row books it again)
+                ref = str(b.get("ref") or f"{b['symbol']}:{b.get('ex_date')}:{b.get('ratio')}")
+                held = sum(float(v) for v in dict(b.get("sleeves") or {}).values() if float(v) > 0)
+                if (b.get("run_id"), ref) not in self.split_refs and held > 0 and float(b["qty"]) > 0:
+                    self.split_refs.add((b.get("run_id"), ref))
+                    self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + float(b["qty"])
             elif kind == "spinoff":  # the spun-off shares, adopted (no cash: the cost basis moves)
                 self.fills_qty[b["new_symbol"]] = self.fills_qty.get(b["new_symbol"], 0.0) + float(b["qty"])
             elif kind == "symbol_change":  # audit 3, E-2: the same shares under the new ticker (no cash)

@@ -62,3 +62,5 @@
 2797085753 summer book_loop         # T-12 ruling (#1218): B 23 fills 11; the 08-04 send is missed and goes out late (late_of) without B: the newer decision's send replaces the plan; the book keeps 11
 2797083314 thanksgiving book_loop   # T-13 ruling (#1219): C 40 fills 20, a 3-for-1 split before the next session: no carry on the old basis; the book keeps 60
 2797083388 october_gap book_loop liveness # T-3 (#1293, engine fix #1318): a late execution of a part-filled buy after a 3-for-1 split, booked in post-split terms by the ledger and by the checker's fold (was 25 vs the venue's 33)
+626374707 thanksgiving_no_calendar book_loop # soak 13 Dec (run 49135274574): a paper split unapplied, C sold, support's correction credited 38 as #1181's split_credit; the checker's fold never folded that kind (checker fix, test_dst_split_credit_fold)
+626475047 christmas_no_calendar book_loop # soak 13 Dec (run 49135274574): a 2-min pause, the watchdog's stop on B never adopted, a cash merger at the open: cancel_symbol now adopts and cancels it; the account guard blocked every buy (test_soak_30nov_failsafe_stops)
