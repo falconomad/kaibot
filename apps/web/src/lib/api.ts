@@ -1,6 +1,7 @@
 import { noteServerTime } from "./serverclock";
 import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
 import { coerce } from "./coerce";
+import { newKey } from "./intentkey";
 import { parseBook, parseSeries } from "./book";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
@@ -55,6 +56,8 @@ export interface Overview {
   segments?: { level: Level; from_session: string }[];
   halts_today?: Halt[];
 }
+/** kb_push_list (decision 28): one row per device that receives notifications. */
+export interface PushDevice { endpoint: string; device: string | null; kinds: string[]; created_at: string; last_ok: string | null; last_error: string | null }
 export interface Halt { kind: string; reason: string; ts: string; run_id?: number | null; session?: string | null }
 export interface Evidence {
   n: number; pnl: number; mean_r: number | null; sd_r: number | null; t: number | null; ci_lo: number | null; ci_hi: number | null;
@@ -288,6 +291,11 @@ export const api = {
   inviteList: async () => fixInviteList(await optional(() => rpc<InviteList>("kb_invite_list"))),
   /** 0046 (#635): null while the migration is not applied. */
   inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
+  // Web push (decision 28, #1233; Backend-quant's migration). Each is null until the migration is applied.
+  pushList: () => optional(() => rpc<PushDevice[]>("kb_push_list")),
+  pushSubscribe: (s: { endpoint: string; p256dh: string; auth: string; kinds: string[]; device: string }) =>
+    optional(() => rpc<{ ok: boolean }>("kb_push_subscribe", { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_kinds: s.kinds, p_device: s.device })),
+  pushUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_push_unsubscribe", { p_endpoint: endpoint })),
   runs: async () => (await rpc<Run[]>("kb_runs")).map(fixRun),
   overview: async (run: number) => {
     const o = await rpc<Overview>("kb_overview", { p_run: run });
@@ -304,8 +312,10 @@ export const api = {
     const r = await rpc<TradeDetail | null>("kb_trade", { p_id: id });
     return r ? { ...r, trade: fixTrade(r.trade), run: fixRun(r.run), room: r.room ? coerce(r.room) : null } : null;
   },
-  command: (kind: CommandKind, payload: Record<string, unknown> = {}) =>
-    rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: crypto.randomUUID(), p_payload: payload }),
+  /** W4-09 (#1189): `idem` is the intent's key (lib/intentkey.ts): a retry or a second click of one intent sends the
+   *  same key, so kb_command queues it once. */
+  command: (kind: CommandKind, payload: Record<string, unknown> = {}, idem: string = newKey()) =>
+    rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload }),
   evidence: async (run: number) => coerce(await rpc<Evidence>("kb_evidence", { p_run: run })),
   report: async (run: number, session?: string) =>
     coerce(await rpc<Report>("kb_report", { p_run: run, p_session: session ?? null })),
@@ -375,8 +385,12 @@ export const api = {
     parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
   // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
   book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
+  /** #1321: the book at one session's close (kb_book's p_session), for what each stock added in a period. */
+  bookAt: async (run: number, session: string) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: session }), run),
   /** #229 (migration 0020): null while 0020 isn't applied (the function does not exist yet). */
   multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
+  /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
+  priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
   /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from

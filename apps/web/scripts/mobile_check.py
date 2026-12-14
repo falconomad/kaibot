@@ -10,7 +10,8 @@ production data, account or key is used.
     cd apps/web && VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock npm run build
     python scripts/mobile_check.py --dist dist [--routes home,tape] [--widths 390] [--json out.json] [--interact]
 
---interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440); the tab bar has five 48 px items; every page
+--interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440; one row of at most 72 px with a
+More menu at 820 and 1024, #1347); the tab bar has five 48 px items; every page
 is reachable from the tab bar or More; the experiment sheet opens as a dialog with focus inside, closes on Escape and
 returns focus; and with reduced motion on, nothing animates.
 
@@ -36,6 +37,9 @@ offline in market hours and the dashboard's copy behind: "last seen on <host>" (
 "Since you last looked" with its rows (N10), the price-source line in Home's details (N12), the halt reason as a chip
 on Engine that opens a sheet with the engine's words, "How kaibo decides" from More, and with kb_overview failing at
 the connection, "Can't reach kaibo's database" (N9).
+--interact also loses the connection after Home has loaded (fourth audit M-1, M-2; #1279), at 360, 375, 390 and 430 px:
+the database stops answering and the clock moves on 3 minutes, then the device goes offline. The strip that dates the
+figures is on screen each time, and the header says the connection is lost, never "Not running", "Off" or "needs you".
 
 --interact also checks the honest texts of the third audit (W-2, W-3, W-4, W-6), at 360, 375, 390 and 430 px, with a
 book like the live one (six stocks without a stop order by design, 13% invested) and the engine blocking buys while
@@ -268,7 +272,9 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     return row
 
 
-REACH = ["/", "/positions", "/activity", "/health", "/more", "/report", "/gate", "/strategy", "/settings", "/start", "/how"]
+# Page map v5 (#1322): the seven destinations and Help, from the tab bar or More (Results and Rule lead to /report and
+# /strategy until their pages are on main, src/routes.ts DEST). Go / no-go and Start over are two steps (Results, Settings).
+REACH = ["/", "/positions", "/activity", "/safety", "/more", "/report", "/strategy", "/settings", "/how"]
 
 # The name and the logo as the browser has them (#254): the tab title, the header, the manifest, and every icon the page
 # and the manifest point to (each must load as an image of the size it claims).
@@ -475,7 +481,7 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append(f"PAPER is a tag on the logo's top right: its top on the letters' top, 4-6 px after them, text 12 px or more: {hdr}")
     if hdr["rows"] != 1 or abs(hdr["hug"]) > 0.5:
         fails.append(f"header: one row, and the logo's box must hug its letters: {hdr}")
-    if [t[0] for t in tabs] != ["Home", "Positions", "Activity", "Engine", "More"] or any(t[1] < 48 for t in tabs):
+    if [t[0] for t in tabs] != ["Home", "Positions", "Activity", "Safety", "More"] or any(t[1] < 48 for t in tabs):
         fails.append(f"tab bar: {tabs}")
     links = set(pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => a.getAttribute('href'))"))
     pg.click("nav.tabbar a[href='/more']")
@@ -543,6 +549,28 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         print(f"{w} px: header", wide[0], "px, wordmark", wide[1], "px, halt chip", wide[2])
         if wide != [80, 40, True]:
             fails.append(f"at {w} px the header is {wide[0]} px and the wordmark {wide[1]} px, halt chip {wide[2]} (want 80, 40 and the chip)")
+        ctx.close()
+    # #1347 (page_map_v5.md section 4): at 820 and 1024 px the header is one row of at most 72 px, the links after the
+    # fourth are in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
+    for w in (820, 1024):
+        ctx = context(browser, now, viewport={"width": w, "height": 1000})
+        ctx.add_init_script(session)
+        ctx.route("**/*", serve(mock_data.Mock("running", now), dist, now))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        pg.wait_for_timeout(800)
+        tab = pg.evaluate("""(() => { const hd = document.querySelector('header.top'); const kids = [...hd.children].filter((e) => e.getBoundingClientRect().height > 0);
+          const tops = new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top / 8)));
+          return [Math.round(hd.getBoundingClientRect().height), tops.size, hd.scrollWidth <= hd.clientWidth + 1,
+            !!document.querySelector('header.top .nav-more button[aria-haspopup=menu]')]; })()""")
+        pg.click("header.top .nav-more button")
+        opened = pg.evaluate("[document.activeElement?.getAttribute('role'), document.querySelectorAll('.navmenu-pop [role=menuitem]').length]")
+        pg.keyboard.press("Escape")
+        back = pg.evaluate("document.activeElement?.closest('.nav-more') !== null && !document.querySelector('.navmenu-pop')")
+        print(f"{w} px: header", tab[0], "px,", tab[1], "row(s), fits", tab[2], "| More menu", opened, "escape returns focus", back)
+        if tab[0] > 72 or tab[1] != 1 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] < 2 or not back:
+            fails.append(f"at {w} px the header is {tab[0]} px in {tab[1]} rows (want one row, at most 72), fits {tab[2]}; More menu {opened}, focus back {back}")
         ctx.close()
     # 360x640, the smallest phone (25 Nov 2026, the 37.5 and 50 px logos): the header is one 72 px row with nothing past
     # its edge, the halt chip in it, and sign-in's card, its button included, fits the screen with no scroll.
@@ -696,6 +724,9 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
             bad.append(f"the same-amount line in the hero: {same}")
         # W-6: what the calendar knows, and which holdings it has no data for
         report = (now.date() + dt.timedelta(days=65)).strftime("%-d %b")
+        # UI-10 (format helper): a date away from this year reads "Sat 23 Jan 2027"; both spellings are the same date
+        if m["earnings"] and m["earnings"][0] == f"No report in the next 30 days for PFE ({(now.date() + dt.timedelta(days=65)).strftime('%a %-d %b %Y')}).":
+            report = (now.date() + dt.timedelta(days=65)).strftime("%a %-d %b %Y")
         if m["earnings"] != [f"No report in the next 30 days for PFE ({report}).",
                              "Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near."] or not m["erInside"]:
             bad.append(f"the earnings card: {m['earnings']}, inside {m['erInside']}")
@@ -772,7 +803,7 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
             pg.wait_for_timeout(1200)
             if not pg.locator("[role=dialog]").count() and "/activity" not in pg.url:
                 fails.append(f"#724 at {w} px: the first 'Since you last looked' row did not open Activity")
-        pg.goto(audit.APP + "/health", wait_until="load")
+        pg.goto(audit.APP + "/safety", wait_until="load")
         pg.wait_for_selector("main > *")
         pg.wait_for_timeout(1200)
         # the engine is offline here, so the trading line carries no halt: the chips are in "Recent halts"
@@ -818,6 +849,61 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         print(f"db down {w}: {down}")
         if not down or not down[0].startswith("Can't reach kaibo's database") or not down[1] or down[2]:
             fails.append(f"#724 at {w} px: the database-unreachable state: {down}")
+        ctx.close()
+
+
+# Fourth audit M-1 / M-2 (#1279): the connection lost AFTER the page loaded, at phone widths. Home loads with every answer,
+# then the database stops answering (kb_overview: PostgREST's 503) and the clock moves on 3 minutes, so the heartbeat
+# the page holds is past its 90 s limit; then the device goes offline. The strip that dates the figures must be on
+# screen (M-1: it was display:none at <= 760 px), and the header must say the connection is lost, never that the
+# engine is off or needs the owner (M-2).
+LOST_HEADER = "(() => { const e = document.querySelector('header.top .engine-chip'); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; })()"
+STRIP_JS = ("(sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); "
+            "return [e.innerText.split('\\n')[0].slice(0, 60), b.height > 0 && b.width > 0, b.right <= innerWidth + 1]; }")
+
+
+def switched(ok, failing, down: dict):
+    """The mock, or the failing one while down["on"]. One argument only: Playwright hands a handler that takes two the
+    request as well, which a lambda with defaults took as `down` (TypeError: 'Request' object is not subscriptable)."""
+    def handler(route):
+        return (failing if down["on"] else ok)(route)
+    return handler
+
+
+def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails: list[str]) -> None:
+    widths = [(360, 640), *PHONES]
+    for w, h in widths:
+        ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(session)
+        mock = mock_data.Mock("running", now)
+        down = {"on": False}
+        ok, failing = serve(mock, dist, now), serve_failing(DbDownMock("running", now), dist, now)
+        ctx.route("**/*", switched(ok, failing, down))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/", wait_until="load")
+        pg.wait_for_selector("main > *")
+        pg.wait_for_timeout(1500)
+        before = pg.evaluate(LOST_HEADER)
+        down["on"] = True
+        ctx.clock.set_fixed_time(now + dt.timedelta(minutes=3))
+        with contextlib.suppress(Exception):
+            pg.wait_for_selector(".riskstrip.db-down", state="attached", timeout=40_000)
+        pg.wait_for_timeout(800)
+        strip, head = pg.evaluate(STRIP_JS, ".riskstrip.db-down"), pg.evaluate(LOST_HEADER)
+        print(f"connection lost {w}: header before {before!r} after {head!r} | db strip {strip}")
+        if not strip or not strip[1] or not strip[2] or not strip[0].startswith("Can't reach kaibo's database"):
+            fails.append(f"M-1 at {w} px: the database-unreachable strip after load is not on screen: {strip}")
+        if re.search(r"Not running|\bOff\b|needs you", head) or not re.search(r"Offline|Connection lost", head):
+            fails.append(f"M-2 at {w} px: with the database out of reach the header reads {head!r}")
+        ctx.set_offline(True)
+        pg.evaluate("window.dispatchEvent(new Event('offline'))")
+        pg.wait_for_timeout(800)
+        off, head = pg.evaluate(STRIP_JS, ".riskstrip.offline-strip"), pg.evaluate(LOST_HEADER)
+        print(f"device offline {w}: header {head!r} | offline strip {off}")
+        if not off or not off[1] or not off[2] or not off[0].startswith("This device is offline"):
+            fails.append(f"M-1 at {w} px: the offline strip is not on screen: {off}")
+        if re.search(r"Not running|\bOff\b|needs you", head):
+            fails.append(f"M-2 at {w} px: with the device offline the header reads {head!r}")
         ctx.close()
 
 
@@ -981,7 +1067,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
     import stress_mock
     now, session = CLOSED, signed_in(CLOSED)
     for w, h in PHONES:
-        for name, path in [("home", "/"), ("positions", "/positions"), ("engine", "/health")]:
+        for name, path in [("home", "/"), ("positions", "/positions"), ("engine", "/safety")]:
             ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
             ctx.add_init_script(audit.INIT)
             ctx.add_init_script(session)
@@ -1082,8 +1168,11 @@ def main(a) -> int:
                     fails.append(f"{name}@{w}: no content")
                 page.wait_for_timeout(1500)
                 if act == "lists":
-                    page.get_by_role("radio", name="My lists").click()
-                    page.wait_for_timeout(700)
+                    # UI-14 (web5): Strategy and My lists are retired behind one row; without the switch the page is measured as it is
+                    lists = page.get_by_role("radio", name="My lists")
+                    if lists.count():
+                        lists.first.click()
+                        page.wait_for_timeout(700)
                 shown = name if theme == "dark" else f"{name}-light"
                 alive(page, f"{shown}@{w}", threw, fails)
                 for e in threw:  # reported above with the page's name; not again at the end
@@ -1102,6 +1191,7 @@ def main(a) -> int:
             interact(browser, dist, now, session, fails)
             theme_choice(browser, dist, now, session, fails)
             owner_notes(browser, dist, now, session, fails)
+            connection_lost(browser, dist, now, session, fails)
             honest_texts(browser, dist, now, session, fails)
         if a.stress:
             stress(browser, dist, metrics, fails)

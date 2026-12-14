@@ -156,7 +156,7 @@ describe("Home's fallbacks: the engine's minute ledger for the pot, the close ma
     at(NOW);
     const html = home(null, overview({ ledger: null }));
     expect(text(html)).toContain("Paper pot $94,997.26");
-    expect(text(html)).toContain("−$2.74 on Wed, Nov 18");
+    expect(text(html)).toContain("−$2.74 on Wed 18 Nov");
     expect(text(html)).not.toMatch(AGE);
   });
 });
@@ -194,7 +194,7 @@ describe("Positions", () => {
     const html = positions(marks()), t = text(html);
     expect(t).toMatch(/Positions 7 open · \$15,101\.5\d invested · 16% of the pot/);
     expect(t).not.toMatch(AGE);
-    expect(rowOf(html, "XOM", "row")).toBe("XOM Trend momentum · 20 shares · 0 days $3,173.60 −$38.20 −1.18% today");
+    expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,173.60 −$38.20 −1.18% today");
     expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.27% today$/);
     expect([...html.matchAll(/class="row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB", "BBY", "PFE", "ABBV", "APA"]);
     expect(glitches(html)).toEqual([]);
@@ -206,7 +206,7 @@ describe("Positions", () => {
       expect(t).toMatch(/Positions 7 open · \$15,325\.4\d invested · 16% of the pot/);
       expect(t).not.toMatch(AGE);
       expect(html).not.toMatch(/class="fresh/);
-      expect(rowOf(html, "XOM", "row")).toBe("XOM Trend momentum · 20 shares · 0 days $3,212.40 +$0.60");
+      expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,212.40 +$0.60");
       expect(t).not.toMatch(/% today|3,173\.60/);
     }
     at(NOW);
@@ -221,7 +221,7 @@ describe("Positions", () => {
     expect(t).toContain("$3,173.60 −$38.20 · −1.2%");
     expect(t).toContain("Price now $158.68");
     expect(t).toContain("Today −$38.00 · −1.18%");
-    expect(t).toContain("Size, of the pot 3.3%"); // 3,173.60 of the live pot
+    expect(t).toContain("Weight 3.3% of the pot"); // 3,173.60 of the live pot
     expect(t).toContain("Prices are live, from the paper account.");
     expect(t).not.toMatch(/Price at the close|at the last close/);
     expect(html).toMatch(/<span class="v num loss">/);
@@ -258,13 +258,13 @@ describe("W-4: Home says how much of the pot is invested and how much is cash, n
     heartbeat: [{ process: "engine", ts: "2026-11-28T00:56:10Z", detail: { state: "market_closed", next_open: "2026-11-30T09:30:00-05:00" } }], ledger: null, today: null, ...o });
   const page = (o: Overview, m: Marks | null = null) => render(<Live />, { ctx: ctxFor(run, { overview: o }), seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } },
     { key: ["book", 7], data: FRI }, { key: ["equity_series", 7], data: series }, { key: ["md-plan", 7], data: null }, { key: ["health"], data: null }, { key: ["marks"], data: m }] });
-  const LINE = '<p class="chart-caption">13% invested, 87% cash · the SPY line is fully invested</p>';
+  const LINE = '<p class="chart-caption">13% invested, 87% cash</p>';
 
-  it("at the weekend, nine sessions in: the line is under the legend, beside 'SPY, same start'", () => {
+  it("at the weekend, nine sessions in: the line is under the legend, beside the same amount in SPY (#1331), SPY fully invested a figure", () => {
     at("2026-11-28T22:30:00Z"); // Sat 28 Nov 2026
     const html = page(o9()), t = text(html);
     expect(t).toContain("Paper pot $95,208.75");
-    expect(t).toContain("SPY, same start $89,563 −5.7%");
+    expect(t).toContain("SPY fully invested $89,563 −5.7%");
     expect(html).toContain(LINE);
     // right after the legend, inside the chart every width shows
     expect(html).toMatch(/<section aria-label="Pot over time" class="home-chart"><div class="potchart compact" data-draw="still"><div class="legend chart-legend">(?:(?!<\/section>).)*<\/div><p class="chart-caption">13% invested, 87% cash/s);
@@ -293,14 +293,14 @@ describe("W-4: Home says how much of the pot is invested and how much is cash, n
     const o = o9({ heartbeat: [{ process: "engine", ts: "2026-11-30T17:39:55Z", detail: { state: "trading" } }], today: { trades: 0, pnl: 0 } });
     const t = text(page(o, live));
     // the six stocks at one and a half times Friday's marks: 18,539.72 of 101,388.66
-    expect(t).toContain("18% invested, 82% cash · the SPY line is fully invested");
+    expect(t).toContain("18% invested, 82% cash");
     expect(t).not.toMatch(/invested, \d+% cash at the last close/);
   });
   it("a pot from the engine's minute row that cannot say its invested part: Friday's share, said as 'at the last close'", () => {
     at("2026-11-30T17:40:04Z");
     const o = o9({ heartbeat: [{ process: "engine", ts: "2026-11-30T17:39:55Z", detail: { state: "trading" } }], today: { trades: 0, pnl: 0 },
       ledger: { ts: "2026-11-30T17:39:21Z", cash: 95400, positions: {}, equity_venue: 95400, equity_shadow: 95400 } });
-    expect(text(page(o))).toContain("13% invested, 87% cash at the last close · the SPY line is fully invested");
+    expect(text(page(o))).toContain("13% invested, 87% cash at the last close");
   });
 });
 
@@ -330,8 +330,8 @@ describe("#882: the nine sessions at official closes: pot +0.22%, the same amoun
     at("2026-11-28T22:30:00Z");
     const t = text(page());
     expect(t).toContain("kaibo $95,209 +0.22%");
-    expect(t).toContain("SPY, same start $91,719 −3.5%");
-    expect(t).toContain("S&P 500 (SPY), same start −3.45%");
+    expect(t).toContain("SPY fully invested $91,719 −3.5%");
+    expect(t).toContain("S&P 500 (SPY) price, same start −3.45%");
     expect(t).toContain("The same amount in SPY (at the pot's invested share) −0.07%");
     // 95,208.75 against 95,000 × the matched SPY factor (94,933.53)
     expect(t).toContain("Ahead of the same amount in SPY by $275.22");
@@ -340,7 +340,7 @@ describe("#882: the nine sessions at official closes: pot +0.22%, the same amoun
     at("2026-11-28T22:30:00Z");
     const html = page();
     const details = html.indexOf('<details class="home-details">');
-    for (const s of ["13% invested, 87% cash · the SPY line is fully invested", "Ahead of the same amount in SPY by $275.22"]) {
+    for (const s of ["13% invested, 87% cash", "Ahead of the same amount in SPY by $275.22"]) {
       const i = html.indexOf(s);
       expect(i, s).toBeGreaterThan(0);
       expect(i, s).toBeLessThan(details);

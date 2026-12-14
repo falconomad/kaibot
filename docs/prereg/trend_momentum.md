@@ -947,3 +947,34 @@ configuration**. It changes no setting of the rule, its sizing, its live orders 
 7. **What it is not.** It is not a verdict, and no neighbour, control or gate is run. It does not change the
    Gate B record, the live orders or any setting. Restating the rule's verdict is Product's step, under the gate
    in force. Whether the ten-year test should use the 15:50 pricing from now on is a separate decision.
+
+## Amendment 32 (12 Dec 2026, backend-quant, issue #1277, audit 4 S-1, before its first live paper session): the live engine makes Amendment 3's cash cut itself, before the send
+
+Live-only implementation note; no trial replay (rule unchanged); recorded by Product for the owner, 12 Dec 2026.
+The same text is Amendment 28 of mom_12_1_band.
+
+1. **The gap.** Amendment 3 says a buy that would still exceed the cash at the fill price is cut to whole shares
+   that fit. The research venue (`SimBroker(cash_at="fill")`) makes that cut at the print. The Alpaca paper account
+   does not: it lends (multiplier 4) and its cash is the account's, not the run's. So on an up-day, a send could
+   end with the run's cash below zero (the fourth engine audit, S-1: buys 4.7% above their sizing close spent
+   $96,429 of a $95,000 pot).
+2. **The cut, live path only.** Before a near-close buy is sent, the engine makes the same cut itself
+   (`engine/targets.budget_presend`, `engine/execution.CashBudget`). Each buy, in the plan's order, is priced at
+   its 15:50 ask, or at the sizing close when there is no quote. It is measured against the run's cash, plus the
+   session's working sales (choice 11), less its working buys, less the book's 1% hard cash floor
+   (`BOOK_HARD_CEILINGS.min_cash_pct`). A buy that does not fit is cut to the whole shares that do or, with room
+   for none, withheld (`md_withheld`). No later buy waits because an earlier one was cut, as at the venue. A buy
+   whose price is unknown is withheld.
+3. **The rule is unchanged.** This is Amendment 3's cut, made by the engine because the paper venue does not
+   make it. The sizing, the 3% reserve, the ranking and the targets are unchanged.
+4. **Research and Gate B unchanged.** The research runner calls the same function with `venue_cuts_at_print`. Its
+   venue holds the run's own cash and cuts at the print, so every buy goes out whole and the venue cuts it, as
+   before. No trial row, report or Gate B mark changes, and `n_trials` is unchanged. The Amendment 3
+   counterfactual test (no reserve: the venue cuts the last buys, and the engine and the harness agree to the
+   digest) passes.
+5. **Known deviations, live against research.**
+   - The live cut is priced at the 15:50 ask, and research cuts at the print. The 1% hard floor absorbs the move
+     between them.
+   - A working sale counts as funding at the send, as choice 11 says. If that sale fails to fill (a halted stock,
+     Amendment 15) while the buys it funds fill, the run's cash can still fall below the floor.
+   Both are deviations of the venue, counted by Gate C as such. Paper only, as Amendment 10.

@@ -266,6 +266,16 @@ describe("Selling only", () => {
       expect(s(run({ status: "paused" }), ov(beat({ state: "managing", account_clean: false }), three)).tone).toBe("red");
     });
   });
+  it("M-2 (#1279): the database stopped answering and the held heartbeat aged past 90 s: connection lost, never off or needs you", () => {
+    const o = ov(beat({ state: "trading" }, OPEN, 180));
+    const lost = tradingState(run(), o, [], OPEN, true, OPEN - 180_000);
+    expect([lost.kind, lost.tone, lost.needsYou]).toEqual(["offline", "warn", false]);
+    expect(lost.reason).toMatch(/^connection lost: no answer from kaibo's database since .+ · the engine's state is unknown here, not off$/);
+    // the same heartbeat with the database answering is the engine's own silence: not running, as before
+    expect(tradingState(run(), o, [], OPEN, true, null).kind).toBe("not_running");
+    // a fresh heartbeat in hand still tells the state, failed read or not
+    expect(tradingState(run(), ov(beat({ state: "trading" })), [], OPEN, true, OPEN - 10_000).kind).toBe("buying");
+  });
   it("a halt today, red; the same halt cleared by a later halt_cleared is not", () => {
     const halt = { kind: "drift", reason: "x", ts: ago(OPEN, 600) };
     const x = s(run(), ov(beat({ state: "managing" }), { halts_today: [halt] }));
@@ -273,6 +283,21 @@ describe("Selling only", () => {
     expect(x.reason).toMatch(/^halt: /);
     expect(s(run(), ov(beat({ state: "trading" }), { halts_today: [halt] }), [ev("halt_cleared", ago(OPEN, 60), { kind: "drift", why: "ok" })]).kind)
       .toBe("buying");
+  });
+  it("W4-04 (#1187): an engine_errors halt ends when the engine restarted after it and reports itself active (12 Dec)", () => {
+    const halt = { kind: "engine_errors", reason: "three Alpaca 401 answers", ts: ago(OPEN, 600) };
+    const start = [ev("engine_stop", ago(OPEN, 590)), ev("engine_start", ago(OPEN, 565))];
+    // before the restart, or with no restart at all: the halt holds
+    expect(s(run(), ov(beat({ state: "trading" }), { halts_today: [halt] })).kind).toBe("selling_only");
+    // restarted, heartbeat newer than the start, trading_state active, no entry block: ended
+    expect(s(run(), ov(beat({ state: "trading" }), { halts_today: [halt] }), start).kind).toBe("buying");
+    // restarted but the engine itself still reports a block: the halt stays the reason
+    expect(s(run(), ov(beat({ state: "trading", ...blocked("halted", "x", "halted") }), { halts_today: [halt] }), start).kind).not.toBe("buying");
+    // a halt raised after the latest start is in force
+    const later = { ...halt, ts: ago(OPEN, 60) };
+    expect(s(run(), ov(beat({ state: "trading" }), { halts_today: [later] }), start).kind).toBe("selling_only");
+    // a heartbeat older than the start is not the restarted engine's word
+    expect(s(run(), ov(beat({ state: "trading" }, OPEN, 600), { halts_today: [halt] }), [ev("engine_start", ago(OPEN, 30))], OPEN).kind).not.toBe("buying");
   });
   it("the daily stop flag, a dirty account, books that differ, clocks that disagree", () => {
     expect(line(ov(beat({ state: "managing", halted: true })))).toBe("Selling only — halt: daily stop reached");

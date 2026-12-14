@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import mtm, prereg, results, supersede, tbill, trials  # noqa: E402
+from kaibot.evaluation import mtm, prereg, results, snapshot, supersede, tbill, trials  # noqa: E402
 
 EVIDENCE = {"engine_core": 0, "spy_engine": 0, "core": 1, "oneshots": 1, "spy_trend": 1, "spy": 2, "multiday": 3,
             "walkforward": 4}
@@ -72,6 +72,41 @@ def gate_rule(gate: g3.GateV3, row: results.Row) -> str:
     if gate.family_of(row.rule) or not row.meta.get("report_rule"):
         return row.rule
     return row.meta["report_rule"] if gate.family_of(row.meta["report_rule"]) else row.rule
+
+
+def not_the_rules_p(gate: g3.GateV3, row: results.Row) -> str | None:
+    """#1244 (audit 4 R-5): why a row's p-value may never stand for its rule, or None. A run superseded by a recorded
+    defect (`supersede.mark_row`: the 501-key view of #812) is not current; a variant scored under its parent rule
+    (`weekly_fall_rebound_20` under `weekly_fall_rebound`, through the report's `report_rule`) is another
+    configuration, not the pre-registered base. Walk-forward experiments stay runs of their rule (#876)."""
+    if supersede.mark_row(row):
+        return supersede.MARK
+    name = gate_rule(gate, row)
+    if name != row.rule and row.set != "walkforward":
+        return f"variant {row.rule} of {name}, not its pre-registered base"
+    return None
+
+
+def pick_rule_p(gate: g3.GateV3, base_rows, check) -> tuple[dict[str, float | None], dict[str, dict]]:
+    """Pass 1: one p-value per rule, from its best-evidenced CURRENT base run whose p-value may enter Holm (#704,
+    decision 18 s.8: final_requires met, enough runs, a matched control, no hold-out session). Every other p-value
+    is kept greyed out: shown, never in the correction (it counts as 1 there). #1244: a superseded run or a variant
+    (`not_the_rules_p`) is never taken, neither for Holm nor as the greyed figure. `check(name, row)` -> (p, why)."""
+    rule_p: dict[str, float | None] = {}
+    greyed: dict[str, dict] = {}
+    for row in sorted(base_rows, key=evidence_rank):
+        name = gate_rule(gate, row)
+        if name in rule_p or gate.rule(name) is None or not_the_rules_p(gate, row):
+            continue
+        p, why = check(name, row)
+        if p is None:
+            continue
+        if not why:
+            rule_p[name] = p
+            greyed.pop(name, None)
+        elif name not in greyed:
+            greyed[name] = {"p": p, "why": why, "report": row.report, "label": row.label}
+    return rule_p, greyed
 
 
 def account(row: results.Row, spy) -> g3.Account | None:
@@ -227,6 +262,7 @@ def rescore_books(gate: g3.GateV3, found, pool, registry, bills, root: Path, as_
         out.append({"book": name, "index_cap": key[1], "universe": key[2], "report": f.name,
                     "run_at": rep.get("run_at"), "gate_v3": rep3, "spy": spy[1],
                     "cash": gate.book_cash(rep.get("run_at")),  # #1248: the convention, per row
+                    "data_snapshot": rep.get("data_snapshot") if isinstance(rep.get("data_snapshot"), dict) else None,
                     "universe_keys": results.universe_keys(rep),
                     "superseded": supersede.mark(report=f.name, run_at=rep.get("run_at"), universe_mode=key[2],
                                                  rule=name, keys=results.universe_keys(rep)),
@@ -264,23 +300,8 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
                 None, "base"):
             neighbours.setdefault((r.report, r.rule), {})[r.neighbour] = r
 
-    # pass 1: one p-value per rule, from its best-evidenced run whose p-value may enter Holm (#704, decision 18
-    # s.8: final_requires met, enough runs, a matched control, no hold-out session). Every other p-value is kept
-    # greyed out: shown, never in the correction (it counts as 1 there)
-    rule_p: dict[str, float | None] = {}
-    greyed: dict[str, dict] = {}
-    for row in sorted(base.values(), key=evidence_rank):
-        name = gate_rule(gate, row)
-        if name in rule_p or gate.rule(name) is None:
-            continue
-        p, why = holm_check(gate, name, row, pool)
-        if p is None:
-            continue
-        if not why:
-            rule_p[name] = p
-            greyed.pop(name, None)
-        elif name not in greyed:
-            greyed[name] = {"p": p, "why": why, "report": row.report, "label": row.label}
+    # pass 1: one p-value per rule (pick_rule_p)
+    rule_p, greyed = pick_rule_p(gate, base.values(), lambda name, row: holm_check(gate, name, row, pool))
     fam_p = g3.family_p(gate, rule_p)
     fam_grey = {f: {r: greyed[r] for r in b["rules"] if r in greyed and r not in rule_p}
                 for f, b in gate.families.items()}
@@ -319,7 +340,8 @@ def rescore(data: Path, root: Path = ROOT, as_of: datetime | None = None) -> dic
                     "evidence_rank": list(evidence_rank(row))[:3], "gate_v2": v2 if isinstance(v2, list | dict)
                     else None, "gate_v3": rep3,
                     "holm_input": {"p": hp, "enters_holm": hp is not None and not hwhy, "why_not": hwhy},
-                    "universe_keys": row.meta.get("universe_keys"), "superseded": supersede.mark_row(row)})
+                    "universe_keys": row.meta.get("universe_keys"), "superseded": supersede.mark_row(row),
+                    "data_snapshot": row.meta.get("data_snapshot")})  # #1245
     return {"generated_at": (as_of or datetime.now(UTC)).isoformat(timespec="seconds"), "gate_sha": gate.sha,
             "window": [str(gate.window[0].date()), str(gate.window[1].date())], "level": gate.level,
             "families": {f: {"rules": list(b["rules"]), "p": fam_p[f], "greyed": fam_grey[f]}
@@ -375,9 +397,12 @@ def _iv(x, fmt="{:.2f}") -> str:
 def _power(res: dict) -> list[str]:
     """#875 (audit 3 S-5): every verdict's power line, sleeves (S4) and books (B2's chance test)."""
     out = ["", "## Power of each verdict (printed, never judged)", "",
-           f"How often the deflated-Sharpe test would pass a rule with real skill: a true information ratio (sleeves, "
-           f"S4) or Sharpe gain over SPY (books, B2's chance test) of {mtm.POWER_IR:g} a year, with the same N, "
-           "hurdle and sampling error as the verdict. A low number means a fail says little.", "",
+           f"How often the deflated-Sharpe test would pass a rule with real skill: for sleeves (S4) a true "
+           f"information ratio of the active return of {mtm.POWER_IR:g} a year; for books (B2's chance test) a "
+           f"true gain of the book's Sharpe over SPY's of {mtm.POWER_SHARPE_GAIN:g} a year: two different "
+           "quantities (#1270, R-13). Same N, hurdle and sampling error as the verdict; the JSON also holds the "
+           f"power at {', '.join(f'{x:g}' for x in mtm.POWER_GRID)} (`power_grid`). A low number means a fail says "
+           "little.", "",
            "| Rule or book | Run | N | Power |", "|---|---|---|---|"]
     for r in res["rows"]:
         n = (r["gate_v3"]["marks"].get("s4") or {}).get("numbers") or {}
@@ -472,6 +497,16 @@ def render(res: dict) -> str:
             f"{' (' + format(n4['configurations'], ',') + ')' if n4.get('configurations') else ''} | "
             + " | ".join(_cell(m[k]) for k in ("s1", "s2", "s3", "s4", "s5", "s6"))
             + f" | {g.get('verdict_text') or g['verdict']} |")
+    out += ["", "## The data each row read (#1245)", "",
+            "A rerun by anyone reads the same inputs only when its data snapshot (a manifest hash of the daily store "
+            "and the universe files, `kaibot.evaluation.snapshot`) is the same. Rows from runs made before #1245 "
+            "recorded none.", ""]
+    seen_snap: dict[str, dict | None] = {}
+    for r in [*res["rows"], *res.get("books", [])]:
+        seen_snap.setdefault(r["report"], r.get("data_snapshot"))
+    recorded = {k: v for k, v in seen_snap.items() if v and v.get("id")}
+    out += [f"- `{k}`: {snapshot.text(v)}" for k, v in sorted(recorded.items())]
+    out.append(f"- {len(seen_snap) - len(recorded)} of {len(seen_snap)} reports recorded no data snapshot.")
     out += ["", "## Why a mark is unknown or failed", ""]
     for r in res["rows"]:
         why = [f"{k.upper()}: {v['why']}" for k, v in r["gate_v3"]["marks"].items()

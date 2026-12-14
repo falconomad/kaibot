@@ -1,5 +1,6 @@
 // v4 PR 2 (docs/design/mobile_first_v4.md): tokens, one-row phone header, five-tab bar with the Engine dot, More, the
 // bottom sheet. Interaction (focus, Escape, swipe) is checked in the browser by scripts/mobile_check.py --interact.
+import { runLimits } from "./lib/derive";
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import tokens from "./v4tokens.css?raw";
@@ -22,14 +23,29 @@ const shell = (run: Run, o: Partial<Overview>, path = "/") => render(<Shell />, 
 const tabbar = (html: string) => html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>", html.indexOf('<nav class="tabbar"')));
 
 describe("v4 shell", () => {
-  it("five tabs: Home, Positions, Activity, Engine, More", () => {
-    const t = text(tabbar(shell(paperRun(), {})));
-    expect(t).toBe("Home Positions Activity Engine More");
+  it("#1326: before the first answer the chip says 'Checking…', neutral, and the Engine tab has no dot", () => {
+    const html = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun()] }] }); // the overview has not answered
+    const t = text(html);
+    expect(t).toContain("Checking…");
+    expect(t).not.toMatch(/Engine offline|never connected|\bOff\b/);
+    expect(tabbar(html)).not.toContain("tab-dot");
   });
-  it("the Engine tab carries a red dot while a halt is in force, amber while the engine is offline, none otherwise", () => {
+  it("#1326: a first answer that failed is 'State unknown', never 'offline'", () => {
+    const run = paperRun();
+    const html = render(<Shell />, { seeds: [{ key: ["runs"], data: [run] }, { key: ["overview", run.id], error: new Error("timeout") }] });
+    const t = text(html);
+    expect(t).toContain("State unknown");
+    expect(t).not.toMatch(/Engine offline|never connected|Checking…/);
+    expect(tabbar(html)).not.toContain("tab-dot");
+  });
+  it("five tabs: Home, Positions, Activity, Safety, More (page map v5, #1322)", () => {
+    const t = text(tabbar(shell(paperRun(), {})));
+    expect(t).toBe("Home Positions Activity Safety More");
+  });
+  it("the Safety tab carries a red dot while a halt is in force, amber while the engine is offline, none otherwise", () => {
     const halt = tabbar(shell(paperRun(), { halts_today: [{ kind: "drift", reason: "x", ts: fresh() }] }));
     expect(halt).toContain('class="tab-dot breach"');
-    expect(halt).toContain('aria-label="Engine: a halt is in force"');
+    expect(halt).toContain('aria-label="Safety, halted"');
     const dead = { heartbeat: [{ process: "engine", ts: "2026-01-01T00:00:00Z", detail: { state: "trading" } }] };
     vi.useFakeTimers({ now: new Date("2026-11-19T15:00:00Z"), toFake: ["Date"] }); // Thu 10:00 ET: market hours
     try { expect(tabbar(shell(paperRun(), dead))).toContain('class="tab-dot offline"'); } finally { vi.useRealTimers(); }
@@ -44,12 +60,12 @@ describe("v4 shell", () => {
     const two = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun(), paperRun({ id: 9, label: "Replay" })] }] });
     expect(two).toMatch(/<select aria-label="Run" class="chip hide-sm"/);
   });
-  it("More lists every page that is not a tab, the run picker and sign out", () => {
+  it("More lists every destination that is not a tab (Results, Rule, Settings, Help) and sign out (page map v5)", () => {
     const run = paperRun();
     const t = text(render(<More />, { ctx: { ...ctxFor(run, { runs: [run, paperRun({ id: 9, label: "Replay A" })] }),
-      meters: { dayPct: -0.4, dd: 1.2, replay: false }, pickRun: () => {} } }));
-    for (const w of ["Report", "Go / no-go", "Strategy", "Run & settings", "New run", "Sign out", "Day vs stop", "Run drawdown", "Replay A"])
-      expect(t, w).toContain(w);
+      meters: { dayPct: -0.4, dd: 1.2, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1.2) }, pickRun: () => {} } }));
+    for (const w of ["Results", "Rule", "Settings", "Help", "Sign out"]) expect(t, w).toContain(w);
+    for (const w of ["Run & settings", "New run", "Day vs stop", "Replay A"]) expect(t, w).not.toContain(w);
   });
   it("old routes redirect: /trades -> /positions (with the id), /tape -> /activity", () => {
     expect(mainSrc).toContain('<Route path="trades" element={<Navigate to="/positions" replace />} />');

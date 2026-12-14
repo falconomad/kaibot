@@ -251,6 +251,16 @@ case "${1:-}" in
     [ -n "$(pin)" ] || echo "             (nothing pinned: the next start pins the newest verified release; it pulls main only while KAIBOT_FOLLOW_MAIN=1)"
     echo "follow main: KAIBOT_FOLLOW_MAIN=$(follow_main_value 2>/dev/null) (1: an unpinned start follows main; 0, the default: it pins the newest verified release)"
     echo "newest rel:  $(latest_tag)"
+    # audit 4 O-6 (#1255): how far main is ahead of what is pinned, and the auto-release job's last reason (why not
+    # newer). From this clone only: as of its last fetch (`git fetch` refreshes it; --show itself fetches nothing)
+    P="$(pin || true)"; MREF="$(main_ref)"
+    if [ -n "$P" ] && [ "$P" != main ] && git rev-parse -q --verify "refs/tags/$P^{commit}" >/dev/null; then
+      echo "main ahead:  $(git rev-list --count "refs/tags/$P..$MREF") commit(s) on ${MREF#refs/} are not in $P" \
+           "(as of $(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M' "$MREF" 2>/dev/null || echo '?'), the newest" \
+           "commit this clone has)"
+    fi
+    AR_LOG="${KAIBOT_LOG_DIR:-$HOME/Library/Logs/kaibot}/auto_release.log"
+    [ -f "$AR_LOG" ] && echo "auto-release: $(grep -v '^\s*$' "$AR_LOG" | tail -n 1 | cut -c1-300)"
     echo "checked out: $(git describe --tags --always 2>/dev/null) ($(git rev-parse --short HEAD))"
     echo "promoted:    $(cat "$PROMOTED" 2>/dev/null || echo 'nothing (an image with KAIBOT_REQUIRE_PROMOTED=1 refuses to start)')"
     [ -f data/live/running_release ] && echo "last start:  $(cat data/live/running_release)"

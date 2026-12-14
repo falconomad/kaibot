@@ -16,6 +16,7 @@ import type { Carry } from "./carry";
 import { skipText } from "./carry";
 import type { Plan } from "./multiday";
 import { hm, sendUntilMin } from "./nyse";
+import { dateWord } from "./fmt";
 
 const ET = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -42,7 +43,7 @@ export function lateSend(plan: Pick<Plan, "rule" | "fillsAt">, carries: Carry[])
 /** The send window ends at 15:57 ET (live_daily.SEND_UNTIL), 12:57 on an early close (lib/nyse.ts): a decision caught
  *  up later missed this close. */
 const sendUntil = (session: string | null) => hm(session ? sendUntilMin(session) : 15 * 60 + 57);
-const short = (d: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+const short = (d: string) => dateWord(d); // #1328
 
 export interface PlanNote { key: string; rule: string; title: string; text: string; skipped: { symbol: string; text: string }[] }
 

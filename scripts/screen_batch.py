@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, sessions_window  # noqa: E402
 from kaibot.evaluation import gate_v3 as g3  # noqa: E402
-from kaibot.evaluation import holdout  # noqa: E402
+from kaibot.evaluation import holdout, snapshot  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import screen as sc  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
@@ -151,6 +151,7 @@ def main(argv: list[str] | None = None) -> dict:
            "family": batch["family"], "level": level, "wealth_before": led["wealth"], "decisions": int(len(rows)),
            "window": [str(data.dates[i0]), str(data.dates[i1])], "candidates": results, "survivors": survivors,
            "ledger_line": line, "holdout": holdout.stamp(None),
+           "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "note": "a survivor needs a pre-registration and an engine run; no result here is a verdict"}
     out_dir = Path(a.out or data_dir / "reports")
     out_dir.mkdir(parents=True, exist_ok=True)

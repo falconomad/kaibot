@@ -13,6 +13,7 @@
 import type { Daily, LedgerPos, Overview, Run } from "./api";
 import { exitOf } from "./exits";
 import type { Curve } from "./model";
+import { dateWord } from "./fmt";
 
 export interface BookPosition {
   rule: string; symbol: string; qty: number; avgCost: number;
@@ -194,8 +195,7 @@ export function nextDecision(state: string | null | undefined, todayEt: string, 
 // ---------------------------------------------------------------- the pot now (Home hero, header meters, chart's end)
 
 const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
-const sessionDay = (s: string) =>
-  new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(s + "T00:00:00Z"));
+const sessionDay = (s: string) => dateWord(s); // #1328
 
 export interface PotNow {
   pot: number; dayPnl: number; dayPct: number;
