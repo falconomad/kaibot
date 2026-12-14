@@ -111,7 +111,7 @@ describe("R2: the Change level sheet", () => {
     for (const [cap] of [[30], [60], [100]]) expect(page()).toContain(`Up to ${cap}% of the pot in stocks (about $${about(POT, cap).toLocaleString("en-US")}).`);
     expect(page()).toContain("Ends the rule at 13% below the peak.");
     // what a lower level does to the stocks held is not stated until Backend answers (#1353)
-    expect(page()).toContain("What a level change does to the stocks kaibo already holds: not available yet.");
+    expect(page()).toContain("kaibo keeps the stocks it holds and sells them only as the rule says."); // #1353 answered
     expect(page()).not.toMatch(/sells down|keeps what it holds and buys only/);
     await act(async () => { radio("balanced").click(); });
     await act(async () => { radio("balanced").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });

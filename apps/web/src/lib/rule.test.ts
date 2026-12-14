@@ -84,3 +84,20 @@ describe("the receipt", () => {
     expect(receiptText("offline", "15:41", null)).toBe("Sent at 15:41. kaibo is not running; it picks this up when it is back.");
   });
 });
+
+// #1338 follow-up: the sheet's words from Backend's answer on #1353 (no forced sale; the red line ends the rule)
+import { endsRule, holdingsEffect } from "./rule";
+describe("level change effects (#1353)", () => {
+  it("past the new end line, the note says the rule ends in the next session and sells every stock", () => {
+    expect(endsRule(15, "conservative")).toBe(true);
+    expect(endsRule(12.9, "conservative")).toBe(false);
+    expect(endsRule(null, "conservative")).toBe(false);
+    expect(endLineNote(15, "conservative")).toBe("The pot is 15% below its peak: at Steady kaibo ends this rule in the next session and sells every stock.");
+  });
+  it("lowering keeps the stocks and only stops buys; raising gives room for buys", () => {
+    expect(holdingsEffect("aggressive", "conservative")).toMatch(/keeps the stocks it holds and sells them only as the rule says/);
+    expect(holdingsEffect("aggressive", "conservative")).toMatch(/next resize week/);
+    expect(holdingsEffect("conservative", "balanced")).toMatch(/more room for buys from the next weekly orders/);
+    expect(holdingsEffect("balanced", "balanced")).not.toMatch(/not available/);
+  });
+});
