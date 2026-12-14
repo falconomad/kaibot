@@ -25,16 +25,16 @@ export const RETIRED_TEXT = "retired, switched off";
 // W4-11 (#1225): the engine's verdict as it stands (the re-run on the full stock list reproduced the fail); no date of
 // the web's own softens it (lib/experiment.ts retesting)
 export const EXPERIMENT_LABEL = "Experiment: failed the ten-year test";
-export const RULES: Record<string, { name: string; status: RuleStatus; what: string }> = {
-  dip_reversal: { name: "Dip rule", status: "retired", what: "buys a sharp stock-specific fall with no company news, after a 5-minute higher low" },
-  spy_late_momentum: { name: "SPY late-day rule", status: "retired", what: "buys SPY in the last 30 minutes when the day is already strong" },
-  orb_stocks_in_play: { name: "Opening-breakout rule", status: "shadow", what: "a break above the first 5-minute high on heavy volume" },
-  news_continuation: { name: "News rule", status: "shadow", what: "follows a stock that moves on fresh news" },
-  trend_momentum: { name: "Trend momentum", status: "experiment", what: "holds the strongest steady uptrends for weeks" },
-  mom_12_1_band: { name: "12-month momentum", status: "failed", what: "holds last year's winners for months" },
-  spy_trend_filter: { name: "SPY trend filter", status: "failed", what: "holds SPY while it is above its 10-month average, otherwise cash" },
-  spy_noise_band: { name: "SPY outside its normal range", status: "pending", what: "buys SPY when it leaves the normal ups and downs of its day" },
-  spy_noise_band_carry: { name: "SPY outside its normal range, held overnight", status: "waiting", what: "the same, holding to the next open" },
+export const RULES: Record<string, { name: string; status: RuleStatus }> = {
+  dip_reversal: { name: "Dip rule", status: "retired" },
+  spy_late_momentum: { name: "SPY late-day rule", status: "retired" },
+  orb_stocks_in_play: { name: "Opening-breakout rule", status: "shadow" },
+  news_continuation: { name: "News rule", status: "shadow" },
+  trend_momentum: { name: "Trend momentum", status: "experiment" },
+  mom_12_1_band: { name: "12-month momentum", status: "failed" },
+  spy_trend_filter: { name: "SPY trend filter", status: "failed" },
+  spy_noise_band: { name: "SPY outside its normal range", status: "pending" },
+  spy_noise_band_carry: { name: "SPY outside its normal range, held overnight", status: "waiting" },
 };
 /** The Engine v3 rules, in the order the Gate page lists their ten-year verdicts. */
 export const V3_RULES = ["trend_momentum", "mom_12_1_band", "spy_trend_filter", "spy_noise_band", "spy_noise_band_carry"] as const;

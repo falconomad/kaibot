@@ -1,3 +1,4 @@
+import { RULE_WHAT } from "../lib/rulewhat";
 import { NAME } from "../brand/brand";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
@@ -5,7 +6,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoomTranscript } from "../components/Room";
 import { api, type Trade, type TradeDetail } from "../lib/api";
 import { clock, dateEt, money, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
-import { RULES, bindingText, checkText, exitText, ruleName } from "../lib/explain";
+import { bindingText, checkText, exitText, ruleName } from "../lib/explain";
 import { ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
 import { STALE } from "../lib/poll";
@@ -141,7 +142,7 @@ export function TradeDetailPage() {
             value took its whole width and "Why it closed" broke into three lines on every phone; mobile audit) */}
         <div className="kv" style={{ gridTemplateColumns: "auto minmax(0, 1fr)" }}>
           <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${clock(t.exit_ts)}` : ""}</span>
-          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULES[t.strategy] && <div className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 400 }}>It {RULES[t.strategy].what}</div>}</span>
+          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULE_WHAT[t.strategy] && <div className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 400 }}>It {RULE_WHAT[t.strategy]}</div>}</span>
           <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
         </div>

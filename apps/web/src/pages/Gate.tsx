@@ -1,12 +1,13 @@
 // S41: the go/no-go review. Read-only: the verdict is computed by the engine from stored trades against the
 // pre-registered bar (config/gate.yaml) and written to an append-only table. This page has no controls that change
 // anything, and there is no live-trading switch anywhere in Kaibot (paper only).
+import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
 import { useRunCtx } from "../components/Shell";
 import { api, type GateStrategy } from "../lib/api";
 import { acrossReleases, gateOverallText, gateRows, gateStatusText } from "../lib/gateview";
 import { dateEt, day, money, timeBoth } from "../lib/fmt";
-import { RULES, V3_RULES, ruleName } from "../lib/explain";
+import { V3_RULES, ruleName } from "../lib/explain";
 import { engineDetail, experimentsOf } from "../components/Experiment";
 import { baseRule, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
 import { Empty, ErrorState, RuleName } from "../components/States";
@@ -72,7 +73,7 @@ function V3Verdicts({ exps }: { exps: Experiment[] }) {
       <ul className="v3-list">
         {V3_RULES.map((k) => (
           <li key={k}><b><RuleName code={k} exp={findExperiment(k, exps)} /></b>
-            <div className="muted desk-only" style={{ fontSize: "var(--t-sm)" }}>{RULES[k].what}</div></li>
+            <div className="muted desk-only" style={{ fontSize: "var(--t-sm)" }}>{RULE_WHAT[k]}</div></li>
         ))}
       </ul>
     </section>

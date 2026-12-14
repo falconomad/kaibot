@@ -5,6 +5,7 @@
 // Stakeholder, 19 Nov 2026: while the market is open and the paper account holds exactly the book, a multi-day holding's
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
+import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -25,7 +26,7 @@ import { useBook } from "../components/useBook";
 import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
-import { RULES, exitText, ruleName } from "../lib/explain";
+import { exitText, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, verdictWords } from "../lib/experiment";
 import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
@@ -353,7 +354,7 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
       <div className="kv">
         <span>Bought</span><span /><span className="v">{t.data ? `${dateEt(t.data.trade.entry_ts)} ${clock(t.data.trade.entry_ts)}` : ""} at {px(p.fill)}</span>
         {rule && <><span>Rule</span><span /><span className="v">{ruleName(rule)}</span></>}
-        {rule && RULES[rule] && <><span>Why</span><span /><span className="v">It {RULES[rule].what}</span></>}
+        {rule && RULE_WHAT[rule] && <><span>Why</span><span /><span className="v">It {RULE_WHAT[rule]}</span></>}
         {p.fill !== null && <><span>If it hits the stop</span><span /><span className="v loss">{signedMoney((p.stop - p.fill) * p.qty)}</span></>}
       </div>
       <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} manages each trade itself; the stop and target rest at the broker.</p>
@@ -404,7 +405,7 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           </>
         );
       })()}
-      {RULES[p.rule] && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The rule {RULES[p.rule].what}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
+      {RULE_WHAT[p.rule] && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The rule {RULE_WHAT[p.rule]}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
       {/* N12 (#724): a tick is not the engine's view; the stop line reads confirmed closes */}
       <p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>
       <StockSummary symbol={o.symbol} />
