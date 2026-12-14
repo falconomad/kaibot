@@ -88,3 +88,13 @@ the engine (it would hold a push key and open connections to phones' push servic
   is decided by one and why e-mail stays.
 - iOS removes the subscription if the installed app is deleted or its storage is evicted (M-8); the Settings row
   shows the devices and their last success, so a silent loss is visible there.
+
+## 7. Amendment (lane notify, 12 Dec 2026, owner's request of 12 Dec 20:37 Berlin; #1400)
+
+Built as recorded (A, one Edge Function `notify-send`, pg_cron and pg_net), with three changes the owner's request
+asks for or that remove a step: (1) the kinds are the owner's: plan, reminder, each order, summary and safety, all on
+by default, with tickers and amounts in the text; (2) the VAPID key pair is kept as section 5 has it (made once
+outside the repo, the private half only as the Edge Function secret `VAPID_PRIVATE_KEY`, the public half as
+`VAPID_PUBLIC_KEY` there and `VITE_VAPID_PUBLIC_KEY` in Vercel; no Vault, nothing of the private key in the database),
+and the sender reports its public key to the database so the app refuses to subscribe with a different one; (3) the native app (Expo push) is served by the same
+sender. Details, the deploy and the owner's phone steps: `docs/ops/notifications.md`.

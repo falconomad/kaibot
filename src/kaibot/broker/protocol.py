@@ -75,6 +75,19 @@ class BrokerError(RuntimeError):
         self.body = body
 
 
+# Fuzz run 49018996752 (crash-3e874f29..., after audit 4 E-4): the venue's answer that it already HAS an order under
+# the client order id. Alpaca's only such body is the duplicate refusal, "client_order_id must be unique" (code
+# 40010001, which alone proves nothing: it is the code of any invalid request). It is recognised from the body under
+# ANY status, before the status says anything: the order is read back by its client id, never booked rejected and never
+# sent again under a new id. (The Idempotency-Key answers, 409/422, do not apply: no such header is sent.)
+_CLIENT_ID = re.compile(r"client[\s_-]?order[\s_-]?id", re.IGNORECASE)
+
+
+def names_client_order_id(body) -> bool:
+    """The body of a refused submit names the client order id: the order may exist at the venue (duplicate)."""
+    return bool(body) and _CLIENT_ID.search(str(body)) is not None
+
+
 @dataclass(frozen=True)
 class OrderRequest:
     """One order as the venue receives it. Prices are sent with two decimals, as Alpaca requires above $1."""
