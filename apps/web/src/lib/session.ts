@@ -4,6 +4,7 @@
 // moment (main.tsx Gate), so their own state (the headline card's place in its cycle) goes with them.
 // Wired once in main.tsx; unit-tested in session.test.ts.
 import type { QueryClient } from "@tanstack/react-query";
+import { dropLogoBucket } from "../pwa/logobucket";
 
 type AuthLike = {
   onAuthStateChange: (cb: (event: string, session: { user?: { id?: string } | null } | null) => void) =>
@@ -22,9 +23,11 @@ export function watchUser(auth: AuthLike, reset: () => void): () => void {
   return () => data.subscription.unsubscribe();
 }
 
-/** Drop every cached answer (queries and mutations) and stop the realtime subscriptions. */
+/** Drop every cached answer (queries and mutations) and stop the realtime subscriptions. The service worker's logo
+ *  bucket goes too: logos are public, but a signed-out device keeps nothing of the account's lists. */
 export function resetUserData(qc: QueryClient, stopRealtime: () => void): void {
   void qc.cancelQueries();
   qc.clear();
   stopRealtime();
+  void dropLogoBucket();
 }

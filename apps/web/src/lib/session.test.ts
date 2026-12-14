@@ -52,3 +52,21 @@ describe("lib/session: nothing of one account reaches the next", () => {
     expect(a.unsubscribe).toHaveBeenCalled();
   });
 });
+
+describe("lib/session: the service worker's logo bucket goes on sign-out", () => {
+  it("sign-out deletes the logo bucket (and only it); no Cache Storage is no error", async () => {
+    const { LOGO_CACHE } = await import("../pwa/logobucket");
+    const del = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: del });
+    try {
+      const a = fakeAuth();
+      watchUser(a.auth, () => resetUserData(new QueryClient(), () => {}));
+      a.emit("INITIAL_SESSION", "owner");
+      expect(del).not.toHaveBeenCalled();
+      a.emit("SIGNED_OUT", null);
+      expect(del.mock.calls).toEqual([[LOGO_CACHE]]);
+      vi.stubGlobal("caches", undefined);
+      expect(() => resetUserData(new QueryClient(), () => {})).not.toThrow();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
