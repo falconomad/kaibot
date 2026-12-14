@@ -7,7 +7,7 @@ ordered and filled quantity, average fill price, the time it was sent) this comp
   order in full), or the `FillModel`'s draw for the same order (`broker.sim.fill_key`), so a calibrated run can be
   checked order by order;
 - the paper price in basis points against the order (positive: the paper fill cost more) against
-  1. the open of the 15:50 ET minute, what the judged backtest fills at (`replay/minute_1550.py`),
+  1. the open of the 15:50 ET minute, what the judged backtest fills at (the near-close 15:50 runs),
   2. the open of the minute the order was really sent in (the send-time drift R-10 measured: 24 buys of 4 Dec went
      out at 15:53:57 ET),
   3. the price SimBroker gives the same order with cost model v2 at the 15:50 open ("continuous" venue, as the
@@ -19,7 +19,7 @@ parameters for a judged run is a parameter change: pre-registration amendment an
 
 Data: the caller passes the orders and an `open_at(symbol, minute_utc) -> (open, volume) | None` lookup; this module
 reads nothing else. Minute bars of sessions inside the hold-out are the caller's (Product's) call, as for the
-tracking page. CLI: `python -m kaibot.evaluation.fill_compare orders.json bars.csv` (bars: symbol, ts, o, v).
+tracking page. CLI: `python -m kaibot.replay.fill_compare orders.json bars.csv` (bars: symbol, ts, o, v).
 """
 
 from __future__ import annotations

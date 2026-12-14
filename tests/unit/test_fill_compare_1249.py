@@ -16,7 +16,7 @@ import pytest
 
 from kaibot.broker.costs_v2 import CostV2, FillCtx
 from kaibot.broker.sim import FillModel, fill_key
-from kaibot.evaluation import fill_compare as fc
+from kaibot.replay import fill_compare as fc
 
 DAY = "2026-12-04"
 
