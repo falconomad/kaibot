@@ -202,6 +202,8 @@ button, .btn { font: inherit; font-size: 16px; font-weight: 600; min-height: 44p
 button:hover:not(:disabled), .btn:hover { filter: brightness(1.12); }
 button:active:not(:disabled), .btn:active { transform: scale(.97); }
 button.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
+a.btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 button.danger { background: transparent; border-color: var(--loss-line); color: var(--loss); }
 /* #1319 (UI-01): the destructive primary, for a button that sells or ends something (Start over, Flatten). Never blue. */
 button.destructive { background: var(--loss); border-color: var(--loss); color: var(--paper); }
@@ -407,7 +409,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .chip-btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
 /* a selected filter is ink, not blue: blue is the one action on the screen */
 .chip-btn[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-@media (max-width: 760px) {
+@media (max-width: 760px) { /* #1336 g: one phone breakpoint, 760 px */
   .book-strip { flex-direction: column; }
 }
 
@@ -472,6 +474,18 @@ main > * { min-width: 0; max-width: 100%; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
+/* #1333 g: the stock sheet as a side panel from 1,000 px: full height at the right edge, no grabber, a light scrim */
+@media (min-width: 1000px) {
+  .sheet-root.side { align-items: stretch; justify-content: flex-end; }
+  .sheet-root.side .sheet-scrim { background: transparent; }
+  .sheet-root.side .sheet { width: 440px; max-height: none; height: 100%; border-radius: 0; border: 0; border-left: 1px solid var(--line-strong);
+    animation-name: kb-side-in; }
+  .sheet-root.side.leaving .sheet { animation-name: kb-side-out; }
+  .sheet-root.side .sheet-grab { display: none; }
+  .sheet-root.side .sheet-head { cursor: auto; touch-action: auto; padding-top: 14px; }
+}
+@keyframes kb-side-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes kb-side-out { from { transform: none; } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .live-dot::after { display: none; } }
 .meters-home .meter .row { flex-direction: column; align-items: flex-start; gap: 2px; }
 /* #887 (nightly check:mobile red since 5 Dec, stress-home@375 "num sticks out"): the list rows' `.row` padding (16 px a
@@ -817,7 +831,6 @@ table.pos-table .pos-cell { display: flex; align-items: center; gap: 10px; min-h
   font: inherit; font-weight: 400; color: inherit; text-align: left; }
 table.pos-table tfoot th, table.pos-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: 600; text-align: left; }
 table.pos-table tfoot td.r { text-align: right; }
-.pos-sectors { margin: 8px 0 0; font-size: var(--t-sm); }
 /* ---------- audit 4, area M polish (#1268) ---------- */
 /* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
    175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
@@ -826,6 +839,12 @@ table.pos-table tfoot td.r { text-align: right; }
 @media (pointer: coarse) { select, select.chip { font-size: 16px; } }
 /* M-9: a flick at the end of a sheet no longer scrolls the page behind it */
 .sheet-root, dialog.kb-sheet { overscroll-behavior: contain; }
+/* M-5 (#1232): the notices' wrapper adds no box (the page's spacing stays); on phones each row is one line, its sheet
+   holds the rest */
+.home-notices { display: contents; }
+@media (max-width: 760px) {
+  .home-notices .status-row .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 /* #1347 / #1322 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1099 px: 64 px tall,
    the first four links and a More ▾ menu for Rule and Safety, the chip's dot and first word. 1100 px and up: every link.
    The account menu (⚙: Settings, Help, Sign out) sits at the right from 761 px.
@@ -864,3 +883,6 @@ table.pos-table tfoot td.r { text-align: right; }
 .navmenu.account-menu { display: block; flex: none; }
 .account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
 @media (max-width: 760px) { .navmenu.account-menu { display: none; } }
+/* #1323 (UI-05): the buttons of a confirmation sheet; the pause receipt while it waits */
+.sheet-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.pause-line.warn-text { color: var(--warn-text); }

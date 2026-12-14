@@ -1,15 +1,29 @@
 # Decision 25: the strategy builder is "rule cards with a test budget"
 
-- **Status:** **Proposed** by Product on 12 Dec 2026 (audit 4, finding P-5, #1262). **The owner accepts or amends
-  it.** It must be accepted before any builder design or UI work starts; no story for the builder is written until
-  then.
+- **Status:** **Accepted as written** by the owner on 12 Dec 2026, 20:28 Berlin, in chat with Product (proposed by
+  Product the same day; audit 4, finding P-5, #1262). The owner's three answers:
+  1. Decision 25 is accepted as written.
+  2. The test budget is **3 tests a month per user** (section 2 point 3; section 6's first open point is closed).
+  3. Building starts now, in parallel: the dashboard and storage parts at once; anything touching the engine
+     (`src/kaibot/engine/`, `risk/`, `broker/`, the order path, `SimBroker` test runs) starts only after the release
+     of Wed 16 Dec 2026 (an engine freeze until then). This replaces the precondition below for **building**.
 - **Source:** the product note `audit4/P_product_benchmark.md` section 8 (8.1 the best designs on the market, 8.2
   their failure modes, 8.3 the recommended design), audit 4's combined report section 5 "The strategy builder".
-- **What it changes:** nothing today. No code, configuration, limit, rule or gate mark changes. It fixes the shape
+- **What it changed when proposed:** nothing. No code, configuration, limit, rule or gate mark changes. It fixes the shape
   of a feature that does not exist yet, so that the feature cannot be built in a way that breaks the gate.
-- **When the builder is built:** not before a book has passed the book test on paper (otherwise it is "a machine
-  for failing honestly"), and not before tenancy (decision 27, #1260; #478), because trials are counted per user.
-  Audit 4's roadmap places it in stage D (June to September 2027), paper only.
+- **When the builder is built (amended by the owner, 12 Dec 2026):** now, paper only. The original precondition
+  ("not before a book has passed the book test on paper, and not before tenancy") no longer holds back the build.
+  What still holds: rules run on paper only, never with real money; a rule may run on a paper pot as a **labelled
+  paper experiment** (an end date and a retirement drawdown, section 2 point 6) only after it has passed its own test;
+  every result is labelled honestly (a test result is a test result, an experiment is an experiment, nothing reads as
+  a pass that is not one). Until tenancy (decision 27, #1260; #478) exists, the budget and trial count are kept per
+  signed-in user (`auth.uid()`), which today is the owner only. Original text, for the record: "not before a book has
+  passed the book test on paper (otherwise it is 'a machine for failing honestly'), and not before tenancy (decision
+  27, #1260; #478), because trials are counted per user. Audit 4's roadmap places it in stage D (June to September
+  2027), paper only."
+  Note: "only after it has passed its own test" is stricter than section 2 point 6 and section 4, which allow a rule
+  that did not pass to run as a labelled, dated experiment. Until the owner says otherwise, the stricter wording
+  applies (Product to confirm with the owner).
 
 ## 1. The problem it solves
 
@@ -76,11 +90,14 @@ Grammar, compiler and pre-registration generation: L. Test budget, per-user tria
 L. Natural-language draft: M, last. Depends on: tenancy (trials per user), the corrected data store, the gate's
 per-family rule (decision 23), and a book that passed on paper.
 
-## 6. Open for the owner when accepting
+## 6. Settled by the owner on 12 Dec 2026
 
-- The monthly test budget per user (proposal: 3).
-- Whether "show me, I confirm" for the first four rebalances stays (it is also the shape of BaFin's exclusion for
-  per-decision approval; the lawyer's answer, #1276, may make it permanent for other users).
+- The monthly test budget per user: **3** (counted by frozen-and-submitted tests in a calendar month, never by
+  drafts; enforced on the server).
+- "Show me, I confirm" for the first four rebalances: not asked separately; it stays because the decision was
+  accepted as written. The lawyer's answer (#1276) may still make it permanent for other users.
+- Build order: dashboard and storage first (from 12 Dec 2026); the engine side (the runner that turns a queued test
+  into a `SimBroker` run through the one decision core, and the compile into `Strategy`) after the 16 Dec release.
 
 ## References
 

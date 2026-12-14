@@ -159,8 +159,17 @@ def test_experiment_label_rows():
     assert rows == [{"strategy": MD, "evidence": "failed_gate_b", "experiment": True,
                      "label": "Experiment: failed the ten-year test", "real_money": False, "decided": "2026-11-13",
                      "decision": registry.EVIDENCE[MD].decision, "level": "conservative", "max_exposure_pct": 30.0,
-                     "retire_drawdown_pct": 13.0}]
+                     "retire_drawdown_pct": 13.0, "ends_on": "2027-01-31"}]
     assert experiments([MD], "aggressive")[0]["max_exposure_pct"] == 100.0
+
+
+def test_experiment_row_carries_its_review_date_from_the_profiles(tmp_path):
+    """#1289: the heartbeat's experiment row names the experiment's end (profiles.yaml experiment_ends_on, the
+    owner's review date) as an ISO date, and null when the file sets none. A record only: nothing acts on it."""
+    assert experiments([MD], "balanced")[0]["ends_on"] == str(load_multi_day_rules()[MD].experiment_ends_on)
+    p = tmp_path / "profiles.yaml"
+    p.write_text(DEFAULT_PATH.read_text().replace("      experiment_ends_on: 2027-01-31\n", ""))
+    assert experiments([MD], "balanced", p)[0]["ends_on"] is None
 
 
 def test_engine_puts_the_label_in_the_journal_and_the_heartbeat(tmp_path, monkeypatch):

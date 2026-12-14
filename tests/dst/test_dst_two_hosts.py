@@ -41,7 +41,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from scenarios import quiet_in
+from scenarios import quiet_in, tick_beats_do_not_renew
 from world import MARCH_GAP, World, et
 
 from kaibot.engine.__main__ import EXIT_JOURNAL
@@ -330,9 +330,11 @@ def test_two_hosts_one_lease_the_mac_stalls_and_the_vm_takes_over(tmp_path):
 
 
 def test_two_hosts_the_fence_alone_stops_the_woken_mac(tmp_path, monkeypatch):
-    """Without the loop's renewal before the tick, the woken Mac reaches its due orders of D2: the fence renews with
-    its tenure's epoch, finds the lease gone and sends nothing (the order is refused locally, the Mac stops)."""
+    """Without the loop's renewal before the tick (and the beats' inside the tick, #1196), the woken Mac reaches its due
+    orders of D2: the fence renews with its tenure's epoch, finds the lease gone and sends nothing (the order is
+    refused locally, the Mac stops)."""
     no_renewal_before_the_tick(monkeypatch)
+    tick_beats_do_not_renew(monkeypatch)  # #1196: the tick's beats renew too; the fence must be alone
     w, res = stall(tmp_path)
     assert not _check_one_sender(w), _check_one_sender(w)
     assert w.mac.state["broker"].refused >= 1  # its due sale of B, refused at the fence
@@ -341,9 +343,11 @@ def test_two_hosts_the_fence_alone_stops_the_woken_mac(tmp_path, monkeypatch):
 
 
 def test_two_hosts_without_the_fence_the_mac_sends_and_the_scenario_sees_it(tmp_path, monkeypatch):
-    """The scenario's power: with both the loop's renewal and the fence planted away, the woken Mac sends D2's
+    """The scenario's power: with the loop's renewals (before the tick, and the beats' inside it since #1196) and
+    the fence planted away, the woken Mac sends D2's
     orders on a lease the VM holds, and the one-sender check finds it."""
     no_renewal_before_the_tick(monkeypatch)
+    tick_beats_do_not_renew(monkeypatch)  # #1196: else a beat in the tick finds the loss first
     no_fence(monkeypatch)
     w, _ = stall(tmp_path)
     late = [x for x in _writes_by(w, "mac") if x[0] >= FREEZE]

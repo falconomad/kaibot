@@ -30,7 +30,7 @@ import { type Experiment, experimentTag, experimentView, findExperiment, verdict
 import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
-import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, readingsAsOf, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
+import { type Plan, type Sold, STATE_TEXT, bookLine, buyText, lineText, parsePlan, parseSold, reasonText, rowTag, readingsAsOf, soldPct, soldQtyText, sectorText, sellWhen } from "../lib/multiday";
 import { poll } from "../lib/poll";
 import { type Unfilled, exitKinds, unfilledFrom, unfilledLine } from "../lib/engineevents";
 import { exitOf } from "../lib/exits";
@@ -44,7 +44,7 @@ import { type BuyState, buyState, buyStateText, carriesFrom } from "../lib/carry
 import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, sessionDate } from "../lib/plantoday";
 import { planNotes } from "../lib/planlate";
 import { markOf, potLive } from "../lib/marks";
-import { type HoldingRow, type SortDir, type SortKey, bySector, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
+import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 
 const PAGE = 50;
 type IntradayPos = { qty: number; fill: number | null; stop: number; target: number; status: string; last: number | null; trade_id: number };
@@ -147,7 +147,7 @@ export function Positions() {
           {open.length && pot ? ` · ${Math.round((invested / pot) * 100)}% of the pot` : ""}</> : "\u00a0"}</p>
         {open.some((o) => o.kind === "book") && <FreshNote f={paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null} what="Holdings" />}
         {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
-        {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>Multi-day book: {lineText(line)}</p>}
+        {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
         {run.kind === "paper" && (
           <div className="seg" role="tablist" aria-label="Show" onKeyDown={onTabKeys}>
             <button {...tabProps(tab === "open")} onClick={() => setTab("open")}>Open</button>
@@ -171,7 +171,7 @@ export function Positions() {
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             <HoldingsTable rows={tableRows} pot={pot} multiRule={multiRule} onOpen={openSheet} />
-            <ul className="rows pos-rows" aria-label="Open now">
+            <ul className="rows pos-rows" aria-label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
               {open.map((o) => {
                 const key = openKey(o);
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
@@ -231,7 +231,7 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet open={sheet !== null} onClose={() => setSheet(null)} title={sheet?.symbol ?? ""}>
+      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet?.symbol ?? ""}>
         {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
           : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
           : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markOf(live?.live ?? live?.engine, sheet.symbol)} />)}
@@ -247,13 +247,12 @@ const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
 ];
 
 /** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
- *  aria-sort), a total row equal to the header's invested amount, a cash row, and each sector's weight. A row opens the
+ *  aria-sort), a total row equal to the header's invested amount, and a cash row (each sector's weight against the cap: web4's bars above). A row opens the
  *  same sheet as a phone row. */
 function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; multiRule: boolean; onOpen: (key: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });
   const list = sortRows(rows, sort.key, sort.dir);
   const t = totals(rows, pot);
-  const sectors = rows.some((r) => r.sector) ? bySector(rows, pot) : [];
   const press = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === "descending" ? "ascending" : "descending") : key === "stock" ? "ascending" : "descending" }));
   return (
     <div className="pos-table-wrap">
@@ -283,9 +282,6 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
           {t.cash !== null && <tr><th scope="row">Cash</th><td className="r num">{weightText(t.cashWeight)}</td><td className="r num">{money(t.cash)}</td><td /><td /><td /><td /></tr>}
         </tfoot>
       </table>
-      {sectors.length > 1 && (
-        <p className="muted pos-sectors num"><b>By sector</b> {sectors.map((x) => `${x.sector} ${weightText(x.weight)}`).join(" · ")}</p>
-      )}
     </div>
   );
 }
@@ -387,8 +383,9 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
         {live ? <><span>Price now</span><span /><span className="v num"><Tick value={v.price}>{px(v.price)}</Tick></span>
           {v.day !== null && v.dayPct !== null && <><span>Today</span><span /><span className={`v num ${tone(v.day)}`}><Tick value={v.day}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></span></>}</>
           : <><span>Price at the close</span><span /><span className="v">{px(p.mark)}{p.priced ? "" : " (last known)"}</span></>}
-        <span>Size, of the pot</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}%` : "—"}</span>
-        <span>Sector</span><span /><span className="v">{sectorText(p.sector) ? sectorName(p.sector) : sectorOf(p.symbol) ?? "not known"}</span>
+        {/* #1333 b, c: the same words as the table ("Weight"), and a sector's name, not its fund's ticker */}
+        <span>Weight</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}% of the pot` : "—"}</span>
+        <span>Sector</span><span /><span className="v">{sectorName(sectorText(p.sector)) ?? sectorOf(p.symbol) ?? "not known"}</span>
         <span>Safety stop at the broker</span><span /><span className={`v ${p.stop || byList ? "" : "loss"}`}>{p.stop
           ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${v.stopBelowPct !== null ? ` · ${v.stopBelowPct.toFixed(1)}% below` : ""}`
           : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
@@ -411,6 +408,8 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
       {/* N12 (#724): a tick is not the engine's view; the stop line reads confirmed closes */}
       <p className="muted price-source" style={{ fontSize: 14 }}>{PRICE_SOURCE}</p>
       <StockSummary symbol={o.symbol} />
+      {/* #1333 e: the stock's own rows in Activity */}
+      <Link to={`/activity?symbol=${encodeURIComponent(o.symbol)}`} className="btn sheet-cta">Orders for {o.symbol}</Link>
     </>
   );
 }
@@ -452,16 +451,17 @@ function NextClose({ orders, extra = [], today }: { orders: (ReturnType<typeof p
 }
 
 /** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). */
-function SoldList({ sold }: { sold: Sold[] }) {
+export function SoldList({ sold }: { sold: Sold[] }) {
   return (
     <ul className="rows" aria-label="Sold from the multi-day book">
       <li><h2 className="day-head">Sold from the multi-day book</h2></li>
       {sold.map((x) => (
         <li key={`${x.rule}-${x.symbol}-${x.closed}`}><div className="row">
           <StockBadge symbol={x.symbol} size={44} />
+          {/* #1333 a: the result in $ and %, then the date, then why; the share count only in the line */}
           <span className="row-mid"><b>{x.symbol}</b>
-            <span className="muted">{reasonText(x.reason)} · {day(x.closed)}{x.days !== null ? ` · held ${x.days} days` : ""}</span></span>
-          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b><span className="muted">{soldQtyText(x.qty)}</span></span>
+            <span className="muted">{day(x.closed)} · {reasonText(x.reason)}{x.days !== null ? ` · held ${x.days} days` : ""} · {soldQtyText(x.qty)}</span></span>
+          <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b>{soldPct(x) !== null && <span className={tone(x.pnl)}>{pct(soldPct(x)!, 1)}</span>}</span>
         </div></li>
       ))}
     </ul>
