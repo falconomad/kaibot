@@ -600,6 +600,12 @@ def _python(positions, orders, sleeves, flatten):
             "multi_day": {k: round(v, 4) for k, v in p.multi_day.items()}}
 
 
+def _no_splits(db):
+    """#1450 (0080): the pass's SPLIT activities read is answered too (none), as Alpaca would."""
+    db.sql("insert into net._http_response (id, status_code, content) select req_splits, 200, '[]' "
+           "from kaibot.deadman_pass where req_splits is not null order by id desc limit 1")
+
+
 def _sql(db, positions, orders, sleeves, flatten, n):
     db.sql("delete from kaibot.ledger_position; delete from kaibot.deadman_pass; delete from net.calls; "
            "delete from net._http_response; delete from kaibot.heartbeat")
@@ -611,6 +617,7 @@ def _sql(db, positions, orders, sleeves, flatten, n):
 
     pos = [{"symbol": s, "qty": q, "current_price": px} for s, (q, px) in positions.items()]
     ids = db.sql("select req_positions, req_orders from kaibot.deadman_pass order by id desc limit 1")[0].split("|")
+    _no_splits(db)
     for i, body in zip(ids, (pos, orders), strict=True):
         db.sql(f"insert into net._http_response (id, status_code, content) values ({i}, 200, "
                f"'{json.dumps(body)}')")
@@ -689,6 +696,7 @@ def test_the_dead_man_flattens_an_intraday_only_book_with_one_call_as_0006_did(d
     import json
 
     ids = db.sql("select req_positions, req_orders from kaibot.deadman_pass order by id desc limit 1")[0].split("|")
+    _no_splits(db)
     for i, body in zip(ids, ([{"symbol": "A", "qty": "10", "current_price": "100"}], [BRACKET_A]), strict=True):
         db.sql(f"insert into net._http_response (id, status_code, content) values ({i}, 200, '{json.dumps(body)}')")
     db.check(t + timedelta(minutes=1))
@@ -718,7 +726,7 @@ def test_the_dead_man_schedule_replaces_the_four_old_jobs(db):
 def test_positions_and_orders_json_shapes():
     """What the harness hands the dead-man is Alpaca's shape (strings for numbers, legs nested)."""
     a_pos = positions_json(type("B", (), {"positions": lambda self: {"A": {"qty": 3, "avg_entry_price": 9.5}}})())
-    assert a_pos == [{"symbol": "A", "qty": "3", "current_price": "9.5"}]
+    assert a_pos == [{"symbol": "A", "qty": "3", "current_price": "9.5", "avg_entry_price": "9.5"}]
     assert orders_json(type("B", (), {"open_orders": lambda self: [], "orders": {}})()) == []
 
 
@@ -732,6 +740,7 @@ def test_the_dead_man_never_acts_on_an_old_account_read(db):
            "delete from net._http_response; delete from kaibot.heartbeat")
     assert db.check(ny(11, 0)) == "reading the account"  # the engine is briefly stale
     ids = db.sql("select req_positions, req_orders from kaibot.deadman_pass order by id desc limit 1")[0].split("|")
+    _no_splits(db)
     for i, body in zip(ids, ([{"symbol": "A", "qty": "10", "current_price": "100"}], [BRACKET_A]), strict=True):
         db.sql(f"insert into net._http_response (id, status_code, content) values ({i}, 200, '{json.dumps(body)}')")
     db.beat(ny(11, 0, 30))  # it beats again
