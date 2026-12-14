@@ -21,6 +21,7 @@ import {
 import { DAY_RULES_ON, LockIcon, OffNote } from "./StrategyShared";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
+import { LIST_MIN as RULE_LIST_MIN } from "../lib/rules";
 
 const NEW = "\u0000new";
 /** Set once kb_delete_ticker_list answered "does not exist" (database update not applied yet); kept for the session. */
@@ -183,8 +184,10 @@ export const historySymbols = (l: SavedList) =>
   l.symbols.filter((s) => typeof s === "string" || !s.in_catalogue).map((s) => String(typeof s === "string" ? s : s.symbol).toUpperCase());
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** The 'My lists' card (board 10, inside Focus). */
-export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["focus"]["mode"] }) {
+/** The 'My lists' card (board 10, inside Focus). `place: "rule"` is the same editor on Stock lists (/rule/lists, owner
+ *  14 Dec 2026), where a list picks which stocks a rule may buy: the retired day rules' notes are left out there. */
+export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; mode: ConfigBody["focus"]["mode"]; place?: "retired" | "rule" }) {
+  const rule = place === "rule";
   const { t } = ed;
   const short = onlyShort(ed.items, mode);
   const blocker = saveBlocker(ed.name, ed.items);
@@ -202,11 +205,12 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
       <div className="kb-ml-head">
         <h3 id="ml-h" className="kb-ml-title">My lists</h3>
         <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-sm)", fontWeight: 600 }}>{t.total} of {MAX_TICKERS}</span>
-        <span className="muted kb-ml-sub">{DAY_RULES_ON ? `Your own tickers. Type any US stock and ${NAME} checks it before it can be traded.`
+        <span className="muted kb-ml-sub">{rule ? `Your own tickers. A rule may buy only from the list it picks. Type any US stock and ${NAME} checks it.`
+          : DAY_RULES_ON ? `Your own tickers. Type any US stock and ${NAME} checks it before it can be traded.`
           : `Your own tickers for the day rules. Type any US stock and ${NAME} checks it.`}</span>
       </div>
       {/* #1320 (UI-02): the note inside the panel too, so a saved list is never read as a change to current trading */}
-      {!DAY_RULES_ON && <OffNote />}
+      {!DAY_RULES_ON && !rule && <OffNote />}
 
       {ed.lists.isPending ? (
         <div className="kb-lgrid" role="status" aria-busy="true" aria-label="Loading your lists">
@@ -250,7 +254,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
         <ul className="kb-chips" aria-label="Tickers in this list">
           {ed.items.map((i) => <Chip key={i.symbol} item={i} onDrop={() => ed.drop(i.symbol)} onRetry={() => ed.retry(i.symbol)} onInfo={() => setAbout(i.symbol)} open={about === i.symbol} />)}
         </ul>
-      ) : <span className="muted kb-ml-empty">No tickers yet. Add at least {MIN_ONLY} to trade only this list.</span>}
+      ) : <span className="muted kb-ml-empty">{rule ? `No tickers yet. A rule needs at least ${RULE_LIST_MIN} stocks in its list.` : `No tickers yet. Add at least ${MIN_ONLY} to trade only this list.`}</span>}
       {/* Each check and its answer is said once, politely (#327); the tally below is for the eye. */}
       <span id="ml-said" className="sr-only" role="status">{said}</span>
       <span className="num muted" style={{ fontSize: "var(--t-sm)" }}>
@@ -273,7 +277,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
         )}
         {ed.cur && (ed.del.kind === "confirm" || ed.del.kind === "busy") && (
           <span className="kb-row" style={{ gap: 8, fontSize: "var(--t-sm)" }}>
-            <span>Delete “{ed.cur.name}”? Applied settings keep their copy.</span>
+            <span>Delete “{ed.cur.name}”? {rule ? "A rule already frozen for its test keeps its own copy." : "Applied settings keep their copy."}</span>
             <button type="button" onClick={() => void ed.deleteList()} disabled={ed.del.kind === "busy"}>{ed.del.kind === "busy" ? "Deleting…" : "Delete"}</button>
             <button type="button" className="linkbtn" onClick={ed.cancelDelete}>Keep it</button>
           </span>
