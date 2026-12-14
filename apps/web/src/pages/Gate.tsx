@@ -1,12 +1,13 @@
 // S41: the go/no-go review. Read-only: the verdict is computed by the engine from stored trades against the
 // pre-registered bar (config/gate.yaml) and written to an append-only table. This page has no controls that change
 // anything, and there is no live-trading switch anywhere in Kaibot (paper only).
+import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
 import { useRunCtx } from "../components/Shell";
 import { api, type GateStrategy } from "../lib/api";
 import { acrossReleases, gateOverallText, gateRows, gateStatusText } from "../lib/gateview";
 import { dateEt, day, money, timeBoth } from "../lib/fmt";
-import { RULES, V3_RULES, ruleName } from "../lib/explain";
+import { V3_RULES, ruleName } from "../lib/explain";
 import { engineDetail, experimentsOf } from "../components/Experiment";
 import { baseRule, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
 import { Empty, ErrorState, RuleName } from "../components/States";
@@ -15,6 +16,9 @@ import { Accordion } from "../components/Accordion";
 import { BAR } from "../lib/model";
 import { STALE, poll } from "../lib/poll";
 import { NAME } from "../brand/brand";
+
+/** The review's overall word in the guide's words (content_guide.md 2.2). */
+const overallWord = (o: string) => o === "keep collecting" ? "Still collecting: not enough weeks to judge yet." : o === "kill" ? "Failed" : o === "discuss" ? "Passed: a written discussion" : o;
 
 const STATE_TEXT = { pass: "pass", fail: "fail", unknown: "unknown", provisional: "on track (provisional)", pending: "not yet" };
 
@@ -35,25 +39,25 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
         <span className={`tag gate-${s.tone}`}>{s.label}</span>
       </div>
       {noTrades
-        ? <p className="muted" style={{ fontSize: 14 }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
+        ? <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
         : <>
-          <p className="muted" style={{ fontSize: 14 }}>
+          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
             {st.n_trades.toLocaleString("en-US")} trades on the current code · {money(st.pnl_usd)} after costs
             {st.trades_to_go > 0 && <> · {st.trades_to_go.toLocaleString("en-US")} more needed before it can pass</>}
           </p>
           <div className="bar-track" role="img" aria-label={`${Math.round(done * 100)}% of the required trades`}><i style={{ width: `${done * 100}%` }} /></div>
         </>}
-      {st.kills.length > 0 && <ul className="loss" style={{ fontSize: 14 }}>{st.kills.map((k) => <li key={k}>Kill: {k}</li>)}</ul>}
-      <ul className="check-list" aria-label="The bar, criterion by criterion">
+      {st.kills.length > 0 && <ul className="loss" style={{ fontSize: "var(--t-sm)" }}>{st.kills.map((k) => <li key={k}>Failed: {k}</li>)}</ul>}
+      <ul className="check-list" aria-label="The pass mark, test by test">
         {gateRows(st).filter((r) => !(noTrades && r.key === "trades")).map((r) => (
           <li key={r.key}><span className={`st ${r.state}`}>{STATE_TEXT[r.state]}</span>
-            <span><b style={{ fontWeight: 600 }}>{r.label}</b><br /><span className="muted num">now {r.value} · bar {r.limit}</span></span></li>
+            <span><b style={{ fontWeight: 600 }}>{r.label}</b><br /><span className="muted num">now {r.value} · pass mark {r.limit}</span></span></li>
         ))}
       </ul>
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>
         {st.excluded_older_code > 0 && <>{st.excluded_older_code} older trades on earlier code don't count. </>}
         {st.random_missing_days && st.random_missing_days.length > 0 && <>No random baseline for {st.random_missing_days.length} trading day(s), so that row stays unknown. </>}
-        Deflated against {Math.max(st.n_trials, 1)} logged trial{Math.max(st.n_trials, 1) === 1 ? "" : "s"}.
+        Every test raises the pass mark: {Math.max(st.n_trials, 1)} idea{Math.max(st.n_trials, 1) === 1 ? "" : "s"} tested so far.
       </p>
     </section>
   );
@@ -63,13 +67,13 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
 function V3Verdicts({ exps }: { exps: Experiment[] }) {
   return (
     <section className="card" aria-labelledby="v3-h">
-      <h2 id="v3-h">Engine v3 rules: the ten-year test</h2>
-      <p className="muted desk-only" style={{ marginTop: 0, fontSize: 14 }}>Each rule is tested on ten years of past prices, after costs, before it may trade on paper.
+      <h2 id="v3-h">The rules tested: the ten-year test</h2>
+      <p className="muted desk-only" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>Each rule is tested on ten years of past prices, after costs, before it may trade on paper.
         A rule that fails never trades real money.</p>
       <ul className="v3-list">
         {V3_RULES.map((k) => (
           <li key={k}><b><RuleName code={k} exp={findExperiment(k, exps)} /></b>
-            <div className="muted desk-only" style={{ fontSize: 14 }}>{RULES[k].what}</div></li>
+            <div className="muted desk-only" style={{ fontSize: "var(--t-sm)" }}>{RULE_WHAT[k]}</div></li>
         ))}
       </ul>
     </section>
@@ -85,17 +89,17 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
   // The engine writes one report after each close: cache it for minutes, poll gently.
   const q = useQuery({ queryKey: ["gate", run.id], queryFn: () => api.gate(run.id), staleTime: STALE.daily, ...poll(300_000) });
   if (q.isPending) return <Skeleton />;
-  if (q.isError) return <ErrorState what="The go / no-go review" error={q.error} retry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState what="The real-money review" error={q.error} retry={() => q.refetch()} />;
   const latest = q.data.latest;
   const strategies = Object.entries(latest?.report.strategies ?? {});
   const trades = strategies.reduce((n, [, st]) => n + st.n_trades, 0);
   const across = acrossReleases(overview?.daily ?? [], q.data.history, latest);
   return (
     <>
-      {!embedded && <h1 className="page-title">Go / no-go</h1>}
+      {!embedded && <h1 className="page-title">Good enough for real money?</h1>}
       <section className="card" aria-labelledby="gate-h">
         <h2 id="gate-h" className="sr-only">The verdict</h2>
-        <p className="verdict">{latest ? gateOverallText(latest.overall) : "No gate report yet. The engine writes one after each session closes."}</p>
+        <p className="verdict">{latest ? gateOverallText(latest.overall) : `No review yet. ${NAME} writes one after each session closes.`}</p>
         {/* W-8 (#885): no "N / 900" here: that bar counts closed trades, and the rule that trades now books none */}
         {latest && (
           <div className="kv" style={{ marginTop: 12 }}>
@@ -107,10 +111,10 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
               {across.sessions}{across.since ? ` since ${day(across.since)}` : ""} · {across.releases} code version{across.releases === 1 ? "" : "s"}</span></>}
           </div>
         )}
-        <p className="muted" style={{ fontSize: 14 }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
           trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below). The
-          gate's count starts again with each new version of the code; the run's own sessions are counted across them.</p>
-        <p style={{ fontSize: 15, marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; clearing the bar opens a written discussion.</span></p>
+          review's count starts again with each new version of {NAME}; the run's own sessions are counted across them.</p>
+        <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
       </section>
       <V3Verdicts exps={exps} />
       {latest && (strategies.length
@@ -118,25 +122,25 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
           <Accordion key={k} title={<RuleName code={k} exp={findExperiment(k, exps)} plain />} hint={gateStatusText(st.status).label}>
             <StrategyCard name={k} st={st} exp={findExperiment(k, exps)} daily={daily} />
           </Accordion>))
-        : <section className="card"><Empty>The latest report judged no strategy: none traded on the current code yet.</Empty></section>)}
+        : <section className="card"><Empty>The latest review judged no rule: none traded on the current version yet.</Empty></section>)}
       {q.data.history.length > 1 && (
         <Accordion title="Verdict history" hint={`${q.data.history.length} reports`}>
           <ul className="check-list">
             {q.data.history.slice(0, 20).map((h) => (
               <li key={h.id}><span className="st">{day(h.session)}</span>
-                <span>{h.overall}<br /><span className="muted">{Object.entries(h.n_trades ?? {}).map(([k, n]) => `${ruleName(k)}: ${n}`).join(" · ")}</span></span></li>
+                <span>{overallWord(h.overall)}<br /><span className="muted">{Object.entries(h.n_trades ?? {}).map(([k, n]) => `${ruleName(k)}: ${n}`).join(" · ")}</span></span></li>
             ))}
           </ul>
         </Accordion>
       )}
-      <Accordion title="How the day rules' bar was fixed">
-        <p style={{ margin: 0, fontSize: 15 }}>The bar was fixed before any forward data existed: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
-          deflated Sharpe &gt; 0, above the {BAR.randomPct}th percentile of 1,000 random entries, a higher Sharpe than SPY, and drawdown within the cap.
-          The engine computes this report and it can't be edited afterwards.</p>
+      <Accordion title="How the day rules' pass mark was fixed">
+        <p style={{ margin: 0, fontSize: "var(--t-sm)" }}>The pass mark was fixed before any of these weeks were traded: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
+          deflated Sharpe &gt; 0, above the {BAR.randomPct}th percentile of 1,000 random entries, a higher Sharpe than SPY, and never further below peak than the level allows.{" "}
+          {NAME} computes this report and it can't be edited afterwards.</p>
         {latest && (
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-            Report for {day(latest.session)} · computed {timeBoth(latest.ts)} · code {latest.fingerprint.slice(0, 8)}
-            {latest.report.frozen_since && <> frozen since {dateEt(latest.report.frozen_since)}</>} · bar <code>{latest.bar_sha.slice(0, 12)}</code>
+          <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0 }}>
+            Review for {day(latest.session)} · computed {timeBoth(latest.ts)}
+            {latest.report.frozen_since && <> · this version since {dateEt(latest.report.frozen_since)}</>}
           </p>
         )}
       </Accordion>

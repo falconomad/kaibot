@@ -24,21 +24,21 @@ describe("Go / no-go page states", () => {
 
   it("empty: no report yet, said in words", () => {
     const html = render(<Gate />, { seeds: [{ key, data: none }] });
-    expect(text(html)).toContain("No gate report yet.");
+    expect(text(html)).toContain("No review yet.");
     expect(text(html)).toContain("There is no go-live button.");
     expect(glitches(html)).toEqual([]);
   });
 
   it("empty: a report that judged no strategy", () => {
     const html = render(<Gate />, { seeds: [{ key, data: judgedNothing }] });
-    expect(text(html)).toContain("The latest report judged no strategy");
+    expect(text(html)).toContain("The latest review judged no rule");
     expect(glitches(html)).toEqual([]);
   });
 
   it("error: a plain sentence with the server's message and a retry", () => {
     const html = render(<Gate />, { seeds: [{ key, error: boom() }] });
     expect(hasAlert(html)).toBe(true);
-    expect(text(html)).toContain("The go / no-go review couldn't load.");
+    expect(text(html)).toContain("The real-money review couldn't load.");
     expect(text(html)).toContain("Try again");
   });
 });
@@ -57,7 +57,7 @@ const production: GateResp = {
           sharpe_vs_spy: { met: false, limit: 9.205, value: 0 }, deflated_sharpe: { met: false, limit: 0.5, value: 0 } } } } } },
   history: [], random_days: 0,
 };
-const BAR_RECORD = /How the day rules' bar was fixed[\s\S]*?can't be edited afterwards\./g;
+const BAR_RECORD = /How the day rules' pass mark was fixed[\s\S]*?can't be edited afterwards\./g;
 
 describe("#885 (W-8): the rule that trades now is not counted against the closed-trade bar", () => {
   it("production's report: no '900 more needed', no 'bar ≥ 900', no progress bar of trades", () => {

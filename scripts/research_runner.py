@@ -679,11 +679,53 @@ def ping_url(state: Path, env: dict | None = None) -> str:
     return url.rstrip("/") if url.startswith("https://") else ""
 
 
+TRACKING_PAGE = Path("docs") / "research" / "results" / "tracking" / "trend_momentum.json"
+
+
+TRACKING_WEEKLY = "gate-c-tracking"  # the weekly entry of queue.yaml that regenerates the page
+
+
+def last_regeneration(done: dict, weekly: str = TRACKING_WEEKLY):
+    """The New York date of the newest successful run of the weekly tracking job in done.json, else None."""
+    best = None
+    pat = re.compile(rf"{re.escape(weekly)}-\d{{4}}-w\d{{2}}")
+    for jid, e in (done or {}).items():
+        if not (isinstance(e, dict) and pat.fullmatch(str(jid)) and e.get("status") == "ok"):
+            continue
+        try:
+            at = datetime.strptime(str(e.get("finished")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        d = at.astimezone(_sessions().ET).date()
+        best = d if best is None or d > best else best
+    return best
+
+
+def tracking_alarm(root: Path, today=None, done: dict | None = None) -> str | None:
+    """#1241/#1251 (audit 4 R-1, R-12): the live-against-replay drift alarm, read from the tracking page on main in
+    this checkout: stop rule 2 fired on the pooled record, or the page is older than 8 days on a weekday after a
+    missed weekly regeneration (`done`: the runner's done.json, for the newest run of the weekly job). A checkout
+    without the tracking folder (a test's mini root) has nothing to say. `today`: the New York date."""
+    f = root / TRACKING_PAGE
+    if not f.parent.is_dir():
+        return None
+    sys.path.insert(0, str(ROOT / "src"))
+    from kaibot.evaluation import tracking
+
+    try:
+        page = json.loads(f.read_text())
+    except (OSError, ValueError):
+        page = None
+    today = today or wall_now().astimezone(_sessions().ET).date()
+    return tracking.alarm(page if isinstance(page, dict) else None, today, last_regeneration(done or {}))
+
+
 def tick_problem(res: dict, free: int | None) -> str | None:
     """What a person should look at after this tick, else None. A tick that found the lock busy is no problem (a
-    tick by hand beside launchd's); everything else that kept jobs from running is."""
+    tick by hand beside launchd's); everything else that kept jobs from running is. #1251: so is the tracking
+    drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
-                      ("_unchecked", "ran nothing")):
+                      ("_unchecked", "ran nothing"), ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
     return disk_problem(free)
@@ -1594,6 +1636,21 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
     return did
 
 
+def add_tracking_alarm(res: dict, root: Path = ROOT, state: Path = STATE, today=None) -> dict:
+    """#1251: after a tick that ran (not refused, not locked), the drift alarm joins its result, so `report` pings
+    /fail with it. Never stops anything: an unreadable page is a WARNING in the log."""
+    if any(k in res for k in ("_refused", "_locked")):
+        return res
+    try:
+        if why := tracking_alarm(root, today, load_done(state)):
+            res["_tracking"] = why
+            log(state, f"ALARM: {why}")
+    except Exception as e:  # noqa: BLE001 - the alarm check never stops a tick
+        with contextlib.suppress(OSError):
+            log(state, f"WARNING: the tracking alarm could not be read ({type(e).__name__})")
+    return res
+
+
 def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     """Run one job, settle the checkout, post the result. True when the runner must pause (changes held)."""
     done[job.id] = {"status": "started", "started": now(), "script": job.spec.target, "issue": job.issue}
@@ -1667,7 +1724,7 @@ def main(argv_: list[str] | None = None) -> int:
     url = ping_url(STATE)
     pinger = Pinger(url) if url else _NoPing()
     with keepalive(pinger):
-        res = tick(pull=not a.no_pull)
+        res = add_tracking_alarm(tick(pull=not a.no_pull))
     if why := report(pinger, res, disk_free(str(ROOT))):
         with contextlib.suppress(OSError):
             log(STATE, f"alarm: {why}")

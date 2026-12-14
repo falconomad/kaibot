@@ -86,7 +86,7 @@ describe("the Home chart is readable with three flat sessions", () => {
   });
   it("one axis: a single set of y ticks for both lines", () => {
     const html = renderToStaticMarkup(<PotChart data={DATA} start={95000} />);
-    expect((html.match(/text-anchor="end" font-size="12"/g) ?? []).length).toBeGreaterThan(0);
+    expect((html.match(/text-anchor="end" fill="var\(--slate\)" class="num axis"/g) ?? []).length).toBeGreaterThan(0);
     expect(html).not.toContain("y2-axis");
   });
   it("ranges: only those that show something different from All", () => {
