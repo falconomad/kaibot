@@ -27,6 +27,9 @@ case "$*" in
   *fetch_crosscheck*) [ "${SECOND_RC:-0}" = 0 ] && echo "OK: 2 keys compared for 2026-12-07" \
                      || echo "UNAVAILABLE: no MASSIVE_API_KEY"
                      exit "${SECOND_RC:-0}" ;;
+  *fetch_daily_close*) [ "${CLOSE_RC:-0}" = 0 ] && echo "OK: 2 held stocks' closes written" \
+                     || echo "FAIL: daily_close not written"
+                     exit "${CLOSE_RC:-0}" ;;
   *healthcheck*) echo "$*" >> pinged.txt; exit 0 ;;
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
@@ -53,9 +56,9 @@ def repo(tmp_path):
 
 
 def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0,
-       envelope: int = 0, holdings: int = 0, second: int = 0) -> subprocess.CompletedProcess:
+       envelope: int = 0, holdings: int = 0, second: int = 0, close: int = 0) -> subprocess.CompletedProcess:
     env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
-           "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings), "SECOND_RC": str(second),
+           "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings), "SECOND_RC": str(second), "CLOSE_RC": str(close),
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -147,3 +150,13 @@ def test_the_second_source_check_is_logged_and_never_changes_the_exit_code(repo)
     assert "== second source check" in (repo / "logs" / "fetch_daily.log").read_text()
     p = sh(repo, rc=3, second=1)
     assert p.returncode == 3 and "UNAVAILABLE: no MASSIVE_API_KEY" in p.stdout
+
+
+@pytest.mark.parametrize("close", [0, 1])
+def test_the_daily_closes_step_logs_its_verdict_and_never_changes_the_exit_code(repo, close):
+    """#1375: the held stocks' closes for the chart (fetch_daily_close.py) run after the checks; display only."""
+    p = sh(repo, close=close)
+    assert p.returncode == 0, p.stdout
+    log = (repo / "logs" / "fetch_daily.log").read_text()
+    verdict = "OK: 2 held stocks' closes written" if close == 0 else "FAIL: daily_close not written"
+    assert "== daily closes " in log and log.rstrip().endswith(verdict)
