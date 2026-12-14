@@ -1,4 +1,4 @@
-// #1290 (audit 4 P-7): the monthly statement of the pot and the CSV downloads (kb_statement, migration 0075). Pure but
+// #1290 (audit 4 P-7): the monthly statement of the pot and the CSV downloads (kb_statement, migration 0077). Pure but
 // for `download`: unit-tested in statement.test.ts. Every field is untrusted jsonb: parsed here, written to CSV with
 // every cell quoted where it needs it and a leading = + - @ neutralised (a spreadsheet must not run a cell).
 import type { SeriesPoint } from "./book";

@@ -419,9 +419,9 @@ export const api = {
   /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level). */
   startRuleExperiment: async (id: string, endsOn: string, idem: string) =>
     optional(() => rpc<unknown>("kb_rule_start_experiment", { p_id: id, p_ends_on: endsOn, p_confirm_first: 4, p_idem: idem })),
-  /** #1363 / #1291 (migration 0075): live against the replay, from the weekly tracking report; null while not applied. */
+  /** #1363 / #1291 (migration 0077): live against the replay, from the weekly tracking report; null while not applied. */
   tracking: async (run: number) => optional(() => rpc<unknown>("kb_tracking", { p_run: run, p_rule: null })),
-  /** #1290 (migration 0075): the month's statement and its fills ("YYYY-MM-01"; null: this month); null while not applied. */
+  /** #1290 (migration 0077): the month's statement and its fills ("YYYY-MM-01"; null: this month); null while not applied. */
   statement: async (run: number, month: string | null) => optional(() => rpc<unknown>("kb_statement", { p_run: run, p_month: month })),
   bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
   equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),

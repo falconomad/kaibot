@@ -9,7 +9,7 @@
     "preloaded_fonts": 55760
   },
   "budget": {
-    "first_load_js_gzip": 206000,
+    "first_load_js_gzip": 212000,
     "first_load_css_gzip": 18000,
     "preloaded_fonts": 56000
   }

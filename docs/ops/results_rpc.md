@@ -123,10 +123,10 @@ every held stock; a later migration reads them here with the same shape (`comple
 `sma100` filled, `source: "daily_close"`). Draw the line only through the points; mark the buy and sale sessions
 from `kb_book` / `kb_book_closed`.
 
-## `kb_tracking(p_run bigint, p_rule text default null)` (0075, #1363 / #1291)
+## `kb_tracking(p_run bigint, p_rule text default null)` (0077, #1363 / #1291)
 
 Live against the same rule replayed in SimBroker, from the newest weekly tracking report loaded into
-`kaibot.tracking_day` (`python -m kaibot.evaluation.tracking_load <report.json>`; 0076 holds the report of 4 Dec 2026).
+`kaibot.tracking_day` (`python -m kaibot.evaluation.tracking_load <report.json>`; 0078 holds the report of 4 Dec 2026).
 
 ```jsonc
 {
@@ -147,7 +147,7 @@ Live against the same rule replayed in SimBroker, from the newest weekly trackin
 `verdict: "no_data"` with empty lists when no report is loaded. A session with `live_ret: null` had no ledger row
 before it (#1250) and is not compared. `cause` stays null until #1241 splits the gap.
 
-## `kb_statement(p_run bigint, p_month date default null)` (0075, #1290)
+## `kb_statement(p_run bigint, p_month date default null)` (0077, #1290)
 
 The month of `p_month` (null: this month in New York) from the ledger. Fills after the month's last closed session
 are not read.

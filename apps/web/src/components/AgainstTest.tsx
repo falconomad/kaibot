@@ -1,5 +1,5 @@
 // #1363 / #1291: "Against the test", the pot beside the same rule replayed in SimBroker over the same sessions
-// (docs/design/results_page.md block 6; kb_tracking, migration 0075). Shown only when the database holds a report with
+// (docs/design/results_page.md block 6; kb_tracking, migration 0077). Shown only when the database holds a report with
 // at least one compared session (the owner's choice 3B of the Results design: no empty box); never on a replay or a
 // past run (section 4, "Past run or replay shown"). Numbers are the weekly tracking report's (evaluation/tracking.py).
 import { useQuery } from "@tanstack/react-query";

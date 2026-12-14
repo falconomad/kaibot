@@ -1,5 +1,5 @@
 """#1363: a Gate C tracking report (`scripts/tracking_report.py`'s docs/research/results/tracking/<rule>.json) as the
-rows of `kaibot.tracking_day` (migration 0075), printed as SQL for Product to apply. Nothing here connects anywhere.
+rows of `kaibot.tracking_day` (migration 0077), printed as SQL for Product to apply. Nothing here connects anywhere.
 
     python -m kaibot.evaluation.tracking_load docs/research/results/tracking/trend_momentum.json > load.sql
     python -m kaibot.evaluation.tracking_load <report.json> --ledger ledger_day.json > load.sql   # an older report
@@ -10,7 +10,7 @@ carries only the difference (`daily_bp`): then `--ledger` gives the run's `kaibo
 previous close, no gap rule: `calendar=None`), and the replay return is the live return less the difference. A
 reconstructed segment must give the report's own segment returns, or nothing is printed.
 
-The SQL is one transaction of `insert ... on conflict do nothing`: a report's rows are never revised (0075's trigger
+The SQL is one transaction of `insert ... on conflict do nothing`: a report's rows are never revised (0077's trigger
 refuses an update); a newer report has a newer `computed_at` and is new rows.
 """
 
@@ -104,7 +104,7 @@ COLS = ("run_id", "rule", "computed_at", "session", "segment", "universe", "live
 def sql(rs: Sequence[Mapping], source: str = "") -> str:
     """One transaction inserting the rows; a row already there is left as it is."""
     head = [f"-- kaibot.tracking_day rows of a Gate C tracking report{f' ({source})' if source else ''}; "
-            "written by kaibot.evaluation.tracking_load (#1363). Apply after migration 0075.",
+            "written by kaibot.evaluation.tracking_load (#1363). Apply after migration 0077.",
             "begin;"]
     if not rs:
         return "\n".join(head + ["commit;", ""])

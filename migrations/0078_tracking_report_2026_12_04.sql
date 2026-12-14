@@ -1,6 +1,6 @@
--- 0076: the Gate C tracking report of 4 Dec 2026 (docs/research/results/tracking/trend_momentum.json, run
+-- 0078: the Gate C tracking report of 4 Dec 2026 (docs/research/results/tracking/trend_momentum.json, run
 -- 1283812969414991, trend_momentum) as rows of kaibot.tracking_day (#1363), so kb_tracking and the dashboard's
--- "Against the test" show it. After 0075; independent of everything else. Status (applied or pending):
+-- "Against the test" show it. After 0077; independent of everything else. Status (applied or pending):
 -- docs/ops/migrations_pending.md.
 --
 -- Written by `python -m kaibot.evaluation.tracking_load docs/research/results/tracking/trend_momentum.json --ledger
@@ -10,7 +10,7 @@
 -- 3 Dec is compared as the report of 4 Dec compared it (its return spans 2 Dec, which has no ledger row; reports
 -- after #1250 leave such a session out). The next weekly report is loaded the same way, with a newer computed_at.
 --
--- Additive: one `insert ... on conflict do nothing` into the table 0075 creates; nothing else. Any time, also while
+-- Additive: one `insert ... on conflict do nothing` into the table 0077 creates; nothing else. Any time, also while
 -- the engine runs (the engine never reads the table). Changes no trading behaviour.
 --
 -- Check after applying (read-only):
