@@ -271,3 +271,14 @@ def test_builder_sizing_on_the_fixture(data):
         j = data.col(s)
         atr, px = float(data.atr20[k, j]), float(data.px[k, j])
         assert q == min(math.floor(100_000 * 0.002 / atr), math.floor(15_000 / px))
+
+
+def test_carry_a_forward_split_since_the_fill_session_journals_its_skip(data):
+    """#1308 (Amendment 12 item 6): a buy still short on the plan's basis whose holding a forward split lifted above
+    the plan's old-basis target (here 3 held x 4 = 12 > 5) is skipped with its reason, not dropped silently. Nothing
+    is carried either way; a plan already complete on its own basis stays no note."""
+    j = data.col("P26")
+    assert data.split[400, j] == 4.0
+    out, note = carry(data, [("P26", 5, "buy")], {"P26": 12}, fill_i=399, k=401)
+    assert out == [] and note["skipped"] == {"P26": "split since the decision"}
+    assert carry(data, [("P26", 5, "buy")], {"P26": 20}, fill_i=399, k=401) == ([], {})  # 5 x 4: complete

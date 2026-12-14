@@ -51,3 +51,21 @@ is printed, never judged.
 
 It does not open the hold-out, change a mark or a cap, put a new book on paper, or stop the experiment
 automatically on 31 Jan 2027.
+
+## Implementation record: the cash convention in the config (#1248, audit 4 R-9, 12 Dec 2026)
+
+No new decision; row 5 above, written where the gate reads it. `config/gate_v3.yaml` `book.cash` was the plain
+`zero`, while the re-score page's header said "Treasury bills on both sides" above a books table judged at 0%. It
+now holds one dated convention: `judged: zero` (B1 to B3 on the research window, unchanged, as this record's
+section on the cash convention says), `reported: tbill` (the view printed beside it), `decided: tbill` from
+`decided_from: 2026-12-04` (book runs made from this record on, judged on the hold-out). `GateV3.book_cash(run_at)`
+reads it, and the re-score prints the idle cash on every sleeve and book row. Nothing judged changes.
+
+`docs/research/results/gate_v3_rescore.*` is re-scored under the new gate hash by the runner job below; until it
+lands, `tests/unit/test_results_superseded.py` accepts the previous hash while the job is queued.
+
+previous config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`
+
+re-score job: `gate-v3-rescore-cash-1248-2026-12-12`
+
+config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`

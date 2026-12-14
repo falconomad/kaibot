@@ -75,16 +75,31 @@ export function levelOptionLines(level: Level, pot: number | null): [string, str
 export const levelName = (l: Level) => LEVELS[l].name;
 
 /** Spec 3: "The pot is 3.2% below its peak. At Steady the rule would end at 13%." Only when the new level's line is
- *  closer than twice the current fall. What happens then is the engine's (hand-off #1353): no more is said here. */
+ *  closer than twice the current fall. When the pot is already past the new line, the engine ends the rule in the
+ *  next session and sells every stock (#1353 section 1, engine/book_risk.py _book_end): the sheet says so in red. */
 export function endLineNote(fallPct: number | null, level: Level): string | null {
   if (fallPct === null || !(fallPct > 0)) return null;
   const end = BOOK_LEVELS[level].endPct;
+  if (endsRule(fallPct, level)) return `The pot is ${pct1(fallPct)} below its peak: at ${levelName(level)} ${NAME} ends this rule in the next session and sells every stock.`;
   if (end >= 2 * fallPct) return null;
   return `The pot is ${pct1(fallPct)} below its peak. At ${levelName(level)} the rule would end at ${end}%.`;
 }
 
-/** What lowering a level does to the stocks already held: not known on the web until Backend answers #1353. */
-export const HOLDINGS_EFFECT = `What a level change does to the stocks ${NAME} already holds: ${NOT_YET}.`;
+/** The new level's end line is already passed: choosing it ends the rule (the sheet's confirm turns destructive). */
+export const endsRule = (fallPct: number | null, level: Level): boolean =>
+  fallPct !== null && fallPct > 0 && fallPct >= BOOK_LEVELS[level].endPct;
+
+/** What a level change does to the stocks already held, from Backend's answer on #1353 (engine code at 9dcb0eb:
+ *  risk/portfolio.py, strategies/momentum.py resize weeks). Lowering never forces a sale by itself. */
+export function holdingsEffect(from: Level, to: Level): string {
+  if (from === to) return `${NAME} keeps the stocks it holds and sells them only as the rule says.`;
+  const lower = LEVEL_ORDER.indexOf(to) < LEVEL_ORDER.indexOf(from);
+  return lower
+    ? `${NAME} keeps the stocks it holds and sells them only as the rule says. It buys nothing new while the stocks are above the new limit for money in stocks. A stock above the new per-stock limit is cut to it at the next resize week (every second Wednesday).`
+    : `${NAME} keeps the stocks it holds. It has more room for buys from the next weekly orders; a held stock is sized up only at a resize week (every second Wednesday).`;
+}
+/** The sheet's line before a level is chosen. */
+export const HOLDINGS_EFFECT = `${NAME} keeps the stocks it holds and sells them only as the rule says. A lower level buys nothing new while the stocks are above its limit for money in stocks, and cuts a stock above its per-stock limit at the next resize week (every second Wednesday).`;
 
 // ---------------------------------------------------------------- dates
 

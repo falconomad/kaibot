@@ -45,10 +45,17 @@ class OM:
     def submit(self, req, **kw):
         self.sent.append((req, kw))
 
+    def working(self, symbol=None, strategy=None, purposes=()):  # #1203: an open fraction sale is reused
+        return [r for r, _ in self.sent if r.symbol == symbol] if self.reuse else []
+
+    reuse = False
+
 
 class Day:
     def __init__(self, finalized=False):
         self.day, self.finalized = D, finalized
+        # #1203: the regular session of D (EDT since 8 Mar): 09:30-16:00 ET
+        self.open_utc, self.n_min = datetime(2026, 3, 10, 13, 30, tzinfo=UTC), 390
 
 
 class Eng(CorporateActions):
@@ -112,6 +119,25 @@ def test_the_retry_sends_nothing_after_the_close():
     e = Eng(finalized=True)
     e._retry_split_fractions(kept_book(), {"B": {"qty": "22.5"}})
     assert e.om.sent == []
+
+
+def test_the_retry_before_the_regular_session_sends_nothing():
+    """#1203 with the 14 Dec retry: a session not yet finalized but not open (before 09:30 ET) sends nothing either."""
+    e = Eng()
+    e.t = datetime(2026, 3, 10, 13, 0, tzinfo=UTC)
+    e._retry_split_fractions(kept_book(), {"B": {"qty": "22.5"}})
+    assert e.om.sent == []
+
+
+def test_the_retry_reuses_an_open_fraction_sale():
+    """#1203 with the 14 Dec retry: an open `split_fraction` sale is reused, never a second one."""
+    b = kept_book()
+    e = Eng()
+    e.om.reuse = True
+    e._retry_split_fractions(b, {"B": {"qty": "22.5"}})
+    e.t = T0 + timedelta(minutes=CorporateActions.LATE_RETRY_MIN)
+    e._retry_split_fractions(b, {"B": {"qty": "22.5"}})
+    assert len(e.om.sent) == 1
 
 
 def test_the_retry_without_a_fraction_reads_nothing():

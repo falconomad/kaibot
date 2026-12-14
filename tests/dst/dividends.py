@@ -16,9 +16,10 @@ world's venue) that adds a fifth corporate action, `ca_dividend`, as Alpaca deli
 - **delivered twice.** Sometimes (`ca_dividend_twice`) every read of the account activities lists the `DIV` row twice
   (the same id): the engine must book it once.
 
-What is not here yet (part 2 of #1215, after the world's soak-checker PRs): the DST world drawing `ca_dividend` in its
-seeds (`World` wires `ex_dividends` into its engine and lists `dividend_p` in its corporate-action profile), and
-its cash checks counting the dividends booked and an accrual whose payment falls after the run (`receivable`).
+The DST world (world.py) wires it: its venue is a `Dividends` (`KeptBroker`), its engine gets `ex_dividends` as
+__main__ wires `ExDateDividends`, its cash checks count the dividends booked and the venue's receivable on the
+engine's accruals (`Checker.venue_cash_moved`), and a share of its seeds draw dividends (`world.dividend_draw`),
+held back by the switches of the open engine defects the venue found (#1395, #1307, #1394).
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ class Dividends:
 
     dividend_p: float = 0.0
     sessions: list[str] | None = None
+    net_factors: tuple = NET_FACTORS  # the net paid over the declared amount, drawn per dividend (a forced one wins)
+    twice_options: tuple = TWICE  # whether the DIV row is listed twice, drawn per dividend (a forced one wins)
 
     def _div_state(self) -> dict:
         st = self.__dict__.get("_div")
@@ -104,8 +107,8 @@ class Dividends:
             if x is None:
                 continue
             gross = round(q * x.per_share, 2)
-            net = round(gross * float(self._param("ca_dividend_net", NET_FACTORS, s, day)), 2)
-            twice = bool(self._param("ca_dividend_twice", TWICE, s, day))
+            net = round(gross * float(self._param("ca_dividend_net", self.net_factors, s, day)), 2)
+            twice = bool(self._param("ca_dividend_twice", self.twice_options, s, day))
             st["due"].append((x.pay_date, {"symbol": s, "qty": q, "per_share": x.per_share, "gross": gross,
                                            "net": net, "twice": twice, "ex_date": day}))
             self._note(DIVIDEND, f"{s} {x.per_share:g}/share on {q:g} ex {day}, paid {x.pay_date}"
@@ -141,7 +144,9 @@ class Dividends:
                 out.append(dict(a))
         return out
 
-    def receivable(self) -> float:
+    def receivable(self, accrued=None) -> float:
         """The dividends entitled and not yet paid (what the engine's books carry as accrued and the venue's cash
-        does not have yet)."""
-        return round(sum(d["gross"] for _, d in self._div_state()["due"]), 2)
+        does not have yet), at the declared amount. `accrued`: only those of these (symbol, ex-date) pairs (the ones
+        the engine journalled an accrual for; None: all)."""
+        return round(sum(d["gross"] for _, d in self._div_state()["due"]
+                         if accrued is None or (d["symbol"], d["ex_date"]) in accrued), 2)

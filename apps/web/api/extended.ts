@@ -16,12 +16,17 @@
 //    feed, so the page can say "15 min delayed".
 // 5. Gentle: each instance calls upstream at most once in 60 s (MIN_GAP_MS), whatever happens; calls that arrive
 //    together share one; a failure is not retried inside the window, and the last good answer is served for 3 minutes.
+// 6. #1269 D4-9 (audit 4, for area W): a latest trade is shown only when it belongs to the window it is labelled with
+//    (its time at or after the window's start, and not in the future) and its sale conditions make it a priced trade
+//    (EXCLUDED_CONDITIONS: corrections, out-of-sequence, average-price, derivatively priced, official open/close and the
+//    like are left out). A stock whose latest trade is the regular session's last print simply has no print now.
+//    The cache is one per caller (the session's user id), so two signed-in owners never share each other's answer.
 // Keys: #835 — every Vercel route reads only the data pair of the second, empty paper account (ALPACA_DATA_KEY /
 // ALPACA_DATA_SECRET), never the trading pair of the real paper run. Without the data pair the answer is
 // {available: false} and Alpaca is not asked (the page then hides the line). It sends Alpaca a GET to one fixed address
 // of the data host and holds no other: it cannot place, change or cancel anything. Keys come from the environment only and are never logged or returned.
 // The answer: {available, as_of, window, feed, prints: [{symbol, price, at}]}: no quantity, no cost, no account.
-import { type ExtSession, extWindow } from "./_extsession";
+import { type ExtSession, etParts, extWindow } from "./_extsession";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -46,7 +51,45 @@ export interface Print { symbol: string; price: number; at: string }
 export interface Answer { available: boolean; as_of: string | null; window: ExtSession | null; feed: Feed | null; prints: Print[] }
 export interface Cache { called: number; good: { at: number; feed: Feed; prints: Print[] } | null; sipRefusedUntil: number; flight: Promise<Answer> | null }
 export const newCache = (): Cache => ({ called: -Infinity, good: null, sipRefusedUntil: -Infinity, flight: null });
-const CACHE = newCache();
+/** #1269 D4-9: one cache per caller (the user id of the session), at most MAX_CALLERS of them per instance. */
+export const MAX_CALLERS = 16;
+const CACHES = new Map<string, Cache>();
+
+/** The caller's cache: by the `sub` of the session token (the database has already said this caller is the owner). */
+export function cacheFor(auth: string, caches: Map<string, Cache> = CACHES): Cache {
+  let id = auth;
+  try {
+    const sub = (JSON.parse(atob(auth.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as Obj).sub;
+    if (typeof sub === "string" && sub) id = `sub:${sub}`;
+  } catch { /* not a readable token: the token itself is the key */ }
+  let c = caches.get(id);
+  if (!c) {
+    if (caches.size >= MAX_CALLERS) caches.delete(caches.keys().next().value as string);
+    c = newCache();
+    caches.set(id, c);
+  }
+  return c;
+}
+
+/** #1269 D4-9: sale conditions (CTA/UTP codes, as Alpaca gives them) that do not make a print a price to show:
+ *  average price (B, W), cash (C), bunched sold (G), price variation (H), market center official close/open (M, Q),
+ *  next day (N), prior reference (P), seller (R), stock option (V), sold out of sequence (Z, U), derivatively priced
+ *  (4), qualified contingent (7), corrected consolidated close (9). Form T ("T") and odd lots ("I") are extended-hours
+ *  trades and are kept. */
+export const EXCLUDED_CONDITIONS: ReadonlySet<string> = new Set(["B", "C", "G", "H", "M", "N", "P", "Q", "R", "U", "V", "W", "Z", "4", "7", "9"]);
+/** A trade time this far after the clock is still accepted (clock skew); later is not read. */
+export const FUTURE_SLACK_MS = 60_000;
+
+/** The start (ms) of the extended window `t` falls in: pre 04:00 ET, after hours the close, overnight 20:00 ET (the
+ *  evening before when it is past midnight). Null outside every window. On the two nights a year the clocks change,
+ *  the overnight start may be an hour off (later prints are still kept). */
+export function windowStart(t: number, close = 16 * 60): number | null {
+  const w = extWindow(t, close);
+  if (w === null) return null;
+  const { min } = etParts(t);
+  const from = w === "pre" ? 4 * 60 : w === "after" ? close : min >= 20 * 60 ? 20 * 60 : 20 * 60 - 24 * 60;
+  return t - (t % 60_000) - (min - from) * 60_000;
+}
 
 const NONE: Answer = { available: false, as_of: null, window: null, feed: null, prints: [] };
 const SYMBOL = /^[A-Z0-9][A-Z0-9./]{0,11}$/;
@@ -98,14 +141,20 @@ export async function heldSymbols(db: Db, f: Fetch, signal: AbortSignal): Promis
 }
 
 /** The snapshots answer -> each held stock's latest trade. A stock without a readable trade is left out (it simply has
- *  no print to show); a body that is not an object is Unreadable. */
-export function printsOf(body: unknown, symbols: string[]): Print[] {
+ *  no print to show); a body that is not an object is Unreadable. #1269 D4-9: with `since` (the window's start) and
+ *  `now`, a trade before the window, in the future or with an excluded sale condition is left out too. */
+export function printsOf(body: unknown, symbols: string[], since?: number | null, now?: number): Print[] {
   const b = obj(body);
   if (!b) throw new Unreadable();
   const out: Print[] = [];
   for (const s of symbols) {
     const t = obj(obj(b[s])?.latestTrade), price = num(t?.p), at = typeof t?.t === "string" ? Date.parse(t.t) : NaN;
-    if (Number.isFinite(price) && price > 0 && Number.isFinite(at)) out.push({ symbol: s, price, at: new Date(at).toISOString() });
+    if (!(Number.isFinite(price) && price > 0 && Number.isFinite(at))) continue;
+    if (since !== undefined && (since === null || at < since)) continue;
+    if (now !== undefined && at > now + FUTURE_SLACK_MS) continue;
+    const cond = Array.isArray(t?.c) ? t.c : [];
+    if (cond.some((x) => typeof x === "string" && EXCLUDED_CONDITIONS.has(x.trim()))) continue;
+    out.push({ symbol: s, price, at: new Date(at).toISOString() });
   }
   return out;
 }
@@ -138,7 +187,7 @@ async function read(c: Cache, t: number, db: Db, f: Fetch, keyId: string, secret
         feed = "delayed_sip";
         body = await snapshots(f, symbols, feed, keyId, secret, stop.signal);
       }
-      c.good = { at: t, feed, prints: printsOf(body, symbols) };
+      c.good = { at: t, feed, prints: printsOf(body, symbols, windowStart(t), t) };
     })()]);
   } catch (e) {
     console.warn("extended: read failed", why(e));
@@ -170,7 +219,7 @@ function keys(env: Env): { keyId: string; secret: string } | null {
   return keyId && secret ? { keyId, secret } : null;
 }
 
-export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clock: () => number = Date.now, cache: Cache = CACHE): Promise<Response> {
+export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clock: () => number = Date.now, cache?: Cache): Promise<Response> {
   if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
   const auth = req.headers.get("authorization") ?? "";
   if (!/^Bearer [\w.-]+$/.test(auth)) return json({ error: "sign in first" }, 401);
@@ -189,7 +238,7 @@ export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clo
   if (window === null) return json({ ...NONE, available: true });
   const k = keys(env);
   if (!k) return json(NONE);
-  return json(await extended(cache, db, fetchFn, k.keyId, k.secret, clock, window));
+  return json(await extended(cache ?? cacheFor(auth), db, fetchFn, k.keyId, k.secret, clock, window));
 }
 
 export async function GET(request: Request): Promise<Response> {

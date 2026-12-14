@@ -201,7 +201,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
     <section aria-labelledby="ml-h" className="kb-ml">
       <div className="kb-ml-head">
         <h3 id="ml-h" className="kb-ml-title">My lists</h3>
-        <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: 14, fontWeight: 600 }}>{t.total} of {MAX_TICKERS}</span>
+        <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-sm)", fontWeight: 600 }}>{t.total} of {MAX_TICKERS}</span>
         <span className="muted kb-ml-sub">{DAY_RULES_ON ? `Your own tickers. Type any US stock and ${NAME} checks it before it can be traded.`
           : `Your own tickers for the day rules. Type any US stock and ${NAME} checks it.`}</span>
       </div>
@@ -210,7 +210,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
 
       {ed.lists.isPending ? (
         <div className="kb-lgrid" role="status" aria-busy="true" aria-label="Loading your lists">
-          {[0, 1].map((i) => <span key={i} className="sk" style={{ height: 68, borderRadius: 16 }} />)}
+          {[0, 1].map((i) => <span key={i} className="sk" style={{ height: 68, borderRadius: "var(--r-row)" }} />)}
         </div>
       ) : (
         <RadioGroup label="Saved lists" className="kb-lgrid" optClass="kb-lcard" value={ed.sel}
@@ -223,8 +223,8 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
           { value: NEW, label: "New list", description: ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch",
             content: <LCard name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
       )}
-      {listsMissing && <span className="muted" style={{ fontSize: 14 }}>Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</span>}
-      {ed.lists.isError && !listsMissing && <span className="loss" role="alert" style={{ fontSize: 14 }}>Couldn't load your saved lists: {rpcErrorText(ed.lists.error)}</span>}
+      {listsMissing && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</span>}
+      {ed.lists.isError && !listsMissing && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>Couldn't load your saved lists: {rpcErrorText(ed.lists.error)}</span>}
 
       <div className="kb-ml-field">
         <label htmlFor="ml-name" className="kb-ml-label">List name</label>
@@ -240,7 +240,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
             onChange={(e) => ed.setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ed.commit(); } }} /></span>
           <button type="button" onClick={ed.commit} disabled={t.full || !ed.draft.trim()}>Add</button>
         </div>
-        <span id="ml-help" className={t.full || ed.msg ? "kb-warn" : "muted"} style={{ fontSize: 13 }} role="status">
+        <span id="ml-help" className={t.full || ed.msg ? "kb-warn" : "muted"} style={{ fontSize: "var(--t-cap)" }} role="status">
           {t.full ? `This list is full: ${MAX_TICKERS} tickers is the most ${NAME} can scan in time. Remove one to add another.`
             : ed.msg ?? "Separate with commas or spaces, or paste a whole list. Each ticker is checked as you add it."}
         </span>
@@ -253,7 +253,7 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
       ) : <span className="muted kb-ml-empty">No tickers yet. Add at least {MIN_ONLY} to trade only this list.</span>}
       {/* Each check and its answer is said once, politely (#327); the tally below is for the eye. */}
       <span id="ml-said" className="sr-only" role="status">{said}</span>
-      <span className="num muted" style={{ fontSize: 14 }}>
+      <span className="num muted" style={{ fontSize: "var(--t-sm)" }}>
         {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}`}
       </span>
       {short > 0 && (
@@ -267,12 +267,12 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
         <button type="button" className={canSave ? "primary" : undefined} disabled={!canSave} onClick={() => void ed.saveList()}>
           {ed.save.kind === "saving" ? "Saving…" : ed.same ? "Saved" : ed.cur ? "Save changes" : "Save list"}
         </button>
-        <span className={`swap ${ed.save.kind === "error" ? "loss" : "muted"}`} style={{ flex: "1 1 200px", fontSize: 14 }} role={ed.save.kind === "error" ? "alert" : undefined}>{saveNote}</span>
+        <span className={`swap ${ed.save.kind === "error" ? "loss" : "muted"}`} style={{ flex: "1 1 200px", fontSize: "var(--t-sm)" }} role={ed.save.kind === "error" ? "alert" : undefined}>{saveNote}</span>
         {ed.cur && !ed.deleteMissing() && ed.del.kind !== "confirm" && ed.del.kind !== "busy" && (
-          <button type="button" className="linkbtn" style={{ fontSize: 14 }} onClick={ed.askDelete}>Delete list</button>
+          <button type="button" className="linkbtn" style={{ fontSize: "var(--t-sm)" }} onClick={ed.askDelete}>Delete list</button>
         )}
         {ed.cur && (ed.del.kind === "confirm" || ed.del.kind === "busy") && (
-          <span className="kb-row" style={{ gap: 8, fontSize: 14 }}>
+          <span className="kb-row" style={{ gap: 8, fontSize: "var(--t-sm)" }}>
             <span>Delete “{ed.cur.name}”? Applied settings keep their copy.</span>
             <button type="button" onClick={() => void ed.deleteList()} disabled={ed.del.kind === "busy"}>{ed.del.kind === "busy" ? "Deleting…" : "Delete"}</button>
             <button type="button" className="linkbtn" onClick={ed.cancelDelete}>Keep it</button>
@@ -280,8 +280,8 @@ export function MyListsCard({ ed, mode }: { ed: ListEditor; mode: ConfigBody["fo
         )}
       </div>
       {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
-      {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: 14 }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
-      {ed.del.kind === "error" && <span className="loss" role="alert" style={{ fontSize: 14 }}>{ed.del.text}</span>}
+      {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
+      {ed.del.kind === "error" && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>{ed.del.text}</span>}
 
       <Sheet open={about !== null} onClose={() => setAbout(null)} title={about ?? ""}>
         {about && <>{companyName(about) !== about && <p className="muted" style={{ marginTop: 0 }}>{companyName(about)}</p>}<StockSummary symbol={about} /></>}
@@ -338,10 +338,10 @@ function Chip({ item: i, onDrop, onRetry, onInfo, open = false }: { item: Item; 
   if (i.state === "checking")
     return (
       <li className="kb-chip checking" aria-label={`${i.symbol}, checking`}>
-        <span className="sk" aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 999, flex: "none" }} />
+        <span className="sk" aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "var(--r-pill)", flex: "none" }} />
         <span className="num kb-chip-sym muted">{i.symbol}</span>
-        <span className="sk" aria-hidden="true" style={{ width: 74, height: 12, borderRadius: 6, flex: "none" }} />
-        <span className="muted" style={{ fontSize: 13 }}>checking</span>
+        <span className="sk" aria-hidden="true" style={{ width: 74, height: 12, borderRadius: "var(--r-tag)", flex: "none" }} />
+        <span className="muted" style={{ fontSize: "var(--t-cap)" }}>checking</span>
       </li>
     );
   if (i.state === "accepted") {
@@ -366,7 +366,7 @@ function Chip({ item: i, onDrop, onRetry, onInfo, open = false }: { item: Item; 
       {!slow && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--loss)" strokeWidth="2.2" aria-hidden="true" style={{ flex: "none" }}><circle cx="12" cy="12" r="8.5" /><path d="M6 18 L18 6" /></svg>}
       <span className="num kb-chip-sym">{i.symbol}</span>
       <span className="kb-chip-why" title={why}>{slow ? "Waiting for the checker" : i.state === "error" ? `Not checked · ${why}` : `Refused · ${why}`}</span>
-      {(slow || i.state === "error") && <button type="button" className="linkbtn" style={{ fontSize: 13 }} onClick={onRetry} aria-label={`Retry the check of ${i.symbol}`}>Retry</button>}
+      {(slow || i.state === "error") && <button type="button" className="linkbtn" style={{ fontSize: "var(--t-cap)" }} onClick={onRetry} aria-label={`Retry the check of ${i.symbol}`}>Retry</button>}
       {remove}
     </li>
   );
@@ -386,7 +386,7 @@ function ThisListOff({ ed }: { ed: ListEditor }) {
         <dt>New to {NAME}</dt><dd className="swap">{t.accepted.length ? fresh.length : "—"}</dd>
         <dt>Room left</dt><dd className="swap">{MAX_TICKERS - t.total} of {MAX_TICKERS}</dd>
       </dl>
-      <span className="muted" style={{ fontSize: 14, lineHeight: 1.5 }}>A saved list is kept as it is. The rule that trades now holds stocks overnight and for weeks,
+      <span className="muted" style={{ fontSize: "var(--t-sm)", lineHeight: 1.5 }}>A saved list is kept as it is. The rule that trades now holds stocks overnight and for weeks,
         and picks from the S&amp;P 500 by its own list.</span>
     </section>
   );
@@ -406,9 +406,9 @@ export function ThisListCard({ ed, est, nextOpen }: { ed: ListEditor; est: Estim
     <section className="card kb-card" aria-labelledby="rs-h">
       <h2 id="rs-h" className="kb-h2">This list</h2>
       <div className="kb-impact">
-        <span className="muted" style={{ fontSize: 13 }}>Trades a month</span>
-        <span className={`num swap ${measured ? "" : "muted"}`} style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>{big}</span>
-        <span className="swap muted" style={{ fontSize: 14, lineHeight: 1.5 }}>{note}</span>
+        <span className="muted" style={{ fontSize: "var(--t-cap)" }}>Trades a month</span>
+        <span className={`num swap ${measured ? "" : "muted"}`} style={{ fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{big}</span>
+        <span className="swap muted" style={{ fontSize: "var(--t-sm)", lineHeight: 1.5 }}>{note}</span>
       </div>
       <dl className="num kb-ml-dl">
         <dt>Accepted</dt><dd className="swap">{t.accepted.length}</dd>
@@ -419,7 +419,7 @@ export function ThisListCard({ ed, est, nextOpen }: { ed: ListEditor; est: Estim
     </section>
     <section className="card kb-card" aria-labelledby="ap-h">
       <h2 id="ap-h" className="kb-h2">When you apply</h2>
-      <ul className="muted" style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8, fontSize: 14, lineHeight: 1.5 }}>
+      <ul className="muted" style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8, fontSize: "var(--t-sm)", lineHeight: 1.5 }}>
         <li>Starts at the next open, likely {nextOpen}. Open trades keep their rules.</li>
         <li>The list is stored as it is now. Later edits to a saved list do not change what is running.</li>
         <li>Your report starts a new chapter and the change is logged as a trial.</li>

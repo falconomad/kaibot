@@ -81,7 +81,7 @@ describe("320 px: no horizontal scroll on any page", () => {
     expect(check).toMatch(/if \(w, h\) == TINY:[^]*?if wide\["over"\]:\n\s+fails\.append/);
   });
   it("under 340 px the header gives the trading chip its room: 12 px sides, a 6 px gap and a 34 px logo", () => {
-    const tiny = /@media \(max-width: 340px\) \{([^]*?)\n\}/.exec(css)?.[1] ?? "";
+    const tiny = /@media \(max-width: 360px\) \{\n([^]*?)\n\}/.exec(css)?.[1] ?? "";
     expect(tiny).toMatch(/header\.top \{ padding-left: 12px; padding-right: 12px; gap: 6px; \}/);
     expect(tiny).toMatch(/header\.top \.logo \{ height: 34px; \}/);
   });

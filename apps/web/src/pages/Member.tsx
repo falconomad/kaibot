@@ -15,7 +15,7 @@ export function Member({ name, canInvite }: { name: string | null; canInvite: bo
     <div className="center">
       <div style={{ display: "grid", gap: 16, width: "min(560px, 100%)" }}>
         <section className="card" aria-labelledby="mem-h">
-          <h1 id="mem-h" style={{ margin: 0, fontSize: 18 }}>{name ? `Welcome, ${name}` : "Welcome"}</h1>
+          <h1 id="mem-h" style={{ margin: 0, fontSize: "var(--t-lg)" }}>{name ? `Welcome, ${name}` : "Welcome"}</h1>
           <p className="muted">You're registered. {NAME}'s dashboard is the owner's private paper run, and it isn't shared
             with other accounts yet. When it is, it'll appear here; you don't need to do anything.</p>
           <button onClick={() => supa.auth.signOut()}>Sign out</button>

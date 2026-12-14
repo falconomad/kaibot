@@ -88,7 +88,7 @@ export function skipText(reason: string, rule: string, fillsAt: string | null): 
     "the book is at its exposure cap at the last close": ["the book is at its limit for money in stocks", true],
     "no price at the last close": ["it had no price at the last close", true],
     "no bar at the last close": ["it had no price at the last close", true], // a late send's name for it (M9 1.4, #518)
-    "the book's equity or cash cannot be read": [`${NAME} could not read the book's value or cash`, true],
+    "the book's equity or cash cannot be read": [`${NAME} could not read the pot's value or cash`, true],
   };
   const f = fixed[r];
   if (f) return { text: `${f[0]}; ${f[1] ? until : never}`, again: f[1] };

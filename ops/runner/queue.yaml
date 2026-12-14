@@ -550,6 +550,15 @@ jobs:
     needs: [market-alarm-726-c5-2026-12-12]
     posts_to_issue: 870
     note: "results pages re-exported with the C5 engine run and the alarm study re-run (#870)"
+  # #1248 (audit 4 R-9): config/gate_v3.yaml `book.cash` is now one dated idle-cash convention (decision 23's
+  # implementation record names the previous gate hash and this job). Nothing judged changes; the re-score prints
+  # the convention on every sleeve and book row and brings docs/research/results/gate_v3_rescore.* onto the new
+  # gate hash. It runs no rule and logs no trial (it re-scores the stored reports).
+  - id: gate-v3-rescore-cash-1248-2026-12-12
+    script: scripts/gate_v3_rescore.py
+    args: []
+    posts_to_issue: 1248
+    note: "re-score under the dated idle-cash convention of config/gate_v3.yaml (#1248)"
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so

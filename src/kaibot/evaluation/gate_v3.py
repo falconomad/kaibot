@@ -103,10 +103,62 @@ SCORABLE_CONTROLS = ("candidate_pool", "random_timing")
 # ---------------------------------------------------------------- pre-registered marks
 
 
+CASH_CONVENTIONS = ("zero", "tbill")
+
+
+def _parse_time(v: Any) -> datetime | None:
+    """An ISO time (a report's `run_at`) as UTC, or None."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        return _utc(datetime.fromisoformat(v.strip().replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
+def book_cash_config(cfg: Mapping[str, Any]) -> dict:
+    """`book.cash` (#1248) as a dict {judged, reported, decided, decided_from: date}. The older plain `cash: zero`
+    reads as zero everywhere, with no decided date (date.max)."""
+    from datetime import date as _date
+
+    raw = (cfg.get("book") or {}).get("cash", "zero")
+    if isinstance(raw, str):
+        raw = {"judged": raw, "reported": "tbill", "decided": raw, "decided_from": _date.max}
+    if not isinstance(raw, Mapping):
+        raise ValueError("config/gate_v3.yaml: book.cash must be a mapping (judged, reported, decided, decided_from)")
+    out = {k: raw.get(k) for k in ("judged", "reported", "decided", "decided_from")}
+    for k in ("judged", "reported", "decided"):
+        if out[k] not in CASH_CONVENTIONS:
+            raise ValueError(f"config/gate_v3.yaml: book.cash.{k} must be one of {CASH_CONVENTIONS}")
+    d = out["decided_from"]
+    if isinstance(d, str):
+        d = _date.fromisoformat(d)
+    if not isinstance(d, _date):
+        raise ValueError("config/gate_v3.yaml: book.cash.decided_from must be a date")
+    out["decided_from"] = d
+    return out
+
+
 @dataclass(frozen=True)
 class GateV3:
     cfg: dict
     sha: str
+
+    def book_cash(self, run_at: datetime | str | None = None) -> dict:
+        """#1248 (audit 4 R-9): the idle-cash convention of a book run, from `book.cash`. `judged`: what B1 to B3
+        judge on the research window; `convention`: decision 23's convention for a run made at `run_at` (T-bills
+        from `decided_from` on; 0% before it, or when the run's time is unknown); `text`: one line for a table row."""
+        c = book_cash_config(self.cfg)
+        when = _utc(run_at) if isinstance(run_at, datetime) else _parse_time(run_at)
+        start = datetime.combine(c["decided_from"], datetime.min.time(), tzinfo=UTC)
+        after = when is not None and when >= start
+        conv = c["decided"] if after else "zero"
+        word = {"zero": "0%", "tbill": "T-bills"}
+        why = (f"run on or after {c['decided_from']:%d %b %Y}: decision 23's {word[conv]} on the hold-out" if after else
+               f"run before {c['decided_from']:%d %b %Y}" if when is not None else "run time unknown")
+        return {"judged": c["judged"], "reported": c["reported"], "convention": conv,
+                "decided_from": c["decided_from"].isoformat(),
+                "text": f"{word[c['judged']]} judged here, {word[c['reported']]} shown ({why})"}
 
     @classmethod
     def load(cls, root: Path | str | None = None) -> GateV3:
@@ -135,6 +187,7 @@ class GateV3:
                 tier = r.get("tier", "full")
                 if tier not in TIERS:
                     raise ValueError(f"config/gate_v3.yaml: {rule}: tier must be one of {TIERS}")
+        book_cash_config(cfg)  # #1248: one dated idle-cash convention, or the load fails
         for name, b in (cfg.get("books") or {}).items():
             if name in seen:
                 raise ValueError(f"config/gate_v3.yaml: {name} is both a book and a rule")
@@ -652,6 +705,8 @@ def book_configurations(gate: GateV3, book: str, registry: Registry | None, unlo
     appended). `configurations` is None without a registry."""
     idea = gate.book_idea(book)
     books = sorted(set(gate.books_of_idea(idea)) | {book})
+    if registry is not None and registry.short:  # #1441: no N from a registry that is not the complete one
+        return {"idea": idea, "books": books, "configurations": None, "short": registry.short}
     n = None if registry is None else \
         count_configurations([r for r in registry.rows if r.get("strategy") in books]) + int(unlogged)
     return {"idea": idea, "books": books, "configurations": n}
@@ -840,6 +895,8 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
     fam = gate.family_of(rule)
     if registry is None or fam is None:
         return _mark(None, {}, limit, "no trial registry was supplied" if fam else "the rule is in no family")
+    if registry.short:  # #1441: N from a registry that lost rows would deflate by too few trials
+        return _mark(None, {"family": fam}, limit, registry.short)
     members = set(gate.families[fam]["rules"])
     rows = [r for r in registry.rows if r.get("strategy") in members]
     n = count_configurations(rows)

@@ -14,7 +14,9 @@ One table, read by three writers so they can never disagree:
 - `tests/unit/test_results_superseded.py`: the check that no committed results file shows an affected run
   without the mark.
 
-A replacement is a re-run on the 726-key view: either posted (the runner's comment) or queued (its job id in
+A replacement is a re-run on the corrected point-in-time view (the store holds 726 keys; a run's view records
+how many it held: 713 for the re-runs of 27 to 30 Nov, 716 for the engine run of 9 Dec; audit 4 R-14): either
+posted (the runner's comment) or queued (its job id in
 `ops/runner/queue.yaml`, still pending). A result that will not be re-run carries the reason instead; the rule for
 which results are re-run is decision 21 (#873).
 """
@@ -31,7 +33,8 @@ FIX_PR = 817
 FIX_MERGED = datetime(2026, 11, 27, 18, 22, tzinfo=UTC)
 MARK = "Superseded by #812"
 _C = "https://github.com/falconomad/kaibot/issues/812#issuecomment-"
-# #870: the engine + SimBroker run of trend_momentum on the 726-key view (owner step C5 as a runner job), posted there
+# #870: the engine + SimBroker run of trend_momentum on the corrected view (716 keys in its report; owner step C5
+# as a runner job), posted there
 C5_POST = "https://github.com/falconomad/kaibot/issues/870#issuecomment-7555150637"
 QUEUE_URL = "https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml"
 # Sets that hold SPY only: no stock list, so the shrunken view cannot touch them (results._meta treats them so too)
@@ -51,12 +54,17 @@ class Replacement:
     job: str | None           # the re-run's job id in ops/runner/queue.yaml (None: not a runner job)
     url: str | None           # where the re-run's result is posted (None: still pending)
     note: str = ""            # for a result that is not re-run, or re-run by hand: why, and by whom
+    keys: int | None = None   # R-14: the keys the re-run's own report records in its view (None: not read here)
+
+    def view(self) -> str:
+        """R-14 (audit 4): the view named by what the re-run recorded, never by the store's 726."""
+        return "the corrected point-in-time view (#817" + (f"; {self.keys} keys in its view)" if self.keys else ")")
 
     def text(self) -> str:
         if self.url:
-            return f"replaced by the re-run on the 726-key view, job `{self.job}`: [result]({self.url})"
+            return f"replaced by the re-run on {self.view()}, job `{self.job}`: [result]({self.url})"
         if self.job:
-            return f"re-run queued on the 726-key view, job `{self.job}` ([queue]({QUEUE_URL})); pending"
+            return f"re-run queued on {self.view()}, job `{self.job}` ([queue]({QUEUE_URL})); pending"
         return self.note
 
 
@@ -77,7 +85,7 @@ REPLACEMENTS: tuple[tuple[str, Replacement], ...] = (
      Replacement("index-core-book-after812-2026-11-27", _C + "7228469422")),
     ("near_close_1550_", Replacement("near-close-1550-after812-2026-11-27", _C + "7263452341")),
     # #870 (owner step C5, run on the runner since #1136): posted on #870, 9 Dec 2026, status ok
-    ("engine_", Replacement("engine-trend-momentum-pit-726-c5-2026-12-09", C5_POST)),
+    ("engine_", Replacement("engine-trend-momentum-pit-726-c5-2026-12-09", C5_POST, keys=716)),
     *((f"oneshots_{r}_", Replacement(f"oneshots-{r.replace('_', '-')}-after812-2026-11-30", _C + ONESHOT_POSTS[r]))
       for r in ONESHOT_RULES),
 )
@@ -91,7 +99,8 @@ STUDY_PAGES: dict[str, Replacement] = {
     "market_alarm_backfill.md": Replacement("market-alarm-726-c5-2026-12-12", None,
                                             "re-run queued: its second measure (M2) reads the newest engine + "
                                             "SimBroker point-in-time run of trend_momentum in the runner's reports, "
-                                            "the 726-key run of 9 Dec 2026 (owner step C5); job "
+                                            "the engine run of 9 Dec 2026 on the corrected view (716 keys; "
+                                            "owner step C5); job "
                                             "market-alarm-726-c5-2026-12-12 (`market_alarm_report.py --start "
                                             "2016-01-01 --end 2024-12-31`), pending (#870)"),
 }

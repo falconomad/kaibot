@@ -54,7 +54,7 @@ async function readAll(): Promise<string> {
 }
 /** One true exception: Go / no-go's "How the day rules' bar was fixed" quotes the pre-registered bar of config/gate.yaml
  *  (its sha is in every report), titled as the day rules' bar. The verdict card itself no longer counts against it. */
-const BAR_RECORD = /How the day rules' bar was fixed[\s\S]*?can't be edited afterwards\./g;
+const BAR_RECORD = /How the day rules' pass mark was fixed[\s\S]*?can't be edited afterwards\./g;
 const found = (raw: string) => { const t = raw.replace(BAR_RECORD, ""); return STALE.flatMap((re) => { const m = t.match(re); return m ? [`${re}: …${t.slice(Math.max(0, (m.index ?? 0) - 60), (m.index ?? 0) + 60)}…`] : []; }); };
 
 describe("#885: no page describes the retired day rules as what trades now", () => {

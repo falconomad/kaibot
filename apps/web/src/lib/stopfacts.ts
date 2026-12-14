@@ -121,8 +121,8 @@ export function stopSection(f: StopFacts): { h: string; p: string[] } {
 
 /** "How kaibo decides", step 7: what the watchdog and the safety net do while the engine is silent (engine/failsafe.py,
  *  migration 0019). A description of the design, not of an order that exists now. */
-export const FAILSAFE_TEXT = "A separate watchdog on the same Mac watches the engine. If the engine goes silent while the market is open, "
-  + "the watchdog cancels buys that have not filled and puts an emergency stop order under each stock held, 10% below its last price, unless the stock already has a stop order. "
-  + "A safety net in the database does the same when the Mac is off.";
+export const FAILSAFE_TEXT = `A backup guard on the same Mac watches ${NAME}. If ${NAME} goes silent while the market is open, `
+  + "the backup guard cancels buys that have not filled and puts an emergency stop order under each stock held, 10% below its last price, unless the stock already has a stop order. "
+  + "A last-resort stop in the database does the same when the Mac is off.";
 /** For a rule without stop orders: what happens to those emergency orders once the engine is back. */
-export const FAILSAFE_UNDONE = "When the engine runs again, it removes those emergency orders before its own orders go out, because the rule itself has none.";
+export const FAILSAFE_UNDONE = `When ${NAME} runs again, it removes those emergency orders before its own orders go out, because the rule itself has none.`;
