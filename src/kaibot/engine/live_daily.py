@@ -3645,6 +3645,13 @@ class EngineAccount:
             why = self.e.data_block(symbol, index=False)
             if why:
                 return f"entries blocked: {why}"
+            # seeds 2797239635 / 2797244405: an add to a held stock waits while the session's corporate actions are
+            # unread (the paper venue keeps the pre-split count, so the share check cannot see a missed split)
+            block = getattr(self.e, "ca_buy_block", None)
+            if block is not None and self.ledger_qty(symbol):
+                why = block(symbol)
+                if why:
+                    return why
         return self.e.recon.allows(symbol, side, purpose, qty)
 
     def book_ended(self) -> bool:

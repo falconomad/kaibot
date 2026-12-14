@@ -13,7 +13,11 @@ from world import WEEKS, Scenario, run_scenario
 from kaibot.broker.faulty import DEFAULT_FAULTS
 from kaibot.engine import ledger as lg
 
-SEED, WEEK = 626374707, next(w for w in WEEKS if w.name == "thanksgiving_no_calendar")
+# 14 Dec (10k run 49248654489): with the session's corporate actions read again after a failed read, seed 626374707
+# books C's split on its ex-date and sells the 76 shares after support's correction (no credit any more: it passes in
+# regression_seeds.txt). Seed 2797244405 (march_gap) meets the credit legitimately: a buy's fill and a fail-safe's sale
+# booked after the session's read, support's credit adopted on the flat book; the planted bugs are caught there.
+SEED, WEEK = 2797244405, next(w for w in WEEKS if w.name == "march_gap")
 
 
 def _run():
