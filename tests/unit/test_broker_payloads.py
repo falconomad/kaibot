@@ -329,6 +329,8 @@ def _engine_for(rows=(), entries=()):
                         store=SimpleNamespace(event=lambda kind, body, rid=None: events.append((kind, body))),
                         broker=SimpleNamespace(activities=lambda after=None, types=("FILL",): list(rows)))
     e._payload_refused = lambda key, why: core.Engine._payload_refused(e, key, why)
+    # #1307: a payment equal to its accrual books no true-up (the real method returns before touching the ledger)
+    e._true_up_dividend = lambda acc, aid, diff: core.Engine._true_up_dividend(e, acc, aid, diff)
     return core, e, events
 
 

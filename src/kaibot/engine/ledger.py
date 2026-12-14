@@ -8,7 +8,8 @@ Entries (kind, body), every body carries `run_id`:
               ledger existed, is imported: its realised daily results so far and the cash they leave)
     position  {strategy, symbol, qty, px, session}               an open position imported with its run
     fill      {strategy, symbol, side, qty, px, fees, pnl_venue?, pnl_shadow?}
-    dividend  {symbol, ex_date, per_share | amount, ref}        cash to every sleeve holding the symbol
+    dividend  {symbol, ex_date, per_share | amount, ref, by?}   cash to every sleeve holding the symbol; #1307: with
+              `by` {strategy: weight}, `amount` (a payment's difference to its accrual) to those strategies, held or not
     split     {symbol, ex_date, ratio, price?, ref}             new shares per old share; a fraction is paid in cash
               live (audit v1): `ref` split:<symbol>:<announced ex date>:<ratio>, `row_ref` the SPLIT row's id (either
               booked: skipped); `whole` with `price`: every sleeve ends whole (`_split_whole`), `kept` the venue kept
@@ -314,6 +315,10 @@ class Ledger:
     def _dividend(self, b: Book, e: dict) -> None:
         if self._seen(b, e):
             return
+        by = e.get("by")
+        if isinstance(by, Mapping):  # #1307: a payment's difference to its accrual, in the accrual's split
+            self._dividend_by(b, e["symbol"], float(e["amount"]), by)
+            return
         holders = b.holders(e["symbol"])
         total_qty = sum(s.qty for s in holders)
         if not holders or total_qty <= 0:
@@ -326,6 +331,23 @@ class Ledger:
             b.cash += cash
             b.dividends_total += cash
             b.day_dividends += cash
+
+    @staticmethod
+    def _dividend_by(b: Book, symbol: str, amount: float, by: Mapping) -> None:
+        """#1307: `amount` (any sign) split over strategies by the weights `by` (they add up to 1), whether or not
+        a sleeve still holds the stock: the run's cash moves by `amount` in all. Empty `by` (an accrual journalled
+        before its split was): the cash and the run's dividends only."""
+        if not math.isfinite(amount):
+            return
+        b.cash += amount
+        b.dividends_total += amount
+        b.day_dividends += amount
+        for strategy, w in by.items():
+            cash = amount * float(w)
+            b.dividends_by[strategy] = b.dividends_by.get(strategy, 0.0) + cash
+            s = b.sleeves.get((strategy, symbol))
+            if s is not None:
+                s.dividends += cash
 
     def _fee(self, b: Book, e: dict) -> None:
         """#238: once per ref. The daily results (`days`) do not hold it, so equity counts it on its own."""
