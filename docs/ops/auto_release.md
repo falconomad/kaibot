@@ -210,5 +210,5 @@ gh workflow run release-why.yml --ref main
 ```
 
 The Mac installs the new tag in its next 16:30-21:00 New York window. Product confirms the heartbeat's `code_sha`
-the next morning (#1144). The installed release is also the newest `code` row of `kaibot.change_log` (0075,
+the next morning (#1144). The installed release is also the newest `code` row of `kaibot.change_log` (0077,
 [change_log.md](change_log.md)).

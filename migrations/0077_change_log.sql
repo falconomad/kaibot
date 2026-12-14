@@ -1,4 +1,4 @@
--- 0075: a change record for production (#1258, audit 4 O-9). After 0001 (kaibot.heartbeat), 0045 (the invite
+-- 0077: a change record for production (#1258, audit 4 O-9). After 0001 (kaibot.heartbeat), 0045 (the invite
 -- triggers on auth.users) and 0061 (kaibot.is_owner with the second factor).
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 --
@@ -11,7 +11,7 @@
 --    service_role; triggers refuse every update, delete and truncate (as 0015's trial registry). Rows are written
 --    only by the security-definer functions below.
 -- 2) kind 'migration': a trigger on supabase_migrations.schema_migrations, the history row that Supabase's
---    `apply_migration` and `supabase db push` write. One row per applied migration ("migration 0075_change_log
+--    `apply_migration` and `supabase db push` write. One row per applied migration ("migration 0077_change_log
 --    applied"), actor = the session's role. Attached by kaibot.change_log_attach(), which this file calls: when the
 --    history table does not exist, or the role applying this file may not put a trigger on it, it says so in a
 --    NOTICE and returns the reason; nothing fails. A file applied with psql writes no history row: then the one who
@@ -36,7 +36,7 @@
 --
 -- Check after applying (read-only):
 --   select kaibot.change_log_attach();                           -- 'attached' or 'already attached'
---   select kind, what, actor from kaibot.change_log order by id;  -- 'migration' 0075 (when applied by apply_migration)
+--   select kind, what, actor from kaibot.change_log order by id;  -- 'migration' 0077 (when applied by apply_migration)
 --   select has_table_privilege('service_role', 'kaibot.change_log', 'insert');           -- false
 --   select has_function_privilege('anon', 'public.kb_change_log(integer)', 'execute');  -- false
 --   select has_function_privilege('service_role', 'kaibot.change_log_add(text, text, text, jsonb)', 'execute'); -- false

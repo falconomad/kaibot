@@ -1,4 +1,4 @@
-"""Migration 0075 (#1258, audit 4 O-9): kaibot.change_log, the append-only change record of production.
+"""Migration 0077 (#1258, audit 4 O-9): kaibot.change_log, the append-only change record of production.
 
 The file checks run everywhere. The SQL checks need the scratch Postgres of tests/pg_scratch.py (KAIBOT_TEST_PG; CI
 and KAIBOT_TEST_PG_AUTO=1 build one; skipped otherwise). Each SQL test runs in one transaction and rolls it back."""
@@ -14,26 +14,26 @@ import pytest
 from test_tape_multiday_fills_sql import OWNER, PG, owner, psql  # noqa: F401  (owner: the autouse seed)
 
 ROOT = Path(__file__).resolve().parents[1]
-M75 = ROOT / "migrations" / "0075_change_log.sql"
-needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0075 applied")
+M77 = ROOT / "migrations" / "0077_change_log.sql"
+needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0077 applied")
 OTHER_ID = "00000000-0000-0000-0000-0000000000a7"
 
 
 def _code() -> str:
-    return "\n".join(ln for ln in M75.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
+    return "\n".join(ln for ln in M77.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
 
 
-def test_0075_is_additive():
+def test_0077_is_additive():
     s = _code()
     assert not re.search(r"\b(drop table|drop function|truncate kaibot|alter function|delete from|update kaibot)\b", s)
     assert re.findall(r"create table if not exists (\w+\.\w+)", s) == ["kaibot.change_log"]
     # every drop is a `drop trigger if exists` of this file's own triggers
     assert set(re.findall(r"drop trigger if exists (\w+)", s)) == {
         "change_log_append_only", "change_log_no_truncate", "kaibot_change_log_code_new", "kaibot_change_log_code"}
-    assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M75.read_text().splitlines())
+    assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M77.read_text().splitlines())
 
 
-def test_0075_gives_no_api_role_a_write_path():
+def test_0077_gives_no_api_role_a_write_path():
     s = _code()
     assert "revoke all on table kaibot.change_log from public, anon, authenticated, service_role;" in s
     for fn in ("kaibot.change_log_add(text, text, text, jsonb)", "kaibot.change_log_on_migration()",
@@ -95,12 +95,12 @@ def test_accounts_notes_and_the_owner_read():
       insert into auth.users (id) values ('{OTHER_ID}');
       delete from auth.users where id = '{OTHER_ID}';
       set local kaibot.actor = 'product';
-      select kaibot.change_log_add('note', 'migration 0075 applied with psql', 'https://github.com/falconomad/kaibot/issues/1258');
+      select kaibot.change_log_add('note', 'migration 0077 applied with psql', 'https://github.com/falconomad/kaibot/issues/1258');
       set local test.uid = '{OWNER}'; set local role authenticated;
       select public.kb_change_log(3)::text;
       rollback;""")
     rows = json.loads(out.splitlines()[-1])
-    assert [r["what"] for r in rows] == ["migration 0075 applied with psql", f"account deleted {OTHER_ID}",
+    assert [r["what"] for r in rows] == ["migration 0077 applied with psql", f"account deleted {OTHER_ID}",
                                          f"account created {OTHER_ID}"]
     assert rows[0]["actor"] == "product" and rows[0]["kind"] == "note"
     assert rows[1]["kind"] == rows[2]["kind"] == "account"
@@ -144,10 +144,10 @@ def test_migrations_are_recorded_once_the_history_table_exists():
       create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
       select kaibot.change_log_attach();
       select kaibot.change_log_attach();
-      insert into supabase_migrations.schema_migrations (version, name) values ('20261214220000', '0075_change_log');
+      insert into supabase_migrations.schema_migrations (version, name) values ('20261214220000', '0077_change_log');
       select what from kaibot.change_log where kind = 'migration' order by id desc limit 1;
       rollback;""").splitlines()
-    assert out[-3:] == ["attached", "already attached", "migration 0075_change_log applied"]
+    assert out[-3:] == ["attached", "already attached", "migration 0077_change_log applied"]
 
 
 @needs_pg

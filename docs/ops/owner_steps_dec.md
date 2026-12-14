@@ -183,7 +183,7 @@ chat or an issue.
     that reason (sign-in here is by invite and email link). The `net` half is step 19.
 27. **Auth's audit log (#1258, O-9).** Supabase > Authentication > Configuration (or Settings) > **Audit logs**: make
     sure audit events are written to the project's database (`auth.audit_log_entries`), not only to the log explorer.
-    The record of 12 Dec had no row for an account made and deleted that morning. Since migration 0075
+    The record of 12 Dec had no row for an account made and deleted that morning. Since migration 0077
     (`kaibot.change_log`) the database also records every account created or deleted, by id, whatever this switch
     says (`docs/ops/change_log.md`).
 28. **The old revisions of #1144 (#1271, O-13).** On issue #1144, click **edited** beside the issue's text, open
