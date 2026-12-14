@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
-import { api } from "../lib/api";
+import { rulesRpc } from "../lib/rulesRpc";
 import { getRule } from "../lib/rulesApi";
 import { CONFIRM_FIRST, EXPERIMENT_MAX_MONTHS, addMonths, mayExperiment, nextMonday, ordersFrom } from "../lib/rules";
 import { levelLimits, levelName, pct1 } from "../lib/rule";
@@ -28,7 +28,7 @@ export function RuleExperiment() {
   const [tick, setTick] = useState(false);
   const idem = useRef(newKey());
   const qc = useQueryClient();
-  const go = useMutation({ mutationFn: () => api.startRuleExperiment(id, ends, idem.current),
+  const go = useMutation({ mutationFn: () => rulesRpc.startRuleExperiment(id, ends, idem.current),
     onSuccess: (r) => { if (r !== null) { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } } });
   const level = run.level ?? "balanced";
   const lim = levelLimits(level);
@@ -65,9 +65,9 @@ export function RuleConfirm() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const rule = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id), staleTime: 30_000 });
-  const list = useQuery({ queryKey: ["rule-orders", id], queryFn: async () => ordersFrom(await api.ruleOrders(id)) });
+  const list = useQuery({ queryKey: ["rule-orders", id], queryFn: async () => ordersFrom(await rulesRpc.ruleOrders(id)) });
   const idem = useRef(newKey());
-  const answer = useMutation({ mutationFn: (a: "approve" | "skip") => api.answerRuleOrders(id, list.data!.week, a, idem.current),
+  const answer = useMutation({ mutationFn: (a: "approve" | "skip") => rulesRpc.answerRuleOrders(id, list.data!.week, a, idem.current),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["rule-orders", id] }); } });
   const name = rule.data?.name ?? "this rule";
   const l = list.data;

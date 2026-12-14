@@ -5,10 +5,19 @@ Frozen exactly as docs/prereg/trend_momentum.md and docs/prereg/mom_12_1_band.md
 nothing here is tuned. The research harness (replay/, the momentum core of #127) implements the same rules; the parity
 test (tests/unit/test_engine_momentum.py) proves both give the same targets, order by order.
 
-These are multi-day strategies (`Holding.MULTI_DAY`). They run only in the engine's daily research path
-(`engine/daily.py`, `python -m kaibot.engine.research --strategy trend_momentum`). They are not in
-`registry.STRATEGIES`, so no level and no owner config can switch them on, and `registry.live()` and the live
-`Engine` refuse them by name until #118-#120 and Gate B (decision 15 section 7).
+These are multi-day strategies (`Holding.MULTI_DAY`). The research path runs them through `engine/daily.py`
+(`python -m kaibot.engine.research --strategy trend_momentum`). On the live paper path `trend_momentum` runs as the
+stakeholder's EXPERIMENT (decision 15 section 11, 13 Nov 2026; decisions 22 and 23): it failed Gate B, trades paper
+only, through the multi-day book loop (`engine/live_daily.py`, `config/profiles.yaml` `multi_day.rules`, with
+KAIBOT_MULTIDAY=on). `mom_12_1_band` stays off. They are not in `registry.STRATEGIES` (the intraday levels' list),
+so no level's strategy list switches them on; `multi_day.rules` does.
+
+Two things the rule does by its pre-registration that an owner should know (audit 4 S-3, #1207):
+- it has no exit between its weekly decisions and no stop at the broker ("No fixed stop", section 2); the book's
+  end line (27% at Hunter) is a trigger the engine checks, and a one-day crash can go past it;
+- after a day on which a stock moves more than 15%, the stock is "not buyable" until that move leaves the 90-return
+  window (up to 90 sessions). After a market-wide crash that can be most of the universe; the target list says so in
+  `features["not_buyable"]` with the sessions until each clears.
 
 What a strategy does here, and what it does not:
 - asked once per session after the close (`Event.AFTER_CLOSE`), it reads the daily bars up to that close through
@@ -123,6 +132,17 @@ def big_move(c: np.ndarray) -> np.ndarray:
         return m > MOVE_MAX
 
 
+def clears_in(c: np.ndarray) -> np.ndarray:
+    """Sessions until the last one-day move above 15% leaves the 90-return window, per column (`c`: the last 91
+    closes); 0 where there is none. Reporting only (#1207): the rule's own test is `big_move`."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = np.abs(c[1:] / c[:-1] - 1)[-MOVE_WINDOW:]
+        hit = np.isfinite(r) & (r > MOVE_MAX)
+    n = hit.shape[0]
+    last = np.where(hit.any(axis=0), n - 1 - np.argmax(hit[::-1], axis=0), -1)
+    return np.where(last >= 0, last + 1 + (MOVE_WINDOW - n), 0).astype(int)
+
+
 def market_on(spy: np.ndarray) -> bool:
     """SPY's last close above its 200-session simple average; a missing average is "off" (choice 12 / 10)."""
     w = spy[-SMA_MARKET:]
@@ -151,7 +171,7 @@ class _Momentum:
     exit_top: float = 0.20
     market_filter: bool = True
     atr_risk: float = 0.001  # read by the sizing rule: shares = equity x atr_risk / ATR(20)
-    mode: Mode = Mode.SHADOW  # never LIVE: the live engine refuses multi-day rules (#161)
+    mode: Mode = Mode.SHADOW  # the strategy-mode field of the intraday path; the multi-day loop ignores it
     holding: Holding = Holding.MULTI_DAY
     schedule: tuple[When, ...] = (When(Event.AFTER_CLOSE),)
     owner_filters: bool = False
@@ -193,13 +213,30 @@ class _Momentum:
                     continue  # already held (a holding being sold is not bought back the same day), or not buyable
                 buy.append(sym)
         weights = {s: 1.0 for s in [*keep, *buy]}  # held names first, then the buys best first
+        not_buyable = self.not_buyable(v, order, ctx.held, sell_if)
         return TargetList(self.name, ctx.fill_session, weights, sizing="atr_risk",
                           resize=self.resize_week(ctx.fill_session),
                           reasons=tuple(f"sell {s}: {r}" for s, r in sell.items()),
                           features={"keep": keep, "buy": buy, "sell": sell, "ranked": n,
                                     "max_names": self.max_names, "atr_risk": self.atr_risk,
                                     "resize": self.resize_week(ctx.fill_session),
-                                    "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session))})
+                                    "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session)),
+                                    "not_buyable": not_buyable})
+
+    def not_buyable(self, v, order: np.ndarray, held, sell_if) -> dict[str, dict]:
+        """#1207, reporting only: the names of the entry band the rule may not buy at this decision, and why ("gap":
+        a one-day move above 15% in the window, with the sessions until it clears; "trend": below the 100-day
+        average). Read from the same arrays the decision used; nothing here decides anything."""
+        top = [int(j) for j in order[:math.ceil(self.enter_top * len(order))].tolist()]
+        out: dict[str, dict] = {}
+        blocked = [(v.symbols[j], j, sell_if(j)) for j in top if v.symbols[j] not in held]
+        blocked = [(s, j, why) for s, j, why in blocked if why is not None]
+        if not blocked:
+            return out
+        wait = clears_in(v.close(MOVE_WINDOW + 1)) if any(why == "gap" for *_, why in blocked) else None
+        for sym, j, why in blocked:
+            out[sym] = {"why": why, "clears_in_sessions": int(wait[j]) if why == "gap" else None}
+        return out
 
     def sell_when(self, v, order: np.ndarray, held, as_of: str) -> dict[str, list[dict]]:
         """#229, reporting only: each held name's readings of the rule's sell conditions at this decision (the
@@ -285,7 +322,9 @@ class TrendMomentum(_Momentum):
         return [{"code": "trend", "reading_pct": None if trend is None else round(trend, 2), "threshold_pct": 0.0,
                  "window_days": SMA_STOCK, "met": below, "as_of": as_of},
                 {"code": "gap", "reading_pct": None if move is None else round(move, 2),
-                 "threshold_pct": round(MOVE_MAX * 100, 6), "window_days": MOVE_WINDOW, "met": gap, "as_of": as_of}]
+                 "threshold_pct": round(MOVE_MAX * 100, 6), "window_days": MOVE_WINDOW, "met": gap, "as_of": as_of,
+                 # #1207: how long the stock stays not buyable after the move (0 when there is none)
+                 "clears_in_sessions": int(clears_in(c[-(MOVE_WINDOW + 1):, None])[0])}]
 
 
 @dataclass(frozen=True)
