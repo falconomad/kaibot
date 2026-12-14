@@ -59,7 +59,7 @@ describe("Home holdings and page", () => {
     const t = text(html);
     expect(t).toContain("Paper pot $10,000.00");
     expect(t).toContain("$0.00 all time"); // a new run starts flat
-    expect(t).toContain("Details vs S&P 500, go / no-go, the rule"); // #1332 d
+    expect(t).toContain("Details vs S&P 500, real money, the rule"); // #1332 d
     expect(html).toContain('class="desk-only meters home-meters"');
     expect(t).not.toContain("Latest trades");
     const shell = render(<Shell />, { seeds: [{ key: ["runs"], data: [run] },

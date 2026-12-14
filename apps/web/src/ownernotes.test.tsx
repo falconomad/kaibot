@@ -228,7 +228,7 @@ describe("N12: where prices come from", () => {
     const o = overview({ state: "trading" }, 5);
     const t = text(render(<Live />, { ctx: ctxFor(run, { overview: o }), seeds: [{ key: ["trades-all", 1], data: { total: 0, rows: [] } }] }));
     expect(t).toContain(PRICE_SOURCE);
-    expect(positionsSrc).toContain('<p className="muted price-source" style={{ fontSize: 14 }}>{PRICE_SOURCE}</p>');
+    expect(positionsSrc).toContain('<p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>');
   });
 });
 

@@ -82,7 +82,7 @@ describe("a streamed price redraws the pot, not Home's status rows or limit mete
     await mount(<Live />, { ctx: ctxFor(run, { overview, meters }), seeds });
     await pass(50);
     expect(holders.size).toBe(1);
-    expect(page()).toContain("Day vs stop");                   // both meter pairs (desk and phone) are on the page
+    expect(page()).toContain("below peak (ends at");           // the meter (desk and phone) is on the page
     expect(renders.n.Meter).toBeGreaterThan(0);
     expect(renders.n.HomeStatus).toBeGreaterThan(0);
     const before = { ...renders.n };

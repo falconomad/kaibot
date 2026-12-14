@@ -474,7 +474,7 @@ main > * { min-width: 0; max-width: 100%; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
-/* #1333 g: the stock sheet as a side panel from 1,000 px: full height at the right edge, no grabber, a light scrim */
+/* #1333 g: the stock sheet as a side panel from 1,100 px (#1371): full height at the right edge, no grabber, a light scrim */
 @media (min-width: 1100px) {
   .sheet-root.side { align-items: stretch; justify-content: flex-end; }
   .sheet-root.side .sheet-scrim { background: transparent; }
@@ -918,5 +918,6 @@ table.pos-table tfoot td.r { text-align: right; }
   .home-cols > .home-holdings { margin-top: 0; }
 }
 
-/* #1371 (type_shape_scale.md section 2): chart text takes its size from a class, not an SVG attribute */
-svg text.axis { font-size: var(--t-cap); }
+/* #1371 (type_shape_scale.md section 2): chart text takes its size from a class, not an SVG attribute (.ct: text that the
+   compact chart keeps, unlike .axis) */
+svg text.axis, svg text.ct { font-size: var(--t-cap); }

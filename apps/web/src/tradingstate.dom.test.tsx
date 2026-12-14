@@ -140,8 +140,8 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     expect(c).toMatch(at760);
     expect(c).toMatch(new RegExp(`@media \\(max-width: 420px\\) \\{[^}]*\\}\\n {2}header\\.top \\.ts-chip \\.trading-line > b ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-tl \\{ display: inline; \\}\\n\\}`));
     expect(c).not.toMatch(/\.ts-chip \.trading-reason \{ display: none/);
-    expect(c).toMatch(/@media \(max-width: 400px\) \{ header\.top \.ts-chip \.trading-line \{ font-size: 12px; \} \}/);
-    expect(c).toMatch(/@media \(max-width: 380px\) \{ header\.top \.ts-chip \.trading-ss \{ display: none; \} header\.top \.ts-chip \.trading-st \{ display: inline; \} \}/);
+    expect(c).toMatch(/@media \(max-width: 420px\) \{ header\.top \.ts-chip \.trading-line \{ font-size: var\(--t-cap\); \} \}/);
+    expect(c).toMatch(/@media \(max-width: 420px\) \{ header\.top \.ts-chip \.trading-ss \{ display: none; \} header\.top \.ts-chip \.trading-st \{ display: inline; \} \}/);
     // the top bar's chip is never cut off on phones: no ellipsis, no max width, one line
     const top = /@media \(max-width: 760px\) \{\n {2}\/\* v4: one-row top bar([^]*?)\n\}/.exec(c)?.[1] ?? "";
     expect(top).toMatch(/header\.top \.engine-chip \{ flex: none; min-width: 0; white-space: nowrap; \}/);

@@ -204,7 +204,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               return (
                 <g key={mk.session + mk.label} className="fade-late">
                   <line x1={g.x(i)} x2={g.x(i)} y1={M.t} y2={H - M.b} stroke="var(--ai)" strokeWidth="1" strokeDasharray="4 4" />
-                  <text className="axis" x={g.x(i) + 4} y={M.t + 10} fill="var(--ai)">{mk.label}</text>
+                  <text className="ct" x={g.x(i) + 4} y={M.t + 10} fill="var(--ai)">{mk.label}</text>
                 </g>
               );
             })}
