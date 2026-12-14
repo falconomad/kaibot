@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
 import {
-  NOT_YET, editable, factsLine, mayExperiment, readBack, tiles, verdict, type Result, type StoredRule,
+  NOT_YET, copyName, editable, factsLine, mayExperiment, readBack, tiles, verdict, type Result, type StoredRule,
 } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
@@ -51,7 +51,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
   const [ask, setAsk] = useState(false);
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); setAsk(false); } });
-  const copy = useMutation({ mutationFn: () => saveDraft(null, `${r.name} (copy)`, r.fields, r.why), onSuccess: (s) => {
+  const copy = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => {
     void qc.invalidateQueries({ queryKey: ["rules"] }); nav(ruleHref(s.id)); } });
   const tested = r.result?.testedOn ?? null;
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Frozen ${dateWord(r.frozenAt)}` : "Frozen",

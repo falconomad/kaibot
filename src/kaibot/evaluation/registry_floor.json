@@ -1,0 +1,8 @@
+{
+  "rows": 893,
+  "configurations": 9876,
+  "sha256_prefix": "736ca47e",
+  "bytes": 976723,
+  "seen": "2026-12-09 research runner job gate-v3-1-rescore-870-c5-2026-12-09 (PR #1139)",
+  "why": "#1441: the trial registry is append-only, so its row count never goes down. This is the most rows a committed result read; a registry with fewer is not the complete one and the gate does not score on it. Raise it (never lower it) when a complete registry with more rows is verified."
+}

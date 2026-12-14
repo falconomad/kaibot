@@ -24,8 +24,9 @@ import { intentKeys } from "../lib/intentkey";
 import { nextAction, sessionsFrom, etAt } from "../lib/nextaction";
 import { serverNow } from "../lib/serverclock";
 import { commandText } from "../lib/explain";
+import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
-  HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
+  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
   nextWeekly, pct1, receiptText, ruleLines, scheduledText, sendClock, type ReceiptStep,
 } from "../lib/rule";
 import { Gate as OtherRulesReport } from "./Gate";
@@ -258,6 +259,8 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
   useEffect(() => { if (open) setChoice(current); }, [open, current]);
   const changed = choice !== current;
   const note = changed ? endLineNote(fall, choice) : null;
+  // #1353: past the new level's end line the engine ends the rule in the next session and sells every stock
+  const ends = changed && endsRule(fall, choice);
   const when = dateWord(from);
   return (
     <Sheet open={open} onClose={onClose} title={`How much room should ${NAME} have?`}>
@@ -280,13 +283,13 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
           })}
         </div>
       </fieldset>
-      <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "4px 0 0" }}>{HOLDINGS_EFFECT}</p></div>
-      {note && <p className="muted">{note}</p>}
+      <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "4px 0 0" }}>{changed ? holdingsEffect(current, choice) : HOLDINGS_EFFECT}</p></div>
+      {note && <p className={ends ? "loss" : "muted"} role={ends ? "alert" : undefined}>{note}</p>}
       {error && <p className="loss" role="alert">Not sent: {error}. Try again.</p>}
       <div className="rule-sheet-actions">
         <button type="button" onClick={onClose}>Keep {levelName(current)}</button>
-        <button type="button" className="primary" disabled={!changed || sending} onClick={() => onConfirm(choice)}>
-          {changed ? `Change to ${levelName(choice)} from ${when}` : "Choose another level"}</button>
+        <button type="button" className={ends ? "destructive" : "primary"} disabled={!changed || sending} onClick={() => onConfirm(choice)}>
+          {!changed ? "Choose another level" : ends ? `End the rule: change to ${levelName(choice)}` : `Change to ${levelName(choice)} from ${when}`}</button>
       </div>
     </Sheet>
   );
@@ -322,6 +325,8 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
   const { series } = useBook(run);
   const pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [];
   const last = pts.at(-1);
+  // kb_rule_card (0071): the programme's count of ideas tested, from the trial registry's copy (0068)
+  const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false });
   const verdict = !exp ? `${NOT_YET} (the engine sends it while it runs)`
     : exp.evidence === "failed_gate_b"
       ? retesting(exp)
@@ -338,7 +343,7 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
         : !last ? (series.isPending ? <span className="sk sk-line" role="status" aria-label="Loading" /> : "No closed session yet.")
         : <>{pts.length} session{pts.length === 1 ? "" : "s"} · pot {pct(((last.pot - run.amount_usd) / run.amount_usd) * 100, 1)} · same amount in SPY{" "}
           {pct(((last.spy - run.amount_usd) / run.amount_usd) * 100, 1)} <Link to="/report">Report ›</Link></>}</dd></div>
-      <div><dt>Ideas tested</dt><dd>{NOT_YET}. Every test raises the pass mark.</dd></div>
+      <div><dt>Ideas tested</dt><dd>{ideasTestedLine(ideas.data ?? null)}. Every test raises the pass mark.</dd></div>
     </dl>
   );
 }

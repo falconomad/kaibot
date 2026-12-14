@@ -87,11 +87,15 @@ def test_the_copy_starts_when_the_running_host_stopped_at_the_copy(tmp_path):
 
 
 def test_a_heartbeat_without_a_checksum_is_checked_by_its_number_as_before(tmp_path):
-    """A heartbeat written before this release names no checksum: the entry number alone, as before."""
+    """A heartbeat written before this release names no checksum: the heartbeat is checked by its entry number alone,
+    as before, and says nothing of a fork. #1442 (main, lane engine3) still finds this fork by the newest replicated
+    row of the journal's range, which is not this file's entry under that number."""
     remote, mac, vm, _ = _forked(tmp_path)
     for row in remote.tables["heartbeat"]:
         row["detail"]["journal"].pop("sum", None)
-    assert vm.verify_identity()["ok"]
+    with pytest.raises(IdentityError, match="forked copy") as e:
+        vm.verify_identity()
+    assert "last heartbeat" not in str(e.value) and "row of entry" in str(e.value)
 
 
 def test_a_forked_copy_adopted_by_the_owner_starts_until_the_other_copy_runs_again(tmp_path):
