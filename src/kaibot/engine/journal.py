@@ -499,6 +499,18 @@ class Journal:
         with self.lock:
             return int(self.db.execute("select coalesce(max(seq), 0) from entry").fetchone()[0])
 
+    def tip(self) -> tuple[int, str | None]:
+        """#1419: the last entry's number and checksum, read together ((0, None) for an empty journal)."""
+        with self.lock:
+            r = self.db.execute("select seq, sum from entry order by seq desc limit 1").fetchone()
+        return (int(r[0]), r[1]) if r else (0, None)
+
+    def sum_at(self, seq: int) -> str | None:
+        """#1419: the checksum of entry `seq` (None: no such entry, or one written before checksums)."""
+        with self.lock:
+            r = self.db.execute("select sum from entry where seq = ?", (int(seq),)).fetchone()
+        return r[0] if r else None
+
     def count(self, kinds: tuple[str, ...], after: int = 0) -> int:
         q = f"select count(*) from entry where seq > ? and kind in ({','.join('?' * len(kinds))})"
         with self.lock:
@@ -845,7 +857,11 @@ class JournalStore:
             self.beats[process] = detail
             return
         # which journal runs this engine, and how far it is: what the next start checks (verify_identity)
-        detail = {**detail, "journal": {"id": self.journal.journal_id, "seq": self.journal.last_seq()}}
+        # #1419: with the checksum of that entry, so a COPY of this journal (same id) that grew on its own is told
+        # apart from it by its content, not by how many entries it has
+        seq, sum_ = self.journal.tip()
+        detail = {**detail, "journal": {"id": self.journal.journal_id, "seq": seq,
+                                        **({"sum": sum_} if sum_ else {})}}
         self.beats[process] = detail
         try:
             self._remote(lambda: self._quick().heartbeat(process, detail))
@@ -921,7 +937,8 @@ class JournalStore:
         hb = self.remote.select("heartbeat", {"process": f"eq.{process}"})
         detail = (hb[0].get("detail") or {}) if hb else {}
         j = detail.get("journal") if isinstance(detail, dict) else None
-        out: dict = {"heartbeat": {"id": j.get("id"), "seq": int(j.get("seq") or 0), "host": detail.get("host")}
+        out: dict = {"heartbeat": {"id": j.get("id"), "seq": int(j.get("seq") or 0), "host": detail.get("host"),
+                                   **({"sum": j["sum"]} if j.get("sum") else {})}  # #1419
                      if isinstance(j, dict) and j.get("id") else None, "latest": None, "ours": None}
         lo, hi = self.journal.id_base, self.journal.id_base + ID_SPAN
         try:
@@ -974,6 +991,14 @@ class JournalStore:
         if hb and hb["id"] == me and hb["seq"] > last:
             problems.append(f"restored backup: the engine's last heartbeat came from this journal at entry "
                             f"{hb['seq']}, but the file ends at entry {last}")
+        elif hb and hb["id"] == me and hb.get("sum") and hb["seq"] > self.known_journals.get(me, -1) \
+                and self.journal.sum_at(hb["seq"]) != hb["sum"]:
+            # #1419: the same journal id, but this file's entry at the heartbeat's number is not the one the engine
+            # ran on: a copy of the running journal (the data folder copied to another host) that grew on its own
+            # (refused starts journal a lease record each), however many entries it now has
+            problems.append(f"stale copy: the engine's last heartbeat came from another copy of this journal (its "
+                            f"entry {hb['seq']}, host {hb.get('host')}), and this file's entry {hb['seq']} is not "
+                            "that one")
         elif hb and hb["id"] != me and hb["seq"] > self.known_journals.get(hb["id"], -1):
             problems.append(f"stale standby: another journal ({hb['id'][:8]}, host {hb.get('host')}) ran the engine "
                             f"after this one last did (its entry {hb['seq']})")
