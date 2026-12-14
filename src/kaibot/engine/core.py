@@ -1474,6 +1474,13 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._daily_step("sync", lambda: self.daily.sync())  # #206: the daily path's orders and fills
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
             self._daily_step("preopen", lambda: self.daily.preopen())  # 09:30: the review before the send window
+        if self._cmd_waiting:
+            # Triage 6 (soak 49376274106): a pending "Flatten and stop" (or new run) is selling the book. The send
+            # stands down: its target pass would cancel the flatten's sale as an order against a carry target, every
+            # pass to the window's end (8 sales for one sleeve; with the window to the close, carried overnight).
+            # No reconcile cancels, no top-ups, no carry targets; the sync above still books the fills.
+            self._order_refusals()
+            return
         self._daily_step("send", lambda: self.daily.send(d.day))  # #206, #333: near-close orders, 15:50-15:57 ET
         self._order_refusals()
 

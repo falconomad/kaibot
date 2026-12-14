@@ -1,6 +1,6 @@
 // Company logos from AllInvestView's free ticker-logo CDN (stakeholder, 18 Nov 2026): https://cdn.tickerlogos.com/{domain},
 // a PNG with transparency, CORS open, 404 when there is none. The domain is the company's website: from symbols.json for
-// our own list, else from /api/logo-domain (api/logo-domain.ts), kept in memory and in localStorage.
+// our own list (the build's cut, data/logodata.ts), else from /api/logo-domain (api/logo-domain.ts), kept in memory and in localStorage.
 // Attribution is required: a visible plain link to CREDIT_URL in the app shell (components/Shell.tsx, LogoCredit).
 //
 // Tile colour for any ticker: the tickerlogos image is drawn on a small canvas after it has loaded and read back with
@@ -11,7 +11,7 @@
 // has loaded is kept decoded in memory for the page's life (keepImage), so a tile that mounts again draws it at once,
 // on its stored colour, with no placeholder and no fade. Across restarts the service worker keeps the tickerlogos files
 // in its own Cache Storage bucket (pwa/sw.ts). Images never go to localStorage.
-import meta from "../data/symbols.json";
+import KNOWN from "virtual:kb-logo-meta";
 
 export const TICKERLOGOS = "https://cdn.tickerlogos.com/";
 export const CREDIT_URL = "https://www.allinvestview.com/tools/ticker-logos/";
@@ -22,7 +22,6 @@ const DOMAINS_KEY = "kb.logo-domains.v1", TILES_KEY = "kb.logo-tiles.v1";
 const DAY = 864e5, FOUND_TTL = 30 * DAY, MISS_TTL = DAY;
 const HOST = /^(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.[a-z]{2,63}$/;
 
-const KNOWN = meta as Record<string, { domain?: string | null }>;
 export const isDomain = (d: unknown): d is string => typeof d === "string" && HOST.test(d);
 export const tickerLogo = (domain: string) => TICKERLOGOS + domain;
 
