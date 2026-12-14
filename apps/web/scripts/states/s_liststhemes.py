@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 
 import mobile_check as mc
+
 from states.b25_rule_builder import RulesMock, look, page
 
 NAME = "Stock lists and themes (Rule area)"
