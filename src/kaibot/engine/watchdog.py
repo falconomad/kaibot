@@ -292,6 +292,7 @@ class Watchdog:
         self._protected_at: datetime | None = None
         self._sent: dict[tuple[str, str], tuple[datetime, int]] = {}  # stops sent: (strategy, symbol) -> (when, qty)
         self._listed: set[str] = set()
+        self._split_names: set[str] = set()  # seed 772049902: the venue's recent SPLIT rows (read at the flatten)
         self._gen: dict[tuple, int] = {}  # #585: (purpose, strategy, symbol, session) -> the generation in use
         self._alarms: tuple = ()
         self.tripped = False
@@ -387,6 +388,19 @@ class Watchdog:
             log.exception("book unreadable: multi-day shares are taken from the resting multi-day stops")
             return None
 
+    def _venue_splits(self) -> set[str]:
+        """Seed 772049902: the symbols the venue posted a SPLIT activity for in the last failsafe.SPLIT_HOLD_DAYS
+        days (the paper venue posts the row also when it leaves the split unapplied). Unreadable: none (the book's
+        own booked splits still count); the flatten runs."""
+        try:
+            after = self.now() - timedelta(days=failsafe.SPLIT_HOLD_DAYS)
+            return {str(a.get("symbol")) for a in self.broker.activities(after=after, types=("SPLIT",))
+                    if a.get("symbol")}
+        except Exception as e:
+            log.warning("split activities not read (%s: %s): only the book's splits hold a symbol at the flatten",
+                        type(e).__name__, str(e)[:120])
+            return set()
+
     def _plan(self, flatten: bool, orders: list[dict] | None = None) -> failsafe.Plan:
         positions = self.broker.positions()
         if orders is None:
@@ -396,7 +410,9 @@ class Watchdog:
                 log.exception("open-orders read failed: multi-day shares from the book only")
                 orders = []
         self._listed = {str(o.get("client_order_id") or "") for o in orders}  # #585: what this plan counted
-        p = failsafe.plan(positions, orders, self._read_book(), flatten=flatten)
+        # seed 772049902: the venue's recent SPLIT rows, read by the flatten just before (`_venue_splits`)
+        p = failsafe.plan(positions, orders, self._read_book(), flatten=flatten,
+                          split_names=self._split_names if flatten else ())
         now = self.now()
         kept = []
         for st in p.stops:  # a stop this watchdog sent a moment ago may not be listed yet: never send it twice
@@ -547,9 +563,16 @@ class Watchdog:
         failed: dict[str, str] = {}
         out.setdefault("kept", {})
         try:
+            self._split_names = self._venue_splits()
             p = self._plan(True)
+            held = dict(getattr(p, "split_held", None) or {})
             if not p.multi_day:
-                p.close = list(self.broker.positions())  # nothing held overnight: exactly the old flatten
+                # nothing held overnight: exactly the old flatten (seed 772049902: but a reverse split's ghost is held)
+                p.close = [s for s in self.broker.positions() if s not in held]
+            if held:
+                out["split_held"] = held
+                log.error("close minus 5 min: not sold, a recent reverse split and the venue's count is not the "
+                          "book's: %s", held)
             jobs = [(s, None, []) for s in p.close] + list(p.sell)
             out["kept"] = p.multi_day
         except Exception as e:
@@ -582,7 +605,8 @@ class Watchdog:
             log.error("close minus 5 min with the engine down: closed %s, kept (multi-day) %s", out["closed"],
                       out["kept"])
         self._event("watchdog_flatten", {"closed": out["closed"], "failed": failed, "complete": not failed,
-                                         "attempt": attempt, "kept": out["kept"]})
+                                         "attempt": attempt, "kept": out["kept"],
+                                         **({"split_held": out["split_held"]} if out.get("split_held") else {})})
 
     def _keyed(self, strategy: str, symbol: str, purpose: str, final: frozenset[str] | None,
                listed: set[str] = frozenset()) -> tuple[str, dict | None]:
