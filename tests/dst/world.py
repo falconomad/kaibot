@@ -1845,6 +1845,11 @@ class World:
         if self.mac_asleep is not None:
             return  # nothing runs on a sleeping Mac
         if run:
+            if self._last_pass is not None and t - self._last_pass > timedelta(seconds=60):
+                # triage 4 (seed 2797260709): the world skipped minutes (09:25 to the session's first minute) in
+                # which a live loop beat every ten seconds; it beat just before this pass's tick, so a watchdog
+                # poll inside the pass (`_slow`) reads that beat, not the last pass's (#868, as `watchdog` does)
+                self.beat_alive()
             self._last_pass = t
             self.one_pass()
         else:
@@ -2035,6 +2040,7 @@ class Checker:
         self.booked: set[str] = set()
         self.state: dict[str, str] = {}  # coid -> its last journalled state
         self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
+        self.lost_waits: dict[str, set[str]] = {}  # triage 4: session -> stocks a lost order the venue took held
         self.intent_of: dict[str, tuple[str, str, str]] = {}  # coid -> (symbol, side, session) of its intent
         # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
         # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
@@ -2059,6 +2065,9 @@ class Checker:
         self.div_refs: set = set()
         self.accrued: set[tuple[str, str]] = set()
         self.fills_qty: dict[str, float] = {}
+        # #1446 (triage 4): symbol -> the fills folded since the holding opened, (trade day, signed shares as
+        # folded): a split folded after a trade on or after its ex-date splits only the shares held over it
+        self.fills_traded: dict[str, list[tuple[str, float]]] = {}
         self.wide_orders = self.wide_quotes = 0  # #849, invariant 16: the orders and quote requests judged
         self.wide_views: list[tuple] = []  # (evening, tradable, members, keys traded under their tickers)
         self.split_refs: set = set()  # (run, ref) of the split entries folded (audit 3, T-17)
@@ -2163,7 +2172,12 @@ class Checker:
                     sym = b["symbol"]
                     if b.get("ex_date"):
                         self.split_ex.setdefault(str(sym), set()).add(str(b["ex_date"])[:10])
-                    total = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                    ref_s = str(b.get("ref") or "")
+                    on = ref_s.split(":")[2] if ref_s.startswith("split:") and ref_s.count(":") >= 3 \
+                        else str(b.get("ex_date") or "")[:10]
+                    # #1446: a trade on or after the ex-date folded before the split is in post-split terms already
+                    after = sum(q for d, q in self.fills_traded.get(str(sym), ()) if d and on and d >= on)
+                    total = max((self.fills_qty.get(sym, 0.0) - after) * float(b["ratio"]) + after, 0.0)
                     whole_cash = b.get("whole") and not b.get("kept") and b.get("price") is not None
                     self.split_recs.setdefault(str(sym), []).append({
                         "on": str(b.get("ex_date") or "")[:10], "ratio": float(b["ratio"]),
@@ -2256,6 +2270,9 @@ class Checker:
                     self.own_buys_booked[key] = self.own_buys_booked.get(key, 0.0) + float(b["qty"])
                 self.fills_cash += -sign * qty * px - float(b.get("fees") or 0.0)
                 self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * qty
+                self.fills_traded.setdefault(str(b["symbol"]), []).append((_trade_day(b), sign * qty))
+                if abs(self.fills_qty[b["symbol"]]) <= 1e-9:
+                    self.fills_traded.pop(str(b["symbol"]), None)
             elif kind == "md_send":
                 if b.get("run_id") == self.rid:
                     self.sends.add(str(b.get("session")))
@@ -2771,11 +2788,27 @@ class Checker:
                 # venue holds fewer shares than the ledger, so the full-position sale is held (`Difference.blocks`)
                 # until support's correction; the next decision's send sells them
                 waiting |= frozenset(getattr(w.faulty, "split_pending", {}) or {})
+                # triage 4 (seed 2797267928): an order of ours the engine called lost (no answer to its submit) that
+                # the venue did take and fill, its fill activity not come yet: the engine cannot confirm it, as an
+                # unconfirmed order (M9 1.11), and a sale of the shares the venue already sold would be a wrong
+                # order. It waits for the order's read (or its fill), which the late adoption books
+                lost = self.lost_at_venue()
+                waiting |= lost
+                if lost:
+                    self.lost_waits.setdefault(day, set()).update(lost)
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:
             self.judged.add(day)
             self._judge_sales(day, start, end)
+
+    def lost_at_venue(self) -> frozenset:
+        """Triage 4 (seed 2797267928): the stocks of our orders whose last journalled state is "rejected" as lost
+        while the venue's own record has taken them (working, part filled or filled)."""
+        w = self.w
+        return frozenset(str(o.get("symbol")) for o in w.sim.orders.values()
+                         if self.lost_reason.get(str(o.get("client_order_id") or ""), False)
+                         and str(o.get("status")) in (*WORKING, "partially_filled", "filled"))
 
     def _chance(self, now: datetime) -> bool:
         w, eng = self.w, self.eng
@@ -3224,6 +3257,12 @@ class Checker:
         # then hold nothing the latest decision dropped (its sales went out), and may lack what it would buy
         no_buys = any(f == "endpoint_down" and what.endswith(" kept") and what.split(" ")[0] not in BUYS_WITHOUT
                       for _, f, what in w.broker.log)
+        # triage 4 (seed 2797267928): the kept read is the order read, and through the last window an order of ours
+        # the engine called lost had been taken by the venue: the engine can resolve it only by that read (its fill
+        # activity late), and the books differ until then, which holds buys by design (fail closed). As for a kept
+        # read a buy waits for: the book must hold nothing the decision dropped, and may lack what it would buy
+        no_buys = no_buys or (bool(self.lost_waits.get(w.s.heal_day))
+                              and any(f == "endpoint_down" and what == "order kept" for _, f, what in w.broker.log))
         # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more; audit 3, E-2:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
         wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed
