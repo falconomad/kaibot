@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -281,13 +282,114 @@ def alarm(page: Mapping | None, today: date, regenerated: date | None = None) ->
     return staleness(page.get("written") or page.get("as_of"), today, regenerated)
 
 
+# ---------------------------------------------------------------- #1249 (audit 4 R-10): realised fills
+
+SEND_AT = (15, 50)  # the 15:50 ET send time the judged backtest fills at (replay/minute_1550.py)
+
+
+def _et(ts) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(ZoneInfo("America/New_York"))
+
+
+def fill_quality(intents: Iterable[Mapping], fills: Iterable[Mapping], unfilled: Iterable[Mapping] = ()) -> list[dict]:
+    """#1249 (R-10): one row per order session of the rule, from the journal alone (no minute bars): orders sent
+    (`om_intent`), the share of their quantity the venue filled (`fill` rows by client order id), how many filled
+    in full, in part or not at all, how many expired unfilled (`md_unfilled`), and the send minute against 15:50 ET
+    (first, median and last order, minutes after 15:50). Fill prices against the 15:50 open or the send minute's open
+    need minute bars and are not here."""
+    got: dict[str, float] = {}
+    for f in fills:
+        c = str(f.get("coid") or "")
+        if c:
+            got[c] = got.get(c, 0.0) + abs(float(f.get("qty") or 0.0))
+    expired = {str(u.get("coid")) for u in unfilled if u.get("coid")}
+    by: dict[str, list[dict]] = {}
+    for o in intents:
+        q = abs(float(o.get("qty") or 0.0))
+        if not o.get("coid") or q <= 0 or not o.get("session"):
+            continue
+        by.setdefault(str(o["session"])[:10], []).append(o)
+    out = []
+    for s in sorted(by):
+        os_ = by[s]
+        want = sum(abs(float(o["qty"])) for o in os_)
+        have = sum(min(got.get(str(o["coid"]), 0.0), abs(float(o["qty"]))) for o in os_)
+        share = [min(got.get(str(o["coid"]), 0.0), abs(float(o["qty"]))) / abs(float(o["qty"])) for o in os_]
+        late = sorted(m for m in ((t.hour * 60 + t.minute + t.second / 60 - SEND_AT[0] * 60 - SEND_AT[1])
+                                  for t in (_et(o.get("created")) for o in os_) if t is not None) if m is not None)
+        out.append({"session": s, "orders": len(os_), "buys": sum(o.get("side") == "buy" for o in os_),
+                    "sells": sum(o.get("side") == "sell" for o in os_), "filled_share": have / want if want else None,
+                    "full": sum(x >= 1 - 1e-9 for x in share), "partial": sum(1e-9 < x < 1 - 1e-9 for x in share),
+                    "none": sum(x <= 1e-9 for x in share),
+                    "expired": sum(str(o["coid"]) in expired for o in os_),
+                    "send_minutes_after_1550": None if not late else
+                    {"first": round(late[0], 1), "median": round(late[len(late) // 2], 1), "last": round(late[-1], 1)}})
+    return out
+
+
+# ---------------------------------------------------------------- #1270 R-15: the live book against SPY
+
+def active_vs_spy(live: pd.Series, spy: pd.Series, periods: int = 252, effect: float = 0.05) -> dict:
+    """R-15: the paper record's daily active return against SPY on the common sessions (a gap session, NaN, left
+    out): mean, tracking error a year, t, and how many sessions this tracking error needs before an active return
+    of `effect` a year would show at t = 2 ((2 x TE / effect)^2 years). Information about how concentrated the book
+    is and how little a few weeks can show, not a test."""
+    both = live.dropna().index.intersection(spy.dropna().index)
+    a = (live.reindex(both) - spy.reindex(both)).astype(float)
+    n = int(a.size)
+    if n < 2:
+        return {"sessions": n, "mean_bp": None, "tracking_error": None, "t": None, "sessions_needed": None}
+    sd = float(a.std(ddof=1))
+    te = sd * math.sqrt(periods)
+    t = float(a.mean() / (sd / math.sqrt(n))) if sd > 0 else None
+    need = int(math.ceil((2 * te / effect) ** 2 * periods)) if te > 0 else None
+    return {"sessions": n, "first": both[0].date().isoformat(), "last": both[-1].date().isoformat(),
+            "mean_bp": float(a.mean() * 1e4), "tracking_error": te, "t": t, "effect": effect, "sessions_needed": need}
+
+
+def _fill_lines(rows: Sequence[Mapping]) -> list[str]:
+    out = ["", "## Fill quality of the paper orders (#1249, audit 4 R-10)", "",
+           "From the journal only: orders sent per session, the share of their quantity the paper venue filled, and "
+           "the send minute against 15:50 ET (the minute the judged backtest fills at). SimBroker fills every order "
+           "in full; the paper venue may not (18 Nov 2026: 23 of 30 expired). Prices against the 15:50 open and the "
+           "send minute's open need minute bars: not in this table.", "",
+           "| Session | Orders (buy / sell) | Filled share of quantity | Full / part / none | Expired | "
+           "Sent, minutes after 15:50 (first / median / last) |", "|---|---|---|---|---|---|"]
+    if not rows:
+        return out + ["| - | 0 | - | - | - | - |"]
+    for r in rows:
+        m = r.get("send_minutes_after_1550")
+        sent = "-" if not m else f"{m['first']:+.1f} / {m['median']:+.1f} / {m['last']:+.1f}"
+        share = "-" if r["filled_share"] is None else f"{r['filled_share']:.1%}"
+        out.append(f"| {r['session']} | {r['orders']} ({r['buys']} / {r['sells']}) | {share} | "
+                   f"{r['full']} / {r['partial']} / {r['none']} | {r['expired']} | {sent} |")
+    return out
+
+
+def _active_lines(a: Mapping) -> list[str]:
+    out = ["", "## The paper book against SPY (audit 4 R-15)", ""]
+    if not a or a.get("tracking_error") is None:
+        return out + ["Fewer than two common sessions with SPY: nothing to show yet."]
+    return out + [
+        f"{a['sessions']} sessions ({a['first']} to {a['last']}): mean daily active return {a['mean_bp']:+.1f} bp, "
+        f"tracking error {a['tracking_error']:.1%} a year, t = {a['t']:+.2f}. The book holds a few dozen names at "
+        f"nearly full investment, so it is a concentrated bet against the index. At this tracking error an active "
+        f"return of {a['effect']:.0%} a year needs about {a['sessions_needed']:,} sessions to show at t = 2: a few "
+        "weeks are no evidence of skill or of its absence. Information, not a test."]
+
+
 def _bp(x) -> str:
     return "n/a" if x is None else f"{x:+.1f} bp"
 
 
 def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dict], as_of: date | str,
            notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None,
-           pooled: Mapping | None = None, gaps: Sequence[Mapping] = ()) -> str:
+           pooled: Mapping | None = None, gaps: Sequence[Mapping] = (), fills: Sequence[Mapping] | None = None,
+           active: Mapping | None = None) -> str:
     """The weekly page: the stop rule judged on the whole record (#1241), with the gap split by likely cause; then
     one section per universe segment (information), the target-list check. #1250: every session without a ledger
     row (`ledger_gaps`) is named at the top and the session after it is left out."""
@@ -340,6 +442,10 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
             out += ["", "Not compared (the session before has no ledger row): " + ", ".join(t["gap_sessions"])]
         if t["missing_in_replay"]:
             out += ["", "Sessions of the live record without a replay session: " + ", ".join(t["missing_in_replay"])]
+    if active is not None:
+        out += _active_lines(active)
+    if fills is not None:
+        out += _fill_lines(fills)
     decided = decided or {}
     out += ["", "## The journalled target lists against the replay's decisions", "",
             "The acceptance check (#874): on each journalled decision session the decision core "
