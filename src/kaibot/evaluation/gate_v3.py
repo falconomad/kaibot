@@ -652,6 +652,8 @@ def book_configurations(gate: GateV3, book: str, registry: Registry | None, unlo
     appended). `configurations` is None without a registry."""
     idea = gate.book_idea(book)
     books = sorted(set(gate.books_of_idea(idea)) | {book})
+    if registry is not None and registry.short:  # #1441: no N from a registry that is not the complete one
+        return {"idea": idea, "books": books, "configurations": None, "short": registry.short}
     n = None if registry is None else \
         count_configurations([r for r in registry.rows if r.get("strategy") in books]) + int(unlogged)
     return {"idea": idea, "books": books, "configurations": n}
@@ -840,6 +842,8 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
     fam = gate.family_of(rule)
     if registry is None or fam is None:
         return _mark(None, {}, limit, "no trial registry was supplied" if fam else "the rule is in no family")
+    if registry.short:  # #1441: N from a registry that lost rows would deflate by too few trials
+        return _mark(None, {"family": fam}, limit, registry.short)
     members = set(gate.families[fam]["rules"])
     rows = [r for r in registry.rows if r.get("strategy") in members]
     n = count_configurations(rows)
