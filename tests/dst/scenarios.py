@@ -418,6 +418,18 @@ def unanswered_sale_dropped_at_restart(mp) -> None:
     mp.setattr(OrderManager, "__init__", fold_and_drop)
 
 
+def flatten_one_share_short(mp) -> None:
+    """Audit 4, T-6 plant 2 (#1214): each flatten sale is for one share less than the sleeve holds. The engine sells
+    the last share itself on a later pass (seed 6: 14 of 15 at 11:27, the last at 12:01), so the end state and 14 (by
+    the close plus 30 minutes) are kept; only 14b (one sale per sleeve, flat within minutes) sees it."""
+    real = Engine._md_exit_submit
+
+    def short(self, sym, keys, reason, rid):
+        return real(self, sym, [(k, q - 1 if q > 1 else q) for k, q in keys], reason, rid)
+
+    mp.setattr(Engine, "_md_exit_submit", short)
+
+
 FINDINGS: dict[str, tuple] = {
     "slow venue starves the heartbeat": (
         # fourth audit, E-1 (#1196): 4 Dec, 25 orders took 122 s and the watchdog acted against the healthy engine.
@@ -502,4 +514,9 @@ FINDINGS: dict[str, tuple] = {
         # submit), back 5 minutes later. The restarted engine must find the sale by its client order id and book it
         quiet({D1: ("B",), D2: ()}, outages=(Outage(et(D2, "15:49"), 5, effects=3, orders_only=True, after=True),)),
         unanswered_sale_dropped_at_restart, "executions are not booked"),
+    "flatten one share short": (
+        # audit 4, T-6 plant 2 (#1214): B (23 shares) bought on D1; the owner presses Flatten and stop at 11:00 on D2,
+        # a quiet session: one sale of all 23 must go out and fill within minutes
+        quiet({D1: ("B",)}, flatten=et(D2, "11:00")),
+        flatten_one_share_short, "invariant 14b"),
 }
