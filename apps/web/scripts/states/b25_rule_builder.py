@@ -253,7 +253,7 @@ def run(browser, dist, fails: list[str]) -> None:
         look(pg, "r5_ticked", w, fails, blue=False)
         pg.get_by_role("button", name="Freeze and run the test").click()
         pg.wait_for_timeout(1500)
-        look(pg, "r6_queued", w, fails, must=("Queued: tests start after Wed 16 Dec",))
+        look(pg, "r6_queued", w, fails, must=("Queued: tests start after Wed 16 Dec", "can be retired once its result is in"), never=("Retire…",))
         ctx.close()
 
         for rid, nm, must in [("2", "r6_failed", ("Did not pass.", "After costs", "If costs were double", "Could it be luck?", "Could this test have seen an edge?", "Deepest fall 18% (SPY 24%)")),

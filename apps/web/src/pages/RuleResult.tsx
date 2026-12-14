@@ -43,6 +43,8 @@ function NotFound() {
 export function RuleResult({ rule: r }: { rule: StoredRule }) {
   const v = verdict(r);
   const res = r.result;
+  // 0073 retires only drafts and tested rules; a frozen rule (queued, testing, could not run) waits for its result
+  const inTest = ["queued", "testing", "could_not_run"].includes(r.state);
   const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res;
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -105,8 +107,9 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
           <div className="rules-actions">
             {mayExperiment(r) && <Link to={`${ruleHref(r.id)}/experiment`} className="btn rules-btn primary">Run as a paper experiment…</Link>}
             <button type="button" disabled={copy.isPending} onClick={() => copy.mutate()}>{copy.isPending ? "Copying…" : "Copy as a new rule (a new test)"}</button>
-            {r.state !== "experiment" && !ask && <button type="button" className="danger" onClick={() => setAsk(true)}>Retire…</button>}
+            {!inTest && r.state !== "experiment" && !ask && <button type="button" className="danger" onClick={() => setAsk(true)}>Retire…</button>}
           </div>
+          {inTest && <p className="muted rules-note">A rule in its test can be retired once its result is in.</p>}
           {ask && (
             <div className="banner rules-ask" role="alertdialog" aria-label="Retire this rule">
               <span>Retire “{r.name}”? It stays in Retired with its result; the test it used is not given back.</span>
