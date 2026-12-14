@@ -21,6 +21,7 @@ from datetime import timedelta
 
 import pytest
 from hosts import FREEZE_MINUTES, TwoHostPlan, TwoHostSeeds, two_host_scenario
+from scenarios import tick_beats_do_not_renew
 from test_dst_two_hosts import no_fence, no_renewal_before_the_tick
 from world import MARCH_GAP, et
 
@@ -93,16 +94,20 @@ def test_the_seeded_harness_sees_a_second_sender(monkeypatch):
     """The teeth: with the loop's renewal and the order fence planted away, the woken Mac sends on the VM's lease,
     and the seeded mode's own verdict (not a separate check) has it."""
     no_renewal_before_the_tick(monkeypatch)
+    tick_beats_do_not_renew(monkeypatch)  # #1196: else a beat in the tick finds the loss first
     no_fence(monkeypatch)
     res = stall_world().run()
     assert any(v.startswith("two hosts: mac wrote") and "while the lease named 'H-vm'" in v
                for v in res.violations), res.report()
 
 
-# #1419: the VM is started beside the Mac on D0's evening with a copy of its journal and refused all night and all of
-# D1 (one entry of its own journal at each refusal); the Mac pauses on D2 at 15:00 for 10 minutes, past the TTL, with
-# no cut-over: the VM's stale copy must never start
-STALE = TwoHostPlan(et(D0, "17:10"), ((et(D2, "15:00"), 10, False),))
+# #1419: the VM is started beside the Mac on D0's evening with a copy of its journal and refused all night (one entry
+# of its own journal at each refusal); the Mac pauses on D1 at 12:00 for 10 minutes, past the TTL, with no cut-over:
+# the VM's stale copy must never start. (Until #1196 the pause was on D2 at 15:00; since the send's beats carry the
+# Mac's newer entry numbers to Supabase during D1's session, a stale copy refused that late no longer passes
+# verify_identity, so the pause moved to D1's noon, where the copy is still ahead: the VM starts on it and the
+# replica's event rows collide at quiescence. The defect is the same.)
+STALE = TwoHostPlan(et(D0, "17:10"), ((et(D1, "12:00"), 10, False),))
 
 
 @pytest.mark.xfail(strict=True, reason="#1419: a stale journal copy grows on refused starts and passes verify_identity")
