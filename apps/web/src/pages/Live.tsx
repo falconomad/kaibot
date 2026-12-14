@@ -35,6 +35,7 @@ import { Reserve } from "../components/Reserve";
 import { bookFreshness, holdingsFreshness, newsFreshness } from "../lib/freshness";
 import { nextAction } from "../lib/nextaction";
 import { NAME } from "../brand/brand";
+import { DEST } from "../routes";
 import { PRICE_SOURCE, lagFreshness } from "../lib/ownernotes";
 
 // #378: the market notices are their own chunk (the first load's budget is nearly full); nothing shows until it loads.
@@ -44,6 +45,8 @@ const Lines = lazy(() => import("../components/Lines"));
  *  source (components/UpcomingEarnings.tsx), measured: 139 px under 360 px (its line takes three lines), 117 px from 360
  *  to 430 px, 94 px wider. More than the card is a gap under it on that one visit; less would move the page. */
 export const earningsBasePx = (width: number) => (width < 360 ? 139 : 117);
+// #1332 a: Home no longer holds that space on a first visit: the card shows only when it has a date (most days it has
+// none), so a held block was a blank 140 px above the pot. Reserve keeps the late lines' height from the last visit.
 // N10 (#724): "Since you last looked" is its own chunk with its CSS; nothing shows until it loads
 const SinceLastLook = lazy(() => import("../components/SinceLastLook"));
 
@@ -100,6 +103,10 @@ export function StartBanner({ state: s }: { state: StartState }) {
 }
 
 
+
+const Chevron = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
+);
 
 export function Live() {
   const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
@@ -207,7 +214,9 @@ export function Live() {
           <div className="num home-change">
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
             {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
-            <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>
+            {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
+                Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
+            {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>}
             {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
@@ -238,9 +247,11 @@ export function Live() {
       <StartBanner state={startState(run, overview)} />
       {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
           own height when it will show (a paper run that is not over) */}
-      {run.kind === "paper" && <Reserve id="lines" base={ended ? 0 : earningsBasePx(typeof window === "undefined" ? 1024 : window.innerWidth)}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
+      {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
       </div>
 
+      {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
+      <div className="home-cols">
       <ErrorBoundary name="Pot chart">
       <section aria-label="Pot over time" className="home-chart">
         <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
@@ -255,6 +266,7 @@ export function Live() {
       </ErrorBoundary>
 
       {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
+      </div>
       {note && <DailyNoteCard note={note} />}
       {run.kind === "replay" && (
         <section className="card" aria-labelledby="last-h">
@@ -264,7 +276,7 @@ export function Live() {
       )}
 
       <details className="home-details">
-        <summary><span>Details</span><span className="muted">vs S&amp;P 500, limits, go / no-go</span></summary>
+        <summary><span>Details</span><span className="muted">vs S&amp;P 500, go / no-go, the rule</span></summary>
         <div className="home-details-body">
           <div className="kv">
             <span title={SPY_PRICE_ONLY}>S&amp;P 500 (SPY) price, same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
@@ -292,22 +304,20 @@ export function Live() {
               trades on the current code; the rule that trades now books none, so it can neither pass nor fail there, and real money
               stays barred for it. Its paper run is judged by how closely it tracks its replay instead. Details: <Link to="/rule#evidence">Rule › Evidence</Link>.</p>
           </section>
-          {runRule && (runRule.capPct !== null || runRule.retirePct !== null) && (
-            <section aria-labelledby="rules-h">
-              <h3 id="rules-h">Limits of {ruleName(runRule.strategy)}{lv ? ` at ${lv.name}` : ""}</h3>
-              <div className="kv">
-                {runRule.capPct !== null && <><span>Most it may hold</span><span /><span className="v">{runRule.capPct}% of the pot invested</span></>}
-                {runRule.retirePct !== null && <><span>Ends the rule</span><span /><span className="v">at a fall of {runRule.retirePct}% from the book&apos;s peak</span></>}
-              </div>
-            </section>
-          )}
           {run.kind === "paper" && <p className="muted price-source" style={{ fontSize: 14, margin: 0 }}>{PRICE_SOURCE}</p>}
           {/* Third audit, W-19 (#887): the pot is not the broker's account total */}
           {run.kind === "paper" && <p className="muted pot-inside" style={{ fontSize: 14, margin: 0 }}>The pot is the {money(run.amount_usd).replace(/\.00$/, "")} this run
             started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
-          <p className="muted" style={{ fontSize: 14, margin: 0 }}><Link to="/how">How {NAME} decides</Link>, in plain words.</p>
           <p className="muted" style={{ fontSize: 14, margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
             {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
+          {/* #1332 d: the rule's limits live on the Rule page; the two places a new reader needs are rows, not links in text */}
+          <ul className="rows home-detail-rows">
+            <li><Link to={DEST.rule} className="row"><span className="row-mid"><b>Rule and its limits</b><span className="muted">
+              {runRule && (runRule.capPct !== null || runRule.retirePct !== null) ? [runRule.capPct !== null ? `up to ${runRule.capPct}% invested` : null,
+                runRule.retirePct !== null ? `ends at ${runRule.retirePct}% below its peak` : null].filter(Boolean).join(" · ")
+                : `what ${NAME} follows, and what you can change`}</span></span><Chevron /></Link></li>
+            <li><Link to="/how" className="row"><span className="row-mid"><b>How {NAME} decides</b><span className="muted">The five steps, in plain words</span></span><Chevron /></Link></li>
+          </ul>
         </div>
       </details>
     </>

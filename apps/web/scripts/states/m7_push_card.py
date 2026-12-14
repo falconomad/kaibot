@@ -1,6 +1,6 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
-"""M-7 (#1233): Settings' Notifications card, with no VAPID key in the build (the check's build has none), says it is not
-set up yet and offers no switch; at 320 and 393 px it fits."""
+"""M-7 (#1233): Settings' Notifications card, before the database update of migration 0074 (the check's mock has no
+kb_notify_status, or no sender key yet), says it is not set up yet (or almost ready) and offers no switch; at 320 and 393 px it fits."""
 from __future__ import annotations
 
 import mobile_check as mc
@@ -22,9 +22,10 @@ def run(browser, dist, fails: list[str]) -> None:
         try:
             pg.wait_for_selector("[data-state=push]", timeout=10000)
             got = pg.evaluate(CARD)
-        except Exception:
+        except Exception as e:
             got = None
+            print("  ", str(e)[:300])
         print(f"  {w}: {got}")
-        if not got or "Not set up yet" not in got[0] or got[1] != 0 or not got[2] or got[3]:
+        if not got or not ("Not set up yet" in got[0] or "Almost ready" in got[0]) or got[1] != 0 or not got[2] or got[3]:
             fails.append(f"M-7 at {w} px: the Notifications card {got}")
         ctx.close()

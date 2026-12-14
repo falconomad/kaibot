@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SignIn } from "./SignIn";
+import { SignIn, looksLikeEmail } from "./SignIn";
 import { glitches, hasAlert, render, text } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
@@ -14,10 +14,12 @@ vi.mock("react", async (orig) => {
 beforeEach(() => { seed.states = []; });
 
 describe("Sign-in page states", () => {
-  it("empty: an email field and a disabled send button until an address is typed", () => {
+  it("empty: an email field and an enabled send button that checks the address on press (#1335 d), and what kaibo is (e)", () => {
     const html = render(<SignIn />);
     expect(text(html)).toContain("Sign in");
-    expect(html).toMatch(/<button class="primary" disabled="">Email me a link<\/button>/);
+    expect(html).toMatch(/<button class="primary">Email me a link<\/button>/);
+    expect(text(html)).toContain("kaibo is an experiment: it trades US stocks by one fixed rule, on paper, with simulated money.");
+    expect(text(html)).not.toContain("Private dashboard.");
     expect(hasAlert(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
   });
@@ -39,5 +41,13 @@ describe("Sign-in page states", () => {
   it("sent: says where the link went", () => {
     seed.states = ["owner@example.com", "sent"];
     expect(text(render(<SignIn />))).toContain("We sent a sign-in link and code to owner@example.com.");
+  });
+});
+
+describe("#1335 d: the address is checked on press", () => {
+  it("accepts an address and refuses an empty or partial one", () => {
+    expect(looksLikeEmail("a@b.co")).toBe(true);
+    expect(looksLikeEmail("")).toBe(false);
+    expect(looksLikeEmail("a@b")).toBe(false);
   });
 });
