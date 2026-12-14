@@ -165,3 +165,17 @@ describe("R7 and R8", () => {
     expect(ordersFrom({ orders: [] })).toBeNull();
   });
 });
+
+// 0073 refuses names over 40 characters (`length(name) between 1 and 40`)
+import { copyName, fitName, NAME_MAX } from "./rules";
+describe("rule names fit the storage", () => {
+  it("NAME_MAX is the storage's 40; long names and copies are cut with an ellipsis", () => {
+    expect(NAME_MAX).toBe(40);
+    const f = DEFAULT_FIELDS;
+    expect(fitName("  ", f).length).toBeGreaterThan(0);
+    expect(fitName("x".repeat(60), f)).toHaveLength(40);
+    expect(copyName("Quality dip")).toBe("Quality dip (copy)");
+    expect(copyName("y".repeat(40)).length).toBeLessThanOrEqual(40);
+    expect(copyName("y".repeat(40)).endsWith("… (copy)")).toBe(true);
+  });
+});
