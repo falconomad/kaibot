@@ -48,7 +48,7 @@ describe("Go / no-go: the verdict first", () => {
     const html = render(<Gate />, { ctx, seeds: [{ key: ["gate", 1], data: resp }] });
     const t = text(html);
     expect(t).toMatch(/^Good enough for real money\? The verdict No rule has passed the pass mark for real money yet\. Closed trades on the current code 37 (?:Sessions on the current code [^.]*?)?(?:Sessions in this run, all releases [^·]*· \d+ code versions? )?This report counts closed trades\. The rule that trades now holds stocks for weeks and books no trades in it, so it can neither pass nor fail here; real money stays barred for it \(its ten-year verdict is below\)\. The review's count starts again with each new version of kaibo; the run's own sessions are counted across them\. There is no go-live button\./);
-    expect(html).toMatch(/<details class="acc"><summary><span class="acc-title"><span title="code: dip_reversal">Dip rule/);
+    expect(html).toMatch(/<details class="acc"><summary><span class="acc-title"><span>Dip rule/);
     expect(t).toContain("not yet Trades on frozen code now 37 · pass mark ≥ 900");
     expect(html).toContain("How the day rules&#x27;");
     expect(html).not.toContain("<table");

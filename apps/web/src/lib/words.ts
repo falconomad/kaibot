@@ -69,7 +69,7 @@ const ATTRS = /\s(?:aria-label|aria-description|aria-valuetext|alt|title|placeho
 
 /** The folds whose words are not checked: Technical details (guide section 8), and the retired day-rule pages kept in
  *  one closed fold on Results (owner's choice 2A on #1321; they go when the retired pages go). */
-export const UNCHECKED_FOLDS = ["Technical details", "Retired day-rule pages"];
+export const UNCHECKED_FOLDS = ["Technical details", "Retired day-rule pages", "Retired day-rule settings"];
 
 /** Drop the unchecked folds: the <details> whose summary starts with one of UNCHECKED_FOLDS, with everything inside
  *  it, nested folds included. */

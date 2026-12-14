@@ -79,7 +79,7 @@ export function ExperimentCard({ beats }: { beats: Heartbeat[] | undefined }) {
         return (
           <div key={code} className="exp-rule">
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-              <b title={`code: ${code}`}>{ruleName(code)}</b>
+              <b>{ruleName(code)}</b>
               {e && <ExperimentBadge e={e} />}
               {st?.retired && <span className="tag downgrade">Experiment ended</span>}
             </div>

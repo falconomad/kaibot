@@ -75,7 +75,7 @@ export function Rule() {
           </section>
           <section aria-labelledby="other-h" className="rule-rows">
             <h2 id="other-h" className="sr-only">More about this rule and the others</h2>
-            <Accordion title="Other rules tested" hint="go / no-go" id="other-rules">
+            <Accordion title="Other rules tested" hint="good enough for real money?" id="other-rules">
               <OtherRulesReport embedded />
             </Accordion>
             <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
@@ -326,7 +326,7 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
     : exp.evidence === "failed_gate_b"
       ? retesting(exp)
         ? `Being re-run on the full stock list${exp.decided ? `; the first test (${dateWord(exp.decided)}) did not pass` : ""}. Until a new result is in, it counts as not passed.`
-        : `Did not pass${exp.decided ? ` (${dateWord(exp.decided)})` : ""}: on ten years of past prices, after costs, it did not clear the bar set before the test.`
+        : `Did not pass${exp.decided ? ` (${dateWord(exp.decided)})` : ""}: on ten years of past prices, after costs, it did not reach the pass mark set before the test.`
       : experimentView(exp).text;
   return (
     <dl className="rule-ev">

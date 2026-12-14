@@ -38,15 +38,16 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 /** Engine v3 test phase: one sentence and the plan (Live, Report). */
 export function TestPhaseBanner() {
   return (
-    <div className="banner" role="note" aria-label="Test phase">
+    <div className="banner" role="note" aria-label="Paper only">
       {TEST_PHASE.text} <a href={TEST_PHASE.url} target="_blank" rel="noopener noreferrer">{TEST_PHASE.link}<span className="sr-only"> (opens in a new tab)</span></a>
     </div>
   );
 }
 
-/** A plain word for an engine code; the code stays in the tooltip. */
-export function Code({ text, code }: { text: string; code: string | null | undefined }) {
-  return code ? <span title={`code: ${code}`}>{text}</span> : <>{text}</>;
+/** A plain word for an engine code. The code itself is never shown, not even in a tooltip (a screen reader reads a
+ *  title aloud): content guide section 8, #1370. It stays in the Technical details fold on Safety. */
+export function Code({ text }: { text: string; code?: string | null }) {
+  return <>{text}</>;
 }
 
 /** A rule's plain name, with "retired, switched off" (or "test only") as a tag when it applies. A rule the engine
@@ -59,7 +60,7 @@ export function RuleName({ code, tag = true, exp, limits, plain }: { code: strin
   const e = exp ?? (st === "experiment" ? { strategy: code, label: EXPERIMENT_LABEL, evidence: "failed_gate_b", experiment: true,
     realMoney: false, level: null, capPct: null, retirePct: null } : null);
   return (
-    <span title={`code: ${code}`}>{ruleName(code)}
+    <span>{ruleName(code)}
       {tag && e && (plain ? <> <span className="tag exp-tag"><Whole text={experimentView(e).text} /></span></> : <> <ExperimentBadge e={e} limits={limits} /></>)}
       {tag && !e && txt && st && <> <span className={`tag ${STATUS_TAG[st]}`}>{st === "retired" ? RETIRED_TEXT : txt}</span></>}
     </span>

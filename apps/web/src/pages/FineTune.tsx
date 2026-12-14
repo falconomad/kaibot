@@ -100,7 +100,7 @@ export function FineTune() {
         return (
           <div key={k} className="kb-srow-static">
             <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
-              <span title={`code: ${k}`}>{STRATEGY_NAME[k]} <span className="tag retired">{RETIRED_TEXT}</span></span>
+              <span>{STRATEGY_NAME[k]} <span className="tag retired">{RETIRED_TEXT}</span></span>
               <span className="muted" style={{ fontSize: 13 }}>{!allowed ? `Not part of ${levelName}` : k === "dip_reversal" ? "No-news dips in the 59 stocks" : "Up to 1 a day on qualifying days · not estimated yet"}</span>
             </span>
             <Switch label={STRATEGY_NAME[k]} on={body.strategies[k]} disabled={!allowed || (body.strategies[k] && !Object.entries(body.strategies).some(([o, v]) => o !== k && v))}

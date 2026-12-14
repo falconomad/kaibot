@@ -101,7 +101,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>One day says almost nothing about an edge. Read the evidence counter, not the daily colour.</p>
       {(r.vetoes?.length ?? 0) > 0 && (<>
         <h3 style={{ fontSize: 15, margin: "16px 0 6px" }}>Setups not taken, and why</h3>
-        <div className="kv">{r.vetoes!.map((v) => (<Fragment key={v.reason}><span title={`code: ${v.reason}`}>{vetoText(v.reason)}</span><span /><span className="v">{v.n}</span></Fragment>))}</div>
+        <div className="kv">{r.vetoes!.map((v) => (<Fragment key={v.reason}><span>{vetoText(v.reason)}</span><span /><span className="v">{v.n}</span></Fragment>))}</div>
       </>)}
 
       {(r.shadow?.length ?? 0) > 0 && (<>
@@ -109,7 +109,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
         <table className="list" tabIndex={0} aria-label="Shadow strategies (never traded, counterfactual after costs)">
           <thead><tr><th>Time (ET)</th><th>Strategy</th><th>Stock</th><th className="r">Would have made</th><th className="r">R</th></tr></thead>
           <tbody>{r.shadow!.map((s, i) => (
-            <tr key={i}><td className="num">{clock(s.ts)}</td><td className="muted" title={`code: ${s.strategy}`}>{strat(s.strategy)}</td><td><StockCell symbol={s.symbol} /></td>
+            <tr key={i}><td className="num">{clock(s.ts)}</td><td className="muted">{strat(s.strategy)}</td><td><StockCell symbol={s.symbol} /></td>
               <td className={`r num ${tone(s.pnl_usd)}`} title={s.veto ? `code: ${s.veto}` : undefined}>{s.pnl_usd === null ? (s.veto ? vetoText(s.veto) : "—") : signedMoney(s.pnl_usd)}</td>
               <td className="r num">{fmtR(s.r)}</td></tr>))}</tbody>
         </table>
@@ -118,7 +118,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
       {(r.halts?.length ?? 0) > 0 && (<>
         <h3 style={{ fontSize: 15, margin: "16px 0 6px" }}>Halts</h3>
         <ul style={{ margin: 0, paddingLeft: 18 }}>{r.halts!.map((h, i) => (
-          <li key={i}><span className="num">{clock(h.ts)}</span> <span title={`code: ${h.kind}`}>{haltText(h)}</span><HaltTag x={h} all={r.halts!} />
+          <li key={i}><span className="num">{clock(h.ts)}</span> <span>{haltText(h)}</span><HaltTag x={h} all={r.halts!} />
             {haltResolved(h, beat?.ts) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}</li>))}</ul>
       </>)}
       </Accordion>
