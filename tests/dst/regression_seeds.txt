@@ -71,3 +71,4 @@
 2797243307 march_gap book_loop # 10k run 49248654489: the #1179 group (fixed with 2797244405's late retry; #1444)
 2797247452 october_gap book_loop liveness # 10k run 49248654489: the #1179 group, ledger not the fold of its fills (fixed with 2797239635's read again; #1444)
 2797242447 march_gap book_loop # 10k run 49248654489: D's split left unapplied by the paper venue, a fail-safe sold the old 15, "Flatten and stop" ended the run before support credited the new 15: it now waits for a split credit due (test_flatten_paper_split_wait)
+772049902 thanksgiving_no_calendar book_loop # NIGHTLY soak shard 3 of run 49280849688 (main 9073720): a 1-for-2 reverse split the paper venue left unapplied; the engine sold its 8, the watchdog's close-5 flatten sold the venue's 8 ghost shares (cash 7b). The flatten now holds a recently split name whose venue count is not the book's (test_failsafe_split_ghost)
