@@ -3,12 +3,11 @@
 // --t-hero 44/60; --r-tag 8, --r-input 12, --r-row 16, --r-card 24, --r-pill), and every width breakpoint is one of
 // the agreed set. A literal fails the pull request, not a nightly. An exception is written on its line with
 // "token-exempt: <reason>", and this test lists the ones it accepted.
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const SRC = fileURLToPath(new URL(".", import.meta.url));
+/** Every stylesheet and every page or component, as text (paths relative to src, "./app.css"). */
+const CSS = import.meta.glob<string>("./**/*.css", { query: "?raw", import: "default", eager: true });
+const TSX = import.meta.glob<string>(["./**/*.tsx", "!./**/*.test.tsx", "!./**/testkit*"], { query: "?raw", import: "default", eager: true });
 const TOKEN_FILES = new Set(["tokens.css", "v4tokens.css"]);
 /** Width breakpoints: 360 and 420 (small phones), 760 / 761 (phone / tablet), 1100 (the header fold), 1280. A
  *  max-width one pixel under a step (359, 1099) is the same line seen from below. */
@@ -17,15 +16,6 @@ const SIZE_TOKEN: Record<number, string> = { 12: "--t-cap", 13: "--t-cap", 14: "
   18: "--t-lg", 20: "--t-lg", 24: "--t-xl", 28: "--t-xl", 30: "--t-xl", 34: "--t-xl", 44: "--t-hero", 60: "--t-hero" };
 const RADIUS_TOKEN: Record<number, string> = { 2: "--r-pill", 4: "--r-tag or --r-pill", 6: "--r-tag or --r-pill", 8: "--r-tag", 10: "--r-row",
   12: "--r-input", 14: "--r-input or --r-row", 16: "--r-row", 18: "--r-row", 20: "--r-row or --r-card", 24: "--r-card", 999: "--r-pill" };
-
-function files(dir: string, ext: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) files(p, ext, out);
-    else if (name.endsWith(ext)) out.push(p);
-  }
-  return out;
-}
 
 export interface Finding { file: string; line: number; text: string }
 const tokenFor = (prop: string, v: string) => {
@@ -73,7 +63,7 @@ export function lintTsx(file: string, src: string, exempt: Finding[] = []): Find
   return found;
 }
 
-const show = (f: Finding) => `${f.file.startsWith(SRC) ? relative(SRC, f.file) : f.file}:${f.line} ${f.text}`;
+const show = (f: Finding) => `${f.file.replace(/^\.\//, "")}:${f.line} ${f.text}`;
 
 describe("the token lint (#1371)", () => {
   it("catches a planted literal, in CSS and in TSX, with the token to use", () => {
@@ -95,13 +85,12 @@ describe("the token lint (#1371)", () => {
 
   const exempt: Finding[] = [];
   it("no CSS file outside the token files writes a size, a corner or a breakpoint by hand", () => {
-    const found = files(SRC, ".css").filter((f) => !TOKEN_FILES.has(f.split(/[\\/]/).pop()!))
-      .flatMap((f) => lintCss(f, readFileSync(f, "utf8"), exempt));
+    const found = Object.entries(CSS).filter(([f]) => !TOKEN_FILES.has(f.split("/").pop()!))
+      .flatMap(([f, src]) => lintCss(f, src, exempt));
     expect(found.map(show).join("\n")).toBe("");
   });
   it("no page or component writes an inline font size or corner by hand", () => {
-    const found = files(SRC, ".tsx").filter((f) => !/\.test\.tsx$|testkit/.test(f))
-      .flatMap((f) => lintTsx(f, readFileSync(f, "utf8"), exempt));
+    const found = Object.entries(TSX).flatMap(([f, src]) => lintTsx(f, src, exempt));
     expect(found.map(show).join("\n")).toBe("");
   });
   it("lists the exceptions it accepted, so a review sees them", () => {

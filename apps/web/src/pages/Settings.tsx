@@ -91,7 +91,7 @@ export function Settings() {
             </select>
           </label>
         )}
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>A level change never applies mid-session: it applies from the next open, and the results
+        <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>A level change never applies mid-session: it applies from the next open, and the results
           since your last change are shown on their own.</p>
       </section>
       {/* page_map_v5.md section 7: Pause and Sell everything moved to the Safety page (pages/Health.tsx) */}
@@ -99,7 +99,7 @@ export function Settings() {
 
       <section className="card" aria-labelledby="runs-h">
         <h2 id="runs-h">All runs ({runs.length})</h2>
-        <p className="muted" style={{ fontSize: 14 }}>Every old run stays read-only, so its record can't change. Pick one under "Run shown" above to look at it.</p>
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Every old run stays read-only, so its record can't change. Pick one under "Run shown" above to look at it.</p>
         <table className="list" tabIndex={0} aria-label="All runs">
           <thead><tr><th>Run</th><th>Kind</th><th>Status</th><th className="r">Amount</th><th>From</th><th>To</th></tr></thead>
           <tbody>{runs.map((r) => (
@@ -123,7 +123,7 @@ export function Settings() {
           and, for this run, the engine's own figures from its heartbeat. The day-rule table below is the retired rules'. */}
       <section className="card" aria-labelledby="lv-h">
         <h2 id="lv-h">The levels</h2>
-        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>What each level allows the rule that trades now: it buys the strongest stocks of the
+        <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>What each level allows the rule that trades now: it buys the strongest stocks of the
           S&amp;P 500 and holds them overnight, for weeks.</p>
         <table className="list" tabIndex={0} aria-label="The levels">
           <thead><tr><th>Level</th><th className="r">Most invested</th><th className="r">Most in one stock</th><th className="r">Stocks</th>
@@ -142,9 +142,9 @@ export function Settings() {
             );
           })}</tbody>
         </table>
-        {line && <p style={{ fontSize: 14, marginBottom: 0 }}>This run now: {line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`},
+        {line && <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}>This run now: {line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`},
           ends at {Number(line.endPct.toFixed(1))}% below its peak ({NAME}&apos;s own figure).</p>}
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{NAME} enforces these itself; the dashboard only shows them.
+        <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>{NAME} enforces these itself; the dashboard only shows them.
           The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at
           least {BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, {NAME} sells everything and the run buys nothing more.</p>
         <Accordion title="Retired day rules" hint="switched off; not trading">
@@ -163,7 +163,7 @@ export function Settings() {
               );
             })}</tbody>
           </table>
-          <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>These applied to the intraday rules, which bought and sold within the day and are
+          <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>These applied to the intraday rules, which bought and sold within the day and are
             switched off. They do not limit the rule above.</p>
         </Accordion>
       </section>
@@ -172,7 +172,7 @@ export function Settings() {
       <section className="card" aria-labelledby="acct-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
         <div style={{ flex: "1 1 300px" }}>
           <h2 id="acct-h" style={{ marginBottom: 4 }}>Account</h2>
-          <span className="muted" style={{ fontSize: 15 }}>Signed in as the owner · Alpaca paper account · data on Supabase</span>
+          <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Signed in as the owner · Alpaca paper account · data on Supabase</span>
         </div>
         <button className="full-sm" onClick={() => supa.auth.signOut()}>Sign out</button>
       </section>

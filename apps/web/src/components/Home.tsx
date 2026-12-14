@@ -179,7 +179,7 @@ export function noDecisionRows(md: ReturnType<typeof multiDayFrom>, events?: Lat
       <p>{noDecisionText(r.note!)}</p>
       <p className="muted">{ruleName(r.rule)} decides after a close and trades at the next close. This session's decision was skipped, so it bought and
         sold nothing new. {holdingsLine(stops)}</p>
-      <p className="muted" style={{ fontSize: 14 }} title="engine note">{r.note}</p>
+      <p className="muted" style={{ fontSize: "var(--t-sm)" }} title="engine note">{r.note}</p>
     </StatusRow>
   ))];
 }
@@ -193,13 +193,13 @@ function caRows(md: ReturnType<typeof multiDayFrom>, stops: StopFacts): ReactNod
       <StatusRow key={`ca-${a.symbol}`} tone="warn" title={`${a.symbol}: ${a.action} coming`} text={`${a.symbol}: ${a.action} on ${onDay(a.on)}`}>
         <p>{a.symbol}, which {NAME} holds, has a {a.action} announced for {onDay(a.on)}. The engine does not handle this yet, so check the holding before then.</p>
         <p className="muted">{CA_REASON} It keeps the stocks it already holds. {holdingsLine(stops)}</p>
-        <p className="muted" style={{ fontSize: 14 }} title="engine note">{a.line}</p>
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }} title="engine note">{a.line}</p>
       </StatusRow>
     )),
     ...unread.slice(0, 1).map((u) => (
       <StatusRow key="ca-unread" tone="warn" title="No new buys this session" text="No new buys this session: corporate actions couldn't be read">
         <p>The list of announced corporate actions couldn't be read, so the multi-day rule buys nothing new this session. {salesLine(stops)}</p>
-        <p className="muted" style={{ fontSize: 14 }} title="engine note">{u}</p>
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }} title="engine note">{u}</p>
       </StatusRow>
     )),
   ];
@@ -286,7 +286,7 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh }
           ))}
         </ul>
         {rows.length > top && <p className="hold-all"><Link to="/positions">See all {rows.length} ›</Link></p>}
-      </>) : <p className="muted" style={{ margin: 0, fontSize: 15 }}>Nothing held right now. The stocks {NAME} buys show here once the broker has filled them.</p>}
+      </>) : <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>Nothing held right now. The stocks {NAME} buys show here once the broker has filled them.</p>}
     </section>
   );
 }

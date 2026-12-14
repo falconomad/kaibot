@@ -104,7 +104,7 @@ export function InviteCard() {
   return (
     <section className="card" aria-labelledby="inv-h">
       <h2 id="inv-h">Invite someone</h2>
-      <p className="muted" style={{ fontSize: 13 }}>They get a link and a code from you, and their sign-in email from {NAME} when they
+      <p className="muted" style={{ fontSize: "var(--t-cap)" }}>They get a link and a code from you, and their sign-in email from {NAME} when they
         register. Invites work once and expire in 7 days.{left !== null && ` ${left} of ${cap} places left.`}</p>
       <form onSubmit={create} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
         <span style={{ display: "grid", gap: 4, flex: "1 1 220px" }}>
@@ -123,14 +123,14 @@ export function InviteCard() {
           <label className="cap" htmlFor="inv-link">Link</label>
           <input id="inv-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
           <span className="cap">Code</span>
-          <span className="num" style={{ fontSize: 16, letterSpacing: 1 }}>{made.code}</span>
+          <span className="num" style={{ fontSize: "var(--t-md)", letterSpacing: 1 }}>{made.code}</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" onClick={() => copy("link", link)}>Copy link</button>
             <button type="button" onClick={() => copy("code", made.code)}>Copy code</button>
             <a className="btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} href={mailto(made, link)}>Share by email</a>
           </div>
           {copied && <p className="muted" style={{ margin: 0 }}>{copied}</p>}
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{INVITE_EMAIL_HELP}</p>
+          <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{INVITE_EMAIL_HELP}</p>
         </div>
       )}
       {!!list.data?.invites.length && (

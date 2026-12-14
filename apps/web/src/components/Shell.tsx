@@ -87,7 +87,7 @@ export const UNDER_MORE = ["/more", "/results", "/rule", "/report", "/gate", "/s
 
 /** Page titles (document.title) follow the page names (page_map_v5.md section 8). Home keeps the app's own title. */
 const TITLES: [string, string][] = [["/positions", "Positions"], ["/activity", "Activity"], ["/results", "Results"], ["/report", "Results"],
-  ["/rule", "Rule"], ["/strategy", "Rule"], ["/gate", "Go / no-go"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"], ["/more", "More"]];
+  ["/rule", "Rule"], ["/strategy", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"], ["/more", "More"]];
 export const pageTitle = (path: string) => {
   const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
@@ -172,7 +172,7 @@ export const Meter = memo(function Meter({ label, value, frac }: { label: string
   const [viewRef, drawState] = useDrawOnView<HTMLDivElement>();
   return (
     <div className="meter" ref={viewRef} data-draw={drawState}>
-      <div className="row"><span className="cap">{label}</span><span className="num" style={{ fontSize: 13 }}>{value}</span></div>
+      <div className="row"><span className="cap">{label}</span><span className="num" style={{ fontSize: "var(--t-cap)" }}>{value}</span></div>
       <div className="bar" role="meter" aria-label={label} aria-valuenow={Math.round(frac * 100)} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, frac))})`, background: frac >= 0.8 ? "var(--fail)" : undefined }} />
       </div>
@@ -430,7 +430,7 @@ export function Shell() {
           <Link to="/safety" className="chip engine-chip" title={chip.sub}>
             <span className="sr-only">{NAME}: </span>
             <span className={chip.live ? "live-dot" : undefined} aria-hidden="true"
-              style={{ width: 8, height: 8, borderRadius: 999, display: "inline-block", background: chip.dot, flex: "none" }} />
+              style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: chip.dot, flex: "none" }} />
             <b>{chip.text}</b> {chip.fresh ? <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" /> : <span className="num hide-sm">{chip.sub}</span>}
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
           </Link>

@@ -60,15 +60,15 @@ export function SignIn() {
           <>
             {app ? (
               <>
-                <h1 style={{ margin: 0, fontSize: 18 }}>Enter the code from your email</h1>
+                <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter the code from your email</h1>
                 <p className="muted" style={{ margin: 0 }}>We sent a sign-in code to {email}. It works once and expires in an hour.</p>
-                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{APP_NOTE}</p>
+                <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{APP_NOTE}</p>
               </>
             ) : (
               <>
-                <h1 style={{ margin: 0, fontSize: 18 }}>Check your email</h1>
+                <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
                 <p className="muted" style={{ margin: 0 }}>We sent a sign-in link and code to {email}. They work once and expire in an hour.</p>
-                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{TAB_NOTE}</p>
+                <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{TAB_NOTE}</p>
               </>
             )}
             <Suspense><CodeEntry email={email} /></Suspense>
@@ -76,7 +76,7 @@ export function SignIn() {
           </>
         ) : (
           <>
-            <h1 style={{ margin: 0, fontSize: 18 }}>Sign in</h1>
+            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Sign in</h1>
             {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
             <p style={{ margin: 0 }}>{ABOUT}</p>
             <p className="muted" style={{ margin: 0 }}>{app ? "We'll email you a one-time code to type here; no password."
@@ -85,7 +85,7 @@ export function SignIn() {
             <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
             <button className="primary" disabled={state === "sending"}>{state === "sending" ? "Sending…" : app ? "Email me a code" : "Email me a link"}</button>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Got an invite? <a href="/register">Register with your code</a>.</p>
+            <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>Got an invite? <a href="/register">Register with your code</a>.</p>
           </>
         )}
       </form>
@@ -119,7 +119,7 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
     : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you. Invited? Sign in with the e-mail the invite was sent to.`; // #1335 f
   return (
     <div className="center"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
-      <h1 style={{ margin: 0, fontSize: 18 }}>{title}</h1>
+      <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>{title}</h1>
       <p className="muted">{why}</p>
       {failed && <button onClick={retry}>Try again</button>}
       {!offline && !unreachable && <button onClick={() => supa.auth.signOut()}>Sign out</button>}
@@ -155,7 +155,7 @@ export function MfaCode({ session }: { session: Session }) {
     <div className="center">
       <form className="card" onSubmit={check}>
         <div className="brand-row"><Logo large /><span className="pill">PAPER</span></div>
-        <h1 style={{ margin: 0, fontSize: 18 }}>Enter your code</h1>
+        <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter your code</h1>
         <p className="muted" style={{ margin: 0 }}>Two-factor sign-in is on for {session.user.email ?? "this account"}. Open your
           authenticator app and type the 6-digit code for {NAME}.</p>
         <label className="cap" htmlFor="mfa-code">6-digit code</label>
@@ -167,7 +167,7 @@ export function MfaCode({ session }: { session: Session }) {
           {state === "checking" ? "Checking…" : "Continue"}</button>
         <button type="button" onClick={() => supa.auth.signOut()}>Sign out</button>
         {/* W4-13 (#1227): the written way back in without the app */}
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</p>
+        <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</p>
       </form>
     </div>
   );

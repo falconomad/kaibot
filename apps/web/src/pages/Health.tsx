@@ -61,10 +61,10 @@ function Proc({ h }: { h: Heartbeat }) {
       <td><div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill={ok ? "var(--sea)" : age > p.staleS ? "var(--stale)" : "var(--warn-text)"} /></svg>
           <b>{p.name}</b><span className="sr-only">{ok ? "healthy" : "not healthy"}</span></div>
-        <div className="muted" style={{ fontSize: 13 }}>{p.what}</div></td>
+        <div className="muted" style={{ fontSize: "var(--t-cap)" }}>{p.what}</div></td>
       <td title={typeof d.state === "string" ? `code: ${d.state}` : undefined}>{procState(d.state)}</td>
       <td className="num">{ageText(age)}</td>
-      <td className="muted num" style={{ fontSize: 13 }}>
+      <td className="muted num" style={{ fontSize: "var(--t-cap)" }}>
         {d.code_sha ? `code version ${d.code_sha} · ` : ""}{d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}
         {d.account_clean === false ? "account NOT clean · " : ""}{d.halted ? "entries halted · " : ""}
         {typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}
@@ -115,7 +115,7 @@ function LlmBudgetCard() {
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <h2 id="llm-h" style={{ margin: 0 }}>LLM budget</h2><span className={`tag ${cls}`}>{label}</span>
       </div>
-      <p style={{ fontSize: 14 }} className={t.tone === "breach" ? "loss" : undefined}>{t.text}</p>
+      <p style={{ fontSize: "var(--t-sm)" }} className={t.tone === "breach" ? "loss" : undefined}>{t.text}</p>
       <div className="kv">
         <span>Today</span><span /><span className="v">{usd(b.day_usd)} / ${b.caps.daily_soft}</span>{bar(b.day_usd / b.caps.daily_soft)}
         <span>This month</span><span /><span className="v">{usd(b.month_usd)} / ${b.caps.monthly_hard}</span>{bar(b.month_usd / b.caps.monthly_hard)}
@@ -125,7 +125,7 @@ function LlmBudgetCard() {
         {life !== null && (<><span>All time</span><span /><span className="v">{usd(life)} / ${lifeCap}{lifeSumm !== null && lifeSumm > 0 ? ` · ${usd(lifeSumm)} of it stock summaries` : ""}</span>{bar(life / lifeCap)}</>)}
         {over > 0 && (<><span>Above reservation</span><span /><span className="v" style={{ color: "var(--warn-text)" }}>{over} summary call{over === 1 ? "" : "s"} cost more than {over === 1 ? "it" : "they"} reserved</span></>)}
       </div>
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Above ${b.caps.daily_soft} a day the rules decide alone; ${b.caps.monthly_alert} a month raises an alert;
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Above ${b.caps.daily_soft} a day the rules decide alone; ${b.caps.monthly_alert} a month raises an alert;
         at ${b.caps.monthly_hard} no new entries{life !== null ? <>; at ${lifeCap} in all, no AI call at all</> : null}. Each call reserves its worst case first, so the caps can't be overshot.</p>
     </section>
   );
@@ -139,7 +139,7 @@ function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
     <section className="card" aria-labelledby="scan-h">
       <h2 id="scan-h">Day scan (retired dip rule)</h2>
       <p style={{ fontWeight: 600, marginTop: 0 }}>{headline}</p>
-      <ul style={{ fontSize: 14, margin: "0 0 8px", paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      <ul style={{ fontSize: "var(--t-sm)", margin: "0 0 8px", paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
       {near.length > 0 && (
         <div>
           <table className="list" tabIndex={0} aria-label="Today's scan">
@@ -148,7 +148,7 @@ function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
           </table>
         </div>
       )}
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>The dip rule (retired, switched off) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>The dip rule (retired, switched off) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
     </section>
   );
 }
@@ -169,10 +169,10 @@ function VersionCard({ h }: { h: HealthData }) {
           <span key={p.key} style={{ display: "contents" }}><RuleName code={p.key} exp={findExperiment(p.key, experimentsOf(h.heartbeat))} /><span /><span className="v num">{p.hash}</span></span>
         ))}
       </div>
-      {fp?.unknown && <p className="loss" style={{ fontSize: 14 }}>The engine couldn't compute its fingerprint at start, so no trade from this start counts toward a verdict.</p>}
+      {fp?.unknown && <p className="loss" style={{ fontSize: "var(--t-sm)" }}>The engine couldn't compute its fingerprint at start, so no trade from this start counts toward a verdict.</p>}
       <ReleaseBehind code={v.running} />
-      {v.mismatch && <p className="muted" style={{ fontSize: 14 }}>The running code differs from the code at the last logged start; the start may be older than this log.</p>}
-      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Evidence for a rule only counts while its part of the fingerprint (shared core plus the rule's own files) stays the same.
+      {v.mismatch && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The running code differs from the code at the last logged start; the start may be older than this log.</p>}
+      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Evidence for a rule only counts while its part of the fingerprint (shared core plus the rule's own files) stays the same.
         Changing one rule doesn't restart another rule's count.</p>
     </section>
   );
@@ -188,9 +188,9 @@ function ReleaseBehind({ code }: { code: string | null }) {
   if (!run || !ref) return null;
   return (
     <div className="release-behind">
-      <p style={{ fontSize: 14, margin: "8px 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
+      <p style={{ fontSize: "var(--t-sm)", margin: "8px 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
         {q.data?.newest && q.data.newest !== run.label && <> Newest release: <span className="num">{q.data.newest}</span>.</>}</p>
-      {!!q.data?.behind && <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{WHY_BEHIND}</p>}
+      {!!q.data?.behind && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "4px 0 0" }}>{WHY_BEHIND}</p>}
     </div>
   );
 }
@@ -264,7 +264,7 @@ export function Health() {
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
       {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
-      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 12px", fontSize: 15 }}>{ts.detail}</p>}
+      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 12px", fontSize: "var(--t-sm)" }}>{ts.detail}</p>}
       {/* N6 and N7 (#724): which machine to look at, and a record the dashboard has not caught up with */}
       {!chip.live && chip.host && <p className="muted last-seen" style={{ margin: 0 }}>Last seen on <span className="num">{chip.host}</span>{beatTs ? `, ${timeBoth(beatTs)}` : ""}</p>}
       <FreshNote f={lagFreshness(engine?.detail)} what="Figures" />
@@ -345,7 +345,7 @@ export function Health() {
         <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the pass mark for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>
-      {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: 14, margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
+      {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
 
       <Accordion title="Technical details" hint="version, processes, LLM budget, halts, log">
         <VersionCard h={h} />
@@ -361,11 +361,11 @@ export function Health() {
         <section className="card" aria-labelledby="halt-h">
           <h2 id="halt-h">Recent halts</h2>
           {h.halts.length ? (
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>{h.halts.slice(0, 12).map((x, i) => (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: "var(--t-sm)" }}>{h.halts.slice(0, 12).map((x, i) => (
               <li key={i}><span className="num">{dateEt(x.ts)} {clock(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
                 {haltResolved(x, beatTs, recovered) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}
                 {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {clock(clearedAt(x, cleared)!)}</span></>}
-                {x.reason && <div className="muted" style={{ fontSize: 13 }}>{engineWords(x.reason)}</div>}</li>))}</ul>
+                {x.reason && <div className="muted" style={{ fontSize: "var(--t-cap)" }}>{engineWords(x.reason)}</div>}</li>))}</ul>
           ) : <Empty>No halts recorded.</Empty>}
         </section>
         <section className="card" aria-labelledby="ev-h">
@@ -377,7 +377,7 @@ export function Health() {
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
                 <td title={`code: ${e.type}`}>{eventText(e)}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
-                <td className="muted num" style={{ fontSize: 13, maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <td className="muted num" style={{ fontSize: "var(--t-cap)", maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {summary(e.payload)}</td>
               </tr>))}</tbody>
           </table>
@@ -395,7 +395,7 @@ function CheckRow({ ok, name, line, children, id, ...ctl }: { ok: boolean; name:
   return (
     <li id={id}>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <i className="ok-dot" style={{ width: 10, height: 10, borderRadius: 999, flex: "none", background: ok ? "var(--up)" : "var(--down)" }} aria-hidden="true" />
+        <i className="ok-dot" style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: ok ? "var(--up)" : "var(--down)" }} aria-hidden="true" />
         <span className="row-mid"><b>{name}</b><span className="muted">{line}</span></span>
         <span className="sr-only">{ok ? "OK" : "Problem"}</span>
       </button>
@@ -436,7 +436,7 @@ function ShadowRow({ reviews }: { reviews: ShadowReview[] }) {
           <li key={r.rule}><b>{ruleName(r.rule)}</b><span className="muted">{when(r)}</span><br />{shadowLine(r)}
             {r.reasons.length > 0 && <ul className="sheet-list">{r.reasons.map((x) => (
               <li key={x.symbol}><b>{x.symbol}</b> · {x.verdict === "veto" ? "would veto" : "would halve"}: {x.why}</li>))}</ul>}
-            {r.costUsd !== null && r.costUsd > 0 && <div className="muted" style={{ fontSize: 13 }}>AI cost {usd(r.costUsd)}</div>}
+            {r.costUsd !== null && r.costUsd > 0 && <div className="muted" style={{ fontSize: "var(--t-cap)" }}>AI cost {usd(r.costUsd)}</div>}
           </li>))}</ul>
       </Sheet>
     </li>
