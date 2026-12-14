@@ -141,10 +141,9 @@ def test_a_scripted_partial_fill_still_wins_over_the_model():
 
 
 def test_sales_are_drawn_too_and_never_sell_more_than_held():
-    b, clock = venue(fill_model=FillModel(p_full=0.0, p_part=1.0, seed=5), start="15:30")
+    b, clock = venue(fill_model=FillModel(p_full=0.0, p_part=1.0, seed=5))
     b.pos["S0"] = {"qty": 10, "avg_entry_price": 100.0}
     o = b.submit(OrderRequest("S0", "sell", 10, "market", "day", client_order_id="kb-s"))
-    clock.set(et(DAY, "15:52", 7))
     run(b, clock, 382, 389)
     share = FillModel(p_full=0.0, p_part=1.0, seed=5).share(fill_key("S0", DAY, "kb-s", "sell"))
     assert float(o["filled_qty"]) == np.floor(10 * share)

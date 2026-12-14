@@ -1,0 +1,204 @@
+"""Paper fills against SimBroker's simulated fills (issue #1249, audit 4 R-10). Research only; nothing live reads it.
+
+For each paper order of the rule (the journal's `om_intent` with its fills: client order id, session, symbol, side,
+ordered and filled quantity, average fill price, the time it was sent) this compares:
+
+- the filled share of the paper venue with SimBroker's: 1.0 without a fill model (SimBroker fills every print
+  order in full), or the `FillModel`'s draw for the same order (`broker.sim.fill_key`), so a calibrated run can be
+  checked order by order;
+- the paper price in basis points against the order (positive: the paper fill cost more) against
+  1. the open of the 15:50 ET minute, what the judged backtest fills at (`replay/minute_1550.py`),
+  2. the open of the minute the order was really sent in (the send-time drift R-10 measured: 24 buys of 4 Dec went
+     out at 15:53:57 ET),
+  3. the price SimBroker gives the same order with cost model v2 at the 15:50 open ("continuous" venue, as the
+     near-close runs price it): `vs_sim_bp` is the paper's realised cost less the model's.
+
+`session_table` sums a week's orders per session (value-weighted by the paper fill), `markdown` prints it, and
+`observed_rates` gives the full / part / none shares a `FillModel` would be calibrated from. Changing the model's
+parameters for a judged run is a parameter change: pre-registration amendment and a trial row first.
+
+Data: the caller passes the orders and an `open_at(symbol, minute_utc) -> (open, volume) | None` lookup; this module
+reads nothing else. Minute bars of sessions inside the hold-out are the caller's (Product's) call, as for the
+tracking page. CLI: `python -m kaibot.evaluation.fill_compare orders.json bars.csv` (bars: symbol, ts, o, v).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import UTC, datetime, time
+from zoneinfo import ZoneInfo
+
+from kaibot.broker.costs_v2 import CostV2, FillCtx
+from kaibot.broker.sim import FillModel, _part_qty, fill_key
+
+NY = ZoneInfo("America/New_York")
+SEND_AT = time(15, 50)
+
+OpenAt = Callable[[str, datetime], "tuple[float, float] | None"]
+
+
+def _ts(x) -> datetime | None:
+    if x is None or x == "":
+        return None
+    t = x if isinstance(x, datetime) else datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def _bp(side: str, px: float | None, ref: float | None) -> float | None:
+    """Basis points against the order: a buy above the reference, or a sale below it, is a cost (positive)."""
+    if px is None or ref is None or not (ref > 0) or not math.isfinite(px):
+        return None
+    return (px / ref - 1) * 1e4 if side == "buy" else (1 - px / ref) * 1e4
+
+
+def _f(x) -> float | None:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def order_rows(orders: Iterable[Mapping], open_at: OpenAt, *, fill_model: FillModel | None = None,
+               cost: CostV2 | None = None, sigma: Callable[[str, str], float] | None = None,
+               adv: Callable[[str, str], float] | None = None) -> list[dict]:
+    """One row per paper order (see the module doc). `sigma(symbol, session)` and `adv(symbol, session)` feed cost
+    model v2 as the runs do (point in time, the session before); without them v2 prices at its floor bucket."""
+    cost = cost or CostV2()
+    out = []
+    for o in orders:
+        sym, side, session = str(o["symbol"]), str(o["side"]), str(o["session"])[:10]
+        coid = str(o.get("coid") or o.get("client_order_id") or "")
+        qty = abs(float(o.get("qty") or 0.0))
+        got = abs(float(o.get("filled_qty") or 0.0))
+        px = _f(o.get("avg_price")) if got > 0 else None
+        sent = _ts(o.get("created"))
+        at1550 = datetime.combine(datetime.fromisoformat(session).date(), SEND_AT, NY).astimezone(UTC)
+        ref = open_at(sym, at1550)
+        send_min = sent.replace(second=0, microsecond=0) if sent is not None else None
+        sref = open_at(sym, send_min) if send_min is not None else None
+        o1550 = ref[0] if ref else None
+        sim_price = model_bp = None
+        if o1550 is not None:
+            sig = sigma(sym, session) if sigma is not None else 0.0
+            a = adv(sym, session) if adv is not None else math.nan
+            vol = ref[1] if ref[1] and ref[1] > 0 else 1.0
+            sim_price = cost.fill(side, FillCtx(o1550, qty or 1.0, sig if math.isfinite(sig) else 0.0, vol,
+                                                a if math.isfinite(a) else math.nan, "continuous", raw_mid=o1550,
+                                                symbol=sym)).price
+            model_bp = _bp(side, sim_price, o1550)
+        if fill_model is None or qty <= 0:
+            sim_share = 1.0
+        else:
+            sim_share = _part_qty(qty, fill_model.share(fill_key(sym, session, coid, side))) / qty
+        out.append({"coid": coid, "session": session, "symbol": sym, "side": side, "qty": qty, "filled_qty": got,
+                    "paper_share": got / qty if qty else None, "sim_share": sim_share, "avg_price": px,
+                    "send_minute": send_min.astimezone(NY).strftime("%H:%M") if send_min is not None else None,
+                    "open_1550": o1550, "open_send": sref[0] if sref else None,
+                    "slip_1550_bp": _bp(side, px, o1550), "slip_send_bp": _bp(side, px, sref[0] if sref else None),
+                    "sim_price": sim_price, "model_bp": model_bp, "vs_sim_bp": _bp(side, px, sim_price),
+                    "value": got * px if px is not None else 0.0})
+    return out
+
+
+def _wmean(rows: Sequence[Mapping], k: str) -> float | None:
+    xs = [(r["value"], r[k]) for r in rows if r.get(k) is not None and r["value"] > 0]
+    w = sum(v for v, _ in xs)
+    return sum(v * x for v, x in xs) / w if w else None
+
+
+def session_table(rows: Iterable[Mapping]) -> list[dict]:
+    """Per session: orders, full / part / none on paper, filled share of quantity on paper and in SimBroker, and
+    the value-weighted slippage (bp) against the 15:50 open, the send minute's open and SimBroker's v2 price, with
+    the model's own cost, the scatter and the worst order against the 15:50 open."""
+    by: dict[str, list[Mapping]] = {}
+    for r in rows:
+        by.setdefault(r["session"], []).append(r)
+    out = []
+    for s in sorted(by):
+        rs = by[s]
+        want = sum(r["qty"] for r in rs)
+        shares = [r["paper_share"] or 0.0 for r in rs]
+        priced = [r for r in rs if r["slip_1550_bp"] is not None and r["value"] > 0]
+        m = _wmean(rs, "slip_1550_bp")
+        scatter = None
+        if priced and m is not None:
+            w = sum(r["value"] for r in priced)
+            scatter = math.sqrt(sum(r["value"] * (r["slip_1550_bp"] - m) ** 2 for r in priced) / w)
+        out.append({"session": s, "orders": len(rs),
+                    "paper_full": sum(x >= 1 - 1e-9 for x in shares),
+                    "paper_part": sum(1e-9 < x < 1 - 1e-9 for x in shares),
+                    "paper_none": sum(x <= 1e-9 for x in shares),
+                    "paper_share": sum(r["filled_qty"] for r in rs) / want if want else None,
+                    "sim_share": sum(r["sim_share"] * r["qty"] for r in rs) / want if want else None,
+                    "priced": len(priced), "slip_1550_bp": m, "slip_send_bp": _wmean(rs, "slip_send_bp"),
+                    "model_bp": _wmean(rs, "model_bp"), "vs_sim_bp": _wmean(rs, "vs_sim_bp"),
+                    "scatter_1550_bp": scatter,
+                    "worst_1550_bp": max((r["slip_1550_bp"] for r in priced), default=None)})
+    return out
+
+
+def observed_rates(rows: Sequence[Mapping]) -> dict:
+    """The paper venue's full / part / none shares of orders: what a `FillModel`'s p_full and p_part are set from
+    (after its pre-registration amendment; R-10 proposal: about 8 weeks of rows first)."""
+    n = len(rows)
+    if not n:
+        return {"orders": 0, "p_full": None, "p_part": None, "p_none": None}
+    sh = [r["paper_share"] or 0.0 for r in rows]
+    full = sum(x >= 1 - 1e-9 for x in sh)
+    none = sum(x <= 1e-9 for x in sh)
+    return {"orders": n, "p_full": full / n, "p_part": (n - full - none) / n, "p_none": none / n}
+
+
+def _x(v, fmt: str) -> str:
+    return "-" if v is None else format(v, fmt)
+
+
+def markdown(table: Sequence[Mapping]) -> str:
+    out = ["## Paper fills against SimBroker (#1249, audit 4 R-10)", "",
+           "Basis points against the order, value-weighted (positive: the paper fill cost more). The judged backtest "
+           "fills at the 15:50 open plus cost model v2; the send minute is when the order really went out.", "",
+           "| Session | Orders | Paper full / part / none | Filled share paper / SimBroker | bp vs 15:50 open | "
+           "bp vs send-minute open | bp vs SimBroker (v2) | v2 modelled bp | Scatter / worst vs 15:50 |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    if not table:
+        return "\n".join(out + ["| - | 0 | - | - | - | - | - | - | - |"]) + "\n"
+    for r in table:
+        out.append(f"| {r['session']} | {r['orders']} | {r['paper_full']} / {r['paper_part']} / {r['paper_none']} | "
+                   f"{_x(r['paper_share'], '.1%')} / {_x(r['sim_share'], '.1%')} | {_x(r['slip_1550_bp'], '+.1f')} | "
+                   f"{_x(r['slip_send_bp'], '+.1f')} | {_x(r['vs_sim_bp'], '+.1f')} | {_x(r['model_bp'], '+.1f')} | "
+                   f"{_x(r['scatter_1550_bp'], '.1f')} / {_x(r['worst_1550_bp'], '+.1f')} |")
+    return "\n".join(out) + "\n"
+
+
+def opens_from_frame(df) -> OpenAt:
+    """An `open_at` lookup from a frame of minute bars (symbol, ts, o, v)."""
+    import pandas as pd
+
+    ts = pd.to_datetime(df["ts"], utc=True)
+    look = {(str(s), t.to_pydatetime()): (float(o), float(v))
+            for s, t, o, v in zip(df["symbol"], ts, df["o"], df["v"], strict=True)}
+    return lambda symbol, t: look.get((symbol, t.astimezone(UTC)))
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    import pandas as pd
+
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("orders", help="JSON list of paper orders (coid, session, symbol, side, qty, created, "
+                                   "filled_qty, avg_price)")
+    ap.add_argument("bars", help="CSV of minute bars: symbol, ts, o, v")
+    a = ap.parse_args(argv)
+    with open(a.orders) as f:
+        orders = json.load(f)
+    rows = order_rows(orders, opens_from_frame(pd.read_csv(a.bars)))
+    sys.stdout.write(markdown(session_table(rows)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
