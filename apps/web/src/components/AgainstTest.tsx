@@ -4,10 +4,11 @@
 // past run (section 4, "Past run or replay shown"). Numbers are the weekly tracking report's (evaluation/tracking.py).
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, type Run } from "../lib/api";
+import type { Run } from "../lib/api";
 import { STALE } from "../lib/poll";
-import { ageText, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
+import { ageText, bandShape, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
 import { PotChart } from "./PotChart";
+import { resultsRpc } from "../lib/resultsRpc";
 
 const LIVE_RUN = ["scheduled", "running", "paused"];
 const BENCH = { legend: "Same rule replayed", short: "Replay", table: "Same rule replayed (SimBroker)" };
@@ -15,7 +16,7 @@ const BENCH = { legend: "Same rule replayed", short: "Replay", table: "Same rule
 /** The report of the run, or null (not applied, no report, not a live paper run). */
 export function useTracking(run: Run) {
   const on = run.kind === "paper" && LIVE_RUN.includes(run.status);
-  const q = useQuery({ queryKey: ["tracking", run.id], queryFn: () => api.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
+  const q = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
   const t = on ? parseTracking(q.data) : null;
   return hasTracking(t) ? t : null;
 }
@@ -37,7 +38,7 @@ export function AgainstTestCard({ t, start, now = new Date() }: { t: Tracking; s
       <p className="res-test-verdict"><b>{verdictText(t)}</b> {t.reason}</p>
       {gap && <p className="res-note">{gap} The band shows where the pot would be if every session differed from the replay by that much.</p>}
       {curve.length >= 2
-        ? <PotChart data={curve} start={start} base={{ pot: start, spy: start }} benchLabel={BENCH} band={band} />
+        ? <PotChart data={curve} start={start} base={{ pot: start, spy: start }} benchLabel={BENCH} band={bandShape(band, curve.length)} />
         : <p className="muted res-note">The chart starts after the second compared session.</p>}
       <p className={age.stale ? "res-note res-test-stale" : "muted res-note"} role={age.stale ? "status" : undefined}>{age.text}
         {age.stale ? " The weekly report is late." : ""}</p>

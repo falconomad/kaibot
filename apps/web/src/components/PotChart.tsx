@@ -67,8 +67,9 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   peaks, endLine = null, orderDays = [], views = false, benchLabel, band }: { data: Curve[]; start: number; markers?: ChartMarker[];
   /** #1291: the dotted line is something else than SPY (the same rule replayed): its legend, short and table names */
   benchLabel?: { legend: string; short: string; table: string };
-  /** #1291: a shaded band per point (the tolerance around the replay), drawn in the $ view only */
-  band?: { lo: number; hi: number }[];
+  /** #1291: a shaded area drawn in the $ view only (the tolerance around the replay): the values it spans, and its
+   *  path from the chart's scales (built by the caller, lib/tracking.ts, so this first-load component stays small) */
+  band?: { vals: number[]; path: (x: (i: number) => number, y: (v: number) => number) => string };
   compact?: boolean; base?: { pot: number; spy: number; same?: number }; caption?: string | null;
   /** #1331: how far each point is under the run's running peak, in per cent (from the run's start, not the range's);
    *  with it the "Below peak" view is offered */ peaks?: number[];
@@ -111,7 +112,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const g = useMemo(() => {
     let lo: number, hi: number;
     if (view === "usd") {
-      const vals = data.flatMap((d) => [d.pot, d.spy]).concat(start, ...(band ?? []).flatMap((b) => [b.lo, b.hi]));
+      const vals = data.flatMap((d) => [d.pot, d.spy]).concat(start, ...(band?.vals ?? []));
       lo = Math.min(...vals); hi = Math.max(...vals);
       const pad = (hi - lo) * 0.08 || start * 0.01; lo -= pad; hi += pad;
     } else if (view === "pct") {
@@ -134,9 +135,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
       : `${pot}L${x(pts.length - 1).toFixed(1)},${H - M.b}L${x(0).toFixed(1)},${H - M.b}Z`;
     // the fill fades out within 32 units below the line's highest point: a flat line is a line, never a block
     const top = pts.length ? Math.min(...pts.map((p) => y(p.a))) : M.t;
-    const bandPath = view === "usd" && band && band.length === data.length && data.length > 1
-      ? band.map((b, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(b.hi).toFixed(1)}`).join("")
-        + [...band].reverse().map((b, j) => `L${x(band.length - 1 - j).toFixed(1)},${y(b.lo).toFixed(1)}`).join("") + "Z" : "";
+    const bandPath = view === "usd" && band ? band.path(x, y) : "";
     return { x, y, ticks, pot, spy: view === "peak" ? "" : line("b"), area, step, fillTop: top, lo, hi, bandPath };
   }, [data, start, pts, view, endLine, M.b, M.r, band]);
   const tk = (v: number) => (view === "usd" ? tick(v, g.step) : view === "pct" ? pctText(v) : `${Number((-v).toFixed(1))}%`);

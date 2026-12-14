@@ -4,20 +4,21 @@
 // The dashboard is the owner's only (main.tsx); kb_statement is owner-only in the database too (migration 0078).
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Run } from "../lib/api";
+import type { Run } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { money } from "../lib/fmt";
 import { STALE } from "../lib/poll";
 import { download, fillsCsv, monthWord, parseStatement, potCsv, statementCsv, type Statement } from "../lib/statement";
 import { ErrorState } from "./States";
 import { NAME } from "../brand/brand";
+import { resultsRpc } from "../lib/resultsRpc";
 
 const usd = (v: number | null) => (v === null ? "—" : money(v));
 const pctS = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(2)}%`);
 
 export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
   const [month, setMonth] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ["statement", run.id, month], queryFn: () => api.statement(run.id, month ? `${month}-01` : null),
+  const q = useQuery({ queryKey: ["statement", run.id, month], queryFn: () => resultsRpc.statement(run.id, month ? `${month}-01` : null),
     staleTime: STALE.daily, retry: false });
   const s = parseStatement(q.data);
   const pot = series?.some((p) => p.marked) ? series : null;

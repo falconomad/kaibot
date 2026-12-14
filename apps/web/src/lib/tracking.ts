@@ -94,3 +94,15 @@ export function trackingCurve(t: Tracking, start: number): { curve: Curve[]; ban
   }
   return { curve, band };
 }
+
+/** #1291: PotChart's `band` for `trackingCurve`'s band: the values it spans and its closed path (upper edge left to
+ *  right, lower edge back); no path unless there is one point per curve point and at least two. */
+export function bandShape(band: { lo: number; hi: number }[], points: number) {
+  return {
+    vals: band.flatMap((b) => [b.lo, b.hi]),
+    path: (x: (i: number) => number, y: (v: number) => number) => band.length === points && points > 1
+      ? band.map((b, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(b.hi).toFixed(1)}`).join("")
+        + [...band].reverse().map((b, j) => `L${x(band.length - 1 - j).toFixed(1)},${y(b.lo).toFixed(1)}`).join("") + "Z"
+      : "",
+  };
+}
