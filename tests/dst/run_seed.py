@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
+import net_guard  # noqa: E402
 from world import WEEKS, Scenario, run_scenario  # noqa: E402
 
 from kaibot.broker.faulty import DEFAULT_FAULTS, NO_FAULTS  # noqa: E402
@@ -50,16 +51,18 @@ def main(argv: list[str] | None = None) -> int:
     week = next((w for w in WEEKS if w.name == a.week), None)
     logging.basicConfig(level=logging.INFO if a.log else logging.CRITICAL)
     profile = NO_FAULTS if a.no_faults else DEFAULT_FAULTS.only(*a.only) if a.only else DEFAULT_FAULTS
+    net_guard.install()  # #1440: a seed never reaches a real Supabase project
     bad = 0
     for seed in a.seeds:
         t0 = time.time()
+        net_guard.take()
         if a.two_hosts:
             from hosts import run_two_host_seed
 
             w, res = run_two_host_seed(seed)
             print(res.report(tail=10_000 if a.trace else 60) if not res.ok or a.trace else f"seed {seed}: ok")
             print(f"  {time.time() - t0:.1f} s  {w.plan}")
-            bad += not res.ok
+            bad += _tried(seed) | (not res.ok)
             continue
         res = run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=a.book_loop,
                                                     liveness=a.liveness, book=a.book, wide=a.wide,
@@ -67,8 +70,16 @@ def main(argv: list[str] | None = None) -> int:
                                                     dividends=True if a.dividends else None))
         print(res.report(tail=10_000 if a.trace else 60) if not res.ok or a.trace else f"seed {seed}: ok")
         print(f"  {time.time() - t0:.1f} s  {res.stats}")
-        bad += not res.ok
+        bad += _tried(seed) | (not res.ok)
     return 1 if bad else 0
+
+
+def _tried(seed: int) -> bool:
+    """#1440: the seed tried to reach a real Supabase project (the engine may have taken the refusal for an outage)."""
+    tried = net_guard.take()
+    if tried:
+        print(f"seed {seed}: tried to reach a real Supabase project (#1440):\n" + "\n".join(tried))
+    return bool(tried)
 
 
 if __name__ == "__main__":
