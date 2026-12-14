@@ -70,6 +70,12 @@ export function Rule() {
       <div className="rule-cols">
         <div className="rule-col">
           <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
+          {/* Product, 14 Dec 2026: the owner could not find "Your rules" below Evidence. Both builder rows sit right under
+              the rule card, on phones and desktop: decision 25's library (#1341) and Stock lists (lists and themes). */}
+          <nav aria-label="Build a rule" className="rule-rows rule-build">
+            <Link to="/rule/rules" className="card rule-link"><span>Your rules<span className="muted rule-link-sub"> · drafts, tests and new rules</span></span><span aria-hidden="true">›</span></Link>
+            <Link to="/rule/lists" className="card rule-link"><span>Stock lists<span className="muted rule-link-sub"> · your lists and themes: which stocks a rule may buy</span></span><span aria-hidden="true">›</span></Link>
+          </nav>
           <section className="card" aria-labelledby="ev-h" id="evidence">
             <h2 id="ev-h">Evidence</h2>
             <Evidence run={run} overview={overview} exp={exp} />
@@ -80,8 +86,6 @@ export function Rule() {
               <OtherRulesReport embedded />
             </Accordion>
             <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
-            {/* decision 25 (#1341): the rule-card builder's library: drafts, tests and the month's test budget */}
-            <Link to="/rule/rules" className="card rule-link"><span>Your rules<span className="muted rule-link-sub"> · drafts, tests and new rules</span></span><span aria-hidden="true">›</span></Link>
             <Accordion title="Retired day-rule settings (do not affect trading)" id="retired">
               <p className="muted" style={{ marginTop: 0 }}>These pages set up the two day rules, which are switched off. Nothing on them reaches the rule above.</p>
               <ul className="rule-retired">

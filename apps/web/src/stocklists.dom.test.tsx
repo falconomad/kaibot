@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+// Owner, 14 Dec 2026: themes and lists back in the Rule area. Mounted in jsdom against a store of saved lists:
+// - the builder's field 1 offers "A theme"; picked themes show their stocks, run through the ticker check, and
+//   "Save as a list" saves only the accepted ones as "Theme: ..." and uses that list as the rule's universe (list_id);
+// - the saved theme list then opens in Stock lists (/rule/lists?list=...) like any list, editable;
+// - Stock lists says that a list only picks which stocks a rule may buy, and does not carry the retired page's note;
+// - a theme never overwrites a saved list of the same name.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, reducedMotionOn, unmount } from "./a11y/dom";
+import { ctxFor, paperRun } from "./pages/testkit";
+import { RuleScreen } from "./pages/RuleResult";
+import { StockLists } from "./pages/StockLists";
+import { freeName, themeBlocker, themeListName, themeUnion } from "./lib/themelists";
+
+const THEMES = {
+  chips: { label: "AI chips", symbols: ["NVDA", "AMD", "AVGO", "QCOM", "TXN", "INTC", "MU", "ARM", "BADX"] },
+  cloud: { label: "Cloud", symbols: ["MSFT", "AMZN", "GOOGL", "ORCL", "CRM", "NOW", "SNOW", "DDOG", "NET", "MDB", "ZS", "NVDA"] },
+  banks: { label: "Banks", symbols: ["JPM", "BAC"] },
+};
+
+const db = vi.hoisted(() => ({
+  lists: [] as { id: number; name: string; symbols: { symbol: string; status: string; in_catalogue?: boolean }[]; updated_at: string }[],
+  saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
+}));
+vi.mock("./lib/api", async () => {
+  const kit = await import("./pages/testkit-api");
+  const never = () => new Promise<never>(() => {});
+  const api = {
+    getConfig: async () => ({ themes: THEMES }),
+    tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: db.lists.map(({ id: _id, ...l }) => l) }),
+    checkTicker: async (symbol: string) => (symbol === "BADX"
+      ? { symbol, status: "refused", reason: "not tradable at the broker" }
+      : { symbol, status: "accepted", reason: null, in_catalogue: true }),
+    runTickerCheck: async () => null,
+    saveTickerList: async (name: string, symbols: string[]) => {
+      db.saves.push({ name, symbols });
+      const old = db.lists.find((l) => l.name === name);
+      const row = { id: old?.id ?? 100 + db.lists.length, name, updated_at: `t${db.saves.length}`,
+        symbols: symbols.map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) };
+      db.lists = [...db.lists.filter((l) => l.name !== name), row];
+      return { ok: true, name, symbols };
+    },
+    deleteTickerList: never,
+    historyStatus: async () => null,
+  };
+  return { ...kit, api: new Proxy(api, { get: (t, k) => (k in t ? t[k as keyof typeof t] : never) }) };
+});
+vi.mock("./lib/rulesRpc", () => ({ rulesRpc: {
+  rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: db.rules, lists: db.lists.map((l) => ({ id: l.id, name: l.name, size: l.symbols.length })) }),
+  rule: async (id: string) => ({ rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
+  saveRule: async (id: string | null, rule: Record<string, unknown>) => {
+    db.ruleSaves.push(rule);
+    const r = { id: id ?? "9", name: rule.name, fields: rule, state: "draft", plan_sha256: "b".repeat(64), can_freeze: false, plan_text: "# Plan" };
+    db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
+    return r;
+  },
+  freezeRule: async () => null, retireRule: async () => null,
+} }));
+
+const ctx = ctxFor(paperRun({ level: "balanced" }));
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+const byLabel = (role: string, name: string) => [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)].find((b) => b.getAttribute("aria-label") === name);
+const button = (text: string | RegExp) => [...document.querySelectorAll("button")].find((b) => (typeof text === "string" ? b.textContent?.trim() === text : text.test(b.textContent ?? "")));
+const tile = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent?.includes(label));
+const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const click = (el: HTMLElement | undefined) => act(async () => { if (!el) throw new Error("not found"); el.click(); });
+
+beforeEach(() => { db.lists = []; db.saves = []; db.rules = []; db.ruleSaves = []; reducedMotionOn(); localStorage.clear(); });
+afterEach(async () => { await unmount(); });
+
+describe("themes as lists (lib)", () => {
+  it("joins the chosen themes' stocks once, in order", () => {
+    expect(themeUnion(THEMES, ["chips", "cloud"]).filter((s) => s === "NVDA")).toHaveLength(1);
+    expect(themeUnion(THEMES, ["banks"])).toEqual(["JPM", "BAC"]);
+  });
+  it("names the list after its themes and stays within 40 characters", () => {
+    expect(themeListName(["AI chips"])).toBe("Theme: AI chips");
+    expect(themeListName(["AI chips", "Cloud"])).toBe("Theme: AI chips + Cloud");
+    const long = themeListName(["Semiconductors", "Software & IT", "Media & telecom", "Industrials"]);
+    expect(long.length).toBeLessThanOrEqual(40);
+    expect(long).toMatch(/^Theme: Semiconductors \+ .* more$/);
+  });
+  it("never reuses a saved list's name", () => {
+    expect(freeName("Theme: Cloud", ["theme: cloud"])).toBe("Theme: Cloud (2)");
+    expect(freeName("Theme: Cloud", ["Theme: Cloud", "Theme: Cloud (2)"])).toBe("Theme: Cloud (3)");
+    expect(freeName("Theme: Cloud", [])).toBe("Theme: Cloud");
+  });
+  it("blocks more than 40 stocks", () => {
+    expect(themeBlocker([], [])).toBe("Pick a theme first.");
+    expect(themeBlocker(["x"], Array.from({ length: 41 }, (_, i) => `S${i}`))).toMatch(/at most 40/);
+    expect(themeBlocker(["x"], ["A"])).toBeNull();
+  });
+});
+
+describe("a theme list made in the builder opens in Stock lists", () => {
+  it("builder: theme > check > save as list > the rule picks from it; then Stock lists opens it", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    expect(page()).toContain("Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.");
+    await click(byLabel("radio", "A theme"));
+    await settle();
+    expect(tile("AI chips")).toBeTruthy();
+    expect(button("Save as a list")?.disabled).toBe(true);
+    await click(tile("AI chips"));
+    await click(tile("Cloud"));
+    await settle(20);
+    // the stocks are shown, checked, before anything is saved; the refused one with its reason
+    expect(page()).toContain("Stocks in Theme: AI chips + Cloud");
+    expect(page()).toContain("19 accepted · 1 refused");
+    expect(page()).toContain("not tradable at the broker");
+    expect(db.saves).toHaveLength(0);
+    expect(page()).toContain("Saves 19 checked stocks as “Theme: AI chips + Cloud”; 1 refused is left out.");
+    await click(button("Save as a list"));
+    await settle(20);
+    expect(db.saves).toEqual([{ name: "Theme: AI chips + Cloud", symbols: expect.not.arrayContaining(["BADX"]) }]);
+    expect(db.saves[0].symbols).toHaveLength(19);
+    // the rule now picks from that list, by its id
+    expect(byLabel("radio", "One of my lists")?.getAttribute("aria-checked")).toBe("true");
+    expect(page()).toContain("Saved as your list “Theme: AI chips + Cloud”.");
+    const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in Stock lists"));
+    expect(edit?.getAttribute("href")).toBe("/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud");
+    await settle(900);
+    const last = db.ruleSaves.at(-1) as { universe: unknown } | undefined;
+    expect(last?.universe).toEqual({ kind: "list", list_id: 100 });
+    await unmount();
+
+    // Stock lists, from the link: the theme list is open in the editor, like any list
+    await mount(<StockLists />, { ctx, path: "/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud", route: "/rule/lists" });
+    await settle(20);
+    expect((document.getElementById("ml-name") as HTMLInputElement).value).toBe("Theme: AI chips + Cloud");
+    expect(byLabel("radio", "Theme: AI chips + Cloud: " + db.saves[0].symbols.join(", "))?.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector('[aria-label="Remove NVDA"]')).toBeTruthy();
+    expect(page()).toContain("A list or a theme picks which stocks a rule may buy.");
+    expect(page()).not.toMatch(/do not affect trading/i);
+  });
+
+  it("Stock lists: a theme saved there never overwrites a list of the same name", async () => {
+    db.lists = [{ id: 7, name: "Theme: Banks", updated_at: "x", symbols: [{ symbol: "WFC", status: "accepted", in_catalogue: true }] }];
+    await mount(<StockLists />, { ctx, path: "/rule/lists?themes=1", route: "/rule/lists" });
+    await settle(10);
+    await click(tile("Banks"));
+    await settle(20);
+    await click(button("Save as a list"));
+    await settle(20);
+    expect(db.saves.map((s) => s.name)).toEqual(["Theme: Banks (2)"]);
+    expect(db.lists.find((l) => l.name === "Theme: Banks")?.symbols.map((s) => s.symbol)).toEqual(["WFC"]);
+    // back on My lists with the new list open
+    expect((document.getElementById("ml-name") as HTMLInputElement).value).toBe("Theme: Banks (2)");
+  });
+});

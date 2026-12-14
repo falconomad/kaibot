@@ -34,6 +34,7 @@ const Rule = lazy(() => load["/rule"]().then((m) => ({ default: m.Rule })));
 // #1320: the retired day rules' pages, behind the Rule page's "Retired day-rule settings" row (not in the navigation)
 const Strategy = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.Strategy })));
 const StrategyHome = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.StrategyHome })));
+const StockLists = lazy(() => load["/rule/lists"]().then((m) => ({ default: m.StockLists })));
 const FineTune = lazy(() => load["/rule/retired/fine-tune"]().then((m) => ({ default: m.FineTune })));
 // Decision 25 (#1341 #1342): the rule-card builder under /rule
 const Rules = lazy(() => load["/rule/rules"]().then((m) => ({ default: m.Rules })));
@@ -142,6 +143,7 @@ function Gate() {
           <Route index element={<StrategyHome />} />
           <Route path="fine-tune" element={<FineTune />} />
         </Route>
+        <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
         <Route path="rule/rules" element={page("Rules", <Rules />)} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
