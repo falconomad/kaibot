@@ -149,6 +149,8 @@ BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book
 # fourth audit, E-2 (#1193): the share of the new weeks' seeds whose venue answers each submit slowly (`slow_venue`),
 # and the seconds an answer takes, drawn per try: 4 Dec took 4.9 s an order; 20 s is the adapter's deadline
 SLOW_SHARE = 0.3
+WD_POLL_S = 15  # E-1 (#1196): the watchdog's poll interval (engine/watchdog.POLL_S)
+DEADMAN_STALE_S = 180  # the SQL dead-man's age (engine/watchdog.DEADMAN_STALE_S)
 SLOW_SECONDS = ((1.0, 2.0, 5.0), (2.0, 5.0, 10.0, 20.0))
 PAPER_SPLIT_SHARE = 0.5  # #868 follow-up: the share of the new weeks' seeds whose paper venue leaves a split unapplied
 # audit 3, T-9 (#865): the share of the seeds drawn into the watchdog's close of an unbooked buy (#807's path): the
@@ -455,6 +457,8 @@ class Scenario:
     reverse_splits: bool = False
     # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
     audit_v1_venue: bool = True
+    # audit 4, S-1: the run's level (its rule's exposure cap: 60% at balanced, 100% at aggressive, so the pot binds)
+    level: str = "balanced"
     # fourth audit, E-2 (#1193): the seconds each answer to a submit takes, drawn per try (None: at once). The world's
     # clock moves with them inside the pass, so a send can run past its window and past the close (invariant 9)
     slow_venue: tuple | None = None
@@ -1335,14 +1339,14 @@ class World:
             self.s = scenario = replace(scenario, plan=real_plan(self.rule_s, self.daily_all, week))
         else:
             self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())), resizes=tuple(scenario.resize))
-        pol = load_profiles()["balanced"]
+        pol = load_profiles()[scenario.level]
         self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
-            self.rule_s, pol, rule_book_limits(MD, "balanced", research=True))))
+            self.rule_s, pol, rule_book_limits(MD, scenario.level, research=True))))
         self.rules = [self.rule]
         if scenario.rules == 2:
             r2 = Scripted2(plan=self.rule_s.plan, resizes=getattr(self.rule_s, "resizes", ()))
             self.rules.append(ld.Rule(r2, ld.live_builder(r2, ld.live_limits(
-                r2, pol, rule_book_limits(MD, "balanced", research=True)))))
+                r2, pol, rule_book_limits(MD, scenario.level, research=True)))))
         self.jpath = self.root / "journal.sqlite"
         self.eng: Engine | None = None
         self.rep: Replicator | None = None
@@ -1379,15 +1383,41 @@ class World:
         self._first_ok: dict[str, datetime] = {}
         self._run_seen: datetime | None = None  # the first pass that saw the run (see _could_decide)
         self._first_due: dict[str, datetime] = {}
-        self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": "balanced"},
+        self.replica.insert("command", {"kind": "new_run", "payload": {"amount_usd": AMOUNT, "level": self.s.level},
                                         "idempotency_key": "dst-run", "applied_at": None})
 
     def _slow(self, seconds: float) -> None:
         """E-2 (#1193): the venue's answer to a submit came `seconds` later: the world's clock moves inside the pass
         (the engine's, the venue's and Supabase's clock alike). Noted as a fault of the venue (the pass is not a
         clean one for invariant 11)."""
-        self.clock.set(self.clock() + timedelta(seconds=seconds))
+        before = self.clock()
+        self.clock.set(before + timedelta(seconds=seconds))
         self.faulty._note("slow_venue", f"{seconds:g} s")
+        # E-1 (#1196): the watchdog is its own process and polls every POLL_S while the engine's pass runs on; a
+        # live engine in a send beats from inside it (`LiveDaily._send_beat`), so the watchdog must find it fresh
+        if self.dog is None or self.healed or self.mac_asleep is not None or not self.alive():
+            return
+        k = int(before.timestamp() // WD_POLL_S) + 1
+        while k * WD_POLL_S <= self.clock().timestamp():
+            k += 1
+            try:
+                out = self.dog.step()
+            except Exception as e:
+                self.say(f"watchdog error {type(e).__name__}: {str(e)[:100]}")
+                continue
+            if out.get("state") == "engine_stale" and not self._other_faults_since(self.clock() - timedelta(
+                    seconds=DEADMAN_STALE_S)):
+                self.bad(f"the watchdog found the engine stale ({out.get('age_s')} s) in the middle of a send pass "
+                         "although the engine was alive and nothing else failed: the send does not beat")
+            if out.get("canceled") or out.get("closed") or out.get("stops"):
+                self.stats["watchdog_acts"] += 1
+
+    def _other_faults_since(self, t: datetime) -> bool:
+        """E-1: a fault other than the slow venue (a store write that failed, the network) since `t`: a beat may
+        have been lost, so a stale heartbeat is no defect then."""
+        m = f"{t.astimezone(UTC):%Y%m%dT%H%M}"
+        return any(x[0] >= m and x[1] != "slow_venue"
+                   for x in (*self.broker.log, *self.remote.log, *self.data.log))
 
     # ------------------------------------------------------------ small things
     def say(self, what: str) -> None:
@@ -1488,6 +1518,9 @@ class World:
         except BaseException:
             journal.close()
             raise
+        # engine/__main__: long steps (the send, E-1 #1196) report progress through the beat
+        eng.on_progress = (lambda st: self.beat(st)) if self.s.lease else \
+            (lambda st, _e=eng: _e.store.heartbeat(_e.process, st))
         self.eng, self.rep = eng, rep
         self.check.attach(eng)
         self.say("engine up")
@@ -2305,7 +2338,8 @@ class Checker:
                       f"(equity {eq:.0f}, close {close(s):.2f}, ATR {atr(s):.2f}), and it is not the last buy")
         spent = sum(q * close(s) for s, q in buys)
         room = cash + sales - CASH_RESERVE * eq
-        if spent > room + 0.01 * eq:
+        if buys and spent > room + 0.01 * eq:  # audit 4, S-1: a send without buys spends nothing (an up-day's
+            # send can leave the cash under the 3% reserve: the next sends judged against it buy nothing)
             w.bad(f"invariant 15c: the buys of {b['session']} cost {spent:.0f}, the cash, sales and reserve allow "
                   f"{room:.0f}")
         self.sized.append((str(b["session"]), len(buys)))

@@ -221,7 +221,7 @@ describe("Positions", () => {
     expect(t).toContain("$3,173.60 −$38.20 · −1.2%");
     expect(t).toContain("Price now $158.68");
     expect(t).toContain("Today −$38.00 · −1.18%");
-    expect(t).toContain("Size, of the pot 3.3%"); // 3,173.60 of the live pot
+    expect(t).toContain("Weight 3.3% of the pot"); // 3,173.60 of the live pot
     expect(t).toContain("Prices are live, from the paper account.");
     expect(t).not.toMatch(/Price at the close|at the last close/);
     expect(html).toMatch(/<span class="v num loss">/);
@@ -331,7 +331,7 @@ describe("#882: the nine sessions at official closes: pot +0.22%, the same amoun
     const t = text(page());
     expect(t).toContain("kaibo $95,209 +0.22%");
     expect(t).toContain("SPY fully invested $91,719 −3.5%");
-    expect(t).toContain("S&P 500 (SPY), same start −3.45%");
+    expect(t).toContain("S&P 500 (SPY) price, same start −3.45%");
     expect(t).toContain("The same amount in SPY (at the pot's invested share) −0.07%");
     // 95,208.75 against 95,000 × the matched SPY factor (94,933.53)
     expect(t).toContain("Ahead of the same amount in SPY by $275.22");

@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRunCtx } from "../components/Shell";
 import { api, type GateStrategy } from "../lib/api";
-import { gateOverallText, gateRows, gateStatusText } from "../lib/gateview";
+import { acrossReleases, gateOverallText, gateRows, gateStatusText } from "../lib/gateview";
 import { dateEt, day, money, timeBoth } from "../lib/fmt";
 import { RULES, V3_RULES, ruleName } from "../lib/explain";
 import { engineDetail, experimentsOf } from "../components/Experiment";
@@ -89,6 +89,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
   const latest = q.data.latest;
   const strategies = Object.entries(latest?.report.strategies ?? {});
   const trades = strategies.reduce((n, [, st]) => n + st.n_trades, 0);
+  const across = acrossReleases(overview?.daily ?? [], q.data.history, latest);
   return (
     <>
       {!embedded && <h1 className="page-title">Go / no-go</h1>}
@@ -99,10 +100,16 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
         {latest && (
           <div className="kv" style={{ marginTop: 12 }}>
             <span>Closed trades on the current code</span><span /><span className="v num">{trades.toLocaleString("en-US")}</span>
+            {/* W4-06 (#1220): the counts above start again at each release; the run's own count does not */}
+            {across && across.current !== null && <><span>Sessions on the current code</span><span /><span className="v num">
+              {across.current}{across.frozenSince ? ` (since ${dateEt(across.frozenSince)})` : ""}</span></>}
+            {across && across.sessions > 0 && <><span>Sessions in this run, all releases</span><span /><span className="v num" data-note="gate-across">
+              {across.sessions}{across.since ? ` since ${day(across.since)}` : ""} · {across.releases} code version{across.releases === 1 ? "" : "s"}</span></>}
           </div>
         )}
         <p className="muted" style={{ fontSize: 14 }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
-          trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below).</p>
+          trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below). The
+          gate's count starts again with each new version of the code; the run's own sessions are counted across them.</p>
         <p style={{ fontSize: 15, marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; clearing the bar opens a written discussion.</span></p>
       </section>
       <V3Verdicts exps={exps} />
