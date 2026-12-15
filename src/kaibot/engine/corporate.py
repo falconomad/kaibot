@@ -388,7 +388,9 @@ class CorporateActions:
         unexplained. `_adopt_split_credits_flat` runs again (at most every `LATE_RETRY_MIN` minutes, only after the
         session's read and only with a sourced record); what it adopts is checked against the venue at once."""
         seen = getattr(self, "_ca_seen", None)
-        if self.recent_actions is None or seen is None or seen[0] != self.day.day:
+        fail = getattr(self, "_ca_fail", None)  # #1487: a session read that failed (positions down) retries too
+        if self.recent_actions is None or not ((seen is not None and seen[0] == self.day.day)
+                                               or (fail is not None and str(fail[0]) == str(self.day.day))):
             return
         now = self.now()
         last = getattr(self, "_late_flat_at", None)
@@ -446,6 +448,9 @@ class CorporateActions:
         gone = {s for s, q in mine.items() if q > 0 and s not in bpos}
         if foreign:
             for s in self._adopt_split_credits(b, today, foreign):
+                foreign.pop(s, None)
+        if foreign:
+            for s in self._adopt_spin_offs_of_sold_parents(b, today, foreign):
                 foreign.pop(s, None)
         if not foreign and not gone:
             return
@@ -637,8 +642,73 @@ class CorporateActions:
             return []
         foreign = {s: p for s, p in bpos.items() if s not in {p.symbol for p in self.pos.values()}}
         done = self._adopt_split_credits(b, today, foreign) if foreign else []
+        rest = {s: p for s, p in foreign.items() if s not in done}
+        done += self._adopt_spin_offs_of_sold_parents(b, today, rest) if rest else []  # #1487
         if done:
             self._write_positions(b, today)
+        return done
+
+    def _adopt_spin_offs_of_sold_parents(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
+        """#1487 (DST seed 2797259890): the run held a parent over a spin-off's ex-date and sold it before any
+        corporate-actions read could adopt the new shares (the engine down over the ex-date, then the venue's
+        positions read down at the next session start, the parent sold that session). `_adopt_actions` adopts only
+        for a parent held now, so the venue kept the new shares and the ledger none (every buy blocked).
+        Here they are adopted from the venue's positions and Alpaca's record, never guessed: the record names a
+        parent the run no longer holds but held over the ex-date (`_held_over`: its fills before that session), the
+        venue holds the record's new symbol, which the run does not, and its count matches the record's ratio
+        (whole shares, +-1). Booked (`spinoff`, once by its ref) to the sleeves that held the parent then, at no
+        cost (the parent's sale realised its whole cost), with the spin-off origin: the daily path sells them at
+        the next closing auction. Any other count is said once and left to the share check (entries blocked).
+        Returns the new symbols adopted."""
+        if self.recent_actions is None:
+            return []
+        mine = b.qty_by_symbol()
+        traded = {str(body.get("symbol")) for _, _, _, body in self.journal.entries(kinds=("fill", "position"))
+                  if int(body.get("run_id", -1)) == int(b.run_id) and body.get("symbol")}
+        parents = sorted(s for s in traded if mine.get(s, 0.0) <= 1e-9 and s not in foreign)
+        if not parents:
+            return []
+        try:
+            links = [x for x in self.recent_actions(today, parents)
+                     if x.kind == "spin_off" and x.symbol in parents and x.new_symbol in foreign]
+        except Exception as e:
+            log.exception("spin-offs of sold parents: Alpaca's record unreadable")
+            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                         "action": "nothing adopted; entries stay blocked"},
+                             self._rid())
+            return []
+        done: list[str] = []
+        for x in sorted(links, key=lambda y: (y.new_symbol, str(y.on), y.ref)):
+            if x.new_symbol in done or not x.on or str(x.on)[:10] > str(today) or (x.ref and x.ref in b.booked):
+                continue
+            held = self._held_over(b, x.symbol, str(x.on)[:10])
+            had = sum(held.values())
+            if not had:
+                continue  # not the run's parent over the ex-date: not its shares
+            q = float(foreign[x.new_symbol].get("qty") or 0)
+            why = None
+            if x.ratio is None:
+                why = (f"the record gives no share ratio for {x.new_symbol}: the venue's {q:g} shares cannot "
+                       "be checked")
+            elif abs(q - math.floor(had * x.ratio + 1e-9)) > 1:
+                why = (f"the venue holds {q:g} shares of {x.new_symbol}; the record's ratio gives "
+                       f"{had * x.ratio:g} for the {had:g} {x.symbol} held over the ex-date {x.on}")
+            if why is not None:
+                said = getattr(self, "_not_adopted_said", set())
+                if (str(today), x.ref, why) not in said:
+                    self._not_adopted_said = said | {(str(today), x.ref, why)}
+                    self.store.event("corporate_action_not_adopted", {"kind": x.kind, "symbol": x.symbol,
+                                                                      "new_symbol": x.new_symbol, "why": why,
+                                                                      "action": "entries stay blocked: check the "
+                                                                                "paper account"}, self._rid())
+                continue
+            self._book("spinoff", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": x.new_symbol,
+                                   "ex_date": x.on, "qty": q, "cost": 0.0, "ref": x.ref, "sleeves": held})
+            self.store.event("spin_off_adopted", {"parent": x.symbol, "symbol": x.new_symbol, "qty": q,
+                                                  "cost_basis": 0.0, "ex_date": x.on, "ref": x.ref,
+                                                  "action": "the parent was sold before the adoption: sold at "
+                                                            "the next closing auction"}, self._rid())
+            done.append(x.new_symbol)
         return done
 
     SOLD_SPIN_RETRY_MIN = 5  # a fail-safe sale of shares the ledger lacks: the record is read again at most so often
