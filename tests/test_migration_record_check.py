@@ -64,8 +64,17 @@ APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time"),
                 ("20261205171702", "0061_mfa_aal2_owner_helper"),  # 0061 on 5 Dec (#998); 0060 still pending
                 ("20261205194432", "0062_custom_list_history"),  # 0062 on 5 Dec (#1015)
                 ("20261205202705", "0063_upcoming_earnings_latest_fetch"),  # 0063 on 5 Dec (#877); 0060 pending
-                # 0064 and 0066 on 12 Dec about 12:33-12:34 UTC (fourth audit O-14, #1271); the seconds are this test's
-                ("20261212123300", "0064_watchdog_silent_alarm"), ("20261212123400", "0066_schema_level")]
+                # 12-14 Dec 2026: production's rows as Product read them on 14 Dec (several out of number order:
+                # 0070-0071 after 0072, 0060/0065/0069 on 14 Dec, 0076 before 0075; the record dates each of them)
+                ("20261212123342", "0064_watchdog_silent_alarm"), ("20261212123417", "0066_schema_level"),
+                ("20261212150355", "0067_book_closed_intraday_sale"), ("20261212174102", "0068_trial_registry_mirror"),
+                ("20261212194303", "0072_price_history"), ("20261212194349", "0070_results_and_level_limits"),
+                ("20261212194406", "0071_rule_card"), ("20261214080549", "0060_drop_dead_owner_policies"),
+                ("20261214080926", "0065_bound_database_size"), ("20261214081005", "0069_schema_level_no_gap"),
+                ("20261214170006", "0073_rule_builder_store"), ("20261214170119", "0074_push_notifications"),
+                ("20261214190805", "0076_daily_close"), ("20261214201639", "0075_calendar_source_per_row"),
+                ("20261214201728", "0077_change_log"), ("20261214211721", "0078_tracking_and_statement"),
+                ("20261214211737", "0079_tracking_report_2026_12_04")]
 
 
 def test_every_production_row_has_a_number():
@@ -112,6 +121,43 @@ def test_it_catches(history, files, expect):
     assert any(d.startswith(expect) for d in diffs), diffs
 
 
+# 14 Dec 2026 (Product): 0060 was applied on 14 Dec, after 0072 (12 Dec). Rows in version order: 0001, 0072, 0060.
+LATE = [("20261110000000", "0001_a"), ("20261212194303", "0072_b"), ("20261214080549", "0060_c")]
+LATE_FILES = ["0001", "0060", "0072"]
+
+
+def test_a_late_apply_that_the_record_dates_is_a_note_not_a_difference():
+    record = {n: "applied" for n in LATE_FILES}
+    notes: list[str] = []
+    assert mod.compare(LATE_FILES, LATE, record, {"0060": {"20261214"}}, notes) == []
+    assert notes == ["applied out of order: 0060 after 0072 (row 20261214080549 0060_c comes after 20261212194303; "
+                     "the record says applied on that date)"]
+
+
+@pytest.mark.parametrize(("record", "dates"), [
+    pytest.param({"0001": "applied", "0060": "applied", "0072": "applied"}, {}, id="applied-without-a-date"),
+    pytest.param({"0001": "applied", "0060": "applied", "0072": "applied"}, {"0060": {"20261213"}},
+                 id="applied-on-another-date"),
+    pytest.param({"0001": "applied", "0060": "pending", "0072": "applied"}, {"0060": {"20261214"}},
+                 id="record-says-pending"),
+    pytest.param({"0001": "applied", "0072": "applied"}, {"0060": {"20261214"}}, id="no-record-entry"),
+])
+def test_a_late_apply_the_record_does_not_date_as_applied_is_still_out_of_order(record, dates):
+    notes: list[str] = []
+    diffs = mod.compare(LATE_FILES, LATE, record, dates, notes)
+    assert ("history: row 20261214080549 0060_c (0060) comes after 20261212194303 (0072): out of order") in diffs
+    assert notes == []
+
+
+def test_the_record_dates_reader_reads_applied_entries_only():
+    text = ("x\n\n## What production has now\n\n- 0001-0002: **applied by Product on 5 Dec 2026, 17:17 UTC**.\n"
+            "- 0003: **applied by the owner on 14 Dec 2026 morning** (12 Dec 2026's file).\n"
+            "- 0004: **pending** (14 Dec 2026).\n- 0005: **applied in production**.\n\n## Apply in this order\n"
+            "- 0006: applied on 1 Jan 2027.\n")
+    assert mod.record_dates(text) == {"0001": {"20261205"}, "0002": {"20261205"}, "0003": {"20261214", "20261212"},
+                                      "0005": set()}
+
+
 def test_a_pending_migration_without_a_history_row_is_no_difference():
     """#884: a new migration the record calls pending has no history row yet; that is the record working, not a drift.
     Once applied (a history row) while the record still says pending, it is a difference again (the test above)."""
@@ -137,8 +183,9 @@ def test_the_record_reader_reads_the_list_and_ranges():
 
 def test_the_repo_record_and_files_agree_with_a_backfilled_production():
     """The repository side of the ticket's done-when: with the backfill's rows, the comparison prints 0 differences."""
-    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL + APPLIED_0056,
-                        mod.record_status(mod.RECORD.read_text()))
+    text = mod.RECORD.read_text()
+    diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL + APPLIED_0056, mod.record_status(text),
+                        mod.record_dates(text))
     assert diffs == []
 
 
@@ -150,7 +197,8 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 34 differences")
+    # 34 as before, plus two each for 0060, 0065 and 0067-0079 (applied in the record since 14 Dec 2026)
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 64 differences")
     f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out
