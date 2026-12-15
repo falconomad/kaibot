@@ -117,7 +117,7 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     member, tr = None, {}
     if mode == "pit":
         # #846: the store names its keys. D4-7: `today` (the live path: the view's last session) fixes which rows of
-        # the membership are in force; None (research) keeps the clock's date, as before
+        # the membership are in force; None (research) keeps the clock's date, as before, and records it
         ms = Membership.load(universe=Path(universe_file), store=root, today=today)
         cand = [*stocks, *sorted(have - set(stocks) - set(etfs) - {spy})]
         # #845 (audit 3, D-3): by the stored bars, never a retired ticker's dead file while the view needs later days
@@ -175,6 +175,10 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
                     "as value kept; orders, costs and share counts raw; dividends and spin-off value credited",
             "stocks": len(names), "excluded_split_basis": bad,
             "sectors": m.notes["sectors"]}
+    if mode == "pit":
+        # D4-7: the date the membership stood on (the live view's last session, or research's clock date), for the
+        # decision record and every trial row; a research run gives it again with --membership-asof
+        info["membership_asof"] = m.notes["membership_asof"] = str(ms.today)
     if mode == "list":
         from kaibot.ingest.history_requests import BIAS_LABEL
 
@@ -359,6 +363,7 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{lab}", "strategy": strategy.rule,
                 "variant": "engine_simbroker", "label": f"engine {lab}", "level": level, "cost_model": cost_model,
                 "universe_mode": universe if hand is None else HAND_PICKED, "code_sha": code_sha, "status": "engine",
+                **({"membership_asof": info["membership_asof"]} if info.get("membership_asof") else {}),  # D4-7
                 **({"bias": hand["bias"], "hand_picked": hand["tickers"]} if hand is not None else {}),
                 "prereg_sha256": (prereg or {}).get("sha256"),
                 "n_trials": int(row["fill"] == "base" and row["cost"] == 1.0),

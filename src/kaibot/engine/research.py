@@ -136,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
     md.add_argument("--start", default="2016-01-01", help="first bar read (signals need 273 sessions before the test)")
     md.add_argument("--test-start", default="2017-05-01", help="first test session (decision 15: 2017-05 onward)")
     md.add_argument("--end", default=None)
+    md.add_argument("--membership-asof", default=None, metavar="YYYY-MM-DD",
+                    help="--universe pit (D4-7): the date the S&P 500 change log stands on (default: today); a "
+                         "trial row's membership_asof runs it again on the same rows")
     md.add_argument("--control-runs", type=int, default=None,
                     help="exposure-matched random portfolios (the control of Gate B mark 3 and gate v3's S3; "
                          "default from config/gate_v3.yaml: 2,000 for a rule whose family has several rules, 500 "
@@ -215,7 +218,15 @@ def multi_day(a: argparse.Namespace) -> int:
                 raise SystemExit(f"--tickers: {e}") from None
         elif a.tickers:
             raise SystemExit("--tickers goes with --universe list only")
-        market, info = dr.load_store(a.data, a.universe_file, a.universe, a.start, end, tickers=tickers)
+        asof = None
+        if a.membership_asof:
+            from datetime import date
+
+            try:
+                asof = date.fromisoformat(a.membership_asof)
+            except ValueError:
+                raise SystemExit(f"--membership-asof: not a date: {a.membership_asof!r}") from None
+        market, info = dr.load_store(a.data, a.universe_file, a.universe, a.start, end, tickers=tickers, today=asof)
         info["window"] = [a.test_start, end]
         if a.control_runs is None:  # #547: never fewer than S3 needs (decision 16 section 15)
             from kaibot.evaluation import gate_v3
