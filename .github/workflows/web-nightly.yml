@@ -3,6 +3,7 @@
 #   check:a11y    keyboard, focus, axe, at 390 and again at 360
 #   check:pwa     installable, the worker holds only the app shell, opens offline, at 390 and again at 360
 #   check:states  the audit 4 states (scripts/states/*.py: sign-in link, offline start, pot first, ...), each at its own size
+#   check:csp     the enforced Content-Security-Policy of vercel.json: every route, the worker's logo fetch, the price stream (O-11)
 # Too slow for the `ci` web job (check:mobile alone is about 9 minutes, #673), so they run here instead of by hand.
 # Read-only token, no secret: every request of the checks is answered by the mock (scripts/mobile_check.py), never by
 # Supabase, Alpaca or Vercel. Playwright is installed from a hash-locked requirements file.
@@ -52,3 +53,5 @@ jobs:
       - name: check:states (the audit 4 states, one module each in scripts/states/)
         if: ${{ !cancelled() }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:states
+      - name: check:csp (vercel.json's enforced policy in Chromium; every outside host answered locally, O-11 #1271)
+        run: PATH=/tmp/pw/bin:$PATH npm run check:csp
