@@ -122,3 +122,25 @@ def test_a_booked_failsafe_sale_keeps_the_carry_over_from_buying_the_name_back()
     assert ended_buys(om, "rule", later, later, base={}, held={}) == {}  # before the window: the decision knew it
     again, _, _ = manager(b, clock, journal=journal, run_id=1)
     assert ended_buys(again, "rule", DAY, later, base={}, held={}) == {"A": "sold"}
+
+
+def test_a_sync_with_no_order_open_still_books_a_failsafe_sale_1420():
+    """#1420 (seed 765383800): with no order of the daily path open, `_sync` returned before anything; a watchdog's
+    sale waiting in `foreign` was booked only by the reconciliation's read, which a kept account outage stopped.
+    Now every sync books such a sale (it needs no venue read), and with nothing foreign it still reads nothing."""
+    from types import SimpleNamespace
+
+    from kaibot.engine.live_daily import LiveDaily
+
+    b, clock, om, journal, close, sale = _foreign_fills()
+    assert not om.live and sale in om.foreign
+    calls: list = []
+    synced: list = []
+    om.sync = lambda: synced.append(1)  # a venue read: must not happen with nothing open
+    me = SimpleNamespace(_manager=lambda: om, now=clock, _synced=None,
+                         _book_failsafe_closes=lambda m: calls.append(m) or [])
+    LiveDaily._sync(me, False)
+    assert calls == [om] and synced == []
+    om.foreign.clear()
+    LiveDaily._sync(me, False)
+    assert calls == [om] and synced == []  # nothing foreign: nothing to book, nothing read

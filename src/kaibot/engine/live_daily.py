@@ -1344,6 +1344,7 @@ class LiveDaily:
         today = str(self.now().astimezone(NY).date())
         self.stops.startup(sleeves, today)
         self._adopt_booked_at_start(om, sleeves, today)
+        self._book_failsafe_closes(om)  # #1420 (seed 765383800): a fail-safe's sale made while the engine was down
         self._read_shorting()
         self._report_unfilled(om)  # #333: an expiry the last run saw but did not report (or from before #333)
         self._prune()
@@ -1446,6 +1447,8 @@ class LiveDaily:
 
         settle = not om.live and any(not _day_over(r, now) for r in list(om.settling.values()))
         if not (om.live or force or watch or settle):
+            if getattr(om, "foreign", None):  # #1420: a fail-safe sale waiting for its shares; no venue read
+                self._book_failsafe_closes(om)
             return
         if (watch or settle) and not force and self._synced is not None \
                 and now - self._synced < (SETTLE_EVERY if settle else POLL_EVERY):
