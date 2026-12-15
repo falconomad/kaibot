@@ -252,6 +252,8 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   multi_day_not_a_ticker: "warn",
   account_restricted: "critical",
   daily_bars_off_session: "critical",
+  buy_skipped_halted: "warn",
+  sale_held_halted: "warn",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",

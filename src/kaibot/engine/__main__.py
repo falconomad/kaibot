@@ -309,8 +309,13 @@ def daily_path(data=None, review=None, shadow=None, note=None):
     if flags is not None:
         log.warning("8-K filing flags in SHADOW mode (KAIBOT_FILING_FLAG=shadow): logged only, no effect on orders")
     checks = daily_entry_checks(root)  # M12 3.11 (#473): None only with KAIBOT_DAILY_CHECKS_BLOCK=off (#695)
+    # #1201 (audit 4, E-5): the trade-halt feed (config/sources.yaml `nasdaq_trader_halts`: at most one request a
+    # minute, only 09:25 ET to five minutes after the close), read by the send loop before a buy or a sale
+    from kaibot.ingest.trade_halts import HaltFeed
+
+    halts = HaltFeed()
     return lambda eng: live_daily.for_engine(eng, load, ca=ca, review=review, shadow=shadow, note=note,
-                                             filing_flags=flags, entry_checks=checks)
+                                             filing_flags=flags, entry_checks=checks, halts=halts)
 
 
 def daily_store_actions():
