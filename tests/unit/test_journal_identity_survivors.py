@@ -139,9 +139,11 @@ def grown(n=3, remote=None):
 
 
 def test_a_journal_that_is_the_newest_supabase_has_seen_is_verified():
-    st = grown(3)
+    st = grown(2)
+    # #1442: the row Supabase holds under entry 3 is the one this file's entry 3 sent
+    st.journal.append("row", {"op": "insert", "table": "fill", "row": {"qty": 1}})
     me = st.journal.journal_id
-    st.remote = Supabase({"fill": [{"id": 1, "jseq": st.journal.id_base + 3}]},
+    st.remote = Supabase({"fill": [{"id": 1, "jseq": st.journal.id_base + 3, "qty": 1}]},
                          hb={"journal": {"id": me, "seq": 3}})
     out = st.verify_identity()
     assert out == {"ok": True, "heartbeat": {"id": me, "seq": 3, "host": None},
@@ -189,8 +191,9 @@ def test_supabase_rows_of_this_journal_beyond_the_file_are_a_restored_backup(seq
     st = grown(3)
     lo = st.journal.id_base
     st.insert("trade", {"x": 1})  # entry 4, id lo + 1
+    st.insert("fill", {"qty": 1}, returning=False)  # entry 5: the fill row Supabase holds (#1442)
     last, top = st.journal.last_seq(), st._max_id
-    st.remote = Supabase({"fill": [{"id": 1, "jseq": lo + last + seq_off}], "trade": [{"id": top + id_off}]})
+    st.remote = Supabase({"fill": [{"id": 1, "jseq": lo + last + seq_off, "qty": 1}], "trade": [{"id": top + id_off}]})
     if not bad:
         assert st.verify_identity()["ok"] is True
         return

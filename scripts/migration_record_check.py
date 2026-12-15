@@ -23,7 +23,11 @@ Differences:
   - a file in migrations/ with no history row (the history is behind: O-14);
   - a history row for no file, or a row it cannot place (production has something the repo does not);
   - a numbered row whose version does not grow with its number (recorded out of order; the early unnumbered rows
-    are exempt: production recorded 0003 before 0002 on 10 Nov 2026);
+    are exempt: production recorded 0003 before 0002 on 10 Nov 2026). Exception (14 Dec 2026, Product): a lower
+    number applied later than a higher one is no difference when the record lists it as applied and its entry names
+    the row's date (e.g. "applied by the owner on 14 Dec 2026"); it is printed as an informational line
+    (`applied out of order: 0060 after 0072 ...`). Such a row with no applied entry, or with an entry that is
+    pending or names another date, is still a difference;
   - the record says a migration is applied and the history has no row, or says pending and the history has one.
 
 Gaps (#1253, audit 4 O-4) are printed too, after the differences: a file from 0022 on with no history row while a
@@ -99,14 +103,44 @@ def record_status(text: str) -> dict[str, str]:
     return out
 
 
+MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                                      "dec"), start=1)}
+DATE_RE = re.compile(r"\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{4})\b", re.I)
+
+
+def record_dates(text: str) -> dict[str, set[str]]:
+    """migrations_pending.md's list: number -> the dates (YYYYMMDD) its entry names, for the applied entries only."""
+    out: dict[str, set[str]] = {}
+    lines = text.splitlines()
+    try:
+        start = lines.index("## What production has now") + 1
+    except ValueError:
+        return out
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        m = ENTRY_RE.match(line)
+        if not m or m[3].lower() != "applied":
+            continue
+        days = {f"{int(y):04d}{MONTHS[mo.lower()[:3]]:02d}{int(d):02d}" for d, mo, y in DATE_RE.findall(line)}
+        for n in range(int(m[1]), int(m[2] or m[1]) + 1):
+            out.setdefault(f"{n:04d}", set()).update(days)
+    return out
+
+
 def number_of(name: str) -> str | None:
     m = NUMBERED_RE.match(name)
     return m[1] if m else ALIASES.get(name)
 
 
-def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, str]) -> list[str]:
-    """Every difference between the files, the history rows (version, name) and the record."""
+def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, str],
+            dates: dict[str, set[str]] | None = None, notes: list[str] | None = None) -> list[str]:
+    """Every difference between the files, the history rows (version, name) and the record.
+
+    `dates` (record_dates) lets a row recorded out of order pass when the record calls its number applied and the
+    entry names the row's date; each such row is appended to `notes` (informational, not a difference)."""
     out: list[str] = []
+    dates = dates or {}
     placed: dict[str, list[str]] = {}
     last_num, last_version = "", ""
     for version, name in sorted(history):
@@ -118,7 +152,13 @@ def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, 
         if not NUMBERED_RE.match(name):  # the early rows (ALIASES) were recorded in their own order (0003 before 0002)
             continue
         if num < last_num:
-            out.append(f"history: row {version} {name} ({num}) comes after {last_version} ({last_num}): out of order")
+            if record.get(num) == "applied" and version[:8] in dates.get(num, set()):
+                if notes is not None:
+                    notes.append(f"applied out of order: {num} after {last_num} (row {version} {name} comes after "
+                                 f"{last_version}; the record says applied on that date)")
+            else:
+                out.append(f"history: row {version} {name} ({num}) comes after {last_version} ({last_num}): "
+                           "out of order")
         else:
             last_num, last_version = num, version
     for num in files:
@@ -206,9 +246,13 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"migration record: FAILED to read the history: {e}")
         return 2
-    diffs = compare(repo_numbers(), history, record_status(RECORD.read_text()))
+    text = RECORD.read_text()
+    notes: list[str] = []
+    diffs = compare(repo_numbers(), history, record_status(text), record_dates(text), notes)
     for d in diffs:
         print(d)
+    for n in notes:
+        print(n)
     files = repo_numbers()
     holes = gaps(history)
     level = schema_level(history)

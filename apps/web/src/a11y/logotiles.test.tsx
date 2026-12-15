@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StockBadge, StockCell, SystemTile } from "../components/StockBadge";
+import { companyName } from "../lib/companies";
 import { render } from "../pages/testkit";
 import { audit, lines } from "./axe";
 import { PAGES, loadedCtx } from "./fixtures";
@@ -35,7 +36,7 @@ describe("a tile beside its ticker is decoration", () => {
     expect(dom(renderToStaticMarkup(<SystemTile><i /></SystemTile>)).getAttribute("aria-hidden")).toBe("true");
   });
   it("logo, ticker and name in a table cell: the ticker is read once, from the text", () => {
-    const cell = dom(renderToStaticMarkup(<StockCell symbol="AAPL" />));
+    const cell = dom(renderToStaticMarkup(<StockCell symbol="AAPL" sub={companyName("AAPL")} />));
     expect(cell.querySelector(".badge")!.getAttribute("aria-hidden")).toBe("true");
     expect(cell.querySelector("b")!.textContent).toBe("AAPL");
   });

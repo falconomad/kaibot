@@ -3,6 +3,12 @@
 - **Status:** **Accepted** by the owner, 12 Dec 2026, 20:34 Berlin (in chat with Product), and amended by her at 20:36:
   "the app will never be published to the App Store or Play Store; it is for testing on her own devices only".
   Recorded by Frontend (lane mobile-lead).
+- **When (the owner, 14 Dec 2026, 21:13 Berlin, in chat with Product):** Claude **starts the native app before
+  10 Jan 2027** and leaves her **a clear guide**. This replaces the parking of 12 Dec 2026 ("starts in January after
+  the Google Cloud move", milestone M33). The guide is `apps/mobile/README.md` (section 6): in plain words, how she
+  installs and opens the app on her own devices, signs in, what works and what does not yet, and what to do when it
+  stops opening; it is updated with every M33 pull request that changes any of that. Nothing else in this record
+  changes: own devices only, never the stores, paper only, no paid account.
 - **Number:** 29, the next free number on main on 12 Dec 2026 (28 is the web-push record, `28_web_push_transport.md`).
 - **What it changes:** a second client, `apps/mobile/`, beside the web app. Nothing in the engine, the database, the
   limits or the order path. **Paper only**, as everywhere: the app reads the same owner-checked `kb_*` answers as the

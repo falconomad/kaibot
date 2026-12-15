@@ -3,6 +3,8 @@ fakes. Pure parts (parsing Alpaca's corporate actions, matching a payment) are i
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from test_ledger_engine import D2, carried, offer, rows, session
 
@@ -44,7 +46,8 @@ def test_no_phantom_receivable_when_the_dividend_is_accrued_again_after_its_paym
     eng, broker, clock, store = carried(tmp_path)
     qty = rows(store, "trade")[0]["qty"]
     eng.ex_dividends = lambda day, syms: [ExDividend("A", str(day), 1.0, str(day))] if "A" in syms else []
-    day = clock().date()
+    # #1395: the ex-date is the session after the buy (D1): only shares held over a close are entitled
+    day = date.fromisoformat(D2)
     b = eng.ledger.book(eng._rid())
     eng._accrue_dividends(b, day)
     broker.non_trade.append({"activity_type": "DIV", "id": "pay::1", "date": str(day), "net_amount": str(qty),
