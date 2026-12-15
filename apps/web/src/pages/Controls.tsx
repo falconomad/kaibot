@@ -63,7 +63,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
           <button className="full-sm" disabled={cmd.isPending} onClick={() => send(paused ? "resume" : "pause")}>{paused ? "Resume buying" : "Pause buying"}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
-          <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)" }}>Change level on the Rule page ›</Link>
+          <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>Change level on the Rule page ›</Link>
         </div>
       )}
       {(() => { const l = pauseLine({ paused, pending: overview.pending_commands, sentAt, appliedAt });

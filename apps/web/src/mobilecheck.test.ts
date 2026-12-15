@@ -80,8 +80,10 @@ describe("320 px: no horizontal scroll on any page", () => {
     expect(check).toMatch(/sizes = \[s for s in \[TINY, SMALLEST\] \+ PHONES \+ DESKTOP/);
     expect(check).toMatch(/if \(w, h\) == TINY:[^]*?if wide\["over"\]:\n\s+fails\.append/);
   });
-  it("under 340 px the header gives the trading chip its room: 12 px sides, a 6 px gap and a 34 px logo", () => {
-    const tiny = /@media \(max-width: 360px\) \{\n([^]*?)\n\}/.exec(css)?.[1] ?? "";
+  // below 360 px only (359, a token-lint breakpoint): at 360 the header keeps its 16 px sides and the 37.5 px logo
+  it("under 360 px the header gives the trading chip its room: 12 px sides, a 6 px gap and a 34 px logo", () => {
+    const tiny = /@media \(max-width: 359px\) \{\n([^]*?)\n\}/.exec(css)?.[1] ?? "";
+    expect(css).not.toMatch(/@media \(max-width: 360px\) \{\n  header\.top \{ padding-left: 12px/);
     expect(tiny).toMatch(/header\.top \{ padding-left: 12px; padding-right: 12px; gap: 6px; \}/);
     expect(tiny).toMatch(/header\.top \.logo \{ height: 34px; \}/);
   });

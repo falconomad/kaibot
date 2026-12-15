@@ -570,7 +570,7 @@ main > * { min-width: 0; max-width: 100%; }
 /* ---------- v4 PR 4: rows (Positions, Activity) and their sheets ---------- */
 .pos-head { display: flex; flex-direction: column; gap: 8px; }
 .seg { display: inline-flex; align-self: flex-start; padding: 4px; gap: 4px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); }
-.seg button { min-height: 44px; padding: 0 20px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--t-sm); }
+.seg button { min-height: 44px; min-width: 44px; padding: 0 20px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--t-sm); }
 .seg button[aria-selected=true], .seg button[aria-checked=true] { background: var(--text); color: var(--bg); }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .rows > li + li > .row, .rows > li + li > .day-head { border-top: 1px solid var(--line); }
@@ -794,8 +794,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 /* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
    "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
    padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
-   = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged. */
-@media (max-width: 360px) {
+   = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged (359,
+   not 360: the token lint's set has both, and 360 is the check's smallest phone with the 37.5 px logo). */
+@media (max-width: 359px) {
   header.top { padding-left: 12px; padding-right: 12px; gap: 6px; }
   header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; }
   header.top .ts-chip, header.top .engine-chip { padding: 0 6px; }
