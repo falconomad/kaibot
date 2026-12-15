@@ -42,7 +42,8 @@ On return, yes: B2 used to accept a book up to 2 points a year **behind** SPY if
 SPY's; now the book has to be **ahead** of SPY. On drawdown, the mark no longer judges it: a book that beats SPY with
 a deeper drawdown than 1.1 × SPY's would now meet B2's mark, where before it failed. The owner named the total
 return alone. B1 (positive in enough years), B3 to B7 and the chance test still apply, and drawdown is printed with
-every verdict.
+every verdict. (Amended 14 Dec 2026: section 8.3 adds a drawdown ceiling of 1.1 × SPY's to B2; it is judged
+since #1247.)
 
 **No published verdict turns.** All six books of the re-score on main (`docs/research/results/gate_v3_rescore.json`,
 gate `7c7ac565…`) trail SPY on the research window, by 2.19 to 11.01 CAGR points (index_core at 27%, 80%, 97%;
@@ -70,15 +71,18 @@ the new gate by the runner job below, which comes back as the runner's results p
 table on main carries the previous gate's hash, and `tests/unit/test_results_superseded.py` accepts exactly that
 hash while this job is queued.
 
-previous config/gate_v3.yaml sha256: `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`
+History: this decision first changed the gate from
+`7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe` (re-score job
+`gate-v3-1-rescore-b2-a1-2026-12-08`). #1248 (14 Dec 2026) then wrote decision 23's dated idle-cash convention into
+`book.cash` (decision 23's implementation record names this decision's hash, `be5a4349…`, as its previous one).
+#1247 (15 Dec 2026, section 8.3) then added B2's drawdown ceiling, `book.b2_spy.max_drawdown_vs_spy_max: 1.1`; the
+lines below name the gate it replaced and the runner job that re-scores the table under it.
 
-re-score job: `gate-v3-1-rescore-b2-a1-2026-12-08`
+previous config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`
 
-The hash below is the file's current one: #1248 (14 Dec 2026) later wrote decision 23's dated idle-cash
-convention into `book.cash` (decision 23's implementation record names this decision's hash, `be5a4349…`, as its
-previous one). B2 is unchanged.
+re-score job: `gate-v3-rescore-b2-drawdown-1247-2026-12-15`
 
-config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`
+config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`
 
 ## 7. The owner's other answers of 8 Dec 2026 (recorded on their issues)
 
@@ -130,6 +134,9 @@ whether it is its family's **one primary hypothesis** (decision 23 row 3; the `-
 test, with Holm across families; every other run of the family stays exploratory and counts in N as today. #1242
 built the field and the N = 1 path; what is left is to make the line **required** (a pre-registration of such a
 rule without it is refused before the run), in its own backend-quant story (#1475).
+The code landed with #1475 (15 Dec 2026): `prereg.require` refuses a rule registered after 31 Jan 2027
+(its first commit, or its Date line outside git) without the line, and a second `true` in a family; the rule
+builder's frozen pre-registration already says `false`.
 
 ### 8.3 B2 gets a drawdown ceiling (option D, R-8)
 
@@ -138,6 +145,7 @@ For any book judged after this record, B2 is: the book's **total return strictly
 1.1 is the ceiling the owner's option named ("for example no deeper than 1.1 times SPY's"), the one the old growth
 branch used. Section 3's "On drawdown, the mark no longer judges it" no longer holds once the code lands; until
 then drawdown stays printed, not judged, and no book run is judged as a pass on B2.
+The code landed with #1247 (15 Dec 2026): B2 judges the ceiling, and B3 applies it at doubled costs.
 
 - **The code change** is backend-quant's (#1247): a drawdown field in `book.b2_spy` of `config/gate_v3.yaml`,
   `gate_v3.b2` judging it with a test, and the loader refusing a missing or looser ceiling (above 1.1), so the

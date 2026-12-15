@@ -40,7 +40,8 @@ def gate_with_b2(value) -> g3.GateV3:
 
 
 def test_the_config_holds_the_owners_mark_and_names_the_decision():
-    assert GATE.cfg["book"]["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0}
+    assert GATE.cfg["book"]["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0,
+                                          "max_drawdown_vs_spy_max": 1.1}  # #1247: decision 24 s.8.3
     assert "docs/decisions/24_b2_beat_spy.md" in GATE.cfg["amended_by"]
     assert GATE.cfg["book"]["b2_chance"]["dsr_min"] == 0.90  # the chance test is unchanged
 
@@ -59,8 +60,8 @@ def test_the_loader_refuses_any_other_or_a_looser_b2(bad):
 
 
 def test_a_stricter_b2_loads():
-    assert gate_with_b2({"statistic": "total_return_over_spy", "above_points": 1.0}).cfg["book"]["b2_spy"][
-        "above_points"] == 1.0
+    assert gate_with_b2({"statistic": "total_return_over_spy", "above_points": 1.0,
+                         "max_drawdown_vs_spy_max": 1.1}).cfg["book"]["b2_spy"]["above_points"] == 1.0
 
 
 # ---------------------------------------------------------------- the mark
@@ -78,13 +79,18 @@ def test_a_book_behind_spy_with_a_shallow_drawdown_now_fails():
     assert "total return" in m["why"] and "is not above SPY's" in m["why"]
 
 
-def test_a_book_ahead_of_spy_passes_whatever_its_drawdown():
-    """Drawdown is printed, not judged: 1.39x SPY's drawdown failed both old branches; ahead of SPY, it holds."""
+def test_a_book_ahead_of_spy_passes_only_inside_the_drawdown_ceiling():
+    """#1247 (owner decision #1273 option D, decision 24 s.8.3): ahead of SPY at 1.39x its drawdown held under
+    decision 24 alone; with the 1.1x ceiling it fails. Ahead of SPY inside the ceiling, it holds."""
     s = spy()
     m = b2(1.6 * s + 0.0002, s)
     n = m["numbers"]
-    assert n["max_drawdown_vs_spy"] > 1.1 and n["beats_spy"] is True and m["met"] is True and m["why"] == ""
+    assert n["max_drawdown_vs_spy"] > 1.1 and n["beats_spy"] is True and m["met"] is False and "drawdown" in m["why"]
+    m = b2(1.03 * s + 0.0001, s)
+    n = m["numbers"]
+    assert n["max_drawdown_vs_spy"] <= 1.1 and n["beats_spy"] is True and m["met"] is True and m["why"] == ""
     assert m["limit"]["statistic"] == "total_return_over_spy" and m["limit"]["above_points"] == 0.0
+    assert m["limit"]["max_drawdown_vs_spy_max"] == 1.1
 
 
 def test_a_tie_with_spy_is_not_a_win():
@@ -104,8 +110,9 @@ def test_total_return_and_cagr_say_the_same_over_the_same_sessions(c):
 
 def test_beating_spy_is_not_enough_without_the_chance_test():
     s = spy()
-    m = b2(1.6 * s + 0.0002, s, n=None)
-    assert m["numbers"]["beats_spy"] is True and m["met"] is None and "cannot count N" in m["why"]
+    m = b2(1.03 * s + 0.0001, s, n=None)  # #1247: a book inside the drawdown ceiling, so only N is missing
+    assert m["numbers"]["beats_spy"] is True and m["numbers"]["drawdown_within_ceiling"] is True
+    assert m["met"] is None and "cannot count N" in m["why"]
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -150,7 +157,8 @@ def test_decision_24_records_the_owners_words_and_the_hashes():
     assert 'the "SPY − 2 points at ≤ 0.75×\ndrawdown" and "SPY + 1 point" routes are replaced' in text
     sha = re.findall(r"^config/gate_v3\.yaml sha256: `([0-9a-f]{64})`$", text, re.M)
     assert sha == [GATE.sha]
-    assert "previous config/gate_v3.yaml sha256: `7c7ac565" in text
+    assert "previous config/gate_v3.yaml sha256: `9f4d5957" in text  # #1247 changed the gate after #1248
+    assert "`7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe`" in text  # the hash before decision 24
     for phrase in ("#731", "#875", "#710", "#897", "Unaffected", "no trial row", "hindsight"):
         assert phrase in text, phrase
 

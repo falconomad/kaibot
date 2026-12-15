@@ -26,7 +26,8 @@ How to use this template (decision 15, sections 5 and 7, Gate A):
 - **Primary hypothesis:** <<true or false. True: this rule is its family's ONE primary hypothesis (decision 23 row 3),
   and gate v3 judges its S4 at N = 1 with Holm across families. Only when this line is committed before the rule's
   first logged run, and no other rule of the family says true; otherwise the run is exploratory and is deflated by
-  the family's configurations (#1242)>>
+  the family's configurations (#1242). Required for a rule pre-registered after the 31 Jan 2027 review: without
+  it, true or false, the run is refused (decision 24 section 8.2, #1475)>>
 
 ## Hypothesis
 
