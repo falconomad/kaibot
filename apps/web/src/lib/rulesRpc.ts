@@ -15,7 +15,8 @@ export const rulesRpc = {
   ruleOrders: async (id: string) => call("kb_rule_orders", { p_id: id }),
   answerRuleOrders: async (id: string, week: string, answer: "approve" | "skip", idem: string) =>
     call("kb_rule_orders_answer", { p_id: id, p_week: week, p_answer: answer, p_idem: idem }),
-  /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level). */
-  startRuleExperiment: async (id: string, endsOn: string, idem: string) =>
-    call("kb_rule_start_experiment", { p_id: id, p_ends_on: endsOn, p_confirm_first: 4, p_idem: idem }),
+  /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level).
+   *  Migration 0083 (#1474): refuses a rule that has not passed (KB412, hint = why); lib/rules.experimentRefusal words it. */
+  startRuleExperiment: async (id: string, endsOn: string, idem: string, confirmFirst = 4) =>
+    call("kb_rule_start_experiment", { p_id: Number(id), p_ends_on: endsOn, p_confirm_first: confirmFirst, p_idem: idem }),
 };

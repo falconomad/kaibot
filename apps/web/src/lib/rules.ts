@@ -491,6 +491,36 @@ export const editable = (r: StoredRule) => r.state === "draft";
 export const EXPERIMENT_MAX_MONTHS = 6;
 export const CONFIRM_FIRST = 4;
 
+/** R7 (#1474, migration 0083): kb_rule_start_experiment's refusals as one plain sentence each, so no raw error ever
+ *  reaches the owner. KB412 carries the reason in its hint (rule_passed_refusal); 22023 names the argument in its
+ *  message. Anything unknown (a lost connection, a server fault) is the same calm sentence. */
+const NOT_PASSED: Record<string, string> = {
+  draft: "This rule is still a draft. Freeze it and let its test run first.",
+  queued: "This rule's test hasn't run yet, so it can't run as a paper experiment.",
+  testing: "This rule's test is still running, so it can't run as a paper experiment yet.",
+  could_not_run: "This rule's test couldn't run, so it can't run as a paper experiment.",
+  no_result: "This rule's test has no result yet, so it can't run as a paper experiment.",
+  did_not_pass: "This rule didn't pass its test, so it can't run as a paper experiment.",
+  retired: "This rule is retired, so it can't run as a paper experiment.",
+};
+export function experimentRefusal(e: unknown): string {
+  const x = (e && typeof e === "object" ? e : {}) as { code?: unknown; hint?: unknown; message?: unknown };
+  const code = String(x.code ?? "");
+  const msg = String(x.message ?? "");
+  switch (code) {
+    case "KB412": return NOT_PASSED[String(x.hint ?? "")] ?? "Only a rule that passed its own test can run as a paper experiment.";
+    case "22023":
+      if (msg.startsWith("p_ends_on")) return "Choose an end date after today and at most a year ahead.";
+      if (msg.startsWith("p_confirm_first")) return "The weeks you confirm first must be between 1 and 52.";
+      if (msg.startsWith("p_idem")) return "This request didn't go through. Reload the page and try again.";
+      return "Something in the form wasn't accepted. Check the end date and try again.";
+    case "55000": return "This rule already has a paper experiment.";
+    case "P0002": return "This rule isn't saved under your account, so nothing was started.";
+    case "42501": return "Only the owner can start a paper experiment. Sign in again and retry.";
+    default: return "Nothing was started. Check your connection and try again.";
+  }
+}
+
 /** The Monday after `now` (an experiment starts with a new week), YYYY-MM-DD. */
 export function nextMonday(now: Date): string {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
