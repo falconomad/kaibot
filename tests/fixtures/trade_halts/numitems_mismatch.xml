@@ -1,0 +1,72 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:ndaq="http://www.nasdaqtrader.com/">
+<channel>
+<title>NASDAQTrader.com</title>
+<link>http://www.nasdaqtrader.com</link>
+<description>NASDAQ Trade Halts</description>
+<copyright>Copyright 2026. All rights reserved.</copyright>
+<pubDate>Mon, 14 Dec 2026 20:45:00 GMT</pubDate>
+<ttl>1</ttl>
+<ndaq:numItems>9</ndaq:numItems>
+<item>
+<title>FMND</title>
+<pubDate>Mon, 14 Dec 2026 05:00:00 GMT</pubDate>
+<ndaq:HaltDate>12/14/2026</ndaq:HaltDate>
+<ndaq:HaltTime>15:36:48.930</ndaq:HaltTime>
+<ndaq:IssueSymbol>FMND</ndaq:IssueSymbol>
+<ndaq:IssueName>Formind Grp Ord A</ndaq:IssueName>
+<ndaq:Market>NASDAQ</ndaq:Market>
+<ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+<ndaq:PauseThresholdPrice />
+<ndaq:ResumptionDate>12/14/2026</ndaq:ResumptionDate>
+<ndaq:ResumptionQuoteTime>15:36:48</ndaq:ResumptionQuoteTime>
+<ndaq:ResumptionTradeTime>15:41:48</ndaq:ResumptionTradeTime>
+<description><![CDATA[<table><tr><td>FMND</td><td>LUDP</td></tr></table>]]></description>
+</item>
+<item>
+<title>BLIV</title>
+<pubDate>Mon, 14 Dec 2026 05:00:00 GMT</pubDate>
+<ndaq:HaltDate>12/14/2026</ndaq:HaltDate>
+<ndaq:HaltTime>15:32:04.753</ndaq:HaltTime>
+<ndaq:IssueSymbol>BLIV</ndaq:IssueSymbol>
+<ndaq:IssueName>BeLive Holdings Ordinary Share</ndaq:IssueName>
+<ndaq:Market>NASDAQ</ndaq:Market>
+<ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+<ndaq:PauseThresholdPrice />
+<ndaq:ResumptionDate>12/14/2026</ndaq:ResumptionDate>
+<ndaq:ResumptionQuoteTime>15:32:04</ndaq:ResumptionQuoteTime>
+<ndaq:ResumptionTradeTime>15:37:04</ndaq:ResumptionTradeTime>
+<description><![CDATA[<table><tr><td>BLIV</td><td>LUDP</td></tr></table>]]></description>
+</item>
+<item>
+<title>GMHS</title>
+<pubDate>Mon, 14 Dec 2026 05:00:00 GMT</pubDate>
+<ndaq:HaltDate>12/14/2026</ndaq:HaltDate>
+<ndaq:HaltTime>14:47:59.283</ndaq:HaltTime>
+<ndaq:IssueSymbol>GMHS</ndaq:IssueSymbol>
+<ndaq:IssueName>Gamehaus Holdings Inc. Cl A OS</ndaq:IssueName>
+<ndaq:Market>NASDAQ</ndaq:Market>
+<ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+<ndaq:PauseThresholdPrice />
+<ndaq:ResumptionDate>12/14/2026</ndaq:ResumptionDate>
+<ndaq:ResumptionQuoteTime>14:47:59</ndaq:ResumptionQuoteTime>
+<ndaq:ResumptionTradeTime>14:52:59</ndaq:ResumptionTradeTime>
+<description><![CDATA[<table><tr><td>GMHS</td><td>LUDP</td></tr></table>]]></description>
+</item>
+<item>
+<title>NEWSX</title>
+<pubDate>Mon, 14 Dec 2026 05:00:00 GMT</pubDate>
+<ndaq:HaltDate>12/14/2026</ndaq:HaltDate>
+<ndaq:HaltTime>15:30:00</ndaq:HaltTime>
+<ndaq:IssueSymbol>NEWSX</ndaq:IssueSymbol>
+<ndaq:IssueName>Pending News Co</ndaq:IssueName>
+<ndaq:Market>NASDAQ</ndaq:Market>
+<ndaq:ReasonCode>T1</ndaq:ReasonCode>
+<ndaq:PauseThresholdPrice />
+<ndaq:ResumptionDate></ndaq:ResumptionDate>
+<ndaq:ResumptionQuoteTime></ndaq:ResumptionQuoteTime>
+<ndaq:ResumptionTradeTime></ndaq:ResumptionTradeTime>
+<description><![CDATA[<table><tr><td>NEWSX</td><td>T1</td></tr></table>]]></description>
+</item>
+</channel>
+</rss>
