@@ -55,6 +55,7 @@ for this page. Before any second user, each `no` and `ask` below is checked agai
 | `sec_edgar_atom` | SEC EDGAR: US government public data; fair-access rules | yes | yes | yes | any |
 | `sec_listings` | SEC EDGAR: US government public data; fair-access rules | no | yes | yes | any |
 | `nasdaq_trader` | Nasdaq Trader symbol directory: public files; Nasdaq's terms not reviewed for display | no | yes | ask | data/alt/listings |
+| `nasdaq_trader_halts` | Nasdaq Trader Trade Halt RSS Feed terms and conditions: free service, used as published, no editing or modifying; provided as is (docs/data/trade_halts.md) | yes | yes | ask | none (read in memory each pass) |
 | `fred` | FRED terms: series by their owners' terms (many public domain, some copyrighted) | yes | yes | ask | own stores |
 | `fred_vixcls` | VIX is Cboe's index (through FRED): Cboe's terms for display | yes | yes | ask | own stores |
 | `fred_dtb3` | FRED DTB3: Federal Reserve H.15, public domain | no | yes | yes | any |
