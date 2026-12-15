@@ -56,12 +56,17 @@ used it), the `nlp` extra (transformers, torch) and the dev packages pytest-asyn
   critical advisory ships to the browser. The same audit of the dev tools blocks too since audit 3 O-23 (#892): it
   waited for vitest 4.1.11 or later, and vitest is 5.x since #756 (0 vulnerabilities on 29 Nov 2026). The dev tools
   run in CI and in Vercel's production build, which holds the production secrets.
-- **Content-Security-Policy** (`apps/web/vercel.json`, every path): sent as `Content-Security-Policy-Report-Only`,
-  so a violation is a console line and nothing is blocked. It names what the browser uses: our files; the Inter
-  sheet's inline `onload` by hash; Google Fonts; the logo hosts (tickerlogos, Finnhub, FMP); the Supabase project
-  over https and wss. Alpaca is not listed: only the functions in `api/` call it. `apps/web/src/csp.test.ts` keeps
-  the policy and the code in step (a new logo host, inline handler or project fails it). To enforce: watch the
-  production console for a week, then rename the header to `Content-Security-Policy`.
+- **Content-Security-Policy** (`apps/web/vercel.json`, every path): ENFORCED (`Content-Security-Policy`) since the
+  fourth audit's O-11 (#1271, 15 Dec 2026); it was `Content-Security-Policy-Report-Only` from #713. It names what the
+  browser uses: our files; the Inter sheet's inline `onload` and the theme script by hash; Google Fonts; the logo
+  hosts (tickerlogos, Finnhub, FMP); the Supabase project over https and wss; GitHub's public API (#1255); and, in
+  connect-src, cdn.tickerlogos.com, because the service worker fetches each logo itself under sw.js's own copy of the
+  policy (without it, enforcing broke every logo and no report or console line in the page showed it). Alpaca is not
+  listed: only the functions in `api/` call it. `apps/web/src/csp.test.ts` keeps the policy and the code in step (a
+  new logo host, inline handler or project fails it), and `npm run check:csp` (`scripts/csp_check.py`, nightly in
+  web-nightly.yml) opens every route in Chromium with the policy enforced, every outside host answered locally from
+  the design audit's mock, and fails on a violation, a blocked logo through the worker or a price stream not opened.
+  A new outside host goes into the policy in the same PR as the code that uses it.
 
 ### Security settings only the owner can change
 
@@ -101,7 +106,7 @@ The live Supabase advisors (second engine audit, 25 Nov 2026) raise two notes th
      about to be set up (it takes one of the five seats).
   4. Supabase > Authentication > Multi-Factor: enable TOTP and enrol the owner's account (O-26). Leaked-password
      protection: see the table above (Pro plan).
-- **CSP reports (O-16, #892).** The Report-Only policy sends its violations to `/api/csp-report`
+- **CSP reports (O-16, #892).** The policy (enforced since O-11) sends its violations to `/api/csp-report`
   (`apps/web/api/csp-report.ts`; `report-uri` and the Reporting API's `report-to csp`). Each violation is one line
   in Vercel's function logs, `csp-report: <directive> blocked <origin>`, with nothing else (no path, query, page,
   sample or address). It accepts POST only, the two report formats only, at most 8 KB, under a per-instance rate

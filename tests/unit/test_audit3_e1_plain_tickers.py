@@ -543,7 +543,7 @@ def test_the_start_says_nothing_without_keys_and_never_fails_on_the_count(data, 
     assert not [k for k, _ in h.events if k == "multi_day_not_tradable"]
 
     class Broken:
-        def not_tradable(self):
+        def not_tradable(self, today=None):
             raise ValueError("225 S&P 500 members have no matching store key")
 
         def __call__(self, k, now):

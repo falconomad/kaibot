@@ -790,10 +790,37 @@ def test_a_cancel_of_an_intent_without_a_time_reads_every_activity():
     view(oid="v7", cid=C1),  # under its client id
 ])
 def test_a_cancel_still_listed_among_the_open_orders_waits(listed):
-    m = mgr(Venue(orders={"v1": err(503, "down")}, open_orders=[listed]))
+    v = Venue(orders={"v1": err(503, "down")}, open_orders=[listed])
+    m = mgr(v)
+    r = put(m, working(state=St.PENDING_CANCEL))
+    m.cancel_asked[C1] = (NOW, 1)  # asked a moment ago (#1462: not due for a resend yet)
+    m._poll(r)
+    assert r.state is St.PENDING_CANCEL and m.errors == [(C1, "poll: 503: down")] and v.cancels == []
+
+
+@pytest.mark.parametrize("listed", [
+    view(oid="v1", cid="another"),  # under its venue id
+    view(oid="p1", cid="another", status="pending_cancel", legs=[{"id": "v1", "client_order_id": "leg"}]),
+    view(oid="v7", cid=C1),  # under its client id
+])
+def test_a_cancel_listed_without_the_venues_pending_cancel_is_asked_again_1462(listed):
+    """#1462: listed, and not `pending_cancel` at the venue, by a process that asked nothing (a restart): the venue
+    never got the request, so it is asked again; the cancel still waits for a read to confirm it."""
+    v = Venue(orders={"v1": err(503, "down")}, open_orders=[listed])
+    m = mgr(v)
     r = put(m, working(state=St.PENDING_CANCEL))
     m._poll(r)
-    assert r.state is St.PENDING_CANCEL and m.errors == [(C1, "poll: 503: down")]
+    assert r.state is St.PENDING_CANCEL and v.cancels == ["v1"] and m.cancel_asked[C1][1] == 1
+    assert m.errors[0][1].startswith("cancel sent again (request 1): the open orders still list the order ")
+    assert m.errors[1:] == [(C1, "poll: 503: down")]
+
+
+def test_a_cancel_the_venue_lists_as_pending_cancel_is_not_asked_again_1462():
+    v = Venue(orders={"v1": err(503, "down")}, open_orders=[view(status="pending_cancel")])
+    m = mgr(v)
+    r = put(m, working(state=St.PENDING_CANCEL))
+    m._poll(r)
+    assert r.state is St.PENDING_CANCEL and v.cancels == [] and m.errors == [(C1, "poll: 503: down")]
 
 
 def cancel_of_a_sale(have, *others, fills=(), booked=0.0):

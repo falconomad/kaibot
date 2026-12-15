@@ -795,6 +795,7 @@ class OrderManager:
             for o in self.broker.open_orders():
                 for x in (o, *(o.get("legs") or [])):
                     if x.get("id") in ids or x.get("client_order_id") in cids:
+                        self._resend_listed(r, x)
                         return False  # still working (or its cancel is still under way)
             after = _ts(r.created) - FILL_LOOKBACK if r.created else None
             # soak 7 Dec (seed 797652350): an activity delivered twice (same id) is one fill, as `read_fills` books
@@ -843,6 +844,23 @@ class OrderManager:
         log.warning("%s: confirmed %s from the open orders and the activities (the order read failed: %s)",
                     r.coid, state, e.status)
         return True
+
+    def _resend_listed(self, r: OrderRecord, o: dict) -> None:
+        """#1462 (DST 2797259896): the open orders list an order whose cancel this record asked for, while the
+        single-order read is down. The venue's own `pending_cancel` says it has the request: wait. Any other status
+        says the request never arrived (a kill between the journal entry and the call, a dropped request): it is
+        asked again on #491's schedule, as `_poll` does when the order read answers. Before, the resend lived only
+        behind that read, so a down order endpoint held the cancel, and every due sale behind it, until it came
+        back. The resend changes nothing else: the cancel is confirmed only by a later read."""
+        if o.get("status") == "pending_cancel":
+            return
+        asked, n = self.cancel_asked.get(r.coid, (None, 0))
+        wait = min(CANCEL_RESEND_S * 2 ** max(n - 1, 0), CANCEL_RESEND_MAX_S)
+        if asked is not None and (self.now() - asked).total_seconds() < wait:
+            return
+        self.errors.append((r.coid, f"cancel sent again (request {n + 1}): the open orders still list the order "
+                                    f"{o.get('status')} (the order read is down)"))
+        self._ask_cancel(r)
 
     def _miss(self, r: OrderRecord) -> None:
         """A lookup by client id found nothing."""
