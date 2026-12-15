@@ -26,7 +26,8 @@ SCRIPTS = ROOT / "scripts"
 SOURCES = sorted([*SCRIPTS.glob("*.py"), *(ROOT / "src" / "kaibot").rglob("*.py")])
 OWNER = ROOT / "src" / "kaibot" / "evaluation" / "trials.py"
 OWN_KINDS = {"run_config_replays.py": "CONFIG_REPLAY", "propose.py": "proposal", "screen_batch.py": "screen"}
-GUARDS = ("guard(", "require_registered(", "prereg.require(", "prereg_mod.require(")
+# #1392: a user rule card's pre-registration is its frozen database row (prereg.require_frozen, keyed by its sha256)
+GUARDS = ("guard(", "require_registered(", "prereg.require(", "prereg_mod.require(", "prereg_mod.require_frozen(")
 
 
 def _append_mode(call: ast.Call) -> bool:
