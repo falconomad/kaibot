@@ -594,6 +594,22 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if self.recon.last.diffs and (force or (m is not None and m % RECHECK_MINUTES == 0)):
             self._startup_reconcile("recheck")
 
+    def _retry_failed_reconcile(self) -> None:
+        """#1420 (seed 765383800): a reconciliation whose read failed (`unavailable`) is tried again every
+        RECHECK_MINUTES also where the open market's per-minute recheck does not run: after the close, and in the
+        stopped engine's idle pass (Flatten and stop ended the run). Before, a start-up check that failed on a
+        kept account outage was never retried: its failure stayed for good, and the reconciliation's read of the
+        account's fills (`recon_view`, which books a fail-safe's sale) never ran again. Only failed reads: a real
+        difference keeps its open-market cadence. Never raises."""
+        try:
+            if not any(d.kind == "unavailable" for d in self.recon.last.diffs):
+                return
+            if self._recon_ts is not None and self.now() - self._recon_ts < timedelta(minutes=RECHECK_MINUTES):
+                return
+            self._startup_reconcile("recheck")
+        except Exception:
+            log.exception("the reconciliation retry failed")
+
     def _reconciled(self) -> bool:
         return not self.recon.last.diffs
 
@@ -1430,6 +1446,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         session is prepared. The same for the book's loop and for the intraday path."""
         self._md_exits_closed()  # M9 1.9: a flatten sale that filled before the close is booked after it too
         self._daily_step("sync", lambda: self.daily.sync())  # #206: the closing auction's fills, before the close
+        self._retry_failed_reconcile()  # #1420: a failed check is retried after the close too
         if self.day and not self.day.finalized:
             self._sync_orders()
             self._finalize_day()

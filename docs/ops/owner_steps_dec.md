@@ -94,8 +94,8 @@ chat or an issue.
     the dashboard: **Run & settings** (phone: More > Run & settings) > **Two-factor sign-in** > **Add an authenticator
     app**, scan the QR code, type the 6-digit code > **Turn on**. The next sign-in asks for the code after the email
     link. Full steps, a lost phone, and the later database follow-up: `docs/ops/mfa.md`.
-19. **Close pg_net to the public roles** (only Supabase can do it). Dashboard > Help > Contact support, category
-    "Database", with this text:
+19. **Close pg_net to the public roles** (only Supabase can do it; the second half of #1271's O-10). Dashboard >
+    Help > Contact support, category "Database", with this text:
     > Project `dosdkdlxejqynbgkjhup`: please run as `supabase_admin`:
     > `revoke usage on schema net from anon, authenticated; revoke execute on all functions in schema net from anon, authenticated;`
     > Reason: defence in depth, no API role needs pg_net. Please keep `postgres`'s and `service_role`'s rights.
@@ -189,7 +189,10 @@ chat or an issue.
 28. **The old revisions of #1144 (#1271, O-13).** On issue #1144, click **edited** beside the issue's text, open
     each revision from before 12 Dec 2026, 10:00 UTC and choose **Delete revision from history**. GitHub keeps them
     until you do, and the helper's address is in them. Only the issue's author or a repository admin can do this,
-    and no API can.
+    and no API can. The other half of O-13, an account made and deleted with no audit record, is step 27.
+
+    In short, #1271 needs from you: step 26 and step 19 (O-10), step 28 and step 27 (O-13). Nothing else in #1271
+    is yours; the security policy of the dashboard (O-11) is enforced since 15 Dec 2026.
 
 ## Later, not yet (they wait for other work first)
 
