@@ -272,9 +272,9 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     return row
 
 
-# Page map v5 (#1322): the seven destinations and Help, from the tab bar or More (Results and Rule lead to /report and
-# /strategy until their pages are on main, src/routes.ts DEST). Go / no-go and Start over are two steps (Results, Settings).
-REACH = ["/", "/positions", "/activity", "/safety", "/more", "/report", "/strategy", "/settings", "/how"]
+# Page map v5 (#1322): the seven destinations and Help, from the tab bar or More (Results and Rule have their own
+# pages since web4 and web5; /report and /strategy redirect to them). Go / no-go and Start over are two steps (Results, Settings).
+REACH = ["/", "/positions", "/activity", "/safety", "/more", "/results", "/rule", "/settings", "/how"]
 
 # The name and the logo as the browser has them (#254): the tab title, the header, the manifest, and every icon the page
 # and the manifest point to (each must load as an image of the size it claims).
@@ -671,13 +671,30 @@ class HonestMock(mock_data.Mock):
                     "reconciled": {"ok": True, "ts": mock_data.iso(self.now - dt.timedelta(hours=20)), "positions": {}, "cash_diff": 0}}
         if fn == "kb_equity_series":
             return [{"session": str(d), "close_equity": e, "marked": True, "gross": 0.13 if i > 1 else 0} for i, (d, e) in enumerate(zip(self.days, self.CLOSES, strict=True))]
-        if fn == "kb_upcoming_earnings":  # asked for 90 days: the calendar has a date for one of the six stocks held
+        if fn == "kb_upcoming_earnings":  # asked for 90 days: the calendar has a date for two of the six stocks held
+            # #1332 a (web8, 14 Dec): Home shows the card only when a held stock reports inside 30 days, so ABBV reports
+            # in 12 days; PFE's date is past the window and the other four have none (W-6: named, never cleared)
             return {"as_of": mock_data.iso(self.now), "today": str(self.today), "source": "alphavantage", "fetched_at": mock_data.iso(self.now - dt.timedelta(hours=7)),
-                    "items": [{"symbol": "PFE", "report_date": str(self.today + dt.timedelta(days=65)), "days_until": 65, "report_time": "pre-market",
+                    "items": [{"symbol": "ABBV", "report_date": str(self.today + dt.timedelta(days=12)), "days_until": 12, "report_time": "pre-market",
+                               "estimate": "2.35", "currency": "USD"},
+                              {"symbol": "PFE", "report_date": str(self.today + dt.timedelta(days=65)), "days_until": 65, "report_time": "pre-market",
                                "estimate": "0.61", "currency": "USD"}]}
         if fn == "kb_trades":
             return {"total": 0, "rows": []}
         return super().rpc(fn, a)
+
+
+# #1328 (UI-10), src/components/DailyNote.tsx noteWords: the page shows the engine's template note with the rule's plain
+# name for a code at the start of a sentence, "Pot" for "Book: equity" and every dollar amount with two decimals. The
+# same three rewrites here, so the sheet is checked against the whole note as the page must show it.
+NOTE_RULES = {"trend_momentum": "Trend momentum"}
+
+
+def note_words(text: str) -> str:
+    text = re.sub(r"(^|\.\s+)([a-z][a-z0-9]*(?:_[a-z0-9]+)+):\s", lambda m: f"{m[1]}{NOTE_RULES[m[2]]}: ", text)
+    text = re.sub(r"\bBook: equity\b", "Pot", text)
+    return re.sub(r"\$(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?",
+                  lambda m: f"${m[1]}{'.00' if not m[2] else m[2] + '0' if len(m[2]) == 2 else m[2]}", text)
 
 
 HONEST_JS = r"""() => { const t = document.querySelector('header.top'), c = t.querySelector('.ts-chip');
@@ -689,7 +706,7 @@ HONEST_JS = r"""() => { const t = document.querySelector('header.top'), c = t.qu
   return { rows: Math.round(t.getBoundingClientRect().height), headerWide: t.scrollWidth > t.clientWidth, chipWhole: c.scrollWidth <= c.clientWidth,
     chipRight: Math.round(c.getBoundingClientRect().right), tone: [...c.classList].filter((x) => ['ok', 'calm', 'warn', 'red'].includes(x))[0] || null,
     compact: shown, reason: d('.trading-reason'), name: (() => { const x = c.cloneNode(true); x.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return x.textContent.replace(/\s+/g, ' ').trim(); })(), tip: c.getAttribute('title'),
-    caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()),
+    caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()), erRows: [...document.querySelectorAll('.er .er-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()),
     erInside: (() => { const e = document.querySelector('.er'); if (!e) return null; const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1; })(),
     overflow: document.documentElement.scrollWidth > innerWidth + 1, w: innerWidth }; }"""
 
@@ -721,21 +738,21 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         if not nx or nx["hidden"] or not nx["inside"] or not re.fullmatch(r"Next: orders go out today at 15:50 ET( \(\d\d:\d\d your time\))?; buys on hold, daily prices failed a check", nx["text"]):
             bad.append(f"the 'Next' line: {nx}")
         # W-4: next to the comparison (the chart's legend), without opening Details, on one line
+        # (#1331, web4: the dotted line is now the same amount in SPY, so the line no longer says SPY is fully invested)
         cap = m["caption"]
-        if not cap or cap["hidden"] or not cap["inside"] or cap["lines"] != 1 or cap["text"] != "13% invested, 87% cash · the SPY line is fully invested":
+        if not cap or cap["hidden"] or not cap["inside"] or cap["lines"] != 1 or cap["text"] != "13% invested, 87% cash":
             bad.append(f"the invested and cash line under the legend: {cap}")
         # #882: the same-amount figure in the hero, on a phone, without opening Details
         same = m["same"]
         if not same or same["hidden"] or not same["inside"] or not re.fullmatch(r"(Ahead of|Behind) the same amount in SPY by \$[\d,]+\.\d\d", same["text"]):
             bad.append(f"the same-amount line in the hero: {same}")
-        # W-6: what the calendar knows, and which holdings it has no data for
-        report = (now.date() + dt.timedelta(days=65)).strftime("%-d %b")
-        # UI-10 (format helper): a date away from this year reads "Sat 23 Jan 2027"; both spellings are the same date
-        if m["earnings"] and m["earnings"][0] == f"No report in the next 30 days for PFE ({(now.date() + dt.timedelta(days=65)).strftime('%a %-d %b %Y')}).":
-            report = (now.date() + dt.timedelta(days=65)).strftime("%a %-d %b %Y")
-        if m["earnings"] != [f"No report in the next 30 days for PFE ({report}).",
-                             "Report dates not listed in the calendar for 5 of your 6 holdings: ABBV, APA, BBY, BIIB, TMO. A report may be near."] or not m["erInside"]:
-            bad.append(f"the earnings card: {m['earnings']}, inside {m['erInside']}")
+        # W-6: what the calendar knows (ABBV inside 30 days; PFE later, so not listed as soon), and which holdings it has
+        # no data for. With a row in the list the card does not add the "no report in the next 30 days" line (clearText).
+        rows = m["erRows"] or []
+        if len(rows) != 1 or not rows[0].startswith("ABBV") or "in 12 days" not in rows[0] or "PFE" in " ".join(rows) \
+                or m["earnings"] != ["Report dates not listed in the calendar for 4 of your 6 holdings: APA, BBY, BIIB, TMO. A report may be near."] \
+                or not m["erInside"]:
+            bad.append(f"the earnings card: {rows}, {m['earnings']}, inside {m['erInside']}")
         if m["overflow"]:
             bad.append("Home is wider than the screen")
         # W-2: the page that said "Every holding has a safety stop at the broker"
@@ -987,8 +1004,9 @@ def stress_notes(browser, dist: pathlib.Path, metrics: str, fails: list[str]) ->
             why = n.get("why")
             said = why is None or why[:60] in text
             print(f"stress note sheet {name} {w}: {sheet}, reason shown {said}")
-            if sheet["over"] or sheet["out"] or sheet["right"] > sheet["w"] or sheet["full"] != len(n["text"]) or not said:
-                fails.append(f"stress-note-sheet-{name}@{w}: the sheet overflows, or does not show the whole note ({len(n['text'])} characters) and its reason: {sheet}, reason shown {said}")
+            shown = note_words(n["text"])  # #1328: the page reads the template's codes and amounts in plain words
+            if sheet["over"] or sheet["out"] or sheet["right"] > sheet["w"] or sheet["full"] != len(shown) or shown not in text or not said:
+                fails.append(f"stress-note-sheet-{name}@{w}: the sheet overflows, or does not show the whole note ({len(shown)} characters) and its reason: {sheet}, reason shown {said}")
             ctx.close()
     ctx = context(browser, OPEN, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     ctx.add_init_script(signed_in(OPEN))
@@ -1114,12 +1132,13 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
                 if note_bad(note):
                     fails.append(f"stress-note@{w}: the daily note card is missing, overflows, is off the screen, under 44 px or not cut to three lines: {note}")
             if name == "engine":
-                # the shadow pre-open review (#310): one row labelled observer; its reasons open in a sheet that fits
-                pg.get_by_role("button", name=re.compile("Pre-open reviewer")).click()
+                # the shadow pre-open review (#310): one row labelled watching only; its reasons open in a sheet that fits.
+                # #1370 (word list, 14 Dec) renamed it "News check" and "observer" to "watching only".
+                pg.get_by_role("button", name=re.compile("News check")).click()
                 pg.wait_for_selector("[role=dialog]")
                 pg.wait_for_timeout(500)
                 sheet = pg.evaluate("(() => { const d = document.querySelector('[role=dialog]'); const r = d.getBoundingClientRect(); "
-                                    "return { over: d.scrollWidth > d.clientWidth + 1, right: Math.round(r.right), w: innerWidth, observer: d.textContent.includes('observer · no effect on trades') }; })()")
+                                    "return { over: d.scrollWidth > d.clientWidth + 1, right: Math.round(r.right), w: innerWidth, observer: d.textContent.includes('watching only · no effect on trades') }; })()")
                 print(f"stress shadow sheet {w}: {sheet}")
                 if sheet["over"] or sheet["right"] > sheet["w"] or not sheet["observer"]:
                     fails.append(f"stress-shadow@{w}: {sheet}")
@@ -1128,7 +1147,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
                 pg.wait_for_timeout(400)
                 pg.get_by_role("tab", name="Closed").click()
                 pg.wait_for_timeout(1200)
-                sold = pg.evaluate("document.querySelectorAll('[aria-label=\\'Sold from the multi-day book\\'] .row').length")
+                sold = pg.evaluate("document.querySelectorAll('[aria-label=\\'Sold from the pot\\'] .row').length")
                 bad = pg.evaluate(MISALIGN)
                 print(f"stress sold {w}: {sold} sold rows, misaligned {bad}")
                 if sold != 4 or bad:
