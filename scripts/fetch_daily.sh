@@ -63,13 +63,14 @@ awake() { if command -v caffeinate >/dev/null 2>&1; then caffeinate -is "$@"; el
 mkdir -p logs data
 trap 'echo; echo "Stopped. Run again to resume."; exit 130' INT TERM
 # Under the nightly job (scripts/service_run.sh) this script's output is already appended to logs/fetch_daily.log:
-# then nothing is tee'd into it a second time (a plain tee would also truncate the job's earlier nights).
+# then nothing is tee'd into it a second time (a plain tee would also truncate the job's earlier nights). A run by hand
+# appends (#1494: a plain tee there erased the text of the engine's failed fetches earlier that day).
 LOG=logs/fetch_daily.log
 TO_LOG="$LOG"
 [ "$LOG" -ef /dev/stdout ] && TO_LOG=/dev/null
 awake .venv/bin/python scripts/fetch_daily.py --env "$ENV_FILE" --per-min "$PER_MIN" --lock-held --incremental \
   ${ARGS[@]+"${ARGS[@]}"} \
-  2>&1 | tee "$TO_LOG"
+  2>&1 | tee -a "$TO_LOG"
 echo "Checking (offline)…"
 rc=0
 .venv/bin/python scripts/fetch_daily.py --check 2>&1 | tee logs/fetch_daily_check.log || rc=$?
