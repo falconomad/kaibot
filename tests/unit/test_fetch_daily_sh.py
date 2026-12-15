@@ -34,7 +34,7 @@ case "$*" in
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
              cat data/daily/check/integrity.txt; exit "${CHECK_RC:-0}" ;;
-  *) echo "fetched 2 keys"; exit 0 ;;
+  *) echo "fetched 2 keys"; exit "${FETCH_RC:-0}" ;;
 esac
 """
 
@@ -56,9 +56,11 @@ def repo(tmp_path):
 
 
 def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0,
-       envelope: int = 0, holdings: int = 0, second: int = 0, close: int = 0) -> subprocess.CompletedProcess:
+       envelope: int = 0, holdings: int = 0, second: int = 0, close: int = 0,
+       fetch: int = 0) -> subprocess.CompletedProcess:
     env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
            "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings), "SECOND_RC": str(second), "CLOSE_RC": str(close),
+           "FETCH_RC": str(fetch),
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -160,3 +162,30 @@ def test_the_daily_closes_step_logs_its_verdict_and_never_changes_the_exit_code(
     log = (repo / "logs" / "fetch_daily.log").read_text()
     verdict = "OK: 2 held stocks' closes written" if close == 0 else "FAIL: daily_close not written"
     assert "== daily closes " in log and log.rstrip().endswith(verdict)
+
+
+def test_a_manual_run_keeps_the_earlier_runs_in_the_log(repo):
+    """#1494: the engine's failed fetches of 15 Dec 2026 left no text: a later manual run truncated the log."""
+    (repo / "logs").mkdir()
+    log = repo / "logs" / "fetch_daily.log"
+    log.write_text("== the engine's fetch at 11:58 UTC\nAlpaca request failed at XYZ: HTTP 500. Stopped\n")
+    assert sh(repo).returncode == 0
+    text = log.read_text()
+    assert text.startswith("== the engine's fetch at 11:58 UTC\nAlpaca request failed at XYZ")
+    assert "fetched 2 keys" in text
+
+
+def test_a_failed_session_envelope_check_never_makes_the_fetch_fail(repo):
+    """#1494: the engine's daily_fetch_failed reads this script's exit code; the envelope check (report only, its
+    own /fail ping and the engine's daily_bars_off_session event) never reaches it."""
+    (repo / "scripts" / "healthcheck.py").write_text("# stand-in\n")
+    p = sh(repo, envelope=1)
+    assert p.returncode == 0, p.stdout
+    assert "fail daily bars: FAIL" in (repo / "pinged.txt").read_text()
+
+
+def test_a_failed_download_is_the_exit_code_and_stops_before_the_checks(repo):
+    """#1494: what makes daily_fetch_failed: the download's own non-zero exit."""
+    p = sh(repo, fetch=1)
+    assert p.returncode == 1
+    assert "Checking the session envelope" not in p.stdout

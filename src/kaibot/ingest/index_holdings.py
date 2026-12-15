@@ -28,8 +28,12 @@ from pathlib import Path
 from kaibot.ingest import nyse_sessions as ns
 
 SOURCE = "ishares_holdings"
-URL = ("https://www.ishares.com/us/products/239726/ishares-core-sp-500-etf/1467271812596.ajax"
-       "?fileType=csv&fileName=IVV_holdings&dataType=fund")
+# #1494: on 15 Dec 2026 the .ajax download answered with the fund's web page (0 equity lines, no date); the page names
+# its holdings file latest-holdings.csv (checked 14 Dec 2026: the layout parse_holdings reads). Asked in this order.
+URLS = ("https://www.ishares.com/us/products/239726/ishares-core-s-p-500-etf/latest-holdings.csv",
+        "https://www.ishares.com/us/products/239726/ishares-core-sp-500-etf/1467271812596.ajax"
+        "?fileType=csv&fileName=IVV_holdings&dataType=fund")
+URL = URLS[0]
 STALE_SESSIONS = 2  # a difference seen on this many sessions or more is a WARN
 MIN_LINES = 450  # fewer equity lines than this is not a full holdings file: no comparison (verdict UNREADABLE)
 REPORT = Path("universe") / "holdings_check.json"
@@ -54,6 +58,12 @@ def _asof(text: str) -> date | None:
         if m:
             return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
     return None
+
+
+def is_web_page(text: str) -> bool:
+    """#1494: an HTML page where the holdings CSV was asked (a moved download, a consent or block page)."""
+    head = text.lstrip("\ufeff \t\r\n")[:200].lower()
+    return head.startswith(("<!doctype html", "<html", "<?xml", "<head", "<body"))
 
 
 def parse_holdings(text: str) -> tuple[date | None, list[str]]:
@@ -109,8 +119,11 @@ def check(m, text: str, state: Mapping | None, now: datetime) -> tuple[dict, dic
     asof, theirs = parse_holdings(text)
     at = now.astimezone(UTC).isoformat(timespec="seconds")
     if asof is None or len(theirs) < MIN_LINES:
+        why = f"{len(theirs)} equity lines (a full file has over {MIN_LINES})"
+        if is_web_page(text):
+            why = "the source answered a web page, not the holdings CSV (the download may have moved): " + why
         rep = {"at": at, "source": SOURCE, "asof": asof.isoformat() if asof else None, "lines": len(theirs),
-               "verdict": "UNREADABLE", "why": f"{len(theirs)} equity lines (a full file has over {MIN_LINES})"}
+               "verdict": "UNREADABLE", "why": why}
         return rep, dict(state or {})
     day = asof if ns.is_session(asof) else ns.sessions(date(asof.year - 1, 1, 1), asof)[-1]
     diff = compare(our_tickers(m, day), theirs)

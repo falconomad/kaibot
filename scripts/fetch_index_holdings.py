@@ -1,6 +1,6 @@
 """#1238 (audit 4, D4-4): compare the committed S&P 500 membership with an index fund's daily holdings, report only.
 
-python scripts/fetch_index_holdings.py                 download IVV's holdings file (one request) and compare
+python scripts/fetch_index_holdings.py                 download IVV's holdings file and compare (#1494: old URL as fallback)
 python scripts/fetch_index_holdings.py --file x.csv    compare a saved file (offline)
 
 One request a night to the fund's public holdings CSV under the `ishares_holdings` budget of config/sources.yaml
@@ -37,14 +37,27 @@ def main(argv: list[str] | None = None, now: datetime | None = None) -> int:
     if a.file:
         text = Path(a.file).read_text(encoding="utf-8-sig", errors="replace")
     else:
-        try:
-            r = get(ih.URL, source=ih.SOURCE, headers={"User-Agent": "kaibot-data/1.0", "Accept": "text/csv"},
-                    attempts=3, max_bytes=5_000_000)
-        except HttpError as e:
-            print(f"Holdings file not downloaded (HTTP {e.status}): no comparison tonight.")
+        # #1494: the holdings file's URL first, the old download as the fallback; the first answer that is a full
+        # holdings file is kept (at most one request per URL, under the source's budget)
+        text, failed = "", []
+        for url in ih.URLS:
+            try:
+                r = get(url, source=ih.SOURCE, headers={"User-Agent": "kaibot-data/1.0", "Accept": "text/csv"},
+                        attempts=3, max_bytes=5_000_000)
+            except HttpError as e:
+                failed.append(f"HTTP {e.status}")
+                continue
+            text = r.body.decode("utf-8-sig", errors="replace")
+            asof, lines = ih.parse_holdings(text)
+            if asof is not None and len(lines) >= ih.MIN_LINES:
+                break
+            failed.append("a web page" if ih.is_web_page(text) else f"{len(lines)} equity lines")
+        if not text:
+            print(f"Holdings file not downloaded ({', '.join(failed)}): no comparison tonight.")
             print("UNREADABLE: download failed")
             return 1
-        text = r.body.decode("utf-8-sig", errors="replace")
+        if failed:
+            print(f"Holdings: {len(failed)} URL(s) gave no full file first ({', '.join(failed)}).")
         p = data / SAVED
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)

@@ -94,3 +94,67 @@ def test_the_script_runs_offline_from_a_file(m, tmp_path, capsys):
     mod = load_script("fetch_index_holdings")
     assert mod.main(["--data", str(tmp_path), "--file", str(f)]) == 0
     assert capsys.readouterr().out.strip().splitlines()[-1].startswith("OK")
+
+
+def test_the_fund_page_in_place_of_the_file_is_named_as_such(m, tmp_path):
+    """#1494: on 15 Dec 2026 the old .ajax URL answered with the fund's web page: UNREADABLE, and the reason says so."""
+    page = '<!DOCTYPE html>\n<html><head><title>iShares Core S&P 500 ETF | IVV</title></head><body></body></html>'
+    rep = ih.run(m, page, tmp_path, datetime(2026, 12, 15, 2, tzinfo=UTC))
+    assert rep["verdict"] == "UNREADABLE" and "web page" in rep["why"]
+    assert ih.is_web_page(page) and not ih.is_web_page(holdings(D3, ["AAPL"]))
+
+
+def test_the_file_as_served_in_december_2026_is_read(m):
+    """#1494: latest-holdings.csv (14 Dec 2026): a blank line before the header and a Type column."""
+    ours = sorted(ih.our_tickers(m, D3).values())
+    text = ("iShares Core S&P 500 ETF\nFund Holdings as of,\"Dec 11, 2026\"\nInception Date,\"May 15, 2000\"\n"
+            "Shares Outstanding,\"1,128,100,000.00\"\nStock,\"-\"\nBond,\"-\"\nCash,\"-\"\nOther,\"-\"\n\n"
+            "Ticker,Name,Type,Sector,Asset Class,Market Value,Weight (%),Notional Value,Quantity,Price,Location,"
+            "Exchange,Currency,FX Rate,Market Currency,Accrual Date,Notional Weight\n"
+            + "\n".join(f'"{t.replace(".", "")}","N","EQUITY","Information Technology","Equity","1","0.1","1","1",'
+                        '"1","United States","NASDAQ","USD","1.00","USD","-","0.1"' for t in ours)
+            + '\n"USD","USD CASH","CASH","Cash and/or Derivatives","Cash","1","0","1","1","1","United States","-",'
+              '"USD","1.00","USD","-","0"\n\n"The content contained herein is owned or licensed by BlackRock"\n')
+    asof, t = ih.parse_holdings(text)
+    assert asof == D3 and len(t) == len(ours)
+
+
+def test_the_holdings_file_url_comes_first_and_the_old_one_is_the_fallback():
+    assert ih.URLS[0].endswith("/latest-holdings.csv") and ih.URLS[0].startswith("https://www.ishares.com/")
+    assert "fileType=csv" in ih.URLS[-1] and len(ih.URLS) == 2
+
+
+def test_the_script_tries_the_next_url_when_one_answers_a_web_page(m, tmp_path, capsys, monkeypatch):
+    from daily_helpers import load_script
+
+    mod = load_script("fetch_index_holdings")
+    good = holdings(D3, sorted(ih.our_tickers(m, D3).values()))
+    asked = []
+
+    class R:
+        def __init__(self, text):
+            self.body, self.status = text.encode(), 200
+
+    def fake_get(url, **kw):
+        asked.append(url)
+        return R("<!DOCTYPE html><html></html>" if url == ih.URLS[0] else good)
+
+    monkeypatch.setattr(mod, "get", fake_get)
+    assert mod.main(["--data", str(tmp_path)]) == 0
+    assert asked == list(ih.URLS)
+    assert capsys.readouterr().out.strip().splitlines()[-1].startswith("OK")
+    assert (tmp_path / mod.SAVED).read_text() == good
+
+
+def test_the_script_says_web_page_when_every_url_answers_one(m, tmp_path, capsys, monkeypatch):
+    from daily_helpers import load_script
+
+    mod = load_script("fetch_index_holdings")
+
+    class R:
+        body, status = b"<!DOCTYPE html><html></html>", 200
+
+    monkeypatch.setattr(mod, "get", lambda url, **kw: R())
+    assert mod.main(["--data", str(tmp_path)]) == 0
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    assert last.startswith("UNREADABLE") and "web page" in last
