@@ -434,3 +434,42 @@ def require(rule: str, root: Path | str | None = None, *, committed: bool = True
     if problem:
         raise PreregError(problem)
     return p.sha256
+
+
+# ---------------------------------------------------------------- #1392: a user rule's frozen pre-registration
+
+USER_RULE = re.compile(r"user_rule_[1-9][0-9]{0,17}")
+_FROZEN_HEADINGS = ("## The rule", "## Hypothesis", "## How it is judged")
+
+
+def require_frozen(rule: str, text: str | None, sha256: str | None) -> str:
+    """The database variant of `require` for a user's rule card (decision 25 section 2 point 2): the frozen
+    `prereg_text` of `kaibot.user_rule` IS the pre-registration, keyed by its `prereg_sha256`.
+
+    Why the database and not a file under docs/prereg/: the freeze, the budget check and the queued request are one
+    transaction in `kb_rule_freeze` (migration 0073), the row's text and hash cannot change afterwards (its guard
+    trigger), and a user cannot open a pull request. A file written later by PR would be a copy made after the
+    request, which is what a pre-registration must not be.
+
+    Returns the sha256, or raises `PreregError`: not a user rule's name, no text, a hash that is not the text's, a
+    text that is not this rule's (its `Rule` line), lacks a section of 0073's plan, still has a placeholder, or
+    declares itself a primary hypothesis (decision 23: a user rule is exploratory, never its family's primary)."""
+    if not USER_RULE.fullmatch(rule or ""):
+        raise PreregError(f"{rule!r} is not a user rule (user_rule_<id>)")
+    if not isinstance(text, str) or not text.strip():
+        raise PreregError(f"{rule}: no frozen pre-registration")
+    got = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    if got != sha256:
+        raise PreregError(f"{rule}: the frozen pre-registration's sha256 is {got}, the row says {sha256!r}")
+    if f"- **Rule:** `{rule}`" not in text or not re.search(r"^#\s+Pre-registration: user rule ", text, re.M):
+        raise PreregError(f"{rule}: the frozen text is the pre-registration of another rule")
+    if "- **Status:** pre-registered (frozen)" not in text:
+        raise PreregError(f"{rule}: the text is not marked frozen")
+    missing = [h for h in _FROZEN_HEADINGS if not re.search(rf"^{re.escape(h)}\s*$", text, re.M)]
+    if missing:
+        raise PreregError(f"{rule}: the frozen text lacks {', '.join(missing)}")
+    if _PLACEHOLDER.search(text) or "(not written yet)" in text:
+        raise PreregError(f"{rule}: the frozen text is unfinished")
+    if primary_of(text):
+        raise PreregError(f"{rule}: a user rule is never a family's primary hypothesis (decision 23)")
+    return got

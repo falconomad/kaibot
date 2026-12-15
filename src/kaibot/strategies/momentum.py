@@ -74,10 +74,12 @@ def week_number(d: date) -> int:
     return int((days + 3) // 7)
 
 
-def is_weekly_decision(prev: date, fill: date) -> bool:
-    """`fill` is the first session of its week that falls on Wednesday or later (Wednesday itself when it trades)."""
-    late = fill.weekday() >= DECISION_WEEKDAY
-    return late and not (prev.weekday() >= DECISION_WEEKDAY and week_number(prev) == week_number(fill))
+def is_weekly_decision(prev: date, fill: date, weekday: int = DECISION_WEEKDAY) -> bool:
+    """`fill` is the first session of its week that falls on `weekday` or later (that day itself when it trades;
+    Monday = 0). The default is every pre-registered rule's Wednesday; #1392 (decision 25): a user rule card names
+    its own day, and a holiday moves it to the next session of the same week (none left that week: no decision)."""
+    late = fill.weekday() >= weekday
+    return late and not (prev.weekday() >= weekday and week_number(prev) == week_number(fill))
 
 
 def is_monthly_decision(prev: date, fill: date) -> bool:
