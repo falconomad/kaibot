@@ -553,7 +553,8 @@ def render(res: dict) -> str:
         out.append("No book report was found.")
     else:
         out += ["B2 is the owner's goal metric (decision 24, 8 Dec 2026): the book beats SPY outright, its total "
-                "return over the judged sessions above SPY's; drawdown is printed, not judged. Gate v3.1 (decision "
+                "return over the judged sessions above SPY's, and (#1247, decision 24 s.8.3) its maximum drawdown no "
+                "deeper than 1.1x SPY's over the same sessions. Gate v3.1 (decision "
                 "18): B2 also needs the chance test: the book's Sharpe over SPY's, deflated by N, the configurations "
                 "logged for the book's idea. `hindsight` in the verdict: an amendment of the pre-registration was "
                 "committed after the first logged run.", "",
