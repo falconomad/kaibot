@@ -648,12 +648,13 @@ class StoreLoader:
         narrow view)."""
         return self.ticker_key.get(symbol, symbol)
 
-    def not_tradable(self) -> dict | None:
+    def not_tradable(self, today: date | None = None) -> dict | None:
         """Audit 3, E-1, for the path's start (no bars are read; None in mode "today"): the current index members
         the live view will not trade because the store holds them under a key that is not a ticker. `key`: the key
         `sp500_pit.Membership.key_map` picks for each (its universe ticker, else its SYMBOL@ASOF key in the store).
         {"members": current members, "not_mapped": [keys]}. The tradable count is not here: it needs the evening's
-        prices (a bar of the session, price, liquidity), so it is said at each decision."""
+        prices (a bar of the session, price, liquidity), so it is said at each decision. D4-7: `today` is the
+        session date the membership stands on (the engine passes its New York date; None: the machine's date)."""
         if self.mode != "pit":
             return None
         import yaml
@@ -664,7 +665,7 @@ class StoreLoader:
         cfg = yaml.safe_load(self.universe_file.read_text())
         listed = {str(x) for syms in cfg["sectors"].values() for x in syms}
         have = set(DailyStore(self.root / "daily").keys())
-        ms = Membership.load(universe=self.universe_file)
+        ms = Membership.load(universe=self.universe_file, today=today)  # D4-7: the engine's session date
         current = sorted(ms.current())
         keys = {c: next((k for k in ms.keys(c) if k in listed or k in have), None) for c in current}
         if not self.wide:
@@ -850,6 +851,8 @@ def decision_universe(data: DailyData) -> dict:
     except Exception as e:  # noqa: BLE001 - a count must never stop a decision
         return {"error": type(e).__name__}
     out = {k: int(u[k]) for k in ("stocks", "members", "tradable")}
+    if asof := (getattr(data, "notes", None) or {}).get("membership_asof"):  # D4-7: the rows in force that day
+        out["membership_asof"] = str(asof)
     if u.get("wide"):  # #849: a decision on the full-index view says so
         out["universe"] = FULL_INDEX
     return out
@@ -1368,7 +1371,7 @@ class LiveDaily:
         if ask is None:
             return
         try:
-            got = ask()
+            got = ask(today=self.now().astimezone(NY).date())  # D4-7: the session date, not the machine's
             if got and (got.get("not_mapped") or got.get("no_sector")):
                 self._say_not_tradable({"at": "start", "members": got.get("members")}, got.get("not_mapped") or [],
                                        no_sector=got.get("no_sector") or ())
