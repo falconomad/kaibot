@@ -48,7 +48,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def test_the_review_day_is_the_owners():
-    assert prereg.PRIMARY_REQUIRED_AFTER == date(2027, 1, 31)
+    assert date(2027, 1, 31) == prereg.PRIMARY_REQUIRED_AFTER
     text_ = (ROOT / "docs" / "decisions" / "24_b2_beat_spy.md").read_text()
     assert "31 Jan 2027" in text_ and "#1475" in text_
 
