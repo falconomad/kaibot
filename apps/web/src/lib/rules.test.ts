@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
-  lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, stateLine, tiles, toggleSignal,
+  experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, stateLine, tiles, toggleSignal,
   toWire, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
@@ -177,5 +177,41 @@ describe("rule names fit the storage", () => {
     expect(copyName("Quality dip")).toBe("Quality dip (copy)");
     expect(copyName("y".repeat(40)).length).toBeLessThanOrEqual(40);
     expect(copyName("y".repeat(40)).endsWith("… (copy)")).toBe(true);
+  });
+});
+
+describe("R7 refusals (#1474): every server error is one plain sentence", () => {
+  const err = (code: string, message = "x", hint?: string) => Object.assign(new Error(message), { code, hint });
+  const kb412 = (hint: string) => err("KB412", `only a rule that passed its own test can run as a paper experiment (this rule: ${hint})`, hint);
+  it.each([
+    ["draft", "This rule is still a draft. Freeze it and let its test run first."],
+    ["queued", "This rule's test hasn't run yet, so it can't run as a paper experiment."],
+    ["testing", "This rule's test is still running, so it can't run as a paper experiment yet."],
+    ["could_not_run", "This rule's test couldn't run, so it can't run as a paper experiment."],
+    ["no_result", "This rule's test has no result yet, so it can't run as a paper experiment."],
+    ["did_not_pass", "This rule didn't pass its test, so it can't run as a paper experiment."],
+    ["retired", "This rule is retired, so it can't run as a paper experiment."],
+  ])("KB412 %s", (hint, sentence) => { expect(experimentRefusal(kb412(hint))).toBe(sentence); });
+  it("KB412 with an unknown or missing hint still says why in words", () => {
+    expect(experimentRefusal(kb412("something_new"))).toBe("Only a rule that passed its own test can run as a paper experiment.");
+    expect(experimentRefusal(err("KB412"))).toBe("Only a rule that passed its own test can run as a paper experiment.");
+  });
+  it("22023 names the field that was refused", () => {
+    expect(experimentRefusal(err("22023", "p_ends_on: a date after today and at most a year ahead"))).toBe("Choose an end date after today and at most a year ahead.");
+    expect(experimentRefusal(err("22023", "p_confirm_first: 1 to 52 weeks"))).toBe("The weeks you confirm first must be between 1 and 52.");
+    expect(experimentRefusal(err("22023", "p_idem: this key was used for another rule"))).toBe("This request didn't go through. Reload the page and try again.");
+    expect(experimentRefusal(err("22023", "p_idem: 8 to 64 letters, digits, - or _"))).toBe("This request didn't go through. Reload the page and try again.");
+    expect(experimentRefusal(err("22023", "anything else"))).toBe("Something in the form wasn't accepted. Check the end date and try again.");
+  });
+  it("55000, P0002 and 42501", () => {
+    expect(experimentRefusal(err("55000", "this rule already has a paper experiment"))).toBe("This rule already has a paper experiment.");
+    expect(experimentRefusal(err("P0002", "no such rule"))).toBe("This rule isn't saved under your account, so nothing was started.");
+    expect(experimentRefusal(err("42501", "not authorised"))).toBe("Only the owner can start a paper experiment. Sign in again and retry.");
+  });
+  it("anything else never shows the raw error", () => {
+    for (const e of [new Error("TypeError: Failed to fetch"), err("XX000", "internal: boom"), "weird", null, undefined]) {
+      const s = experimentRefusal(e);
+      expect(s).toBe("Nothing was started. Check your connection and try again.");
+    }
   });
 });

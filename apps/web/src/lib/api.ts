@@ -166,7 +166,7 @@ export interface TradeDetail {
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supa.rpc(fn, args);
-  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint });
   return data as T;
 }
 
