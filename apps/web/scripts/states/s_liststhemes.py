@@ -98,6 +98,17 @@ def _run(browser, dist, fails: list[str]) -> None:
             look(pg, f"lt_builder_theme_{tag}", w, fails,
                  must=("A theme", "Stocks in Theme: Semiconductors + 2 more", "19 accepted", "Save as a list",
                        "Nothing is bought until the rule passes its test and you confirm it"))
+            # webfix16: a window crossing 760 px swaps the builder's phone and desktop layouts (the full-page screenshot
+            # above did it by accident, and lost the picks); the picked themes and the save must survive it
+            pg.set_viewport_size({"width": 700 if w > 760 else 1000, "height": h})
+            pg.wait_for_timeout(600)
+            pg.set_viewport_size({"width": w, "height": h})
+            pg.wait_for_timeout(600)
+            kept = pg.evaluate("document.querySelectorAll('.themes-pick button[aria-pressed=\"true\"]').length")
+            if kept != 3:
+                fails.append(f"lists @{w} {tag}: crossing 760 px and back lost the picked themes ({kept} of 3 still picked)")
+                ctx.close()
+                continue
             pg.get_by_role("button", name="Save as a list").click()
             pg.wait_for_timeout(2000)
             body = look(pg, f"lt_builder_saved_{tag}", w, fails, must=("Saved as your list “Theme: Semiconductors + 2 more”.",))

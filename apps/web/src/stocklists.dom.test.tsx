@@ -149,3 +149,74 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     expect((document.getElementById("ml-name") as HTMLInputElement).value).toBe("Theme: Banks (2)");
   });
 });
+
+// webfix15: the picked themes live in the builder, not in the theme tiles. On a phone the builder shows one field at a
+// time, so "Next" and "Back" unmount field 1; a window that crosses 760 px (a phone turned sideways, a narrowed desktop
+// window, a full-page screenshot) swaps the two layouts. Either way the picked themes were lost and "Save as a list"
+// went back to disabled ("Pick one or more themes") with the theme radio still on.
+function phoneMedia(initial: boolean) {
+  const subs = new Set<() => void>();
+  const state = { phone: initial };
+  window.matchMedia = ((query: string) => ({
+    get matches() { return /max-width: 760px/.test(query) ? state.phone : /prefers-reduced-motion/.test(query); },
+    media: query, onchange: null,
+    addEventListener: (_: string, f: () => void) => { subs.add(f); }, removeEventListener: (_: string, f: () => void) => { subs.delete(f); },
+    addListener() {}, removeListener() {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  return async (phone: boolean) => { state.phone = phone; await act(async () => { subs.forEach((f) => f()); }); };
+}
+
+describe("picked themes survive a layout change", () => {
+  async function pickTwo() {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    await click(byLabel("radio", "A theme"));
+    await settle();
+    await click(tile("AI chips"));
+    await click(tile("Cloud"));
+    await settle(20);
+    expect(button("Save as a list")?.disabled).toBe(false);
+  }
+  const pressed = () => [...document.querySelectorAll<HTMLButtonElement>(".themes-pick button[aria-pressed='true']")].map((b) => b.id);
+
+  it("phone: Next to field 2 and Back keeps the picked themes and the save", async () => {
+    phoneMedia(true);
+    await pickTwo();
+    await click(button(/^Next: Looks for/));
+    await settle();
+    await click(button("Back"));
+    await settle(20);
+    expect(byLabel("radio", "A theme")?.getAttribute("aria-checked")).toBe("true");
+    expect(pressed()).toEqual(["rb-th-chips", "rb-th-cloud"]);
+    expect(page()).toContain("Saves 19 checked stocks as “Theme: AI chips + Cloud”");
+    expect(button("Save as a list")?.disabled).toBe(false);
+    await click(button("Save as a list"));
+    await settle(20);
+    expect(db.saves.map((s) => [s.name, s.symbols.length])).toEqual([["Theme: AI chips + Cloud", 19]]);
+  });
+
+  it("desktop to phone width and back keeps the picked themes and the save", async () => {
+    const set = phoneMedia(false);
+    await pickTwo();
+    await set(true);
+    await settle(20);
+    await set(false);
+    await settle(20);
+    expect(pressed()).toEqual(["rb-th-chips", "rb-th-cloud"]);
+    expect(button("Save as a list")?.disabled).toBe(false);
+  });
+
+  it("choosing another universe and then A theme again starts from no theme", async () => {
+    phoneMedia(false);
+    await pickTwo();
+    await click(byLabel("radio", "A theme"));  // the radio already on: nothing changes
+    await settle();
+    expect(pressed()).toEqual(["rb-th-chips", "rb-th-cloud"]);
+    await click(byLabel("radio", "The S&P 500"));
+    await settle();
+    await click(byLabel("radio", "A theme"));
+    await settle();
+    expect(pressed()).toEqual([]);
+    expect(button("Save as a list")?.disabled).toBe(true);
+  });
+});

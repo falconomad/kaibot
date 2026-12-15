@@ -419,6 +419,12 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
     if drift != [600] or home_at == tab_at:
         fails.append(f"the glow did not drift once in 600 ms on a tab change: {drift}, moved={home_at != tab_at}")
     pg.evaluate("history.pushState({}, '', '/start'); dispatchEvent(new PopStateEvent('popstate'))")
+    # #1319 (UI-01): the mock has a run in progress, so New run first says what starting over sells (step 0) and the
+    # four steps come only after "Sell all and start over" (which only moves on: the sale is sent at the last step).
+    pg.wait_for_selector(".startover")
+    if "You have a run in progress" not in pg.inner_text(".startover"):
+        fails.append("New run with a run in progress does not say so before the steps")
+    pg.get_by_role("button", name="Sell all and start over").click()
     pg.wait_for_selector(".steps")
     on_start = pg.evaluate(LOGO_MOTION)
     pg.evaluate("history.pushState({}, '', '/'); dispatchEvent(new PopStateEvent('popstate'))")
