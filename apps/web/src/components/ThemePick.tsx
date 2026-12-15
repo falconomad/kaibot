@@ -4,7 +4,7 @@
 // only the accepted tickers as one of the owner's lists ("Theme: Semiconductors"), never overwriting a list of the
 // same name. A theme is only a starting point: it picks which stocks a rule may buy, and nothing trades from it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useRunCtx } from "./Shell";
 import { ListCheck, Stack, useListCheck } from "./RuleListPick";
 import { api } from "../lib/api";
@@ -27,11 +27,16 @@ export function useThemes(): Themes {
 
 type Save = { kind: "idle" } | { kind: "saving" } | { kind: "error"; text: string };
 
-/** Pick themes, see their stocks checked, save them as a list. `onSaved` gets the saved list's name. */
-export function ThemeLists({ onSaved, idPrefix = "th" }: { onSaved: (name: string) => void; idPrefix?: string }) {
+/** Pick themes, see their stocks checked, save them as a list. `onSaved` gets the saved list's name.
+ *  `picked` lets a parent keep the chosen themes when this unmounts: the rule builder on a phone shows one field at a
+ *  time, and a window crossing 760 px swaps its layout; without it the picks were lost and the save went disabled. */
+export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
+  onSaved: (name: string) => void; idPrefix?: string; picked?: [string[], Dispatch<SetStateAction<string[]>>];
+}) {
   const themes = useThemes();
   const qc = useQueryClient();
-  const [keys, setKeys] = useState<string[]>([]);
+  const own = useState<string[]>([]);
+  const [keys, setKeys] = picked ?? own;
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const symbols = useMemo(() => themeUnion(themes, keys), [themes, keys]);
   const name = themeListName(keys.map((k) => themes[k]?.label ?? k));

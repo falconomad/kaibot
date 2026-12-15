@@ -63,6 +63,8 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   // Field 1 offers three choices; a theme is saved as one of the owner's lists, so the stored universe stays sp500 | list.
   const [pick, setPick] = useState<"sp500" | "theme" | "list">(fields.universe);
   const [fromTheme, setFromTheme] = useState<string | null>(null);
+  // the themes picked in field 1, kept here: on a phone "Next" unmounts field 1, and crossing 760 px swaps the layout
+  const themeKeys = useState<string[]>([]);
   // a list chosen or saved before the library knew it: fill in its id once the library has it (0073 stores list_id)
   useEffect(() => {
     if (fields.universe !== "list" || !fields.list || fields.listId !== null) return;
@@ -107,6 +109,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
       <RadioGroup label="Picks from" className="rules-choices" optClass="rules-choice" value={pick}
         onChange={(v) => {
           setPick(v); setFromTheme(null);
+          if (v !== pick) themeKeys[1]([]);
           // choosing a theme starts from no list: the rule picks from the theme's list once it is saved
           edit(() => setFields((f) => (v === "sp500" ? { ...f, universe: "sp500", list: null, listId: null }
             : v === "theme" ? { ...f, universe: "list", list: null, listId: null } : { ...f, universe: "list" })));
@@ -114,7 +117,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
         options={[{ value: "sp500" as const, label: "The S&P 500", content: <Choice title="The S&P 500" line="About 500 large US companies." /> },
           { value: "theme" as const, label: "A theme", content: <Choice title="A theme" line="Start from stocks grouped by theme; saved as one of your lists." /> },
           { value: "list" as const, label: "One of my lists", content: <Choice title="One of my lists" line={`Every ticker must pass the ticker check; at least ${LIST_MIN} stocks.`} /> }]} />
-      {pick === "theme" && <ThemeLists idPrefix="rb-th" onSaved={(nm) => {
+      {pick === "theme" && <ThemeLists idPrefix="rb-th" picked={themeKeys} onSaved={(nm) => {
         setPick("list"); setFromTheme(nm);
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
       }} />}

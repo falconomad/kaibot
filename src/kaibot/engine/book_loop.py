@@ -48,6 +48,10 @@ def tick(eng) -> dict:
     if not clk["is_open"]:
         return eng._tick_closed(clk, now)
     if eng.run is None and not eng._md_exits:  # (a flatten sale still to book keeps the loop going)
+        # #1420: the stopped engine still books the venue's fills (read only: its sync sends nothing new) and
+        # retries a reconciliation whose read failed
+        eng._daily_step("sync", lambda: eng.daily.sync())
+        eng._retry_failed_reconcile()
         return eng._daily_status({"state": "idle", "note": "no paper run: start one from the dashboard",
                                   "account_clean": eng.account_clean})
     if eng.run is not None and (eng.day is None or eng.day.day != now.astimezone(NY).date()):

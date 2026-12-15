@@ -15,8 +15,10 @@
   .rule-lines > div, .rule-ev > div { display: grid; grid-template-columns: 150px 1fr; gap: 14px; }
   .rule-lines dd, .rule-ev dd { margin: 0; }
 }
-.rule-card-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 0 0; }
+.rule-card-links { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 6px 0 0; }
 .rule-card-links a, .rule-ev a { color: var(--sea-text); }
+/* a 44 px tap target on a phone (check:mobile): the two links sit in a row of their own, not inside a sentence */
+.rule-card-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 .rule-level-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .rule-level-name { font-size: var(--t-md); }
