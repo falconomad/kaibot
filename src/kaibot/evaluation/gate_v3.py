@@ -41,8 +41,10 @@ return sleeve has nothing to compare and holds B7. B7 only adds a condition, so 
 B2, the owner's goal metric (decision 24, 8 Dec 2026, #731/#875/#710/#897): the book must beat SPY OUTRIGHT. B2's
 mark holds only when the book's total return over the judged sessions is above SPY's total return over the same
 sessions (`book.b2_spy`: `total_return_over_spy`, `above_points: 0`). Gate v2 mark 2's two branches ("SPY - 2 points
-at <= 0.75x SPY's drawdown, or SPY + 1 point at <= 1.1x") are replaced; drawdown is printed, not judged. The chance
-test of gate v3.1 still has to hold as well.
+at <= 0.75x SPY's drawdown, or SPY + 1 point at <= 1.1x") are replaced. Since #1247 (the owner's decision #1273 option
+D, decision 24 section 8.3) B2 also needs the book's maximum drawdown no deeper than `max_drawdown_vs_spy_max` (1.1)
+times SPY's over the same sessions; the loader refuses a missing ceiling or one above 1.1 (it may only be tightened).
+The chance test of gate v3.1 still has to hold as well.
 
 Every series is cut to the research window first. Sessions in the hold-out are dropped before any number is
 computed and are counted in the report (`sessions_in_holdout_dropped`).
@@ -84,6 +86,7 @@ REQUIRED = {
 }
 KINDS = ("selection", "timing")
 B2_STATISTIC = "total_return_over_spy"  # decision 24 (the owner, 8 Dec 2026): the book beats SPY outright
+B2_DRAWDOWN_CEILING_MAX = 1.1  # #1247 (decision 24 s.8.3, owner 14 Dec 2026): drawdown <= 1.1x SPY's; only tightened
 TIERS = ("full", "evidence_based")
 EVIDENCE_LABEL = "evidence-based, not proven here"
 # #876 (M26 12.7, audit 3 S-12): what the label is worth, printed with it. By simulation (the rule, five neighbours
@@ -209,6 +212,12 @@ class GateV3:
             raise ValueError(f"config/gate_v3.yaml: book.b2_spy must say `statistic: {B2_STATISTIC}` and "
                              "`above_points` (a number, at least 0): the owner's goal metric of 8 Dec 2026 "
                              "(decision 24) is that the book beats SPY outright, and it may only be tightened")
+        ceil = b2m.get("max_drawdown_vs_spy_max")
+        if isinstance(ceil, bool) or not isinstance(ceil, int | float) or not math.isfinite(float(ceil)) \
+                or not 0.0 < float(ceil) <= B2_DRAWDOWN_CEILING_MAX:
+            raise ValueError(f"config/gate_v3.yaml: book.b2_spy.max_drawdown_vs_spy_max={ceil!r} must be a number in "
+                             f"(0, {B2_DRAWDOWN_CEILING_MAX:g}]: the owner's drawdown ceiling of 14 Dec 2026 "
+                             "(decision 24 section 8.3, #1247) is required and may only be tightened")
         cap = (cfg.get("evidence_based") or {}).get("book_budget_max_pct", EVIDENCE_BUDGET_MAX_PCT)
         if isinstance(cap, bool) or not isinstance(cap, int | float) or not 0 <= float(cap) <= EVIDENCE_BUDGET_MAX_PCT:
             raise ValueError(f"config/gate_v3.yaml: evidence_based.book_budget_max_pct={cap!r} must be a number in "
@@ -1182,7 +1191,8 @@ def b2(gate: GateV3, net: pd.Series, spy: pd.Series, intervals: bool = True,
     """The owner's goal metric (decision 24, 8 Dec 2026): the book beats SPY OUTRIGHT. The mark holds only when the
     book's total return over the judged sessions is above SPY's total return over the same sessions by more than
     `above_points` (0): a tie is not a win. `net` and `spy` are the same sessions (`_cut_book` aligns them), so this
-    is the same as the book's CAGR being above SPY's. Drawdown is printed, not judged. AND (gate v3.1, #701) the
+    is the same as the book's CAGR being above SPY's. AND (#1247, decision 24 s.8.3) the book's maximum drawdown is
+    no deeper than `max_drawdown_vs_spy_max` (1.1) x SPY's over the same sessions (inclusive). AND (gate v3.1, #701) the
     chance test `b2_chance` with N = `configurations` must hold. The paired bootstrap intervals are printed, not
     judged."""
     m = gate.cfg["book"]["b2_spy"]
@@ -1194,9 +1204,12 @@ def b2(gate: GateV3, net: pd.Series, spy: pd.Series, intervals: bool = True,
     points = (c - cs) * 100.0
     tr_points = (tr - trs) * 100.0
     beats = bool(tr_points > above)
+    ceiling = float(m["max_drawdown_vs_spy_max"])
+    within = bool(dd <= ceiling * dds)
     numbers = {"total_return": tr, "spy_total_return": trs, "total_return_vs_spy_points": tr_points,
                "beats_spy": beats, "cagr": c, "spy_cagr": cs, "cagr_vs_spy_points": points, "max_drawdown": dd,
-               "spy_max_drawdown": dds, "max_drawdown_vs_spy": dd / dds if dds > 0 else math.inf}
+               "spy_max_drawdown": dds, "max_drawdown_vs_spy": dd / dds if dds > 0 else (0.0 if dd <= 0 else math.inf),
+               "drawdown_within_ceiling": within}
     if intervals:
         rows = bootstrap_paths(gate, net.size)
         a, s = net.to_numpy()[rows], spy.to_numpy()[rows]
@@ -1212,12 +1225,16 @@ def b2(gate: GateV3, net: pd.Series, spy: pd.Series, intervals: bool = True,
                        bootstrap_share_shallower_drawdown=float((dda < dds_).mean()))
     chance = b2_chance(gate, net, spy, configurations)
     numbers["chance"] = {"met": chance["met"], **chance["numbers"], "why": chance["why"]}
-    met = _all([beats, chance["met"]])
+    met = _all([beats, within, chance["met"]])
     why = [] if beats else [f"the book's total return {tr:.2%} is not above SPY's {trs:.2%} over the same sessions "
                             f"({tr_points:+.2f} points)"]
+    if not within:
+        why.append(f"the book's maximum drawdown {dd:.2%} is deeper than {ceiling:g}x SPY's {dds:.2%} over the same "
+                   "sessions")
     if chance["met"] is not True:
         why.append(chance["why"])
-    return _mark(met, numbers, {"statistic": m["statistic"], "above_points": above, "chance": chance["limit"]},
+    return _mark(met, numbers, {"statistic": m["statistic"], "above_points": above,
+                                "max_drawdown_vs_spy_max": ceiling, "chance": chance["limit"]},
                  "; ".join(why))
 
 
@@ -1536,7 +1553,8 @@ SLEEVE_LABELS = {"s1": "S1. Return above the same amount of SPY", "s2": "S2. The
                  "s4": "S4. Deflated Sharpe against the family's own configurations",
                  "s5": "S5. Holds on the point-in-time universe", "s6": "S6. Every neighbour is above zero too"}
 BOOK_LABELS = {"b1": "B1. Net return positive overall and in enough calendar years",
-               "b2": "B2. Total return above SPY's (the owner's goal, decision 24)",
+               "b2": "B2. Total return above SPY's and drawdown no deeper than 1.1x SPY's (the owner's goal, "
+                     "decision 24)",
                "b3": "B3. B1 and B2 at doubled costs",
                "b4": "B4. Holds on the point-in-time universe", "b5": "B5. Every neighbour passes B1",
                "b6": "B6. Every return sleeve in the book has passed the sleeve test",
@@ -1656,6 +1674,12 @@ def render_book(rep: dict) -> str:
             f"| Total return | {_pct(n.get('total_return'))} | {_pct(n.get('spy_total_return'))} |",
             f"| CAGR | {_pct(n['cagr'])} | {_pct(n['spy_cagr'])} |",
             f"| Max drawdown | {_pct(n['max_drawdown'])} | {_pct(n['spy_max_drawdown'])} |", ""]
+    lim2 = m["b2"].get("limit") or {}
+    if lim2.get("max_drawdown_vs_spy_max") is not None and "drawdown_within_ceiling" in n:
+        out.append(f"- B2 drawdown ceiling (#1247, decision 24 s.8.3): the book's max drawdown "
+                   f"{_pct(n['max_drawdown'])} against {lim2['max_drawdown_vs_spy_max']:g}x SPY's "
+                   f"{_pct(n['spy_max_drawdown'])}: "
+                   + ("within the ceiling." if n["drawdown_within_ceiling"] else "deeper than the ceiling."))
     if "cagr_vs_spy_points_interval" in n:
         lo, hi = n["cagr_vs_spy_points_interval"]
         dlo, dhi = n["max_drawdown_vs_spy_interval"]

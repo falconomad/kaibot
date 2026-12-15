@@ -100,7 +100,8 @@ def test_marks_are_those_of_decision_16():
                                        "trial_sharpes": "active_return"}  # decision 18 s.6 (#702)
     assert b["b1_return"]["positive_years_share_min"] == 0.6 and b["b1_return"]["years_min"] == 8
     # B2 is the owner's goal metric of 8 Dec 2026 (decision 24): the book beats SPY outright on total return
-    assert b["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0}
+    assert b["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0,
+                           "max_drawdown_vs_spy_max": 1.1}  # #1247 (owner, 14 Dec 2026): decision 24 s.8.3
     assert b["b3_costs"]["costs_multiple"] == 2.0 and b["cash"]["judged"] == "zero"  # #1248: dated convention
     # gate v2's requirements, and since #876 (decision 18 s.12) the 15:50 fill of decision 19 option B
     v2_need = g2.GateV2.load(ROOT).cfg["gate_b"]["final_requires"]

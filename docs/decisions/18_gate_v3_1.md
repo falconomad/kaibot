@@ -285,4 +285,9 @@ before that edit was `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e51016
 (decision 23's implementation record); nothing judged changes. The hash before that edit was
 `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`.
 
-config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`
+15 Dec 2026: #1247 (audit 4 R-8; the owner's decision #1273 option D, decision 24 section 8.3) added B2's
+drawdown ceiling `book.b2_spy.max_drawdown_vs_spy_max: 1.1`: B2 now also needs the book's maximum drawdown no deeper
+than 1.1 x SPY's over the same sessions. The hash before that edit was
+`9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`.
+
+config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`

@@ -559,6 +559,14 @@ jobs:
     args: []
     posts_to_issue: 1248
     note: "re-score under the dated idle-cash convention of config/gate_v3.yaml (#1248)"
+  # #1247 (audit 4 R-8; owner decision #1273 option D, decision 24 s.8.3): B2 also judges the book's max drawdown
+  # against 1.1x SPY's (`book.b2_spy.max_drawdown_vs_spy_max`). Decision 24 section 6 names the previous gate hash and
+  # this job. It re-scores the stored reports under the new gate; it runs no rule and logs no trial.
+  - id: gate-v3-rescore-b2-drawdown-1247-2026-12-15
+    script: scripts/gate_v3_rescore.py
+    args: []
+    posts_to_issue: 1247
+    note: "re-score under the B2 drawdown ceiling of config/gate_v3.yaml (#1247)"
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
