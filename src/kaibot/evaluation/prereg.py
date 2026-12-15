@@ -369,8 +369,68 @@ def _design_saw_holdout(fields: dict[str, str], rel: Path) -> bool | None:
     return None
 
 
+# #1475 (owner decision #1273 option C, decision 24 section 8.2): a rule pre-registered after the 31 Jan 2027 review
+# must say whether it is its family's one primary hypothesis, before its run; rules registered on or before it are
+# unchanged (no retroactive refusal).
+PRIMARY_REQUIRED_AFTER = date(2027, 1, 31)
+
+
+def registered_on(p: Prereg) -> date:
+    """The day a rule was pre-registered: its first commit when git was asked (a Date line cannot backdate it),
+    otherwise the file's Date line."""
+    return p.first_committed_at.date() if p.first_committed_at is not None else p.date
+
+
+def primary_required(p: Prereg) -> bool:
+    """#1475: the `Primary hypothesis` line is required (true or false) for a rule registered after the review."""
+    return registered_on(p) > PRIMARY_REQUIRED_AFTER
+
+
+def _primary_problem(p: Prereg, root: Path, committed: bool) -> str | None:
+    rel = p.path.relative_to(root)
+    if primary_required(p) and p.primary is None:
+        return (f"{rel}: a rule pre-registered after the 31 Jan 2027 review (registered "
+                f"{registered_on(p).isoformat()}) must name whether it is its family's one primary hypothesis: add "
+                "the line `- **Primary hypothesis:** true` or `- **Primary hypothesis:** false` and commit it before "
+                "the run (decision 24 section 8.2, #1475).")
+    if not p.primary or not primary_required(p):
+        return None
+    cfg = root / "config" / "gate_v3.yaml"
+    if not cfg.is_file():
+        return None
+    from kaibot.evaluation import gate_v3 as gate_v3_mod  # gate_v3 reads this module; import late
+
+    gate = gate_v3_mod.GateV3.load(root)
+    fam = gate.family_of(p.rule)
+    if fam is None:
+        return None
+    earlier = []
+    for other in gate_v3_mod.family_primaries(gate, fam, root):
+        if other == p.rule:
+            continue
+        try:
+            o = load(other, root, committed=committed)
+        except PreregError:
+            continue
+        if registered_on(o) <= registered_on(p):
+            earlier.append(other)
+    if earlier:
+        return (f"{rel}: family {fam} already names its one primary hypothesis ({', '.join(sorted(earlier))}); a "
+                "family has at most one `true` (decision 23 row 3, decision 24 section 8.2, #1475). Say `false` "
+                "here, before the run.")
+    return None
+
+
 def require(rule: str, root: Path | str | None = None, *, committed: bool = True) -> str:
     """sha256 of the rule's committed pre-registration, or PreregError when the rule may not run yet.
 
+    #1475: a rule pre-registered after the 31 Jan 2027 review must also say `Primary hypothesis: true` or `false`,
+    and a family may name at most one `true` (a later `true` is refused).
+
     `committed=False` skips the git check (unit tests on a temporary folder); real runs leave it on."""
-    return load(rule, root, committed=committed).sha256
+    root = Path(root or ROOT)
+    p = load(rule, root, committed=committed)
+    problem = _primary_problem(p, root, committed)
+    if problem:
+        raise PreregError(problem)
+    return p.sha256

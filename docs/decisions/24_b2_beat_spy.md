@@ -134,6 +134,9 @@ whether it is its family's **one primary hypothesis** (decision 23 row 3; the `-
 test, with Holm across families; every other run of the family stays exploratory and counts in N as today. #1242
 built the field and the N = 1 path; what is left is to make the line **required** (a pre-registration of such a
 rule without it is refused before the run), in its own backend-quant story (#1475).
+The code landed with #1475 (15 Dec 2026): `prereg.require` refuses a rule registered after 31 Jan 2027
+(its first commit, or its Date line outside git) without the line, and a second `true` in a family; the rule
+builder's frozen pre-registration already says `false`.
 
 ### 8.3 B2 gets a drawdown ceiling (option D, R-8)
 
