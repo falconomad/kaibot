@@ -11,7 +11,7 @@ describe("CSS", () => {
     expect(flat(css)).toContain("@media (max-height: 500px) and (pointer: coarse) { header.top { position: static; } }");
   });
   it("M-10: selects are 16 px on touch screens, so iOS does not zoom on focus", () => {
-    expect(flat(css)).toContain("@media (pointer: coarse) { select, select.chip { font-size: 16px; } }");
+    expect(flat(css)).toContain("@media (pointer: coarse) { select, select.chip { font-size: var(--t-md); } }");
   });
   it("M-9: sheets keep their scroll (overscroll contained) and the Strategy dialog is sized in dvh", () => {
     expect(flat(css)).toMatch(/\.sheet-body \{[^}]*overscroll-behavior: contain/);

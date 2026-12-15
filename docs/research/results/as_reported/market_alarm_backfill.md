@@ -1,4 +1,4 @@
-> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): re-run queued on the 726-key view, job `market-alarm-726-c5-2026-12-12` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
+> **Superseded by #812** (the 501-key point-in-time view, before the fix of #817): re-run queued on the corrected point-in-time view (#817), job `market-alarm-726-c5-2026-12-12` ([queue](https://github.com/falconomad/kaibot/blob/main/ops/runner/queue.yaml)); pending.
 
 # Market-event alarm: backfill and the eight comparisons (2026-12-12)
 

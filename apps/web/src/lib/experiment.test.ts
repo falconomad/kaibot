@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Halt } from "./api";
 import { ruleName } from "./explain";
-import { experimentHaltText, experimentTag, experimentView, retesting, verdictWords, experimentsFrom, findExperiment, haltRule, haltTone, multiDayFrom, noDecisionText,
+import { reviewLine, experimentHaltText, experimentTag, experimentView, retesting, verdictWords, experimentsFrom, findExperiment, haltRule, haltTone, multiDayFrom, noDecisionText,
   parseRetired, retirementUndone } from "./experiment";
 
 // The heartbeat detail as #205 (risk/profiles.experiments) and #207 (LiveDaily.status) send it.
@@ -79,7 +79,7 @@ describe("#207 halt rows", () => {
     expect(experimentHaltText(RETIRED, ruleName)).toBe(
       "Experiment ended: Trend momentum retired: its book fell 21.3% from its peak on Fri 20 Nov. It trades no more until you switch it back on.");
     expect(experimentHaltText(BOOK, ruleName)).toBe(
-      "Experiment ended: the multi-day book fell 21.3% from its peak (stop line 21%); its shares are sold, the day rules go on");
+      "Experiment ended: the pot fell 21.3% from its peak (stop line 21%); its shares are sold, the day rules go on");
     expect(experimentHaltText(BACK, ruleName)).toBe("Trend momentum switched back on by you");
     expect(experimentHaltText(halt("drift", "x"), ruleName)).toBeNull();
   });
@@ -110,5 +110,30 @@ describe("the ten-year verdict is the engine's", () => {
     expect(experimentView(e).tip).toMatch(/the engine says the test is being run again/);
     const [no] = experimentsFrom({ experiments: [{ ...EXP_ROW, retest: "yes" }] });
     expect(retesting(no)).toBe(false); // only an explicit true
+  });
+});
+
+describe("reviewLine (#1289, audit 4 P-9)", () => {
+  // a fixed clock: noon in Berlin on each day
+  const at = (d: string) => new Date(`${d}T11:00:00Z`);
+  it("shows nothing 8 days before, the due line from 7 days before to the day, then the pending line", () => {
+    expect(reviewLine("2027-01-31", at("2027-01-23"))).toBeNull();
+    expect(reviewLine("2027-01-31", at("2027-01-24"))).toBe("The experiment ends on Sun 31 Jan 2027. Your review is due.");
+    expect(reviewLine("2027-01-31", at("2027-01-31"))).toBe("The experiment ends on Sun 31 Jan 2027. Your review is due.");
+    expect(reviewLine("2027-01-31", at("2027-02-01"))).toBe("The experiment's end date has passed; your review is pending.");
+  });
+  it("counts the Berlin day: 23:30 UTC on 23 Jan is already 24 Jan in Berlin (UTC+1 in winter)", () => {
+    expect(reviewLine("2027-01-31", new Date("2027-01-23T23:30:00Z"))).toContain("due");
+    expect(reviewLine("2027-01-31", new Date("2027-01-23T22:59:00Z"))).toBeNull();
+  });
+  it("shows nothing without a date, with a bad one, or once a verdict is recorded", () => {
+    expect(reviewLine(null, at("2027-01-30"))).toBeNull();
+    expect(reviewLine("31 Jan", at("2027-01-30"))).toBeNull();
+    expect(reviewLine("2027-01-31", at("2027-02-03"), true)).toBeNull();
+  });
+  it("reads ends_on from the heartbeat's experiment row; an older engine sends none", () => {
+    expect(experimentsFrom({ experiments: [{ ...EXP_ROW, ends_on: "2027-01-31" }] })[0].endsOn).toBe("2027-01-31");
+    expect(experimentsFrom({ experiments: [EXP_ROW] })[0].endsOn).toBeNull();
+    expect(experimentsFrom({ experiments: [{ ...EXP_ROW, ends_on: "soon" }] })[0].endsOn).toBeNull();
   });
 });

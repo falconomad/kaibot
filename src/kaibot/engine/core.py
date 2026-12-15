@@ -221,6 +221,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         market_alarm=None,
         intraday: bool | None = None,
         official_closes=None,
+        store_actions=None,
     ):
         self.broker, self.market, self.store = broker, market, store
         # Third audit, W-1 / W-5: the source of a session's official closes (engine/official_close.Closes; the live
@@ -286,6 +287,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # #266: (day, symbols) -> recent spin-offs and symbol changes (engine/corp_guard.RecentActions), the sourced
         # record by which the multi-day path adopts what Alpaca did to a held position; None: nothing adopted
         self.recent_actions = recent_actions
+        # #1204 (audit 4, E-12): the daily store's action table (engine/live_daily.StoreActions), the second source
+        # of the symbol changes, mergers and spin-offs a paper venue may never apply; None: Alpaca's record only
+        self.store_actions = store_actions
+        self._ca_unapplied: dict[str, str] = {}  # #1204: symbol -> the action the venue has not applied (no buys)
         # S78: the ledger against the broker (engine/reconcile.py); accepted offsets fold from the journal
         self.recon = Reconciler(lambda: self._recon_inputs(), self.journal)
         self._recon_ts: datetime | None = None  # #439: when the last check ran (heartbeat `reconcile.ts`)
@@ -353,6 +358,33 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
              "positions": list(self.pos)},
             self._rid(),
         )
+        self._clear_superseded_halt()
+
+    def _clear_superseded_halt(self) -> None:
+        """#1190 (audit 4, W4-04): an `engine_errors` kill lives in the process's memory, and a new process starts
+        without it. Its halt row stays; without a `halt_cleared` of its kind after it, every reader of the event log
+        sees the halt open. One `halt_cleared` (reason restart) for the run's last `engine_errors` halt that no such
+        event followed. Only `engine_errors`: the one kill a restart drops by design (any other kill is decided
+        again by the new process, as before). Never raises: a start is never stopped by this record."""
+        rid = self._rid()
+        if rid is None:
+            return
+        try:
+            halts = self.store.select("halt", {"run_id": f"eq.{rid}", "kind": "eq.engine_errors"})
+            if not halts:
+                return
+            last = max(halts, key=_row_order)
+            done = [e for e in self.store.select("event", {"run_id": f"eq.{rid}", "type": "eq.halt_cleared"})
+                    if (e.get("payload") or {}).get("kind") == "engine_errors"]
+            if any(_row_order(e) > _row_order(last) for e in done):
+                return
+            self.store.event("halt_cleared", {"kind": "engine_errors", "reason": "restart",
+                                              "day": last.get("session"),
+                                              "why": "engine restart: the new process does not hold this halt"},
+                             rid)
+            log.warning("halt engine_errors of %s cleared by the restart", last.get("session"))
+        except Exception:
+            log.exception("halt_cleared at start not written")
 
     def recover(self) -> None:
         """M10 1.20 step 3 (#445): the engine's one start-up recovery routine. It runs once, from `startup`, after
@@ -1442,6 +1474,13 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._daily_step("sync", lambda: self.daily.sync())  # #206: the daily path's orders and fills
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
             self._daily_step("preopen", lambda: self.daily.preopen())  # 09:30: the review before the send window
+        if self._cmd_waiting:
+            # Triage 6 (soak 49376274106): a pending "Flatten and stop" (or new run) is selling the book. The send
+            # stands down: its target pass would cancel the flatten's sale as an order against a carry target, every
+            # pass to the window's end (8 sales for one sleeve; with the window to the close, carried overnight).
+            # No reconcile cancels, no top-ups, no carry targets; the sync above still books the fills.
+            self._order_refusals()
+            return
         self._daily_step("send", lambda: self.daily.send(d.day))  # #206, #333: near-close orders, 15:50-15:57 ET
         self._order_refusals()
 
@@ -1958,3 +1997,19 @@ def _split_ratios(eng) -> dict[str, float]:
     except Exception:  # noqa: BLE001 - a label only: the drift check goes on without it
         log.exception("split ratios unreadable")
         return {}
+
+
+def _row_order(r: Mapping) -> tuple:
+    """#1190: the order of a halt row and an event row of one run: by time when both carry one (the journal sets it
+    at the write), else by id (one counter per journal)."""
+    ts = r.get("ts")
+    if isinstance(ts, str):
+        try:
+            ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            ts = None
+    if isinstance(ts, datetime):
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        return (1, ts.timestamp(), int(r.get("id") or 0))
+    return (0, 0.0, int(r.get("id") or 0))

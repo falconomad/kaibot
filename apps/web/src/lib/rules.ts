@@ -88,7 +88,8 @@ export const STAY_MAX = 100;
 /** A list needs at least this many accepted names to be a rule's universe (audit5 6.7, R4 field 1). */
 export const LIST_MIN = 20;
 export const WHY_MAX = 280;
-export const NAME_MAX = 60;
+/** 0073: `name text check (length(name) between 1 and 40)`; a longer name was refused by the server on save. */
+export const NAME_MAX = 40;
 export const WEEKDAYS: { day: Weekday; short: string; long: string }[] = [
   { day: 1, short: "Mon", long: "Monday" }, { day: 2, short: "Tue", long: "Tuesday" }, { day: 3, short: "Wed", long: "Wednesday" },
   { day: 4, short: "Thu", long: "Thursday" }, { day: 5, short: "Fri", long: "Friday" },
@@ -173,6 +174,19 @@ export function autoName(f: RuleFields): string {
   return `${a.charAt(0).toUpperCase()}${a.slice(1)}, ${f.cadence}`;
 }
 
+/** A name the storage takes: trimmed, at most NAME_MAX characters, never empty (the automatic name then). */
+export function fitName(name: string, f: RuleFields): string {
+  const n = name.trim() || autoName(f);
+  return n.length <= NAME_MAX ? n : `${n.slice(0, NAME_MAX - 1).trimEnd()}…`;
+}
+
+/** "Copy as a new rule": the copy's name, inside NAME_MAX ("Quality dip (copy)"). */
+export function copyName(name: string): string {
+  const tail = " (copy)";
+  const base = name.length + tail.length <= NAME_MAX ? name : `${name.slice(0, NAME_MAX - tail.length - 1).trimEnd()}…`;
+  return `${base}${tail}`;
+}
+
 /** The locked panel "kaibo sets these" (R4): each with its lock and one line of why. Values from the level. */
 export function lockedRows(level: Level, endPct?: number | null): { label: string; value: string }[] {
   const l = levelLimits(level, endPct);
@@ -199,7 +213,7 @@ export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null,
     if (!f.list) return "Choose one of your lists first.";
     if (!list) return "Checking your list…";
     if (list.checking) return `Checking ${list.checking} ticker${list.checking === 1 ? "" : "s"} of “${list.name}”…`;
-    if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in My lists first.`;
+    if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in Stock lists first.`;
     if (list.accepted < LIST_MIN) return `A list needs at least ${LIST_MIN} accepted stocks; “${list.name}” has ${list.accepted}.`;
   }
   if (!why.trim()) return "Write one line on why this should work.";
@@ -290,7 +304,7 @@ export function fieldsFrom(raw: unknown): RuleFields {
 /** kb_rule_save's p_rule (0073: exactly these keys; nothing about size, stops, exits or prices). */
 export function toWire(name: string, f: RuleFields, why: string): Record<string, unknown> {
   return {
-    name, universe: f.universe === "list" ? { kind: "list", list_id: f.listId } : { kind: "sp500" },
+    name: fitName(name, f), universe: f.universe === "list" ? { kind: "list", list_id: f.listId } : { kind: "sp500" },
     signals: f.signals, holds: { top: f.enterN, keep_until_rank: f.stayM },
     cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday - 1] } : { every: "month" },
     filter: f.filter, why: why.trim() || null,
@@ -327,7 +341,7 @@ export function blockWords(b: unknown): string | null {
     case "why_missing": return "Write one line on why this should work.";
     case "list_missing": return "Choose one of your lists first.";
     case "list_too_small": return `The list has ${numOr(o.size) ?? "too few"} stocks; it needs at least as many as the rule holds (${numOr(o.holds) ?? "top N"}).`;
-    case "tickers_not_accepted": return `Not accepted by the ticker check: ${(Array.isArray(o.symbols) ? o.symbols : []).join(", ")}. Remove them in My lists first.`;
+    case "tickers_not_accepted": return `Not accepted by the ticker check: ${(Array.isArray(o.symbols) ? o.symbols : []).join(", ")}. Remove them in Stock lists first.`;
     case "budget_used_up": return `No tests left this month. Next test available on ${str(o.resets_on) ? dateWord(String(o.resets_on)) : "the 1st"}.`;
     case "not_draft": return "This rule is frozen. A changed rule is a new rule and a new test.";
     default: return null;

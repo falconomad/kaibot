@@ -86,7 +86,10 @@ def test_two_splits_before_the_late_fill_multiply():
 
 
 def test_only_the_splits_after_the_trade_day_apply():
-    b = book(fill("buy", 7, 120.0), split(2.0, on="2026-10-29"), split(3.0, on="2026-11-02"),
+    # the 7 are held over both ex-dates (traded 28 Oct; #1446: a fill folded before a split that traded on or
+    # after its ex-date is already in post-split terms and is not split again)
+    b = book(fill("buy", 7, 120.0, ts="2026-10-28T19:50:00Z"), split(2.0, on="2026-10-29"),
+             split(3.0, on="2026-11-02"),
              fill("buy", 4, 120.0))  # traded 30 Oct: after the first split's ex-date, before the second's
     assert b.sleeves[("trend", "B")].qty == pytest.approx(7 * 6 + 12)
 

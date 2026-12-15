@@ -47,6 +47,9 @@ PLANT: str | None = None
 
 def _init(plant: str | None) -> None:
     logging.disable(logging.CRITICAL)
+    import net_guard
+
+    net_guard.install()  # #1440: a seed never reaches a real Supabase project; an attempt fails the seed (_run)
     if plant is not None:
         import pytest
         from scenarios import FINDINGS
@@ -60,8 +63,10 @@ WIDE_EVERY = 40  # #849: and one in forty (seed % 40 == 30) on the big book over
 
 
 def _run(seed: int) -> tuple[int, bool, str, dict]:
+    import net_guard
     from world import run_seed
 
+    net_guard.take()
     try:
         from world import BOOK_NAMES
 
@@ -73,6 +78,9 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
         import traceback
 
         return seed, False, f"seed {seed}: the simulation raised {type(e).__name__}: {e}\n{traceback.format_exc()}", {}
+    tried = net_guard.take()
+    if tried:  # #1440: the engine may take the refusal for an outage and go on; the seed fails all the same
+        return seed, False, f"seed {seed}: tried to reach a real Supabase project (#1440):\n" + "\n".join(tried), {}
     return seed, res.ok, res.report(tail=80), res.stats
 
 

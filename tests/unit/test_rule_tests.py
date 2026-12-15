@@ -1,6 +1,6 @@
 """#1392 (decision 25): the rule test runner, `queued` -> `done` / `could_not_run`, written before the runner.
 
-A fake helper session stands in for migration 0081's two functions (tests/test_rule_test_runner_sql.py proves the
+A fake helper session stands in for migration 0082's two functions (tests/test_rule_test_runner_sql.py proves the
 SQL side). The run is the engine's daily path with SimBroker on the committed fixture (decision 15: no second
 simulator). What is proved:
 - one request per call, the oldest the database hands out; an empty queue does nothing;
@@ -29,7 +29,7 @@ OWNER = "00000000-0000-0000-0000-000000000001"
 
 
 class FakeHelper:
-    """kb_helper_rule_test_next / _finish as migration 0081 answers them (the checks of _finish included)."""
+    """kb_helper_rule_test_next / _finish as migration 0082 answers them (the checks of _finish included)."""
 
     def __init__(self, queue: list[dict]):
         self.queue = list(queue)

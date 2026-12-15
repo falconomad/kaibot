@@ -52,7 +52,7 @@ describe("plain words for engine codes", () => {
     expect(ruleLabel("trend_momentum")).toBe("Trend momentum (Experiment · failed the ten-year test · paper only)");
     expect(ruleLabel("mom_12_1_band")).toBe("12-month momentum (failed the ten-year test)");
     expect(ruleLabel("spy_trend_filter")).toBe("SPY trend filter (failed the ten-year test)");
-    expect(ruleLabel("spy_noise_band")).toBe("SPY noise band (ten-year test: waiting for the engine run)");
+    expect(ruleLabel("spy_noise_band")).toBe("SPY outside its normal range (ten-year test: waiting for its run)");
     for (const k of V3_RULES) expect(ruleStatus(k), k).not.toBe("candidate");
   });
   it("covers every gate check and size limit in risk/gate.py", () => {

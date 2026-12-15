@@ -74,7 +74,11 @@ previous config/gate_v3.yaml sha256: `7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81
 
 re-score job: `gate-v3-1-rescore-b2-a1-2026-12-08`
 
-config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013`
+The hash below is the file's current one: #1248 (14 Dec 2026) later wrote decision 23's dated idle-cash
+convention into `book.cash` (decision 23's implementation record names this decision's hash, `be5a4349…`, as its
+previous one). B2 is unchanged.
+
+config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`
 
 ## 7. The owner's other answers of 8 Dec 2026 (recorded on their issues)
 
@@ -90,3 +94,61 @@ config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e4
 | A9, the trading keys (#835) | rotate them and remove them from Vercel in December, right after the owner adds the data keys (B3, B4) |
 | A11, the engine's silences (#827) | 1 to 4 Dec and 7 to 8 Dec: the 22:30 Berlin scheduled shutdown; 28 Nov: unknown |
 | A12, A13 | the cloud details and the Benzinga terms: January |
+
+## 8. Amendment 1 (the owner, 14 Dec 2026): what the 31 Jan review judges, and B2's drawdown ceiling (#1273)
+
+- **Status:** **taken by the owner** on 14 Dec 2026 at 21:13 Berlin, in chat with Product: options **B + C + D**
+  of #1273 (audit 4, findings R-2, S-6, R-8, R-3). Recorded by Product on #1273
+  ([comment 7712508709](https://github.com/falconomad/kaibot/issues/1273#issuecomment-7712508709)), which is closed. Sections 1 to 7 above stay as
+  written; where they differ from this section, this section applies.
+- **Why.** Two auditors found that "beat SPY outright" is a bar the live rule is built not to meet (it holds cash,
+  stops buying below the 200-day average and earns 0% on idle cash, S-6), and that at the planned sample a rule
+  with a real, decent edge (information ratio 0.5) would pass B2 about 2 times in 100 (R-2). A review judged on it
+  would say "fail" whatever the rule did, and so tell the owner little.
+
+### 8.1 The 31 Jan 2027 review (option B)
+
+The review of the `trend_momentum` paper experiment (#1288; decisions 22 row 5 and 23 row 1) judges two questions,
+and only these:
+
+1. **Did the live book track its own test?** The live pot against its engine + `SimBroker` replay over the same
+   sessions (the weekly tracking page, #874, #1241): the gap and its causes.
+2. **Did it stay inside its risk lines?** **Drawdown** (the pot's largest drawdown against its retirement line,
+   27%), **cash** (the cash share against the level's line) and **exposure** (invested share, per-name and sector
+   caps against the level and `HARD_CEILINGS`).
+
+**SPY stays on every page as a comparison, not as pass or fail.** The pot and SPY over the same sessions, the
+difference and the share of it explained by cash are printed in the review (template:
+`experiment_verdict_template.md` section 1), but no line of the review passes or fails on them. B2 is **not**
+applied to the experiment's live run.
+
+### 8.2 Rules tested after the review name one primary hypothesis (option C, R-3)
+
+Every rule whose first run comes after the 31 Jan 2027 review names, in its pre-registration and before that run,
+whether it is its family's **one primary hypothesis** (decision 23 row 3; the `- **Primary hypothesis:**` line of
+`docs/prereg/TEMPLATE.md`, read by `prereg.primary_of`, #1242). A primary rule is judged at N = 1 in the chance
+test, with Holm across families; every other run of the family stays exploratory and counts in N as today. #1242
+built the field and the N = 1 path; what is left is to make the line **required** (a pre-registration of such a
+rule without it is refused before the run), in its own backend-quant story (#1475).
+
+### 8.3 B2 gets a drawdown ceiling (option D, R-8)
+
+For any book judged after this record, B2 is: the book's **total return strictly above SPY's** over the same sessions
+(section 2, unchanged) **and** the book's **maximum drawdown no deeper than 1.1 × SPY's** over the same sessions.
+1.1 is the ceiling the owner's option named ("for example no deeper than 1.1 times SPY's"), the one the old growth
+branch used. Section 3's "On drawdown, the mark no longer judges it" no longer holds once the code lands; until
+then drawdown stays printed, not judged, and no book run is judged as a pass on B2.
+
+- **The code change** is backend-quant's (#1247): a drawdown field in `book.b2_spy` of `config/gate_v3.yaml`,
+  `gate_v3.b2` judging it with a test, and the loader refusing a missing or looser ceiling (above 1.1), so the
+  ceiling can be tightened by a later decision, never quietly loosened. It changes the gate's hash, so that pull
+  request also updates the hash lines of section 6 (previous hash, current hash, re-score job) and queues the
+  runner's re-score, as #1248 did. It needs the two keys, like every gate change.
+- **The chance test, B1 and B3 to B7 are unchanged.** B3 (at doubled costs) applies the new B2 as a whole.
+- **No published verdict turns.** All six books of the re-score on main already fail B2 on return (section 3).
+
+### 8.4 What this amendment does not do
+
+It changes no code, configuration, limit, rule or live setting, and logs no trial row. The experiment keeps
+running to 31 Jan 2027 with its rule and caps unchanged; the review's outcome (continue, retire, change) stays the
+owner's (`experiment_verdict_template.md` section 5).

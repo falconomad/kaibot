@@ -83,6 +83,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
+from dividends import NET_FACTORS, TWICE, Dividends
 from fakes import FakeStore
 
 from kaibot.broker import faulty
@@ -156,6 +157,35 @@ PAPER_SPLIT_SHARE = 0.5  # #868 follow-up: the share of the new weeks' seeds who
 # first buy's activity hidden for DROP_MINUTES' longest delay (1500 minutes, past the next session's close), the
 # watchdog on, and the engine paused over the next session's close. Seeds 1-600 had no such case at all
 WATCHDOG_CLOSE_SHARE = 0.1
+# audit 4, T-7 (#1215): the share of the seeds (live process's engine, three stocks) whose venue pays cash dividends,
+# and their chance per (held symbol, session); its own stream (nothing else the seed draws moves, `dividend_draw`)
+DIVIDEND_SHARE = 0.3
+# audit 4, T-7 (#1215): the share of the scripted seeds (three stocks, live process's engine) whose plan resizes: one
+# later decision that keeps a held name sets `resize=True`, and that name opens far up in the session before it
+# (`Scenario.spikes`, a drawn ATR change: one opening print, so its day's true range and its 20-session ATR jump and
+# its size falls outside the 10% buffer, while the prices it trades and closes at stay as they were); its own stream
+RESIZE_SHARE = 0.25
+RESIZE_SPIKES = (1.3, 1.45, 1.6)
+DIVIDEND_P = (0.35, 0.6, 0.9)
+# The engine defects the dividend venue found, each held by a switch until Backend-quant's fix is on main (engine
+# hold to the 16 Dec release); each has a strict xfail in test_dst_dividends.py that fails the day the fix lands,
+# and the seeds that draw it are listed on its issue (`run_seed.py <seed> --dividends` runs one with them on):
+#   #1395  a dividend accrued on shares bought in the ex-date session: almost every dividend seed reaches it, so
+#          until it is fixed the seeds draw dividends (`dividend_draw`) and the venue pays none (DIVIDEND_IN_SEEDS)
+#   #1307  a payment at a different net amount leaves the ledger at the accrued cash for good
+#   #1394  a DIV row listed twice in one read is booked as a second dividend
+DIVIDEND_IN_SEEDS = False
+DIVIDEND_NET_IN_SEEDS = False
+DIVIDEND_TWICE_IN_SEEDS = False
+
+
+def dividend_draw(seed: int) -> tuple[float, bool, bool]:
+    """Audit 4, T-7 (#1215): a seed's dividends, from their own stream: the chance per (held symbol, session) (0.0:
+    none), and whether the net may differ and the row may be listed twice. Before the switches above."""
+    rv = random.Random(f"kaibot-dst-dividend-{seed}")
+    if rv.random() >= DIVIDEND_SHARE:
+        return 0.0, False, False
+    return rv.choice(DIVIDEND_P), rv.random() < 0.5, rv.random() < 0.5
 # the band table of a band-mode run (trend_momentum at balanced): a 95% line of 0.01%, so the alert (a record, nothing
 # sold) is met about once a session, and a 99% line far beyond the simulation's gentle walks, so the band is read and
 # judged at every check and never ends the book (the book's end is its own tests' business: test_m11_book_band)
@@ -276,6 +306,9 @@ DAILY_SESSIONS = 300  # sessions of daily bars up to D4 (daily_from): the real r
 SEND, CLOSE = 380, 390  # the minute bars at 15:50 and (one past the last) at 16:00
 MARKET_PURPOSES = ("buy", "sell", "resize", "carry", "target")  # the daily path's near-close orders
 # invariant 12: venue faults of a minute that leave it a chance to sell (what the invariant is about, and the marks)
+# audit 4, T-6 (#1214), invariant 14b: an undisturbed "Flatten and stop" sells each sleeve in ONE sale, and the venue
+# is flat this many minutes after the first of them (T-6's plant 2, a sale one share short, finished 34 minutes later)
+FLATTEN_MINUTES = 10
 SALE_NEUTRAL = ("sale_refused", "submit_refused", "calendar_down", "mark_bad")
 CANCEL_FAULTS = ("cancel_lost", "cancel_late")  # 12d (and the kept ones for 12a): a fault of one stock's order
 log = logging.getLogger("kaibot.dst")
@@ -429,6 +462,17 @@ class Scenario:
     # fourth audit, E-2 (#1193): the seconds each answer to a submit takes, drawn per try (None: at once). The world's
     # clock moves with them inside the pass, so a send can run past its window and past the close (invariant 9)
     slow_venue: tuple | None = None
+    # audit 4, T-7 (#1215): cash dividends at the venue (tests/dst/dividends.py): the chance of a dividend per (held
+    # symbol, session) (0: only the ones `forced` names), and whether the net paid may differ from the declared amount
+    # (90% or 101%; False: the declared amount, unless `forced` names one)
+    dividend_p: float = 0.0
+    dividend_net: bool = False
+    dividend_twice: bool = False  # whether a payment's DIV row may be listed twice in every read (False: unless forced)
+    # audit 4, T-7 (#1215): the fill sessions whose scripted decision resizes the held names (`TargetList.resize`),
+    # and (symbol, day, factor): the stock's opening print of that session is `factor` times what it was (a spike in
+    # the 09:30 bar: the day's open, so its range and the ATR, jump; the closes and the window's prices do not move)
+    resize: tuple = ()
+    spikes: tuple = ()
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -443,7 +487,7 @@ class Scenario:
     @classmethod
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
                   book_loop: bool | None = None, liveness: bool = False, book: int = 0,
-                  wide: bool = False, rule: str | None = None) -> Scenario:
+                  wide: bool = False, rule: str | None = None, dividends: bool | None = None) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
         engine (None: the live process's book loop, in every week since audit 3 T-9; False: the retired intraday
         build, for the regression lines that name it). `liveness` (audit 3, T-5): the same scenario with two
@@ -452,7 +496,8 @@ class Scenario:
         process's engine, without corporate actions (the size check reads one share basis). `wide` (#849): the
         big book on the full index (`wide_universe`), in a week after the index's last change (the seed's own draw
         among them, `wide_week`), with the cash binding and invariants 15 and 16. `rule` (#862): who decides the big
-        book (None: the real rule, except on the full index, whose plan stays scripted)."""
+        book (None: the real rule, except on the full index, whose plan stays scripted). `dividends` (#1215): the
+        seed's dividend draw at the venue (None: as the DIVIDEND_*_IN_SEEDS switches say; True: all of it)."""
         if wide:
             week = wide_week(seed) if week is None else week
             book = book or BOOK_NAMES
@@ -572,11 +617,34 @@ class Scenario:
             forced = (Forced("fill_dropped", f"|{name}|buy", max(faulty.DROP_MINUTES)),)
             watchdog = True
             outages.append(Outage(et(D2, week.close(D2)) - timedelta(minutes=2), 2, kill=False))
+        resize: tuple = ()
+        spikes: tuple = ()
+        rz = random.Random(f"kaibot-dst-resize-{seed}")  # audit 4, T-7 (#1215): its own stream (nothing else moves)
+        if book_loop and not book and rz.random() < RESIZE_SHARE:
+            last, chances = plan[D1], []
+            for before, fill in ((D1, D2), (D2, D3)):
+                if plan[fill] is not None:
+                    kept = sorted(set(plan[fill]) & set(last or ()))
+                    if kept:
+                        chances.append((before, fill, kept))
+                    last = plan[fill]
+            if chances:
+                before, fill, kept = rz.choice(chances)
+                resize = (fill,)
+                spikes = ((rz.choice(kept), before, rz.choice(RESIZE_SPIKES)),)
+        dividend_p, dividend_net, dividend_twice = 0.0, False, False
+        on = DIVIDEND_IN_SEEDS if dividends is None else dividends
+        if book_loop and not book and on:  # audit 4, T-7 (#1215): its own stream (nothing else moves)
+            dividend_p, dividend_net, dividend_twice = dividend_draw(seed)
+            if dividends is None:  # (`dividends=True`: every kind, the switches of the open issues aside)
+                dividend_net &= DIVIDEND_NET_IN_SEEDS
+                dividend_twice &= DIVIDEND_TWICE_IN_SEEDS
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
                    split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
-                   slow_venue=slow)
+                   slow_venue=slow, dividend_p=dividend_p, dividend_net=dividend_net,
+                   dividend_twice=dividend_twice, resize=resize, spikes=spikes)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -594,6 +662,7 @@ class Scripted(mom.TrendMomentum):
     """trend_momentum's name, holding policy, sizing and carry-over conditions; its decisions are the scenario's."""
 
     plan: tuple = ()  # ((fill session, names or None), ...): hashable, so the rule stays a frozen dataclass
+    resizes: tuple = ()  # audit 4, T-7 (#1215): the fill sessions whose list resizes the held names
 
     def decision_day(self, prev, fill) -> bool:
         return dict(self.plan).get(str(fill)) is not None
@@ -614,7 +683,8 @@ class Scripted(mom.TrendMomentum):
         held = set(ctx.held)
         return TargetList(self.name, ctx.fill_session, {s: 1.0 for s in want},
                           features={"keep": sorted(held & set(want)), "buy": sorted(set(want) - held),
-                                    "sell": {s: "not wanted" for s in sorted(held - set(want))}}, resize=False)
+                                    "sell": {s: "not wanted" for s in sorted(held - set(want))}},
+                          resize=str(ctx.fill_session) in self.resizes)
 
 
 @dataclass(frozen=True)
@@ -986,8 +1056,9 @@ class Venue(SimBroker):
         return out
 
 
-class KeptBroker(FaultyBroker):
-    """The faulty venue with the liveness mode's kept faults (audit 3, T-5; `Scenario.keep`): while `keeping`, every
+class KeptBroker(Dividends, FaultyBroker):
+    """The faulty venue, paying cash dividends (`Dividends`, #1215: none unless the scenario draws or forces them),
+    with the liveness mode's kept faults (audit 3, T-5; `Scenario.keep`): while `keeping`, every
     cancel of `cancel_of`'s orders is lost and the `down` read endpoint answers 503, whatever `armed` says (the heal
     switches the drawn faults off, not these). Logged as the drawn kinds are, with "kept" in what they hit."""
 
@@ -1168,6 +1239,12 @@ class World:
             later = pd.to_datetime(df["ts"], utc=True) >= pd.Timestamp(session_open(day))
             df.loc[later, ["o", "h", "l", "c", "vw"]] *= float(factor)
             frames[sym] = df
+        for sym, day, factor in scenario.spikes:  # #1215: the opening print, the day's range (so the ATR) with it
+            df = frames[sym].copy()
+            at = pd.to_datetime(df["ts"], utc=True) == pd.Timestamp(session_open(day))
+            df.loc[at, "o"] = df.loc[at, "o"] * float(factor)
+            df.loc[at, "h"] = np.maximum(df.loc[at, "h"], df.loc[at, "o"])
+            frames[sym] = df
         if scenario.overnight:  # 23/5: the feed's minutes outside the regular session (never a daily bar's price)
             frames = with_extended_prints(frames, week)
         whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
@@ -1214,6 +1291,11 @@ class World:
         self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
         self.broker.reverse_splits = scenario.reverse_splits
         self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
+        # audit 4, T-7 (#1215): cash dividends (none unless drawn or forced), paid on the week's own sessions
+        self.faulty.dividend_p = scenario.dividend_p
+        self.faulty.net_factors = NET_FACTORS if scenario.dividend_net else (1.0,)
+        self.faulty.twice_options = TWICE if scenario.dividend_twice else (False,)
+        self.faulty.sessions = trading_days(week)
         for what, x in scenario.keep:  # audit 3, T-5: the liveness mode's kept faults, switched on at the heal
             if what == "cancel":
                 self.faulty.cancel_of = x
@@ -1256,13 +1338,13 @@ class World:
             self.rule_s = Real(opening=week.sessions[0])
             self.s = scenario = replace(scenario, plan=real_plan(self.rule_s, self.daily_all, week))
         else:
-            self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())))
+            self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())), resizes=tuple(scenario.resize))
         pol = load_profiles()[scenario.level]
         self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
             self.rule_s, pol, rule_book_limits(MD, scenario.level, research=True))))
         self.rules = [self.rule]
         if scenario.rules == 2:
-            r2 = Scripted2(plan=self.rule_s.plan)
+            r2 = Scripted2(plan=self.rule_s.plan, resizes=getattr(self.rule_s, "resizes", ()))
             self.rules.append(ld.Rule(r2, ld.live_builder(r2, ld.live_limits(
                 r2, pol, rule_book_limits(MD, scenario.level, research=True)))))
         self.jpath = self.root / "journal.sqlite"
@@ -1419,9 +1501,11 @@ class World:
             # close and once more at 20:15 New York (engine/official_close.py), kills and faults included
             extra = {"intraday": False, "strategies": {lv: [] for lv in load_profiles()},
                      "official_closes": DailyCloses(self.data)} if self.s.book_loop else {}
+            # audit 4, T-7 (#1215): the venue's ex-date record as the ex-date source, as __main__.build wires
+            # engine/dividends.ExDateDividends (the dividends are accrued at the ex-date, S78)
             eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.host_clock,
                          daily=lambda e: ld.for_engine(e, self.load, rules=self.rules),
-                         recent_actions=self.recent_actions, **extra)
+                         recent_actions=self.recent_actions, ex_dividends=self.faulty.ex_dividends, **extra)
             eng.market.candidates_at = lambda m: pd.DataFrame()  # no intraday candidates: the daily path only
             eng.sleep = lambda s: None
             eng.monotonic = self.mono
@@ -1453,7 +1537,17 @@ class World:
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
-            self.daily_all = daily_from(self.history.frames, self.week, self.stocks, self._shapes)
+            old, self.daily_all = self.daily_all, daily_from(self.history.frames, self.week, self.stocks, self._shapes)
+            if a["kind"] == "split":  # triage 5 (soak run 49354192002): the real store keeps its bars RAW (as traded,
+                # ingest/daily_bars.py) and adjusts only the signals at read time; so here only the sig_* series
+                # follow the split, and the raw columns of the sessions before the ex-date stay as they were. A view
+                # loaded after the split (a late decision, a restart) then sizes on the raw close / the split ratio
+                # once, as live, not on an already adjusted close divided again (B resized from 12 to 2, not 5)
+                new = self.daily_all
+                before = (new.dates < np.datetime64(str(a["on"])[:10], "D"))[:, None]
+                keep = {f: np.where(before, getattr(old, f), getattr(new, f))
+                        for f in ("raw_o", "raw_c", "raw_h", "raw_l", "raw_v", "v_first", "v_last")}
+                self.daily_all = replace(new, **keep)
             if self.wide is not None:
                 self.store_all = store_view(self.daily_all, self.wide)
 
@@ -1685,7 +1779,17 @@ class World:
         """A live, unpaused loop beats every ten seconds whether a tick is due or not."""
         if self.alive():
             with contextlib.suppress(Exception):
-                self.replica.heartbeat("engine", {"state": "alive"})
+                self.replica.heartbeat("engine", {"state": "alive", **self._beat_journal()})
+
+    def _beat_journal(self) -> dict:
+        """The real beat goes through `JournalStore.heartbeat`, which names the journal, its newest entry and that
+        entry's checksum (#1419, #1442: what the next start's `verify_identity` compares). A beat without it would
+        hide the journal from that check, so the world's beat carries it too."""
+        j = getattr(getattr(self.eng, "store", None), "journal", None)
+        if j is None:
+            return {}
+        seq, sm = j.tip()
+        return {"journal": {"id": j.journal_id, "seq": seq, **({"sum": sm} if sm else {})}}
 
     def watchdog(self, beat: bool = True) -> None:
         """The real watchdog's poll. Audit 3 T-16 (#868): it acts on a heartbeat older than STALE_S, nine missed
@@ -1761,6 +1865,11 @@ class World:
         if self.mac_asleep is not None:
             return  # nothing runs on a sleeping Mac
         if run:
+            if self._last_pass is not None and t - self._last_pass > timedelta(seconds=60):
+                # triage 4 (seed 2797260709): the world skipped minutes (09:25 to the session's first minute) in
+                # which a live loop beat every ten seconds; it beat just before this pass's tick, so a watchdog
+                # poll inside the pass (`_slow`) reads that beat, not the last pass's (#868, as `watchdog` does)
+                self.beat_alive()
             self._last_pass = t
             self.one_pass()
         else:
@@ -1951,6 +2060,7 @@ class Checker:
         self.booked: set[str] = set()
         self.state: dict[str, str] = {}  # coid -> its last journalled state
         self.lost_reason: dict[str, bool] = {}  # #944: coid -> its last state was rejected as lost
+        self.lost_waits: dict[str, set[str]] = {}  # triage 4: session -> stocks a lost order the venue took held
         self.intent_of: dict[str, tuple[str, str, str]] = {}  # coid -> (symbol, side, session) of its intent
         # #944 and the double-buy fix (#959, soak seed 797035261): (session, symbol) of a buy called lost after its
         # own submit had no answer (`LOST_UNANSWERED`): by rule not sent again on its day, so 12d excuses it
@@ -1961,6 +2071,7 @@ class Checker:
         self.targets: dict[str, int] = {}  # symbol -> the latest journalled target (summed over the sleeves)
         self.sleeve_targets: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its latest journalled target
         self.target_session: dict[tuple[str, str], str] = {}  # (strategy, symbol) -> the session of that target
+        self.sleeve_purpose: dict[tuple[str, str], str] = {}  # (strategy, symbol) -> that target's purpose (#1215)
         self.decided_send: dict[str, str] = {}  # strategy -> the session of its latest decision's send
         self.sleeve_max: dict[tuple[str, str], int] = {}  # (strategy, symbol) -> its largest journalled target
         self.max_targets: dict[str, int] = {}  # symbol -> the largest journalled targets (summed over the sleeves)
@@ -1968,8 +2079,15 @@ class Checker:
         self.send_sleeves: dict[str, dict[tuple[str, str], int]] = {}
         self.sleeve_booked: dict[str, set[str]] = {}  # #864: execution -> the sleeves its fill entries booked it to
         self.sleeve_qty: dict[str, float] = {}  # #864: execution -> the shares its per-sleeve entries booked
-        self.fills_cash = 0.0  # the cash the journalled fills moved
+        self.fills_cash = 0.0  # the cash the journalled fills (and dividends, #1215) moved
+        # audit 4, T-7 (#1215): (run, ref) of the dividend entries folded (`Ledger._seen`: once per reference), and the
+        # (symbol, ex-date) of every accrual the engine journalled (its receivable until the venue pays it)
+        self.div_refs: set = set()
+        self.accrued: set[tuple[str, str]] = set()
         self.fills_qty: dict[str, float] = {}
+        # #1446 (triage 4): symbol -> the fills folded since the holding opened, (trade day, signed shares as
+        # folded): a split folded after a trade on or after its ex-date splits only the shares held over it
+        self.fills_traded: dict[str, list[tuple[str, float]]] = {}
         self.wide_orders = self.wide_quotes = 0  # #849, invariant 16: the orders and quote requests judged
         self.wide_views: list[tuple] = []  # (evening, tradable, members, keys traded under their tickers)
         self.split_refs: set = set()  # (run, ref) of the split entries folded (audit 3, T-17)
@@ -2008,6 +2126,7 @@ class Checker:
         self.kinds: dict[str, int] = {}  # journal entries by kind (the run's coverage, audit 2 5.20)
         self.band_checks = 0  # passes whose book check judged the book by its band (audit 2 5.20)
         self.closed: set[str] = set()  # sessions whose close plus 30 minutes was judged (7b, 14)
+        self.flatten_sales: list[tuple[str, datetime]] = []  # 14b (#1214): (coid, when) of every flatten sale intent
         self.close_judged: dict[str, list[str]] = {}  # session -> the checks it got ("7b", "14"): the reach
 
     def attach(self, eng: Engine) -> None:
@@ -2035,6 +2154,8 @@ class Checker:
                 # late on the next session, M9 1.4, and that send is what the book must show at the end)
                 w.decidable.add(str(b["fill_session"]))
             elif kind == "om_intent":
+                if "-flatten-" in str(b["coid"]):  # 14b (#1214): `<base>-flatten-<n>`, one base per sleeve and session
+                    self.flatten_sales.append((str(b["coid"]), w.clock()))
                 self.intents.add(b["coid"])
                 self.intent_of[b["coid"]] = (str(b.get("symbol")), str(b.get("side")), str(b.get("session")))
                 self.state[b["coid"]] = "intent"
@@ -2071,7 +2192,12 @@ class Checker:
                     sym = b["symbol"]
                     if b.get("ex_date"):
                         self.split_ex.setdefault(str(sym), set()).add(str(b["ex_date"])[:10])
-                    total = self.fills_qty.get(sym, 0.0) * float(b["ratio"])
+                    ref_s = str(b.get("ref") or "")
+                    on = ref_s.split(":")[2] if ref_s.startswith("split:") and ref_s.count(":") >= 3 \
+                        else str(b.get("ex_date") or "")[:10]
+                    # #1446: a trade on or after the ex-date folded before the split is in post-split terms already
+                    after = sum(q for d, q in self.fills_traded.get(str(sym), ()) if d and on and d >= on)
+                    total = max((self.fills_qty.get(sym, 0.0) - after) * float(b["ratio"]) + after, 0.0)
                     whole_cash = b.get("whole") and not b.get("kept") and b.get("price") is not None
                     self.split_recs.setdefault(str(sym), []).append({
                         "on": str(b.get("ex_date") or "")[:10], "ratio": float(b["ratio"]),
@@ -2082,6 +2208,17 @@ class Checker:
                         self.fills_cash += (total - whole) * float(b["price"])
                         total = float(whole)
                     self.fills_qty[sym] = total
+            elif kind == "dividend":  # #1215: cash to the sleeves holding the symbol (Ledger._dividend), once per ref
+                ref = b.get("ref") or f"{b['symbol']}:{b.get('ex_date')}:{b.get('ratio')}:{b.get('per_share')}:" \
+                                      f"{b.get('amount')}"
+                held = self.fills_qty.get(str(b["symbol"]), 0.0)
+                if (b.get("run_id"), ref) not in self.div_refs:
+                    self.div_refs.add((b.get("run_id"), ref))
+                    if held > 1e-9:
+                        self.fills_cash += held * float(b["per_share"]) if b.get("per_share") is not None \
+                            else float(b["amount"])
+            elif kind == "div_accrual":  # #1215: the engine's receivable, until the venue pays it
+                self.accrued.add((str(b["symbol"]), str(b["ex_date"])))
             elif kind == "split_credit":  # #1181: support's correction of a split the paper venue did not apply,
                 # credited after the run sold the stock: the venue's new whole shares, no cash. Nightly soak of 13 Dec
                 # 2026 (seed 626374707): never folded here, so the ledger's credited shares read as shares with no
@@ -2153,6 +2290,9 @@ class Checker:
                     self.own_buys_booked[key] = self.own_buys_booked.get(key, 0.0) + float(b["qty"])
                 self.fills_cash += -sign * qty * px - float(b.get("fees") or 0.0)
                 self.fills_qty[b["symbol"]] = self.fills_qty.get(b["symbol"], 0.0) + sign * qty
+                self.fills_traded.setdefault(str(b["symbol"]), []).append((_trade_day(b), sign * qty))
+                if abs(self.fills_qty[b["symbol"]]) <= 1e-9:
+                    self.fills_traded.pop(str(b["symbol"]), None)
             elif kind == "md_send":
                 if b.get("run_id") == self.rid:
                     self.sends.add(str(b.get("session")))
@@ -2168,8 +2308,9 @@ class Checker:
                                          or (b.get("late_of") and str(b.get("late_of")) in self.decided)):
                     st = str(b.get("strategy"))
                     self.decided_send[st] = max(self.decided_send.get(st, ""), str(b.get("session")))
-                for sym, shares, *_ in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
+                for sym, shares, *rest in b.get("targets") or []:  # (#864: per sleeve, summed per stock)
                     key = (str(b.get("strategy")), sym)
+                    self.sleeve_purpose[key] = str(rest[0]) if rest else ""
                     self.sleeve_targets[key] = int(shares)  # finding 3: the latest, not the largest
                     self.sleeve_max[key] = max(self.sleeve_max.get(key, 0), int(shares))
                     self.max_targets[sym] = sum(v for (_, s), v in self.sleeve_max.items() if s == sym)
@@ -2177,6 +2318,10 @@ class Checker:
                     self.targets[sym] = sum(v for (_, s), v in self.sleeve_targets.items() if s == sym)
                 if w.s.book and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
                     self.size_side(b)
+                elif w.s.resize and b.get("run_id") == self.rid and not b.get("late_of") and b.get("decided"):
+                    # audit 4, T-7 (#1215): the scripted plan's resize sessions get 15f's size check, the others its
+                    # "no held name traded"
+                    self.resize_side(b, str(b.get("session")) in w.s.resize)
             elif kind == "md_withheld" and b.get("run_id") == self.rid:
                 self.withheld.add((str(b.get("session")), str(b.get("symbol"))))
 
@@ -2241,27 +2386,10 @@ class Checker:
         from kaibot.engine.live_daily import CASH_RESERVE
 
         w = self.w
-        data = w.daily_all
-        try:
-            k = data.index_of(date.fromisoformat(str(b["decided"])))
-        except Exception:
+        view = self._sizing_view(b)
+        if view is None:
             return
-        col = {s: j for j, s in enumerate(data.symbols)}
-        lim = w.rule.builder.limits
-        kk = min(float(w.rule.builder.k), lim.atr_risk_pct / 100)
-
-        def close(s):
-            return float(data.raw_c[k, col[s]])
-
-        def atr(s):
-            j = col[s]
-            h, lo, c = data.raw_h[k - 19:k + 1, j], data.raw_l[k - 19:k + 1, j], data.raw_c[k - 20:k, j]
-            return float(np.mean(np.maximum(h - lo, np.maximum(abs(h - c), abs(lo - c)))))
-
-        held = {s: q for s, q in self.fills_qty.items() if abs(q) > 1e-9}
-        amount = float(self.eng.ledger.book(self.rid).amount) if self.eng is not None and self.rid else AMOUNT
-        cash = amount + self.fills_cash
-        eq = cash + sum(q * close(s) for s, q in held.items() if s in col)
+        col, close, atr, held, cash, eq, kk, lim = view
         guarded = set(b.get("guarded") or {})
         buys = [(s, int(q)) for s, q, purpose, *_ in b.get("targets") or [] if purpose == "buy" and int(q) > 0]
         sales = sum(held.get(s, 0.0) * close(s) for s, q, purpose, *_ in b.get("targets") or []
@@ -2288,9 +2416,53 @@ class Checker:
         # decision (a target list for that session): a held name it does not sell is kept, at its shares (no
         # target, or a `resize` target at them) or at its new size (a `resize` target)
         fill = date.fromisoformat(str(b["session"]))
+        even = ((fill.toordinal() - date(1970, 1, 1).toordinal() + 3) // 7) % 2 == 0
+        self.resize_side(b, even, view)
+
+    def _sizing_view(self, b: dict):
+        """What invariants 15 and 15f size with, from the world's own bars and the fold of the journalled fills, at
+        the close of the evening that decided the send `b`: (columns, close(s), atr(s), held, cash, equity, k, the
+        builder's limits), or None when the view has no such evening."""
+        w = self.w
+        data = w.daily_all
+        try:
+            k = data.index_of(date.fromisoformat(str(b["decided"])))
+        except Exception:
+            return None
+        col = {s: j for j, s in enumerate(data.symbols)}
+        lim = w.rule.builder.limits
+        kk = min(float(w.rule.builder.k), lim.atr_risk_pct / 100)
+
+        # triage 5: the split-adjusted series (the shares of now, as the fold's `held`); the raw ones where the
+        # stock has not split, and as traded before an ex-date where it has (the store keeps its bars raw)
+        def close(s):
+            return float(data.sig_c[k, col[s]])
+
+        def atr(s):
+            j = col[s]
+            h, lo, c = data.sig_h[k - 19:k + 1, j], data.sig_l[k - 19:k + 1, j], data.sig_c[k - 20:k, j]
+            return float(np.mean(np.maximum(h - lo, np.maximum(abs(h - c), abs(lo - c)))))
+
+        held = {s: q for s, q in self.fills_qty.items() if abs(q) > 1e-9}
+        amount = float(self.eng.ledger.book(self.rid).amount) if self.eng is not None and self.rid else AMOUNT
+        cash = amount + self.fills_cash
+        eq = cash + sum(q * close(s) for s, q in held.items() if s in col)
+        return col, close, atr, held, cash, eq, kk, lim
+
+    def resize_side(self, b: dict, resize: bool, view=None) -> None:
+        """Invariant 15f on the send `b` of a decision: `resize` (a resize week of the real rule, #862; a session the
+        scripted plan resizes, `Scenario.resize`, #1215): a held name the send does not sell is kept at its shares
+        within the 10% buffer of the size this check computes, else traded to that size (a `resize` target within
+        RESIZE_TOL); not `resize`: no held name is traded."""
+        w = self.w
+        fill = date.fromisoformat(str(b["session"]))
         if str(fill) not in self.decided:
             return
-        even = ((fill.toordinal() - date(1970, 1, 1).toordinal() + 3) // 7) % 2 == 0
+        view = view or self._sizing_view(b)
+        if view is None:
+            return
+        col, close, atr, held, cash, eq, kk, lim = view
+        even = resize
         to = {s: int(q) for s, q, purpose, *_ in b.get("targets") or [] if purpose == "resize"}
         sold = {s for s, q, purpose, *_ in b.get("targets") or [] if purpose == "sell"}
         for s in sorted({*to, *(s for s in held if s not in sold)}):
@@ -2496,6 +2668,7 @@ class Checker:
                 and self._undisturbed(flat, now, faults_from=session_open(day)):
             got.append("14")
             pos = {s: float(p["qty"]) for s, p in w.sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
+            self.flatten_side(flat, day)
             if pos or eng.run is not None:
                 w.bad(f"invariant 14: the owner pressed Flatten and stop at {flat.astimezone(NY):%H:%M} on {day}, and "
                       f"at {now.astimezone(NY):%H:%M} " + ("the venue still holds " + str(pos) if pos else "")
@@ -2516,14 +2689,53 @@ class Checker:
         if mine != theirs:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
                   f"{theirs}", share_defects(mine, theirs))
-        elif abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
+        elif abs((book.cash - book.amount) - self.venue_cash_moved()) > 0.005:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's cash moved "
-                  f"{book.cash - book.amount:.4f}, the venue's {sim.cash - VENUE_CASH:.4f}")
+                  f"{book.cash - book.amount:.4f}, the venue's {self.venue_cash_said()}")
         executed = {str(f["id"]) for f in sim.fills
                     if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
         if executed - self.booked:
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes {len(executed - self.booked)} executions are not "
                   f"booked: {sorted(executed - self.booked)[:4]}", {("unbooked", x) for x in executed - self.booked})
+
+    def flatten_side(self, flat: datetime, day: str) -> None:
+        """14b (audit 4, T-6, #1214), judged with 14 (an undisturbed flatten, pressed at least five minutes before the
+        close): every sleeve is sold in one sale (one `-flatten-1`, never a `-flatten-2`), and the venue holds none of
+        the run's shares FLATTEN_MINUTES after the first flatten sale (its last flatten execution by then). A sale a
+        share short is finished by the next pass that notices it, minutes or half an hour later: 14 alone (by the close
+        plus 30 minutes) does not see it."""
+        w = self.w
+        sales = [(c, t) for c, t in self.flatten_sales if t >= flat]
+        if not sales:
+            return
+        by: dict[str, list[str]] = {}
+        for c, _ in sales:
+            by.setdefault(c.rsplit("-flatten-", 1)[0], []).append(c)
+        for base, cs in sorted(by.items()):
+            if len(cs) > 1:
+                w.bad(f"invariant 14b: Flatten and stop at {flat.astimezone(NY):%H:%M} on {day} sold {base} in "
+                      f"{len(cs)} sales ({', '.join(c.rsplit('-', 2)[-2] + '-' + c.rsplit('-', 1)[-1] for c in cs)}), "
+                      "not one", {("flatten", base)})
+        first = min(t for _, t in sales)
+        coids = {c for c, _ in sales}
+        done = [datetime.fromisoformat(f["transaction_time"]) for f in w.sim.fills
+                if str((w.sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "") in coids]
+        if done and max(done) > first + timedelta(minutes=FLATTEN_MINUTES):
+            w.bad(f"invariant 14b: Flatten and stop's first sale went out at {first.astimezone(NY):%H:%M} on {day}, "
+                  f"its last execution at {max(done).astimezone(NY):%H:%M}: more than {FLATTEN_MINUTES} minutes",
+                  {("flatten_late", day)})
+
+    def venue_cash_moved(self) -> float:
+        """Audit 4, T-7 (#1215): the venue's cash moved since the run's start, plus the dividends the venue owes on
+        the accruals the engine journalled (the ledger books a dividend at its ex-date, the venue's cash gets it one
+        to three sessions later). A dividend the venue entitled and the engine never accrued is not counted: until
+        its payment the ledger need not have it (it is booked when paid)."""
+        return (self.w.sim.cash - VENUE_CASH) + self.w.faulty.receivable(self.accrued)
+
+    def venue_cash_said(self) -> str:
+        owed = self.w.faulty.receivable(self.accrued)
+        moved = self.w.sim.cash - VENUE_CASH
+        return f"{moved:.4f}" + (f" plus {owed:.2f} of dividends accrued and not yet paid" if owed else "")
 
     def _undisturbed(self, start: datetime, now: datetime, faults_from: datetime | None = None) -> bool:
         """No outage (`World.disturbed`: a kill until the engine is back, a pause, a Mac sleep, a pass the engine was
@@ -2598,11 +2810,27 @@ class Checker:
                 # venue holds fewer shares than the ledger, so the full-position sale is held (`Difference.blocks`)
                 # until support's correction; the next decision's send sells them
                 waiting |= frozenset(getattr(w.faulty, "split_pending", {}) or {})
+                # triage 4 (seed 2797267928): an order of ours the engine called lost (no answer to its submit) that
+                # the venue did take and fill, its fill activity not come yet: the engine cannot confirm it, as an
+                # unconfirmed order (M9 1.11), and a sale of the shares the venue already sold would be a wrong
+                # order. It waits for the order's read (or its fill), which the late adoption books
+                lost = self.lost_at_venue()
+                waiting |= lost
+                if lost:
+                    self.lost_waits.setdefault(day, set()).update(lost)
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:
             self.judged.add(day)
             self._judge_sales(day, start, end)
+
+    def lost_at_venue(self) -> frozenset:
+        """Triage 4 (seed 2797267928): the stocks of our orders whose last journalled state is "rejected" as lost
+        while the venue's own record has taken them (working, part filled or filled)."""
+        w = self.w
+        return frozenset(str(o.get("symbol")) for o in w.sim.orders.values()
+                         if self.lost_reason.get(str(o.get("client_order_id") or ""), False)
+                         and str(o.get("status")) in (*WORKING, "partially_filled", "filled"))
 
     def _chance(self, now: datetime) -> bool:
         w, eng = self.w, self.eng
@@ -2811,8 +3039,10 @@ class Checker:
             # more shares than the target with no buy of the name since it was journalled: not a buy of the excess (a
             # decision taken while an earlier fill was not booked yet, its buy held back by the double-buy guard,
             # #507; the rule keeps a held name's shares outside resize weeks)
+            # (#1215: not a resize: a resize down must sell the excess, whatever was bought before it)
             if have > want and not any(x == sym and side == "buy" and f"{t.astimezone(NY):%Y-%m-%d}" >= since
-                                       for x, side, t in self.intent_at):
+                                       for x, side, t in self.intent_at) \
+                    and not any(self.sleeve_purpose.get(k) == "resize" for k in keys):
                 continue
             off = share_defects({sym: have}, {sym: (venue or {}).get(sym, have)}) if venue is not None else set()
             w.bad(f"at the end the book holds {have:g} shares of {sym}; the latest journalled targets want {want}",
@@ -2985,9 +3215,9 @@ class Checker:
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items()}
         if mine != theirs:
             w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}", share_defects(mine, theirs))
-        if abs((book.cash - book.amount) - (sim.cash - VENUE_CASH)) > 0.005:
+        if abs((book.cash - book.amount) - self.venue_cash_moved()) > 0.005:
             w.bad(f"at quiescence the ledger's cash moved {book.cash - book.amount:.4f}, the venue's "
-                  f"{sim.cash - VENUE_CASH:.4f}")
+                  f"{self.venue_cash_said()}")
         executed = {str(f["id"]) for f in sim.fills
                     if str((sim.orders.get(f["order_id"]) or {}).get("client_order_id") or "").startswith("kb")}
         if executed - self.booked:
@@ -3049,6 +3279,12 @@ class Checker:
         # then hold nothing the latest decision dropped (its sales went out), and may lack what it would buy
         no_buys = any(f == "endpoint_down" and what.endswith(" kept") and what.split(" ")[0] not in BUYS_WITHOUT
                       for _, f, what in w.broker.log)
+        # triage 4 (seed 2797267928): the kept read is the order read, and through the last window an order of ours
+        # the engine called lost had been taken by the venue: the engine can resolve it only by that read (its fill
+        # activity late), and the books differ until then, which holds buys by design (fail closed). As for a kept
+        # read a buy waits for: the book must hold nothing the decision dropped, and may lack what it would buy
+        no_buys = no_buys or (bool(self.lost_waits.get(w.s.heal_day))
+                              and any(f == "endpoint_down" and what == "order kept" for _, f, what in w.broker.log))
         # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more; audit 3, E-2:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
         wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed
@@ -3175,12 +3411,12 @@ BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and t
 
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
              book_loop: bool | None = None, liveness: bool = False, book: int = 0, wide: bool = False,
-             rule: str | None = None) -> Result:
+             rule: str | None = None, dividends: bool | None = None) -> Result:
     """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
     `liveness`: in the liveness mode (audit 3, T-5); `wide`: the big book on the full index (#849); `rule` (#862):
-    "scripted" for the big book on `big_plan` (default: the real rule)."""
+    "scripted" for the big book on `big_plan` (default: the real rule); `dividends` (#1215): see from_seed."""
     return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness,
-                                           book=book, wide=wide, rule=rule), root)
+                                           book=book, wide=wide, rule=rule, dividends=dividends), root)
 
 
 def run_scenario(scenario: Scenario, root: Path | None = None) -> Result:

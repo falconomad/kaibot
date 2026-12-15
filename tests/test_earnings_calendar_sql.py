@@ -109,6 +109,7 @@ def test_refresh_upserts_by_symbol_and_quarter_and_prunes_past_reports(cal):
     assert out["upserted"] == 4 and out["pruned"] == 1 and out["rows"] == 3  # ZZA's past quarter is gone
     moved = [("ZZA", 4, "2026-12-31", "post-market", 1.3)]
     out = _refresh(moved)
+    out.pop("accepts_source", None)  # 0075 adds it
     assert out == {"upserted": 1, "pruned": 0, "rows": 3}
     got = psql("select report_time || ' ' || estimate from kaibot.earnings_calendar where symbol = 'ZZA';", role=None)
     assert got == "post-market 1.3000"
@@ -155,3 +156,22 @@ def test_0063_a_row_the_newest_fetch_no_longer_carries_is_not_shown(cal):
     out = json.loads(psql("select public.kb_upcoming_earnings(30);", uid=OWNER))
     assert [(i["symbol"], i["days_until"]) for i in out["items"]] == [("ZZA", 3), ("ZZC", 9)]
     assert psql("select count(*) from kaibot.earnings_calendar where symbol = 'ZZC';", role=None) == "2"
+
+
+@needs_pg
+def test_0075_keeps_a_source_per_row_and_the_card_names_it(cal):
+    """#1224 (W4-10): Finnhub fills the symbols Alpha Vantage lacks, in a second write with the same fetched_at."""
+    at = "'2026-12-12T02:59:00Z'::timestamptz"
+    first = json.loads(psql(f"select kaibot.earnings_calendar_refresh({_rows(ROWS[:1])}, {at});", role="service_role"))
+    assert first["accepts_source"] is True
+    fill = _rows([("ZZC", 5, "2026-12-31", "post-market", 0.5)]).replace("'currency', 'USD')",
+                                                                          "'currency', 'USD', 'source', 'finnhub')")
+    psql(f"select kaibot.earnings_calendar_refresh({fill}, {at});", role="service_role")
+    assert psql("select string_agg(symbol || ':' || source, ',' order by symbol) from kaibot.earnings_calendar;",
+                role=None) == "ZZA:alphavantage,ZZC:finnhub"
+    refused(f"select kaibot.earnings_calendar_refresh({fill.replace('finnhub', 'yahoo')}, {at});", "check",
+            role="service_role")
+    _hold("ZZA", "ZZC")
+    out = json.loads(psql("select public.kb_upcoming_earnings(30);", uid=OWNER))
+    assert [(i["symbol"], i["source"]) for i in out["items"]] == [("ZZA", "alphavantage"), ("ZZC", "finnhub")]
+    assert sorted(out["sources"]) == ["alphavantage", "finnhub"] and out["source"] == "alphavantage"

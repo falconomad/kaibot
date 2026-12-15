@@ -126,10 +126,10 @@ export function parseSold(raw: unknown): Sold[] {
 export const soldPct = (x: Pick<Sold, "pnl" | "qty" | "avgCost">) => (x.pnl !== null && x.qty > 0 && x.avgCost > 0 ? (x.pnl / (x.qty * x.avgCost)) * 100 : null);
 export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
-  below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the book reached its stop line",
-  run_drawdown: "the run reached its stop line", flatten_and_stop: "you flattened and stopped", flatten: "flattened",
+  below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the pot reached its stop line",
+  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything",
   // #884 (W-7): the two sales a fail-safe makes while the engine is down (lib/tapesales.ts)
-  watchdog_close: "closed by the watchdog while the engine was down", failsafe_stop: "fail-safe stop filled while the engine was down" };
+  watchdog_close: `closed by the backup guard while ${NAME} was down`, failsafe_stop: `last-resort stop filled while ${NAME} was down` };
 export const reasonText = (code: string | null) => (code ? REASON[code] ?? code.replace(/_/g, " ") : "sold");
 /** Why the rule buys or adds: the entry codes, in words. */
 const BUY: Record<string, string> = { rank: "in the top ranks", size_check: "back to its size", resize: "back to its size" };

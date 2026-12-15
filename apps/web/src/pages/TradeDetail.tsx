@@ -1,15 +1,18 @@
+import { RULE_WHAT } from "../lib/rulewhat";
+import { NAME } from "../brand/brand";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoomTranscript } from "../components/Room";
 import { api, type Trade, type TradeDetail } from "../lib/api";
 import { clock, dateEt, money, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
-import { RULES, bindingText, checkText, exitText, ruleName } from "../lib/explain";
+import { bindingText, checkText, exitText, ruleName } from "../lib/explain";
 import { ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
 import { STALE } from "../lib/poll";
 import { Skeleton } from "../components/Skeleton";
-import { StockBadge, companyName } from "../components/StockBadge";
+import { StockBadge } from "../components/StockBadge";
+import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { experimentsOf } from "../components/Experiment";
 import { useRunCtx } from "../components/Shell";
@@ -40,7 +43,7 @@ export function Ladder({ t }: { t: Trade }) {
         <g key={p.k}>
           <line x1="0" x2="110" y1={y(p.v)} y2={y(p.v)} stroke={p.c} strokeWidth={p.k === "exit" ? 2 : 1.5} strokeDasharray={p.k === "exit" ? "4 3" : undefined} />
           <path d={`M110,${y(p.v)} L124,${p.ly}`} stroke="var(--rule)" fill="none" />
-          <text x="128" y={p.ly + 4} fontSize="13" fill="var(--ink)" className="num">{p.l} {px(p.v)}</text>
+          <text x="128" y={p.ly + 4} fill="var(--ink)" className="num axis">{p.l} {px(p.v)}</text>
         </g>
       ))}
     </svg>
@@ -53,11 +56,11 @@ function LadderIn({ t }: { t: Trade }) {
   return <div className="ladder-in" ref={viewRef} data-draw={drawState}><Ladder t={t} /></div>;
 }
 
-const TABS = [["why", "Why: what the rule saw"], ["gate", "Gate checks"], ["room", "Agent room"], ["fills", "Fills and costs"]] as const;
+const TABS = [["why", "Why: what the rule saw"], ["gate", "Checks before the order"], ["room", "News check"], ["fills", "Fills and costs"]] as const;
 
 function NotRecorded({ what, replay }: { what: string; replay: boolean }) {
   return <p className="muted">{replay
-    ? `Not part of the replay. ${what} only exists for live paper trades: the agent room isn't replayed on past data, because a model trained on later news would see the future.`
+    ? `Not part of the replay. ${what} only exists for live paper trades: the news check isn't replayed on past data, because a model trained on later news would see the future.`
     : `No ${what.toLowerCase()} was recorded for this trade.`}</p>;
 }
 
@@ -66,27 +69,26 @@ function Tab({ id, d, exp }: { id: (typeof TABS)[number][0]; d: TradeDetail; exp
   if (id === "why") {
     const LABELS: Record<string, string> = { z: "Drop since the open (σ)", resid_z: "Stock-specific part (σ)",
       turnover: "Volume vs normal for this time", news_24h: "News items in 24 h", vix: "VIX (previous close)",
-      atr5: "5-minute ATR ($)", vwap: "VWAP ($)", quote_age_s: "Quote age (s)", room: "Agent room" };
+      atr5: "5-minute ATR ($)", vwap: "VWAP ($)", quote_age_s: "Quote age (s)", room: "News check" };
     const f = Object.fromEntries(Object.entries(t.features ?? {}).filter(([k]) => k in LABELS)
       .map(([k, v]) => [LABELS[k], typeof v === "number" ? Number(v.toFixed(3)) : v]));
     return (
       <div className="kv" style={{ gridTemplateColumns: "1fr auto" }}>
         {Object.entries(f).map(([k, v]) => <Fragment key={k}><span>{k}</span><span className="v">{String(v)}</span></Fragment>)}
         {!Object.keys(f).length && !replay && <span className="muted" style={{ gridColumn: "1 / -1" }}>No rule inputs were stored for this trade.</span>}
-        {replay && <span className="muted" style={{ gridColumn: "1 / -1", fontSize: 13 }}>Replay trades store prices and the exit only. Live trades also store every feature the rules used (z-score, residual, turnover, news check, quality score).</span>}
+        {replay && <span className="muted" style={{ gridColumn: "1 / -1", fontSize: "var(--t-cap)" }}>Replay trades store prices and the exit only. Live trades also store every feature the rules used (z-score, residual, turnover, news check, quality score).</span>}
       </div>
     );
   }
   if (id === "gate") {
-    if (!d.gate) return <NotRecorded what="The gate record" replay={replay} />;
+    if (!d.gate) return <NotRecorded what="The record of the checks" replay={replay} />;
     const rows = Object.entries(d.gate.checks as Record<string, { state: string; actual: unknown; limit: unknown }>);
     return (
       <>
-        <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>{d.gate.qty} shares; the size was limited by <span title={d.gate.binding ? `code: ${d.gate.binding}` : undefined}>{bindingText(d.gate.binding)}</span>.</p>
-        <p className="muted num" style={{ marginTop: 0, fontSize: 13 }}>policy {d.gate.policy_hash} · code version {d.gate.code_sha}</p>
-        <table className="list" tabIndex={0} aria-label="Gate checks"><thead><tr><th>Check</th><th>Result</th><th className="r">Actual</th><th className="r">Limit</th></tr></thead>
+        <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>{d.gate.qty} shares; the size was limited by <span>{bindingText(d.gate.binding)}</span>.</p>
+        <table className="list" tabIndex={0} aria-label="Checks before the order"><thead><tr><th>Check</th><th>Result</th><th className="r">Actual</th><th className="r">Limit</th></tr></thead>
           <tbody>{rows.map(([k, v]) => (
-            <tr key={k}><td title={`code: ${k}`}>{checkText(k)}</td>
+            <tr key={k}><td>{checkText(k)}</td>
               <td className={v.state === "pass" ? "" : v.state === "warn" ? "loss" : "loss"} style={{ color: v.state === "pass" ? "var(--pass)" : v.state === "warn" ? "var(--warn-text)" : "var(--fail)" }}>
                 {v.state === "pass" ? "✓ pass" : v.state === "warn" ? "▲ warn" : "✕ fail"}</td>
               <td className="r num">{String(v.actual)}</td><td className="r num">{String(v.limit)}</td></tr>
@@ -96,15 +98,15 @@ function Tab({ id, d, exp }: { id: (typeof TABS)[number][0]; d: TradeDetail; exp
     );
   }
   if (id === "room") {
-    if (!d.room) return replay ? <NotRecorded what="The agent room's debate" replay /> :
-      <p className="muted">No room session for this trade. Only dip-rule candidates that pass every rule go to the room (the SPY late-day rule never uses it);
-        trades from before M3, or with the room switched off, are rules-only. The room can only ever veto or halve a trade, never size or price it.</p>;
+    if (!d.room) return replay ? <NotRecorded what="The news check" replay /> :
+      <p className="muted">No news check for this trade. Only dip-rule trades that passed every rule were checked (the SPY late-day rule never was);
+        earlier trades, or trades with the news check switched off, went ahead without it. The news check can only ever stop or halve a trade, never size or price it.</p>;
     return <RoomTranscript s={d.room} trade={{ id: t.id, qty: t.qty, pnl_usd: t.pnl_usd, risk_usd: t.risk_usd, exit_reason: t.exit_reason, exit_ts: t.exit_ts }} />;
   }
   if (!d.fills.length)
-    return <p className="muted">{replay ? "Replay fills use the shadow cost model only: next-bar open at the modelled bid/ask plus impact, and SEC/FINRA fees on sells. No broker fills exist for a replay." : "No fills recorded."}</p>;
+    return <p className="muted">{replay ? `Replay fills use ${NAME}'s stricter estimate only: next-bar open at the modelled bid/ask plus impact, and SEC/FINRA fees on sells. No broker fills exist for a replay.` : "No fills recorded."}</p>;
   return (
-    <table className="list" tabIndex={0} aria-label="Fills and costs"><thead><tr><th>Time</th><th>Side</th><th className="r">Qty</th><th className="r">Broker</th><th className="r">Shadow</th><th className="r">Fees</th></tr></thead>
+    <table className="list" tabIndex={0} aria-label="Fills and costs"><thead><tr><th>Time</th><th>Side</th><th className="r">Qty</th><th className="r">Broker</th><th className="r">{NAME}'s estimate</th><th className="r">Fees</th></tr></thead>
       <tbody>{d.fills.map((f, i) => <tr key={i}><td className="num">{clock(f.ts)}</td><td>{f.side}</td><td className="r num">{f.qty}</td>
         <td className="r num">{px(Number(f.venue_px))}</td><td className="r num">{px(Number(f.shadow_px))}</td><td className="r num">{money(Number(f.fees))}</td></tr>)}</tbody>
     </table>
@@ -129,8 +131,8 @@ export function TradeDetailPage() {
       <Link to="/positions" className="back">← Positions</Link>
       <section className="card">
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "baseline" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: 15 }}>{t.symbol} · <span title={`code: ${t.strategy}`}>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
-          <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: 18 }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}>{t.symbol} · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
+          <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: "var(--t-lg)" }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
         <p className="muted num" style={{ margin: "4px 0 0" }}>
           {dateEt(t.entry_ts)} · in {timeBoth(t.entry_ts)}{t.exit_ts ? ` · out ${clock(t.exit_ts)}` : ""} · {shares(t.qty)} · {d.run.label ?? `run ${d.run.id}`}
@@ -141,7 +143,7 @@ export function TradeDetailPage() {
             value took its whole width and "Why it closed" broke into three lines on every phone; mobile audit) */}
         <div className="kv" style={{ gridTemplateColumns: "auto minmax(0, 1fr)" }}>
           <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${clock(t.exit_ts)}` : ""}</span>
-          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULES[t.strategy] && <div className="muted" style={{ fontSize: 14, fontWeight: 400 }}>It {RULES[t.strategy].what}</div>}</span>
+          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULE_WHAT[t.strategy] && <div className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 400 }}>It {RULE_WHAT[t.strategy]}</div>}</span>
           <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
           <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
         </div>

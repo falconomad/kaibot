@@ -142,24 +142,24 @@ export function PushCard() {
   const on = !!(mine && row);
 
   return section(<>
-    <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>{PUSH_NOTE}</p>
-    {status.data.dry_run && <p className="muted" role="note" style={{ fontSize: 14 }}>Trial mode: notifications are written down but not sent (a test is still sent).</p>}
+    <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>{PUSH_NOTE}</p>
+    {status.data.dry_run && <p className="muted" role="note" style={{ fontSize: "var(--t-sm)" }}>Trial mode: notifications are written down but not sent (a test is still sent).</p>}
     <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px", display: "grid", gap: 6 }}>
       <legend className="cap">Tell me</legend>
       {CATEGORIES.map((c) => (
         <label key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: 44 }}>
           <input type="checkbox" checked={cats.includes(c.id)} onChange={() => flip(c.id)} disabled={busy} style={{ marginTop: 4 }} />
-          <span>{c.label}<br /><span className="muted" style={{ fontSize: 13 }}>{c.hint}</span></span>
+          <span>{c.label}<br /><span className="muted" style={{ fontSize: "var(--t-cap)" }}>{c.hint}</span></span>
         </label>))}
     </fieldset>
-    {cats.includes("order") && <p className="muted" style={{ fontSize: 13 }} data-note="many-orders">{MANY_ORDERS}</p>}
+    {cats.includes("order") && <p className="muted" style={{ fontSize: "var(--t-cap)" }} data-note="many-orders">{MANY_ORDERS}</p>}
     <label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
       <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> Quiet hours (safety still comes)
     </label>
     {quiet && <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "4px 0 8px" }}>
       <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>
       <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
-      <span className="muted" style={{ fontSize: 13, flexBasis: "100%" }}>Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.</span>
+      <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.</span>
     </div>}
     {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -173,7 +173,7 @@ export function PushCard() {
     )}
     {msg && <p className={msg.ok ? "gain" : "loss"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
     {!!status.data.devices.length && (
-      <ul aria-label="Devices with notifications" style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 4, fontSize: 14 }}>
+      <ul aria-label="Devices with notifications" style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 4, fontSize: "var(--t-sm)" }}>
         {status.data.devices.map((d) => <li key={d.endpoint}><b>{d.device ?? "A device"}</b>{d.endpoint === mine ? " (this one)" : ""}{d.channel === "expo" ? " · app" : ""}
           <span className="muted">{!d.active ? " · off (the phone no longer accepts them)" : d.last_ok ? ` · last delivered ${when(d.last_ok)}` : " · nothing delivered yet"}
             {d.last_error && d.last_error_at && (!d.last_ok || d.last_error_at > d.last_ok) ? ` · last error: ${d.last_error}` : ""}</span></li>)}
@@ -181,8 +181,8 @@ export function PushCard() {
     )}
     {on && !!status.data.recent.length && (
       <details style={{ marginTop: 8 }}>
-        <summary className="muted" style={{ fontSize: 14 }}>Last notifications to this device</summary>
-        <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0", display: "grid", gap: 4, fontSize: 13 }}>
+        <summary className="muted" style={{ fontSize: "var(--t-sm)" }}>Last notifications to this device</summary>
+        <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0", display: "grid", gap: 4, fontSize: "var(--t-cap)" }}>
           {status.data.recent.slice(0, 10).map((m, i) => <li key={i}>{m.title} <span className="muted">· {when(m.created_at)} · {
             ({ sent: "delivered to the push service", pending: "waiting", sending: "sending", failed: "failed", gone: "device gone", dry_run: "trial only", expired: "dropped (too late)" } as Record<string, string>)[m.status] ?? m.status}</span></li>)}
         </ul>

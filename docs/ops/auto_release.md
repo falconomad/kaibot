@@ -69,6 +69,16 @@ setting it up: run the release workflow once (it must still tag, or say `No rele
 workflow's tag is refused too, the app id differs on this account: `gh api repos/falconomad/kaibot/rulesets/<id>`
 and set the bypass to "Repository admin" for now. The hand-made `rel-20261130-1` stays valid.
 
+**Still not set up on 12 Dec 2026** (audit 4 O-1, #1252: `GET /repos/falconomad/kaibot/rulesets` lists only the
+branch ruleset; an agent's token may not create one). Until it is, and after it as a second check, the Mac does not
+take a tag's message on trust: before it pins a tag, `auto_release.py` asks GitHub's REST API (public, no token)
+whether the `made-by` run is a green `release.yml` run on main whose `tag` job succeeded on the tag's date, whether
+the `soak-run` is a green nightly soak of exactly the tag's commit that started before it, that the soak ran at
+least 1,000 seeds, and that GitHub Actions' bot is the tagger (`provenance()`). GitHub unreachable: the tag waits for
+the next run. A pin by hand checks the same with `./scripts/release.sh --verify-origin <tag>`. The audit's
+hand-made tag (`soak-run: 1`, `soak-seeds: 1 (0 failed)`) passes `--verify` and fails `--verify-origin`
+(`tests/unit/test_release_provenance.py`). Later (audit 4's third step): a signed attestation from the workflow.
+
 ## 2. The Mac's job, `com.kaibot.auto-release`
 
 Every 30 minutes launchd runs the **installed copy** of `scripts/auto_release.py` (in
@@ -188,3 +198,27 @@ says `CANNOT RUN`, `engine: NOT running`, or `pinned: nothing`.
 | remove it | `./scripts/install_auto_release.sh --uninstall` |
 | update the job itself | the same install command, once a newer release runs |
 | go back to an older release | `touch data/AUTO_RELEASE_OFF`, then `./scripts/release.sh <tag>` and `./scripts/service.sh restart` as before |
+
+## 3. Why main is not released yet (#1255, audit 4 O-6)
+
+Three places say how far main is ahead of what runs. The Safety page (Technical details > Engine version) shows the
+running release, the newest release and the commit count. On the Mac, `./scripts/release.sh --show` gives the same
+count and the auto-release job's last reason. Since #1255 GitHub also keeps the release workflow's own reason as
+the commit status `release/why`, on main's head and on the newest release's commit
+(`.github/workflows/release-why.yml`, 15:29 and 21:53 UTC, after the release crons). The status is public:
+`GET /repos/falconomad/kaibot/commits/<sha>/statuses`, the entry with `context` `release/why`. From a checkout,
+`python3 scripts/release_why.py --line` prints the same line.
+
+When the schedules run late (O-5) and a release is due, Product starts the chain by hand on main, outside
+09:30-16:00 New York, each step after the previous one is green:
+
+```bash
+gh workflow run dst.yml --ref main       # the nightly soak (about 25 minutes per shard)
+gh workflow run fuzz.yml --ref main      # a dispatched fuzz run counts as the night's (T-4)
+gh workflow run release.yml --ref main   # makes rel-YYYYMMDD-N, or says "No release: <why>"
+gh workflow run release-why.yml --ref main
+```
+
+The Mac installs the new tag in its next 16:30-21:00 New York window. Product confirms the heartbeat's `code_sha`
+the next morning (#1144). The installed release is also the newest `code` row of `kaibot.change_log` (0077,
+[change_log.md](change_log.md)).

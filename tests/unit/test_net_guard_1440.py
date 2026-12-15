@@ -1,0 +1,105 @@
+"""#1440: tests never reach a real Supabase project (tests/net_guard.py, tests/conftest.py `_no_real_supabase`)."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import socket
+import subprocess
+import sys
+import textwrap
+import urllib.request
+from pathlib import Path
+
+import net_guard
+import pytest
+
+TESTS = Path(__file__).resolve().parents[1]
+SRC = TESTS.parent / "src"
+
+
+@pytest.mark.parametrize("host", ["abcdefgh.supabase.co", "ABC.Supabase.CO.", "x.supabase.co:443", b"x.supabase.co",
+                                  "db.x.supabase.com", "x.supabase.in"])
+def test_supabase_hosts_are_blocked(host):
+    assert net_guard.is_blocked(host)
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "::1", "example.com", "supabase.co.example.com",
+                                  "notsupabase.co", None, 443])
+def test_other_hosts_are_not(host):
+    assert not net_guard.is_blocked(host)
+
+
+def test_the_guard_is_installed_in_this_process():
+    assert net_guard._installed
+
+
+def test_a_direct_lookup_is_refused_and_recorded():
+    with pytest.raises(net_guard.BlockedHost):
+        socket.getaddrinfo("abcdefgh.supabase.co", 443)
+    assert any("abcdefgh.supabase.co" in a for a in net_guard.take())  # taken here, so this test itself stays green
+
+
+def test_a_request_through_a_proxy_is_refused_before_any_byte_is_sent(monkeypatch):
+    """The workspace's case: HTTPS_PROXY set, so the host is only named in the CONNECT (set_tunnel)."""
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")  # nothing listens; the guard refuses before connecting
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": "http://127.0.0.1:9"}))
+    with pytest.raises(OSError) as e:
+        opener.open("https://abcdefgh.supabase.co/rest/v1/heartbeat", timeout=2)
+    assert "1440" in str(e.value) or isinstance(getattr(e.value, "reason", None), net_guard.BlockedHost)
+    assert any("proxy CONNECT" in a for a in net_guard.take())
+
+
+def test_a_swallowed_attempt_still_fails_the_test(tmp_path):
+    """Code under test that catches the error (as the engine treats an outage) does not hide it: the test fails."""
+    case = tmp_path / "test_case.py"
+    case.write_text(textwrap.dedent("""
+        import urllib.request
+
+        def test_swallows():
+            try:
+                urllib.request.urlopen("https://abcdefgh.supabase.co/rest/v1/", timeout=2)
+            except OSError:
+                pass  # "Supabase is down": the code goes on
+
+        def test_clean():
+            assert True
+    """))
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(TESTS), str(SRC)])}
+    env.pop("KAIBOT_TEST_SHARD", None)
+    env.pop("KAIBOT_MAX_SKIPPED", None)
+    env.pop("KAIBOT_TEST_PG_AUTO", None)
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "conftest", "-p", "no:cacheprovider",
+                        "-p", "no:xdist", "-p", "no:randomly", str(case)],
+                       cwd=tmp_path, env=env, capture_output=True, text=True, timeout=300)
+    out = r.stdout + r.stderr
+    assert r.returncode == 1, out
+    # test_swallows' own body passes and its teardown errors; test_clean is untouched
+    assert "ERROR test_case.py::test_swallows" in out and "1 error" in out, out
+    assert "test_case.py::test_clean" not in out, out
+    assert "abcdefgh.supabase.co" in out and "#1440" in out, out
+
+
+def test_a_soak_seed_that_tries_fails(monkeypatch):
+    """The soak (tests/dst/soak.py, the nightly gate the release reads) counts such a seed as failed."""
+    monkeypatch.syspath_prepend(str(TESTS / "dst"))
+    import soak
+    import world
+
+    class Ok:
+        ok, stats = True, {}
+
+        def report(self, tail=0):
+            return "ok"
+
+    def run_seed(seed, **kw):
+        with contextlib.suppress(OSError):  # swallowed, as an outage
+            socket.getaddrinfo("abcdefgh.supabase.co", 443)
+        return Ok()
+
+    monkeypatch.setattr(world, "run_seed", run_seed)
+    monkeypatch.setattr(soak, "seed_mode", lambda s: "")
+    seed, ok, report, _ = soak._run(3)
+    assert (seed, ok) == (3, False) and "#1440" in report and "abcdefgh.supabase.co" in report
+    monkeypatch.setattr(world, "run_seed", lambda seed, **kw: Ok())
+    assert soak._run(5)[1] is True

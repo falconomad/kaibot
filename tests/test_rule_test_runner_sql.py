@@ -1,4 +1,4 @@
-"""Migration 0081 (#1392, decision 25): the rule test runner's two helper-only functions and kb_rule_result's note.
+"""Migration 0082 (#1392, decision 25): the rule test runner's two helper-only functions and kb_rule_result's note.
 
 The file checks run everywhere; the database checks need the scratch Postgres of tests/pg_scratch.py
 (KAIBOT_TEST_PG; CI builds it). The owner freezes a rule through 0073 (the budget is counted there), the helper
@@ -16,9 +16,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-M81 = ROOT / "migrations" / "0081_rule_test_runner.sql"
+M82 = ROOT / "migrations" / "0082_rule_test_runner.sql"
 PG = os.environ.get("KAIBOT_TEST_PG")
-needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0081 applied")
+needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migration 0082 applied")
 OWNER, HELPER, OTHER = (f"00000000-0000-0000-0000-00000000000{i}" for i in (1, 2, 3))
 RULE = {"name": "Calm momentum", "universe": {"kind": "sp500"}, "signals": ["mom_12_1", "calm"],
         "holds": {"top": 10, "keep_until_rank": 20}, "cadence": {"every": "week", "day": "wed"},
@@ -27,13 +27,13 @@ FNS = ["public.kb_helper_rule_test_next", "public.kb_helper_rule_test_finish", "
 
 
 def _code() -> str:
-    return "\n".join(ln for ln in M81.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
+    return "\n".join(ln for ln in M82.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
 
 
 # ---------------------------------------------------------------- the file
 
 
-def test_0081_is_additive_and_every_function_checks_its_caller_first():
+def test_0082_is_additive_and_every_function_checks_its_caller_first():
     s = _code()
     assert not re.search(r"\b(drop|truncate|alter table|alter function|delete from)\b", s)
     assert re.findall(r"create or replace function (\w+\.\w+)\(", s) == FNS
@@ -50,10 +50,10 @@ def test_0081_is_additive_and_every_function_checks_its_caller_first():
     assert "insert into kaibot.rule_test_request" not in s
 
 
-def test_the_migration_record_lists_0081_as_pending():
+def test_the_migration_record_lists_0082_as_pending():
     doc = (ROOT / "docs" / "ops" / "migrations_pending.md").read_text()
-    assert re.search(r"^- 0081: \*\*pending\*\*", doc, re.M)
-    assert "migrations/0081_rule_test_runner.sql" in doc
+    assert re.search(r"^- 0082: \*\*pending\*\*", doc, re.M)
+    assert "migrations/0082_rule_test_runner.sql" in doc
 
 
 # ---------------------------------------------------------------- the database

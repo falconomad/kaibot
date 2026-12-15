@@ -44,7 +44,7 @@ describe("migration 0073's shapes (#1341)", () => {
     const r = ruleFrom(rule)!;
     expect(r.fields).toEqual({ universe: "list", list: "Five", listId: 3, signals: ["mom_12_1", "calm"], enterN: 10, stayM: 20, cadence: "weekly", weekday: 3, filter: "index_trend" });
     expect([r.id, r.why, r.planSha?.length, r.canFreeze]).toEqual(["7", "Calm leaders.", 64, false]);
-    expect(r.blockedBy).toEqual(["Write one line on why this should work.", "Not accepted by the ticker check: ZZZ. Remove them in My lists first."]);
+    expect(r.blockedBy).toEqual(["Write one line on why this should work.", "Not accepted by the ticker check: ZZZ. Remove them in Stock lists first."]);
     expect(r.readback).toEqual([{ label: "Picks from", text: "the list Five" }]);
   });
   it("writes exactly the keys kb_rule_save takes, none about size, stops, exits or prices", () => {
@@ -163,5 +163,19 @@ describe("R7 and R8", () => {
     const o = ordersFrom({ week: "2027-01-11", orders: [{ side: "buy", symbol: "cost", shares: 6, reason: "new" }, { side: "buy", symbol: "X", shares: 0 }, { side: "sell" }] });
     expect(o?.orders).toEqual([{ side: "buy", symbol: "COST", shares: 6, reason: "new", sharePct: null }]);
     expect(ordersFrom({ orders: [] })).toBeNull();
+  });
+});
+
+// 0073 refuses names over 40 characters (`length(name) between 1 and 40`)
+import { copyName, fitName, NAME_MAX } from "./rules";
+describe("rule names fit the storage", () => {
+  it("NAME_MAX is the storage's 40; long names and copies are cut with an ellipsis", () => {
+    expect(NAME_MAX).toBe(40);
+    const f = DEFAULT_FIELDS;
+    expect(fitName("  ", f).length).toBeGreaterThan(0);
+    expect(fitName("x".repeat(60), f)).toHaveLength(40);
+    expect(copyName("Quality dip")).toBe("Quality dip (copy)");
+    expect(copyName("y".repeat(40)).length).toBeLessThanOrEqual(40);
+    expect(copyName("y".repeat(40)).endsWith("… (copy)")).toBe(true);
   });
 });

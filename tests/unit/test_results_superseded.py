@@ -116,9 +116,9 @@ def _pending_rescores() -> set[str]:
 
 
 def test_a_gate_change_names_its_previous_hash_and_a_queued_rescore():
-    """Decision 24 (#731 A1, the owner's B2 of 8 Dec 2026) changed config/gate_v3.yaml; the table's old hash is
-    accepted only through it."""
-    assert "7c7ac565dc0e0ee2d064025fcf1a26f586b4490b81d4c817ae70e510169847fe" in _pending_rescores()
+    """Decision 24 (#731 A1, the owner's B2 of 8 Dec 2026) changed config/gate_v3.yaml; then #1248 (decision 23's
+    implementation record, the dated cash convention). The table's old hash is accepted only through the newest."""
+    assert "be5a43495e7c61f6c9361de804f017bfe57d78282149454d7e43863c3e44b013" in _pending_rescores()
 
 
 def test_the_gate_table_on_main_is_current_or_stamped():

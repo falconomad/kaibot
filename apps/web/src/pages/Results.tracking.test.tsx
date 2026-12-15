@@ -1,0 +1,74 @@
+// #1363 / #1291 "Against the test" and #1290 "Download" on Results (lane bff2): each state from seeded answers.
+import { describe, expect, it, vi } from "vitest";
+import type { Overview } from "../lib/api";
+import type { SeriesPoint } from "../lib/book";
+import { Results } from "./Results";
+import { AgainstTestCard } from "../components/AgainstTest";
+import { parseTracking } from "../lib/tracking";
+import { ctxFor, emptyOverview, paperRun, render, replayRun, text } from "./testkit";
+
+vi.mock("../lib/api", () => import("./testkit-api"));
+
+const run = paperRun({ started_on: "2026-12-01", amount_usd: 100_000 });
+const sessions = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
+const series: SeriesPoint[] = sessions.map((s, i) => ({ session: s, closeEquity: 100_000 + i * 50, marked: true, exposure: 0.5 }));
+const overview: Overview = { ...emptyOverview(run), daily: sessions.map((s) => ({ session: s, pnl: 0, pnl_venue: 0, pnl_shadow: 0, spy_ret: 0.001, trades: 0 })) };
+const ctx = ctxFor(run, { overview });
+const TRACK = { rule: "trend_momentum", computed_at: "2026-12-04T00:00:00+00:00", tolerance_bp: 10, verdict: "not_judged",
+  reason: "3 of 20 sessions so far.", compared: 3, newer_sessions: 0, mean_abs_bp: 48.3,
+  sessions: [{ session: "2026-12-01", live_ret: 0.001, replay_ret: 0.002, diff_bp: -10 }, { session: "2026-12-03", live_ret: 0.004, replay_ret: 0.001, diff_bp: 30 },
+    { session: "2026-12-04", live_ret: -0.002, replay_ret: 0.003, diff_bp: -50 }] };
+const STATEMENT = { month: "2026-12", from: "2026-12-01", to: "2026-12-31", closed: false, months: ["2026-12"], sessions: 4, first: "2026-12-01",
+  last: "2026-12-04", start_usd: 100_000, end_usd: 100_150, deposits_usd: 0, withdrawals_usd: 0, pnl_usd: 150, realized_usd: 0, dividends_usd: 0,
+  held_change_usd: 150, fees_usd: 0, bought_usd: 5000, sold_usd: 0, spy_ret: 0.004, same_spy_ret: 0.0015, check: { reconciles: true, diff_usd: 0 },
+  breaks: [], cash_check: { diff_usd: 0 }, fills: [{ ts: "2026-12-01T20:50:00Z", session: "2026-12-01", symbol: "XOM", side: "buy", qty: 50, px: 100 }],
+  corporate_actions: [] };
+const base = [{ key: ["equity_series", run.id], data: series }, { key: ["md-sold", run.id], data: [] }];
+
+describe("Against the test (#1363, #1291)", () => {
+  it("hidden while there is no report (function not applied, or no_data)", () => {
+    for (const data of [null, { verdict: "no_data", sessions: [] }]) {
+      const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["tracking", run.id], data }] }));
+      expect(t).not.toContain("Against the test");
+    }
+  });
+  it("shown with a report: verdict, gap, the chart with the replay, the page's date", () => {
+    const html = render(<Results />, { ctx, seeds: [...base, { key: ["tracking", run.id], data: TRACK }] });
+    const t = text(html);
+    expect(t).toContain("Against the test");
+    expect(t).toContain("Not judged yet. 3 of 20 sessions so far.");
+    expect(t).toContain("Average gap 48.3 bp a session over 3 sessions (allowed: 10 bp).");
+    expect(t).toContain("Same rule replayed");
+    expect(t).toMatch(/From the report of Fri 4 Dec/);
+    expect(html).toContain("data-band");
+  });
+  it("never on a replay", () => {
+    const r = replayRun();
+    const t = text(render(<Results />, { ctx: ctxFor(r, { overview: { ...overview, run: r } as Overview }), seeds: [{ key: ["equity_series", r.id], data: series }, { key: ["tracking", r.id], data: TRACK }] }));
+    expect(t).not.toContain("Against the test");
+  });
+  it("an old report says so", () => {
+    const t = text(render(<AgainstTestCard t={parseTracking(TRACK)!} start={100_000} now={new Date("2026-12-14T12:00:00Z")} />));
+    expect(t).toContain("From the report of Fri 4 Dec, 10 days old. The weekly report is late.");
+  });
+});
+
+describe("Download (#1290)", () => {
+  it("the month's statement, its check, and the three files", () => {
+    const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: STATEMENT }] }));
+    expect(t).toContain("Download");
+    expect(t).toContain("December 2026 so far · 4 sessions");
+    expect(t).toContain("Adds up to the ledger to the cent.");
+    for (const b of ["Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)"]) expect(t).toContain(b);
+  });
+  it("before the migration: says the statement is not available, the pot by day still downloads", () => {
+    const html = render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: null }] });
+    expect(text(html)).toContain("The monthly statement is not available yet.");
+    expect(html).toMatch(/<button type="button">Pot by day \(CSV\)<\/button>/);
+  });
+  it("a month that does not add up names the session", () => {
+    const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null],
+      data: { ...STATEMENT, check: { reconciles: false, diff_usd: 20 }, breaks: [{ session: "2026-12-03", diff_usd: 20 }] } }] }));
+    expect(t).toContain("Does not add up to the ledger: $20.00 differs (the start value of 2026-12-03 is not the close before).");
+  });
+});
