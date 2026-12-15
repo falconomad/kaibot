@@ -70,7 +70,8 @@ def test_the_record_pins_the_config_hash_and_cites_the_permission_and_the_audit(
 
 def test_b2_is_the_owners_goal_metric_and_the_chance_test_is_pre_declared():
     """Decision 24 (the owner, 8 Dec 2026) replaced gate v2 mark 2's branches with "beat SPY outright"."""
-    assert GATE.cfg["book"]["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0}
+    assert GATE.cfg["book"]["b2_spy"] == {"statistic": "total_return_over_spy", "above_points": 0.0,
+                                          "max_drawdown_vs_spy_max": 1.1}  # #1247: decision 24 s.8.3
     assert GATE.cfg["book"]["b2_chance"] == {"statistic": "sharpe_over_spy", "trials": "book_idea",
                                              "variance": "paired_bootstrap", "dsr_min": 0.90}
 

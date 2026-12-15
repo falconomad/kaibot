@@ -1,6 +1,7 @@
 // POST /api/csp-report: where browsers send Content-Security-Policy violation reports (third audit O-16 / 14.5, #892).
 //
-// The CSP in vercel.json is still Report-Only (#713). Until now a violation showed only in that one browser's console,
+// The CSP in vercel.json was Report-Only (#713) and is enforced since O-11 (#1271): a violation is now a blocked request,
+// and its report still lands here. Before this endpoint a violation showed only in that one browser's console,
 // so nobody could know whether switching the policy to enforcing would break something. With `report-uri` (and the
 // Reporting API's `report-to csp` with the Reporting-Endpoints header), the browser posts each violation here, and
 // one log line per violation lands in Vercel's function logs.

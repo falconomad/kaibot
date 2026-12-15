@@ -95,7 +95,9 @@ book:
     statistic: total_return_over_spy   # beat SPY OUTRIGHT: its total return over the judged sessions is strictly
     above_points: 0.0              #   above SPY's total return over the same sessions. Replaces gate v2 mark 2's two
                                    #   branches (SPY - 2 points at <= 0.75x drawdown; SPY + 1 point at <= 1.1x).
-                                   #   Drawdown is printed beside it, not judged
+    max_drawdown_vs_spy_max: 1.1   # #1247 (owner decision #1273 option D, decision 24 s.8.3, 14 Dec 2026): AND the
+                                   #   book's max drawdown is no deeper than 1.1x SPY's over the same sessions. The
+                                   #   loader refuses a missing ceiling or one above 1.1: it may only be tightened
   b2_chance:                       # gate v3.1 (decision 18 s.2, #701): B2 holds only when the mark above holds AND
     statistic: sharpe_over_spy     #   the book's daily Sharpe beats SPY's by more than the best of N no-skill
     trials: book_idea              #   configurations would: N = configurations logged for every book of the idea

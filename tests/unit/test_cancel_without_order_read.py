@@ -143,3 +143,54 @@ def test_nothing_filled_journals_a_float_cum_980(monkeypatch):
     monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): [])
     om.cancel(r.coid)
     assert r.state is St.CANCELED and isinstance(r.cum, float)
+
+
+# ---------------------------------------------------------------- #1462: a cancel the venue never got
+
+
+def test_a_cancel_that_never_reached_the_venue_is_sent_again_while_the_order_read_is_down_1462(monkeypatch):
+    """DST 2797259896 (liveness, christmas_no_calendar): the engine journalled C's fail-safe stop `pending_cancel` and
+    was killed before the request reached the venue. After the restart the single-order read was down (kept fault),
+    and the open orders listed the stop as plain `new`: the venue had no cancel request. The #491 resend lived only
+    behind the single-order read, so nobody asked again; the due sale waited past the half-day close. Now a stop the
+    open orders still list WITHOUT the venue's `pending_cancel` is asked again on the same schedule, and the next
+    read confirms it."""
+    b, om, r = adopted_stop(monkeypatch)
+    real_cancel = b.cancel
+    monkeypatch.setattr(b, "cancel", lambda order_id: None)  # the request never reaches the venue (a kill, a drop)
+    om.cancel(r.coid)
+    assert r.state is St.PENDING_CANCEL
+    om.cancel_asked.clear()  # a new process: the journal says pending_cancel, this process asked nothing
+    monkeypatch.setattr(b, "cancel", real_cancel)  # the venue answers again; only the order read stays down
+    assert [o["status"] for o in b.open_orders() if o["id"] == r.order_id] != ["pending_cancel"]
+    om.sync()  # asked again: the venue cancels it
+    om.sync()  # the open orders no longer list it: confirmed
+    assert r.state is St.CANCELED and not r.open
+    assert any("cancel sent again" in why for c, why in om.errors if c == r.coid)
+
+
+def test_the_resend_keeps_its_schedule_while_the_order_read_is_down_1462(monkeypatch):
+    """The resend is not a request per pass: before CANCEL_RESEND_S nothing is asked again."""
+    b, om, r = adopted_stop(monkeypatch)
+    asked = []
+    monkeypatch.setattr(b, "cancel", lambda order_id: asked.append(order_id))  # the venue never acts on it
+    om.cancel(r.coid)
+    assert len(asked) == 1
+    om.sync()
+    om.sync()
+    assert len(asked) == 1 and r.state is St.PENDING_CANCEL  # not due yet
+    om.now.advance(seconds=16)  # the manager's clock (a SimClock here)
+    om.sync()
+    assert len(asked) == 2 and r.state is St.PENDING_CANCEL
+
+
+def test_a_stop_the_venue_lists_as_pending_cancel_is_not_asked_again_1462(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch)
+    asked = []
+    monkeypatch.setattr(b, "cancel", lambda order_id: asked.append(order_id))
+    om.cancel(r.coid)
+    shown = b.open_orders
+    monkeypatch.setattr(b, "open_orders", lambda: [{**o, "status": "pending_cancel"} for o in shown()])
+    om.cancel_asked.clear()
+    om.sync()
+    assert len(asked) == 1 and r.state is St.PENDING_CANCEL

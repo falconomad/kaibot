@@ -68,4 +68,8 @@ previous config/gate_v3.yaml sha256: `be5a43495e7c61f6c9361de804f017bfe57d782821
 
 re-score job: `gate-v3-rescore-cash-1248-2026-12-12`
 
-config/gate_v3.yaml sha256: `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`
+The hash below is the file's current one: #1247 (15 Dec 2026) later added B2's drawdown ceiling (decision 24
+section 8.3), and decision 24 section 6 names this record's hash, `9f4d5957…`, as its previous one. A re-score run on
+main scores under the current gate, so the job above brings the table onto it as well.
+
+config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`
