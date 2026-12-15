@@ -24,7 +24,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
     body: JSON.stringify(args),
   });
   if (!r.ok) throw new Error(`${fn}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
-  return (await r.json()) as T;
+  // A void function answers 204 with no body (kb_notify_sender_key): r.json() would throw "Unexpected end of JSON input".
+  const text = await r.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 let cached: Vapid | null = null;

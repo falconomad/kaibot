@@ -8,7 +8,8 @@ Entries (kind, body), every body carries `run_id`:
               ledger existed, is imported: its realised daily results so far and the cash they leave)
     position  {strategy, symbol, qty, px, session}               an open position imported with its run
     fill      {strategy, symbol, side, qty, px, fees, pnl_venue?, pnl_shadow?}
-    dividend  {symbol, ex_date, per_share | amount, ref}        cash to every sleeve holding the symbol
+    dividend  {symbol, ex_date, per_share | amount, ref, by?}   cash to every sleeve holding the symbol; #1307: with
+              `by` {strategy: weight}, `amount` (a payment's difference to its accrual) to those strategies, held or not
     split     {symbol, ex_date, ratio, price?, ref}             new shares per old share; a fraction is paid in cash
               live (audit v1): `ref` split:<symbol>:<announced ex date>:<ratio>, `row_ref` the SPLIT row's id (either
               booked: skipped); `whole` with `price`: every sleeve ends whole (`_split_whole`), `kept` the venue kept
@@ -122,6 +123,16 @@ class Book:
     # a whole split's fraction paid in cash (None: kept, or not a whole split), "exact": the account's exact count
     # after it}. A fill folded later that traded before `on` is booked in post-split terms (`in_split_terms`)
     splits: dict[str, list[dict]] = field(default_factory=dict)
+    # #1446 (triage 4, seed 2797261547): (strategy, symbol) -> the fills folded into the open sleeve, as (trade day,
+    # signed shares as booked). A split folded after a trade on or after its ex-date splits only the shares held over
+    # the ex-date (`split_exact`); the trade is already in the venue's post-split terms. Cleared when the sleeve closes
+    traded: dict[tuple[str, str], list[tuple[str, float]]] = field(default_factory=dict)
+
+    def split_exact(self, s: Sleeve, on: str, ratio: float) -> float:
+        """#1446: the exact shares of sleeve `s` after a split of `ratio` with ex-date `on`: the shares it held over
+        the ex-date times the ratio, plus the trades folded so far that traded on or after it (as they were)."""
+        after = sum(q for d, q in self.traded.get((s.strategy, s.symbol), ()) if d and on and d >= on)
+        return (s.qty - after) * ratio + after
 
     def strategy_pnl(self, strategies, prices: Mapping[tuple[str, str], float] | None = None) -> float:
         """P&L since the run began of these strategies' sleeves: realised, dividends, and the open sleeves at
@@ -243,6 +254,7 @@ class Ledger:
             s.qty += qty
             s.cost += qty * px + fees
             b.cash -= qty * px + fees
+            b.traded.setdefault(key, []).append((fill_trade_day(e), qty))
             self._retrue_split_fraction(b, e, qty)
             return
         s = b.sleeves.get(key)
@@ -255,9 +267,11 @@ class Ledger:
             return
         s.cost -= basis
         s.qty -= qty
+        b.traded.setdefault(key, []).append((fill_trade_day(e), -qty))
         self._retrue_split_fraction(b, e, -qty)
         if s.qty <= 1e-9:
             b.sleeves.pop(key, None)
+            b.traded.pop(key, None)
 
     @staticmethod
     def _retrue_split_fraction(b: Book, e: dict, signed: float) -> None:
@@ -301,6 +315,10 @@ class Ledger:
     def _dividend(self, b: Book, e: dict) -> None:
         if self._seen(b, e):
             return
+        by = e.get("by")
+        if isinstance(by, Mapping):  # #1307: a payment's difference to its accrual, in the accrual's split
+            self._dividend_by(b, e["symbol"], float(e["amount"]), by)
+            return
         holders = b.holders(e["symbol"])
         total_qty = sum(s.qty for s in holders)
         if not holders or total_qty <= 0:
@@ -313,6 +331,23 @@ class Ledger:
             b.cash += cash
             b.dividends_total += cash
             b.day_dividends += cash
+
+    @staticmethod
+    def _dividend_by(b: Book, symbol: str, amount: float, by: Mapping) -> None:
+        """#1307: `amount` (any sign) split over strategies by the weights `by` (they add up to 1), whether or not
+        a sleeve still holds the stock: the run's cash moves by `amount` in all. Empty `by` (an accrual journalled
+        before its split was): the cash and the run's dividends only."""
+        if not math.isfinite(amount):
+            return
+        b.cash += amount
+        b.dividends_total += amount
+        b.day_dividends += amount
+        for strategy, w in by.items():
+            cash = amount * float(w)
+            b.dividends_by[strategy] = b.dividends_by.get(strategy, 0.0) + cash
+            s = b.sleeves.get((strategy, symbol))
+            if s is not None:
+                s.dividends += cash
 
     def _fee(self, b: Book, e: dict) -> None:
         """#238: once per ref. The daily results (`days`) do not hold it, so equity counts it on its own."""
@@ -338,12 +373,12 @@ class Ledger:
         whole_cash = e.get("whole") and not e.get("kept") and e.get("price") is not None
         b.splits.setdefault(e["symbol"], []).append({
             "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None,
-            "exact": sum(s.qty for s in b.holders(e["symbol"])) * ratio})
+            "exact": sum(b.split_exact(s, on, ratio) for s in b.holders(e["symbol"]))})
         if e.get("whole") and e.get("price") is not None:
-            self._split_whole(b, e, ratio)
+            self._split_whole(b, e, ratio, on)
             return
         for s in b.holders(e["symbol"]):
-            exact = s.qty * ratio
+            exact = max(b.split_exact(s, on, ratio), 0.0)  # #1446: the shares held over the ex-date only
             whole = math.floor(exact + 1e-9)
             frac = exact - whole
             if frac > 1e-9 and e.get("price") is not None:  # cash in lieu of the fraction, at the price given
@@ -358,8 +393,9 @@ class Ledger:
                 s.qty = exact
             if s.mark is not None:
                 s.mark /= ratio
+        self._close_split_out(b, e["symbol"])
 
-    def _split_whole(self, b: Book, e: dict, ratio: float) -> None:
+    def _split_whole(self, b: Book, e: dict, ratio: float, on: str = "") -> None:
         """Audit v1 #1: a live split that leaves fractions. The venue holds whole shares of the account's total
         (cash in lieu of its fraction) or the total with its fraction (`kept`). Every sleeve ends whole: the
         account's whole shares go to the sleeves by largest remainder (ties: sleeve order), so the sum equals the
@@ -369,7 +405,7 @@ class Ledger:
         engine sells it at the venue as a fractional order (`CorporateActions._sell_split_fractions`)."""
         px = float(e["price"])
         holders = sorted(b.holders(e["symbol"]), key=lambda s: (s.strategy, s.symbol))
-        exact = {id(s): s.qty * ratio for s in holders}
+        exact = {id(s): max(b.split_exact(s, on, ratio), 0.0) for s in holders}  # #1446
         total = sum(exact.values())
         target = math.floor(total + 1e-9)
         alloc = {id(s): float(math.floor(exact[id(s)] + 1e-9)) for s in holders}
@@ -399,9 +435,22 @@ class Ledger:
             s.qty = a
             if s.mark is not None:
                 s.mark /= ratio
-        for s in holders:
-            if s.qty <= 1e-9:
-                del b.sleeves[(s.strategy, s.symbol)]
+        self._close_split_out(b, e["symbol"])
+
+    @staticmethod
+    def _close_split_out(b: Book, symbol: str) -> None:
+        """#1446: a sleeve a split leaves without shares closes. A sale on or after the ex-date folded before the
+        split took its basis at the pre-split average, so a cost can be left: it is realised (the cash is the
+        venue's already; only the realised and open parts of the result move)."""
+        for key, s in list(b.sleeves.items()):
+            if key[1] != symbol or s.qty > 1e-9:
+                continue
+            if abs(s.cost) > 1e-9:
+                b.realized_venue -= s.cost
+                b.day_realized -= s.cost
+                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) - s.cost
+            del b.sleeves[key]
+            b.traded.pop(key, None)
 
     def _spinoff(self, b: Book, e: dict) -> None:
         holders = b.holders(e["symbol"])

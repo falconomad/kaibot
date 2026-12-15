@@ -105,7 +105,7 @@ describe("the display name is written once, in lowercase", () => {
       .toContain("There is no trade-by-trade control: kaibo decides on its own within these limits.");
     expect(riskStatus(paperRun(), { ...emptyOverview(paperRun()), heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { account_clean: false } }] }, 0, 0).items)
       .toEqual(["Paper account has positions or orders kaibo didn't place"]);
-    expect(roomOutcome("error", null).text).toBe("No trade: the room call failed, and kaibo fails closed.");
+    expect(roomOutcome("error", null).text).toBe("No trade: the news check failed, and kaibo fails closed.");
   });
 });
 
@@ -250,7 +250,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     // sizes: 13 / 14 px text would halve to 6.5 / 7 px, under the design system's 12 px floor, so it is 12 px; the
     // header tag is 18 px tall (was 36) with 6.5 / 5.5 px sides (was 13 / 11); sign-in 2 x 4.5 px padding (was 4 x 9)
     const pill = rule(".pill");
-    expect(px(pill, "font-size")).toBe(12);
+    expect(pill).toMatch(/font-size: var\(--t-cap\);/); // #1371: the 13 px floor (type_shape_scale.md)
     expect(pill).toMatch(/line-height: 1;/);
     expect(pill).toMatch(/padding: 2px 4\.5px;/);
     expect(pill).toMatch(/color: var\(--on-warn\); background: var\(--warn\);/);
@@ -259,7 +259,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(head).toMatch(/padding: 0 6\.5px;/);
     expect(head).not.toMatch(/font-size/);
     expect(phone).toMatch(/header\.top \.pill \{ padding: 0 5\.5px; \}/);
-    expect(css.match(/\.pill[^{]*\{[^}]*font-size: (\d+)px/g)?.map((d) => Number(/(\d+)px$/.exec(d)?.[1])).every((v) => v >= 12)).toBe(true);
+    expect(css.match(/\.pill[^{]*\{[^}]*font-size: [^;]+/g)?.every((d) => /var\(--t-(cap|sm|md)\)$/.test(d))).toBe(true); // #1371: tokens, 13 px floor
     // place: 5 px after the logo, its top on the letters' top. The letters fill the logo's box, lifted 8% (.logo-word);
     // in the header the 44 px home link centres the logo
     expect(css).toMatch(/\n\.logo-word \{ transform: translateY\(-8%\); \}/);
@@ -286,23 +286,25 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
   it("the header's logo is the largest brand element on every page: no page title is set larger (25 Nov 2026)", () => {
     const n = (re: RegExp, src = css) => Number(re.exec(src)?.[1]);
     // Strategy and Fine-tune (.kb-h1); Positions, Activity, Engine, Report, Go / no-go and More (.page-title, --t-xl)
-    const kb = { wide: n(/\n\.kb-h1 \{ margin: 0; font-size: (\d+)px;/), phone: n(/@media \(max-width: 760px\) \{\n {2}\.kb-h1 \{ font-size: (\d+)px; \}/) };
+    const xl = n(/--t-xl: (\d+)px;/, tokens); // #1371: the retired pages' titles are --t-xl, as every page title
+    const kb = { wide: /\n\.kb-h1 \{ margin: 0; font-size: var\(--t-xl\);/.test(css) ? xl : NaN, phone: /@media \(max-width: 760px\) \{\n {2}\.kb-h1 \{ font-size: var\(--t-xl\); \}/.test(css) ? xl : NaN };
     expect(css).toMatch(/\n\.page-title \{[^}]*font-size: var\(--t-xl\);/);
     const page = n(/--t-xl: (\d+)px;/, tokens);
-    expect([kb.wide, kb.phone, page]).toEqual([34, 30, 28]);
+    expect([kb.wide, kb.phone, page]).toEqual([28, 28, 28]);
     // at most 85% of the logo's height, on phones and above
     expect(kb.wide).toBeLessThanOrEqual(0.85 * SIZE.header.wide);
     expect(kb.phone).toBeLessThanOrEqual(0.85 * SIZE.header.phone);
     expect(page).toBeLessThanOrEqual(0.85 * SIZE.header.phone);
     // and no page sets a larger <h1> inline (the trade's name is 28 px; sign-in, /register and New run 18-20 px)
     const sources = import.meta.glob("./pages/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    const inline = Object.values(sources).flatMap((src) => [...src.matchAll(/<h1 [^>]*fontSize: (\d+)/g)].map((m) => Number(m[1])));
+    const TOK: Record<string, number> = { "--t-xl": 28, "--t-lg": 20, "--t-md": 17 }; // #1371: inline sizes are tokens
+    const inline = Object.values(sources).flatMap((src) => [...src.matchAll(/<h1 [^>]*fontSize: "var\((--t-[a-z]+)\)"/g)].map((m) => TOK[m[1]] ?? 99));
     expect(inline.length).toBeGreaterThan(0);
     expect(Math.max(...inline)).toBeLessThanOrEqual(page);
   });
 
   it("from 1100 px the header is one row, the halt chip too: the chip gives way, never the logo or the nav (#673; page map v5)", () => {
-    const wide = /@media \(min-width: 1100px\) \{([^@]*)\}\n/.exec(css)?.[1] ?? "";
+    const wide = [...css.matchAll(/@media \(min-width: 1100px\) \{([^@]*)\}\n/g)].map((m) => m[1]).join("\n"); // #1371: the side sheet moved to 1100 too
     expect(wide).toMatch(/header\.top \{ flex-wrap: nowrap; \}/);
     expect(wide).toMatch(/nav\.topnav \{ flex: none; \}/);
     expect(wide).toMatch(/header\.top \.engine-chip \{ min-width: 0; \}/);

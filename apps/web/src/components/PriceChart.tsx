@@ -47,19 +47,19 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
         </div>
       ) : (
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Price ${px(last.close)} at the last close${lastAvg !== null ? `, 100-day average ${px(lastAvg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}>
-          {[lo + pad, hi - pad].map((v) => <text key={v} x={M.l - 8} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--slate)" className="num">{px(v)}</text>)}
+          {[lo + pad, hi - pad].map((v) => <text key={v} x={M.l - 8} y={y(v) + 4} textAnchor="end" fill="var(--slate)" className="num axis">{px(v)}</text>)}
           {avg && <path d={avg} fill="none" stroke="var(--control)" strokeWidth="1" />}
           <path d={line} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          <text x={W - M.r + 8} y={yl + 4} fontSize="12" fontWeight="600" fill="var(--ink)" className="num">{px(last.close)} now</text>
-          {lastAvg !== null && <text x={W - M.r + 8} y={ya + 4} fontSize="12" fill="var(--slate)" className="num">100-day avg {px(lastAvg)}</text>}
+          <text x={W - M.r + 8} y={yl + 4} fontWeight="600" fill="var(--ink)" className="num axis">{px(last.close)} now</text>
+          {lastAvg !== null && <text x={W - M.r + 8} y={ya + 4} fill="var(--slate)" className="num axis">100-day avg {px(lastAvg)}</text>}
           {mi >= 0 && mark && (
             <g data-mark={mark.label}>
               <circle cx={x(mi)} cy={y(mark.price)} r="4" fill="var(--ink)" stroke="var(--surface)" strokeWidth="2" />
-              <text x={Math.min(x(mi) + 8, W - M.r - 4)} y={Math.max(y(mark.price) - 8, 12)} fontSize="12" fill="var(--ink)" textAnchor={x(mi) > W - M.r - 160 ? "end" : "start"}>{mark.label} {dm(pts[mi].session)} · {px(mark.price)}</text>
+              <text className="axis" x={Math.min(x(mi) + 8, W - M.r - 4)} y={Math.max(y(mark.price) - 8, 12)} fill="var(--ink)" textAnchor={x(mi) > W - M.r - 160 ? "end" : "start"}>{mark.label} {dm(pts[mi].session)} · {px(mark.price)}</text>
             </g>
           )}
-          <text x={M.l} y={H - 4} fontSize="12" fill="var(--slate)">{dm(pts[0].session)}</text>
-          <text x={W - M.r} y={H - 4} fontSize="12" fill="var(--slate)" textAnchor="end">{dm(last.session)}</text>
+          <text className="axis" x={M.l} y={H - 4} fill="var(--slate)">{dm(pts[0].session)}</text>
+          <text className="axis" x={W - M.r} y={H - 4} fill="var(--slate)" textAnchor="end">{dm(last.session)}</text>
         </svg>
       )}
     </div>

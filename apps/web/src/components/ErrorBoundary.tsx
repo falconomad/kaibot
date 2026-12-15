@@ -18,6 +18,8 @@ interface Props {
   compact?: boolean;
   /** When this changes after an error (a new path), the boundary tries its children again by itself. */
   resetKey?: unknown;
+  /** Its own fallback instead of the short message (#1443: the Safety route's inline "Pause buying"). */
+  fallback?: (retry: () => void) => ReactNode;
 }
 interface State { error: unknown; attempt: number }
 
@@ -42,6 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error === null) return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
+    if (this.props.fallback) return this.props.fallback(this.retry);
     const body = (
       <div className="state state-error" role="alert" data-part={this.props.name}>
         <b>{BOUNDARY_TEXT}</b>{" "}
@@ -54,7 +57,7 @@ export class ErrorBoundary extends Component<Props, State> {
 }
 
 /** A page's boundary: a new path tries again, so leaving a broken page and coming back does not keep the fallback. */
-export function PageBoundary({ name, children }: { name: string; children: ReactNode }) {
+export function PageBoundary({ name, children, fallback }: { name: string; children: ReactNode; fallback?: Props["fallback"] }) {
   const { pathname } = useLocation();
-  return <ErrorBoundary name={name} resetKey={pathname}>{children}</ErrorBoundary>;
+  return <ErrorBoundary name={name} resetKey={pathname} fallback={fallback}>{children}</ErrorBoundary>;
 }

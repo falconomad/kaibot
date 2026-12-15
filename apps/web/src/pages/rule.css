@@ -8,9 +8,9 @@
 .rule-name { margin: 0 0 6px; }
 .rule-tag { margin: 0 0 14px; }
 .rule-lines, .rule-ev, .rule-next { margin: 0; display: flex; flex-direction: column; gap: 12px; }
-.rule-lines dt, .rule-ev dt, .rule-cap { font-size: 13px; font-weight: 600; color: var(--slate); }
-.rule-lines dd, .rule-ev dd { margin: 2px 0 0; font-size: 17px; line-height: 1.45; }
-.rule-ev dd { font-size: 15px; }
+.rule-lines dt, .rule-ev dt, .rule-cap { font-size: var(--t-cap); font-weight: 600; color: var(--slate); }
+.rule-lines dd, .rule-ev dd { margin: 2px 0 0; font-size: var(--t-md); line-height: 1.45; }
+.rule-ev dd { font-size: var(--t-sm); }
 @media (min-width: 761px) {
   .rule-lines > div, .rule-ev > div { display: grid; grid-template-columns: 150px 1fr; gap: 14px; }
   .rule-lines dd, .rule-ev dd { margin: 0; }
@@ -19,21 +19,21 @@
 .rule-card-links a, .rule-ev a { color: var(--sea-text); }
 
 .rule-level-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.rule-level-name { font-size: 17px; }
-.rule-receipt { margin: 10px 0 0; font-size: 15px; }
-.rule-undo-btn { font-size: 15px; min-height: 44px; }
+.rule-level-name { font-size: var(--t-md); }
+.rule-receipt { margin: 10px 0 0; font-size: var(--t-sm); }
+.rule-undo-btn { font-size: var(--t-sm); min-height: 44px; }
 .rule-undo { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; }
 .rule-undo-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .rule-meter { display: flex; align-items: center; gap: 12px; }
-.rule-meter .bar { flex: 1 1 auto; position: relative; height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.rule-meter .bar { flex: 1 1 auto; position: relative; height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
 .rule-meter .bar > i { position: absolute; inset: 0; transform-origin: left; background: var(--ink); }
-.rule-meter .num { font-size: 13px; white-space: nowrap; }
+.rule-meter .num { font-size: var(--t-cap); white-space: nowrap; }
 
 .rule-locked { list-style: none; margin: 0; padding: 0; }
 .rule-locked li { display: flex; gap: 12px; align-items: flex-start; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .rule-locked li svg { flex: none; margin-top: 3px; color: var(--stale); }
 .rule-locked li > span { display: flex; flex-direction: column; gap: 2px; }
-.rule-locked-label { font-size: 17px; }
+.rule-locked-label { font-size: var(--t-md); }
 
 .rule-next > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
 .rule-next dt { font-variant-numeric: tabular-nums; }
@@ -46,15 +46,15 @@
 
 .rule-levels { border: 0; margin: 0 0 14px; padding: 0; }
 .rule-levels [role="radiogroup"] { display: flex; flex-direction: column; gap: 10px; }
-.rule-level { display: flex; gap: 12px; align-items: flex-start; min-height: 64px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 16px; cursor: pointer; }
+.rule-level { display: flex; gap: 12px; align-items: flex-start; min-height: 64px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-row); cursor: pointer; }
 .rule-level.on { border: 2px solid var(--ink); padding: 11px 13px; }
 .rule-level input { margin-top: 4px; accent-color: var(--ink); }
-.rule-level-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.rule-level-text b { font-size: 17px; font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
+.rule-level-text { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-sm); }
+.rule-level-text b { font-size: var(--t-md); font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
 .rule-level-title { display: flex; gap: 8px; align-items: center; }
-.rule-effect { border: 1px solid var(--rule); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 15px; }
+.rule-effect { border: 1px solid var(--rule); border-radius: var(--r-row); padding: 12px 14px; margin-bottom: 12px; font-size: var(--t-sm); }
 .rule-sheet-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-top: 16px; }
-.sk-card { display: block; height: 160px; border-radius: 20px; background: var(--surface-2); }
-.sk-line { display: inline-block; width: 60%; height: 16px; border-radius: 8px; background: var(--surface-2); }
+.sk-card { display: block; height: 160px; border-radius: var(--r-card); background: var(--surface-2); }
+.sk-line { display: inline-block; width: 60%; height: 16px; border-radius: var(--r-tag); background: var(--surface-2); }
 .rule-tag .tag { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; display: inline-block; }
-.rule-link-sub { font-weight: 400; font-size: 15px; }
+.rule-link-sub { font-weight: 400; font-size: var(--t-sm); }

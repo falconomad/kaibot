@@ -12,6 +12,8 @@ import { ErrorState } from "../components/States";
 import { Accordion } from "../components/Accordion";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
+import { AgainstTest } from "../components/AgainstTest";
+import { DownloadBlock } from "../components/Download";
 import { api, type Run } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { BOOK_LEVELS, curve } from "../lib/model";
@@ -141,6 +143,11 @@ export function Results() {
 
       {paper && <HelpedHurt runId={run.id} period={period} orders={orders} endBook={book} potUsd={fig.potUsd} />}
 
+      {/* #1363 / #1291: only with a tracking report in the database, and only for the live paper run */}
+      <AgainstTest run={run} />
+      {/* #1290: the month's statement and the CSV files */}
+      <DownloadBlock run={run} series={series.data} />
+
       {older}
 
       <Sheet open={!!week} onClose={() => setWeek(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>
@@ -153,7 +160,7 @@ export function Results() {
 function ResultsSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading results" className="res-sk">
-      <span className="sk" style={{ height: 52, borderRadius: 999 }} />
+      <span className="sk" style={{ height: 52, borderRadius: "var(--r-pill)" }} />
       <span className="sk" style={{ height: 150 }} />
       <span className="sk" style={{ height: 220 }} />
       <span className="sk" style={{ height: 64 }} /><span className="sk" style={{ height: 64 }} /><span className="sk" style={{ height: 64 }} />

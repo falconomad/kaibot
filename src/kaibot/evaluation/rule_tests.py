@@ -7,7 +7,7 @@
 A research-runner job (scripts/research_runner.py, ops/runner/allowed.yaml), never the live loop: this module is
 outside `src/kaibot/engine/`, the engine never imports it, and it starts no engine process and takes no lease. It
 signs in as the helper (helper.env, docs/ops/helper_role.md; never the service key) and moves a request on only
-through migration 0081's two functions (`kb_helper_rule_test_next`, `kb_helper_rule_test_finish`). It never
+through migration 0082's two functions (`kb_helper_rule_test_next`, `kb_helper_rule_test_finish`). It never
 creates a request: the budget (3 tests a month per user) is counted by 0073's `kb_rule_freeze`, on the server.
 
 One test, in order, and nothing is read before the checks pass:

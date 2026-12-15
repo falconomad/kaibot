@@ -4,6 +4,31 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { MANIFEST_PATH, brandHtml, manifestJson } from "./src/brand/assets";
 import { SW_PATH, shellFiles, swSource } from "./src/pwa/sw";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { liveTiles, logoMeta } from "./src/data/logodata";
+
+/** The first screen's cut of the logo data (src/data/logodata.ts): `virtual:kb-logo-meta` (logo and domain from
+ *  symbols.json) and `virtual:kb-logo-tiles` (the sampled entries of logo_colors.json). The data files stay the one
+ *  source; the whole symbols.json is read only by the lazy pages (lib/companies.ts, components/Book.tsx). */
+function logoData(): Plugin {
+  const file = (name: string) => fileURLToPath(new URL(`./src/data/${name}`, import.meta.url));
+  const cuts: Record<string, [string, (all: never) => unknown]> = {
+    "virtual:kb-logo-meta": ["symbols.json", logoMeta as (all: never) => unknown],
+    "virtual:kb-logo-tiles": ["logo_colors.json", liveTiles as (all: never) => unknown],
+  };
+  return {
+    name: "kb-logo-data",
+    resolveId: (id) => (id in cuts ? `\0${id}` : undefined),
+    load(id) {
+      const cut = id.startsWith("\0") ? cuts[id.slice(1)] : undefined;
+      if (!cut) return undefined;
+      const path = file(cut[0]);
+      this.addWatchFile(path);
+      return `export default ${JSON.stringify(cut[1](JSON.parse(readFileSync(path, "utf8")) as never))};`;
+    },
+  };
+}
 
 /** The display name in the two files that are not React (#254): the title and meta tags of index.html (%BRAND%) and the
  *  web app manifest. Both are written from src/brand/brand.ts, so the name exists in one place. */
@@ -38,7 +63,7 @@ function pwa(): Plugin {
 
 // Vendor code changes rarely: separate chunks stay cached across deploys of the app code.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), brand(), pwa()],
+  plugins: [react(), tailwindcss(), brand(), pwa(), logoData()],
   // Tests read app.css as text (`?raw`) to check the focus and reduced-motion rules; by default vitest blanks CSS.
   // #1328: clock times are written in the viewer's zone first ("21:50 (15:50 ET)"); the tests run as the owner's
   // browser does, in Berlin, on every machine (CI's default is UTC).

@@ -148,6 +148,7 @@ from kaibot.broker import payloads
 from kaibot.broker.protocol import Broker, BrokerError, is_ticker
 from kaibot.common import switches  # M10 1.23 (#448): KAIBOT_REENABLE, as loaded at start
 from kaibot.engine import failsafe, standing
+from kaibot.engine.corp_guard import Link
 from kaibot.engine.daily import (
     CARRY,
     CASH_RESERVE,
@@ -335,6 +336,9 @@ class Account(Protocol):
 
     def adopted(self, strategy: str) -> dict[str, str]: ...  # #266: held shares a corporate action credited -> why
 
+    # optional (#1204): `ca_unapplied()` -> {symbol: why} of held stocks whose corporate action the venue has not
+    # applied (no buys of them)
+
 
 # ---------------------------------------------------------------- the live book's limits
 
@@ -454,6 +458,36 @@ def as_of(data: DailyData, k: int) -> DailyData:
         sector=dict(data.sector))
 
 
+def fetch_note(doc: Mapping | None) -> dict | None:
+    """#1235 / #1236 (data lane hand-offs): what a decision records of the daily fetch it was taken on, from the
+    store's "fetch complete" marker: `through`, and when the marker has them, the session's coverage (`session`,
+    `live`, `holding`, the `missing` keys, recorded halted or late) and the store's `fingerprint`. None without a
+    readable marker (a store filled before #848)."""
+    if not isinstance(doc, Mapping) or not doc.get("through"):
+        return None
+    out: dict = {"through": str(doc["through"])}
+    for k in ("session", "live", "holding"):
+        if doc.get(k) is not None:
+            out[k] = doc[k]
+    if isinstance(doc.get("missing"), list):
+        out["missing"] = [str(m.get("key")) if isinstance(m, Mapping) else str(m) for m in doc["missing"]]
+    if doc.get("fingerprint"):
+        out["fingerprint"] = str(doc["fingerprint"])
+    return out
+
+
+def fetch_record(data) -> dict | None:
+    """#1236: the fetch note of a view (`fetch_note`), as each decision record and event carries it (`fetch`); at
+    most 30 missing keys are named. None for a view without one (research, a store without the marker)."""
+    note = (getattr(data, "notes", None) or {}).get("fetch")
+    if not note:
+        return None
+    out = dict(note)
+    if "missing" in out:
+        out["missing"] = list(out["missing"])[:30]
+    return out
+
+
 class StoreLoader:
     """The daily view of the evening of session k from the daily store (`<root>/daily`, written by
     scripts/fetch_daily.sh on the Mac; free Alpaca history under the shared budget). The same preparation as the
@@ -531,6 +565,13 @@ class StoreLoader:
             if str(through) < str(k):
                 return (f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
                         "run ./scripts/fetch_daily.sh)")
+            # #1235 (data lane hand-off): the marker says how many live keys hold k; the loader reads that number
+            # instead of assuming it (a marker without it, written before #1235, reads as before)
+            live, holding = done.get("live"), done.get("holding")
+            if done.get("session") == str(k) and isinstance(live, int) and isinstance(holding, int) and live > 0 \
+                    and holding < self.MIN_COVERAGE * live:
+                return (f"the daily fetch of {k} has only {holding} of {live} live keys holding it (below "
+                        f"{self.MIN_COVERAGE:.0%}): run ./scripts/fetch_daily.sh again")
         return None
 
     def __call__(self, k: date, now: datetime) -> DailyData:
@@ -553,8 +594,9 @@ class StoreLoader:
             dropped.update(v.dropped)
             return sorted(v.dropped)
 
-        try:
-            m, _ = dr.load_store(self.root, self.universe_file, self.mode, str(start), str(k), screen=screen)
+        try:  # D4-7: the membership in force at the view's last session, never the clock's date
+            m, _ = dr.load_store(self.root, self.universe_file, self.mode, str(start), str(k), screen=screen,
+                                 today=k)
         except (SystemExit, ValueError, FileNotFoundError) as e:
             raise DataNotReady(f"daily store unreadable: {e}") from None
         data = DailyData.from_market(m)
@@ -562,6 +604,11 @@ class StoreLoader:
             raise DataNotReady(f"the daily view ends {data.dates[-1]}, not {k}")
         data.terminal = {}
         data.dropped = dropped
+        from kaibot.ingest.daily_bars import read_complete
+
+        note = fetch_note(read_complete(self.root / "daily"))
+        if note is not None:  # #1235 / #1236: the marker's coverage and fingerprint, for each decision to carry
+            data.notes["fetch"] = note
         if not self.wide:
             why = self.incomplete(data)  # on every member and on the tickers alone (06b4ad8), before any is held back
             if why:
@@ -571,7 +618,7 @@ class StoreLoader:
         # #849: tickers at the view's boundary, then the coverage check on the stocks the wide view can trade
         from kaibot.ingest.sp500_pit import Membership
 
-        ms = Membership.load(universe=self.universe_file, store=self.root / "daily")
+        ms = Membership.load(universe=self.universe_file, store=self.root / "daily", today=k)  # D4-7
         wide_boundary(data, ms, self.sectors(), self.universe_sectors())
         why = self.incomplete(data)
         if why:
@@ -1809,6 +1856,7 @@ class LiveDaily:
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
+                    **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
@@ -1828,6 +1876,7 @@ class LiveDaily:
                                               "ranked": tl.features.get("ranked") if tl else None,
                                               "sell_when": dict(tl.features.get("sell_when") or {}) if tl else {},
                                               "sectors": {s: data.sector.get(s) for s in [*holdings, *buy[:60]]},
+                                              **({"fetch": rec} if rec else {}),
                                               **({"outside_view": outside} if outside else {})})
             self._filing_observe(r.name, closed, now, [*holdings, *buy])
             done.append(r.name)
@@ -3174,9 +3223,18 @@ class LiveDaily:
         now_held = {s: float(q) for s, (q, _) in held.items()}
         # the plan, and after it (M9 1.4) a late send's buys that its session's skip rules left out: still due
         plan = [x for x in st.plan() if x[0] not in busy]
-        if not any(p in ("buy", "resize") and q > now_held.get(s, 0.0) for s, q, p in plan):
-            return [], {}
         sent_on = plan_send["session"]  # the plan's own session: the decision's fill session, or its late send's
+        ratio = self._split_ratio_since(rid, sent_on, session)
+
+        def is_short(s: str, q) -> bool:
+            # #1308 (Amendment 12 item 6): short now, or short on the plan's own basis (a forward split since the
+            # send lifted the holding above the plan's old-basis target): such a buy is skipped below with its
+            # reason ("split today" / "split since the decision"), never carried
+            h = now_held.get(s, 0.0)
+            return q > h or q > h / ratio.get(s, 1.0) + 1e-9
+
+        if not any(p in ("buy", "resize") and is_short(s, q) for s, q, p in plan):
+            return [], {}
         note = {"of": sent_on, "carried": [], "skipped": {}, "risk_off": False}
         try:
             data = self._view(prev, self.now())
@@ -3184,7 +3242,7 @@ class LiveDaily:
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
                                              "why": ("no carry-over: " + str(e))[:200]})
             return [], {**note, "unread": str(e)[:200]}
-        short = {s for s, q, p in plan if p in ("buy", "resize") and q > now_held.get(s, 0.0)}
+        short = {s for s, q, p in plan if p in ("buy", "resize") and is_short(s, q)}
         early = {s: "daily prices failed the check" for s in short if s in data.dropped}
         splits = self.account.splits(session)
         early.update({s: "split today" for s in short if s in splits})
@@ -3203,6 +3261,22 @@ class LiveDaily:
                 early = {s: "market filter off" for s in early}
             note["skipped"] = {**note["skipped"], **early}
         return out, note
+
+    def _split_ratio_since(self, rid: int, sent_on: str, session: date) -> dict[str, float]:
+        """#1308: symbol -> new shares per old of the splits the ledger booked for this run after `sent_on` up to
+        `session` (its ex-dates), multiplied; a symbol without one is absent."""
+        out: dict[str, float] = {}
+        for b in self._entries("split"):
+            ex = str(b.get("ex_date"))[:10]
+            if b.get("run_id") != rid or not (sent_on < ex <= str(session)):
+                continue
+            try:
+                r = float(b.get("ratio"))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(r) and r > 0:
+                out[str(b["symbol"])] = out.get(str(b["symbol"]), 1.0) * r
+        return out
 
     def _watchdog_cancels(self) -> set[str]:
         """M9 1.6: the buys the watchdog cancelled (its local record, next to the journal file): carried like lost
@@ -3289,7 +3363,23 @@ class LiveDaily:
         """#266, trend_momentum.md Amendment 6 (a live-safety exclusion): no buy, and no add to a holding, of a
         stock with an announced split, reverse split, spin-off, merger or symbol change in the next 35 sessions; if
         the read fails, no buy at all this session. Sales and kept holdings are never touched. Returns the targets
-        left and what the send entry journals (`ca_skipped`: [symbol, action, date, text]; `ca_unread`: why)."""
+        left and what the send entry journals (`ca_skipped`: [symbol, action, date, text]; `ca_unread`: why).
+
+        #1204 (audit 4, E-12): also no buy, and no add, of a held stock whose symbol change, merger or spin-off is
+        on record and the venue has not applied (`CorporateActions._unapplied_actions`), with or without the guard."""
+        say = getattr(self.account, "ca_unapplied", None)
+        unapplied = dict(say() or {}) if say is not None else {}
+        if unapplied:
+            stuck = [t for t in targets
+                     if t.symbol in unapplied and t.shares > float(held.get(t.symbol, (0.0, None))[0])]
+            if stuck:
+                for t in stuck:
+                    self.event("multi_day_ca_skip", {"strategy": rule, "session": str(session), "symbol": t.symbol,
+                                                     "action": "unapplied", "on": None, "text": unapplied[t.symbol]})
+                targets, got = self._ca_cut(rule, session, prev, [t for t in targets if t not in stuck], held)
+                return targets, {**got, "ca_skipped": [*(got.get("ca_skipped") or []),
+                                                       *([t.symbol, "unapplied", None, unapplied[t.symbol]]
+                                                         for t in stuck)]}
         if self.ca is None:
             return targets, {}
         buys = [t for t in targets if t.shares > float(held.get(t.symbol, (0.0, None))[0])]
@@ -3675,6 +3765,10 @@ class EngineAccount:
                     if st == strategy and s.qty > 1e-9 and str(s.origin or "").startswith("split_credit:")})
         return out
 
+    def ca_unapplied(self) -> dict[str, str]:
+        """#1204: the held stocks whose corporate action the venue has not applied (`CorporateActions`)."""
+        return dict(getattr(self.e, "_ca_unapplied", None) or {})
+
     def splits(self, day: date) -> dict[str, float]:
         out: dict[str, float] = {}
         for _, _, _, b in self.e.journal.entries(kinds=("split",)):
@@ -3854,3 +3948,64 @@ def rules_for(names: Sequence[str], pol: RiskPolicy, level: str) -> list[Rule]:
         s = registry.get(n)
         out.append(Rule(s, live_builder(s, live_limits(s, pol, rule_book_limits(n, level)))))
     return out
+
+
+# #1204 (audit 4, E-12): the daily store's action types -> the kinds of corp_guard.Link
+STORE_KINDS = {"name_change": "symbol_change", "spin_off": "spin_off", "cash_merger": "cash_merger",
+               "redemption": "cash_merger", "stock_merger": "stock_merger",
+               "stock_and_cash_merger": "stock_and_cash_merger", "worthless_removal": "worthless_removal"}
+
+
+class StoreActions:
+    """#1204 (audit 4, E-12), here and not in corp_guard.py because only this module may read the daily store (#124,
+    test_the_live_engine_never_imports_the_daily_store): the second source of the corporate actions of held stocks:
+    the daily store's action table (`<store>/corporate_actions.parquet`, written by scripts/fetch_daily.py from the
+    same Alpaca endpoint, with the merger and removal types of #1240 and the verified fixes). `(today, symbols) ->
+    [Link]` of symbol changes, spin-offs, mergers, redemptions and worthless removals of these symbols that went ex
+    from LOOKBACK_DAYS before today up to today (point-in-time: nothing dated after today). A missing file is no
+    action; an unreadable one raises (the caller says it once)."""
+
+    LOOKBACK_DAYS = 60
+
+    def __init__(self, root) -> None:
+        from pathlib import Path
+
+        self.root = Path(root)
+
+    def __call__(self, today: date, symbols: Sequence[str]) -> list[Link]:
+        import json
+
+        from kaibot.ingest.daily_bars import actions_path  # research store: this module is its one live reader
+
+        syms = {str(s).upper() for s in symbols if s}
+        p = actions_path(self.root)
+        if not syms or not p.is_file():
+            return []
+        import pyarrow.parquet as pq
+
+        start = today - timedelta(days=self.LOOKBACK_DAYS)
+        out: list[Link] = []
+        for r in pq.read_table(p).to_pylist():
+            kind = STORE_KINDS.get(str(r.get("type") or ""))
+            sym = str(r.get("symbol") or "").upper()
+            on = r.get("ex_date")
+            if kind is None or sym not in syms or r.get("dup") or on is None or not (start <= on <= today):
+                continue
+            try:
+                raw = json.loads(r.get("raw") or "{}")
+            except ValueError:
+                raw = {}
+            new = ""
+            if kind == "symbol_change":
+                if str(raw.get("old_symbol") or "").upper() != sym:
+                    continue  # the row of the new symbol
+                new = str(raw.get("new_symbol") or "").upper()
+            elif kind == "spin_off":
+                new = str(raw.get("new_symbol") or "").upper()
+            elif kind in ("stock_merger", "stock_and_cash_merger"):
+                new = str(raw.get("acquirer_symbol") or "").upper()
+            ratio = r.get("cash") if kind == "cash_merger" else r.get("ratio")
+            ratio = float(ratio) if ratio is not None and ratio == ratio and ratio > 0 else None
+            ref = "store-ca:" + (str(r.get("id") or "") or f"{sym}:{r.get('type')}:{on}")
+            out.append(Link(kind, sym, new, str(on), ratio, ref))
+        return out

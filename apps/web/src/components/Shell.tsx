@@ -87,7 +87,7 @@ export const UNDER_MORE = ["/more", "/results", "/rule", "/report", "/gate", "/s
 
 /** Page titles (document.title) follow the page names (page_map_v5.md section 8). Home keeps the app's own title. */
 const TITLES: [string, string][] = [["/positions", "Positions"], ["/activity", "Activity"], ["/results", "Results"], ["/report", "Results"],
-  ["/rule", "Rule"], ["/strategy", "Rule"], ["/gate", "Go / no-go"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"], ["/more", "More"]];
+  ["/rule", "Rule"], ["/strategy", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"], ["/more", "More"]];
 export const pageTitle = (path: string) => {
   const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
@@ -172,7 +172,7 @@ export const Meter = memo(function Meter({ label, value, frac }: { label: string
   const [viewRef, drawState] = useDrawOnView<HTMLDivElement>();
   return (
     <div className="meter" ref={viewRef} data-draw={drawState}>
-      <div className="row"><span className="cap">{label}</span><span className="num" style={{ fontSize: 13 }}>{value}</span></div>
+      <div className="row"><span className="cap">{label}</span><span className="num" style={{ fontSize: "var(--t-cap)" }}>{value}</span></div>
       <div className="bar" role="meter" aria-label={label} aria-valuenow={Math.round(frac * 100)} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, frac))})`, background: frac >= 0.8 ? "var(--fail)" : undefined }} />
       </div>
@@ -221,36 +221,36 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
     const since = link.since !== null ? ` since ${hm(link.since)}` : "";
     const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
     return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
-      note: `Connection lost: ${what}${since}. The engine's state is unknown here, not off; it does not depend on this device.` };
+      note: `Connection lost: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
   }
   if (journalDamaged(events, beat))
     return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,
       note: `Stopped — ${JOURNAL_REASON}`, journal: true };
-  const offline = "Engine offline · no new trades until it is back";
+  const offline = `${NAME} is not running · no new trades until it is back`;
   if (!beat) {
     // #1326 (UI-08): no answer yet: nothing is known about the engine, so the chip says so, neutral, with no dot on the tab
     if (!o) return { dot: "var(--text-3)", text: "Checking…", sub: "waiting for the first answer", live: false, asleep: true, note: "", checking: true };
     const c = engineClock(new Date(nowMs), null);
-    if (c.kind === "late") return { dot: "var(--stale)", text: "Engine late", sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
-    return { dot: "var(--stale)", text: "Engine offline", sub: "never connected", live: false, asleep: false, note: offline };
+    if (c.kind === "late") return { dot: "var(--stale)", text: `${NAME} late`, sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
+    return { dot: "var(--stale)", text: "Not running", sub: "never connected", live: false, asleep: false, note: offline };
   }
   const now = new Date(nowMs);
   const age = (now.getTime() - new Date(beat.ts).getTime()) / 1000;
   const state = beat.detail?.state ?? "unknown";
   // #886 (W-12): stamped ahead of the database's clock: not called live, since its age proves nothing
   if (state !== "stopped" && age < -AHEAD_S)
-    return { dot: "var(--warn)", text: "Engine clock ahead", sub: "its heartbeat is dated in the future", live: false, asleep: false,
-      note: "The engine's clock is ahead of the database's, so this page cannot tell whether it is running" };
+    return { dot: "var(--warn)", text: `${NAME}'s clock ahead`, sub: "its last check-in is dated in the future", live: false, asleep: false,
+      note: `${NAME}'s clock is ahead of the database's, so this page cannot tell whether it is running` };
   if (state === "stopped" || age > 90) {
     const c = engineClock(now, beat);
     // W-11: late before the open is amber, like offline in market hours
-    if (c.kind === "late") return { dot: "var(--stale)", text: "Engine late", sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
+    if (c.kind === "late") return { dot: "var(--stale)", text: `${NAME} late`, sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
     if (c.kind !== "offline")
-      return { dot: "var(--text-3)", text: c.kind === "asleep" ? "Engine asleep" : "Engine off", sub: c.wake ? `starts ${c.wake}` : "market closed",
+      return { dot: "var(--text-3)", text: c.kind === "asleep" ? `${NAME} asleep` : "Not running", sub: c.wake ? `starts ${c.wake}` : "market closed",
         live: false, asleep: true, note: c.text };
     const fresh = freshness(Date.parse(beat.ts), EVERY.heartbeat, now.getTime());
     const host = hostOf(beat.detail) ?? undefined;
-    return { dot: "var(--stale)", text: "Engine offline", sub: fresh.text ?? "", live: false, asleep: false,
+    return { dot: "var(--stale)", text: "Not running", sub: fresh.text ?? "", live: false, asleep: false,
       note: host ? `${c.text} · ${lastSeenText(host)}` : c.text, fresh, host };
   }
   return { dot: state === "error" ? "var(--warn)" : "var(--live)", text: STATE_TEXT[state] ?? state,
@@ -423,15 +423,15 @@ export function Shell() {
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
           <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), o?.heartbeat.find((h) => h.process === "engine"))} />
-            <FreshNote f={chip.fresh} what="Engine" inline className="hide-sm" />
+            <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
           </Link>
         ) : (
           <Link to="/safety" className="chip engine-chip" title={chip.sub}>
-            <span className="sr-only">Engine: </span>
+            <span className="sr-only">{NAME}: </span>
             <span className={chip.live ? "live-dot" : undefined} aria-hidden="true"
-              style={{ width: 8, height: 8, borderRadius: 999, display: "inline-block", background: chip.dot, flex: "none" }} />
-            <b>{chip.text}</b> {chip.fresh ? <FreshNote f={chip.fresh} what="Engine" inline className="hide-sm" /> : <span className="num hide-sm">{chip.sub}</span>}
+              style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: chip.dot, flex: "none" }} />
+            <b>{chip.text}</b> {chip.fresh ? <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" /> : <span className="num hide-sm">{chip.sub}</span>}
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
           </Link>
         )}

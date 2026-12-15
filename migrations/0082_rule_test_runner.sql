@@ -1,4 +1,4 @@
--- 0081: the rule builder's test runner writes through two helper-only functions (decision 25; #1392, the engine
+-- 0082: the rule builder's test runner writes through two helper-only functions (decision 25; #1392, the engine
 -- side of the builder). After 0015 (kaibot.trial_registry), 0038 / 0061 (kaibot.is_helper) and 0073 (kaibot.user_rule,
 -- kaibot.rule_test_request). Status (applied or pending): docs/ops/migrations_pending.md.
 --
