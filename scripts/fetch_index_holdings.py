@@ -1,6 +1,6 @@
 """#1238 (audit 4, D4-4): compare the committed S&P 500 membership with an index fund's daily holdings, report only.
 
-python scripts/fetch_index_holdings.py                 download IVV's holdings file and compare (#1494: old URL as fallback)
+python scripts/fetch_index_holdings.py                 download IVV's holdings file and compare
 python scripts/fetch_index_holdings.py --file x.csv    compare a saved file (offline)
 
 One request a night to the fund's public holdings CSV under the `ishares_holdings` budget of config/sources.yaml
