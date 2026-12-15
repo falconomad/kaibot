@@ -1447,7 +1447,7 @@ class LiveDaily:
 
         settle = not om.live and any(not _day_over(r, now) for r in list(om.settling.values()))
         if not (om.live or force or watch or settle):
-            if getattr(om, "foreign", None):  # #1420: a fail-safe's sale waiting for its shares is booked without a venue read
+            if getattr(om, "foreign", None):  # #1420: a fail-safe sale waiting for its shares; no venue read
                 self._book_failsafe_closes(om)
             return
         if (watch or settle) and not force and self._synced is not None \
