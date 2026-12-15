@@ -192,6 +192,11 @@ PENDING: tuple[Event, ...] = (
     # prints); critical so it pings like the Mac night job's /fail
     Event("daily_bars_off_session", "critical",
           "Daily prices may now include trades from outside the regular session: check the daily bars"),
+    # #1201 (audit 4, E-5): the trade-halt feed says a stock is halted now: its buy is not sent (asked again at the
+    # next tick, carried if the window ends), or its sale is held until it trades again (never forced)
+    Event("buy_skipped_halted", "warn", "A planned buy was not sent: the stock is halted at its exchange"),
+    Event("sale_held_halted", "warn",
+          "A due sale is held: the stock is halted at its exchange (it goes out once trading resumes)"),
 )
 
 ROUTINE: tuple[Event, ...] = (

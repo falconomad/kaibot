@@ -18,7 +18,7 @@ window (9), due sales and buys in their window (12), and at the end the book the
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from scenarios import quiet_in
@@ -107,3 +107,41 @@ def test_a_halted_stock_that_is_due_for_purchase(tmp_path):
     assert res.ok, res.report()
     assert filled(w, "B", "buy") > 0
     assert filled(w, "C", "buy") > 0, "bought on a later session"
+
+
+# ---------------------------------------------------------------- #1201: the trade-halt feed on the send
+def test_the_halt_feed_holds_a_due_sale_until_it_resumes_and_skips_a_halted_buy(tmp_path):
+    """#1201 (audit 4, E-5), with the engine reading the trade-halt feed (`halt_feed`: the real HaltFeed over a fake
+    fetch of the world's halts, never the network). B, held, is halted from 15:49 to 15:53 on D2, the session its
+    sale is due: no sale goes out while it is halted, it goes out once B trades again (in the same window) and
+    fills. C, to be bought on D2, is halted over D2's whole window: its buy is skipped (one `buy_skipped_halted`)
+    and C is bought at a later session."""
+    halts = (("halt", "B", et(D2, "15:49"), et(D2, "15:53")),
+             ("halt", "C", et(D2, "15:30"), et(D2, "16:00") + timedelta(minutes=30)))
+    w = World(quiet_in(W, {D1: ("B",), D2: ("C",)}, lease=True, host=halts, halt_feed=True), tmp_path / "w")
+    res = w.run()
+    assert res.ok, res.report()
+    assert w.halt_fetches, "the engine read the (fake) feed"
+    from kaibot.ingest.trade_halts import in_window
+
+    assert all(in_window(t) for t in w.halt_fetches), "only inside the source's window"
+    sales = orders(w, "B", "sell")
+    assert len(sales) == 1, [(o["client_order_id"], o["submitted_at"]) for o in sales]
+    sent = datetime.fromisoformat(sales[0]["submitted_at"])
+    assert et(D2, "15:53") <= sent < et(D2, "16:00"), f"sent after B resumed, in D2's window: {sent}"
+    assert filled(w, "B", "sell") == filled(w, "B", "buy") > 0, "B is sold whole"
+    c = orders(w, "C", "buy")
+    assert not [o for o in c if datetime.fromisoformat(o["submitted_at"]) < et(D2, "16:30")], "no buy into the halt"
+    assert filled(w, "C", "buy") > 0, "bought at a later session"
+    ev = lambda kind: [r["payload"] for r in w.replica.tables.get("event", []) if r.get("type") == kind]  # noqa: E731
+    assert [(e["symbol"], e["session"]) for e in ev("sale_held_halted")] == [("B", D2)]
+    assert [(e["symbol"], e["session"]) for e in ev("buy_skipped_halted")] == [("C", D2)]
+
+
+def test_without_the_halt_feed_nothing_reads_it(tmp_path):
+    """The default world (and every seed) has no feed: the halt is seen only by its stale quote, as before."""
+    res, w = run({D1: ("B",), D2: ("C",)}, (("halt", "B", et(D2, "15:49"), et(D2, "15:53")),), tmp_path)
+    assert res.ok, res.report()
+    assert not getattr(w, "halt_fetches", [])
+    ev = [r for r in w.replica.tables.get("event", []) if r.get("type") in ("sale_held_halted", "buy_skipped_halted")]
+    assert not ev

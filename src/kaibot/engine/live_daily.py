@@ -229,6 +229,10 @@ NO_SECTOR = "no sector"
 TICKERS, FULL_INDEX = "tickers", "full_index"
 
 
+# #1201: the reason a sale of a halted stock is held this tick (targets.reconcile_targets: withheld, asked again)
+SALE_HELD_HALTED = "held: the stock is halted (the sale goes out once it trades again; never forced)"
+
+
 def local_close(day: date) -> time | None:
     """The session's close from the local table (LOCAL_EARLY_CLOSES), or None for a day outside its years."""
     if day.year not in LOCAL_CLOSE_YEARS:
@@ -988,7 +992,8 @@ class LiveDaily:
                  session_close: Callable[[date], time | None] = lambda d: None,
                  store=None, reenable: str | None = None, ca=None, review=None,
                  shadow=None, note=None, filing_flags=None,
-                 quotes: Callable[[Sequence[str]], Mapping[str, dict]] | None = None, entry_checks=None) -> None:
+                 quotes: Callable[[Sequence[str]], Mapping[str, dict]] | None = None, entry_checks=None,
+                 halts=None) -> None:
         """`rules`: the enabled rules with their builders, or a callable giving them now (the engine's: the run's
         level can change between sessions, and with it the book's caps). `ca`: the live-safety exclusion of
         announced corporate actions (engine/corp_guard.CorporateActionGuard; #266, Amendment 6); None: none."""
@@ -1058,6 +1063,11 @@ class LiveDaily:
         # M9 1.16 (#441): symbols -> Alpaca latest-quote rows, for the pre-send gate. None: no gate (research, replays)
         self.quotes = quotes
         self.presend_gate = PreSendGate()
+        # #1201 (audit 4, E-5): the trade-halt feed (kaibot.ingest.trade_halts.HaltFeed: `read(now)` -> HaltStatus),
+        # read at most once per pass of the send loop (`_gate_check`). None: no feed (research, replays, tests that
+        # do not inject one): nothing is read and nothing changes
+        self.halts = halts
+        self._halt_said: set[tuple[str, str, str]] = set()  # (side, session, symbol) whose halt event was written
         self.allow_leverage = allow_leverage()  # audit 4, S-1: read (false only; true is refused, the engine stops)
         self.pass_cap = profiles.pass_cap()  # E-9 (#1194): (orders, value as a multiple of equity) per send pass
         self._window_said: set[tuple[str, str, str]] = set()  # E-2/E-9 (#1193/#1194): (rule, session, step) said
@@ -2599,13 +2609,34 @@ class LiveDaily:
         fit is cut to the whole shares that do or, with room for none, withheld (Amendment 3's cut at the fill,
         which the paper account does not make: it lends); each such buy is journalled once (`md_withheld`). This
         is `all_levels.allow_leverage: false` (`risk.profiles.allow_leverage`, read at the start; true is
-        refused)."""
+        refused).
+
+        #1201 (audit 4, E-5): the trade-halt feed (`self.halts`), read at most once per pass (`halted`, a sub-step
+        of `load` that a sale's check also reaches without the quote read). A stock the feed says is halted now
+        (`halted(sym) is True`): its BUY is withheld by `PreSendGate.check(halted=True)` (one `buy_skipped_halted`
+        event per stock and session); its SALE is held, never forced: no order, its protective stop stays, and
+        the loop asks again at every tick of the window like any withheld order (one `sale_held_halted` event per
+        stock and session; still held at the window's end, it is due at the next session, E-11). Unknown (feed
+        down, stale, outside its window) or no feed: exactly as before."""
         symbols = sorted({t.symbol for t in targets})
         state: dict = {}
+        halt: dict = {}
+
+        def halted(sym: str) -> bool | None:
+            if self.halts is None:
+                return None
+            if "status" not in halt:
+                halt["status"] = self._read_halts()
+            st = halt["status"]
+            try:
+                return st.halted(sym) if st is not None else None
+            except Exception:
+                return None
 
         def load() -> None:
             if state:
                 return
+            halted("")  # the pass's one read of the halt feed
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
             try:
@@ -2630,12 +2661,24 @@ class LiveDaily:
                               "in no_quote); the others at their live quotes"})
 
         def gate(t: Target, side: str, qty: float) -> str | None:
-            if side != "buy" or self.quotes is None:
-                return None  # a sale is never withheld, and it never waits for the quote read either (QA-Ops, #490)
-            load()
-            return self.presend_gate.check(side, qty, close=state["closes"].get(t.symbol),
-                                           quote=quote_from_alpaca(state["quotes"].get(t.symbol)), now=self.now(),
-                                           max_value=state["cap"])
+            if side != "buy":
+                return None  # the gate withholds no sale, and a sale never waits for the quote read (QA-Ops, #490)
+            stop = halted(t.symbol) is True  # #1201: unknown (None) is not a halt
+            if self.quotes is None:
+                why = self.presend_gate.check(side, qty, close=None, quote=None, now=self.now(), halted=True) \
+                    if stop else None
+            else:
+                load()
+                why = self.presend_gate.check(side, qty, close=state["closes"].get(t.symbol),
+                                              quote=quote_from_alpaca(state["quotes"].get(t.symbol)), now=self.now(),
+                                              max_value=state["cap"], halted=stop)
+            if stop:
+                body = self._halt_once("buy", r.name, session, t.symbol, halt.get("status"),
+                                       "the buy is not sent while the stock is halted; asked again at the next "
+                                       "tick, carried to the next session if the window ends first")
+                if body is not None:
+                    self.event("buy_skipped_halted", body)
+            return why
 
         def price(sym: str, side: str) -> float | None:
             load()
@@ -2658,6 +2701,16 @@ class LiveDaily:
         def presend(t: Target, side: str, qty: float):
             nonlocal check
             if side != "buy":
+                if halted(t.symbol) is True:  # #1201: held, never forced into a halted stock; asked again next tick
+                    t.meta["presend"] = {"v": 1, "side": side, "qty": float(qty), "result": "held",
+                                         "checks": {"halt": self._halt_check(halt.get("status"), True)}}
+                    body = self._halt_once("sell", r.name, session, t.symbol, halt.get("status"),
+                                           "the sale is held while the stock is halted and sent at the first tick "
+                                           "after it trades again (never forced); still held at the window's end, "
+                                           "it is due at the next session")
+                    if body is not None:
+                        self.event("sale_held_halted", body)
+                    return SALE_HELD_HALTED
                 t.meta["presend"] = {"v": 1, "side": side, "qty": float(qty), "result": "pass",
                                      "checks": {"sale": "a sale is never withheld"}}
                 return None
@@ -2666,9 +2719,41 @@ class LiveDaily:
                                        gate=gate)
             why = check(t, side, qty)
             t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
+            if self.halts is not None:
+                t.meta["presend"]["checks"]["halt"] = self._halt_check(halt.get("status"), halted(t.symbol))
             return why
 
         return presend
+
+    def _read_halts(self):
+        """#1201: the trade-halt feed's status now (HaltStatus), or None when the read itself failed (unknown). The
+        real feed never raises, fetches at most once a minute and only inside its source's window (09:25 ET to five
+        minutes after the close), which holds the send window."""
+        try:
+            return self.halts.read(self.now())
+        except Exception as e:
+            log.warning("trade halts: the feed's read failed (%s): unknown, nothing changes", str(e)[:200])
+            return None
+
+    @staticmethod
+    def _halt_check(status, halted: bool | None) -> dict:
+        """#1201: the halt check of an order's pre-trade verdict (S-2)."""
+        as_of = getattr(status, "as_of", None)
+        out: dict = {"halted": halted, "as_of": as_of.isoformat() if as_of is not None else None}
+        if halted is None:
+            out["why"] = (getattr(status, "why", "") or "unknown")[:120]
+        return out
+
+    def _halt_once(self, side: str, rule: str, session: date, symbol: str, status, action: str) -> dict | None:
+        """#1201: the body of a halt event (`buy_skipped_halted`, `sale_held_halted`), once per (side, session,
+        stock) in this process; None when already said."""
+        key = (side, str(session), symbol)
+        if key in self._halt_said:
+            return None
+        self._halt_said.add(key)
+        as_of = getattr(status, "as_of", None)
+        return {"strategy": rule, "session": str(session), "symbol": symbol,
+                "feed_as_of": as_of.isoformat() if as_of is not None else None, "action": action}
 
     def _verdict(self, sym: str, qty: float, why, state: dict, cash: dict | None) -> dict:
         """Audit 4, S-2: a buy's pre-trade verdict, kept in its order's meta (journalled with its `om_intent`, so
@@ -3823,7 +3908,8 @@ def sessions_from_calendar(calendar: Callable[[str], dict | None],
 
 def for_engine(engine, load: Callable[[date, datetime], DailyData],
                rules: Sequence[Rule] | Callable[[], Sequence[Rule]] | None = None, ca=None,
-               review=None, shadow=None, note=None, filing_flags=None, quotes=None, entry_checks=None) -> LiveDaily:
+               review=None, shadow=None, note=None, filing_flags=None, quotes=None, entry_checks=None,
+               halts=None) -> LiveDaily:
     """The engine's daily path: its broker, its journal, its clock, its ledger and reconciliation. `rules` default:
     the multi-day rules the session runs (`Engine.live_strategies`, which loads them only with KAIBOT_MULTIDAY=on)
     at the run's level and its policy."""
@@ -3851,7 +3937,8 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      known_order_ids=known_ids, session_close=lambda d: engine_close(engine.broker.calendar(str(d)), d),
                      store=engine.store, reenable=switches.get(REENABLE_FLAG), ca=ca, review=review,
                      shadow=shadow, note=note, filing_flags=filing_flags,
-                     quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks)
+                     quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks,
+                     halts=halts)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
     ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))

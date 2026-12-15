@@ -439,6 +439,10 @@ class Scenario:
     # loader's own boundary (`live_daily.wide_boundary`). The venue knows only the tickers that trade that week
     # (`wide_universe`): invariant 16 (`Checker.ticker_side`)
     wide: bool = False
+    # #1201 (audit 4, E-5): the engine reads the trade-halt feed (kaibot.ingest.trade_halts.HaltFeed) with a fake
+    # fetch: the world's `host` halts as Nasdaq Trader's RSS at the world's clock, never the network. Off: no feed,
+    # as before (a halted stock is then seen only by its stale quote)
+    halt_feed: bool = False
     # #862 (audit 3, T-11, the real rule): who decides the big book. "scripted": the plan above (`Scripted`); "real":
     # trend_momentum itself (`Real`: its signals, filters, weekly rhythm and resize weeks, on `history_shapes`' bars),
     # and the plan is what it decides, worked out by the world from the same bars (`real_plan`)
@@ -1443,6 +1447,36 @@ class World:
             self.check.on_venue_answered(what)
         self.fuse(phase, what)
 
+    def halt_feed(self):
+        """#1201: the real HaltFeed (window, once a minute, parsing, unknown on failure) over a fake fetch."""
+        from kaibot.ingest.trade_halts import HaltFeed
+
+        self.halt_fetches: list[datetime] = getattr(self, "halt_fetches", [])
+        return HaltFeed(fetch=self._halt_rss)
+
+    def _halt_rss(self) -> bytes:
+        """The trade-halt RSS as Nasdaq Trader would publish it now: every halt begun by now; its resumption trade
+        time once trading has resumed."""
+        from kaibot.ingest.trade_halts import ET, NS
+
+        now = self.clock()
+        self.halt_fetches.append(now)
+        items = []
+        for sym, a, b in self.halts:
+            if a > now:
+                continue
+            ha, hb = a.astimezone(ET), b.astimezone(ET)
+            res = (f"<ndaq:ResumptionDate>{hb:%m/%d/%Y}</ndaq:ResumptionDate>"
+                   f"<ndaq:ResumptionTradeTime>{hb:%H:%M:%S}</ndaq:ResumptionTradeTime>") if b <= now else \
+                "<ndaq:ResumptionDate /><ndaq:ResumptionTradeTime />"
+            items.append(f"<item><title>{sym}</title><ndaq:HaltDate>{ha:%m/%d/%Y}</ndaq:HaltDate>"
+                         f"<ndaq:HaltTime>{ha:%H:%M:%S}</ndaq:HaltTime><ndaq:IssueSymbol>{sym}</ndaq:IssueSymbol>"
+                         f"<ndaq:ReasonCode>LUDP</ndaq:ReasonCode>{res}</item>")
+        pub = now.astimezone(UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        return (f'<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:ndaq="{NS}"><channel>'
+                f"<pubDate>{pub}</pubDate><ndaq:numItems>{len(items)}</ndaq:numItems>{''.join(items)}"
+                "</channel></rss>").encode()
+
     def _calendar(self, day: str) -> dict | None:
         """The broker's calendar as the engine reads it (Alpaca: GET /v2/calendar): during a spell of the week's
         `calendar_down` every read is a 503, whatever day it asks for."""
@@ -1504,7 +1538,8 @@ class World:
             # audit 4, T-7 (#1215): the venue's ex-date record as the ex-date source, as __main__.build wires
             # engine/dividends.ExDateDividends (the dividends are accrued at the ex-date, S78)
             eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.host_clock,
-                         daily=lambda e: ld.for_engine(e, self.load, rules=self.rules),
+                         daily=lambda e: ld.for_engine(e, self.load, rules=self.rules,
+                                                       halts=self.halt_feed() if self.s.halt_feed else None),
                          recent_actions=self.recent_actions, ex_dividends=self.faulty.ex_dividends, **extra)
             eng.market.candidates_at = lambda m: pd.DataFrame()  # no intraday candidates: the daily path only
             eng.sleep = lambda s: None
