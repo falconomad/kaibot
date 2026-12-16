@@ -31,7 +31,13 @@ What it does:
    against the replay's, name by name (the replay must reproduce them, or it measures something else).
 
 It places no order, changes no setting, logs no trial (a replay of a configuration already counted). The replay
-fills near-close orders at the closing print: 15:50 minute bars are not fetched inside the hold-out.
+fills near-close orders at the closing print.
+
+#1483 (from #1249 option A, audit 4 R-10): after the hold-out read, under the same opening (Product, 15 Dec 2026), it
+also reads the minute bars the runner's data folder holds for the names and sessions the paper engine traded
+(`bars_1m`, else `bars_1550`; nothing after the record's last session) and puts the realised slippage of the paper
+fills on the page: against the 15:50 open, the send minute's open and cost model v2. It fetches no minute bar
+itself; a name without minute files is named on the page.
 """
 
 from __future__ import annotations
@@ -240,6 +246,48 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
     return out
 
 
+MAX_REF_GAP = 0.05  # #1483: a minute open more than 5% from the fill is on another split basis
+
+
+def fc_orders(rec: dict) -> list[dict]:
+    """#1483: the rule's sent orders with their fills, from `journal_record` (`fill_compare.paper_orders`)."""
+    from kaibot.replay import fill_compare as fc
+
+    return fc.paper_orders(rec.get("orders") or [], rec.get("fills") or [])
+
+
+def fill_slippage(orders: list[dict], data_dir: Path, end: str, data: DailyData | None = None) -> dict:
+    """#1483 (from #1249 option A, audit 4 R-10): the paper fills' slippage per session against the 15:50 open, the
+    send minute's open and cost model v2 (`replay.fill_compare`), from the minute history in `data_dir` (`bars_1m`,
+    else `bars_1550`) up to `end`, the record's last session. Call it only after `holdout.enforce`: these minutes are
+    inside the hold-out and are read under the job's `gate_c_tracking` opening (Product, 15 Dec 2026). `data` (the
+    replay's daily view) gives v2 its point-in-time sigma and ADV; without it v2 prices at its floor bucket."""
+    from datetime import date as _date
+
+    from kaibot.replay import fill_compare as fc
+
+    open_at, notes = fc.minute_opens(data_dir, [(o["symbol"], o["session"]) for o in orders], end=end)
+    sigma = adv = None
+    if data is not None:
+        def _ij(sym: str, session: str) -> tuple[int, int] | None:
+            try:
+                return data.index_of(_date.fromisoformat(session)), data.col(sym)
+            except (KeyError, ValueError):
+                return None
+
+        def sigma(sym: str, session: str) -> float:
+            ij = _ij(sym, session)
+            return data.sigma_at(*ij) if ij else float("nan")
+
+        def adv(sym: str, session: str) -> float:
+            ij = _ij(sym, session)
+            return float(data.adv[ij[0] - 1, ij[1]]) if ij and ij[0] > 0 else float("nan")
+
+    rows = fc.order_rows(orders, open_at, sigma=sigma, adv=adv, max_ref_gap=MAX_REF_GAP)
+    return {"sessions": fc.session_table(rows), "coverage": fc.coverage(rows),
+            "missing": notes["symbols_without_minutes"], "end": end}
+
+
 def decided_note(body: dict) -> str:
     """When the live engine decided (UTC, minute), and `late` when it was the catch-up of the next session."""
     at = str(body.get("decided_at") or "")[:16].replace("T", " ")
@@ -254,7 +302,7 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
            checked_targets: dict | None = None, decided: dict[str, str] | None = None,
            decisions: dict | None = None, unfilled: list[str] | None = None,
            written: str | None = None, gaps: list[dict] | None = None, fills: list[dict] | None = None,
-           spy: pd.Series | None = None) -> dict:
+           spy: pd.Series | None = None, slippage: dict | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -280,11 +328,12 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                        "session_causes": causes},
             "breaks": [b.date().isoformat() for b in breaks],
             "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
-            "fill_quality": fills, "active_vs_spy": active,
+            "fill_quality": fills, "fill_slippage": slippage, "active_vs_spy": active,
             "targets_free_run": free if checked_targets is not None else [], "notes": notes,
             "page": tracking.render(RULE, run, parts, targets, as_of, notes,
                                     free_run=free if checked_targets is not None else (), decided=decided,
-                                    pooled=pooled, gaps=gaps or (), fills=fills, active=active)}
+                                    pooled=pooled, gaps=gaps or (), fills=fills, active=active,
+                                    slippage=slippage)}
 
 
 def main(argv: list[str] | None = None) -> dict:
@@ -313,6 +362,7 @@ def main(argv: list[str] | None = None) -> dict:
         unfilled: list[str] = []
         gaps = []
         fills = None
+        slippage = None
     else:
         # #1104: everything the job needs from the paper account, read (and checked) BEFORE the hold-out read below
         rec = journal_record(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE, a.run_id)
@@ -335,6 +385,8 @@ def main(argv: list[str] | None = None) -> dict:
         holdout.enforce(script=__file__, end=None, rule=RULE, opening=a.open_holdout, data=data_dir)
         market, _ = dr.load_store(data_dir, Path(a.universe_file), "pit", "2016-01-04", last)
         data = DailyData.from_market(market)
+        # #1483: the paper fills' slippage, from the minute bars of the traded sessions (same hold-out read)
+        slippage = fill_slippage(fc_orders(rec), data_dir, last, data)
     universe_of = {s: (b.get("universe") or {}).get("tradable") for s, b in decisions.items()}
     breaks = tracking.universe_breaks(universe_of, () if a.fixture else KNOWN_BREAKS)
     if not a.fixture and live_universe() == FULL_INDEX:  # #849 switched on: keys trade under their tickers
@@ -347,7 +399,7 @@ def main(argv: list[str] | None = None) -> dict:
     as_of = live.index[-1].date().isoformat()
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
                  decided={s: decided_note(b) for s, b in decisions.items()}, decisions=decisions,
-                 unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data))
+                 unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data), slippage=slippage)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])

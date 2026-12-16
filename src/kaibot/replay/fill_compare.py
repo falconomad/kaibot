@@ -30,6 +30,7 @@ import math
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from kaibot.broker.costs_v2 import CostV2, FillCtx
@@ -65,9 +66,13 @@ def _f(x) -> float | None:
 
 def order_rows(orders: Iterable[Mapping], open_at: OpenAt, *, fill_model: FillModel | None = None,
                cost: CostV2 | None = None, sigma: Callable[[str, str], float] | None = None,
-               adv: Callable[[str, str], float] | None = None) -> list[dict]:
+               adv: Callable[[str, str], float] | None = None, max_ref_gap: float | None = None) -> list[dict]:
     """One row per paper order (see the module doc). `sigma(symbol, session)` and `adv(symbol, session)` feed cost
-    model v2 as the runs do (point in time, the session before); without them v2 prices at its floor bucket."""
+    model v2 as the runs do (point in time, the session before); without them v2 prices at its floor bucket.
+
+    `max_ref_gap` (#1483, default None: off): a minute open further than this fraction from the order's fill price is
+    not used (a split between the session and the minute file's download puts the open on another basis); each
+    dropped reference is counted in the row's `ref_dropped`."""
     cost = cost or CostV2()
     out = []
     for o in orders:
@@ -81,6 +86,12 @@ def order_rows(orders: Iterable[Mapping], open_at: OpenAt, *, fill_model: FillMo
         ref = open_at(sym, at1550)
         send_min = sent.replace(second=0, microsecond=0) if sent is not None else None
         sref = open_at(sym, send_min) if send_min is not None else None
+        dropped = 0
+        if max_ref_gap is not None and px is not None:
+            if ref and ref[0] and abs(px / ref[0] - 1) > max_ref_gap:
+                ref, dropped = None, dropped + 1
+            if sref and sref[0] and abs(px / sref[0] - 1) > max_ref_gap:
+                sref, dropped = None, dropped + 1
         o1550 = ref[0] if ref else None
         sim_price = model_bp = None
         if o1550 is not None:
@@ -101,8 +112,77 @@ def order_rows(orders: Iterable[Mapping], open_at: OpenAt, *, fill_model: FillMo
                     "open_1550": o1550, "open_send": sref[0] if sref else None,
                     "slip_1550_bp": _bp(side, px, o1550), "slip_send_bp": _bp(side, px, sref[0] if sref else None),
                     "sim_price": sim_price, "model_bp": model_bp, "vs_sim_bp": _bp(side, px, sim_price),
-                    "value": got * px if px is not None else 0.0})
+                    "value": got * px if px is not None else 0.0, "ref_dropped": dropped})
     return out
+
+
+def paper_orders(intents: Iterable[Mapping], fills: Iterable[Mapping]) -> list[dict]:
+    """#1483: the `order_rows` input from the journal: each sent order of the rule (`om_intent`: coid, symbol, side,
+    qty, session, created) with its filled quantity (capped at the order's) and the quantity-weighted price of its
+    `fill` rows (coid, qty, px). An order without a positive quantity or a session is left out."""
+    got: dict[str, list[float]] = {}
+    for f in fills:
+        c, q, p = str(f.get("coid") or ""), _f(f.get("qty")), _f(f.get("px"))
+        if c and q and p is not None:
+            e = got.setdefault(c, [0.0, 0.0])
+            e[0] += abs(q)
+            e[1] += abs(q) * p
+    out = []
+    for o in intents:
+        q = abs(_f(o.get("qty")) or 0.0)
+        c = str(o.get("coid") or "")
+        if not c or q <= 0 or not o.get("session"):
+            continue
+        n, v = got.get(c, (0.0, 0.0))
+        out.append({"coid": c, "session": str(o["session"])[:10], "symbol": str(o.get("symbol")),
+                    "side": str(o.get("side")), "qty": q, "created": o.get("created"), "filled_qty": min(n, q),
+                    "avg_price": v / n if n > 0 else None})
+    return out
+
+
+def coverage(rows: Sequence[Mapping]) -> dict:
+    """#1483: how many orders a table priced: filled, with a 15:50 open, with a send-minute open, and the minute opens
+    dropped as another basis (`order_rows(max_ref_gap=...)`)."""
+    return {"orders": len(rows), "filled": sum(1 for r in rows if r.get("avg_price") is not None),
+            "priced_1550": sum(1 for r in rows if r.get("slip_1550_bp") is not None),
+            "priced_send": sum(1 for r in rows if r.get("slip_send_bp") is not None),
+            "ref_dropped": sum(int(r.get("ref_dropped") or 0) for r in rows)}
+
+
+def minute_opens(data_dir, wants: Iterable[tuple[str, str]], *, end) -> tuple[OpenAt, dict]:
+    """#1483: an `open_at` lookup from the minute history under `data_dir`: `bars_1m/symbol=<S>/<YYYY-MM>.parquet`
+    (the full history), else `bars_1550/...` (15:45-15:59 ET). `wants`: (symbol, session) pairs; only their months
+    are opened, and never a month after `end`'s nor a session after `end` (the hold-out: the caller holds the read,
+    for the weekly tracking page the `gate_c_tracking` opening). (lookup, {"symbols_without_minutes": [...]})."""
+    import pandas as pd
+
+    if end is None:
+        raise ValueError("end is required: no minute after it is read")
+    last = str(end)[:10]
+    need: dict[str, set[str]] = {}
+    for sym, session in wants:
+        if str(session)[:10] <= last:
+            need.setdefault(str(sym), set()).add(str(session)[:10])
+    look: dict[tuple[str, datetime], tuple[float, float]] = {}
+    missing = []
+    for sym in sorted(need):
+        days = need[sym]
+        found = False
+        for month in sorted({d[:7] for d in days}):
+            f = next((Path(data_dir) / st / f"symbol={sym}" / f"{month}.parquet" for st in ("bars_1m", "bars_1550")
+                      if (Path(data_dir) / st / f"symbol={sym}" / f"{month}.parquet").is_file()), None)
+            if f is None:
+                continue
+            df = pd.read_parquet(f, columns=["ts", "o", "v"])
+            ts = pd.to_datetime(df["ts"], utc=True)
+            on = ts.dt.tz_convert(NY).dt.strftime("%Y-%m-%d").isin(days).to_numpy()
+            for t, o, v in zip(ts[on], df["o"][on], df["v"][on], strict=True):
+                if math.isfinite(float(o)) and float(o) > 0:
+                    look[(sym, t.to_pydatetime())] = (float(o), float(v))
+                    found = True
+        if not found:
+            missing.append(sym)
+    return (lambda symbol, t: look.get((symbol, t.astimezone(UTC)))), {"symbols_without_minutes": missing}
 
 
 def _wmean(rows: Sequence[Mapping], k: str) -> float | None:
