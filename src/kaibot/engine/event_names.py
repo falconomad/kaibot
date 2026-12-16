@@ -175,9 +175,7 @@ HEALTH: tuple[Event, ...] = (
     # (a buy booked late), booked to those sleeves instead of waiting for the owner
     Event("watchdog_close_booked", "warn",
           "A sale the watchdog made while the engine was down was booked to the books"),
-)
-
-PENDING: tuple[Event, ...] = (
+    # 0084 (16 Dec 2026): the events PENDING held, among them #1201's trade-halt events
     # Audit 3, E-1: index members the live daily view holds back because the daily store names them by a key
     # (SYMBOL@ASOF), not by a ticker the broker knows; written at the engine's start and at each decision
     Event("multi_day_not_tradable", "warn",
@@ -198,6 +196,8 @@ PENDING: tuple[Event, ...] = (
     Event("sale_held_halted", "warn",
           "A due sale is held: the stock is halted at its exchange (it goes out once trading resumes)"),
 )
+
+PENDING: tuple[Event, ...] = ()
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),
