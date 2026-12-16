@@ -60,7 +60,8 @@ const draftRow = { id: "5", name: "Mine", state: "draft", plan_sha256: "a".repea
 
 async function describeIdea(words: string) {
   await act(async () => { button(/Describe an idea/)!.click(); });
-  await settle(); await settle();
+  // the sheet is its own chunk: wait for it to load (the first time takes longer on a cold runner)
+  for (let i = 0; i < 100 && !document.querySelector("#idea-text"); i++) await settle(20);
   await type(document.querySelector<HTMLTextAreaElement>("#idea-text")!, words);
   await act(async () => { button("Draft the rule")!.click(); });
   await settle(); await settle();
