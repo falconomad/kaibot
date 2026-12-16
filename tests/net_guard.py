@@ -1,8 +1,10 @@
-"""#1440: no test reaches a real Supabase project.
+"""#1440: no test reaches a real Supabase project, nor Nasdaq Trader's network (#1201).
 
 A DST run once tried an HTTPS connection to a real `*.supabase.co` host; the workspace proxy refused it (403), the
 engine's code took the refusal for an outage and went on, and the test passed. Tests must never reach a real project,
-and an attempt must fail the test that made it, even when the code under test catches the error.
+and an attempt must fail the test that made it, even when the code under test catches the error. The same holds
+for `*.nasdaqtrader.com` (the trade-halt feed of #1201 and the `nasdaq_listings` collector, config/sources.yaml):
+tests read the fixtures in tests/fixtures/trade_halts and tests/fixtures/listings or a fake fetch, never the site.
 
 `install()` (called from tests/conftest.py's `pytest_configure`, in every xdist worker too) wraps the two places a
 connection is opened from Python's standard library, which every HTTP client in `src/kaibot` goes through
@@ -22,14 +24,14 @@ import http.client
 import socket
 import traceback
 
-BLOCKED_SUFFIXES = (".supabase.co", ".supabase.com", ".supabase.in")
+BLOCKED_SUFFIXES = (".supabase.co", ".supabase.com", ".supabase.in", ".nasdaqtrader.com")
 
 attempts: list[str] = []
 _installed = False
 
 
 class BlockedHost(OSError):
-    """A test tried to reach a real Supabase project (#1440)."""
+    """A test tried to reach a host that tests must never reach (#1440): see BLOCKED_SUFFIXES."""
 
 
 def is_blocked(host: object) -> bool:
@@ -46,7 +48,8 @@ def is_blocked(host: object) -> bool:
 def _refuse(how: str, host: object) -> None:
     stack = "".join(traceback.format_stack(limit=12)[:-2])
     attempts.append(f"{how} {host!r}\n{stack}")
-    raise BlockedHost(f"#1440: a test tried to reach {host!r} ({how}); tests use the fake store, never a real project")
+    raise BlockedHost(f"#1440: a test tried to reach the blocked host {host!r} ({how}); tests use fakes and fixtures, "
+                      "never the real service")
 
 
 def install() -> None:

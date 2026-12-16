@@ -42,7 +42,7 @@ def pytest_configure(config: pytest.Config) -> None:
     global _SCRATCH
     import net_guard
 
-    net_guard.install()  # #1440: a connection to a real *.supabase.co host fails the test (see _no_real_supabase)
+    net_guard.install()  # #1440: a connection to a blocked host fails the test (see _no_real_supabase)
     from kaibot.engine import event_names
 
     event_names.STRICT = True  # M10 1.22 (#447): an event name the registry lacks fails the test that writes it
@@ -97,20 +97,21 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
-# ---------------------------------------------------------------- #1440: no test reaches a real Supabase project
+# ------------------------------------------------- #1440: no test reaches a real Supabase project or Nasdaq Trader
 
 
 @pytest.fixture(autouse=True)
 def _no_real_supabase():
-    """#1440: tests/net_guard.py refuses every connection to a *.supabase.co host. The code under test may catch that
-    error (it reads like an outage), so the attempt is also recorded and fails the test here, loudly."""
+    """#1440: tests/net_guard.py refuses every connection to a blocked host (net_guard.BLOCKED_SUFFIXES: Supabase,
+    Nasdaq Trader). The code under test may catch that error (it reads like an outage), so the attempt is also recorded
+    and fails the test here, loudly."""
     import net_guard
 
     net_guard.take()
     yield
     tried = net_guard.take()
     if tried:
-        pytest.fail("#1440: this test tried to reach a real Supabase project (use the fake store):\n"
+        pytest.fail("#1440: this test tried to reach a blocked host (use fakes and fixtures, never the network):\n"
                     + "\n".join(tried), pytrace=False)
 
 
