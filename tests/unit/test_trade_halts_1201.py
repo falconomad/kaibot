@@ -222,3 +222,63 @@ def test_sources_yaml_budget_is_one_a_minute():
     from kaibot.common.ratelimit import load_specs
     spec = load_specs(ROOT / "config" / "sources.yaml")[th.SOURCE]
     assert spec.min_interval >= 60
+
+
+# --- #1507: the budget slot with a clock that moves between reads (the live clock always does) ---------------------
+
+class TickingClock(FakeClock):
+    """Advances a little on every read, like time.monotonic between `_fetch` reading `latest` and `reserve`."""
+
+    def monotonic(self):
+        self.t += 0.001
+        return self.t
+
+
+def _ok_get(monkeypatch, seen):
+    from kaibot.common import http
+
+    def fake_get(url, **kw):
+        seen.append(url)
+        return http.Response(200, {}, body("tradehalts.xml"))
+
+    monkeypatch.setattr(http, "get", fake_get)
+
+
+def test_fetch_gets_a_slot_with_the_real_monotonic_clock(monkeypatch):
+    from kaibot.common.ratelimit import SystemClock
+
+    seen = []
+    _ok_get(monkeypatch, seen)
+    budget = Budget(th.SOURCE, BudgetSpec(((1, 60.0),), 60.0), SystemClock())
+    assert th._fetch(budget) == body("tradehalts.xml")  # a fresh budget: the first fetch is sent
+    with pytest.raises(th.FeedError, match="budget"):
+        th._fetch(budget)  # a second inside the minute: refused, no request
+    assert len(seen) == 1
+
+
+def test_fetch_gets_a_slot_when_the_clock_advances_between_reads(monkeypatch):
+    seen = []
+    _ok_get(monkeypatch, seen)
+    clock = TickingClock()
+    budget = Budget(th.SOURCE, BudgetSpec(((1, 60.0),), 60.0), clock)
+    th._fetch(budget)
+    for gap in (1.0, 30.0, 58.0):  # anywhere inside the minute: no slot, and no sleep (TickingClock.sleep raises)
+        clock.t = 1000.0 + gap
+        with pytest.raises(th.FeedError, match="budget"):
+            th._fetch(budget)
+    assert len(seen) == 1
+    clock.t = 1000.0 + 61.0
+    th._fetch(budget)
+    assert len(seen) == 2
+
+
+def test_fresh_feed_with_the_real_budget_gives_a_known_status(monkeypatch):
+    from kaibot.common.ratelimit import SystemClock
+
+    seen = []
+    _ok_get(monkeypatch, seen)
+    budget = Budget(th.SOURCE, BudgetSpec(((1, 60.0),), 60.0), SystemClock())
+    feed = th.HaltFeed(budget=budget)  # the live path: th._fetch with a real budget, only http.get replaced
+    s = feed.read(et(15, 45))  # a session day, inside the window and the feed's age limit
+    assert s.known, s.why
+    assert len(seen) == 1

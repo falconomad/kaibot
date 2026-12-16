@@ -58,6 +58,7 @@ USER_AGENT = "kaibo/1.0 (paper-trading trade-halt check; at most one request a m
 NS = "http://www.nasdaqtrader.com/"
 ET = ZoneInfo("America/New_York")
 MIN_GAP = timedelta(seconds=60)  # Nasdaq: "do not query the data more than once a minute"
+SLOT_SLACK_S = 0.5  # gap allowed between reading `latest` and reserve()'s own clock read (#1507)
 OPEN_AT = time(9, 25)
 AFTER_CLOSE = timedelta(minutes=5)
 MAX_FEED_AGE = timedelta(minutes=5)  # the feed's pubDate is rewritten every minute; older means it is stuck
@@ -200,7 +201,9 @@ def _fetch(budget: Budget) -> bytes:
     """One GET of the feed, without waiting and without retries. Raises when the budget has no slot now."""
     from kaibot.common import http
 
-    if budget.reserve(latest=budget.clock.monotonic()) is None:
+    # "now or never": `latest` is read here, before reserve() reads the clock again, so on a real clock the slot is
+    # always a little later than `latest`; SLOT_SLACK_S covers that gap (#1507). A slot further out is refused.
+    if budget.reserve(latest=budget.clock.monotonic() + SLOT_SLACK_S) is None:
         raise FeedError("the source's budget has no slot now (one request a minute)")
     # the slot is booked above; the request itself runs under an unlimited budget so it never sleeps
     r = http.get(URL, source=SOURCE, headers={"User-Agent": USER_AGENT, "Accept": "application/rss+xml, text/xml"},
