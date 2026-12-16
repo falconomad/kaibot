@@ -1,44 +1,28 @@
-"""D4-8 (#1269): the read-only count before the special-dividend amendment is decided.
+"""D4-8 (#1269): the pieces of the read-only special-dividend count (the command is
+scripts/check_special_dividends.py).
 
-Product (15 Dec 2026): "Research runs the read-only count first. If no decision changed in ten years, close D4-8 as
-won't-do. Otherwise accept the draft amendment with its 2% floor." The draft is
-`docs/prereg/drafts/trend_momentum_amendment_special_dividends_draft.md`, section 3.
+- `special_rows`: the store's special cash dividends (`special = true`, repeats skipped), each with its size
+  cash / P (P: the payer's last raw close before the ex-date) and whether it is at or above the draft's 2% floor;
+- `special_factor`: the draft's item 1 as a price factor (every price of the payer before its ex-date row times
+  1 - cash / P, applied rows only);
+- `with_specials`: a copy of a raw panel whose split adjustment (the signals' input) also carries that factor;
+- `decision_changes`: per applied row and frozen rule, the decision sessions on which one of the payer's inputs
+  (entry band, keep band, and for trend_momentum the 100-day average test and the 15% lock-out) reads differently
+  between two `Signals` of the same panel.
 
-What this counts, on the daily store (data/daily) and the point-in-time S&P 500 view the research command reads
-(`engine.daily_report.load_store`, mode "pit"):
-
-1. every special cash dividend row of the store's corporate-actions table (`special = true`, repeats skipped), its
-   size `cash / P` (P: the payer's last raw close before the ex-date), and how many are at or above the floor;
-2. for each row at or above the floor, the decision sessions of each frozen rule (`multiday_core.VERSIONS`) on which
-   one of the payer's decision inputs reads differently once the row is value kept, as the draft's item 1 says:
-   inside / outside the entry band (`enter_top`), inside / outside the keep band (`exit_top`), and for
-   trend_momentum the 100-day average test and the 15% one-day move lock-out. Only sessions on which the payer is
-   in the ranked universe (`Signals.ok`) are counted.
-
-It reads signals only. No rule is run, no order, P&L or Gate B number is computed or looked at, so nothing here is a
-rule result (the draft: "No result of a rule run is looked at before the text is frozen"). The adjusted inputs are
-built by the one core (`Market.from_panel`), given a panel whose split adjustment also carries the special factor;
-nothing in the replay or the engine changes.
-
-    python -m kaibot.ingest.special_dividends --end 2026-12-15 [--start 2016-01-01] [--floor 0.02] [--out PATH]
-
-Exit 0 always (a report); the JSON goes to --out (default data/daily/check/special_dividends_d4_8.json) and stdout.
+Signals only: nothing here runs a rule or reads an order, P&L or Gate B number
+(`docs/prereg/drafts/trend_momentum_amendment_special_dividends_draft.md`, section 3).
 """
 from __future__ import annotations
 
-import argparse
 import dataclasses
-import json
 import math
-import sys
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[3]
 FLOOR = 0.02  # the draft's item 2: fixed there, not a tuning parameter
 PRICE_FIELDS = ("o", "h", "l", "c", "c1555")
 
@@ -162,37 +146,8 @@ def _in_top(score: np.ndarray, ok: np.ndarray, j: int, top: float) -> bool:
     return j in set(order[:math.ceil(top * len(order))].tolist())
 
 
-def count(panel, actions: pd.DataFrame | None, build, floor: float = FLOOR, specs=None) -> dict:
-    """The whole count on one raw panel. `build(panel) -> Market` builds the view exactly as research does (it is
-    called twice: as today, and with the applied rows value kept)."""
-    rows = special_rows(actions, panel, floor)
-    factor = special_factor(panel.c.shape, rows, panel._col)
-    return report(panel, rows, build(panel), build(with_specials(panel, factor)), floor, specs)
-
-
-def report(panel, rows: Sequence[Mapping], base, alt, floor: float = FLOOR, specs=None) -> dict:
-    """The count from the two views of one panel: `base` (as today) and `alt` (the applied rows value kept)."""
-    from kaibot.replay import multiday_core as mc
-
-    specs = list(specs if specs is not None else (mc.VERSIONS["trend_momentum"], mc.VERSIONS["mom_12_1_band"]))
-    applied = [{**r, "col": base.raw.col(r["key"])} for r in rows if r["applied"] and r["key"] in base.raw._col]
-    changes = decision_changes(base.signals, alt.signals, applied, specs, base.raw.dates)
-    names = [s.name for s in specs]
-    return {
-        "floor": floor, "window": [str(panel.dates[0]), str(panel.dates[-1])],
-        "special_rows": len(rows), "at_or_above_floor": sum(r["applied"] for r in rows),
-        "below_floor": sum(r["reason"].startswith("below") for r in rows),
-        "bad": sum(r["reason"].startswith("bad") for r in rows),
-        "rows_that_changed_a_decision_input": {n: sum(c[n]["sessions"] > 0 for c in changes) for n in names},
-        "decision_sessions_changed": {n: sum(c[n]["sessions"] for c in changes) for n in names},
-        "rows": [{k: v for k, v in r.items() if k != "row"} for r in rows],
-        "changes": changes,
-        "read": "signals only: no rule run, no order, P&L or Gate B number (draft section 3)",
-    }
-
-
 @contextmanager
-def _patched_panel(transform):
+def patched_panel(transform):
     """`load_store` builds its panel inside; this hands it through `transform` once (the special view)."""
     from kaibot.ingest.daily_store import DailyStore
 
@@ -206,47 +161,3 @@ def _patched_panel(transform):
         yield
     finally:
         DailyStore.panel = orig
-
-
-def run_store(data: Path, universe_file: Path, start: str, end: str, floor: float = FLOOR) -> dict:
-    """The count on the store, with the research command's own point-in-time view (`load_store(mode="pit")`)."""
-    from kaibot.engine.daily_report import load_store
-    from kaibot.ingest.daily_store import DailyStore
-
-    actions = DailyStore(Path(data) / "daily").actions()
-    seen: dict = {}
-
-    def keep(p):
-        seen["panel"] = p
-        return p
-
-    with _patched_panel(keep):
-        base, _ = load_store(Path(data), Path(universe_file), "pit", start, end)
-    panel = seen["panel"]
-    rows = special_rows(actions, panel, floor)
-    factor = special_factor(panel.c.shape, rows, panel._col)
-    with _patched_panel(lambda p: with_specials(p, factor)):
-        alt, _ = load_store(Path(data), Path(universe_file), "pit", start, end)
-    return report(panel, rows, base, alt, floor)
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--data", default=str(ROOT / "data"))
-    ap.add_argument("--universe-file", default=str(ROOT / "config" / "universe_history.yaml"))
-    ap.add_argument("--start", default="2016-01-01")
-    ap.add_argument("--end", required=True, help="last session (inclusive)")
-    ap.add_argument("--floor", type=float, default=FLOOR)
-    ap.add_argument("--out", default=None)
-    a = ap.parse_args(argv)
-    rep = run_store(Path(a.data), Path(a.universe_file), a.start, a.end, a.floor)
-    text = json.dumps(rep, indent=1, default=str)
-    out = Path(a.out) if a.out else Path(a.data) / "daily" / "check" / "special_dividends_d4_8.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text + "\n")
-    print(text)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

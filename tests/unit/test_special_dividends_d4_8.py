@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from daily_helpers import load_script
 from test_core_pit import raw_market
 
 from kaibot.ingest import special_dividends as sd
@@ -15,6 +16,7 @@ from kaibot.ingest.daily_store import DailyStore
 from kaibot.replay import multiday_core as mc
 
 EX = 430
+ck = load_script("check_special_dividends")
 
 
 def paid(panel, sym: str, frac: float) -> float:
@@ -74,7 +76,7 @@ def test_a_large_special_changes_decision_inputs_and_is_counted():
     panel, _ = raw_market()
     cash = paid(panel, "P20", 0.20)
     acts = table([("P20", "cash_dividend", str(panel.dates[EX]), cash, True, False)])
-    rep = sd.count(panel, acts, build)
+    rep = ck.count(panel, acts, build)
     assert rep["special_rows"] == 1 and rep["at_or_above_floor"] == 1
     (ch,) = rep["changes"]
     tm = ch["trend_momentum"]
@@ -87,15 +89,15 @@ def test_a_large_special_changes_decision_inputs_and_is_counted():
 def test_without_special_rows_nothing_changes():
     panel, _ = raw_market()
     acts = table([("P06", "cash_dividend", str(panel.dates[EX]), 1.0, False, False)])
-    rep = sd.count(panel, acts, build)
+    rep = ck.count(panel, acts, build)
     assert rep["special_rows"] == 0 and rep["changes"] == []
     assert rep["decision_sessions_changed"] == {"trend_momentum": 0, "mom_12_1_band": 0}
-    assert sd.count(panel, None, build)["special_rows"] == 0
+    assert ck.count(panel, None, build)["special_rows"] == 0
 
 
 def test_the_panel_patch_is_undone():
     orig = DailyStore.panel
-    with pytest.raises(RuntimeError), sd._patched_panel(lambda p: p):
+    with pytest.raises(RuntimeError), sd.patched_panel(lambda p: p):
         assert DailyStore.panel is not orig
         raise RuntimeError
     assert DailyStore.panel is orig
@@ -117,7 +119,7 @@ def test_the_store_run_builds_both_views_through_the_research_loader(tmp_path, m
         return build(DailyStore(data).panel()), {}
 
     monkeypatch.setattr(dr, "load_store", load_store)
-    rep = sd.run_store(tmp_path, tmp_path / "u.yaml", "2016-01-01", "2026-12-15")
+    rep = ck.run_store(tmp_path, tmp_path / "u.yaml", "2016-01-01", "2026-12-15")
     assert modes == ["pit", "pit"]
     assert rep["at_or_above_floor"] == 1 and rep["changes"][0]["trend_momentum"]["sessions"] > 0
-    assert rep == sd.count(panel, acts, build)
+    assert rep == ck.count(panel, acts, build)
