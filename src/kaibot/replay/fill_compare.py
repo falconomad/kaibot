@@ -264,8 +264,8 @@ def send_minute_prices(data, orders: Iterable[Mapping], open_at: OpenAt, *, max_
                        ) -> tuple[np.ndarray, np.ndarray, dict]:
     """#1484 (from #1249 option A, audit 4 R-10): the price each session's near-close orders fill at in the tracking
     replay at the journalled send minute, as (sessions x symbols) arrays on `data`'s raw basis (`DailyData`), for
-    `DailyData.with_1550` and `run_daily(execution="at_1550")`: the open of the minute the paper engine really sent
-    them in (`om_intent.created`), and that minute's volume.
+    `DailyData.with_1550` and the 15:50 execution of `run_daily` (scripts/tracking_report.py): the open of the
+    minute the paper engine really sent them in (`om_intent.created`), and that minute's volume.
 
     A name the paper engine ordered that session takes its first order's send minute; every other name the session's
     median send minute (the replay may trade a name the live book did not). NaN, so the closing print, where a

@@ -412,7 +412,7 @@ def _send_minute_lines(sm: Mapping | None) -> list[str]:
     """#1484 (from #1249 option A, audit 4 R-10): the paper record against a second replay of the same sessions whose
     near-close orders fill at the open of the journalled send minute, beside the stop rule's closing-print replay."""
     out = ["", "## Tracking at the journalled send minute (#1484, audit 4 R-10)", "",
-           "A second SimBroker replay of the same sessions, the same engine path (`run_daily(execution=\"at_1550\")`, "
+           "A second SimBroker replay of the same sessions, the same engine path (`run_daily`, 15:50 execution, "
            "cost model v2, as the judged 15:50 runs): each session's near-close orders fill at the open of the minute "
            "the paper engine really sent them in (`om_intent.created`; a name the live engine did not order that "
            "session at the session's median send minute), not at the closing print. A name or session without a "
