@@ -74,6 +74,12 @@ export const EVENT_LABELS: Record<string, string> = {
   multi_day_no_daily_bar: "A planned buy has no daily prices: it was not bought",
   calendar_local: "Broker calendar unreadable: the session's days and hours come from the engine's local NYSE calendar",
   watchdog_close_booked: "A sale the watchdog made while the engine was down was booked to the books",
+  multi_day_not_tradable: "Some index members are not traded yet: their price files are not linked to a ticker",
+  multi_day_not_a_ticker: "A planned buy was refused: its name is not a ticker the broker knows",
+  account_restricted: "The paper account is restricted at the broker: new buys stopped (sales still go out)",
+  daily_bars_off_session: "Daily prices may now include trades from outside the regular session: check the daily bars",
+  buy_skipped_halted: "A planned buy was not sent: the stock is halted at its exchange",
+  sale_held_halted: "A due sale is held: the stock is halted at its exchange (it goes out once trading resumes)",
 };
 
 /** The event types kb_health() returns, in its order. */
@@ -159,6 +165,12 @@ export const HEALTH_EVENTS: readonly string[] = [
   "multi_day_no_daily_bar",
   "calendar_local",
   "watchdog_close_booked",
+  "multi_day_not_tradable",
+  "multi_day_not_a_ticker",
+  "account_restricted",
+  "daily_bars_off_session",
+  "buy_skipped_halted",
+  "sale_held_halted",
 ];
 
 /** info: routine, nothing to do. warn: degraded, skipped or waiting; the engine carries on safely.
