@@ -6,8 +6,12 @@
 // - Drafts save by themselves (the server's storage when it is there, else this device, said so).
 // - Freezing is the server's: it writes the written test plan, spends one test of the month's three and makes the
 //   rule read-only. The sheet reads the rule back and asks for two ticks first.
+// - R9 "Describe an idea" (#1457, decision 25 point 7): the drafter's sheet (lazy) fills the fields as a draft; each
+//   filled field carries a "suggested" tag until the owner changes it. A drafted rule may be frozen only once the server
+//   has written into its test plan that the drafter was used (kb_rule_draft_link). The drafter adds no Run button and no
+//   figure, and it has no way to set price, size, stop or exit: the card has no field for them.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
@@ -15,9 +19,11 @@ import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
 import { ThemeLists } from "../components/ThemePick";
 import { freeze, freezeError, library, saveDraft } from "../lib/rulesApi";
+import { rulesRpc } from "../lib/rulesRpc";
+import { applyDraft, keyOfEdit, type Draft, type DraftKey } from "../lib/ruleDraft";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, LOCKED_WHY, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
-  lockedRows, readBack, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
+  lockedRows, readBack, ruleFrom, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
 import { clock } from "../lib/fmt";
 import { NAME } from "../brand/brand";
@@ -38,18 +44,35 @@ function usePhone(): boolean {
   return m;
 }
 
+const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
+
+/** Whether the drafter's use is in the saved rule's test plan yet (R9). */
+type Link_ = { kind: "none" } | { kind: "pending"; loggedId: string } | { kind: "linked" } | { kind: "off"; loggedId: string } | { kind: "error"; loggedId: string };
+
 type Save = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: number; local: boolean } | { kind: "error"; text: string };
 const STEPS = ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why, and your rule in words"] as const;
 
-export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
+export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; draft?: Draft | null }) {
   const { run } = useRunCtx();
   const nav = useNavigate();
   const qc = useQueryClient();
   const phone = usePhone();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
-  const [fields, setFields] = useState<RuleFields>(rule?.fields ?? DEFAULT_FIELDS);
-  const [name, setName] = useState(rule?.name ?? "");
-  const [why, setWhy] = useState(rule?.why ?? "");
+  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : rule?.fields ?? DEFAULT_FIELDS));
+  const [name, setName] = useState(draft?.name ?? rule?.name ?? "");
+  const [why, setWhy] = useState(draft?.why ?? rule?.why ?? "");
+  // R9: the fields the drafter filled (tagged "suggested" until changed), the owner's words, and the plan link
+  const [suggested, setSuggested] = useState<DraftKey[]>(draft?.suggested ?? []);
+  const [drafted, setDrafted] = useState<string | null>(draft?.text ?? null);
+  const [link, setLink] = useState<Link_>(draft?.loggedId ? { kind: "pending", loggedId: draft.loggedId } : { kind: "none" });
+  const [describe, setDescribe] = useState(false);
+  const prevFields = useRef(fields);
+  useEffect(() => {
+    const ks = keyOfEdit(prevFields.current, fields);
+    prevFields.current = fields;
+    if (ks.length) setSuggested((s) => s.filter((k) => !ks.includes(k)));
+  }, [fields]);
+  const sug = (k: DraftKey) => suggested.includes(k);
   const [step, setStep] = useState(0);
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const [sheet, setSheet] = useState(false);
@@ -73,6 +96,20 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   }, [lib.data, fields.universe, fields.list, fields.listId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edit = (fn: () => void) => { dirty.current = true; fn(); };
+  // a draft from R3 (the address's state) is new to the storage: save it at once, like any change
+  useEffect(() => { if (draft) dirty.current = true; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const takeDraft = (d: Draft) => {
+    const next = applyDraft(fields, d);
+    prevFields.current = next;
+    edit(() => {
+      setFields(next);
+      if (d.name) setName(d.name);
+      if (d.why) setWhy(d.why);
+    });
+    setSuggested(d.suggested);
+    setDrafted(d.text);
+    if (d.loggedId) setLink({ kind: "pending", loggedId: d.loggedId });
+  };
   // Saves by itself, 0.8 s after the last change.
   useEffect(() => {
     if (!dirty.current) return;
@@ -86,6 +123,16 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
         id.current = got.id;
         setSaved(got);
         dirty.current = false;
+        // R9: write the drafter's use into the saved rule's test plan (its plan text and hash change with it)
+        const lid = link.kind === "pending" || link.kind === "error" || link.kind === "off" ? link.loggedId : null;
+        if (lid && !got.local) {
+          try {
+            const raw = await rulesRpc.linkDraft(got.id, lid);
+            const after = raw === null ? null : ruleFrom(raw);
+            if (raw === null) setLink({ kind: "off", loggedId: lid });
+            else { if (after) setSaved(after); setLink({ kind: "linked" }); }
+          } catch { setLink({ kind: "error", loggedId: lid }); }
+        }
         setSave({ kind: "saved", at: Date.now(), local: got.local === true });
         void qc.invalidateQueries({ queryKey: ["rules"] });
         // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
@@ -100,12 +147,16 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage)
     ?? (saved && !saved.local && saved.canFreeze === false ? saved.blockedBy[0] ?? "The server does not allow freezing this draft yet." : null)
     ?? (save.kind === "saving" || dirty.current ? "Saving your last change…" : null)
-    ?? (!saved?.planSha && storage ? "Waiting for the written test plan from the server…" : null);
+    ?? (!saved?.planSha && storage ? "Waiting for the written test plan from the server…" : null)
+    ?? (link.kind === "pending" ? "Writing into the test plan that the drafter was used…"
+      : link.kind === "off" ? "The written test plan must say the drafter was used, and the server cannot record that yet. Your draft is kept."
+      : link.kind === "error" ? "Couldn't write into the test plan that the drafter was used. It is tried again with your next change."
+      : null);
   const menu = lib.data?.menu ?? SIGNALS;
   const words = readBack(fields, check.info);
 
   const cards: ReactNode[] = [
-    <Field key="u" n={1} title="Picks from" hint="Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.">
+    <Field key="u" n={1} tag={sug("universe")} title="Picks from" hint="Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.">
       <RadioGroup label="Picks from" className="rules-choices" optClass="rules-choice" value={pick}
         onChange={(v) => {
           setPick(v); setFromTheme(null);
@@ -127,7 +178,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} />}
       </>}
     </Field>,
-    <Field key="s" n={2} title="Looks for" hint="Choose one or two. With two, the rule ranks by the first and keeps only stocks that also pass the second.">
+    <Field key="s" n={2} tag={sug("signals")} title="Looks for" hint="Choose one or two. With two, the rule ranks by the first and keeps only stocks that also pass the second.">
       <div className="rules-tiles" role="group" aria-label="Looks for">
         {menu.map((s) => {
           const at = fields.signals.indexOf(s.id);
@@ -145,7 +196,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
         })}
       </div>
     </Field>,
-    <Field key="h" n={3} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
+    <Field key="h" n={3} tag={sug("holds")} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
       <div className="rules-steppers">
         <Steps label="Buys from the top" value={fields.enterN} min={ENTER_MIN} max={ENTER_MAX} unit="stocks"
           onChange={(v) => edit(() => setFields((f) => withEnter(f, v)))} />
@@ -154,7 +205,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
       </div>
       <p className="muted rules-note">The keep line is never above the buy line: a stock bought in the top {fields.enterN} stays until it falls below rank {fields.stayM}.</p>
     </Field>,
-    <Field key="d" n={4} title="Decides" hint="When the rule looks again.">
+    <Field key="d" n={4} tag={sug("cadence")} title="Decides" hint="When the rule looks again.">
       <RadioGroup label="Decides" className="seg" value={fields.cadence}
         onChange={(v) => edit(() => setFields((f) => ({ ...f, cadence: v })))}
         options={[{ value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }]} />
@@ -165,7 +216,7 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
       ) : <p className="muted rules-note">After the close of the first session of each month.</p>}
       <p className="rules-locked-line"><Lock /> Orders always go out near the close of the next session. {NAME} sets this.</p>
     </Field>,
-    <Field key="f" n={5} title="Stays out when" hint="A market filter for new buys.">
+    <Field key="f" n={5} tag={sug("filter")} title="Stays out when" hint="A market filter for new buys.">
       <RadioGroup label="Stays out when" className="rules-choices" optClass="rules-choice" value={fields.filter}
         onChange={(v) => edit(() => setFields((f) => ({ ...f, filter: v })))}
         options={[{ value: "none", label: "Never", content: <Choice title="Never" line="It always picks, whatever the market does." /> },
@@ -174,10 +225,10 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
     </Field>,
   ];
   const whyCard = (
-    <Field key="w" n={6} title="Why should this work?" hint="One line, in your words. It goes into the written test plan as the idea being tested; nothing reads it to set the rule.">
+    <Field key="w" n={6} tag={sug("why")} title="Why should this work?" hint="One line, in your words. It goes into the written test plan as the idea being tested; nothing reads it to set the rule.">
       <label className="sr-only" htmlFor="rule-why">Why should this work?</label>
       <textarea id="rule-why" className="rules-why-input" rows={2} maxLength={WHY_MAX} value={why} required aria-required="true"
-        placeholder="e.g. Steady leaders keep leading for a few months." onChange={(e) => edit(() => setWhy(e.target.value))} />
+        placeholder="e.g. Steady leaders keep leading for a few months." onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "why")); edit(() => setWhy(e.target.value)); }} />
       <span className="muted rules-note num">{why.length} of {WHY_MAX}</span>
     </Field>
   );
@@ -220,9 +271,20 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
       <div className="rules-name">
         <label htmlFor="rule-name" className="rules-label">Name</label>
         <input id="rule-name" type="text" value={name} maxLength={NAME_MAX} placeholder={autoName(fields)} autoComplete="off"
-          onChange={(e) => edit(() => setName(e.target.value))} />
+          onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "name")); edit(() => setName(e.target.value)); }} />
+        {sug("name") && <Suggested />}
       </div>
+      <p className="rules-describe"><button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>
+        <span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>
       {status}
+      {drafted !== null && (
+        <section className="banner rules-banner rules-drafted" aria-label="Drafted from your words">
+          <p style={{ margin: 0 }}>Drafted from your words: “{drafted}”</p>
+          <p className="muted" style={{ margin: "4px 0 0" }}>
+            {suggested.length ? "Each field marked suggested came from the drafter: check it, and change it if it is not what you meant. " : "You have changed every suggested field. "}
+            The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
+        </section>
+      )}
       {phone ? (
         <div className="rules-phone">
           <p className="muted rules-step num">Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
@@ -238,6 +300,11 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
           <div className="rules-col rules-side">{readCard}{locked}</div>
         </div>
       )}
+      {describe && (
+        <Suspense fallback={null}>
+          <DescribeIdea open={describe} onClose={() => setDescribe(false)} onDraft={takeDraft} lists={lib.data?.lists ?? []} />
+        </Suspense>
+      )}
       {id.current && (
         <FreezeSheet open={sheet} onClose={() => setSheet(false)} id={id.current} planSha={saved?.planSha ?? null} planText={saved?.planText ?? null}
           fields={fields} why={why} blocker={blocker}
@@ -247,15 +314,17 @@ export function RuleBuilder({ rule }: { rule: StoredRule | null }) {
   );
 }
 
-function Field({ n, title, hint, children }: { n: number; title: string; hint: string; children: ReactNode }) {
+function Field({ n, title, hint, children, tag = false }: { n: number; title: string; hint: string; children: ReactNode; tag?: boolean }) {
   return (
     <section className="card rules-field" aria-labelledby={`f${n}-h`}>
-      <h2 id={`f${n}-h`}><span className="rules-n num" aria-hidden="true">{n}</span>{title}</h2>
+      <h2 id={`f${n}-h`}><span className="rules-n num" aria-hidden="true">{n}</span>{title}{tag && <Suggested />}</h2>
       <p className="muted rules-hint">{hint}</p>
       {children}
     </section>
   );
 }
+/** R9: a field the drafter filled and the owner has not changed yet. */
+const Suggested = () => <span className="tag rules-suggested">suggested</span>;
 const Choice = ({ title, line }: { title: string; line: string }) => (
   <span className="rules-tile-in"><span className="rules-tile-top"><b>{title}</b><span className="rules-dot" aria-hidden="true" /></span><span className="muted rules-tile-meta">{line}</span></span>
 );

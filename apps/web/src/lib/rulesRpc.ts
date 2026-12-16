@@ -19,4 +19,10 @@ export const rulesRpc = {
    *  Migration 0083 (#1474): refuses a rule that has not passed (KB412, hint = why); lib/rules.experimentRefusal words it. */
   startRuleExperiment: async (id: string, endsOn: string, idem: string, confirmFirst = 4) =>
     call("kb_rule_start_experiment", { p_id: Number(id), p_ends_on: endsOn, p_confirm_first: confirmFirst, p_idem: idem }),
+  /** R9 "Describe an idea" (#1457, decision 25 point 7): the drafter. Answers {draft | null, suggested, refused | null,
+   *  logged_id}; creates no trial and spends no test. Read by lib/ruleDraft.draftFrom. Null while not in the database. */
+  draftRule: async (text: string) => call("kb_rule_draft", { p_text: text }),
+  /** R9: tie the drafter's log row to the saved draft, so the written test plan says the drafter was used. Answers the
+   *  rule (with its new plan text and hash). Null while not in the database: then the builder does not let it freeze. */
+  linkDraft: async (id: string, loggedId: string) => call("kb_rule_draft_link", { p_id: Number(id), p_draft_id: Number(loggedId) }),
 };
