@@ -17,7 +17,10 @@ Signals only: no rule is run, no order, P&L or Gate B number is computed or look
 one core (`Market.from_panel`); the special view only differs in the panel's split adjustment. Reads the local store
 only: no request, no budget.
 
-    python scripts/check_special_dividends.py --end 2026-12-15 [--start 2016-01-01] [--floor 0.02] [--out PATH]
+    python scripts/check_special_dividends.py [--end 2024-12-31] [--start 2016-01-01] [--floor 0.02] [--out PATH]
+
+The window stops before the hold-out (config/holdout.yaml; `holdout.enforce` refuses a later --end without an
+opening), so the count covers the research years only.
 
 Writes the JSON to --out (default data/daily/check/special_dividends_d4_8.json) and stdout; exit 0.
 """
@@ -34,6 +37,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from kaibot.evaluation import holdout  # noqa: E402
 from kaibot.ingest import special_dividends as sd  # noqa: E402
 
 FLOOR = sd.FLOOR
@@ -96,10 +100,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--data", default=str(ROOT / "data"))
     ap.add_argument("--universe-file", default=str(ROOT / "config" / "universe_history.yaml"))
     ap.add_argument("--start", default="2016-01-01")
-    ap.add_argument("--end", required=True, help="last session (inclusive)")
+    ap.add_argument("--end", default=None, help="last session (inclusive; default: the last session before the "
+                    "hold-out, config/holdout.yaml)")
     ap.add_argument("--floor", type=float, default=FLOOR)
     ap.add_argument("--out", default=None)
+    holdout.add_argument(ap)
     a = ap.parse_args(argv)
+    a.end = a.end or str(holdout.load().research_end)
+    holdout.enforce(script=__file__, end=a.end, rule=None, opening=a.open_holdout, data=a.data)
     rep = run_store(Path(a.data), Path(a.universe_file), a.start, a.end, a.floor)
     text = json.dumps(rep, indent=1, default=str)
     out = Path(a.out) if a.out else Path(a.data) / "daily" / "check" / "special_dividends_d4_8.json"

@@ -123,3 +123,20 @@ def test_the_store_run_builds_both_views_through_the_research_loader(tmp_path, m
     assert modes == ["pit", "pit"]
     assert rep["at_or_above_floor"] == 1 and rep["changes"][0]["trend_momentum"]["sessions"] > 0
     assert rep == ck.count(panel, acts, build)
+
+
+def test_the_command_is_held_to_the_research_years(tmp_path, monkeypatch):
+    """The hold-out guard sees every run (the real guard is tested in test_holdout); the default --end is the last
+    research date."""
+    from kaibot.evaluation import holdout
+
+    seen = []
+
+    def enforce(**kw):
+        seen.append(kw)
+        raise SystemExit("hold-out: refused")
+
+    monkeypatch.setattr(holdout, "enforce", enforce)
+    with pytest.raises(SystemExit, match="hold-out"):
+        ck.main(["--data", str(tmp_path)])
+    assert seen[0]["end"] == str(holdout.load().research_end) and seen[0]["opening"] is None
