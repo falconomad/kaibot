@@ -33,6 +33,8 @@ from datetime import UTC, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import numpy as np
+
 from kaibot.broker.costs_v2 import CostV2, FillCtx
 from kaibot.broker.sim import FillModel, _part_qty, fill_key
 
@@ -253,6 +255,64 @@ def markdown(table: Sequence[Mapping]) -> str:
                    f"{_x(r['slip_send_bp'], '+.1f')} | {_x(r['vs_sim_bp'], '+.1f')} | {_x(r['model_bp'], '+.1f')} | "
                    f"{_x(r['scatter_1550_bp'], '.1f')} / {_x(r['worst_1550_bp'], '+.1f')} |")
     return "\n".join(out) + "\n"
+
+
+MAX_BASIS_GAP = 0.05  # a minute open more than 5% from the session's close is on another split basis
+
+
+def send_minute_prices(data, orders: Iterable[Mapping], open_at: OpenAt, *, max_gap: float = MAX_BASIS_GAP
+                       ) -> tuple[np.ndarray, np.ndarray, dict]:
+    """#1484 (from #1249 option A, audit 4 R-10): the price each session's near-close orders fill at in the tracking
+    replay at the journalled send minute, as (sessions x symbols) arrays on `data`'s raw basis (`DailyData`), for
+    `DailyData.with_1550` and the 15:50 execution of `run_daily` (scripts/tracking_report.py): the open of the
+    minute the paper engine really sent them in (`om_intent.created`), and that minute's volume.
+
+    A name the paper engine ordered that session takes its first order's send minute; every other name the session's
+    median send minute (the replay may trade a name the live book did not). NaN, so the closing print, where a
+    session has no paper order, a name has no minute bar there, or the open is more than `max_gap` from the session's
+    raw close (another split basis, counted). Notes: {"sessions": session -> median minute "HH:MM", "orders",
+    "orders_priced" (own minute priced), "basis_dropped"}."""
+    orders = list(orders)
+    p = np.full(data.raw_c.shape, np.nan)
+    v = np.full(data.raw_c.shape, np.nan)
+    by: dict[str, dict[str, datetime]] = {}
+    every: dict[str, list[datetime]] = {}
+    n = 0
+    for o in orders:
+        t, s = _ts(o.get("created")), str(o.get("session") or "")[:10]
+        if t is None or not s:
+            continue
+        n += 1
+        m = t.replace(second=0, microsecond=0)
+        own = by.setdefault(s, {})
+        every.setdefault(s, []).append(m)
+        sym = str(o.get("symbol"))
+        if sym not in own or m < own[sym]:
+            own[sym] = m
+    notes = {"sessions": {}, "orders": n, "orders_priced": 0, "basis_dropped": 0}
+    cols = {s: j for j, s in enumerate(data.symbols)}
+    for s in sorted(by):
+        try:
+            i = data.index_of(datetime.fromisoformat(s).date())
+        except (KeyError, ValueError):
+            continue
+        mins = sorted(every[s])  # every order's minute, the session's median one
+        med = mins[(len(mins) - 1) // 2]
+        notes["sessions"][s] = med.astimezone(NY).strftime("%H:%M")
+        for sym, j in cols.items():
+            own = by[s].get(sym)
+            got = open_at(sym, own if own is not None else med)
+            if not got or not (got[0] > 0):
+                continue
+            c = float(data.raw_c[i, j])
+            if not (math.isfinite(c) and c > 0) or abs(got[0] / c - 1) > max_gap:
+                notes["basis_dropped"] += 1
+                continue
+            p[i, j], v[i, j] = got[0], got[1]
+            if own is not None:
+                notes["orders_priced"] += sum(1 for o in orders if str(o.get("session") or "")[:10] == s
+                                              and str(o.get("symbol")) == sym)
+    return p, v, notes
 
 
 def opens_from_frame(df) -> OpenAt:

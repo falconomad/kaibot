@@ -408,6 +408,36 @@ def _slip_lines(sl: Mapping | None) -> list[str]:
     return out
 
 
+def _send_minute_lines(sm: Mapping | None) -> list[str]:
+    """#1484 (from #1249 option A, audit 4 R-10): the paper record against a second replay of the same sessions whose
+    near-close orders fill at the open of the journalled send minute, beside the stop rule's closing-print replay."""
+    out = ["", "## Tracking at the journalled send minute (#1484, audit 4 R-10)", "",
+           "A second SimBroker replay of the same sessions, the same engine path (`run_daily`, 15:50 execution, "
+           "cost model v2, as the judged 15:50 runs): each session's near-close orders fill at the open of the minute "
+           "the paper engine really sent them in (`om_intent.created`; a name the live engine did not order that "
+           "session at the session's median send minute), not at the closing print. A name or session without a "
+           "minute bar fills at the closing print. Stop rule 2 above stays judged on the closing-print replay; this "
+           "section is information: how much of the gap the send minute and the cost model explain.", ""]
+    if not sm:
+        return out + ["The send-minute replay was not run (the fixture, or no paper order in the record)."]
+    t, n = sm["tracking"], sm.get("notes") or {}
+    out += [f"Paper orders priced at their own send minute: {n.get('orders_priced', 0)} of {n.get('orders', 0)}"
+            + (f"; {n['basis_dropped']} minute opens more than 5% from the close were not used (another split basis)"
+               if n.get("basis_dropped") else "") + ".", "",
+            (f"Sessions compared: {t['sessions']}. Live {t['live_return']:+.2%}, send-minute replay "
+             f"{t['replay_return']:+.2%}. " if t["sessions"] else "No common session. ")
+            + f"Mean |difference| {_bp(t['mean_abs_bp'])} (closing-print replay: {_bp(sm.get('close_mean_abs_bp'))}); "
+            f"longest run above {STOP_BP:g} bp (rolling {ROLLING}): {t['longest_breach']} sessions.", "",
+            "| Session | Live minus closing-print replay | Live minus send-minute replay | Median send minute (ET) |",
+            "|---|---|---|---|"]
+    close = dict(zip(sm.get("close_dates") or [], sm.get("close_daily_bp") or [], strict=True))
+    mins = n.get("sessions") or {}
+    for d, x in zip(t["dates"], t["daily_bp"], strict=True):
+        c = close.get(d)
+        out.append(f"| {d} | {'-' if c is None else f'{c:+.1f} bp'} | {x:+.1f} bp | {mins.get(d, '-')} |")
+    return out
+
+
 def _active_lines(a: Mapping) -> list[str]:
     out = ["", "## The paper book against SPY (audit 4 R-15)", ""]
     if not a or a.get("tracking_error") is None:
@@ -427,7 +457,8 @@ def _bp(x) -> str:
 def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dict], as_of: date | str,
            notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None,
            pooled: Mapping | None = None, gaps: Sequence[Mapping] = (), fills: Sequence[Mapping] | None = None,
-           active: Mapping | None = None, slippage: Mapping | None = None) -> str:
+           active: Mapping | None = None, slippage: Mapping | None = None,
+           send_minute: Mapping | None = None) -> str:
     """The weekly page: the stop rule judged on the whole record (#1241), with the gap split by likely cause; then
     one section per universe segment (information), the target-list check. #1250: every session without a ledger
     row (`ledger_gaps`) is named at the top and the session after it is left out."""
@@ -480,6 +511,8 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
             out += ["", "Not compared (the session before has no ledger row): " + ", ".join(t["gap_sessions"])]
         if t["missing_in_replay"]:
             out += ["", "Sessions of the live record without a replay session: " + ", ".join(t["missing_in_replay"])]
+    if send_minute is not None or fills is not None:
+        out += _send_minute_lines(send_minute)
     if active is not None:
         out += _active_lines(active)
     if fills is not None:
