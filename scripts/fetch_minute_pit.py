@@ -3,6 +3,13 @@
     .venv/bin/python scripts/fetch_minute_pit.py --status                 # offline: the plan, no request
     .venv/bin/python scripts/fetch_minute_pit.py --env ~/Projects/kaibot-secrets/.env --max-minutes 220
     .venv/bin/python scripts/fetch_minute_pit.py --report                 # offline: coverage per year
+    .venv/bin/python scripts/fetch_minute_pit.py --orders --journal <engine data>/live/journal.sqlite
+
+`--orders` (#1483, #1484; hand-off to Data): only the 15:45-15:59 ET minutes of the names the paper engine ordered
+(`om_intent` of --rule in a read-only copy of the engine journal, or of the shared copy beside it), for the sessions
+it ordered them in, into the same data/bars_1550 (`minute_pit.fetch_orders`). Those sessions are inside the
+hold-out: this mode stores them and reads no rule result; the weekly tracking job reads them under its committed
+`gate_c_tracking` opening. At most --max-requests requests (default 100), SIP minutes only once 15 minutes old.
 
 Research data only: writes data/bars_1550 (ignored), which scripts/near_close_1550_rerun.py reads through
 replay/minute_1550.py; never data/bars_1m, data/daily or a setting, and the live engine reads none of it.
@@ -22,7 +29,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -41,6 +50,56 @@ from kaibot.ingest.sp500_pit import Membership, store_last_bar  # noqa: E402
 
 DEFAULT_ENV = "~/Projects/kaibot-secrets/.env"
 PER_MIN_DEFAULT, PER_MIN_MAX = 40, 120
+RULE = "trend_momentum"  # the paper engine's rule (scripts/tracking_report.py)
+SHARE = Path("journal_share") / "journal.sqlite"  # under the engine's data/: scripts/share_journal.py (#1104)
+
+
+def order_pairs(journal: Path, rule: str = RULE) -> list[tuple[str, date]]:
+    """(symbol, session) of every order intent of `rule`, from a read-only copy of the engine journal (the file
+    itself, else the shared copy beside it). The engine's file is opened read only and never written."""
+    from kaibot.engine.journal import Journal
+
+    why = []
+    for src_path in dict.fromkeys([journal, journal.parent.parent / SHARE]):
+        if not src_path.is_file():
+            why.append(f"{src_path}: not there or not visible to this user")
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "journal.sqlite"
+            try:
+                src = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+                try:
+                    out = sqlite3.connect(copy)
+                    try:
+                        src.backup(out)
+                    finally:
+                        out.close()
+                finally:
+                    src.close()
+            except sqlite3.Error as e:
+                why.append(f"{src_path}: {type(e).__name__}: {str(e)[:120]}")
+                continue
+            j = Journal(copy)
+            try:
+                rows = j.find("om_intent", strategy=rule)
+            finally:
+                j.close()
+        pairs = set()
+        for b in rows:
+            sym, session = str(b.get("symbol") or "").upper(), str(b.get("session") or "")[:10]
+            try:
+                pairs.add((sym, date.fromisoformat(session)))
+            except ValueError:
+                continue
+        return sorted(p for p in pairs if p[0])
+    raise SystemExit("no readable engine journal (" + "; ".join(why) + ")")
+
+
+def keys_from_env(env: str) -> tuple[str, str]:
+    load_env_file(Path(env).expanduser())
+    key = os.environ.get("ALPACA_API_KEY", "")
+    secret = os.environ.get("ALPACA_SECRET") or os.environ.get("ALPACA_API_SECRET", "")
+    return key, secret
 
 
 def build_targets(data: Path, universe_file: Path, start: date, end: date) -> list[mp.Target]:
@@ -79,7 +138,13 @@ def main(argv: list[str] | None = None, api=None) -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--status", action="store_true", help="offline: what is left to fetch, no request")
     g.add_argument("--report", action="store_true", help="offline: the coverage report only")
+    g.add_argument("--orders", action="store_true", help="#1483: only the minutes of the paper engine's orders")
+    ap.add_argument("--journal", default=None, help="--orders: the engine journal (default <data>/live/journal.sqlite)")
+    ap.add_argument("--rule", default=RULE, help="--orders: the rule whose orders are fetched")
+    ap.add_argument("--max-requests", type=int, default=mp.ORDER_REQUESTS_MAX, help="--orders: request cap")
     a = ap.parse_args(argv)
+    if a.orders:
+        return orders(a, api)
 
     research_end = holdout.load().research_end
     end = a.end or research_end
@@ -112,9 +177,7 @@ def main(argv: list[str] | None = None, api=None) -> int:
         report(data, tgts, a.start, end)
         return 0
     if api is None:
-        load_env_file(Path(a.env).expanduser())
-        key = os.environ.get("ALPACA_API_KEY", "")
-        secret = os.environ.get("ALPACA_SECRET") or os.environ.get("ALPACA_API_SECRET", "")
+        key, secret = keys_from_env(a.env)
         if not key or not secret:
             print("Missing the Alpaca paper keys in the env file (ALPACA_API_KEY, ALPACA_SECRET)")
             return 2
@@ -127,6 +190,32 @@ def main(argv: list[str] | None = None, api=None) -> int:
         print(f"Not fetched (the next run tries again): {res['errors']}", flush=True)
     report(data, tgts, a.start, end)
     return 1 if res["errors"] else 0
+
+
+def orders(a: argparse.Namespace, api=None) -> int:
+    """--orders: the order minutes (see the module text)."""
+    if not 0 < a.per_min <= PER_MIN_MAX:
+        raise SystemExit(f"--per-min must be 1 to {PER_MIN_MAX} (Alpaca allows 200 a minute for the whole account)")
+    if a.max_requests <= 0:
+        raise SystemExit("--max-requests must be positive")
+    data = Path(a.data).expanduser()
+    journal = Path(a.journal).expanduser() if a.journal else data / "live" / "journal.sqlite"
+    pairs = order_pairs(journal, a.rule)
+    print(f"Paper orders of {a.rule}: {len(pairs)} (symbol, session) pairs in {journal}", flush=True)
+    if not pairs:
+        return 0
+    if api is None:
+        key, secret = keys_from_env(a.env)
+        if not key or not secret:
+            print("Missing the Alpaca paper keys in the env file (ALPACA_API_KEY, ALPACA_SECRET)")
+            return 2
+        ensure_ca_bundle()
+        api = Alpaca(key, secret, per_min=a.per_min)
+    res = mp.fetch_orders(api, data, pairs, max_requests=a.max_requests)
+    for tag, why in sorted(res["skipped"].items()):
+        if why != "held":
+            print(f"  not asked: {tag}: {why}")
+    return 0
 
 
 if __name__ == "__main__":

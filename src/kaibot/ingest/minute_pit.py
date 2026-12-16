@@ -355,6 +355,104 @@ def fetch(api, data: Path, tgts: Sequence[Target], *, now: datetime | None = Non
             "stopped": stopped}
 
 
+# ---------------------------------------------------------------- the paper engine's orders (#1483, #1484)
+
+SIP_AGE = timedelta(minutes=15)  # SIP history only when at least 15 minutes old (config/sources.yaml)
+ORDER_REQUESTS_MAX = 100  # default cap of one `fetch_orders` run (one request per session and 300 names)
+
+
+def order_ready_at(d: date) -> datetime:
+    """When the 15:59 ET bar of session `d` is 15 minutes old (it closes at 16:00 ET)."""
+    return datetime(d.year, d.month, d.day, 16, 0, tzinfo=ET).astimezone(UTC) + SIP_AGE
+
+
+def _held_sessions(data: Path, key: str, month: str, cache: dict) -> tuple[set[str], set[str]]:
+    """(sessions of the full history bars_1m, sessions of bars_1550) with 15:50-15:59 ET bars in that month."""
+    out = []
+    for st in (FULL, STORE):
+        f = data / st / f"symbol={key}" / f"{month}.parquet"
+        out.append(_dates_1550(f, cache) if f.is_file() else set())
+    return out[0], out[1]
+
+
+def fetch_orders(api, data: Path, pairs: Iterable[tuple[str, date]], *, now: datetime | None = None,
+                 max_requests: int = ORDER_REQUESTS_MAX, log: Callable[[str], None] = print) -> dict:
+    """#1483 / #1484 (hand-off to Data): the 15:45-15:59 ET SIP minutes of exactly the (symbol, session) pairs
+    asked (the names the paper engine ordered, the sessions it ordered them in), into <data>/bars_1550 with the
+    research fetch's layout, schema and split-basis stamp, where `replay.fill_compare.minute_opens` reads them.
+
+    These sessions are inside the hold-out: this function only stores them. They are read by the weekly tracking
+    job under its committed `gate_c_tracking` opening (config/holdout.yaml, Product on #1249), never by a research
+    run (those refuse an end inside the hold-out).
+
+    Not asked: a day that is not a full session (weekend, holiday, 13:00 close), a session whose 15:59 bar is not
+    yet 15 minutes old at `now` (SIP rule), and a session already held (bars_1m or bars_1550). One request per
+    session for all its names (`BATCH_SYMBOLS` at most). A month file keeps one download day (its split basis), so a
+    new session in a held month asks that month's held sessions again and rewrites the file. Month by month, oldest
+    first; a month that would pass `max_requests` is left for the next run. Requests count against the shared
+    `alpaca` budget through `api`."""
+    now = now or datetime.now(UTC)
+    want: dict[tuple[str, str], set[date]] = {}
+    skipped: dict[str, str] = {}
+    cache: dict = {}
+    for sym, d in pairs:
+        sym = str(sym).strip().upper()
+        d = d if isinstance(d, date) else date.fromisoformat(str(d)[:10])
+        tag = f"{sym} {d}"
+        if not sym or tag in skipped:
+            continue
+        if not nyse.is_session(d) or nyse.early_close(d):
+            skipped[tag] = "not a full session (no 15:45-15:59 ET bars)"
+            continue
+        if now < order_ready_at(d):
+            skipped[tag] = f"not 15 minutes old yet (from {order_ready_at(d).astimezone(ET):%Y-%m-%d %H:%M} ET)"
+            continue
+        full, mine = _held_sessions(data, sym, month_of(d), cache)
+        if d.isoformat() in full | mine:
+            skipped[tag] = "held"
+            continue
+        want.setdefault((sym, month_of(d)), set()).add(d)
+    asker = Asker(api)
+    written: dict[str, int] = {}
+    stopped = ""
+    sessions = 0
+    for month in sorted({m for _, m in want}):
+        todo: dict[date, list[str]] = {}
+        for (sym, m), ds in sorted(want.items()):
+            if m != month:
+                continue
+            _, mine = _held_sessions(data, sym, month, cache)
+            for d in ds | {date.fromisoformat(x) for x in mine}:  # one download day per month file
+                todo.setdefault(d, []).append(sym)
+        cost = sum(-(-len(syms) // BATCH_SYMBOLS) for syms in todo.values())
+        if asker.requests + cost > max_requests:
+            stopped = f"request cap of {max_requests} reached before {month} (the next run goes on)"
+            break
+        got: dict[str, list[dict]] = {sym: [] for (sym, m) in want if m == month}
+        unknown: set[str] = set()
+        for d in sorted(todo):
+            syms = sorted(set(todo[d]))
+            for i in range(0, len(syms), BATCH_SYMBOLS):
+                ans = asker.bars_split(syms[i:i + BATCH_SYMBOLS], _et(d, WINDOW[0]), _et(d, WINDOW[1] - 1), None,
+                                       unknown)
+                for s, rows in ans.items():
+                    if s in got:
+                        got[s].extend(rows)
+            sessions += 1
+        for sym, rows in got.items():
+            if not any(_keep(datetime.fromisoformat(str(r.get("t", "")).replace("Z", "+00:00")))
+                       for r in rows if r.get("t")):
+                if not (data / STORE / f"symbol={sym}" / f"{month}.parquet").exists():
+                    written[f"{sym} {month}"] = _write(data, sym, month, [], "unknown_symbol" if sym in unknown
+                                                       else "no_bars", now)
+                continue  # an empty answer never replaces minutes already held
+            written[f"{sym} {month}"] = _write(data, sym, month, rows, "", now)
+    log(f"Order minutes: {asker.requests} requests, {sessions} sessions, {len(written)} month files written, "
+        f"{len(skipped)} pairs not asked" + (f"; {stopped}" if stopped else ""))
+    return {"requests": asker.requests, "sessions": sessions, "written": written, "skipped": skipped,
+            "stopped": stopped}
+
+
 # ---------------------------------------------------------------- coverage
 
 
