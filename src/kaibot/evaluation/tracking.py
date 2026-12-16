@@ -359,7 +359,7 @@ def _fill_lines(rows: Sequence[Mapping]) -> list[str]:
            "From the journal only: orders sent per session, the share of their quantity the paper venue filled, and "
            "the send minute against 15:50 ET (the minute the judged backtest fills at). SimBroker fills every order "
            "in full; the paper venue may not (18 Nov 2026: 23 of 30 expired). Prices against the 15:50 open and the "
-           "send minute's open need minute bars: not in this table.", "",
+           "send minute's open need minute bars: they are in the next section (#1483).", "",
            "| Session | Orders (buy / sell) | Filled share of quantity | Full / part / none | Expired | "
            "Sent, minutes after 15:50 (first / median / last) |", "|---|---|---|---|---|---|"]
     if not rows:
@@ -370,6 +370,41 @@ def _fill_lines(rows: Sequence[Mapping]) -> list[str]:
         share = "-" if r["filled_share"] is None else f"{r['filled_share']:.1%}"
         out.append(f"| {r['session']} | {r['orders']} ({r['buys']} / {r['sells']}) | {share} | "
                    f"{r['full']} / {r['partial']} / {r['none']} | {r['expired']} | {sent} |")
+    return out
+
+
+def _slip_lines(sl: Mapping | None) -> list[str]:
+    """#1483 (from #1249 option A, audit 4 R-10): the realised slippage of the paper fills per session
+    (`replay.fill_compare.session_table`), with what the minute history could not price."""
+    out = ["", "## Realised slippage of the paper fills (#1483, audit 4 R-10)", "",
+           "Each filled paper order's average price in basis points against the order (positive: it cost more), "
+           "value-weighted per session: against the open of the 15:50 ET minute (what the judged backtest fills at), "
+           "against the open of the minute the order was really sent in (`om_intent.created`), and against the price "
+           "cost model v2 gives the same order at the 15:50 open; `v2 modelled` is the model's own cost. Minute bars "
+           "of these sessions are inside the hold-out: they are read under this job's `gate_c_tracking` opening "
+           "(Product, 15 Dec 2026, #1249 option A).", ""]
+    if not sl:
+        return out + ["No minute bars were read for this page (the fixture, or no paper order in the record)."]
+    cov = sl.get("coverage") or {}
+    out += [f"Orders {cov.get('orders', 0)}, filled {cov.get('filled', 0)}; priced against the 15:50 open "
+            f"{cov.get('priced_1550', 0)}, against the send minute's open {cov.get('priced_send', 0)}"
+            + (f"; {cov['ref_dropped']} minute opens more than 5% from the fill were not used (another split basis)"
+               if cov.get("ref_dropped") else "") + ".", ""]
+    if sl.get("missing"):
+        out += [f"No minute bars up to {sl.get('end')} in the runner's data for: {', '.join(sl['missing'])}.", ""]
+    out += ["| Session | Orders | Priced | bp vs 15:50 open | bp vs send-minute open | bp vs v2 price | "
+            "v2 modelled bp | Scatter / worst vs 15:50 |", "|---|---|---|---|---|---|---|---|"]
+    rows = sl.get("sessions") or []
+    if not rows:
+        return out + ["| - | 0 | 0 | - | - | - | - | - |"]
+
+    def x(v, fmt: str) -> str:
+        return "-" if v is None else format(v, fmt)
+
+    for r in rows:
+        out.append(f"| {r['session']} | {r['orders']} | {r['priced']} | {x(r['slip_1550_bp'], '+.1f')} | "
+                   f"{x(r['slip_send_bp'], '+.1f')} | {x(r['vs_sim_bp'], '+.1f')} | {x(r['model_bp'], '+.1f')} | "
+                   f"{x(r['scatter_1550_bp'], '.1f')} / {x(r['worst_1550_bp'], '+.1f')} |")
     return out
 
 
@@ -392,7 +427,7 @@ def _bp(x) -> str:
 def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dict], as_of: date | str,
            notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None,
            pooled: Mapping | None = None, gaps: Sequence[Mapping] = (), fills: Sequence[Mapping] | None = None,
-           active: Mapping | None = None) -> str:
+           active: Mapping | None = None, slippage: Mapping | None = None) -> str:
     """The weekly page: the stop rule judged on the whole record (#1241), with the gap split by likely cause; then
     one section per universe segment (information), the target-list check. #1250: every session without a ledger
     row (`ledger_gaps`) is named at the top and the session after it is left out."""
@@ -449,6 +484,7 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
         out += _active_lines(active)
     if fills is not None:
         out += _fill_lines(fills)
+        out += _slip_lines(slippage)
     decided = decided or {}
     out += ["", "## The journalled target lists against the replay's decisions", "",
             "The acceptance check (#874): on each journalled decision session the decision core "
