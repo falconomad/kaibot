@@ -2,7 +2,8 @@
 // (postgrest-js) and the price stream (realtime-js). `createClient` of @supabase/supabase-js builds the same three the
 // same way and adds a file-storage client and an edge-functions client that no page calls; a class cannot be
 // tree-shaken, so those shipped in the first load. Here they are not built, and realtime-js (with its Phoenix socket)
-// is fetched on the first `realtime()` call, which is when a page first asks for streamed prices.
+// is fetched on the first `realtime()` call, which is when a page first asks for streamed prices. The edge-functions
+// client (functions-js) is fetched the same way, on the first `functions.invoke` (the rule drafter, #1457).
 //
 // What must stay as supabase-js does it, and is pinned by supa.test.ts against the real `createClient`:
 // - the place the session is stored (`sb-<project ref>-auth-token`): another name would sign everyone out;
@@ -13,6 +14,7 @@
 import { AuthClient } from "@supabase/auth-js";
 import { PostgrestClient } from "@supabase/postgrest-js";
 import type { RealtimeClient } from "@supabase/realtime-js";
+import type { FunctionsClient, FunctionInvokeOptions, FunctionsResponse } from "@supabase/functions-js";
 
 export type { Session } from "@supabase/auth-js";
 export type { RealtimeChannel, RealtimeClient } from "@supabase/realtime-js";
@@ -62,6 +64,19 @@ export function createClient(supabaseUrl: string, supabaseKey: string) {
     }).catch((e: unknown) => { loading = null; throw e; });   // a failed download is tried again on the next ask
     return loading;
   };
+  // Edge Functions, as supabase-js builds them (functions/v1, the session's token): fetched on the first invoke.
+  let fnLoading: Promise<FunctionsClient> | null = null;
+  const functionsClient = (): Promise<FunctionsClient> => {
+    fnLoading ??= import("@supabase/functions-js").then(({ FunctionsClient: Functions }) =>
+      new Functions(new URL("functions/v1", base).href, { headers: {}, customFetch: authed(plainFetch) }),
+    ).catch((e: unknown) => { fnLoading = null; throw e; });
+    return fnLoading;
+  };
+  const functions = {
+    invoke: async <T = unknown>(name: string, options?: FunctionInvokeOptions): Promise<FunctionsResponse<T>> =>
+      (await functionsClient()).invoke<T>(name, options),
+  };
+
   auth.onAuthStateChange((event, session) => {
     const token = session?.access_token;
     if ((event === "TOKEN_REFRESHED" || event === "SIGNED_IN" || event === "INITIAL_SESSION") && changedToken !== token) {
@@ -78,5 +93,7 @@ export function createClient(supabaseUrl: string, supabaseKey: string) {
     rpc: (fn: string, args: Record<string, unknown> = {}) => rest.rpc(fn, args, { head: false, get: false, count: undefined }),
     /** The realtime client, downloaded and made on the first call; the same one after that. */
     realtime,
+    /** Edge Functions (supabase-js's `functions.invoke`); functions-js is downloaded on the first call. */
+    functions,
   };
 }

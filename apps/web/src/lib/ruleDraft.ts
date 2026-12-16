@@ -139,8 +139,15 @@ export function keyOfEdit(before: RuleFields, after: RuleFields): DraftKey[] {
 
 /** The drafter's errors in words (the server's codes; anything else: its message). Nothing is ever saved by a failure. */
 export function draftError(e: unknown): string {
-  const x = e as { code?: string; message?: string };
-  if (x?.code === "KB429") return "The drafter has used its allowance for now. Try again later, or fill in the five fields yourself";
+  const x = e as { code?: string; message?: string; hint?: string };
+  if (x?.code === "KB429") {
+    // the server's message names the cap and its hint when it frees up ("again tomorrow (New York time)")
+    const what = x.message ? `${x.message.charAt(0).toUpperCase()}${x.message.slice(1).replace(/[.\s]+$/, "")}. ` : "The drafter has used its allowance for now. ";
+    const h = (x.hint ?? "").trim().replace(/[.\s]+$/, "");
+    const when = !h ? "Try again later" : /^again\b/i.test(h) ? `Try ${h}` : `${h.charAt(0).toUpperCase()}${h.slice(1)}`;
+    return `${what}${when}, or fill in the five fields yourself`;
+  }
+  if (x?.code === "KB503") return "the drafter could not answer just now";
   if (x?.code === "42501") return "Only the owner can use the drafter";
   if (x?.code === "22023") return x.message ? `The description was not taken: ${x.message}` : "The description was not taken";
   return x?.message ?? String(e);

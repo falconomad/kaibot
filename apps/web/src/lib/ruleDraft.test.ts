@@ -1,7 +1,7 @@
 // R9 "Describe an idea" (#1457): the drafter's answer is used only when it is a rule card inside the grammar.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FIELDS } from "./rules";
-import { NOT_A_CARD, applyDraft, draftFrom, isDraft, keyOfEdit, refusalWords } from "./ruleDraft";
+import { NOT_A_CARD, applyDraft, draftError, draftFrom, isDraft, keyOfEdit, refusalWords } from "./ruleDraft";
 
 const card = {
   name: "Steady risers", universe: { kind: "sp500" }, signals: ["trend_90"], holds: { top: 20, keep_until_rank: 40 },
@@ -76,5 +76,23 @@ describe("the builder's side", () => {
     expect(a.kind === "draft" && isDraft(a.draft)).toBe(true);
     expect(isDraft({ fields: {}, suggested: ["stop"], text: "x", name: null, why: null, loggedId: null })).toBe(false);
     expect(isDraft("nope")).toBe(false);
+  });
+});
+
+describe("draftError (the Edge Function's {code, message, hint})", () => {
+  it("KB429 names the cap and shows its hint", () => {
+    expect(draftError({ code: "KB429", message: "the drafter's 20 drafts for today are used", hint: "again tomorrow (New York time)" }))
+      .toBe("The drafter's 20 drafts for today are used. Try again tomorrow (New York time), or fill in the five fields yourself");
+    expect(draftError({ code: "KB429", message: "the $150 AI allowance is used", hint: "it does not reset; the owner decides on more credit" }))
+      .toBe("The $150 AI allowance is used. It does not reset; the owner decides on more credit, or fill in the five fields yourself");
+    expect(draftError({ code: "KB429" })).toBe("The drafter has used its allowance for now. Try again later, or fill in the five fields yourself");
+  });
+  it("KB503, 42501 and 22023 in words", () => {
+    expect(draftError({ code: "KB503", message: "anything" })).toBe("the drafter could not answer just now");
+    expect(draftError({ code: "42501", message: "not authorised" })).toBe("Only the owner can use the drafter");
+    expect(draftError({ code: "22023", message: "the text is empty" })).toBe("The description was not taken: the text is empty");
+  });
+  it("anything else: its message", () => {
+    expect(draftError({ code: "fetch", message: "the drafter could not be reached" })).toBe("the drafter could not be reached");
   });
 });

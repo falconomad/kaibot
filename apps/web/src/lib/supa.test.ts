@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // lib/supa.ts builds the dashboard's Supabase client from the three parts it uses, so the file-storage and
-// edge-functions clients are not shipped and the realtime code is fetched on demand. These tests hold it to what
+// edge-functions clients are not shipped in the first load (realtime and functions are fetched on demand). These tests hold it to what
 // `createClient` of @supabase/supabase-js (a dev dependency, for this file only) does with the options the dashboard
 // used to pass: the same place for the session, the same requests, the same realtime endpoint and token.
 // No network: fetch is a fake that records what it was asked.
@@ -78,6 +78,19 @@ describe("lib/supa: the same client as supabase-js, without the parts no page us
     expect(ours[0].url).toBe(`${URL_}/auth/v1/otp`);
     expect(shape(ours)).toEqual(shape(seen));           // the PKCE challenge is random; everything else is equal
     expect((ours[0].body as { code_challenge_method?: string }).code_challenge_method).toBe("s256");
+  });
+
+  it("functions.invoke (fetched on the first call) sends what supabase-js sends: address, headers, body", async () => {
+    signedIn();
+    const call = (c: { functions: { invoke: (n: string, o: { body: Record<string, string> }) => Promise<unknown> } }) =>
+      c.functions.invoke("rule-draft", { body: { text: "steady risers" } });
+    await call(createClient(URL_, KEY));
+    const ours = seen; seen = [];
+    await call(theirs());
+    expect(ours).toHaveLength(1);
+    expect(ours).toEqual(seen);
+    expect(ours[0]).toMatchObject({ url: `${URL_}/functions/v1/rule-draft`, method: "POST", body: { text: "steady risers" } });
+    expect(ours[0].headers).toMatchObject({ apikey: KEY, authorization: `Bearer ${TOKEN}` });
   });
 
   it("realtime is made on the first ask, once, for the same endpoint, and gets the session's token", async () => {

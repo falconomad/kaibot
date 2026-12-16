@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // R9 "Describe an idea" (#1457, decision 25 point 7): the drafter fills R4 as a draft with "suggested" tags, or says
 // one sentence; it adds no Run button and no figure; a drafted rule cannot be frozen until its test plan says the
-// drafter was used; while the drafter is not in the database the sheet says so and nothing changes.
+// drafter was used; while the drafter is not deployed the sheet says so and nothing changes.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
@@ -10,16 +10,32 @@ import { Rules } from "./Rules";
 import { RuleScreen } from "./RuleResult";
 
 const db = vi.hoisted(() => ({
-  drafter: "draft" as "draft" | "refused" | "missing" | "stop", link: true, asks: [] as string[], links: [] as unknown[], saves: [] as unknown[],
+  drafter: "draft" as "draft" | "refused" | "missing" | "stop" | "capped" | "down", link: true, asks: [] as string[], links: [] as unknown[], saves: [] as unknown[],
   rules: [] as Record<string, unknown>[],
 }));
+// the drafter is the Edge Function rule-draft (PR #1505): supabase.functions.invoke is mocked, rulesRpc.draftRule is real
+const card = { name: "Steady risers", universe: { kind: "sp500" }, signals: ["trend_90"], holds: { top: 20, keep_until_rank: 40 },
+  cadence: { every: "month" }, filter: "index_trend", why: "Steady risers keep rising." };
+const httpError = (status: number, body: unknown) =>
+  Object.assign(new Error("Edge Function returned a non-2xx status code"), { name: "FunctionsHttpError", context: new Response(JSON.stringify(body), { status }) });
+const invoke = async (fn: string, opts: { body: { text: string } }) => {
+  if (fn !== "rule-draft") throw new Error(`unexpected function ${fn}`);
+  db.asks.push(opts.body.text);
+  if (db.drafter === "missing") return { data: null, error: httpError(404, { code: "NOT_FOUND", message: "Requested function was not found" }) };
+  if (db.drafter === "capped") return { data: null, error: httpError(429, { code: "KB429", message: "the drafter's 20 drafts for today are used", hint: "again tomorrow (New York time)" }) };
+  if (db.drafter === "down") return { data: null, error: httpError(502, { code: "KB503", message: "the drafter could not answer just now", logged_id: 9 }) };
+  if (db.drafter === "refused") return { data: { draft: null, suggested: [], refused: "That needs something kaibo does not have: options prices", logged_id: 2 }, error: null };
+  if (db.drafter === "stop") return { data: { draft: { ...card, stop: 0.08 }, suggested: ["stop"], refused: null, logged_id: 3 }, error: null };
+  return { data: { draft: card, suggested: Object.keys(card), refused: null, logged_id: 7 }, error: null };
+};
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
-  return { ...kit, api: { tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: [] }) } };
+  return { ...kit, supa: { ...kit.supa, functions: { invoke: (fn: string, o: { body: { text: string } }) => invoke(fn, o) } },
+    optionalRpc: async () => { throw new Error("no RPC in this test"); },
+    api: { tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: [] }) } };
 });
-vi.mock("../lib/rulesRpc", () => {
-  const card = { name: "Steady risers", universe: { kind: "sp500" }, signals: ["trend_90"], holds: { top: 20, keep_until_rank: 40 },
-    cadence: { every: "month" }, filter: "index_trend", why: "Steady risers keep rising." };
+vi.mock("../lib/rulesRpc", async (importOriginal) => {
+  const real = (await importOriginal<typeof import("../lib/rulesRpc")>()).rulesRpc;
   return { rulesRpc: {
     rules: async () => ({ budget: { limit: 3, used: 0, left: 3, resets_on: "2027-01-01" }, rules: db.rules, lists: [] }),
     rule: async (id: string) => ({ rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
@@ -30,13 +46,7 @@ vi.mock("../lib/rulesRpc", () => {
       return r;
     },
     freezeRule: async () => null,
-    draftRule: async (text: string) => {
-      db.asks.push(text);
-      if (db.drafter === "missing") return null;
-      if (db.drafter === "refused") return { draft: null, suggested: [], refused: "That needs something kaibo does not have: options prices", logged_id: 2 };
-      if (db.drafter === "stop") return { draft: { ...card, stop: 0.08 }, suggested: ["stop"], refused: null, logged_id: 3 };
-      return { draft: card, suggested: Object.keys(card), refused: null, logged_id: 7 };
-    },
+    draftRule: real.draftRule,
     linkDraft: async (id: string, logged: string) => {
       db.links.push({ id, logged });
       if (!db.link) return null;
@@ -134,6 +144,24 @@ describe("R9 Describe an idea", () => {
     await settle(); await settle();
     await describeIdea("steady risers");
     expect(page()).toContain("The drafter is not switched on yet.");
+    expect(db.saves).toHaveLength(0);
+  });
+
+  it("while the drafter is capped: its hint, nothing changes", async () => {
+    db.drafter = "capped";
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await describeIdea("steady risers");
+    expect(page()).toContain("Couldn't draft this: The drafter's 20 drafts for today are used. Try again tomorrow (New York time), or fill in the five fields yourself. Nothing was saved.");
+    expect(db.saves).toHaveLength(0);
+  });
+
+  it("when the model could not answer: said so, nothing changes", async () => {
+    db.drafter = "down";
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await describeIdea("steady risers");
+    expect(page()).toContain("Couldn't draft this: the drafter could not answer just now. Nothing was saved.");
     expect(db.saves).toHaveLength(0);
   });
 });
