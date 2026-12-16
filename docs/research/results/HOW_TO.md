@@ -19,6 +19,7 @@ cd ~/Projects/kaibot
 .venv/bin/python scripts/fetch_tbill.py --env ~/Projects/kaibot-secrets/.env    # once: the Treasury-bill rate
 .venv/bin/python scripts/export_results.py                                       # one page per pre-registration
 .venv/bin/python scripts/gate_v3_rescore.py                                      # the gate v3 table
+.venv/bin/python scripts/run_tables.py                                           # regime, attribution, capacity (#1344)
 git checkout -b results/export-2026-11
 git add docs/research/results && git commit -m "docs: research results exported from the Mac"
 git push -u origin results/export-2026-11        # then a pull request from that branch
@@ -33,6 +34,7 @@ What appears:
 | `runs/<report>.json` | Every run, not only the newest of its kind (#452): one small file per report with each base account's marks on the research window only (CAGR, drawdown, Sharpe, exposure, alpha and its t, beta, SPY at the rule's exposure, idle cash in bills), its neighbours' headline and the trial count; the control's percentile and the gate v2 marks as the run stored them on its own window |
 | `as_reported/` | The one-table pages the run scripts printed (`experiments_*.md`, the two studies' reports), copied unchanged |
 | `gate_v3_rescore.md`, `.json` | Every run scored under gate v3 (decision 16) |
+| `run_tables.md`, `.json` | For each scored row with a committed series (#1245): active return and drawdown by regime (SPY trend, VIX high/low, known at the prior close), the beta / size / sector split of the active return, and a capacity note (share of each name's daily volume at the pot and at 10x; needs `--trades-dir`). Reporting only (#1344): nothing judged reads it |
 | `index_cost_calibration.md` | The index-fund spread table of ticket 2.3, once measured |
 
 How to read a page:
