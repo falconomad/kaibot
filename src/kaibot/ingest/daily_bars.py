@@ -70,7 +70,9 @@ FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story 
 BARS_SCHEMA = pa.schema([
     ("date", pa.date32()),  # session date in New York
     ("o", pa.float64()), ("h", pa.float64()), ("l", pa.float64()), ("c", pa.float64()),  # raw prices, as traded
-    ("v", pa.float64()),  # raw shares, extended hours and odd lots included (Alpaca's daily-bar rule)
+    # raw shares of the 20:00-20:00 ET trade day: extended hours and odd lots, and from 7 Dec 2026 the overnight
+    # session (#1069; Alpaca's daily-bar rule)
+    ("v", pa.float64()),
     ("n", pa.int64()),  # trades
     ("vw", pa.float64()),  # volume-weighted average price, raw
     ("available_ts", pa.timestamp("s", tz="UTC")),  # when the complete bar could first be known: 20:15 ET that day

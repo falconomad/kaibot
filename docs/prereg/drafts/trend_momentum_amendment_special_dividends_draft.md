@@ -74,6 +74,11 @@ intended, and the audit found nothing in `multiday_core.py` or `engine/daily.py`
   store's ten years: the special rows, how many are >= 2%, and for each the sessions in which it changed a decision
   (a rank inside the top 30 crossing, a "below the average" sale, a 15% lock-out). The count goes into the amendment's
   evidence line. No result of a rule run is looked at before the text is frozen.
+  The tool (#1269, read-only, signals only): `python scripts/check_special_dividends.py` (2016 to the last session before the hold-out) on the
+  machine that holds `data/daily`. It writes `data/daily/check/special_dividends_d4_8.json`: the special rows, how
+  many are >= 2%, and per row and frozen rule the decision sessions on which the payer's entry band, keep band,
+  100-day average test or 15% lock-out reads differently once the row is value kept. If every rule shows 0 sessions,
+  D4-8 closes as won't-do (Product, 15 Dec 2026); otherwise this draft is accepted.
 - Known limit: Alpaca's flag is the only source of "special". A special Alpaca does not flag stays a fall (as today).
   The second-source check of #1237 compares closes, not dividends, so it cannot catch it.
 
