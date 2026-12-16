@@ -14,6 +14,7 @@ import {
 import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { RuleBuilder } from "./RuleBuilder";
+import { isDraft, type Draft } from "../lib/ruleDraft";
 import { RULES, ruleHref } from "./Rules";
 import "./rule.css";
 import "./rules.css";
@@ -21,10 +22,13 @@ import "./rules.css";
 /** /rule/rules/new and /rule/rules/:id: the builder for a draft, the result for a frozen rule. */
 export function RuleScreen() {
   const { id } = useParams();
-  const born = (useLocation().state as { born?: boolean } | null)?.born === true;
+  const st = useLocation().state as { born?: boolean; draft?: Draft } | null;
+  const born = st?.born === true;
+  // R9: a draft from "Describe an idea" on R3 arrives in the address's state and fills the new rule once
+  const draft = isDraft(st?.draft) ? st.draft : null;
   const isNew = !id || id === "new";
   const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), enabled: !isNew, staleTime: 30_000 });
-  if (isNew) return <RuleBuilder key="new" rule={null} />;
+  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} />;
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
   if (q.isError) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
     <button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p>;

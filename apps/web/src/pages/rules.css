@@ -137,3 +137,10 @@ button.rules-cta { min-height: var(--btn); width: 100%; font-size: var(--t-md); 
 .lists-card .kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--slate); }
 .lists-card .kb-lcard[aria-checked=true] .kb-radio { border: 6px solid var(--ink); background: transparent; box-shadow: none; }
 .lists-card .kb-lcard[aria-checked=true] .kb-lstack > * { box-shadow: 0 0 0 2px var(--paper); }
+
+/* R9 "Describe an idea" (#1457): the entry on R3 and R4, the "suggested" tag and the drafted note */
+.rules-head-acts { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rules-describe-btn { min-height: var(--btn); }
+.rules-describe { font-size: var(--t-sm); margin: 4px 0 0; }
+.rules-suggested { margin-left: 8px; vertical-align: middle; color: var(--warn-text); background: var(--warn-tint); }
+.rules-drafted { margin-bottom: 16px; }

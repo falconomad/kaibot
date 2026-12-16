@@ -3,8 +3,8 @@
 // Until the storage functions are in the database (lane builder-store) the page lists the drafts kept on this device
 // and says so; no budget figure is invented.
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Suspense, lazy, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
@@ -15,6 +15,9 @@ import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import "./rule.css";
 import "./rules.css";
+
+// R9 (#1457): the drafter's sheet loads only when opened
+const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
 
 export const RULES = "/rule/rules";
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
@@ -31,13 +34,18 @@ export function Rules() {
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
   const [why, setWhy] = useState(false);
+  const [describe, setDescribe] = useState(false);
+  const nav = useNavigate();
   const budget = lib.data?.budget ?? null;
   return (
     <>
       <p className="rules-back"><Link to="/rule">‹ Rule</Link></p>
       <div className="rules-head">
         <h1 className="page-title">Rules</h1>
-        <Link to={`${RULES}/new`} className="btn rules-btn primary rules-new">New rule</Link>
+        <span className="rules-head-acts">
+          <button type="button" className="rules-btn rules-describe-btn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea</button>
+          <Link to={`${RULES}/new`} className="btn rules-btn primary rules-new">New rule</Link>
+        </span>
       </div>
       <p className="rules-budget">
         <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
@@ -81,6 +89,12 @@ export function Rules() {
         );
       })}
 
+      {describe && (
+        <Suspense fallback={null}>
+          <DescribeIdea open={describe} onClose={() => setDescribe(false)} lists={lib.data?.lists ?? []}
+            onDraft={(draft) => nav(`${RULES}/new`, { state: { draft } })} />
+        </Suspense>
+      )}
       <Sheet open={why} onClose={() => setWhy(false)} title="Why tests are limited">
         {BUDGET_WHY.map((s) => <p key={s} style={{ marginTop: 0 }}>{s}</p>)}
         <p className="muted" style={{ marginBottom: 0 }}>The count starts again on the 1st of each month.</p>
