@@ -1,4 +1,5 @@
-"""#1440: tests never reach a real Supabase project (tests/net_guard.py, tests/conftest.py `_no_real_supabase`)."""
+"""#1440: tests never reach a real Supabase project, nor Nasdaq Trader (#1201) (tests/net_guard.py,
+tests/conftest.py `_no_real_supabase`)."""
 
 from __future__ import annotations
 
@@ -24,8 +25,41 @@ def test_supabase_hosts_are_blocked(host):
     assert net_guard.is_blocked(host)
 
 
+@pytest.mark.parametrize("host", ["www.nasdaqtrader.com", "nasdaqtrader.com", "WWW.NasdaqTrader.com.",
+                                  "www.nasdaqtrader.com:443", b"www.nasdaqtrader.com"])
+def test_nasdaq_trader_hosts_are_blocked(host):
+    """#1201: the trade-halt feed and the nasdaq_listings collector; tests use fixtures or a fake fetch."""
+    assert net_guard.is_blocked(host)
+
+
+def test_the_blocked_host_error_names_no_single_service():
+    with pytest.raises(net_guard.BlockedHost) as e:
+        socket.getaddrinfo("www.nasdaqtrader.com", 443)
+    assert "www.nasdaqtrader.com" in str(e.value) and "Supabase" not in str(e.value)
+    assert any("www.nasdaqtrader.com" in a for a in net_guard.take())
+
+
+def test_the_halt_feed_cannot_reach_nasdaq_trader(monkeypatch):
+    """The real fetch path (no fake): refused by the guard, so the feed reads unknown and the attempt is recorded."""
+    from datetime import datetime
+
+    from kaibot.ingest import trade_halts as th
+
+    class AnySlot:  # a budget that always has a slot, so the request itself is made (and refused by the guard)
+        class clock:
+            monotonic = staticmethod(lambda: 0.0)
+
+        def reserve(self, latest=None):
+            return 0.0
+
+    monkeypatch.setattr(th, "in_window", lambda now: True)
+    status = th.HaltFeed(budget=AnySlot()).read(datetime(2026, 12, 16, 15, 0, tzinfo=th.ET))
+    assert not status.known
+    assert any("nasdaqtrader.com" in a for a in net_guard.take())
+
+
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "::1", "example.com", "supabase.co.example.com",
-                                  "notsupabase.co", None, 443])
+                                  "notsupabase.co", "nasdaqtrader.com.example.com", "nasdaq.com", None, 443])
 def test_other_hosts_are_not(host):
     assert not net_guard.is_blocked(host)
 

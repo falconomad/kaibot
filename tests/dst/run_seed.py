@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     week = next((w for w in WEEKS if w.name == a.week), None)
     logging.basicConfig(level=logging.INFO if a.log else logging.CRITICAL)
     profile = NO_FAULTS if a.no_faults else DEFAULT_FAULTS.only(*a.only) if a.only else DEFAULT_FAULTS
-    net_guard.install()  # #1440: a seed never reaches a real Supabase project
+    net_guard.install()  # #1440: a seed never reaches a blocked host
     bad = 0
     for seed in a.seeds:
         t0 = time.time()
@@ -75,10 +75,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _tried(seed: int) -> bool:
-    """#1440: the seed tried to reach a real Supabase project (the engine may have taken the refusal for an outage)."""
+    """#1440: the seed tried to reach a blocked host (the engine may have taken the refusal for an outage)."""
     tried = net_guard.take()
     if tried:
-        print(f"seed {seed}: tried to reach a real Supabase project (#1440):\n" + "\n".join(tried))
+        print(f"seed {seed}: tried to reach a blocked host (#1440):\n" + "\n".join(tried))
     return bool(tried)
 
 
