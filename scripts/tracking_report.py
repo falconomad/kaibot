@@ -31,7 +31,8 @@ What it does:
    against the replay's, name by name (the replay must reproduce them, or it measures something else).
 
 It places no order, changes no setting, logs no trial (a replay of a configuration already counted). The replay
-fills near-close orders at the closing print.
+fills near-close orders at the closing print; #1484 adds a second replay that fills them at the open of the
+journalled send minute (cost model v2), shown beside it as information.
 
 #1483 (from #1249 option A, audit 4 R-10): after the hold-out read, under the same opening (Product, 15 Dec 2026), it
 also reads the minute bars the runner's data folder holds for the names and sessions the paper engine traded
@@ -189,7 +190,8 @@ def plain_key(key: str) -> bool:
 
 
 def replay(data: DailyData, rule: str, level: str, equity: float, first: str, last: str,
-           breaks: list[pd.Timestamp], live_boundary: bool = False
+           breaks: list[pd.Timestamp], live_boundary: bool = False,
+           send_minute: tuple[np.ndarray, np.ndarray] | None = None
            ) -> tuple[pd.Series, dict[str, dict], dict[str, int]]:
     """(daily returns, decision session -> target list as JSON, session -> universe size) of one continuous
     SimBroker account over the live sessions, each session on the universe it had: before the first break only
@@ -198,7 +200,11 @@ def replay(data: DailyData, rule: str, level: str, equity: float, first: str, la
     `live_boundary` (#874, first weekly run gate-c-tracking-2026-w49): the live loader's own boundary is applied to
     the whole view, as `live_daily.StoreLoader` does when `multi_day.live_universe` is not `full_index`:
     `tickers_only` (audit 3 E-1) takes every store key (SYMBOL@ASOF) out of the tradable set. Without it the replay
-    of 1 Dec listed store keys the live view never ranks (87 names against the journal's 47)."""
+    of 1 Dec listed store keys the live view never ranks (87 names against the journal's 47).
+
+    `send_minute` (#1484): (price, volume) arrays of `replay.fill_compare.send_minute_prices`. The near-close orders
+    then fill at the journalled send minute's open (`run_daily(execution="at_1550")`, cost model v2, the judged 15:50
+    runs' configuration; NaN: the closing print) instead of the closing print at cost model v1."""
     from kaibot.engine.live_daily import target_to_json, tickers_only
 
     i0, i1 = sessions_window(data, first, last)
@@ -209,8 +215,12 @@ def replay(data: DailyData, rule: str, level: str, equity: float, first: str, la
     if live_boundary:
         tickers_only(data)
     strategy = mom.VERSIONS[rule]
+    extra: dict = {}
+    if send_minute is not None:
+        data = data.with_1550(*send_minute)  # a copy sharing the masks applied above
+        extra = {"execution": "at_1550", "cost_model": "v2"}
     r = run_daily(strategy, data, load_profiles()[level], i0, i1, exposure_pct=rule_exposure_pct(rule, level),
-                  equity0=equity)
+                  equity0=equity, **extra)
     daily = pd.DataFrame(r.book.daily)
     ret = pd.Series((daily["pnl"] / daily["start"]).to_numpy(),
                     index=pd.DatetimeIndex(pd.to_datetime(daily["date"].astype(str))))
@@ -256,6 +266,21 @@ def fc_orders(rec: dict) -> list[dict]:
     return fc.paper_orders(rec.get("orders") or [], rec.get("fills") or [])
 
 
+def send_minute_inputs(orders: list[dict], data_dir: Path, end: str, data: DailyData
+                       ) -> tuple[np.ndarray, np.ndarray, dict] | None:
+    """#1484: (price, volume, notes) of the journalled send minutes for every name of `data` on the sessions the
+    paper engine sent orders (`replay.fill_compare.send_minute_prices`), from the minute history up to `end`. Call it
+    only after `holdout.enforce` (the same `gate_c_tracking` read). None without a paper order."""
+    from kaibot.replay import fill_compare as fc
+
+    if not orders:
+        return None
+    sessions = sorted({o["session"] for o in orders})
+    names = [data.symbols[int(j)] for j in np.asarray(data.stocks, dtype=int)]
+    open_at, _ = fc.minute_opens(data_dir, [(s, d) for s in names for d in sessions], end=end)
+    return fc.send_minute_prices(data, orders, open_at)
+
+
 def fill_slippage(orders: list[dict], data_dir: Path, end: str, data: DailyData | None = None) -> dict:
     """#1483 (from #1249 option A, audit 4 R-10): the paper fills' slippage per session against the 15:50 open, the
     send minute's open and cost model v2 (`replay.fill_compare`), from the minute history in `data_dir` (`bars_1m`,
@@ -288,6 +313,15 @@ def fill_slippage(orders: list[dict], data_dir: Path, end: str, data: DailyData 
             "missing": notes["symbols_without_minutes"], "end": end}
 
 
+def send_minute_section(live: pd.Series, rep: pd.Series, rep_send: pd.Series, notes: dict) -> dict:
+    """#1484: the paper record against the replay at the journalled send minute, with the closing-print replay's
+    daily differences and mean beside it (the stop rule stays judged on the latter)."""
+    t = tracking.tracking(live, rep_send)
+    c = tracking.tracking(live, rep)
+    return {"tracking": t, "notes": notes, "close_mean_abs_bp": c["mean_abs_bp"], "close_dates": c["dates"],
+            "close_daily_bp": c["daily_bp"]}
+
+
 def decided_note(body: dict) -> str:
     """When the live engine decided (UTC, minute), and `late` when it was the catch-up of the next session."""
     at = str(body.get("decided_at") or "")[:16].replace("T", " ")
@@ -302,7 +336,7 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
            checked_targets: dict | None = None, decided: dict[str, str] | None = None,
            decisions: dict | None = None, unfilled: list[str] | None = None,
            written: str | None = None, gaps: list[dict] | None = None, fills: list[dict] | None = None,
-           spy: pd.Series | None = None, slippage: dict | None = None) -> dict:
+           spy: pd.Series | None = None, slippage: dict | None = None, send_minute: dict | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -328,12 +362,12 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                        "session_causes": causes},
             "breaks": [b.date().isoformat() for b in breaks],
             "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
-            "fill_quality": fills, "fill_slippage": slippage, "active_vs_spy": active,
+            "fill_quality": fills, "fill_slippage": slippage, "send_minute": send_minute, "active_vs_spy": active,
             "targets_free_run": free if checked_targets is not None else [], "notes": notes,
             "page": tracking.render(RULE, run, parts, targets, as_of, notes,
                                     free_run=free if checked_targets is not None else (), decided=decided,
                                     pooled=pooled, gaps=gaps or (), fills=fills, active=active,
-                                    slippage=slippage)}
+                                    slippage=slippage, send_minute=send_minute)}
 
 
 def main(argv: list[str] | None = None) -> dict:
@@ -363,6 +397,7 @@ def main(argv: list[str] | None = None) -> dict:
         gaps = []
         fills = None
         slippage = None
+        sm_prices = None
     else:
         # #1104: everything the job needs from the paper account, read (and checked) BEFORE the hold-out read below
         rec = journal_record(Path(a.journal or data_dir / "live" / "journal.sqlite"), RULE, a.run_id)
@@ -387,6 +422,8 @@ def main(argv: list[str] | None = None) -> dict:
         data = DailyData.from_market(market)
         # #1483: the paper fills' slippage, from the minute bars of the traded sessions (same hold-out read)
         slippage = fill_slippage(fc_orders(rec), data_dir, last, data)
+        # #1484: the same minute history at the journalled send minutes, for the second replay below
+        sm_prices = send_minute_inputs(fc_orders(rec), data_dir, last, data)
     universe_of = {s: (b.get("universe") or {}).get("tradable") for s, b in decisions.items()}
     breaks = tracking.universe_breaks(universe_of, () if a.fixture else KNOWN_BREAKS)
     if not a.fixture and live_universe() == FULL_INDEX:  # #849 switched on: keys trade under their tickers
@@ -394,12 +431,18 @@ def main(argv: list[str] | None = None) -> dict:
                      "so its target lists name store keys where the journal names tickers.")
     rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks,
                                  live_boundary=live_universe() != FULL_INDEX) if not a.fixture else (rep0, tg0, {})
+    send_minute = None
+    if sm_prices is not None:  # #1484: a second replay, at the journalled send minute (information, not the stop rule)
+        rep_send, _, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks,
+                                live_boundary=live_universe() != FULL_INDEX, send_minute=sm_prices[:2])
+        send_minute = send_minute_section(live, rep, rep_send, sm_prices[2])
     # #874: the check proper: the same view with the journal's holdings (after `replay`: the same universe masks)
     checked = decide_on_live_holdings(data, RULE, decisions) if decisions else None
     as_of = live.index[-1].date().isoformat()
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
                  decided={s: decided_note(b) for s, b in decisions.items()}, decisions=decisions,
-                 unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data), slippage=slippage)
+                 unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data), slippage=slippage,
+                 send_minute=send_minute)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])
