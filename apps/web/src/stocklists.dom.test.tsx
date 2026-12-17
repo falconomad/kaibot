@@ -12,6 +12,7 @@ import { ctxFor, paperRun } from "./pages/testkit";
 import { RuleScreen } from "./pages/RuleResult";
 import { StockLists } from "./pages/StockLists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "./lib/themelists";
+import { LIST_MIN } from "./lib/rules";
 
 const THEMES = {
   chips: { label: "AI chips", symbols: ["NVDA", "AMD", "AVGO", "QCOM", "TXN", "INTC", "MU", "ARM", "BADX"] },
@@ -173,7 +174,7 @@ describe("C7-7 (#1615): ready lists by sector", () => {
     await click(byLabel("radio", "A theme"));
     await settle();
     expect(page()).toContain("Sectors of the S&P 500");
-    expect(page()).toContain("Pick a sector, or one or more themes. A rule needs at least 20 stocks");
+    expect(page()).toContain(`Pick a sector, or one or more themes. A rule needs at least ${LIST_MIN} stocks`);
     const tech = tile("Information Technology")!;
     expect(tech.disabled).toBe(true);
     expect(tech.textContent).toMatch(/\d+ stocks: more than a list holds \(40\)/);
