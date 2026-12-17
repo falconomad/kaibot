@@ -11,7 +11,7 @@
 // the private JWK). VAPID_SUBJECT is optional (default: the app's address). No key is ever logged or returned; only the
 // public half is written to the database (kb_notify_sender_key) so the app can tell when the two keys differ.
 
-import { privateJwkFrom, pushRequest, type Vapid } from "./webpush.ts";
+import { isPushEndpoint, privateJwkFrom, pushRequest, type Vapid } from "./webpush.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL") ?? "";
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -49,10 +49,12 @@ interface Delivery {
 interface Result { id: number; ok: boolean; gone?: boolean; status?: number; error?: string }
 
 async function sendWeb(d: Delivery, v: Vapid): Promise<Result> {
+  // X7-3 (#1673): never POST to a host that is not a browser's push service; "gone" switches the device off
+  if (!isPushEndpoint(d.endpoint)) return { id: d.id, ok: false, gone: true, error: "not a browser's push service" };
   try {
     const { url, init } = await pushRequest({ endpoint: d.endpoint, p256dh: d.p256dh ?? "", auth: d.auth ?? "" },
       { title: d.title, body: d.body, url: d.url, tag: d.tag }, v, { ttl: d.ttl, urgency: d.urgency, topic: d.tag ?? undefined });
-    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+    const r = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(15000) });
     const text = r.ok ? "" : (await r.text()).slice(0, 200);
     return { id: d.id, ok: r.ok, gone: r.status === 404 || r.status === 410, status: r.status,
              error: r.ok ? undefined : `HTTP ${r.status} ${text}` };
