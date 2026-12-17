@@ -48,6 +48,8 @@ make the nightly job report FAILED.
 
 from __future__ import annotations
 
+import csv
+import logging
 import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -62,6 +64,8 @@ from kaibot.ingest import nyse_sessions
 from kaibot.ingest.alpaca_history import ET
 from kaibot.ingest.daily_bars import COMPLETE_AT, SHARE_TYPES, bars_path
 from kaibot.ingest.daily_store import DailyStore, volume_outliers
+
+log = logging.getLogger(__name__)
 
 LIVE_WINDOW_DAYS = 600  # = engine/live_daily.StoreLoader.LOOKBACK_DAYS (a test pins it)
 JUMP = 0.5  # |close / previous close - 1| above this is a jump
@@ -257,8 +261,8 @@ MAX_DROPPED_SHARE = 0.01  # more than this share of the view's stocks failing (a
 @dataclass(frozen=True)
 class LiveVerdict:
     """The gate's answer for one evening's view. `block`: why no rule may decide (None: they may). `dropped`: stocks
-    with a bad bar that leave this evening's view (key -> plain reason); a rule holding one of them does not decide
-    (`engine/live_daily`), because the "not in the view" path would sell it."""
+    with a bad bar that leave this evening's view (key -> plain reason); a rule holding one of them keeps it as it is
+    and decides the rest (`engine/live_daily`, #1523), never through the "not in the view" path, which would sell it."""
 
     block: str | None = None
     dropped: Mapping[str, str] = field(default_factory=dict)
@@ -312,19 +316,82 @@ def live_verdict(errors: pd.DataFrame, stocks: Sequence[str]) -> LiveVerdict:
     return LiveVerdict(dropped={k: failure_reason(errors[errors["key"] == k]) or k for k in bad})
 
 
+REAL_MOVES = Path(__file__).with_name("real_moves.csv")  # #1523: the owner's "a real move, not a split"
+HEAVY_DOLLAR_VOLUME = 3.0  # #1523: a step day traded at this multiple of its usual dollar volume is a real move
+DOLLAR_LOOKBACK = 20  # sessions before the step that set the usual dollar volume
+REF_SAME = 0.01  # #1523: Alpaca's adjusted series moves with the raw close across the step: no split applied
+REF_TOL = 0.04  # ... or by the step's own ratio: Alpaca's adjusted series has the split
+
+
+def real_moves(path: str | Path | None = None) -> frozenset[tuple[str, str]]:
+    """#1523 (audit 6, D6-2): (key, ISO date) of the split-sized steps the owner confirmed as real price moves
+    (ingest/real_moves.csv: key,date,note; '#' lines are comments). Never a split row: the corporate-actions table
+    stays as Alpaca and the verified fixes have it. Missing or unreadable file: none."""
+    p = Path(path) if path is not None else REAL_MOVES
+    try:
+        lines = [ln for ln in p.read_text().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    except OSError:
+        return frozenset()
+    out = set()
+    for row in csv.DictReader(lines):
+        key, day = (row.get("key") or "").strip(), (row.get("date") or "").strip()
+        if key and day:
+            out.add((key, day))
+    return frozenset(out)
+
+
+def split_witness(bars: pd.DataFrame, ref: pd.DataFrame | None, day: str, q: float) -> tuple[str, str]:
+    """#1523 (audit 6, D6-2): a second witness on a split-sized step (`day`, close ratio `q`) the table does not
+    explain. ("split" | "real" | "unknown", why).
+    split    Alpaca's own adjusted series (ref_all/, refreshed in full at the night's fetch) covers the step and
+             is adjusted by the step's ratio there: a split the table lacks
+    real     Alpaca's adjusted series covers the step and applies no adjustment there, and the step day traded at
+             HEAVY_DOLLAR_VOLUME or more times its usual dollar volume (a split leaves dollar volume as it was;
+             a crash or a takeover jump does not); or, without a usable reference, that dollar volume alone
+    unknown  neither: the name stays held as a suspected split"""
+    b = bars.sort_values("date").reset_index(drop=True)
+    d = np.asarray(b["date"]).astype("datetime64[D]")
+    at = np.flatnonzero(d == np.datetime64(day, "D"))
+    if not len(at) or at[0] < 1:
+        return "unknown", "no bar before the step"
+    i = int(at[0])
+    c = pd.to_numeric(b["c"], errors="coerce").to_numpy(float)
+    v = pd.to_numeric(b["v"], errors="coerce").to_numpy(float)
+    ref_says = None
+    if ref is not None and len(ref):
+        rd = np.asarray(ref["date"]).astype("datetime64[D]")
+        rc = dict(zip(rd.tolist(), pd.to_numeric(ref["c"], errors="coerce").to_numpy(float), strict=True))
+        a, z = rc.get(d[i - 1].astype(object)), rc.get(d[i].astype(object))
+        if a and z and a > 0 and z > 0 and c[i - 1] > 0 and c[i] > 0:
+            g = (a / c[i - 1]) / (z / c[i])  # Alpaca's factor before the step over its factor after it
+            if abs(g / q - 1) <= REF_TOL:
+                return "split", f"Alpaca's adjusted series applies a {1 / q:.3g}-for-1 step on {day}"
+            ref_says = "none" if abs(g - 1) <= REF_SAME else None
+    lo = max(0, i - DOLLAR_LOOKBACK)
+    usual = np.nanmedian((c * v)[lo:i]) if i > lo else np.nan
+    heavy = float(c[i] * v[i] / usual) if np.isfinite(usual) and usual > 0 else np.nan
+    if np.isfinite(heavy) and heavy >= HEAVY_DOLLAR_VOLUME:
+        return "real", (f"traded {heavy:.1f}x its usual dollar volume"
+                        + ("; Alpaca's adjusted series has no split there" if ref_says == "none" else ""))
+    return "unknown", (f"dollar volume {heavy:.1f}x usual" if np.isfinite(heavy) else "no usual volume")
+
+
 def split_holds(store: DailyStore, start, end, stocks: Sequence[str],
-                hold: int | None = None) -> dict[str, str]:
+                hold: int | None = None, confirmed: frozenset | None = None) -> dict[str, str]:
     """Audit 3 D-11 (#850): the stocks whose newest `hold` bars (dated start..end; default
     `entry_checks.SPLIT_HOLD_SESSIONS`) hold a close step of a split ratio with no split or stock dividend in the
-    corporate-actions table on that bar. key -> the reason. The live gate drops them from the evening's view, so a
-    rule that HOLDS one does not decide (it waits) instead of reading a wrong adjusted series and selling the name on
-    its "gap". A rule that does not hold it just does not buy it. A step older than `hold` sessions is the data
-    checks' business again (buys blocked for SPLIT_WINDOW sessions): a real fall of that size is then the rule's to
-    judge, so a wrong suspicion holds a rule for at most `hold` sessions. Adding the split to
-    ingest/corporate_action_fixes.csv (or Alpaca listing it) clears it at the next fetch."""
+    corporate-actions table on that bar. key -> the reason. The live gate drops them from the evening's view; a rule
+    that HOLDS one keeps that holding as it is and decides the rest (#1523, `engine/live_daily`), instead of reading
+    a wrong adjusted series and selling the name on its "gap". A rule that does not hold it just does not buy it. A
+    step older than `hold` sessions is the data checks' business again (buys blocked for SPLIT_WINDOW sessions).
+    #1523 (audit 6, D6-2): a step is NOT held when a second witness says it is a real move (`split_witness`: heavy
+    dollar volume, with Alpaca's adjusted series not showing a split) or the owner confirmed it
+    (ingest/real_moves.csv, `real_moves`): then the rule judges the fall itself. Adding the split to
+    ingest/corporate_action_fixes.csv (or Alpaca listing it) clears a real split at the next fetch."""
     from kaibot.ingest import entry_checks as ec
 
     n = ec.SPLIT_HOLD_SESSIONS if hold is None else hold
+    ok_moves = real_moves() if confirmed is None else confirmed
     try:
         actions = store.actions()
     except FileNotFoundError:
@@ -336,11 +403,20 @@ def split_holds(store: DailyStore, start, end, stocks: Sequence[str],
             continue
         acts = actions[actions["key"] == key] if actions is not None and len(actions) else None
         steps = ec.split_steps(bars, acts, window=n)
-        if steps:
-            d, q = steps[-1]
-            out[key] = (f"{key} {d} split_not_applied: close ratio {q:.3f} and no split in the corporate-actions "
-                        f"table (a split the table lacks? the rule waits at most {n} sessions; "
-                        "ingest/corporate_action_fixes.csv)")[:200]
+        held_steps = []
+        for d, q in steps:
+            if (key, d) in ok_moves:
+                continue
+            kind, why = split_witness(bars, store.reference(key), d, q)
+            if kind == "real":
+                log.warning("%s %s: close ratio %.3f is split-sized, but %s: read as a real move (#1523)",
+                            key, d, q, why)
+                continue
+            held_steps.append((d, q, why))
+        if held_steps:
+            d, q, why = held_steps[-1]
+            out[key] = (f"{key} {d} split_not_applied: close ratio {q:.3f}, no split in the table ({why}); kept as "
+                        f"is up to {n} sessions. Real move: {key},{d} in ingest/real_moves.csv")
     return out
 
 
@@ -362,6 +438,11 @@ class StoreGate:
             out.append(("corporate_actions", st.st_size, st.st_mtime_ns))
         except OSError:
             out.append(("corporate_actions", None, None))
+        try:  # #1523: the owner's confirmed real moves decide the split holds too
+            st = REAL_MOVES.stat()
+            out.append(("real_moves", st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append(("real_moves", None, None))
         for k in keys:
             try:
                 st = bars_path(self.root, k).stat()

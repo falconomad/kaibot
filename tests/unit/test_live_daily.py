@@ -539,8 +539,8 @@ def test_a_fetch_that_has_not_finished_is_not_ready_once_the_store_has_its_marke
 def test_a_split_sized_step_the_table_lacks_drops_the_stock_so_a_holder_waits(tmp_path, data, ratio):
     """#850 (audit 3 D-11): a held name whose raw closes fell by a split ratio (here 3-for-2: an unexplained fall of
     33%, and 8-for-1) with no split in the corporate-actions table leaves the evening's view, with the reason. A rule
-    that holds a dropped stock does not decide (`after_close`: "waiting", never the "gap" sale on a wrong adjusted
-    series; tests/test_live_daily_engine.py::test_a_held_stock_that_fails_the_check_means_no_decision_and_no_sale).
+    that holds a dropped stock keeps it as it is and decides the rest (#1523: never the "gap" sale on a wrong adjusted
+    series; tests/test_live_daily_engine.py::test_a_held_stock_that_fails_the_check_is_kept_and_the_rule_decides).
     Five sessions on, the step is the data checks' business only (buys blocked), and the view keeps the stock."""
     import json
 
@@ -560,7 +560,8 @@ def test_a_split_sized_step_the_table_lacks_drops_the_stock_so_a_holder_waits(tm
     late = datetime.combine(day, time(20, 16), NY).astimezone(UTC)
     view = ld.StoreLoader(tmp_path, uni, mode="today")(day, late)
     assert list(view.dropped) == [sym]
-    assert "split_not_applied: close ratio 0." in view.dropped[sym] and "waits at most 5 sessions" in view.dropped[sym]
+    why = view.dropped[sym]
+    assert "split_not_applied: close ratio 0." in why and "kept as is up to 5 sessions" in why
     later_day = data.day(I0 + 6 + ec_hold() + 1)
     later = datetime.combine(later_day, time(20, 16), NY).astimezone(UTC)
     assert ld.StoreLoader(tmp_path, uni, mode="today")(later_day, later).dropped == {}

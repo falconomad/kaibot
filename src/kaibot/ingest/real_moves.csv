@@ -1,0 +1,7 @@
+# #1523 (audit 6, D6-2): split-sized one-day moves the owner confirmed as REAL price moves, not splits.
+# A held stock whose close moved by a split's ratio (a fall of about 17-70%, or a rise of a whole multiple) with no
+# split in the corporate-actions table is kept as it is for up to 5 sessions while its rule decides the rest
+# (`ingest/daily_integrity.split_holds`). A line here (key as in the store, date of the step's bar) tells the engine
+# it was a real move: from the next evening the rule judges that stock again (a fall above 15% in a day is a sale).
+# Never add a fake split to corporate_action_fixes.csv for this. Remove nothing: the file is the record.
+key,date,note
