@@ -364,15 +364,8 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
         rep["warnings"] = [f"{hand['bias']}: the list was picked today, knowing which companies did well and which "
                            "still exist. A gate trial of its own; never the rule's verdict", *rep["warnings"]]  # type: ignore[misc]
         rep["caveats"] = [hand["bias"], *rep["caveats"]]  # type: ignore[misc]
-    if out_dir is not None:
-        out_dir = Path(out_dir)
-        (out_dir / tag).mkdir(parents=True, exist_ok=True)
-        for lab, (r, _, _) in runs.items():
-            safe = lab.replace("|", "_").replace("~", "-")
-            pd.DataFrame(r.book.daily).to_csv(out_dir / tag / f"daily_{safe}.csv", index=False)
-            pd.DataFrame([asdict(t) for t in r.book.trades]).to_csv(out_dir / tag / f"trades_{safe}.csv", index=False)
-        (out_dir / f"{tag}.json").write_text(json.dumps(rep, indent=1, default=str))
-        rep["file"] = str(out_dir / f"{tag}.json")
+    # S6-6 (#1570; as #1733 for the research scripts): the run's trial rows are appended BEFORE the report is
+    # written, so no result reaches the disk without its rows (a failed append writes no report)
     if trials is not None:
         from kaibot.evaluation import trials as trials_registry  # #472: every row through trials.append
 
@@ -395,6 +388,15 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
             pd.DataFrame({"date": [str(x["date"]) for x in r.book.daily], "ret": daily_returns(r.book)}).to_csv(
                 Path(trials).parent / "trials" / f"{tag}_{lab.replace('|', '_').replace('~', '-')}.csv",
                 index=False) if (Path(trials).parent / "trials").is_dir() else None
+    if out_dir is not None:
+        out_dir = Path(out_dir)
+        (out_dir / tag).mkdir(parents=True, exist_ok=True)
+        for lab, (r, _, _) in runs.items():
+            safe = lab.replace("|", "_").replace("~", "-")
+            pd.DataFrame(r.book.daily).to_csv(out_dir / tag / f"daily_{safe}.csv", index=False)
+            pd.DataFrame([asdict(t) for t in r.book.trades]).to_csv(out_dir / tag / f"trades_{safe}.csv", index=False)
+        (out_dir / f"{tag}.json").write_text(json.dumps(rep, indent=1, default=str))
+        rep["file"] = str(out_dir / f"{tag}.json")
     return rep
 
 
