@@ -265,7 +265,7 @@ export function Live() {
           views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
           base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
             : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
-          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
+          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))} />
         {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
           {/* S7-16: beside the buttons too, where the finger is (on a phone the pot's lines are above the screen by now) */}

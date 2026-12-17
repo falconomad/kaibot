@@ -280,9 +280,10 @@ export function Health() {
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
         <CheckRow ok={chip.live ? "ok" : chip.asleep ? "asleep" : "problem"} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
-          : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
+          : chip.text}>
           <p>{PROC.engine.what}.</p>
           <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
+            {d.host ? <><span>Computer</span><span /><span className="v">{shortHost(d.host)}</span></> : null}
             <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
             </div>
         </CheckRow>
@@ -293,7 +294,7 @@ export function Health() {
         <CheckRow ok={h.deadman.armed} name="Last-resort stop" line={h.deadman.armed ? `Ready · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not ready"}>
           <p>{SAFETY_NET_TEXT}</p>
           <div className="kv">
-            <span>Ready (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
+            <span>Ready</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: it cannot sell for you until it is set up again"}</span>
             <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>
             <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>

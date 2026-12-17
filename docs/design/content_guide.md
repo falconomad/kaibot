@@ -89,6 +89,12 @@ and nothing else.
 | Books: match the broker | "**kaibo's records match the broker**" | n/a |
 | reconcile, reconciled | "check against the broker" | Technical details |
 | halt, halted (as a noun on its own) | keep "halted", always with the reason and what it means: "Halted: the pot fell 27% below its peak. kaibo sells nothing and buys nothing until you act." | n/a |
+| Holding (the normal state on the trading line) | "**Running**"; "Holding" only when kaibo holds and may not buy (a market filter, a reason not reported) | n/a |
+| 52.4 bp a session (basis points) | "**0.52% a day**" | Technical details |
+| at the broker (an order sent for the close) | "**waiting for the close**" | n/a |
+| a ticket number, "(#1349)" | drop it | never |
+| paper keys in Vault, data on Supabase, a file path (docs/ops/...), the Mac's host name | drop it; the host name stays in the sheet as "Computer" | Technical details |
+| v2 (a chart marker for a settings change) | "**Changed**" | never |
 
 ### 2.4 Controls
 
