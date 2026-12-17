@@ -32,7 +32,9 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
     staleTime: past ? STALE.immutable : STALE.daily });
   // W4-01 (#1184): the day's result is the ledger's close-to-close change (the series Home and Positions read, same
   // cache key as useBook); the multi-day path's fills of the session are its buys and sells
-  const series = useQuery({ queryKey: ["equity_series", runId], queryFn: () => api.equitySeries(runId), staleTime: STALE.daily, retry: false });
+  // S7-1 (#1642): a second reader of Results' query; retryOnMount: false so mounting here never restarts a failed call
+  // (that restart sent Results back to its skeleton, unmounted this card and failed again, about 9 calls a second)
+  const series = useQuery({ queryKey: ["equity_series", runId], queryFn: () => api.equitySeries(runId), staleTime: STALE.daily, retry: false, retryOnMount: false });
   const shown = q.data?.session ?? null;
   const fillsQ = useQuery({ queryKey: ["report-fills", runId, shown], enabled: !!shown, retry: false,
     queryFn: () => api.tape(runId, 500, tapeBefore(shown!)), staleTime: shown && shown < etToday() ? STALE.immutable : STALE.daily });

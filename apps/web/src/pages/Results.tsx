@@ -65,7 +65,9 @@ export function Results() {
       <RetiredReport />
     </Accordion>
   );
-  if (series.isError && !daily.length) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => series.refetch()} />{older}</>;
+  // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions. Never back to the
+  // skeleton by itself: only Try again asks once more (the retired block's reader does not restart it, Report.tsx).
+  if (series.isError) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => void series.refetch()} />{older}</>;
   if (series.isPending || !overview) return <>{title}<ResultsSkeleton /></>;
 
   // A replay (or a run before the ledger) has no marked closes: its line is the realised results by day, as on Home.
