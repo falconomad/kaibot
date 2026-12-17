@@ -187,6 +187,7 @@ from kaibot.risk.gate import (
     GAP_SCENARIO_PCT,
     BookLimits,
     RiskPolicy,
+    book_room,
     validate_book,
 )
 from kaibot.risk.portfolio import PortfolioBuilder
@@ -2665,7 +2666,8 @@ class LiveDaily:
             halted("")  # the pass's one read of the halt feed
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
-            state["ceiling"], state["unread"] = None, None
+            state["ceiling"], state["unread"], state["equity"] = None, None, None
+            state["sectors"] = self._send_sectors(session)
             try:
                 lim, eq = r.builder.limits, float(self.account.equity())
                 if not (math.isfinite(eq) and eq > 0):
@@ -2673,6 +2675,7 @@ class LiveDaily:
                 state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
                 state["ceiling"] = eq * float(BOOK_HARD_CEILINGS.max_name_pct) / 100  # audit 6, R6-1
+                state["equity"] = eq  # #1559: the book's hard ceilings at send (gate.book_room)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
                 log.exception("pre-send gate: the book's limits or equity are unreadable: no buy this pass")
@@ -2764,9 +2767,12 @@ class LiveDaily:
                 check = budget_presend(self.om, str(session), cash=self.account.cash, floor=floor(), price=price,
                                        gate=gate)
             why = check(t, side, qty)
-            if why is None or isinstance(why, CashCut):  # audit 6, R6-1: the hard per-name ceiling, at the ask
+            if why is None or isinstance(why, CashCut):
+                # audit 6, R6-1 (#1559): the book's hard ceilings (name, gross with the cash floor, overnight,
+                # sector) on the finished book at send-time prices, through the risk gate (gate.book_room)
                 n = why.shares if isinstance(why, CashCut) else qty
-                over = name_ceiling_cut(n, price(t.symbol, "buy"), self._name_room(t.symbol, state, price))
+                room, what = self._book_room(t.symbol, state, price)
+                over = name_ceiling_cut(n, price(t.symbol, "buy"), room, what)
                 why = over if over is not None else why
             t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
             if self.halts is not None:
@@ -2775,16 +2781,47 @@ class LiveDaily:
 
         return presend
 
-    def _name_room(self, sym: str, state: dict, price) -> float | None:
-        """Audit 6, R6-1: the $ `sym` may still take under the hard per-name ceiling (BOOK_HARD_CEILINGS.max_name_pct
-        of the equity the gate read): less every rule's shares of it and every working buy in it, at the buy's
-        price. None when it cannot be valued (the gate withholds a buy without its equity; no price: the budget)."""
-        ceiling, px = state.get("ceiling"), price(sym, "buy")
-        if ceiling is None or px is None:
+    def _send_sectors(self, session: date) -> dict[str, str | None] | None:
+        """#1559: symbol -> sector of the evening's daily view the plan was sized on (Amendment 4's map; a stock
+        without one is its own sector). None when the view cannot be read: the book check then withholds buys."""
+        try:
+            return dict(self._view(self.prev_session(session), self.now()).sector)
+        except Exception as e:
+            log.warning("pre-send gate: no daily view for the sector map (%s): no buy this pass", str(e)[:200])
             return None
-        shares = sum(float(self.account.held(r.name).get(sym, (0.0, None))[0]) for r in self.rules)
-        shares += sum(float(o.left) for o in self.om.working(symbol=sym) if o.side == "buy" and o.purpose != "stop")
-        return float(ceiling) - shares * float(px)
+
+    def _book_room(self, sym: str, state: dict, price) -> tuple[float | None, str]:
+        """Audit 6, R6-1 (#1559): (the $ `sym` may still take, the binding ceiling) under the book's hard ceilings
+        (risk/gate.book_room at BOOK_HARD_CEILINGS: per name, gross with the cash floor, overnight, sector) of the
+        equity the gate read. The book: every rule's shares and every working buy, priced as the buy is (the quote,
+        else the sizing close) or else at the ledger's mark. (None, ...) when the buy itself cannot be valued (the
+        gate withholds a buy without its equity; no price: the cash budget). Fail closed: a holding without any price
+        or an unreadable sector map gives no room."""
+        eq, px = state.get("equity"), price(sym, "buy")
+        if eq is None or px is None:
+            return None, "name"
+        shares: dict[str, float] = {}
+        marks: dict[str, float] = {}
+        for r in self.rules:
+            for s, (q, mark) in self.account.held(r.name).items():
+                shares[s] = shares.get(s, 0.0) + float(q)
+                if mark is not None and math.isfinite(mark) and mark > 0:
+                    marks.setdefault(s, float(mark))
+        for o in self.om.working():
+            if o.side == "buy" and o.purpose != "stop":
+                shares[o.symbol] = shares.get(o.symbol, 0.0) + float(o.left)
+        book: dict[str, float] = {}
+        for s, q in shares.items():
+            if q <= 1e-9:
+                continue
+            p = price(s, "buy") or marks.get(s)
+            if p is None:
+                return 0.0, f"book (no price for {s})"
+            book[s] = q * float(p)
+        if state.get("sectors") is None:
+            return 0.0, "sector (no sector map)"
+        room, rule = book_room(sym, float(eq), book, state["sectors"], BOOK_HARD_CEILINGS)
+        return room, rule.removesuffix("_pct")
 
     def _read_halts(self):
         """#1201: the trade-halt feed's status now (HaltStatus), or None when the read itself failed (unknown). The
