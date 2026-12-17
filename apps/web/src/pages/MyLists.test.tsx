@@ -67,7 +67,7 @@ describe("the My lists card", () => {
   it("no retired 'Only these' or 'Prefer these' warnings: a rule needs its own minimum", () => {
     const t = text(card(fakeEd([ok("NBIS"), ok("CRWV")])));
     expect(t).not.toMatch(/Only these|Prefer these/);
-    expect(text(card(fakeEd([])))).toContain("No tickers yet. A rule needs at least");
+    expect(text(card(fakeEd([])))).toContain("No tickers yet. A rule's list needs at least as many stocks as the rule holds");
   });
 
   it("a full list disables the input and says why", () => {
