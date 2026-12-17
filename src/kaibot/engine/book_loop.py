@@ -56,7 +56,17 @@ def tick(eng) -> dict:
                                   "account_clean": eng.account_clean})
     if eng.run is not None and (eng.day is None or eng.day.day != now.astimezone(NY).date()):
         eng._start_day(now)
+    elif eng.run is not None and not eng.day.started:  # #1532 (audit 6, E16-3): a start that failed part-way
+        eng.retry_start_day(now)
+    if eng.run is not None:
+        eng.retry_account_check(now)  # #1532: a failed account read, read again (fail closed meanwhile)
     d = eng.day
+    if d is not None and not d.started and eng.market.day != d.day:
+        # #1532: the start failed before the session's market was prepared: nothing of the session can run yet
+        # (no minute to count). The venue's fills are still booked; the start is tried again next minute
+        eng._daily_step("sync", lambda: eng.daily.sync())
+        return eng._daily_status({"state": "preparing", "note": "session start incomplete: tried again every minute",
+                                  "account_clean": eng.account_clean})
     if d is None:
         # M9 1.9 (audit M8): no run and no session (the run ended, then a restart) with a flatten sale still to
         # book: it is booked here, else a `new_run` command would wait for it for ever

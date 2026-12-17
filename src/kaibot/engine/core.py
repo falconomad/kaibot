@@ -175,6 +175,9 @@ def code_sha() -> str:
 # this many clean ticks inside the send window, not CLEAN_TICKS_TO_CLEAR: five minutes of waiting there cost most of
 # the seven-minute window. Outside the window the five-tick rule is unchanged
 READ_ERRORS_CLEAN_TICKS = 1
+# #1532 (audit 6, E16-3): a session start that failed part-way, or an account check whose read failed, is tried
+# again at most this often
+START_RETRY_S = 60.0
 
 
 def read_failure(err: BaseException) -> bool:
@@ -431,7 +434,27 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         unknown one is e.g. a bracket accepted just before a crash, before its row was written: adopting it
         blindly could double the position, so we stop instead and say so. (One whose client_order_id is exactly
         ours for an approved signal has already been adopted by `_adopt_orphans` at startup.)"""
-        broker_pos = self.broker.positions()
+        # #1532 (audit 6, E16-3): a failed read fails closed (buys held, `account_unread`) and never raises; it is
+        # read again at most once a minute (`retry_account_check`). Before, it failed the session start
+        self._account_tried = self.now()
+        try:
+            broker_pos = self.broker.positions()
+            venue_orders = self.broker.open_orders()
+        except JournalCorrupt:
+            raise
+        except Exception as e:  # noqa: BLE001
+            why = f"{type(e).__name__}: {e}"[:160]
+            self.account_clean = False
+            if getattr(self, "_account_unread", None) != why:
+                log.warning("account check: the broker could not be read (%s): buys held", why)
+                with contextlib.suppress(Exception):
+                    self.store.event("engine_error", {
+                        "step": "account_check", "error": why,
+                        "action": "buys held until the paper account is read again (every minute)"},
+                        self._rid())
+            self._account_unread = why
+            return
+        self._account_unread = None
         known = set(self.pos) | {sym for _, sym in self._md_sleeves()}  # S80: the ledger's multi-day sleeves too
         own: set[str] = set()
         if self.daily is not None:  # #206: a closing-auction order of the daily path is the engine's own
@@ -440,7 +463,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             # being cancelled in a stock a cash merger removed), by venue id: it is never an unknown order
             own = set(getattr(self.daily, "own_order_ids", set)())
         foreign = sorted(set(broker_pos) - known)
-        orders = sorted({o["symbol"] for o in self.broker.open_orders()
+        orders = sorted({o["symbol"] for o in venue_orders
                          if o["symbol"] not in known and str(o.get("id") or "") not in own})
         self.account_clean = not foreign and not orders
         if not self.account_clean:
@@ -448,6 +471,15 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                    "action": "entries blocked until the paper account is clean"}
             log.warning("account not clean: %s", msg)
             self.store.event("account_not_clean", msg, self._rid())
+
+    def retry_account_check(self, now: datetime) -> None:
+        """#1532: an account check whose read failed is read again, at most once a minute."""
+        if not getattr(self, "_account_unread", None):
+            return
+        last = getattr(self, "_account_tried", None)
+        if last is not None and timedelta(0) <= now - last < timedelta(seconds=START_RETRY_S):
+            return
+        self.check_account()
 
     def _own(self) -> set[str]:
         """M9 1.13: the remembered ids, folded from the journal the first time they are asked for."""
@@ -935,6 +967,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return ("command_selling", next(iter(self._cmd_waiting.values()))) if self._cmd_waiting else None
 
         def account():
+            unread = getattr(self, "_account_unread", None)
+            if unread:  # #1532: the check's read failed (fail closed)
+                return "account_unread", f"account could not be read: {unread}"
+            if d is not None and not getattr(d, "started", True):  # #1532: the session start failed part-way
+                return "session_start_incomplete", "session start incomplete: tried again every minute"
             return None if self.account_clean else ("account_not_clean", "account not clean")
 
         def reconcile():
@@ -1709,7 +1746,40 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         start_eq = self._start_equity()  # S77: yesterday's mark-to-market close (audit B1 item 5)
         base = intraday_equity(start_eq, self._book_pnl(live=False))  # #206: without the multi-day book's P&L
         self.peak = max(float(self.run.get("peak_equity") or base), base)
-        self.day = Day(self.run["id"], today, open_utc, n_min, start_eq)
+        # #1532 (audit 6, E16-3): a start of today that failed part-way is run again from the top on a fresh Day
+        # (`_restore_session` adds onto it). What the failed attempt booked once is kept: a dividend booked then is
+        # not booked again (the ledger dedupes it), so its share of today's equity moves over
+        prev = self.day if self.day is not None and self.day.day == today and not self.day.started else None
+        self.day = Day(self.run["id"], today, open_utc, n_min, start_eq, started=False)
+        if prev is not None:
+            self.day.adjust = prev.adjust
+        self._start_tried = self.now()
+        try:
+            self._start_steps(today, open_utc, n_min, start_eq)
+        except JournalCorrupt:
+            raise
+        except Exception as e:  # noqa: BLE001 - said, buys held (`entry_reason`), tried again next minute
+            why = f"{type(e).__name__}: {e}"[:200]
+            log.exception("session start of %s failed part-way: tried again next minute", today)
+            if getattr(self, "_start_error_said", None) != (today, why):
+                self._start_error_said = (today, why)
+                with contextlib.suppress(Exception):
+                    self.store.event("engine_error", {
+                        "step": "session_start", "day": str(today), "error": why,
+                        "action": "buys wait until the session start completes; sales go on; tried again "
+                                  "every minute"}, self._rid())
+            return
+        self.day.started = True
+
+    def retry_start_day(self, now: datetime) -> None:
+        """#1532 (audit 6, E16-3): today's session start failed part-way: run it again, at most once a minute."""
+        last = getattr(self, "_start_tried", None)
+        if last is not None and timedelta(0) <= now - last < timedelta(seconds=START_RETRY_S):
+            return
+        self._start_day(now)
+
+    def _start_steps(self, today: date, open_utc: datetime, n_min: int, start_eq: float) -> None:
+        """The session start's steps after its Day is built (`_start_day`). Raises: the start is then tried again."""
         self._load_rules(self.day)
         self._restore_session(self.day)
         self._corporate_actions(today)
@@ -1733,9 +1803,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         for p in self.pos.values():  # intraday positions opened on an earlier session are closed at the first tick
             p.carried = (flatten_at_close(_holding(p.strategy)) and bool(p.entry_ts)
                          and datetime.fromisoformat(p.entry_ts).astimezone(_et()).date() < today)
-        if self.kill:
-            self.store.event("halt_cleared", {"kind": self.kill, "day": str(today)}, self._rid())
-        self.kill, self.error_streak, self.clean_ticks = None, 0, 0
+        if getattr(self, "_halt_reset_day", None) != today:  # #1532: once a day; a retry keeps a halt raised since
+            if self.kill:
+                self.store.event("halt_cleared", {"kind": self.kill, "day": str(today)}, self._rid())
+            self.kill, self.error_streak, self.clean_ticks = None, 0, 0
+            self._halt_reset_day = today
         self._check_recent_stops(today)
         if self.calendar_until is not None and today > self.calendar_until:
             self.store.event("calendar_stale", {"day": str(today), "covers_until": str(self.calendar_until),
