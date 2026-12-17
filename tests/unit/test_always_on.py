@@ -1864,7 +1864,7 @@ def test_a_long_release_record_is_still_a_release(repo, tmp_path):
     assert f"Release: rel-20261208-1@{rev(r, 'main')}" in x.stdout
 
 
-PIPE_INTO_QUIET_GREP = re.compile(r"\|\s*grep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*q")
+PIPE_INTO_QUIET_GREP = re.compile(r"(?<!\|)\|(?!\|)\s*grep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*q")  # a pipe, not `||`
 
 
 def test_no_pipefail_script_pipes_into_a_quiet_grep():
@@ -1875,6 +1875,13 @@ def test_no_pipefail_script_pipes_into_a_quiet_grep():
            for n, ln in enumerate(text.splitlines(), 1)
            if not ln.lstrip().startswith("#") and PIPE_INTO_QUIET_GREP.search(ln)]
     assert bad == []
+
+
+def test_the_quiet_grep_check_reads_a_pipe_not_an_or():
+    """O6-5 (#1553): `[ ... ] || grep -q pat <<<"$text"` is an or-list, not a pipe: no SIGPIPE to fear."""
+    assert PIPE_INTO_QUIET_GREP.search('git tag -l | grep -q "^rel-"')
+    assert PIPE_INTO_QUIET_GREP.search("cmd |grep -Eq x")
+    assert not PIPE_INTO_QUIET_GREP.search('[ "$rc" != 1 ] || grep -q "could not read" <<<"$text"')
 
 
 def test_the_hand_release_that_last_traded_stays_valid_by_name_and_commit_only():
