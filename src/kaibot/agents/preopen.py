@@ -260,7 +260,9 @@ PREOPEN_TOOL = tool_for("submit_preopen_review", PreopenVerdicts,
 # (docs/prereg/preopen_negative_news_veto.md) only under the fingerprint frozen there, and the golden set
 # (agents/evalset/golden.py) is re-run whenever it changes. Bump PROMPT_VERSION with any change to `render`,
 # `candidates`' shown view or the user line in `GatewayReviewer`: those do not show up in SYSTEM or the tool.
-PROMPT_VERSION = "preopen-v1"
+# A6-3 (#1513): preopen-v2 from 17 Dec 2026, when the gateway stopped forcing the tool for Sonnet 5.5 (A6-1) and the
+# request settings joined the fingerprint (docs/prereg/preopen_negative_news_veto.md, Amendment 1).
+PROMPT_VERSION = "preopen-v2"
 USER_SUFFIX = "\n\nReview every candidate above."
 
 
@@ -268,11 +270,22 @@ def sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def fingerprint(model: str) -> str:
+def request_of(model: str, cfg=None) -> dict:
+    """How the review's call is sent (A6-3): `gateway.request_settings` for the pinned model, `limits.preopen`'s
+    max_tokens and the review's tool. `cfg`: an LLMConfig (default: config/llm.yaml)."""
+    from kaibot.agents.gateway import LLMConfig, request_settings
+
+    cfg = LLMConfig.load() if cfg is None else cfg
+    lim = (getattr(cfg, "limits", None) or {}).get("preopen") or {}
+    return request_settings(cfg, model, PREOPEN_TOOL, int(lim.get("max_tokens") or 0))
+
+
+def fingerprint(model: str, cfg=None) -> str:
     """sha256 of everything that fixes the review apart from the day's data: model id, system prompt, tool schema,
-    prompt version."""
-    return sha256(json.dumps({"model": model, "system": SYSTEM, "tool": PREOPEN_TOOL, "version": PROMPT_VERSION},
-                             sort_keys=True))
+    prompt version and (A6-3, #1513) how the request is sent: provider, tool mode, strict, max_tokens, effort and
+    the line that asks for the tool (`request_of`)."""
+    return sha256(json.dumps({"model": model, "system": SYSTEM, "tool": PREOPEN_TOOL, "version": PROMPT_VERSION,
+                              "request": request_of(model, cfg)}, sort_keys=True))
 
 
 def review_model(cfg) -> str:
@@ -346,6 +359,7 @@ class Charged:
     cost_usd: float = 0.0
     refused: str | None = None  # why the gateway gave no answer: refused, no_client, error, ...
     call: dict | None = None  # M12 3.9 (#471): what was sent and who answered (see GatewayReviewer)
+    detail: str | None = None  # A6-4 (#1514): the API's own reason when the call failed (no prompt in it)
 
 
 def preopen_limits(gateway) -> tuple[dict | None, str | None]:
@@ -367,7 +381,8 @@ def preopen_limits(gateway) -> tuple[dict | None, str | None]:
 
 class GatewayReviewer:
     """The real reviewer: exactly one `Gateway.call()` per session (reserve the worst case, settle the actual), with
-    `limits.preopen` and a forced tool whose schema has no price, size, stop or exit fields.
+    `limits.preopen` and one answer tool (asked for per `tool_mode`, A6-1) whose schema has no price, size, stop or
+    exit fields.
 
     M12 3.9 (#471): the model is the pinned `models.preopen`, and every call is recorded in `Charged.call`: the
     model asked for, the model that answered (`served_model`, None when no answer came), the response id, the
@@ -383,15 +398,24 @@ class GatewayReviewer:
             raise ValueError(err)
         model = review_model(self.gw.cfg)
         user = f"{render(session, cands)}{USER_SUFFIX}"
+        # A6-1/A6-3: the record holds what is really sent: the user text with the line asking for the tool (auto
+        # mode) and the tool as sent (strict schema)
+        from kaibot.agents.gateway import build_request
+
+        req, _st = build_request(self.gw.cfg, model, [], user, PREOPEN_TOOL, lim["max_tokens"], lim["timeout_s"])
+        sent_user, sent_tool = req["messages"][0]["content"], req["tools"][0]
         call = {"model": model, "served_model": None, "response_id": None, "prompt_version": PROMPT_VERSION,
-                "fingerprint": fingerprint(model),
-                "prompt_sha256": sha256(SYSTEM + "\n" + user + "\n" + json.dumps(PREOPEN_TOOL, sort_keys=True)),
-                "input": user}
+                "fingerprint": fingerprint(model, self.gw.cfg), "request": request_of(model, self.gw.cfg),
+                "prompt_sha256": sha256(SYSTEM + "\n" + sent_user + "\n" + json.dumps(sent_tool, sort_keys=True)),
+                "input": sent_user}
         report: dict = {}
         r = self.gw.call("preopen", model, SYSTEM, user, PREOPEN_TOOL, lim["max_tokens"], lim["timeout_s"],
                          daily_soft_usd=lim["daily_usd"], report=report)
         if r is None:
-            return Charged(None, 0.0, report.get("reason") or "error", call)
+            if report.get("detail"):
+                call["error"] = report["detail"]
+            return Charged(None, float(report.get("cost_usd") or 0.0), report.get("reason") or "error", call,
+                           report.get("detail"))
         call["served_model"] = getattr(r, "served_model", None)
         call["response_id"] = getattr(r, "response_id", None)
         return Charged(r.data, float(r.cost_usd), call=call)
@@ -483,7 +507,8 @@ def review(session: date, targets: Iterable[TargetList], plan: Mapping[Key, int]
             elif answer.refused == "no_client" and out.status == "done":
                 out.status, out.error = "no_key", "no ANTHROPIC_API_KEY: no buys this session"
             elif answer.refused and out.status == "done":
-                out.status, out.error = "invalid", f"no answer from the gateway ({answer.refused})"
+                why = f"{answer.refused}: {answer.detail}" if answer.detail else answer.refused
+                out.status, out.error = "invalid", f"no answer from the gateway ({why})"[:240]
             answer = answer.answer
         if out.status == "done" and out.latency_ms > total_s * 1000:
             out.status, out.error = "timeout", f"review took {out.latency_ms} ms (limit {int(total_s * 1000)} ms)"

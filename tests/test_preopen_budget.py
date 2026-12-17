@@ -94,7 +94,9 @@ def test_one_charge_per_review_and_the_preopen_limits_are_used():
     lim = CFG.limits["preopen"]
     kw = llm.calls[0]
     assert kw["max_tokens"] == int(lim["max_tokens"]) and kw["timeout"] == float(lim["timeout_s"])
-    assert kw["tool_choice"] == {"type": "tool", "name": PREOPEN_TOOL["name"]}
+    # A6-1 (#1511): the review's model (Sonnet 5.5) refuses a forced tool; it is asked with auto and a strict tool
+    assert kw["tool_choice"] == {"type": "auto"}
+    assert kw["tools"][0]["name"] == PREOPEN_TOOL["name"] and kw["tools"][0]["strict"] is True
 
 
 def test_the_preopen_module_never_talks_to_the_api_itself():

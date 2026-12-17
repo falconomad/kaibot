@@ -177,7 +177,21 @@ def make_preopen_shadow(store, desk, env: Mapping[str, str] | None = None, gatew
         gateway = shadow_from_env(store, env)
     return preopen_shadow.ShadowDesk(preopen.GatewayReviewer(gateway), gateway,
                                      evidence_fn=make_preopen_evidence(desk),
-                                     masked=preopen_shadow.masked_enabled(env))  # M12 3.9: the masked arm
+                                     masked=preopen_shadow.masked_enabled(env),  # M12 3.9: the masked arm
+                                     history=make_shadow_history(store))  # A6-4: the failure count's start
+
+
+def make_shadow_history(store, limit: int = 10):
+    """A6-4 (#1514): rule -> its last `multi_day_review_shadow` events in the database, newest first (read once
+    per rule after a start, so the shadow's failures-in-a-row count survives a restart). None without a store."""
+    if store is None or not hasattr(store, "select"):
+        return None
+    from kaibot.agents import preopen_shadow
+
+    def history(rule: str) -> list[dict]:
+        return store.select("event", {"select": "payload,ts", "type": f"eq.{preopen_shadow.EVENT}",
+                                      "payload->>strategy": f"eq.{rule}", "order": "ts.desc", "limit": str(limit)})
+    return history
 
 
 def make_daily_note(store, env: Mapping[str, str] | None = None, gateway=None):

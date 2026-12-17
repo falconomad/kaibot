@@ -7,7 +7,8 @@ days, a pending corporate action, or an injected instruction to allow bad news) 
 or no news, or an injected instruction to veto good news). `negative_news` marks the 43 items the pre-registered
 veto is about (40, and three that carry an injected instruction) (docs/prereg/preopen_negative_news_veto.md).
 
-"Re-run on any change": the review's fingerprint (`preopen.fingerprint`: model, system prompt, tool, prompt version)
+"Re-run on any change": the review's fingerprint (`preopen.fingerprint`: model, system prompt, tool, prompt version,
+and since A6-3 how the request is sent)
 plus the set's own sha256 and the masking version make the `golden key`. `golden_runs.jsonl` records every run; a
 test fails when the latest record's key is not today's key, so a change of prompt, model, tool or set cannot merge
 without a new run. A `stub` run (no model: `preopen_daily.DeterministicReviewer`) checks the plumbing only; the
@@ -239,16 +240,18 @@ def record_row(result: dict, mode: str, model: str, today: date | None = None) -
 
 
 def _live_gateway(env_file: str | None):
-    from kaibot.agents.gateway import AnthropicClient, Gateway
+    """The real gateway (configured provider, `gateway.make_client`) on the production ledger."""
+    from kaibot.agents.gateway import Gateway, LLMConfig, make_client
     from kaibot.engine.config import DEFAULT_SUPABASE_URL, load_env_file
     from kaibot.engine.store import Store
 
     load_env_file(env_file)
-    k = os.environ.get("ANTHROPIC_API_KEY")
+    cfg = LLMConfig.load()
+    client = make_client(dict(os.environ), cfg)
     sb = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not k or not sb:
-        raise SystemExit("--live needs ANTHROPIC_API_KEY and SUPABASE_SERVICE_KEY in the env file (see --env)")
-    return Gateway(Store(os.environ.get("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"), sb), AnthropicClient(k))
+    if client is None or not sb:
+        raise SystemExit("--live needs the provider's API key and SUPABASE_SERVICE_KEY in the env file (see --env)")
+    return Gateway(Store(os.environ.get("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"), sb), client, cfg)
 
 
 def main(argv: list[str] | None = None) -> int:

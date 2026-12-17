@@ -31,6 +31,13 @@ M12 3.9 (#471), logging mode for the pre-registered negative-news veto (docs/pre
   the raw arm and only when it answered; that arm is `masked` in the record (its verdicts mapped back to the real
   symbols, its own `call`). `KAIBOT_PREOPEN_MASKED=off` drops it. Both arms go through the same budget gateway.
 The raw arm is unchanged: its fields, the event and the heartbeat block are what they were.
+
+A6-4 (#1514): a failure keeps the API's own reason (`error` says "no answer from the gateway (error: <type, HTTP
+status, the API's message>)", `call.error` holds it alone), and a shadow that fails session after session raises an
+alarm: every record carries `failures_in_a_row` for its rule (records whose status is "failed": timeout, invalid,
+error; budget and no-key skips neither count nor reset), and from ALARM_AFTER on also `alarm` (a sentence with the
+last reason). `alarm_event` turns such a record into the `preopen_shadow_failing` event for the engine to send; the
+count survives a restart through `history` (the rule's last shadow events, newest first; `engine/m3glue`).
 """
 
 from __future__ import annotations
@@ -58,6 +65,8 @@ KIND = "md_review_shadow"
 EVENT = "multi_day_review_shadow"
 MASKED_ENV = "KAIBOT_PREOPEN_MASKED"
 STALE_S = 2 * preopen.TOTAL_S + 60.0  # two arms, one after the other, each cut off at TOTAL_S
+ALARM_AFTER = 3  # A6-4: failed shadow records of one rule in a row before the alarm
+ALARM_EVENT = "preopen_shadow_failing"  # A6-4: the engine sends it (engine/event_names registers it)
 # preopen.review is a pure function gated by an env mapping; this mapping is handed to it alone (never os.environ)
 _REVIEW_ON = {"KAIBOT_ROOM": "on", preopen.FLAG_ENV: "on"}
 
@@ -97,8 +106,11 @@ class ShadowDesk:
 
     def __init__(self, reviewer, gateway, *, evidence_fn: EvidenceFn | None = None, inline: bool = False,
                  total_s: float = preopen.TOTAL_S, clock: Callable[[], float] = time.monotonic,
-                 needs_key: bool = True, masked: bool | None = None) -> None:
+                 needs_key: bool = True, masked: bool | None = None,
+                 history: Callable[[str], list[Mapping]] | None = None) -> None:
         self.reviewer, self.gateway, self.evidence_fn = reviewer, gateway, evidence_fn
+        self.history = history  # A6-4: rule -> its last shadow records/events, newest first (seeds the streak)
+        self._streak: dict[str, int] = {}
         self.masked = masked_enabled() if masked is None else masked
         self.inline, self.total_s, self.clock, self.needs_key = inline, total_s, clock, needs_key
         self._jobs: dict[tuple[str, str], _Job] = {}
@@ -199,6 +211,27 @@ class ShadowDesk:
             res = {**job.meta, **record(ReviewOutcome("timeout", session, error=f"no outcome after {STALE_S:.0f} s"),
                                         {}, {}, [], None)}
         del self._jobs[k]
+        return self._count(rule, res)
+
+    def _count(self, rule: str, res: dict) -> dict:
+        """A6-4: `failures_in_a_row` (and `alarm` from ALARM_AFTER on) on the record. Never raises."""
+        try:
+            if rule not in self._streak:
+                past = []
+                if self.history is not None:
+                    try:
+                        past = list(self.history(rule) or [])
+                    except Exception:
+                        log.exception("shadow history unreadable: the failure count starts at 0")
+                self._streak[rule] = streak(past)
+            n = self._streak[rule] = next_streak(self._streak[rule], res)
+            res = {**res, "failures_in_a_row": n}
+            if n >= ALARM_AFTER:
+                res["alarm"] = (f"the shadow pre-open review of {rule} has failed {n} sessions in a row; last: "
+                                f"{res.get('error') or res.get('review_status')}")[:300]
+                log.error("%s", res["alarm"])
+        except Exception:
+            log.exception("shadow failure count not updated")
         return res
 
     def finished(self) -> list[tuple[str, str]]:
@@ -206,6 +239,39 @@ class ShadowDesk:
         with self._lock:
             return [k for k, j in self._jobs.items()
                     if j.result is not None or self.clock() - j.started >= STALE_S]
+
+
+def _status(r: Mapping) -> str | None:
+    """The record's status; an event row from the database carries it in `payload`."""
+    p = r.get("payload")
+    return p.get("status") if isinstance(p, Mapping) else r.get("status")
+
+
+def streak(history: list[Mapping]) -> int:
+    """A6-4: failed records in a row at the head of `history` (newest FIRST): counted until the first done record;
+    a skip (budget, no key) neither counts nor resets."""
+    n = 0
+    for r in history:
+        st = _status(r)
+        if st == "done":
+            break
+        n += st == "failed"
+    return n
+
+
+def next_streak(n: int, rec: Mapping) -> int:
+    """The running count after one more record: a failure adds one, done resets, a skip changes nothing."""
+    st = _status(rec)
+    return n + 1 if st == "failed" else 0 if st == "done" else n
+
+
+def alarm_event(rec: Mapping) -> dict | None:
+    """A6-4: the `preopen_shadow_failing` event body for a record that carries an alarm, else None."""
+    if not rec.get("alarm"):
+        return None
+    return {"strategy": rec.get("strategy"), "session": rec.get("session"),
+            "failures_in_a_row": rec.get("failures_in_a_row"), "error": rec.get("error"), "alarm": rec.get("alarm"),
+            "mode": SHADOW, "acted": False}
 
 
 def record(out: ReviewOutcome, plan, current, cands, tl) -> dict:
@@ -249,7 +315,7 @@ def event_body(rec: Mapping) -> dict:
     """The `multi_day_review_shadow` event (replicated to Supabase `event`): small, for the dashboard."""
     w = rec.get("would_have") or {}
     return {**{k: rec.get(k) for k in ("strategy", "session", "status", "review_status", "error", "cost_usd",
-                                       "latency_ms")},
+                                       "latency_ms", "failures_in_a_row", "alarm") if k in rec},
             "mode": SHADOW, "acted": False, "would_veto": list(w.get("vetoed") or []),
             "would_downgrade": list(w.get("downgraded") or []), "allowed": list(w.get("allowed") or []),
             "reasons": reasons(rec)}
@@ -268,10 +334,14 @@ def status_block(rec: Mapping | None, today: date | None) -> dict:
                     ([f"veto {', '.join(v)}"] if v else []) + ([f"halve {', '.join(d)}"] if d else [])))
     else:
         note = f"shadow review {st}: {rec.get('error') or ''}".strip()
-    return {"mode": SHADOW, "session": rec.get("session"), "status": st, "would_veto": list(w.get("vetoed") or []),
+    if rec.get("alarm"):
+        note = f"ALARM: {rec['alarm']}"
+    return {"mode": SHADOW, "session": rec.get("session"), "status": st,
+            "failures_in_a_row": int(rec.get("failures_in_a_row") or 0), "alarm": rec.get("alarm"),
+            "would_veto": list(w.get("vetoed") or []),
             "would_downgrade": list(w.get("downgraded") or []), "reasons": reasons(rec),
             "cost_usd": float(rec.get("cost_usd") or 0.0), "note": note[:240]}
 
 
-__all__ = ["ShadowDesk", "enabled", "event_body", "status_block", "record", "reasons", "KIND", "EVENT",
-           "FLAG_ENV", "SHADOW"]
+__all__ = ["ShadowDesk", "enabled", "event_body", "status_block", "record", "reasons", "streak", "next_streak",
+           "alarm_event", "KIND", "EVENT", "ALARM_EVENT", "ALARM_AFTER", "FLAG_ENV", "SHADOW"]

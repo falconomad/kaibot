@@ -92,3 +92,31 @@ statistic over the same records is also negative (otherwise the result is labell
 memory of the company, not the headline, carried it). Any other outcome (stopped for futility, failed,
 identity-driven, inconclusive) means no veto is proposed from this test. Even a pass only allows Product to propose
 a veto, by its own decision record, to the stakeholder; it switches nothing on.
+
+## Amendment 1 (2026-12-17): the frozen fingerprint never produced a record; new fingerprint
+
+- **Author:** agents-ai. **Issues:** #1511 (A6-1), #1513 (A6-3). Written before any record under the new
+  fingerprint exists and before the golden set has been run against it.
+- **What happened:** the gateway asked every model for its answer with a forced tool (`tool_choice` type `tool`).
+  Anthropic's tool-use documentation ("Implement tool use", read 17 Dec 2026) lists Claude Sonnet 5.5 among the
+  models for which "`any` and `tool` return a 400 error". Every call of the review under the fingerprint frozen
+  above (`1c5c8833b9de955c109f707918f33e698b0a62c2c995987fc62be32c66e5eaa2`) was refused by the API: no shadow record
+  under it has status done, no live golden run of it exists, and no record could ever have counted. Nothing was
+  looked at that this amendment could be fitted to.
+- **What changes in how the review is sent** (`agents/gateway.py`, `config/llm.yaml` `tool_mode` and `request`):
+  `tool_choice` `auto`; the answer tool sent with `strict: true`, its schema cut to the subset strict mode accepts
+  (length, count and range bounds are stated in the field descriptions instead, and the pydantic contract still
+  rejects an answer that breaks them, as before); one line appended to the user message asking for the tool
+  (`gateway.AUTO_LINE`); `output_config.effort` `low` (with `auto` the model may think first, and thinking counts
+  toward `max_tokens`, 6000 as before). The system prompt, the tool's fields, the model and the masking are
+  unchanged. The prompt version is now `preopen-v2`.
+- **The fingerprint now covers the request settings:** `preopen.fingerprint` hashes model, system prompt, tool
+  schema, prompt version and `preopen.request_of(model)`: provider, tool mode, strict, max_tokens, effort and the
+  appended line. A change to any of them is a new fingerprint. The SDK version is not in it (it differs between the
+  test and engine environments); it is pinned in `requirements-engine.txt`.
+- **Frozen fingerprint from now on:** `d1fd85c3f7eeb051c2a03ffa8fe8ec5e6d6291de21147370bad81803d063e4fa`
+  (`preopen.fingerprint("claude-sonnet-5-5")`, preopen-v2). It replaces the one in "Frozen settings"; every other
+  setting there (counting conditions, golden-set pass marks, groups, statistic, stopping rule, neighbours, pass
+  marks) is unchanged. Records under the old fingerprint do not count (there are none that could).
+- **Start:** the freeze date in the code stays 2026-11-22; a record still counts only from the date of the first
+  passing `live` golden run of the new fingerprint, which can only be on or after this amendment.

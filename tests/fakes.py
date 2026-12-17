@@ -341,8 +341,10 @@ class FakeLLM:
         import time as _t
         from types import SimpleNamespace as NS
 
+        from kaibot.agents.evalset.stub import answer_tool
+
         self.calls.append(kw)
-        name = kw["tool_choice"]["name"]
+        name = answer_tool(kw)  # A6-2 (#1512): a 400 for what the real API refuses (a forced tool on Sonnet 5.5)
         if self.delay:
             _t.sleep(self.delay)
         if name in self.fail:
