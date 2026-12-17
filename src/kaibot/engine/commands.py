@@ -395,7 +395,7 @@ class Commands:
             {
                 "run_id": run["id"],
                 "level": level,
-                "from_session": str(self.now().date()),
+                "from_session": str(self.now().astimezone(_et()).date()),  # #1590 E16-8: New York date
                 "policy_hash": self._policy_hash(level),
             },
             returning=False,
@@ -414,5 +414,5 @@ class Commands:
 
     def _end_run(self, status: str, reason: str) -> None:
         self._set_run_status(status, reason)
-        self.store.update("run", {"id": self.run["id"]}, {"ended_on": str(self.now().date())})
+        self.store.update("run", {"id": self.run["id"]}, {"ended_on": str(self.now().astimezone(_et()).date())})
         self.run = None
