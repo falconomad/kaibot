@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, doing, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { auditNode, lines } from "./a11y/axe";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pickKey, pushSupport, subscriptionParts } from "./lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts } from "./lib/push";
 import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_NOT_SET_UP, PUSH_OLD_IOS } from "./components/PushCard";
 
 const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
@@ -151,5 +151,51 @@ describe("the Settings card", () => {
     await settle();
     expect(text()).toContain(PUSH_DENIED);
     expect(rec.sub).not.toHaveBeenCalled();
+  });
+});
+
+// X7-3 (#1673): every device shows the push service it goes through; any device can be removed; a device whose endpoint
+// is not a browser's push service is flagged.
+describe("devices: their push service, and a Remove for each", () => {
+  it("names the real push services; anything else is unknown, by its host", () => {
+    expect(pushService("https://web.push.apple.com/abc", "webpush")).toEqual({ name: "Apple", known: true });
+    expect(pushService("https://fcm.googleapis.com/fcm/send/abc", "webpush")).toEqual({ name: "Google", known: true });
+    expect(pushService("https://updates.push.services.mozilla.com/wpush/v2/abc", "webpush")).toEqual({ name: "Mozilla", known: true });
+    expect(pushService("https://wns2-par02p.notify.windows.com/w/?token=x", "webpush")).toEqual({ name: "Microsoft", known: true });
+    expect(pushService("ExponentPushToken[abc]", "expo")).toEqual({ name: "Expo (the app)", known: true });
+    expect(pushService("https://collector.example/p", "webpush")).toEqual({ name: "an unknown service (collector.example)", known: false });
+    expect(pushService("https://push.apple.com.evil.example/p", "webpush").known).toBe(false);
+    expect(pushService("http://web.push.apple.com/p", "webpush").known).toBe(false);
+    expect(pushService("nonsense", "webpush")).toEqual({ name: "an unknown service", known: false });
+  });
+
+  const dev = (endpoint: string, device: string) => ({ endpoint, channel: "webpush" as const, device, categories: DEFAULT_CATEGORIES, quiet_from: null,
+    quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null });
+  beforeEach(() => {
+    reducedMotionOn();
+    rec.status.mockReset().mockResolvedValue({ ...STATUS, devices: [dev("https://web.push.apple.com/mine", "iPhone"), dev("https://collector.example/p", "iPhone")] });
+    rec.unsub.mockReset().mockResolvedValue({ ok: true });
+    Object.defineProperty(navigator, "userAgent", { value: MAC, configurable: true });
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 0, configurable: true });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe: vi.fn() } }) } });
+    vi.stubGlobal("PushManager", function PushManager() {});
+    vi.stubGlobal("Notification", { permission: "default", requestPermission: vi.fn() });
+  });
+  afterEach(async () => { await unmount(); vi.unstubAllGlobals(); });
+
+  it("lists each device with its service and date; flags the unknown one; Remove removes that device only", async () => {
+    await mount(<PushCard />);
+    await settle();
+    expect(text()).toContain("via Apple");
+    expect(text()).toContain("via an unknown service (collector.example): not a browser's push service. If you did not add this device, remove it.");
+    expect(text()).toMatch(/added /);
+    const removes = [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent === "Remove");
+    expect(removes).toHaveLength(2);
+    expect(lines(await auditNode(document.body))).toEqual([]);
+    await activate(removes[1]);
+    await settle();
+    expect(rec.unsub).toHaveBeenCalledWith("https://collector.example/p");
+    expect(rec.unsub).toHaveBeenCalledTimes(1);
+    expect(text()).toContain("That device no longer gets notifications.");
   });
 });

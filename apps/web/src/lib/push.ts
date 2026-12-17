@@ -71,3 +71,22 @@ export function deviceName(ua: string, touch = 0): string {
 export function deviceZone(): string {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Berlin"; } catch { return "Europe/Berlin"; }
 }
+
+/** X7-3 (#1673): the push services browsers really use, by the host of a subscription's endpoint. A device whose
+ *  endpoint is anywhere else was not made by a browser: Settings flags it and offers to remove it. (The database and the
+ *  sender should refuse such endpoints too: a backend hand-off, see the PR.) */
+export const PUSH_SERVICES: { name: string; host: RegExp }[] = [
+  { name: "Apple", host: /^([a-z0-9-]+\.)*push\.apple\.com$/ },
+  { name: "Google", host: /^(fcm\.googleapis\.com|android\.googleapis\.com)$/ },
+  { name: "Mozilla", host: /^updates\.push\.services\.mozilla\.com$/ },
+  { name: "Microsoft", host: /^([a-z0-9-]+\.)*notify\.windows\.com$/ },
+];
+
+/** Which push service a device's notifications go through: a known one by name, else the host it names (unknown). */
+export function pushService(endpoint: string, channel: "webpush" | "expo"): { name: string; known: boolean } {
+  if (channel === "expo") return /^ExponentPushToken\[[^\]]{1,200}\]$/.test(endpoint) ? { name: "Expo (the app)", known: true } : { name: "an unknown service", known: false };
+  let host = "";
+  try { const u = new URL(endpoint); if (u.protocol === "https:") host = u.hostname.toLowerCase(); } catch { /* not a URL */ }
+  const hit = PUSH_SERVICES.find((s) => s.host.test(host));
+  return hit ? { name: hit.name, known: true } : { name: host ? `an unknown service (${host.slice(0, 60)})` : "an unknown service", known: false };
+}
