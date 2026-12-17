@@ -191,6 +191,18 @@ describe("C7-7 (#1615): ready lists by sector", () => {
   });
 });
 
+describe("C7-13 (#1676): a list says which rules use it", () => {
+  it("on its card and in the editor", async () => {
+    db.lists = [{ id: 7, name: "AI core", updated_at: "x", symbols: [{ symbol: "NVDA", status: "accepted", in_catalogue: true }] }];
+    db.rules = [{ id: "3", name: "AI leaders", state: "draft", fields: { universe: { kind: "list", list_id: 7, list_name: "AI core" }, signals: ["calm"],
+      holds: { top: 10, keep_until_rank: 20 }, cadence: { every: "month" }, filter: "none" } }];
+    await mount(<StockLists />, { ctx, path: "/rule/lists?list=AI%20core", route: "/rule/lists" });
+    await settle(20); await settle(20);
+    expect(document.querySelector(".kb-lcard-used")?.textContent).toBe("Used by: AI leaders (draft)");
+    expect(page()).toContain("Used by: AI leaders (draft). A change here reaches a draft; a frozen rule keeps the list it was tested with.");
+  });
+});
+
 describe("picked themes survive a layout change", () => {
   async function pickTwo() {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });

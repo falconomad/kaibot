@@ -4,7 +4,7 @@
 // an idea and the Rules · Lists segments.
 // Until the storage functions are in the database (lane builder-store) the page lists the drafts kept on this device
 // and says so; no budget figure is invented.
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
@@ -12,8 +12,8 @@ import { experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
-import { library } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, groupOf, stateLine, type Group, type StoredRule } from "../lib/rules";
+import { library, retire, saveDraft } from "../lib/rulesApi";
+import { BUDGET_WHY, GROUPS, budgetLine, copyName, groupOf, stateLine, type Group, type StoredRule } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
@@ -44,7 +44,6 @@ export function Rules() {
       <p className="rules-budget">
         <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
         <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>
-        {budget && budget.left <= 0 && budget.resetsOn && <span className="muted"> · next test available on {dateWord(budget.resetsOn)}</span>}
       </p>
       {lib.data && !lib.data.storage && (
         <p className="banner rules-banner">Rule storage is not ready yet. Drafts are kept on this device only, and no test can start until it is.</p>
@@ -73,7 +72,8 @@ export function Rules() {
       </section>
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
-        const rows = (lib.data?.rules ?? []).filter((r) => groupOf(r.state) === g.id);
+        // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
+        const rows = (lib.data?.rules ?? []).filter((r) => groupOf(r.state) === g.id && !(r.state === "retired" && !r.frozenAt));
         if (!rows.length && !EMPTY[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
@@ -96,10 +96,46 @@ export function Rules() {
 }
 
 function RuleRow({ r }: { r: StoredRule }) {
+  const [menu, setMenu] = useState(false);
   return (
-    <li><Link to={ruleHref(r.id)} className="row">
+    <li className={r.state === "draft" ? "rules-rowwrap" : undefined}><Link to={ruleHref(r.id)} className="row">
       <span className="row-mid"><b>{r.name}</b><span className="muted">{stateLine(r)}</span></span>
       <span className="row-end" aria-hidden="true">›</span>
-    </Link></li>
+    </Link>
+    {r.state === "draft" && <>
+      <button type="button" className="rules-rowmore" aria-label={`More for “${r.name}”`} aria-haspopup="dialog" onClick={() => setMenu(true)}>…</button>
+      <DraftMenu r={r} open={menu} onClose={() => setMenu(false)} />
+    </>}
+    </li>
+  );
+}
+
+/** C7-11 (#1676): a draft can be duplicated (to try a variant) or deleted (with a confirm). Deleting retires it on the
+ *  server, as 0073 does for drafts; a draft costs nothing, so no test is involved either way. */
+function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const [ask, setAsk] = useState(false);
+  const done = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); };
+  const dup = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why),
+    onSuccess: (s) => { done(); onClose(); nav(ruleHref(s.id)); } });
+  const del = useMutation({ mutationFn: () => retire(r.id), onSuccess: (ok) => { if (ok) { done(); onClose(); } } });
+  return (
+    <Sheet open={open} onClose={() => { setAsk(false); onClose(); }} title={r.name}>
+      {!ask ? (
+        <div className="rules-menu">
+          <button type="button" disabled={dup.isPending} onClick={() => dup.mutate()}>{dup.isPending ? "Duplicating…" : "Duplicate as a new draft"}</button>
+          <button type="button" className="danger" onClick={() => setAsk(true)}>Delete draft…</button>
+        </div>
+      ) : (
+        <div className="rules-menu" role="alertdialog" aria-label="Delete this draft">
+          <p style={{ margin: 0 }}>Delete “{r.name}”? It was never tested, so no test is given back or used.</p>
+          <button type="button" onClick={() => setAsk(false)}>Keep it</button>
+          <button type="button" className="danger" disabled={del.isPending} onClick={() => del.mutate()}>{del.isPending ? "Deleting…" : "Delete the draft"}</button>
+        </div>
+      )}
+      {del.data === false && <p className="muted" role="status">Deleting needs the rule storage, which is not ready yet.</p>}
+      {(dup.isError || del.isError) && <p className="loss" role="alert">Not done: {String(((dup.error ?? del.error) as Error)?.message ?? "")}. Try again.</p>}
+    </Sheet>
   );
 }

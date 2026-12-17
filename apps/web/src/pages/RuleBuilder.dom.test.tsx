@@ -34,6 +34,10 @@ vi.mock("../lib/rulesRpc", () => {
       return r;
     },
     preview: async (rule: unknown) => { db.previews.push(rule); return db.preview; },
+    retireRule: async (id: string) => {
+      db.rules = db.rules.map((x) => (x.id === id ? { ...x, state: "retired" } : x));
+      return db.rules.find((x) => x.id === id);
+    },
     freezeRule: async (id: string, sha: string) => {
       db.freezes.push({ id, sha });
       const r = { ...db.rules.find((x) => x.id === id)!, state: "frozen", test: { state: "queued", idea_no: 5 } };
@@ -71,6 +75,35 @@ describe("R3 Rules", () => {
     await settle();
     expect(page()).toContain("Tests left this month: not available yet (3 a month)");
     expect(page()).toContain("Rule storage is not ready yet");
+  });
+});
+
+describe("C7-11, C7-12 (#1676): a draft's menu; the budget's new count", () => {
+  it("says when the count starts again", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(page()).toMatch(/Tests left this month: 2 of 3 · new count on Fri 1 Jan( 2027)?/);
+  });
+  it("duplicates a draft into a new draft, and deletes one after a confirm (it leaves the list)", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(button("…")?.getAttribute("aria-label")).toBe("More for “Low-volatility leaders”");
+    expect([...document.querySelectorAll("button")].filter((b) => b.textContent === "…")).toHaveLength(1); // drafts only
+    await act(async () => { button("…")!.click(); });
+    await act(async () => { button("Duplicate as a new draft")!.click(); });
+    await settle(); await settle();
+    expect(db.saves.at(-1)).toMatchObject({ id: null, rule: { name: "Low-volatility leaders (copy)", why: "Calm leaders keep leading." } });
+    await unmount();
+    db.rules = [draft];
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    await act(async () => { button("…")!.click(); });
+    await act(async () => { button("Delete draft…")!.click(); });
+    expect(page()).toContain("It was never tested, so no test is given back or used.");
+    await act(async () => { button("Delete the draft")!.click(); });
+    await settle(); await settle();
+    expect(db.rules[0].state).toBe("retired");
+    expect(page()).not.toContain("Low-volatility leaders");
   });
 });
 

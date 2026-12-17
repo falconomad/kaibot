@@ -19,7 +19,8 @@ import {
 } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
-import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
+import { LIST_MIN as RULE_LIST_MIN, listFit, usedByLine } from "../lib/rules";
+import { library } from "../lib/rulesApi";
 import "./lists.css";
 
 const NEW = "\u0000new";
@@ -35,6 +36,8 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
   const qc = useQueryClient();
   const lists = useQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, enabled: active, staleTime: 60_000, refetchOnWindowFocus: false,
     retry: (n, e) => !isMissingFunction(e) && n < 1 });
+  // C7-13 (#1676): which rules pick from each list (the library is cached; the builder reads the same)
+  const ruleLib = useQuery({ queryKey: ["rules"], queryFn: library, enabled: active, staleTime: 30_000, refetchOnWindowFocus: false });
   const [sel, setSel] = useState<string>(NEW);
   const [name, setName] = useState(body.focus.custom?.name ?? "");
   const [items, setItems] = useState<Item[]>(() => itemsFromBody(body));
@@ -117,6 +120,8 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
 
   return {
     lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW, asked,
+    /** C7-13: "Used by: 12-month leaders (draft)" for a saved list, or null */
+    usedBy: (list: string) => usedByLine(ruleLib.data?.rules ?? [], list),
     deleteMissing: () => deleteMissing,
     pick(l: SavedList | null) {
       change(() => {
@@ -209,8 +214,8 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
           onChange={(v) => { if (v !== ed.sel) ed.pick(ed.saved.find((l) => l.name === v) ?? null); }}
           options={[...ed.saved.map((l) => {
             const syms = savedSymbols(l);
-            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: plural(syms.length, "ticker"),
-              content: <LCard name={l.name} meta={plural(syms.length, "ticker")} symbols={syms} /> };
+            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: [plural(syms.length, "ticker"), ed.usedBy?.(l.name)].filter(Boolean).join(" · "),
+              content: <LCard name={l.name} meta={plural(syms.length, "ticker")} symbols={syms} used={ed.usedBy?.(l.name) ?? null} /> };
           }),
           { value: NEW, label: "New list", description: ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch",
             content: <LCard name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
@@ -223,6 +228,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
         <span className="kb-search"><input id="ml-name" type="text" value={ed.name} maxLength={MAX_NAME} placeholder="e.g. AI infrastructure" autoComplete="off"
           onChange={(e) => ed.setName(e.target.value)} /></span>
       </div>
+      {ed.cur && ed.usedBy?.(ed.cur.name) && <p className="muted kb-ml-used" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{ed.usedBy(ed.cur.name)}. A change here reaches a draft; a frozen rule keeps the list it was tested with.</p>}
 
       <div className="kb-ml-field">
         <label htmlFor="ml-add" className="kb-ml-label">Add tickers</label>
@@ -281,11 +287,12 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
   );
 }
 
-function LCard({ name, meta, symbols }: { name: string; meta: string; symbols?: string[] }) {
+function LCard({ name, meta, symbols, used = null }: { name: string; meta: string; symbols?: string[]; used?: string | null }) {
   return (<>
     <span className="kb-lcard-top"><span className="kb-lcard-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
     {symbols && symbols.length > 0 && <LogoStack symbols={symbols} />}
     <span className="num kb-lcard-meta">{meta}</span>
+    {used && <span className="kb-lcard-used">{used}</span>}
   </>);
 }
 
