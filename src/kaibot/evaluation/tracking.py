@@ -273,15 +273,35 @@ def staleness(written: str | None, today: date, regenerated: date | None = None)
             f"regeneration was missed ({last})")
 
 
+def coverage_gap(t: Mapping) -> str | None:
+    """S6-31 (#1574): why the replay does not cover the paper record, from `tracking`'s result, else None. Stop rule 2
+    is judged only on the sessions both have; a live session the replay lacks (`missing_in_replay`: the daily store
+    stopped getting new days, `engine.daily.sessions_window` then ends the replay at its last session) is left out of
+    the rolling window, so the rule could never fire on it. Gap sessions (no ledger row before them, #1250) are not
+    live sessions to compare and do not count. Any missing session is a reason; a page written before S6-31 (no
+    `missing_in_replay` key) has none."""
+    missing = sorted(str(x) for x in (t.get("missing_in_replay") or []))
+    if not missing:
+        return None
+    n = len(missing)
+    return (f"the replay covers {t.get('sessions', 0)} sessions but misses {n} of the paper record's "
+            f"({missing[0]}" + (f" to {missing[-1]}" if n > 1 else "") + "): stop rule 2 is not judged on "
+            f"{'them' if n > 1 else 'it'}; the runner's daily store has probably stopped getting new days")
+
+
 def alarm(page: Mapping | None, today: date, regenerated: date | None = None) -> str | None:
     """#1251 (R-12): the live-against-replay drift alarm from the page's JSON: stop rule 2 fired on the pooled record,
-    or the page is stale after a missed regeneration (`staleness`). None when neither."""
+    the replay does not cover the record (S6-31, `coverage_gap`: a fresh page whose rule "did not fire" only because
+    the replay stopped short), or the page is stale after a missed regeneration (`staleness`). None when none."""
     if page is None:
         return "no tracking page"
     pooled = page.get("pooled") or {}
     if pooled.get("stop_rule_2_fired"):
         return (f"tracking stop rule 2 fired on the whole record: {pooled.get('longest_breach')} sessions in a row "
                 f"above {STOP_BP:g} bp (rolling {ROLLING}); decision 15 section 11")
+    short = coverage_gap(pooled)
+    if short:
+        return "tracking: " + short
     return staleness(page.get("written") or page.get("as_of"), today, regenerated)
 
 
