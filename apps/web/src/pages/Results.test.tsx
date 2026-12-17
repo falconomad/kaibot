@@ -21,7 +21,7 @@ const tape = { items: [fill({}), fill({ symbol: "PFE", qty: 140, venue_px: 25.02
   fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PFE", qty: 140, venue_px: 25.144, pnl_usd: null, coid: "b3", exit_reason: null })], complete: true };
 const book = parseBook({ session: "2026-12-11", mtm: { equity: 97_300 }, positions: [{ rule: "trend_momentum", symbol: "PG", qty: 10, avg_cost: 150, mark: 151.1 }] }, 1);
 const seeds = [
-  { key: ["equity_series", run.id], data: series }, { key: ["book", run.id], data: book }, { key: ["md-sold", run.id], data: [] },
+  { key: ["equity_series", run.id], data: series }, { key: ["book", run.id], data: book }, { key: ["md-sold", run.id, 200], data: [] },
   { key: ["results-tape", run.id, "2026-11-16"], data: tape },
 ];
 
