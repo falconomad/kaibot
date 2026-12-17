@@ -27,6 +27,10 @@ from kaibot.engine import live_daily as ld
 from kaibot.engine.corporate import CorporateActions
 from kaibot.engine.ledger import actions_from_activities, announced_split
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): these seeds' story is a fail-safe stop on the live rule, which the fail-safes no
+# longer place (and the engine now cancels at its next sync): the world they were found in (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 # D1 buys B; the engine is silent from 15:51 for 400 minutes, so the watchdog rests an emergency stop on B (10% below
 # the last price); B splits 2-for-1 before D2's open; the stop, still at the old price, sells 23 of the 46 shares
 SPLIT_UNDER_STOP = quiet({D1: ("B",)}, watchdog=True, book_loop=True,

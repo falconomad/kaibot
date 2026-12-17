@@ -281,7 +281,10 @@ RETIRE_KINDS = ("md_retired", "md_reenabled")
 REENABLE_FLAG = "KAIBOT_REENABLE"
 FOREIGN_MAX_AGE = timedelta(days=3)  # see LiveDaily._prune
 AUCTION, POLL_EVERY = time(15, 59), timedelta(minutes=15)  # see LiveDaily.sync
-SETTLE_EVERY = timedelta(minutes=1)  # audit 3 (#822): a finished order of today whose fill is not booked yet
+SETTLE_EVERY = timedelta(minutes=1)
+# Audit 6, E36-2 (#1539): how often `LiveDaily.sync` looks for fail-safe stops on a rule without stops (one open-orders
+# read); the first sync after a start looks at once
+RELEASE_EVERY = timedelta(minutes=1)  # audit 3 (#822): a finished order of today whose fill is not booked yet
 # M9 1.3: a session that opened without its decision record (the engine was off after the last close) takes it
 # during the session; before the send window a failed try (the daily store not refreshed) is repeated this often
 LATE_EVERY = timedelta(minutes=5)
@@ -291,18 +294,9 @@ DECISION_LOOKBACK = 5
 # Audit 3, E-2: why a held name the evening's daily view has no column for is sold (a ticker change the ledger
 # adopted, a key that left the store): the decision's reason for it (`LiveDaily._outside_view`) and the send's
 NOT_IN_VIEW = "not_in_daily_view"
-# The protective stop each rule's pre-registration declares, in ATR(20) below the entry (None: the rule has none).
-PREREG_STOP_ATR: dict[str, float | None] = {"trend_momentum": None, "mom_12_1_band": None,
-                                            "mom_12_1_band_nofilter": None}
-
-
-def exit_kind(rule: str) -> str:
-    """How a rule's positions leave (Product, 18 Nov 2026, for the dashboard's stop alarm): "target_list" when its
-    pre-registration has no protective stop (the position is sold when it drops out of the rule's target list, so a
-    missing broker stop is expected), "broker_stop" when it has one (a missing stop is a real alarm). An unknown rule
-    is "broker_stop" (fail closed: its sleeve is shown as wanting a stop)."""
-    base = rule.split("~", 1)[0]
-    return "target_list" if base in PREREG_STOP_ATR and PREREG_STOP_ATR[base] is None else "broker_stop"
+# The protective stop each rule's pre-registration declares and how a rule's positions leave: engine/failsafe.py
+# (audit 6, E36-2: the fail-safes ask the same table). The same dict and function, re-exported here.
+PREREG_STOP_ATR, exit_kind = failsafe.PREREG_STOP_ATR, failsafe.exit_kind
 
 
 class DataNotReady(RuntimeError):
@@ -1046,6 +1040,7 @@ class LiveDaily:
         self._decision_error: dict[str, tuple[str, str, int | None]] = {}
         self._decision_error_said: set[tuple[str, str, str]] = set()
         self._synced: datetime | None = None
+        self._released: datetime | None = None  # E36-2: the last look for fail-safe stops of a rule without stops
         self._fills_since: datetime | None = None  # M9 1.13: fills before it are not judged (recon_view)
         self._caught_up: date | None = None  # M9 1.3: the session whose decision records are all there
         self._late_tried: tuple[date, datetime] | None = None  # (session, when its late decision was last tried)
@@ -1424,6 +1419,10 @@ class LiveDaily:
         """
         self._shadow_collect()  # #310: an observer's finished records (never read back by this path)
         self._sync(force)
+        try:  # E36-2 (#1539): a fail-safe stop on a rule without stops goes as soon as the engine ticks again
+            self._release_failsafe_stops()
+        except Exception:
+            log.exception("E36-2: the fail-safe stop release failed (tried again in a minute)")
         try:  # E-11 (#1195): also after the close, when the engine was down for the whole window (never raises)
             self._unsent_sales(self.now().astimezone(NY).date())
         except Exception:
@@ -2990,7 +2989,25 @@ class LiveDaily:
             started.append(r.name)
         return started
 
-    def _drop_failsafe_stops(self, rule: str, session: date) -> set[str]:
+    def _release_failsafe_stops(self) -> None:
+        """Audit 6, E36-2 (#1539): a stop the watchdog or the dead-man placed on a rule whose pre-registration has
+        none (`exit_kind` "target_list") is cancelled at the first sync after the engine is ticking again (a start,
+        or the end of a silent spell), at any time of day, then looked for again every RELEASE_EVERY. Before, only
+        the send step cancelled them (15:50-15:57 ET, and only before that session's send was done), so a stop
+        placed during a two-minute stall rested overnight or over a weekend, an exit the rule does not have. The gate
+        is not touched here: the send's own call still holds a stuck name's buy back."""
+        now = self.now()
+        if self._released is not None and now - self._released < RELEASE_EVERY:
+            return
+        if self.stops is None or self._manager() is None:
+            return
+        self._released = now
+        session = now.astimezone(NY).date()
+        for r in self.active():
+            if exit_kind(r.name) == "target_list":
+                self._drop_failsafe_stops(r.name, session, gate=False)
+
+    def _drop_failsafe_stops(self, rule: str, session: date, gate: bool = True) -> set[str]:
         """QA-Ops review of #207: a stop the watchdog or the dead-man placed while the engine was silent (hung, not
         restarted) is adopted into the order manager and, because the rule's pre-registration has no stop
         (`PREREG_STOP_ATR`), cancelled, before anything is sent: it would hold the shares of a sale and make
@@ -3001,7 +3018,7 @@ class LiveDaily:
         sleeves = {(rule, s): q for s, (q, _) in self.account.held(rule).items()}
         if not sleeves:
             return set()
-        if self.stops.adopt(sleeves, str(session)) is None:
+        if self.stops.adopt(sleeves, str(session)) is None and gate:
             # open orders unreadable: a fail-safe stop the manager does not know yet cannot be adopted (nor
             # cancelled) now, so the buys wait; the sales go out (a stop still holding the shares makes the venue
             # refuse a sale: nothing to double, sent again at the next tick)

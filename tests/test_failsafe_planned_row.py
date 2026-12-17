@@ -22,11 +22,17 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pandas as pd
+import pytest
 from test_failsafe_drills import DAY2, MD, beat
 from test_live_daily_engine import SEND, _killed_right_after_the_send
 
 from kaibot.engine import failsafe
 from kaibot.engine.watchdog import Watchdog, book_reader
+
+# Audit 6 (E36-2 #1539, E36-7 #1544): this module tests the fail-safes' stop and intraday-sale machinery, which runs for
+# a rule pre-registered with a stop and with the intraday path on (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("intraday_on")
+
 
 
 def _planned_b_unfilled_and_a_with_the_same_shares(tmp_path, monkeypatch):
@@ -46,7 +52,7 @@ def _sells_of(a, sym):
     return [o for o in a.broker.orders.values() if o["symbol"] == sym and o["side"] == "sell"]
 
 
-def test_the_plan_alone_shows_it():
+def test_the_plan_alone_shows_it(md_rule_has_stop):
     """The pure plan, as both fail-safes build it today: the book view cannot tell B's planned row (opened today,
     nothing held) from a holding renamed overnight, so A, unexplained with B's shares, is kept. This one passes now
     and documents the mechanism; the fix gives the plan that distinction (`opened_today`, below)."""
@@ -118,7 +124,7 @@ def test_the_dead_man_sells_an_unexplained_position_next_to_a_planned_row(tmp_pa
     from pg_harness import DeadmanDb
 
     a, qty = _planned_b_unfilled_and_a_with_the_same_shares(tmp_path, monkeypatch)
-    db = DeadmanDb(tmp_path)
+    db = DeadmanDb(tmp_path, upto=80)  # audit 6: the intraday sale of 0080 (0087 sells nothing with intraday off)
     try:
         db.beat(a.clock())
         db.run(a.rid)
@@ -156,5 +162,6 @@ def test_0030_is_0022s_deadman_act_with_only_the_344_line_added():
     m30 = "0030_deadman_planned_row_not_gone.sql"
     later = [p.name for p in sorted(root.glob("*.sql"))
              if p.name > m30 and "function kaibot.deadman_act(" in p.read_text()]
-    # #585: md5-guarded on 0030's body; #1450: 0080 md5-guarded on 0044's
-    assert later == ["0044_deadman_idempotency_key.sql", "0080_deadman_split_ghost_hold.sql"]
+    # #585: md5-guarded on 0030's body; #1450: 0080 md5-guarded on 0044's; audit 6: 0087 guarded on 0080's
+    assert later == ["0044_deadman_idempotency_key.sql", "0080_deadman_split_ghost_hold.sql",
+                     "0087_deadman_rule_stops_no_book_sale.sql"]
