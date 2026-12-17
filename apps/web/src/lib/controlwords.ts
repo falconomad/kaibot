@@ -57,11 +57,44 @@ export function flattenWords(o: { stocks: number | null; value: number | null; s
 
 export type PauseLine = { text: string; tone: "calm" | "warn" } | null;
 
+/** The newest pause or resume that the engine has not applied yet (null: none). The engine applies the queue in the
+ *  order it was sent (engine/commands.py, `order=id.asc`), one after the other in one pass, so the newest of the pair
+ *  is the state the run ends up in. */
+export function lastPauseCommand(pending: Overview["pending_commands"]): Overview["pending_commands"][number] | null {
+  const mine = pending.filter((p) => p.kind === "pause" || p.kind === "resume");
+  if (!mine.length) return null;
+  return mine.reduce((a, b) => (Date.parse(b.ts) >= Date.parse(a.ts) ? b : a));
+}
+
+export interface PauseControl {
+  /** the command the button sends */ kind: "pause" | "resume";
+  label: string;
+  /** true: the button takes back a pause or resume that is still waiting for the engine */ takesBack: boolean;
+}
+
+/** W6-1 (#1575): the pause button follows the state the run is headed for, not only the state it is in. While a
+ *  resume waits for the engine, the button sends a pause ("Stay paused"): there is no cancel for a queued command
+ *  (kb_command), but the engine applies both in order in one pass, so the run stays paused and buys nothing between
+ *  them. The same for a waiting pause ("Keep buying"). */
+export function pauseControl(o: { paused: boolean; pending: Overview["pending_commands"] }): PauseControl {
+  const last = lastPauseCommand(o.pending);
+  const headedPaused = last ? last.kind === "pause" : o.paused;
+  const takesBack = !!last && headedPaused !== o.paused;
+  if (headedPaused) return { kind: "resume", label: takesBack ? "Keep buying (take back the pause)" : "Resume buying", takesBack };
+  return { kind: "pause", label: takesBack ? "Stay paused (take back the resume)" : "Pause buying", takesBack };
+}
+
 /** The line under "Pause buying" / "Resume buying": sent, then applied (with the time the engine applied it when the
  *  page saw the change happen), and what pausing means for the weekly rule. */
 export function pauseLine(o: { paused: boolean; pending: Overview["pending_commands"]; sentAt: string | null; appliedAt: string | null; zone?: string }): PauseLine {
-  const cmd = o.pending.find((p) => p.kind === "pause" || p.kind === "resume");
-  if (cmd) return { text: `Sent ${clock(cmd.ts, o.zone)} · waiting for the engine to apply it`, tone: "warn" };
+  const cmd = lastPauseCommand(o.pending);
+  if (cmd) {
+    const what = cmd.kind === "resume" ? "Resume" : "Pause";
+    const back = (cmd.kind === "pause") === o.paused ? ""
+      : cmd.kind === "resume" ? " · until then you can take it back: the run then stays paused"
+      : " · until then you can take it back: buying then goes on";
+    return { text: `${what} sent ${clock(cmd.ts, o.zone)} · waiting for the engine to apply it${back}`, tone: "warn" };
+  }
   if (o.paused) {
     const when = [o.sentAt ? `sent ${clock(o.sentAt, o.zone)}` : null, o.appliedAt ? `applied by the engine ${clock(o.appliedAt, o.zone)}` : null].filter(Boolean).join(" · ");
     return { text: `Paused${when ? ` (${when})` : ""} · ${NAME} will not buy at the next weekly orders · sales still happen`, tone: "calm" };

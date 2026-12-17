@@ -365,7 +365,8 @@ export const api = {
   getConfig: async (run: number) => rpc<ConfigResp>("kb_get_config", { p_run: run }),
   saveConfig: (run: number, body: ConfigBody) =>
     rpc<{ ok: boolean; draft: { body: ConfigBody; updated_at: string } }>("kb_save_config", { p_run: run, p_body: body }),
-  applyConfig: (run: number) => rpc<{ version: number; applies_from: string }>("kb_apply_config", { p_run: run, p_idem: crypto.randomUUID() }),
+  /** W6-2 (#1576): the caller holds one key per intent, so a retry after a lost answer is applied once. */
+  applyConfig: (run: number, idem: string = newKey()) => rpc<{ version: number; applies_from: string }>("kb_apply_config", { p_run: run, p_idem: idem }),
   resetConfig: (run: number) => rpc<unknown>("kb_reset_config", { p_run: run }),
   chapters: async (run: number) => {
     const r = coerce(await rpc<Chapter[] | null>("kb_chapters", { p_run: run })) ?? [];
@@ -478,6 +479,8 @@ export const api = {
       // 0026/0027: the combined lifetime total and its cap, and the calls that settled above their reservation
       lifetime_usd: optNum(r.lifetime_usd), lifetime_cap: optNum(r.lifetime_cap), over_reservation_calls: optNum(r.over_reservation_calls) } : null;
   },
-  newRun: (amount: number, level: Level) =>
-    rpc<{ queued: boolean }>("kb_new_run", { p_amount: amount, p_level: level, p_idem: crypto.randomUUID() }),
+  /** W6-2 (#1576): `idem` is the wizard's key for this amount and level (lib/intentkey): a retry after a lost answer
+   *  sends the same key, and kb_new_run queues one command. */
+  newRun: (amount: number, level: Level, idem: string = newKey()) =>
+    rpc<{ queued: boolean }>("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem }),
 };

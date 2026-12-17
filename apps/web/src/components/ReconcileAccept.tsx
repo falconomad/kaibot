@@ -9,6 +9,7 @@ import { useId, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api } from "../lib/api";
 import { timeBoth } from "../lib/fmt";
+import { intentKeys } from "../lib/intentkey";
 import { REASON_MAX, REASON_MIN, type ReconState, type UnbookedAction, acceptable, diffView, queueErrorText, refusedText, shownOf, unbookedOf } from "../lib/reconcile";
 
 export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconState; engineLive: boolean; waiting: boolean }) {
@@ -22,12 +23,15 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
   const checked = tickedFor === numbers;
   const refusedAtSend = useRef<string | null>(null);
   const rid = useId(), cid = useId();
+  // W6-2 (#1576): one idempotency key per intent (the same reason and rows), kept until the server answers: a retry
+  // after a lost answer is queued once
+  const keys = useRef(intentKeys()).current;
   const cmd = useMutation({
-    mutationFn: () => {
+    mutationFn: (payload: { reason: string; shown: unknown }) => {
       refusedAtSend.current = state.refused?.ts ?? null;
-      return api.command("accept_reconcile", { reason: reason.trim(), shown: shownOf(state, choice) });
+      return api.command("accept_reconcile", payload, keys.key("accept_reconcile", payload));
     },
-    onSuccess: () => { setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
+    onSuccess: (_r, payload) => { keys.done("accept_reconcile", payload); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
   });
   if (state.ok) {
     return (
@@ -61,7 +65,7 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
       {state.more > 0 && <p className="muted">And {state.more} more that don't fit here, so the list can't be accepted from this page. It can be accepted on the computer that runs the engine (see docs/ops/ledger.md).</p>}
       <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{state.ts ? `As the engine saw it at ${timeBoth(state.ts)}. ` : ""}A late booking often clears a difference by itself within the hour.</p>
       {can && unbooked.length > 0 && (
-        <form onSubmit={(e) => { e.preventDefault(); if (ready) cmd.mutate(); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (ready) cmd.mutate({ reason: reason.trim(), shown: shownOf(state, choice) }); }}>
           <h3 className="section-h" style={{ marginTop: 16 }}>Decide on the fill{unbooked.length === 1 ? "" : "s"} the broker never reported</h3>
           <p>For each one: <b>book it</b> puts the shares the broker filled into {NAME}'s books, at the broker's average price for that order
             (the rule can then sell them, and buys in the stock resume), or <b>accept it</b> leaves the books as they are and stops waiting for the report.
@@ -92,7 +96,7 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
         </form>
       )}
       {can && unbooked.length === 0 && (
-        <form onSubmit={(e) => { e.preventDefault(); if (ready) cmd.mutate(); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (ready) cmd.mutate({ reason: reason.trim(), shown: shownOf(state, choice) }); }}>
           <h3 className="section-h" style={{ marginTop: 16 }}>Accept the difference</h3>
           <p>Accepting means: {NAME} keeps its books as they are, treats {views.filter((v) => v.canAccept).length === 1 ? "this gap" : "these gaps"} as known,
             and <b>starts buying again</b>. Nothing is bought or sold to close the gap. If a number changes later, buys stop again.

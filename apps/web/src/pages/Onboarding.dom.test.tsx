@@ -9,7 +9,7 @@ import { paperRun } from "./testkit";
 import { RAW_BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
 
-const rec = vi.hoisted(() => ({ newRun: vi.fn(async () => ({ queued: true })) }));
+const rec = vi.hoisted(() => ({ newRun: vi.fn(async (..._a: unknown[]) => ({ queued: true })) }));
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
   const never = () => new Promise<never>(() => {});
@@ -82,5 +82,31 @@ describe("Start a run with no run in progress", () => {
     await throughSteps();
     expect(button("Start paper run")!.className).toBe("primary");
     expect(page()).not.toMatch(/sells|Sell /);
+  });
+});
+
+describe("W6-2 (#1576): a retried start is queued once", () => {
+  it("a retry after a lost answer sends the same key; another amount is a new intent", async () => {
+    rec.newRun.mockImplementationOnce(async () => { throw new Error("network down"); });
+    await mount(<Onboarding />, { ...at, seeds: [{ key: ["runs"], data: [paperRun({ status: "ended" })] }] });
+    await settle();
+    await throughSteps();
+    await click("Start paper run");
+    expect(page()).toContain("The new run was not confirmed: network down");
+    await click("Start paper run");
+    expect(rec.newRun).toHaveBeenCalledTimes(2);
+    const [a, b] = rec.newRun.mock.calls;
+    expect(a[2]).toBeTruthy();
+    expect(b[2]).toBe(a[2]);
+    expect(b.slice(0, 2)).toEqual([5000, "balanced"]);
+  });
+
+  it("a new run already waiting for the engine: the wizard says so and does not send a second", async () => {
+    await mount(<Onboarding />, { ...at, seeds: [{ key: ["runs"], data: [paperRun({ status: "ended" })] },
+      { key: ["health"], data: { heartbeat: [], pending_commands: [{ kind: "new_run", ts: "2026-12-12T02:00:00Z" }] } }] });
+    await settle();
+    await throughSteps();
+    expect(page()).toContain("A new run is already waiting for kaibo");
+    expect(button("Start paper run")!.disabled).toBe(true);
   });
 });

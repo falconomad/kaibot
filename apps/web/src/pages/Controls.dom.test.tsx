@@ -43,6 +43,19 @@ describe("Controls: level change and command keys", () => {
   });
 });
 
+describe("W6-1 (#1575): a queued resume can be taken back", () => {
+  it("paused with a resume waiting: the button says Stay paused and sends a pause", async () => {
+    const paused = paperRun({ level: "balanced", status: "paused" });
+    const ov = { ...emptyOverview(paused), pending_commands: [{ kind: "resume", ts: "2026-12-12T02:00:00Z", payload: {} }] };
+    await mount(<Controls run={paused} overview={ov} />);
+    expect(button("Resume buying")).toBeUndefined();
+    await act(async () => { button("Stay paused (take back the resume)").click(); });
+    await settle();
+    expect(sent.calls.map((c) => c.kind)).toEqual(["pause"]);
+    expect(document.querySelector(".pause-line")?.textContent).toContain("until then you can take it back");
+  });
+});
+
 describe("intentKeys", () => {
   it("same intent, same key until done; payload is part of the intent", () => {
     let n = 0;

@@ -33,3 +33,11 @@ export function startLabel(h: Holding | null, inProgress: boolean): string {
   if (!h || h.stocks === 0) return "End this run and start the new one";
   return `Sell ${stocksWord(h.stocks)} and start the new run`;
 }
+
+/** W6-2 (#1576): a `new_run` the engine has not picked up yet (kb_health's pending_commands), the oldest first, or
+ *  null. While one waits the wizard does not queue a second: the engine would end the run the first one starts. */
+export function pendingNewRun(pending: readonly { kind: string; ts: string }[] | undefined): { ts: string } | null {
+  const mine = (pending ?? []).filter((p) => p.kind === "new_run");
+  if (!mine.length) return null;
+  return mine.reduce((a, b) => (Date.parse(b.ts) < Date.parse(a.ts) ? b : a));
+}
