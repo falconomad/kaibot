@@ -1899,6 +1899,19 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         checked, unconfirmed = self._book_pnl_checked()  # M9 1.1: the book's end on confirmed prices only
         self._book_end_check(checked, unconfirmed=unconfirmed)
         eq_i = intraday_equity(eq, book_pnl)
+        if not math.isfinite(eq_i):
+            # audit 6, R6-5: a NaN never reaches the peak (max() would keep it NaN for good, and every check after it
+            # would read "not ended"); this check is skipped, said once per day, and the next finite reading counts
+            key = str(self.now().astimezone(_et()).date())
+            if getattr(self, "_eq_nan_said", None) != key:
+                self._eq_nan_said = key
+                log.error("run end: the run's equity is not a number (equity %s, book P&L %s): check skipped",
+                          eq, book_pnl)
+                self.store.event("engine_error", {"step": "run_end_check",
+                                                  "error": f"the run's equity is not a number (equity {eq}, book "
+                                                           f"P&L {book_pnl}): the run-end check is skipped"},
+                                 self._rid())
+            return
         self.peak = max(self.peak or eq_i, eq_i)
         if self.peak and run_drawdown_reached(self.peak, eq_i, pol.run_drawdown_end_pct):
             self.flatten_all("run_drawdown")

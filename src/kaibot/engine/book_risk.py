@@ -9,10 +9,12 @@ the switch file (`core.BOOK_STOP_PATH`, patched by tests and the DST world), sta
 from __future__ import annotations
 
 import contextlib
+import math
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
 
+from kaibot.engine.bookkeeping import _price
 from kaibot.engine.core_common import (
     BREACH_CONFIRM_S,
     MD_AGREE_PCT,
@@ -45,8 +47,8 @@ class BookRisk:
         if live:
             for k in b.sleeves:
                 if k[0] in names:
-                    px = self._md_price(k[1])
-                    if px:
+                    px = self._md_price(k[1])  # audit 6, R6-5: finite and above zero, or None
+                    if px is not None:
                         prices[k] = px
         return b.strategy_pnl(names, prices)
 
@@ -69,7 +71,7 @@ class BookRisk:
         for k, sl in b.sleeves.items():
             if k[0] in names and sl.qty > 1e-9 and k[1] not in at_mark:
                 px, ok = self._md_price_checked(k[1], sl)
-                if px:
+                if px is not None:
                     prices[k] = px
                 if not ok:
                     rejected.add(k[1])
@@ -97,8 +99,8 @@ class BookRisk:
         fresh_read = self._bpos_ts is not None and \
             abs((self.now() - self._bpos_ts).total_seconds()) <= MD_BROKER_MAX_AGE_S
         cp = (self._bpos.get(symbol) or {}).get("current_price") if fresh_read else None
-        cp = float(cp) if cp else None
-        if not self.market.last_close(symbol):  # no bar: `px` is the broker's price as last read
+        cp = _price(cp)  # audit 6, R6-5: a NaN broker price is no price
+        if _price(self.market.last_close(symbol)) is None:  # no bar: `px` is the broker's price as last read
             return (float(px), True) if cp else (None, False)
         ref = sl.mark if sl.mark is not None else sl.avg_cost
         end = getattr(self.market, "last_bar_end", None)
@@ -173,6 +175,29 @@ class BookRisk:
             why.append("shares differ between the ledger and the broker: " + ", ".join(
                 f"{s} ({d:+g})" for s, d in sorted(diff.items())))
         return ("; ".join(why) or None), sorted(set(acts) | set(diff))
+
+    def _book_peak_finite(self, rid: int) -> float | None:
+        """Audit 6, R6-5: the highest finite peak journalled for the run (a NaN entry is skipped), or None."""
+        best = None
+        for _, _, _, e in self.journal.entries(kinds=("md_book_peak",)):
+            if e.get("run_id") == rid:
+                with contextlib.suppress(TypeError, ValueError):
+                    v = float(e["peak"])
+                    if math.isfinite(v) and v > 0:
+                        best = v if best is None else max(best, v)
+        return best
+
+    def _nan_alarm(self, rid: int, now: datetime, why: str) -> None:
+        """Audit 6, R6-5: one `multi_day_book_unchecked` event per run, day and reason when the book's equity is
+        not a number."""
+        key = (rid, str(now.astimezone(_et()).date()), why)
+        if getattr(self, "_nan_said", None) == key:
+            return
+        self._nan_said = key
+        log.error("the multi-day book's run end: %s", why)
+        self.store.event("multi_day_book_unchecked", {"run_id": rid, "why": why, "symbols": [],
+                                                      "ts": now.isoformat(), "action": "an alarm: look at the "
+                                                      "holdings' prices"}, rid)
 
     def _book_peak(self, rid: int) -> float | None:
         peak = None
@@ -265,7 +290,21 @@ class BookRisk:
                                   "cleared; the book's run end is still checked on every other holding"}, rid)
             self._unconfirmed_alarm(rid, now, unconfirmed)
         equity = float(b.amount) + book_pnl
+        if not math.isfinite(equity) and not at_close:
+            # audit 6, R6-5: a NaN never reads as "not ended" (every comparison with it is False: the breach was
+            # cleared and the line could not fire). The book is measured at its last close marks instead, and named
+            equity = float(b.amount) + self._book_pnl(live=False)
+            self._nan_alarm(rid, now, "the book's equity at live prices is not a number: measured at the last close "
+                                      "marks")
+        if not math.isfinite(equity):  # not even at the marks: nothing is judged, a journalled breach stays
+            self._nan_alarm(rid, now, "the book's equity is not a number even at the last close marks: the check "
+                                      "is not made (a first breach stays journalled)")
+            if self.book_line is not None and self.book_line.get("run_id") == rid:
+                self.book_line = {**self.book_line, "unchecked": "equity not a number"}
+            return
         peak = self._book_peak(rid)
+        if peak is not None and not math.isfinite(peak):  # audit 6, R6-5: a NaN peak is no peak; the highest
+            peak = self._book_peak_finite(rid)  # finite one journalled (None: the pot, below)
         if peak is None:  # the pot: the book's equity before its first trade
             peak = float(b.amount)
             self._book_peak_ts = now.isoformat()
