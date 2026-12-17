@@ -4,7 +4,7 @@
 // - scripts: our own files and the one inline script (the theme before the first paint, #720) by its hash; no inline
 //   handler at all (X7-4, #1674: the Google Fonts sheet and its onload are gone, so no 'unsafe-hashes');
 // - styles and fonts: our own files only (no Google Fonts);
-// - images: the logo sources of components/StockBadge.tsx (tickerlogos, our list's Finnhub URLs, FMP), data: and blob:;
+// - images: the logo sources of components/StockBadge.tsx (tickerlogos, our list's Finnhub URLs, FMP) and data: (no blob:: the one Blob URL, the CSV download, is a link, X7-5 #1681);
 // - connect: our /api/* functions ('self') and the Supabase project, over https and wss (the price stream); and the
 //   logo CDN, because the service worker (src/pwa/sw.ts) fetches its logos itself, under sw.js's own copy of this
 //   policy, where a fetch is connect-src (enforcing it without that host broke every logo; no report showed it);
@@ -25,6 +25,24 @@ const csp = all.headers.find((h) => h.key === "Content-Security-Policy")?.value 
 const directive = (name: string) =>
   (csp.split(";").map((d) => d.trim().split(/\s+/)).find(([n]) => n === name) ?? []).slice(1);
 const origin = (u: string) => new URL(u).origin;
+
+const header = (k: string) => all.headers.find((h) => h.key === k)?.value;
+const ruleFor = (source: string) => (VERCEL as { headers: { source: string; headers: Header[] }[] }).headers.find((h) => h.source === source)?.headers;
+
+describe("the other security headers (X7-5, #1681) and the cache of hashed files (P7-11, #1678)", () => {
+  it("denies every device feature the app does not use, isolates the window, and pins HTTPS", () => {
+    expect(header("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
+    expect(header("Cross-Origin-Opener-Policy")).toBe("same-origin");
+    expect(header("Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains; preload");
+    expect(directive("upgrade-insecure-requests")).toEqual([]);
+    expect(csp).toMatch(/(^|; )upgrade-insecure-requests(;|$)/);
+  });
+  it("hashed scripts and styles, and the fonts, are kept a year; the page and sw.js are not", () => {
+    for (const s of ["/assets/(.*)", "/fonts/(.*)"]) expect(ruleFor(s)).toEqual([{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]);
+    expect(ruleFor("/sw.js")).toEqual([{ key: "Cache-Control", value: "no-cache" }]);
+    expect(all.headers.some((h) => h.key === "Cache-Control")).toBe(false);
+  });
+});
 
 describe("Content-Security-Policy (enforced)", () => {
   it("is sent on every path, enforcing, with a safe default", () => {
@@ -53,7 +71,8 @@ describe("Content-Security-Policy (enforced)", () => {
     const used = new Set([origin(TICKERLOGOS), origin(fmpLogo("AAPL"))]);
     for (const m of Object.values(META as Record<string, { logo?: string | null }>)) if (m.logo) used.add(origin(m.logo));
     for (const o of used) expect(img).toContain(o);
-    expect(img).toEqual(expect.arrayContaining(["'self'", "data:", "blob:"]));
+    expect(img).toEqual(expect.arrayContaining(["'self'", "data:"]));
+    expect(img).not.toContain("blob:");
     expect(`https://${LOGO_HOST}`).toBe(origin(TICKERLOGOS)); // the worker's logo host is the badges' tickerlogos
   });
 
