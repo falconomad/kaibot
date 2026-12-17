@@ -378,7 +378,16 @@ def control_numbers(control: Any) -> dict | None:
         pct = min(float(pct), float(c.get("percentile_simulated", inner.get("percentile_simulated"))))
     runs = int(c.get("runs") or inner.get("runs") or 0)
     p = c.get("p_value", inner.get("p_value"))
-    if pct is not None and runs and (p is None or "sharpe_percentile" in c):
+    exact = [float(x) for x in (inner.get("percentile"), inner.get("percentile_simulated")) if x is not None]
+    if c.get("sharpe_p_value") is not None:
+        # S6-4 (#1568): the engine block's exact p-value of the percentile used (its count, not the rounded share)
+        p = float(c["sharpe_p_value"])
+    elif "sharpe_percentile" in c and exact and runs:
+        # S6-4: an engine block written before `sharpe_p_value`: the nested result keeps the unrounded shares, and
+        # the lower of the two decides, as `sharpe_percentile` says
+        p = p_from_percentile(min(exact), runs)
+    elif pct is not None and runs and (p is None or "sharpe_percentile" in c):
+        # only a percentile rounded to 0.1 is stored: the count can be off by one at 2,000 runs
         p = p_from_percentile(float(pct), runs)  # the percentile used (the lower of the two) decides
     gap = c.get("committed_exposure_gap_pts") if isinstance(c.get("committed_exposure_gap_pts"), Mapping) else {}
     unfilled = inner.get("unfilled", c.get("unfilled"))

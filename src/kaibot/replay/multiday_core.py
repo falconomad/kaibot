@@ -952,6 +952,9 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
     expo = [x["avg_exposure_pct"] for x in per_run]
     used = min(d["percentile"], d["percentile_simulated"]) if d["percentile_simulated"] is not None else d[
         "percentile"]
+    # S6-4 (#1568): the exact p-value of the percentile used, from the unrounded share (the stored percentile is
+    # rounded to 0.1, which at 2,000 runs moves the count of random portfolios at or above the rule by one)
+    p_exact = rc.p_from_percentile(used, int(runs))
     out.update({
         # matched: every slot found a free eligible name in every run, and in every run the money committed per
         # session differs from the rule's by at most EXPOSURE_TOLERANCE_PTS of equity on average (a cut to
@@ -962,6 +965,7 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
         "rule_avg_committed_pct": round(float(want.mean()) * 100, 2),
         "unfilled_in_replay": int(sum(x["unfilled"] for x in per_run)),
         "sharpe_percentile": round(float(used), 1), "sharpe_percentile_rule_run": round(d["percentile"], 1),
+        "sharpe_at_or_above": int(round(p_exact * (int(runs) + 1))) - 1, "sharpe_p_value": p_exact,
         "sharpe_percentile_replayed_names": None if d["percentile_simulated"] is None else round(
             d["percentile_simulated"], 1),
         "cagr_percentile": percentile_of(mine["cagr_pct"], [x["cagr_pct"] for x in per_run]),
