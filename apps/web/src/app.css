@@ -220,6 +220,10 @@ h1[tabindex="-1"]:focus { outline: none; }
 input[type=email], input[type=text], input:not([type]), select { font: inherit; min-height: 48px; padding: 0 16px; border: 1px solid var(--control); border-radius: var(--r-input);
   background: var(--surface); color: var(--ink); width: 100%; }
 select { width: auto; border-radius: var(--r-pill); }
+/* W6-34 (#1599): the quiet-hours times (Settings › Notifications) like the other inputs: 17 px text (no zoom on
+   focus on an iPhone) and a 48 px target */
+input[type=time] { font: inherit; font-size: var(--t-md); min-height: 48px; padding: 0 12px; border: 1px solid var(--control);
+  border-radius: var(--r-input); background: var(--surface); color: var(--ink); }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); overflow-x: auto; }

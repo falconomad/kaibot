@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TapeItem } from "./api";
 import type { SeriesPoint } from "./book";
 import { arrowMoney, arrowPct, comparison, contributions, defaultPeriod, figures, helpedHurt, mondayOf, ordersFrom, periods, points,
-  span, tapeSince, weekSentence, weeks, type Order } from "./results";
+  nextTapeBefore, span, tapeSince, weekEnd, weekSentence, weeks, type Order } from "./results";
 
 const fill = (o: Partial<Extract<TapeItem, { kind: "fill" }>>): TapeItem => ({ kind: "fill", ts: "2026-12-09T20:59:00Z", side: "buy", qty: 1,
   venue_px: 10, shadow_px: null, fees: null, tag: null, symbol: "PG", strategy: "trend_momentum", trade_id: null, exit_reason: null, pnl_usd: null,
@@ -35,7 +35,7 @@ describe("results: line, periods and figures", () => {
     expect(span("2026-12-07", "2026-12-11")).toBe("7–11 Dec");
   });
   it("the run period measures from the start amount; the week from the close before it", () => {
-    const ps = periods(all, "2026-11-16");
+    const ps = periods(all, "2026-11-16", "2026-12-11");
     const run = ps.find((p) => p.key === "run")!;
     expect(run.label).toBe("Since 16 Nov · 19 sessions");
     const f = figures(run.pts, run.prev, 100_000)!;
@@ -60,7 +60,7 @@ describe("results: line, periods and figures", () => {
   });
   it("mid-week: the label says so far", () => {
     const wed = all.slice(0, all.findIndex((p) => p.session === "2026-12-09") + 1);
-    expect(periods(wed, null)[0].label).toBe("This week · 7–9 Dec · so far");
+    expect(periods(wed, null, "2026-12-09")[0].label).toBe("This week · 7–9 Dec · so far");
     expect(weeks(wed, 100_000, [])[0].soFar).toBe(true);
   });
 });
@@ -149,8 +149,40 @@ describe("results: words", () => {
     const pageB = [fill({ ts: "2026-11-10T21:00:00Z" })];
     const calls: (string | undefined)[] = [];
     const r = await tapeSince(async (b) => { calls.push(b); return b ? pageB : pageA; }, "2026-11-16");
-    expect(calls).toEqual([undefined, pageA[499].ts]);
+    // W6-9: the next page overlaps the last row's instant by 1 ms
+    expect(calls).toEqual([undefined, new Date(Date.parse(pageA[499].ts) + 1).toISOString()]);
     expect(r).toMatchObject({ complete: true });
     expect(r.items).toHaveLength(501);
+  });
+});
+
+describe("W6-30 (#1599): short weeks and the week's name", () => {
+  const pt = (session: string) => ({ session, pot: 10_000, spy: 10_000, same: null, peak: 10_000, belowPct: 0, spyGap: 0 });
+  it("a week that ends on Thursday (Christmas) is done, not 'so far'", () => {
+    const xmas = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"].map(pt);
+    expect(weekEnd("2026-12-24")).toBe("2026-12-24");
+    expect(periods(xmas, null, "2026-12-26")[0].label).toBe("This week · Mon 21 Dec–Thu 24 Dec");
+    expect(weeks(xmas, 10_000, [])[0].soFar).toBe(false);
+  });
+  it("on Monday before the close, the latest week is last week", () => {
+    const wk = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"].map(pt);
+    const p = periods(wk, null, "2026-12-14")[0];
+    expect(p.name).toBe("Last week");
+    expect(p.label).toBe("Last week · Mon 7 Dec–Fri 11 Dec");
+  });
+});
+
+describe("W6-9 (#1598): rows that share the page boundary's time are not skipped", () => {
+  it("the next page overlaps that instant and duplicates are dropped", async () => {
+    const t0 = Date.parse("2026-12-11T21:00:00Z");
+    const all = Array.from({ length: 600 }, (_, i) => fill({ ts: new Date(t0 - Math.floor(i / 3) * 60_000).toISOString(), qty: i + 1 }));
+    const page = async (before?: string) => all.filter((r) => !before || r.ts < before).slice(0, 500);
+    const r = await tapeSince(page, "2026-11-01");
+    expect(r.items).toHaveLength(600);
+    expect(new Set(r.items.map((x) => (x as { qty: number }).qty)).size).toBe(600);
+  });
+  it("a page all at one instant still moves on", () => {
+    expect(nextTapeBefore("2026-12-11T21:00:00.000Z", "2026-12-11T21:00:00.001Z")).toBe("2026-12-11T21:00:00.000Z");
+    expect(nextTapeBefore("2026-12-11T21:00:00.000Z", undefined, false)).toBe("2026-12-11T21:00:00.000Z");
   });
 });

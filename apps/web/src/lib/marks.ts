@@ -150,7 +150,14 @@ export function liveBook(book: Book | null | undefined, marks: Marks | null | un
     if (!m || !fin(m.price) || m.price <= 0 || !(Math.abs(m.qty - qty) < 1e-6)) return null;
   }
   const dayPnl = book.positions.reduce((a, p) => a + p.qty * (marks.by[p.symbol].price - p.mark), 0);
-  return { ...marks, pot: close + dayPnl, dayPnl, dayPct: close ? (dayPnl / close) * 100 : 0 };
+  // W6-8 (#1598): each row's "today" starts from the same price as the pot's: the book's close mark, not the IEX
+  // daily bar's last trade, so the rows add up to the pot's change
+  const by: Marks["by"] = {};
+  for (const [sym, m] of Object.entries(marks.by)) {
+    const mark = book.positions.find((p) => p.symbol === sym && p.mark > 0)?.mark;
+    by[sym] = { ...m, prevClose: mark ?? m.prevClose };
+  }
+  return { ...marks, by, pot: close + dayPnl, dayPnl, dayPct: close ? (dayPnl / close) * 100 : 0 };
 }
 
 // ---------------------------------------------------------------- the engine's minute row (#384)

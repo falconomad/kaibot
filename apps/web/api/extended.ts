@@ -27,6 +27,15 @@
 // of the data host and holds no other: it cannot place, change or cancel anything. Keys come from the environment only and are never logged or returned.
 // The answer: {available, as_of, window, feed, prints: [{symbol, price, at}]}: no quantity, no cost, no account.
 import { type ExtSession, etParts, extWindow } from "./_extsession";
+import { closeMin, isTradingDay } from "../src/lib/nyse";
+
+/** W6-35 (#1599): the window now by the NYSE calendar, as the page decides it (lib/extended.extNow): after hours start
+ *  at the day's own close (13:00 ET on an early close), and a weekday holiday has no pre-market or after hours. */
+export function windowNow(t: number): ExtSession | null {
+  const { date } = etParts(t);
+  const w = extWindow(t, closeMin(date));
+  return w !== "overnight" && !isTradingDay(date) ? null : w;
+}
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -187,7 +196,7 @@ async function read(c: Cache, t: number, db: Db, f: Fetch, keyId: string, secret
         feed = "delayed_sip";
         body = await snapshots(f, symbols, feed, keyId, secret, stop.signal);
       }
-      c.good = { at: t, feed, prints: printsOf(body, symbols, windowStart(t), t) };
+      c.good = { at: t, feed, prints: printsOf(body, symbols, windowStart(t, closeMin(etParts(t).date)), t) };
     })()]);
   } catch (e) {
     console.warn("extended: read failed", why(e));
@@ -234,7 +243,7 @@ export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clo
     return json({ error: "the database could not be read" }, 502);
   }
 
-  const window = extWindow(clock());
+  const window = windowNow(clock());
   if (window === null) return json({ ...NONE, available: true });
   const k = keys(env);
   if (!k) return json(NONE);

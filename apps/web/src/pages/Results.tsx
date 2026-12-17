@@ -173,7 +173,7 @@ function ResultsSkeleton() {
 /** The period switch: a radio group (results_page.md section 7), arrows move and select. */
 function PeriodSwitch({ ps, value, runStart, onPick }: { ps: Period[]; value: PeriodKey; runStart: string; onPick: (k: PeriodKey) => void }) {
   const on = ps.filter((p) => p.enabled);
-  const label: Record<PeriodKey, string> = { week: "This week", month: "Month", run: `Since ${dm(runStart)}` };
+  const label: Record<PeriodKey, string> = { week: ps.find((p) => p.key === "week")?.name ?? "This week", month: "Month", run: `Since ${dm(runStart)}` };
   const key = (e: React.KeyboardEvent) => {
     const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!d) return;

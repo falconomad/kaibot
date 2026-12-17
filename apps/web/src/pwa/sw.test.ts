@@ -143,6 +143,19 @@ describe("the service worker", () => {
     expect(await w.get("/api/marks")).toBeNull(); // the page's own request then fails: "You seem to be offline"
   });
 
+  it("W6-12 (#1598): a very slow navigation gets the stored page after 4 s instead of a blank screen", async () => {
+    vi.useFakeTimers();
+    try {
+      let net: (u: string) => Res = online;
+      const w = boot(swSource(FILES), (u) => net(u));
+      await w.lifecycle("install");
+      net = () => new Promise<never>(() => {}) as never;
+      const p = w.get("/positions", { mode: "navigate" });
+      await vi.advanceTimersByTimeAsync(4001);
+      expect((await p)!.body).toBe("<html>shell</html>");
+    } finally { vi.useRealTimers(); }
+  });
+
   it("the app's files answer from the store; a page chunk of an older build is stored on first use", async () => {
     let net: (u: string) => Res = online;
     const w = boot(swSource(FILES), (u) => net(u));
