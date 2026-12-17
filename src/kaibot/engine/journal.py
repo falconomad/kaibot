@@ -1234,6 +1234,22 @@ class Replicator:
         self._pump_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        # Audit 6, E26-9 (#1591): the engine's lease (`engine/lease.EngineLease`), when the engine wires it. Rows go
+        # out only while it is proved (`ok`); once it is lost, only inserts (engine-assigned ids: this journal's own
+        # rows) go out, never an update or a natural-key upsert, which would overwrite the rows of the engine that
+        # holds the lease now (run status, ledger_day, ledger_position, daily_result, a command's applied_at).
+        # None: no lease (tools, tests, `--rebuild` with the engine stopped): every row, as before.
+        self.lease = None
+        self.skipped_after_lost = 0
+
+    def _lease_gate(self) -> str:
+        """"all", "inserts" (the lease is lost) or "hold" (held but not proved now: wait, nothing is lost)."""
+        lease = self.lease
+        if lease is None:
+            return "all"
+        if getattr(lease, "lost", False):
+            return "inserts"
+        return "all" if lease.ok else "hold"
 
     def pending(self) -> int:
         return self.journal.count(("row",), after=self.journal.cursor(self.name))
@@ -1268,11 +1284,23 @@ class Replicator:
             return 0
         done = 0
         while max_n is None or done < max_n:
+            gate = self._lease_gate()  # E26-9: checked before every batch
+            if gate == "hold":
+                break
             cur = self.journal.cursor(self.name)
             todo = self.journal.entries(after=cur, kinds=("row",), limit=self.batch)
             if not todo:
                 break
             for seq, _, _, op in todo:
+                if gate == "inserts" and op.get("op") != "insert":
+                    # the lease is another engine's: this row would overwrite its newer one. Skipped for good (the
+                    # journal keeps it; `--rebuild` with this journal is the owner's explicit choice)
+                    self.journal.set_cursor(self.name, seq)
+                    self.skipped_after_lost += 1
+                    if self.skipped_after_lost == 1:
+                        log.warning("replication to %s: the lease is lost, so only this journal's own inserts are "
+                                    "sent; updates and upserts are skipped (the other engine's rows stand)", self.name)
+                    continue
                 try:
                     self._send(seq, op)
                 except Exception as e:
