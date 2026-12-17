@@ -19,6 +19,16 @@ import type { FunctionsClient, FunctionInvokeOptions, FunctionsResponse } from "
 export type { Session } from "@supabase/auth-js";
 export type { RealtimeChannel, RealtimeClient } from "@supabase/realtime-js";
 
+/** X7-2 (#1672): the invite page's own `?code=` (/register?code=<invite>) is not a sign-in return. auth-js counts any
+ *  `?code=` as one when a sign-in secret (PKCE verifier) is stored, which it is right after "Register" sends the e-mail:
+ *  a reload of the register page then sent the INVITE code to the token endpoint, failed, and deleted the secret, so the
+ *  e-mailed link no longer worked. A page loaded at /register never reads its address as a sign-in return (a
+ *  `detectSessionInUrl` function would not do: auth-js asks it only for the implicit flow, not for PKCE). The e-mailed
+ *  link lands on "/" and is read there as before. */
+export function detectsSignInReturn(loc: { pathname: string } | undefined = typeof window === "undefined" ? undefined : window.location): boolean {
+  return loc?.pathname !== "/register";
+}
+
 export function createClient(supabaseUrl: string, supabaseKey: string) {
   const trimmed = supabaseUrl?.trim();
   if (!trimmed) throw new Error("supabaseUrl is required.");
@@ -30,7 +40,7 @@ export function createClient(supabaseUrl: string, supabaseKey: string) {
     url: new URL("auth/v1", base).href,
     headers: { Authorization: `Bearer ${supabaseKey}`, apikey: supabaseKey },
     storageKey: `sb-${base.hostname.split(".")[0]}-auth-token`,
-    autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: "pkce",
+    autoRefreshToken: true, persistSession: true, detectSessionInUrl: detectsSignInReturn(), flowType: "pkce",
     hasCustomAuthorizationHeader: false,
   });
 
