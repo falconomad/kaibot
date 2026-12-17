@@ -1,4 +1,5 @@
-"""#1440: no test reaches a real Supabase project, nor Nasdaq Trader's network (#1201).
+"""#1440: no test reaches a real Supabase project, nor Nasdaq Trader's network (#1201); since audit 6 T-11 (#1688)
+no test reaches any host but this machine's own.
 
 A DST run once tried an HTTPS connection to a real `*.supabase.co` host; the workspace proxy refused it (403), the
 engine's code took the refusal for an outage and went on, and the test passed. Tests must never reach a real project,
@@ -25,24 +26,50 @@ import socket
 import traceback
 
 BLOCKED_SUFFIXES = (".supabase.co", ".supabase.com", ".supabase.in", ".nasdaqtrader.com")
+# Audit 6, T-11 (#1688): an ALLOW list, not a block list. A test may reach this machine only (a fake server on the
+# loopback, a unix socket, which never resolves a name); every other host is refused and recorded: Alpaca, Anthropic,
+# SEC, FRED, GDELT, GitHub and ntfy as much as Supabase and Nasdaq Trader (BLOCKED_SUFFIXES: the two that #1440 and
+# #1201 named, kept for the tests and messages that name them).
+LOCAL_NAMES = frozenset({"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"})
+
+
+def _local(h: str) -> bool:
+    if h in LOCAL_NAMES or h.endswith(".localhost") or h in ("0.0.0.0", "::", "::1"):
+        return True
+    try:
+        import ipaddress
+
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        pass
+    try:
+        return h == socket.gethostname().lower()
+    except OSError:  # pragma: no cover
+        return False
+
+
+def is_blocked(host: object) -> bool:
+    """Every host but this machine's own (None, an empty name or a port number: a bind, nothing reached)."""
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    if not isinstance(host, str):
+        return False
+    h = host.strip().rstrip(".").lower()
+    if not h:
+        return False
+    if h.startswith("["):  # "[::1]:443"
+        h = h[1:].split("]", 1)[0]
+    elif h.count(":") == 1:  # "host:port" as set_tunnel may get it
+        h = h.rsplit(":", 1)[0]
+    return not _local(h)
+
 
 attempts: list[str] = []
 _installed = False
 
 
 class BlockedHost(OSError):
-    """A test tried to reach a host that tests must never reach (#1440): see BLOCKED_SUFFIXES."""
-
-
-def is_blocked(host: object) -> bool:
-    if isinstance(host, bytes):
-        host = host.decode("ascii", "replace")
-    if not isinstance(host, str):
-        return False
-    h = host.strip().rstrip(".").lower()
-    if h.startswith("[") or ":" in h.split("]")[-1]:  # "host:port" as set_tunnel may get it
-        h = h.rsplit(":", 1)[0].strip("[]")
-    return any(h == s[1:] or h.endswith(s) for s in BLOCKED_SUFFIXES)
+    """A test tried to reach a host that tests must never reach (#1440; T-11: any host but this machine's)."""
 
 
 def _refuse(how: str, host: object) -> None:

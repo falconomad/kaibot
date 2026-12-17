@@ -102,8 +102,8 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 
 @pytest.fixture(autouse=True)
 def _no_real_supabase():
-    """#1440: tests/net_guard.py refuses every connection to a blocked host (net_guard.BLOCKED_SUFFIXES: Supabase,
-    Nasdaq Trader). The code under test may catch that error (it reads like an outage), so the attempt is also recorded
+    """#1440: tests/net_guard.py refuses every connection to a blocked host (audit 6 T-11: every host but this
+    machine's own). The code under test may catch that error (it reads like an outage), so the attempt is also recorded
     and fails the test here, loudly."""
     import net_guard
 

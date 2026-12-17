@@ -58,10 +58,27 @@ def test_the_halt_feed_cannot_reach_nasdaq_trader(monkeypatch):
     assert any("nasdaqtrader.com" in a for a in net_guard.take())
 
 
-@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "::1", "example.com", "supabase.co.example.com",
-                                  "notsupabase.co", "nasdaqtrader.com.example.com", "nasdaq.com", None, 443])
-def test_other_hosts_are_not(host):
+@pytest.mark.parametrize("host", ["localhost", "LOCALHOST.", "127.0.0.1", "127.0.0.1:8080", "127.1.2.3", "::1",
+                                  "[::1]:443", "0.0.0.0", "api.localhost", None, "", 443, b"localhost"])
+def test_this_machine_is_allowed(host):
     assert not net_guard.is_blocked(host)
+
+
+@pytest.mark.parametrize("host", ["paper-api.alpaca.markets", "data.alpaca.markets", "api.alpaca.markets",
+                                  "api.anthropic.com", "www.sec.gov", "data.sec.gov", "api.stlouisfed.org",
+                                  "api.gdeltproject.org", "api.github.com", "ntfy.sh", "hc-ping.com", "example.com",
+                                  "supabase.co.example.com", "8.8.8.8", "10.0.0.1", "localhost.evil.example",
+                                  "paper-api.alpaca.markets:443", b"api.anthropic.com"])
+def test_t6_11_every_other_host_is_refused(host):
+    """Audit 6, T-11 (#1688): an allow list. Not only Supabase and Nasdaq Trader: every service the code talks to,
+    and any other host, is refused in the test process."""
+    assert net_guard.is_blocked(host)
+
+
+def test_t6_11_a_lookup_of_the_paper_account_is_refused_and_recorded():
+    with pytest.raises(net_guard.BlockedHost):
+        socket.getaddrinfo("paper-api.alpaca.markets", 443)
+    assert any("paper-api.alpaca.markets" in a for a in net_guard.take())
 
 
 def test_the_guard_is_installed_in_this_process():
