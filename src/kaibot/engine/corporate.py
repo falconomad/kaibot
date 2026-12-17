@@ -20,7 +20,7 @@ from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
 from kaibot.broker.protocol import OrderRequest
 from kaibot.engine.core_common import _et, _posted_since, log
-from kaibot.engine.dividends import match_payment, open_accruals
+from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals
 from kaibot.engine.ledger import (
     CORPORATE_ACTIVITIES,
     CORPORATE_ACTIVITY_GROUPS,
@@ -61,6 +61,8 @@ class CorporateActions:
                                                                                                 "div_paid"))))
         if not b.sleeves and not due:  # nothing held and no accrued dividend waiting for its payment
             self._ca_fail, self._ca_split_wait = None, (today, {})
+            if self.corporate_actions is None and self._traded_lately(b):
+                self._flat_dividends(b, today)  # #1547 (E46-3): a stock sold since may still pay into the run
             self._ca_seen = (today, set())  # #1181: a late fill's holding then makes the late retry read
             if self.corporate_actions is None and self.daily is not None and self.recent_actions is not None:
                 self._adopt_split_credits_flat(b, today)  # #1181: support's credit after the book went flat
@@ -75,6 +77,7 @@ class CorporateActions:
                 if self.ex_dividends is not None:
                     self._accrue_dividends(b, today)
                 rows = self._match_dividend_payments(self._corporate_activities(today))
+                self._say_overdue_dividends(today)
                 self._ca_record_read = True  # `_announced_splits` clears it when Alpaca's record is unreadable
                 bpos = dict(self.broker.positions())
                 bq = {s: float(p["qty"]) for s, p in bpos.items()}
@@ -100,6 +103,9 @@ class CorporateActions:
         for a in acts:
             if self.corporate_actions is None and self._split_after_buy(b, a, today):
                 wait[a.symbol] = "shares bought on or after the ex-date: the split is not booked"
+                continue
+            if self.corporate_actions is None and a.kind == "dividend" and not b.holders(a.symbol):
+                self._book_unheld_dividend(b, a, rows)  # #1547 (E46-3): paid after the sale, no accrual
                 continue
             self._book_action(b, self._whole_split(b, a, bpos, rows) if self.corporate_actions is None else a)
         if self.corporate_actions is None:
@@ -949,6 +955,86 @@ class CorporateActions:
             self.store.event("dividend_booked", {"symbol": symbol, "ex_date": ex_date, "ref": ref, "ratio": None,
                                                  "cash": round(b.dividends_total - div0, 4), "note": None},
                              self._rid())
+
+    ACTIVITY_DAYS = 10  # the activities read's window (`_corporate_activities`)
+
+    def _traded_lately(self, b) -> bool:
+        """#1547 (E46-3): the run has a fill or an imported position within the activities read's window, so a
+        dividend of a stock it sold since may still be paid into its cash."""
+        since = (self.now() - timedelta(days=self.ACTIVITY_DAYS)).astimezone(_et()).date().isoformat()
+        rid = int(b.run_id)
+        return any(int(body.get("run_id", -1)) == rid and (not _trade_day(body) or _trade_day(body) >= since)
+                   for _, _, _, body in self.journal.entries(kinds=("fill", "position")))
+
+    def _flat_dividends(self, b, today: date) -> None:
+        """#1547 (audit 6, E46-3): the book is flat but traded within the activities read's window: the dividend
+        activities are read and those of stocks sold since are booked (`_book_unheld_dividend`). Before, nothing was
+        read while the book was flat and such a payment was never booked. A failed read is one
+        `corporate_actions_error` event; the next session start reads again (no buy is held: nothing is held)."""
+        try:
+            rows = self._match_dividend_payments(self._corporate_activities(today))
+            self._say_overdue_dividends(today)
+            acts = actions_from_activities([r for r in rows if r.get("activity_type") not in SPLIT_ROW_TYPES],
+                                           {}, {})
+        except Exception as e:
+            log.exception("dividend activities unavailable (flat book)")
+            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                         "action": "read again at the next session start"},
+                             self._rid())
+            return
+        for a in acts:
+            if a.kind == "dividend":
+                self._book_unheld_dividend(b, a, rows)
+
+    def _book_unheld_dividend(self, b, a: Action, rows: list[dict]) -> None:
+        """#1547 (audit 6, E46-3): a dividend activity (a DIV payment with no ex-date accrual, or its DIVNRA / DIVFEE
+        rows) of a stock no sleeve holds any more. The venue paid it into the account's cash after the run began, so
+        it is booked to the run's cash, once by its activity id, in the ledger's amount form (`by`, #1307): split
+        over the strategies by the shares each bought of the stock in this run (none: the run's cash only). Before,
+        `_book_action` dropped it for want of a holder and the ledger's cash stayed below the broker's for good.
+        A row posted before the run's cash baseline is already in that baseline and is not booked. Live only:
+        research's daily-store actions pay only holders (`_book_action`)."""
+        if a.amount is None or not a.ref.startswith("alpaca:") or a.ref in b.booked:
+            return
+        row = next((r for r in rows if f"alpaca:{r.get('id')}" == a.ref), None)
+        if row is None or not _posted_since(row, self._run_started()):
+            return
+        bought: dict[str, float] = {}
+        for f in self._run_trades(b, a.symbol):
+            if f["_kind"] == "position" or f.get("side") == "buy":
+                k = str(f.get("strategy"))
+                bought[k] = bought.get(k, 0.0) + float(f.get("qty") or 0)
+        tot = sum(q for q in bought.values() if q > 0)
+        by = {k: q / tot for k, q in bought.items() if q > 0} if tot > 0 else {}
+        div0 = b.dividends_total
+        self._book("dividend", {"run_id": b.run_id, "symbol": a.symbol, "ex_date": a.ex_date,
+                                "amount": float(a.amount), "ref": a.ref, "by": by})
+        if self.day is not None:
+            self.day.adjust += b.dividends_total - div0
+        if b.dividends_total != div0:
+            self.store.event("dividend_booked", {"symbol": a.symbol, "ex_date": a.ex_date, "ref": a.ref,
+                                                 "ratio": None, "cash": round(b.dividends_total - div0, 4),
+                                                 "note": "paid for shares no longer held (no ex-date accrual)"},
+                             self._rid())
+
+    def _say_overdue_dividends(self, today: date) -> None:
+        """#1593 (audit 6, E46-7): an accrual still unpaid long after its pay date (`dividends.overdue_accruals`)
+        is said once, ever (journalled `div_overdue` first): a `dividend_difference` event, paid 0. From then on it
+        no longer counts as receivable (`receivable(..., as_of)`), so the reconciliation shows the missing cash; the
+        owner's acceptance of that difference is its write-off. A late payment still matches the accrual."""
+        entries = self.journal.entries(kinds=("div_accrual", "div_paid", "div_overdue"))
+        said = {e[3].get("ref") for e in entries if e[2] == "div_overdue"}
+        for acc in overdue_accruals([e for e in entries if e[2] != "div_overdue"], today):
+            if acc["ref"] in said:
+                continue
+            self.journal.append("div_overdue", {"ref": acc["ref"], "run_id": acc.get("run_id"), "day": str(today)})
+            self.store.event("dividend_difference", {
+                "ref": acc["ref"], "symbol": acc.get("symbol"), "accrued": round(float(acc.get("amount") or 0), 2),
+                "paid": 0.0, "booked": 0.0, "overdue": True, "ex_date": acc.get("ex_date"),
+                "pay_date": acc.get("pay_date"),
+                "action": "the accrued dividend was never paid: the reconciliation now shows it as a cash "
+                          "difference; check the paper account, then accept the difference (its write-off)"},
+                self._rid())
 
     def _match_dividend_payments(self, rows: list[dict]) -> list[dict]:
         """S78: a DIV payment that pays an accrual is not booked again (journalled as `div_paid`); every other row

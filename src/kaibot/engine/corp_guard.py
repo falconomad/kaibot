@@ -38,6 +38,8 @@ MAX_PAGES = 10
 TYPES: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...]]] = {
     "forward_split": ("forward_splits", "split", ("symbol",), ("ex_date", "process_date")),
     "reverse_split": ("reverse_splits", "reverse split", ("symbol",), ("ex_date", "process_date")),
+    # #1528 (audit 6, D6-7): a stock dividend changes the share count like a split (ratio 1 + rate)
+    "stock_dividend": ("stock_dividends", "stock dividend", ("symbol",), ("ex_date", "process_date")),
     "unit_split": ("unit_splits", "unit split", ("old_symbol", "symbol"), ("ex_date", "effective_date",
                                                                           "process_date")),
     "spin_off": ("spin_offs", "spin-off", ("source_symbol", "symbol"), ("ex_date", "process_date")),
@@ -235,6 +237,14 @@ def parse_links(payload: dict) -> list[Link]:
             if sym and nr and orate and len(on) == 10:
                 out.append(Link("split", str(sym).upper(), "", on, nr / orate,
                                 f"alpaca-ca:{r.get('id') or f'{sym}:split:{on}'}"))
+    # #1528 (audit 6, D6-7): a stock dividend is booked as a split of ratio 1 + rate (`rate`: extra shares per
+    # share, as ingest/daily_bars.normalise_action reads it), so its SPLIT row has a record to be booked by
+    for r in block.get("stock_dividends") or []:
+        sym, rate = r.get("symbol"), _rate(r, "rate")
+        on = str(r.get("ex_date") or r.get("process_date") or "")[:10]
+        if sym and rate and len(on) == 10:
+            out.append(Link("split", str(sym).upper(), "", on, 1.0 + rate,
+                            f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}"))
     for r in block.get("name_changes") or []:
         old, new = r.get("old_symbol"), r.get("new_symbol")
         on = str(r.get("process_date") or r.get("ex_date") or "")[:10]
@@ -249,7 +259,7 @@ class RecentActions:
     (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger, stock_merger and, audit 3 #822,
     forward_split and reverse_split: the announced ratio a split is booked at)."""
 
-    TYPES = "spin_off,name_change,cash_merger,stock_merger,forward_split,reverse_split"
+    TYPES = "spin_off,name_change,cash_merger,stock_merger,forward_split,reverse_split,stock_dividend"  # D6-7
 
     LOOKBACK_DAYS = 10
 

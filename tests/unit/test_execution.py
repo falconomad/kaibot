@@ -5,7 +5,7 @@ runner through the order manager, and dividends accrued at the ex-date on the li
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -295,12 +295,19 @@ def test_alpaca_cash_dividends_are_read_from_the_corporate_actions_answer():
     asked = []
 
     class Data:
+        """#1538 (E36-1): answers as Alpaca documents it: `start` / `end` filter on `process_date` (a cash
+        dividend's pay date), not on the ex-date. The old fake returned the whole fixture whatever was asked."""
+
         def get(self, path, params):
             asked.append((path, params))
-            return payload
+            block = payload["corporate_actions"]
+            return {"corporate_actions": {k: [r for r in v if params["start"] <= str(r.get("process_date") or
+                                                                                      r.get("ex_date"))[:10]
+                                                <= params["end"]] for k, v in block.items()}}
 
     zzz = next(d for d in divs if d.symbol == "ZZZ")
-    got = ExDateDividends(Data())(zzz.ex_date, ["ZZZ"])
+    assert zzz.pay_date and zzz.pay_date > zzz.ex_date, "the fixture's dividend is processed after its ex-date"
+    got = ExDateDividends(Data())(date.fromisoformat(zzz.ex_date), ["ZZZ"])
     assert got and all(d.symbol == "ZZZ" and d.ex_date == zzz.ex_date for d in got)
     assert asked[0][0] == "/v1/corporate-actions" and asked[0][1]["types"] == "cash_dividend"
     assert ExDateDividends(Data())(zzz.ex_date, []) == [] and len(asked) == 1
