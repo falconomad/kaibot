@@ -1,5 +1,5 @@
 """Audit 6 B6-4 (#1520) and O6-9 (#1557): scripts/migration_body_check.py compares the live function bodies with the
-final definitions in migrations/, and the record carries its result for every migration applied from 0089 on.
+final definitions in migrations/, and the record carries its result for every migration applied from 0090 on.
 
 Before: nothing compared content. The history table proved that a name was recorded, not that its text went in; one
 body went live different from its file (0085, 16 Dec 2026) and was found by luck.
@@ -167,13 +167,13 @@ def _record(entry: str) -> str:
     return f"# x\n\n## What production has now\n\n{entry}\n\n## Apply in this order\n"
 
 
-def test_o6_9_an_applied_entry_from_0089_on_must_carry_a_clean_body_check():
-    files, hist = ["0088", "0089"], [("20261218000000", "0088_x"), ("20261218000100", "0089_y")]
-    plain = _record("- 0088: **applied by Product on 18 Dec 2026**\n- 0089: **applied by Product on 18 Dec 2026**")
+def test_o6_9_an_applied_entry_from_0090_on_must_carry_a_clean_body_check():
+    files, hist = ["0088", "0090"], [("20261218000000", "0088_x"), ("20261218000100", "0090_y")]
+    plain = _record("- 0088: **applied by Product on 18 Dec 2026**\n- 0090: **applied by Product on 18 Dec 2026**")
     diffs = rc.compare(files, hist, rc.record_status(plain), rc.record_dates(plain), [], rc.record_bodies(plain))
-    assert diffs == [d for d in diffs if "0089" in d] and len(diffs) == 1 and "body-check" in diffs[0]
-    ok = plain.replace("- 0089: **applied by Product on 18 Dec 2026**",
-                       "- 0089: **applied by Product on 18 Dec 2026; body check: 0 differences (201 functions)**")
+    assert diffs == [d for d in diffs if "0090" in d] and len(diffs) == 1 and "body-check" in diffs[0]
+    ok = plain.replace("- 0090: **applied by Product on 18 Dec 2026**",
+                       "- 0090: **applied by Product on 18 Dec 2026; body check: 0 differences (201 functions)**")
     assert rc.compare(files, hist, rc.record_status(ok), rc.record_dates(ok), [], rc.record_bodies(ok)) == []
 
 

@@ -233,12 +233,12 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
      (comments and whitespace aside) and ends with `body check: N differences`. Anything but 0: the database does
      not run the files; fix it with the file (or a new migration), never by hand in the SQL Editor.
   4. Mark the migration applied in "What production has now" **with the body check's result in its entry**, e.g.
-     `- 0089: **applied by Product on 18 Dec 2026, 21:05 UTC (history row ...; body check: 0 differences)**`.
-     From 0089 on the record check counts an applied entry without `body check: 0 differences` as a difference.
+     `- 0090: **applied by Product on 18 Dec 2026, 21:05 UTC (history row ...; body check: 0 differences)**`.
+     From 0090 on the record check counts an applied entry without `body check: 0 differences` as a difference.
   5. Run the record check: `0 differences`.
 - What it compares: every file has a history row (by `NNNN_` in the name, or the early unnumbered names in the
   script's `ALIASES`); every row names a file; numbered rows are in number order; this page's applied/pending
-  agrees with the history; from 0089 on, every applied entry names a clean body check. With `--service` it then
+  agrees with the history; from 0090 on, every applied entry names a clean body check. With `--service` it then
   prints the body check (`body check (report only): ...`, #1520) after its own lines; that part never changes the
   exit code, so a difference there is read in `logs/migration_record.log`, not raised as the Saturday alarm.
 

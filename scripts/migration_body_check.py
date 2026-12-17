@@ -23,7 +23,7 @@ Where the live side comes from (read-only either way):
 
 Output: one line per difference, then `body check: N differences (M functions compared)`. Exit 0 for none, 1 for
 one or more, 2 when the live functions could not be read. The record (docs/ops/migrations_pending.md) carries the
-result of this check for every migration applied from 0089 on (O6-9, #1557).
+result of this check for every migration applied from 0090 on (O6-9, #1557).
 """
 
 from __future__ import annotations

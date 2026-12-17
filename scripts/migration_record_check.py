@@ -130,7 +130,7 @@ def record_dates(text: str) -> dict[str, set[str]]:
 
 # O6-9 (#1557): from this migration on, an applied entry must carry the body check's clean result, written by whoever
 # applied it after running scripts/migration_body_check.py: "body check: 0 differences".
-BODY_CHECK_FROM = "0089"
+BODY_CHECK_FROM = "0090"
 BODY_OK_RE = re.compile(r"body check: 0 differences", re.I)
 
 
