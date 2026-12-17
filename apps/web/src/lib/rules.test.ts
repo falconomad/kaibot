@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
   experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
-  toWire, verdict, withEnter, withStay, type RuleFields,
+  toWire, usedByLine, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
 const f = (o: Partial<RuleFields> = {}): RuleFields => ({ ...DEFAULT_FIELDS, signals: ["mom_12_1"], ...o });
@@ -131,9 +131,19 @@ describe("what blocks Freeze and test", () => {
     expect(freezeBlocker(L, "x", okList, budget, true)).toBeNull();
     expect(freezeBlocker(f({ universe: "list", list: null }), "x", null, budget, true)).toMatch(/Choose one of your lists/);
   });
+  it("C7-13 (#1676): says which rules pick from a list", () => {
+    const r = (id: string, name: string, state: string, list: string | null) =>
+      ruleFrom({ id, name, state, fields: { universe: list ? { kind: "list", list_id: 1, list_name: list } : { kind: "sp500" }, signals: ["calm"],
+        holds: { top: 10, keep_until_rank: 20 }, cadence: { every: "month" }, filter: "none" } })!;
+    const rules = [r("1", "Calm AI", "draft", "AI"), r("2", "Old", "retired", "AI"), r("3", "Tested AI", "tested", "AI"), r("4", "Index", "draft", null)];
+    expect(usedByLine(rules, "AI")).toBe("Used by: Calm AI (draft), Tested AI (frozen, keeps its own copy)");
+    expect(usedByLine(rules, "Other")).toBeNull();
+  });
   it("the budget line never invents a count", () => {
     expect(budgetLine(null)).toBe("Tests left this month: not available yet (3 a month)");
-    expect(budgetLine(budgetFrom({ limit: 3, used: 1 }))).toBe("Tests left this month: 2 of 3");
+    expect(budgetLine(budgetFrom({ limit: 3, used: 1 }))).toBe("Tests left this month: 2 of 3 · new count on the 1st");
+    // C7-12 (#1676): always says when the count starts again
+    expect(budgetLine(budgetFrom({ limit: 3, used: 1, resets_on: "2027-01-01" }))).toMatch(/^Tests left this month: 2 of 3 · new count on Fri 1 Jan( 2027)?$/);
     expect(budgetFrom({ limit: 3 })).toBeNull();
     expect(nextMonth(new Date("2026-12-12T20:00:00Z"))).toBe("2027-01-01");
   });

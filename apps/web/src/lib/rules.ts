@@ -260,8 +260,20 @@ export function nextMonth(now: Date): string {
   return new Date(Date.UTC(m === 11 ? y + 1 : y, (m + 1) % 12, 1)).toISOString().slice(0, 10);
 }
 
+/** C7-12 (#1676): the line always says when the count starts again ("· new count on Fri 1 Jan"). */
 export const budgetLine = (b: Budget | null) =>
-  b ? `Tests left this month: ${b.left} of ${b.limit}` : `Tests left this month: ${NOT_YET} (${BUDGET_PER_MONTH} a month)`;
+  b ? `Tests left this month: ${b.left} of ${b.limit} · new count on ${b.resetsOn ? dateWord(b.resetsOn) : "the 1st"}`
+    : `Tests left this month: ${NOT_YET} (${BUDGET_PER_MONTH} a month)`;
+
+/** C7-13 (#1676): the rules that pick from a list, in words ("Used by: 12-month leaders (draft)"), retired ones left
+ *  out; null when none. A frozen rule keeps its own copy of the list, so it is named as frozen. */
+export function usedByLine(rules: StoredRule[], list: string): string | null {
+  const users = rules.filter((r) => r.state !== "retired" && r.fields.universe === "list" && r.fields.list === list);
+  if (!users.length) return null;
+  const word = (r: StoredRule) => (r.state === "draft" ? "draft" : r.state === "experiment" ? "on paper" : "frozen, keeps its own copy");
+  const shown = users.slice(0, 3).map((r) => `${r.name} (${word(r)})`);
+  return `Used by: ${shown.join(", ")}${users.length > 3 ? ` and ${users.length - 3} more` : ""}`;
+}
 export const BUDGET_WHY = [
   "Every test of an idea makes a lucky result more likely, so every test raises the pass mark for all your ideas.",
   `A small number a month keeps the pass mark meaningful. Drafts are free; only "Freeze and run the test" uses one.`,
