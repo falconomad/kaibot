@@ -15,6 +15,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "rea
 import { Link, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
+import { RuleTrack } from "../components/RuleTrack";
 import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
 import { ThemeLists } from "../components/ThemePick";
@@ -299,6 +300,8 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
         <h1 className="page-title">{title}</h1>
         {nameField}
       </>}
+      {/* C7-4 (#1613): where a draft stands on the road; the next step is "Freeze and test" */}
+      <RuleTrack state="draft" compact />
       {phone ? <p className="rules-tools">{describeBtn}</p>
         : <p className="rules-describe">{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>}
       {(!phone || save.kind === "error") && status}
