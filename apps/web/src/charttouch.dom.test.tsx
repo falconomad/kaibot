@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { PotChart } from "./components/PotChart";
 import { PriceChart } from "./components/PriceChart";
-import { ResultChart, yearMarks, yearRows } from "./components/ResultChart";
+import { ResultChart, indexFrom, yearMarks, yearRows } from "./components/ResultChart";
 import type { Curve } from "./lib/model";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -148,5 +148,32 @@ describe("S7-3 (C7-5, B7-14): the rule result chart", () => {
     expect(legend()).toContain("At the end");
     const rows = [...el.querySelectorAll(".result-years tbody tr")].map((r) => r.textContent);
     expect(rows[1]).toBe("2020+10.0%+10.0%");
+  });
+
+  it("C7-6 (#1614): shades the part kept unseen and names it; the frozen day is said, and drawn when inside", () => {
+    expect(indexFrom(series, "2021-06-01")).toBe(4);
+    expect(indexFrom(series, "2018-01-01")).toBeNull();
+    expect(indexFrom(series, "2023-01-01")).toBeNull();
+    width = 340;
+    act(() => root.render(<ResultChart series={series} unseenFrom="2021-06-01" frozenOn="2026-12-10T21:00:00Z" />));
+    expect(el.querySelector(".result-unseen rect")).not.toBeNull();
+    expect(svgText()).toContain("kept unseen →");
+    expect(el.querySelector(".result-frozen")).toBeNull();
+    const cap = el.querySelector("figcaption")!.textContent!;
+    expect(cap).toContain("shaded: kept unseen from Fri 31 Dec 2021 by this test");
+    expect(cap).toMatch(/frozen on Thu 10 Dec( 2026)?, after the last price in this test/);
+    expect(el.querySelector("svg")!.getAttribute("aria-label")).toContain("Shaded from Fri 31 Dec 2021: the prices this test kept unseen.");
+    // the finger in the unseen part says so
+    pointer(el.querySelector("svg")!, "pointerdown", 340 - 10);
+    expect(legend()).toContain("kept unseen");
+    pointer(el.querySelector("svg")!, "pointerup", 0);
+    // the usual case: the unseen prices start after the series; a band at the right stands for them, with no line in it
+    act(() => root.render(<ResultChart series={series} unseenFrom="2023-01-01" frozenOn="2020-06-01" />));
+    expect(el.querySelector(".result-unseen rect")).not.toBeNull();
+    expect(svgText()).toContain("unseen");
+    expect(svgText()).toContain("from 2023");
+    expect(el.querySelector("figcaption")!.textContent).toContain("right: kept unseen from Sun 1 Jan 2023, prices this test did not look at (not drawn)");
+    expect(el.querySelector("svg")!.getAttribute("aria-label")).toContain("Prices from Sun 1 Jan 2023 on were kept unseen by this test and are not drawn.");
+    expect(el.querySelector(".result-frozen text")!.textContent).toBe("frozen");
   });
 });

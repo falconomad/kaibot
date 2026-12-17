@@ -86,7 +86,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
         </ul>
         <section className="card" aria-labelledby="ch-h">
           <h2 id="ch-h">The rule against the same amount in SPY</h2>
-          {res && res.series.length > 1 ? <ResultChart series={res.series} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
+          {res && res.series.length > 1 ? <ResultChart series={res.series} unseenFrom={res.keptUnseenFrom} frozenOn={r.frozenAt} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
           {facts && <p className="muted num" style={{ marginBottom: 0 }}>{facts}</p>}
         </section>
         <section className="card" aria-labelledby="ku-h">
