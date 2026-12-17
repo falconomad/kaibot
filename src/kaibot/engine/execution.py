@@ -187,17 +187,19 @@ class PreSendGate:
         return None
 
 
-def name_ceiling_cut(qty: float, price: float | None, room: float | None) -> str | CashCut | None:
+def name_ceiling_cut(qty: float, price: float | None, room: float | None,
+                     what: str = "name") -> str | CashCut | None:
     """Audit 6, R6-1 (the value cap): the hard per-name ceiling at send time. `room`: the $ the name may still take
     (BOOK_HARD_CEILINGS.max_name_pct of equity, less what every rule holds and has working in it, at `price`).
     None: the buy fits (or there is nothing to judge: no price, which the cash budget withholds, or no room
-    known, which the caller withholds); a `CashCut` to the whole shares that fit; else a withheld reason. Pure."""
+    known, which the caller withholds); a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
+    `what`: the hard ceiling that binds (#1559: name, gross, overnight or sector, `gate.book_room`), for the text."""
     if room is None or not (price is not None and math.isfinite(price) and price > 0) or not math.isfinite(room):
         return None
     if float(qty) * float(price) <= room + 1e-6:
         return None
     fit = min(int(math.floor(max(room, 0.0) / float(price) + 1e-9)), int(qty) - 1)
-    said = (f"name ceiling: {float(qty):g} shares at {float(price):.2f} would take the name past the hard ceiling "
+    said = (f"{what} ceiling: {float(qty):g} shares at {float(price):.2f} would take the {what} past the hard ceiling "
             f"(room ${max(room, 0.0):,.0f})")
     if fit >= 1:
         return CashCut(fit, f"{WITHHELD}reduced to {fit} of {float(qty):g} shares; {said}")

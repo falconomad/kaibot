@@ -350,7 +350,93 @@ def size_position(p: Proposal, s: Snapshot, pol: RiskPolicy,
     return max(cands[binding], 0), binding, cands
 
 
+def book_room(symbol: str, equity: float, book: Mapping[str, float], sectors: Mapping[str, str | None],
+              lim: BookLimits = BOOK_HARD_CEILINGS) -> tuple[float, str]:
+    """Audit 6, R6-1 (#1559): the $ a multi-day BUY of `symbol` may still add at send time without taking the
+    finished book past the book caps of `lim` (the live caller passes BOOK_HARD_CEILINGS: a backstop to the
+    builder, which sizes at the level's tighter caps): per name (`max_name_pct`), gross with the cash floor
+    (min(`max_gross_pct`, 100 - `min_cash_pct`)), overnight (`max_overnight_pct`) and sector (`max_sector_pct`;
+    a stock without a sector is its own sector, as the ranked fill counts it). Returns (room $ >= 0, the binding
+    check). Pure; fail closed: a non-finite or negative holding, or an equity that is not a positive finite
+    number, gives (0.0, "inputs_finite").
+
+    `book`: $ per symbol held or working to buy, every rule together, at send-time prices (`held_value`: a stock
+    without one at the higher of its last close and its cost). The multi-day book is
+    the whole book (the intraday path is retired), so gross and overnight are the same sum today.
+
+    Not re-checked here: the gap scenario (`max_gap_loss_pct`). Its only input besides prices is ATR(20) from the
+    same daily view the builder sized with, so a send-time copy would repeat the builder's number; at the 10% floor
+    alone it is at most 10% of a book capped at 99%, under every ceiling. An oversize from a wrong ATR is a value
+    error, which the per-name and gross caps here, the value cap and the cash budget bound."""
+    if not _finite(equity, 0.0, strict=True) or not all(_finite(v, 0.0) for v in book.values()):
+        return 0.0, "inputs_finite"
+
+    def sector(sym: str) -> str:
+        return sectors.get(sym) or f"own:{sym}"
+
+    total = sum(book.values())
+    mine = sector(symbol)
+    rooms = {
+        "name_pct": equity * lim.max_name_pct / 100 - book.get(symbol, 0.0),
+        "gross_pct": equity * min(lim.max_gross_pct, 100 - lim.min_cash_pct) / 100 - total,
+        "overnight_pct": equity * lim.max_overnight_pct / 100 - total,
+        "sector_pct": equity * lim.max_sector_pct / 100 - sum(v for s, v in book.items() if sector(s) == mine),
+    }
+    binding = min(rooms, key=rooms.get)
+    return max(rooms[binding], 0.0), binding
+
+
+def held_value(shares: float, price: float | None, last_close: float | None = None,
+               cost: float | None = None) -> float | None:
+    """#1782 (seed 162): the $ a holding (or working buy) counts for in `book_room`. At its send-time `price` when
+    that is a positive finite number; else conservatively at the higher of its `last_close` and its `cost` (each
+    used only when positive and finite), so one stock without a quote does not stop the book's other buys. None
+    when nothing bounds it (or `shares` is not a finite number >= 0): the caller then fails closed. Pure."""
+    if not _finite(shares, 0.0):
+        return None
+    if _finite(price, 0.0, strict=True):
+        return float(shares) * float(price)
+    bounds = [float(x) for x in (last_close, cost) if _finite(x, 0.0, strict=True)]
+    return float(shares) * max(bounds) if bounds else None
+
+
+def _finite(x, low: float | None = None, strict: bool = False) -> bool:
+    """A real number (not a bool), finite, and >= `low` (> `low` with `strict`) when `low` is given."""
+    if isinstance(x, bool) or not isinstance(x, int | float) or not math.isfinite(x):
+        return False
+    return low is None or (x > low if strict else x >= low)
+
+
+def bad_inputs(p: Proposal, s: Snapshot) -> list[str]:
+    """Audit 6, T6-9 (#1688): the names of the numbers of `p` and `s` that are not finite, or are negative (or zero)
+    where they cannot be. Empty: every number is usable. Pure. `Proposal.atr` is judged by its own check
+    (`atr_known`, multi-day buys only; the intraday path does not read it)."""
+    bad = [n for n, x in (("equity", s.equity), ("day_start_equity", s.day_start_equity),
+                          ("entry", p.entry), ("stop", p.stop)) if not _finite(x, 0.0, strict=True)]
+    bad += [n for n, x in (("open_positions", s.open_positions), ("entries_today", s.entries_today),
+                           ("symbol_exposure", s.symbol_exposure), ("open_risk", s.open_risk),
+                           ("quote_age_s", s.quote_age_s)) if not _finite(x, 0.0)]
+    if s.run_peak_equity is not None and not _finite(s.run_peak_equity, 0.0, strict=True):
+        bad.append("run_peak_equity")
+    if s.buying_power is not None and not _finite(s.buying_power):
+        bad.append("buying_power")
+    for n in ("gross_exposure", "overnight_exposure", "sector_exposure", "gap_loss"):
+        x = getattr(s, n)
+        if x is not None and not _finite(x, 0.0):
+            bad.append(n)
+    if p.target is not None and not _finite(p.target, 0.0, strict=True):
+        bad.append("target")
+    return bad
+
+
 def evaluate(p: Proposal, s: Snapshot, pol: RiskPolicy, book: BookLimits | None = None) -> Verdict:
+    """The verdict on one proposal. Audit 6, T6-9 (#1688): a number of the proposal or snapshot that is not finite,
+    or is negative (or zero) where it cannot be (`bad_inputs`), is one FAIL check `inputs_finite` and nothing else
+    is judged: never approved, never raises (a NaN peak used to read as "no drawdown")."""
+    bad = bad_inputs(p, s)
+    if bad:
+        return Verdict(False, 0, "inputs_finite", 0.0,
+                       [Check("inputs_finite", State.FAIL, ", ".join(bad), "finite and in range")])
     checks: list[Check] = []
 
     def hard(rule: str, ok: bool, actual, limit) -> None:
