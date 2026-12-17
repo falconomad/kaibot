@@ -158,3 +158,14 @@ def test_the_script_says_web_page_when_every_url_answers_one(m, tmp_path, capsys
     assert mod.main(["--data", str(tmp_path)]) == 0
     last = capsys.readouterr().out.strip().splitlines()[-1]
     assert last.startswith("UNREADABLE") and "web page" in last
+
+
+def test_d6_6_the_second_share_classes_the_fund_holds_are_not_a_difference(m, tmp_path):
+    """#1527 (audit 6, D6-6): the fund lists GOOG, FOX and NWS beside GOOGL, FOXA and NWSA (index lines both); the
+    check used to call them "held, not in our list" every night, so it could never say OK."""
+    fund = sorted({*ih.our_tickers(m, D3).values(), *(t for t in m.members_on(D3) if t in pit.SECONDARY_CLASSES)})
+    assert {"GOOG", "GOOGL"} <= set(fund)
+    for d in (D1, D2, D3):
+        rep = ih.run(m, holdings(d, fund), tmp_path, datetime(d.year, d.month, d.day, 23, tzinfo=UTC))
+    assert rep["verdict"] == "OK", rep["why"]
+    assert not [x for x in rep["differences"] if x["ticker"] in ("GOOG", "FOX", "NWS")]

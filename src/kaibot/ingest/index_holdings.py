@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from kaibot.ingest import nyse_sessions as ns
+from kaibot.ingest.sp500_pit import SECONDARY_CLASSES
 
 SOURCE = "ishares_holdings"
 # #1494: on 15 Dec 2026 the .ajax download answered with the fund's web page (0 equity lines, no date); the page names
@@ -91,11 +92,16 @@ def parse_holdings(text: str) -> tuple[date | None, list[str]]:
 
 
 def our_tickers(m, d: date) -> dict[str, str]:
-    """normalised ticker -> the membership's ticker, for each company in the index on `d`."""
+    """normalised ticker -> the membership's ticker, for each company in the index on `d`, plus each second share
+    class the index holds that day (#1527, audit 6 D6-6: GOOG, FOX, NWS are index lines and fund lines too; without
+    them the comparison warned every night)."""
     out = {}
     for c in m.companies_on(d):
         t = m.ticker_on(c, d) or c.partition("#")[0]
         out[norm_ticker(t)] = t
+    for t in m.members_on(d):
+        if t in SECONDARY_CLASSES:
+            out[norm_ticker(t)] = t
     return out
 
 
