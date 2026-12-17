@@ -11,6 +11,8 @@
   --r-tag: 8px; --r-input: 12px; --r-row: 16px; --r-card: 24px; --r-pill: 999px;
   --tap: 44px; --tab-item: 48px; --row: 64px; --btn: 52px; --topbar: 72px;
   --d-fast: 120ms; --d-base: 200ms; --d-sheet: 320ms; --d-sheet-out: 240ms;
+  /* #1661: a press shows at once and eases out on release in --press-out */
+  --press-out: var(--d-fast);
   --ease-out: cubic-bezier(.4, 0, 1, 1);
   --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
 }
