@@ -95,7 +95,7 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
           {save.kind === "error" ? save.text
             : blocker && keys.length ? blocker
             : keys.length ? `Saves ${check.info?.accepted ?? 0} checked stocks as “${name}”${refused ? `; ${refused} refused ${refused === 1 ? "is" : "are"} left out` : ""}. You can edit it later like any list.`
-            : `Pick one or more themes. A rule needs at least ${LIST_MIN} stocks, so most rules need two or more themes.`}
+            : `Pick one or more themes. A list needs at least as many stocks as the rule holds (${LIST_MIN} to 30), so a rule that holds many needs two or more themes.`}
         </span>
       </div>
     </div>

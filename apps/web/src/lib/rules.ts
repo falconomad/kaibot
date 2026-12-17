@@ -85,8 +85,22 @@ export const signalOf = (id: SignalId): SignalOpt => menu.find((s) => s.id === i
 export const ENTER_MIN = 5;
 export const ENTER_MAX = 30;
 export const STAY_MAX = 100;
-/** A list needs at least this many accepted names to be a rule's universe (audit5 6.7, R4 field 1). */
-export const LIST_MIN = 20;
+/** B7-4 (#1621): the one rule for a list, the server's (0073 rule_blockers: `cardinality(syms) < hold_top` gives
+ *  list_too_small): a list needs at least as many stocks as the rule holds. A rule holds at least ENTER_MIN, so this is
+ *  the smallest list any rule can use. (The old on-screen floor of 20 was not the server's rule and is gone.) */
+export const LIST_MIN = 5;
+/** The most stocks a rule can hold from a list of `size` (null: no list, the menu's maximum). */
+export const holdsMax = (size: number | null): number => (size === null ? ENTER_MAX : Math.max(ENTER_MIN, Math.min(ENTER_MAX, size)));
+/** A list's fit for a rule, said where the list is chosen and in Stock lists. */
+export function listFit(size: number): string {
+  if (size < LIST_MIN) return `too small for a rule: a rule holds at least ${LIST_MIN} stocks, so its list needs ${LIST_MIN} or more`;
+  return `a rule from it can hold up to ${Math.min(size, ENTER_MAX)}`;
+}
+/** The rule as it may be with this list: "Buys from the top" brought down to the list's size (never below ENTER_MIN). */
+export function fitToList(f: RuleFields, size: number | null): RuleFields {
+  if (size === null || size < ENTER_MIN || f.enterN <= size) return f;
+  return withEnter(f, size);
+}
 export const WHY_MAX = 280;
 /** 0073: `name text check (length(name) between 1 and 40)`; a longer name was refused by the server on save. */
 export const NAME_MAX = 40;
@@ -214,7 +228,8 @@ export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null,
     if (!list) return "Checking your list…";
     if (list.checking) return `Checking ${list.checking} ticker${list.checking === 1 ? "" : "s"} of “${list.name}”…`;
     if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in Stock lists first.`;
-    if (list.accepted < LIST_MIN) return `A list needs at least ${LIST_MIN} accepted stocks; “${list.name}” has ${list.accepted}.`;
+    if (list.accepted < LIST_MIN) return `“${list.name}” has ${list.accepted} accepted stock${list.accepted === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so its list needs at least ${LIST_MIN}. Add stocks in Stock lists.`;
+    if (list.accepted < f.enterN) return `“${list.name}” has ${list.accepted} accepted stocks and the rule holds ${f.enterN}. A list needs at least as many stocks as the rule holds: hold ${list.accepted} or fewer, or add stocks.`;
   }
   if (!why.trim()) return "Write one line on why this should work.";
   if (!storage) return "Freezing needs the rule storage, which is not ready yet. Your draft is kept.";
