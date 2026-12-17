@@ -175,9 +175,14 @@ def main(argv: list[str] | None = None) -> dict:
         from kaibot.replay import multiday_core as mc
 
         rule = SimpleNamespace(opened=rule_run.opened, resized=rule_run.resized)
+        from kaibot.replay.multiday import costs_for
+
+        # S6-13 (#1596): the random portfolios at the rule's own cost model (#578), like for like
         control = mc.exposure_matched_control(market, pol, mc.VERSIONS["trend_momentum"], rule_run.book, rule,
                                               rule_run.i0, rule_run.i1, runs=runs_ctl, seed=CONTROL_SEED,
-                                              equity0=100_000.0, pool=candidate_pool(data))
+                                              equity0=100_000.0, pool=candidate_pool(data),
+                                              costs=costs_for(a.cost_model))
+        control["cost_model"] = a.cost_model
     spy_tr = data.spy_tr[i0:i1 + 1] if data.spy_tr is not None else None
     have_tr = spy_tr is not None and np.isfinite(np.asarray(spy_tr, dtype=float)).all()
     spy_c = data.sig_unfilled_c[:, data.spy]
