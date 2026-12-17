@@ -85,7 +85,8 @@ decision, journalled with its reason (`md_decision.outside_view`, the target lis
 `spin_off_adopted`), as the pre-registrations have it (trend_momentum choice 6: a holding outside the ranked
 universe is sold; Amendment 7.2: a spin-off's shares are sold), and `_plan` sends it as a full-position sale without
 a daily bar (#780). The rule's look-up of such a name used to raise KeyError on every decision evening: no decision,
-no sale, no buy. A held stock the integrity gate dropped tonight is not such a name: its rule waits, as before.
+no sale, no buy. A held stock the integrity gate dropped tonight is not such a name: it is kept as it is and the
+rule decides the rest (#1523; it used to hold the whole rule's decision).
 A decision step that raises, for any reason, stops only its own rule that tick; the heartbeat and one
 `multi_day_error` event (step `decision`) give the rule, the session, the error and the symbol.
 
@@ -408,6 +409,19 @@ def sold_outside(tl: TargetList | None, outside: Mapping[str, str]) -> TargetLis
                    features={**tl.features, "sell": sell})
 
 
+def kept_held(tl: TargetList | None, kept: Mapping[str, str]) -> TargetList | None:
+    """#1523 (audit 6, D6-2): the rule's target list with the held names the integrity gate dropped tonight (`kept`:
+    symbol -> why) kept as they are: first in `weights` (a held name missing from the weights is sold), in `keep`,
+    and listed in the feature `kept_as_is`, which the send reads to leave their positions unchanged (no resize on
+    prices that failed the check). No target list or nothing kept: unchanged."""
+    if tl is None or not kept:
+        return tl
+    weights = {**{s: 1.0 for s in kept}, **{s: w for s, w in tl.weights.items() if s not in kept}}
+    keep = [*kept, *(s for s in tl.features.get("keep") or [] if s not in kept)]
+    buy = [s for s in tl.features.get("buy") or [] if s not in kept]
+    return replace(tl, weights=weights, features={**tl.features, "keep": keep, "buy": buy, "kept_as_is": dict(kept)})
+
+
 def target_from_json(d: dict | None) -> TargetList | None:
     if d is None:
         return None
@@ -503,7 +517,7 @@ class StoreLoader:
     integrity gate (kaibot.ingest.daily_integrity.StoreGate, #230): a structural error, a bad bar in SPY or a sector
     ETF, more than 1% of the stocks failing, or an unreadable file: StoreFailedCheck (no decision for any rule).
     Otherwise a stock with a bad bar is dropped from the evening's view (never bought; `data.dropped`, key ->
-    reason), and a rule that holds a dropped stock does not decide (`LiveDaily.after_close`). Live, a held company
+    reason), and a rule that holds a dropped stock keeps it as it is and decides the rest (#1523). Live, a held company
     whose bars stop is the venue's business (Alpaca books a delisting), so the research runner's terminal closes
     are dropped. docs/ops/daily_bars.md says what to do when the gate trips.
 
@@ -1833,31 +1847,34 @@ class LiveDaily:
                     self.event("multi_day_waiting", {"strategy": r.name, "session": str(closed), "why": str(e)[:200]})
                 self._late_check(closed, r.name, str(e))
                 continue
-            held = {s: q for s, (q, _) in self.account.held(r.name).items()}
-            hit = sorted(set(data.dropped) & set(held))
-            if hit:  # a held stock failed the check: never through the "not in the view" path (it would sell it)
-                why = "held " + "; ".join(data.dropped[s] for s in hit)
-                self._failed_check.add(r.name)
-                if self._waiting.get(r.name) != why[:200]:
-                    self._waiting[r.name] = why[:200]
-                    self.event("multi_day_waiting", {"strategy": r.name, "session": str(closed), "why": why[:200]})
-                self._late_check(closed, r.name, why)
-                continue
+            held = all_held = {s: q for s, (q, _) in self.account.held(r.name).items()}
+            # #1523 (audit 6, D6-2): a held stock that failed the check tonight is kept exactly as it is (never through
+            # the "not in the view" path, which would sell it; never resized on prices that failed) and the rule
+            # decides the rest. It used to hold the whole rule's decision (no sale or buy of any name) for up to 5
+            # sessions, so a held stock's real fall of a split's size cost the week's rebalance
+            kept_as_is = {s: data.dropped[s] for s in sorted(set(data.dropped) & set(held))}
+            if kept_as_is:
+                self.event("multi_day_held_kept", {"strategy": r.name, "session": str(closed),
+                                                   "kept": {s: w[:200] for s, w in kept_as_is.items()}})
+                held = {s: q for s, q in held.items() if s not in kept_as_is}
             # Audit 3, E-2: the rule judges the held names the view has a column for (`held`, from here on). A held
             # name without one (a ticker change the ledger adopted, a spin-off's shares not sold yet, a key that
             # left the store) is not the rule's to look up: it raised KeyError there and stopped every decision of
             # the rule. It is a sale of this decision with its own reason (`outside`), as the pre-registrations
             # have it (a holding outside the ranked universe is sold; a spin-off's shares are sold whatever the
             # rule decides). `holdings`: every held name, as the record and the event keep them
-            holdings = held
-            outside = self._outside_view(r.name, holdings, data)
-            held = {s: q for s, q in holdings.items() if s not in outside}
+            holdings = all_held
+            outside = self._outside_view(r.name, held, data)
+            held = {s: q for s, q in held.items() if s not in outside}
             self._waiting.pop(r.name, None)
             self._late_done(closed, r.name)
             self._failed_check.discard(r.name)
             if data.dropped:
-                text = "decided without " + ", ".join(sorted(data.dropped)) + ": daily prices failed the check ("
-                text += "; ".join(data.dropped[s] for s in sorted(data.dropped)) + ")"
+                left = sorted(s for s in data.dropped if s not in kept_as_is)
+                text = "; ".join([*(["kept " + ", ".join(kept_as_is) + " as held"] if kept_as_is else []),
+                                  *(["decided without " + ", ".join(left)] if left else [])])
+                text += ": daily prices failed the check (" + "; ".join(data.dropped[s] for s in sorted(data.dropped))
+                text += ")"
                 self._dropped[r.name] = (str(fill), text[:240])
                 self.event("multi_day_view_dropped", {"strategy": r.name, "session": str(closed),
                                                       "dropped": {s: w[:160] for s, w in data.dropped.items()}})
@@ -1871,6 +1888,7 @@ class LiveDaily:
                                        uni["not_mapped"], uni["no_bar"], uni["no_sector"])
             tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
             tl = sold_outside(tl, outside)
+            tl = kept_held(tl, kept_as_is)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
@@ -1905,7 +1923,7 @@ class LiveDaily:
         """The held names the evening's view has no column for -> why each is sold: `spin_off_adopted` for shares a
         spin-off credited (`Account.adopted`: the send sells them whatever the rule decided), else NOT_IN_VIEW (the
         send's reason for a held name outside the view). In the ledger's order. A name the integrity gate dropped
-        tonight is never here: a rule that holds one does not decide (`_decide`)."""
+        tonight is never here: it is kept as held (`_decide`, #1523)."""
         out = [s for s in held if s not in data._col]
         if not out:
             return {}
@@ -3202,7 +3220,8 @@ class LiveDaily:
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session), "why": str(e)[:200]})
             _, targets = plan_session(r.builder, None, r.name, {}, pending, None, 0, 0.0, 0.0)
             return self._planned(r, session, rid, prev, targets, None)
-        hit = sorted(set(data.dropped) & (set(held) | set(tl.weights)))
+        kept = {s for s in (tl.features.get("kept_as_is") or {}) if s in held}  # #1523: never resized, never sold
+        hit = sorted((set(data.dropped) & (set(held) | set(tl.weights))) - kept)
         if hit:  # the store changed since the decision (restart) and a name of it now fails the check: no new
             # sizing on those prices, only the sales already pending (as when the view went away)
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
@@ -3212,6 +3231,11 @@ class LiveDaily:
             return self._planned(r, session, rid, prev, targets, None)
         live = with_session(data, session, self.account.splits(session))
         i = len(live.dates) - 1
+        if kept:  # #1523: no close and no ATR for a name kept as held: the builder keeps its position as it is
+            live.px = live.px.copy()
+            for s in kept:
+                if s in live._col:
+                    live.px[:, live._col[s]] = np.nan
         # #780: a name the decision wants that the view has no column for is not bought (it cannot be sized): left
         # out, journalled (`not_sent`, reason `no_daily_bar`), said once; the rest of the plan goes out
         not_sent = {s: NO_DAILY_BAR for s in tl.weights if s not in live._col}

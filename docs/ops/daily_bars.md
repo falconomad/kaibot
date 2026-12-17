@@ -270,8 +270,8 @@ its 600-day look-back). The heartbeat's `multi_day.note` says which case applies
 | Case | Engine | Heartbeat |
 |---|---|---|
 | One stock (up to 1% of the view) with `bad_price`, `ohlc_order`, `bad_volume` or `not_a_session`, **not held** | left out of tonight's view (never bought), the rule decides on the rest | `decided without X: daily prices failed the check (...)` |
-| The same in a stock the rule **holds** | that rule does not decide tonight; it keeps the position (nothing is sold because of the check) | `no decision today: daily prices failed the check (held X: ...)` |
-| A stock whose raw close stepped by a **split ratio** in its last 5 bars with no split in the corporate-actions table (#850: whole ratios 2-200, fractional forward splits from 5-for-4; a rise only at a whole reverse ratio) | left out of tonight's view; a rule that **holds** it waits (no decision, no "gap" sale on a wrong adjusted series) for at most 5 sessions. After that a real fall is the rule's to judge, and buys stay blocked for 60 sessions (`split_not_applied`). Add the split to `src/kaibot/ingest/corporate_action_fixes.csv` (with its source) and it clears at the next fetch | `... split_not_applied: close ratio 0.667 and no split in the corporate-actions table (a split the table lacks? the rule waits at most 5 sessions; ...)` |
+| The same in a stock the rule **holds** | the position is kept exactly as it is (not sold, not resized) and the rule decides the rest (#1523); event `multi_day_held_kept` | `kept X as held: daily prices failed the check (...)` |
+| A stock whose raw close stepped by a **split ratio** in its last 5 bars with no split in the corporate-actions table (#850: whole ratios 2-200, fractional forward splits from 5-for-4; a rise only at a whole reverse ratio) | left out of tonight's view; a rule that **holds** it keeps that position as it is (no "gap" sale on a wrong adjusted series) for at most 5 sessions and decides the rest (#1523). Not held at all when a second witness says it is a real move: the step day traded at 3x or more its usual dollar volume (a split leaves dollar volume as it was) and Alpaca's adjusted series, if it covers the day, shows no split there; then the rule judges the fall itself. After 5 sessions a real fall is the rule's to judge, and buys stay blocked for 60 sessions (`split_not_applied`). **A split**: add it to `src/kaibot/ingest/corporate_action_fixes.csv` (with its source); it clears at the next fetch. **A real move** the witness missed: add `KEY,DATE` (the step's bar) to `src/kaibot/ingest/real_moves.csv`; from the next evening the rule judges that stock again. Never add a fake split for a real move | `... split_not_applied: close ratio 0.667, no split in the table (dollar volume 1.0x usual); kept as is up to 5 sessions. Real move: KEY,DATE in ingest/real_moves.csv; ...` |
 | SPY or a sector ETF, any structural error (`duplicate_date`, `unsorted`, `early_available`), more than 1% of the stocks, or a bars file that cannot be read | no rule decides; positions are kept, pending sales and the book's own run end still work | `no decision today: daily prices failed the check (...)` |
 
 Live, `early_available` means a bar stamped before 20:15 ET of its session, which is the stamp the store itself
@@ -287,7 +287,7 @@ stock that is not held, nothing else is needed: the gate leaves it out every eve
 
 **Quarantine.** Do not move or delete a bars file to get rid of a finding. A held stock that is missing from the
 store is sold by the daily path ("not in the daily view"). If a held stock's bars cannot be repaired, decide with
-Product whether to close the position by hand. Until then that rule does not decide.
+Product whether to close the position by hand. Until then that position is kept as it is and the rule decides the rest.
 
 ## Custom-list tickers (#1015)
 
@@ -381,4 +381,5 @@ plan table):
   20; splits and stock dividends of the table taken out) is dropped by both readers (`DailyStore.bars`, `panel`) with
   a warning in the log, and `panel` names it in `notes["volume_dropped"]`. Only earlier bars set the median (point in
   time). The nightly check lists each as `volume_bound` (a warning: it never fails the run). A held name whose newest
-  bar is dropped has no bar that evening, so its rule waits, as for any stock the daily view drops.
+  bar is dropped has no bar that evening, so it is not rankable and its rule sells it (reason `rank`) at its next
+  decision; the gate does not report the dropped bar (#1524).

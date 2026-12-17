@@ -839,21 +839,25 @@ def _hold_b(a):
     a.ticks(a.open1, 30, 390)
 
 
-def test_a_held_stock_that_fails_the_check_means_no_decision_and_no_sale(tmp_path, monkeypatch):
-    """#230 (QA-Ops proposal, point 3): the gate dropped B from the evening's view and the rule holds B. Deciding on
-    the rest would route B through the "not in the view" path, which sells it: so no decision for this rule, B is
-    kept, and the heartbeat says why."""
+def test_a_held_stock_that_fails_the_check_is_kept_and_the_rule_decides(tmp_path, monkeypatch):
+    """#230 (QA-Ops proposal, point 3), changed by #1523 (audit 6, D6-2): the gate dropped B from the evening's view
+    and the rule holds B. B is never routed through the "not in the view" path (which sells it) and never resized
+    on prices that failed: it is kept exactly as it is, and the rule decides the rest (it used to make no decision
+    at all, so one flagged holding froze every sale and buy of the rule). The event and the heartbeat say so."""
     why = f"1 bad bar in 1 key: B {DAY1} ohlc_order"
     a = DailyAccount(tmp_path, monkeypatch, dropped={"B": why})
     _hold_b(a)
-    st = a.after_close(a.open1) or a.eng.tick()
-    assert st["multi_day"]["rules"][MD]["waiting"] == f"held {why}"
-    assert not list(a.eng.journal.entries(kinds=("md_decision",)))
+    a.after_close(a.open1)
+    decs = [b for *_, b in a.eng.journal.entries(kinds=("md_decision",))]
+    assert len(decs) == 1 and decs[0]["target"]["features"]["kept_as_is"] == {"B": why}
+    assert decs[0]["target"]["weights"][0] == ["B", 1.0] and decs[0]["held"] == {"B": 40}
+    ev = [e for e in a.store.tables["event"] if e["type"] == "multi_day_held_kept"]
+    assert len(ev) == 1 and ev[0]["payload"]["kept"] == {"B": why}
     a.ticks(a.open2, 0, 390)
     assert not [o for o in a.broker.orders.values() if o["symbol"] == "B"]
     assert float(a.broker.pos["B"]["qty"]) == 40
     note = a.eng._status(1)["multi_day"]["note"]
-    assert note == f"{MD}: no decision today: daily prices failed the check (held {why})"
+    assert note == f"{MD}: kept B as held: daily prices failed the check ({why})"
 
 
 def test_a_stock_that_is_not_held_is_left_out_and_the_rule_decides(tmp_path, monkeypatch):
