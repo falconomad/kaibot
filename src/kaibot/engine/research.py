@@ -22,7 +22,8 @@ reported P&L counts SimBroker's costs twice (review of #136, D4). The engine run
 the ledger's mark-to-market close per session in the summary. `--corporate-actions` books dividends and splits
 from the daily store (data/daily, docs/ops/daily_bars.md) for symbols held at an open. Nothing is written anywhere
 but `--out` (and, #472, a trial row): every run is refused unless its rule is pre-registered, before any bar is
-read; a run on bars other than the committed fixture logs one trial row to `<--data>/trials.jsonl`.
+read; a run on bars other than the committed fixture passes the hold-out guard on its last day (S6-2, #1566) and
+logs one trial row to `<--data>/trials.jsonl`. `--universe fixture` reads only the committed daily fixture.
 """
 
 from __future__ import annotations
@@ -66,6 +67,20 @@ def load_bars(directory: Path) -> dict:
     return {"frames": frames, "sector_of": dict(meta["sector_of"]), "market": meta["market"],
             "fomc": {np.datetime64(d, "D") for d in meta.get("fomc", [])}, "vix": vix, "news": news,
             "days": list(meta.get("test_days") or meta["sessions"])}
+
+
+def last_day(directory: Path, days: list[str] | None) -> str | None:
+    """S6-2 (#1566): the last session an intraday run on `directory` reads: the latest of `--days`, else the latest
+    session the folder's meta.json names. None (read as "to the newest bar", which the hold-out refuses) when the
+    folder names none. Reads meta.json only, no bar."""
+    if days:
+        return max(str(d)[:10] for d in days)
+    try:
+        meta = json.loads((directory / "meta.json").read_text())
+    except (OSError, ValueError):
+        return None
+    named = [str(d)[:10] for d in (*(meta.get("sessions") or ()), *(meta.get("test_days") or ()))]
+    return max(named) if named else None
 
 
 def run(strategy: str, *, level: str = "balanced", bars: Path = FIXTURE, days: list[str] | None = None,
@@ -163,21 +178,32 @@ def main(argv: list[str] | None = None) -> int:
 
     rule = a.strategy.split("~")[0]
     pre_sha = trials_mod.guard(rule, ROOT)
+    committed = Path(a.bars).resolve() == FIXTURE.resolve()
+    held = None
+    if not committed:
+        # S6-2 (#1566): bars other than the committed fixture may reach into the hold-out (data/spine_2026 does).
+        # The same guard as the multi-day path, on the last day the run reads, before a bar is read
+        from kaibot.evaluation import holdout
+
+        held = holdout.enforce(script=__file__, end=last_day(Path(a.bars), a.days), rule=rule,
+                               opening=a.open_holdout, data=a.data)
     ca = None
     if a.corporate_actions:
         from kaibot.replay.corporate_actions import daily_store_actions
 
         ca = daily_store_actions(a.corporate_actions)
     rep = run(a.strategy, level=a.level, bars=a.bars, days=a.days, corporate_actions=ca)
-    if Path(a.bars).resolve() != FIXTURE.resolve():
+    if not committed:
         from datetime import datetime
+
+        from kaibot.evaluation import holdout
 
         now = datetime.now(UTC).isoformat(timespec="seconds")
         trials_mod.append(Path(a.data) / "trials.jsonl", {
             "ts": now, "trial_id": f"research_{a.strategy}_{a.level}_{now}", "strategy": rule,
             "variant": "engine_simbroker_intraday", "label": f"engine {a.strategy}", "level": a.level,
             "prereg_sha256": pre_sha, "n_trials": 1, "params": {"spec": a.strategy, "bars": str(a.bars)},
-            "window": [a.days[0], a.days[-1]] if a.days else None})
+            "window": [min(a.days), max(a.days)] if a.days else None, "holdout": holdout.stamp(held)})
     text = json.dumps(rep, indent=1, sort_keys=True, default=str)
     if a.out:
         a.out.write_text(text + "\n")
@@ -197,7 +223,14 @@ def multi_day(a: argparse.Namespace) -> int:
         raise SystemExit(f"no run: {e}") from e
     pre = {"file": f"docs/prereg/{strat.rule}.md", "sha256": sha}
     if a.universe == "fixture":
-        market, info = dr.load_fixture(a.bars if a.bars != FIXTURE else dr.FIXTURE)
+        # S6-2 (#1566): this path logs no trial row and has no hold-out guard, so it reads the committed fixture
+        # only. Any other folder of daily bars is the store: --universe today, pit or list (guarded and logged)
+        where = dr.FIXTURE if a.bars == FIXTURE else Path(a.bars)
+        if where.resolve() != dr.FIXTURE.resolve():
+            raise SystemExit(f"no run: --universe fixture reads only the committed fixture "
+                             f"{dr.FIXTURE.relative_to(ROOT)}, not {a.bars}; run other daily bars with --universe "
+                             "today, pit or list (hold-out guard and a trial row)")
+        market, info = dr.load_fixture(dr.FIXTURE)
         runs = 0 if a.control_runs is None else a.control_runs
         out_dir = trials = None
     else:
