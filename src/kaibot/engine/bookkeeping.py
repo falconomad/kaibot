@@ -644,7 +644,8 @@ class Bookkeeping:
         pos = {s: {"ledger": mine.get(s, 0), "broker": theirs.get(s, 0)} for s in sorted(set(mine) | set(theirs))
                if abs(mine.get(s, 0) - theirs.get(s, 0)) > 1e-9}
         cash_diff = None
-        due = receivable(self.journal.entries(kinds=("div_accrual", "div_paid")))  # S78: accrued, not yet paid
+        due = receivable(self.journal.entries(kinds=("div_accrual", "div_paid")),  # S78: accrued, not yet paid
+                         as_of=self.now().astimezone(_et()).date())  # #1593 (E46-7): an overdue one is not
         if b.broker_cash0 is not None and acct.get("cash") is not None:
             cash_diff = round((float(acct["cash"]) - float(b.broker_cash0)) - (b.cash - due - b.amount), 2)
         tol = max(CASH_TOLERANCE_USD, CASH_TOLERANCE_PCT / 100 * b.amount)

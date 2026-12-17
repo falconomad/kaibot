@@ -16,9 +16,19 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 CA_PATH = "/v1/corporate-actions"
+# #1538 (audit 6, E36-1): Alpaca filters `start` / `end` of GET /v1/corporate-actions on `process_date`, which for a
+# cash dividend is its pay date, weeks after the ex-date (docs.alpaca.markets/reference/corporateactions-1, checked
+# 17 Dec 2026). The ex-date read therefore asks from the ex-date to this many days after it and keeps the rows whose
+# ex-date is the day (as official_close.DIVIDEND_AHEAD_DAYS and ingest/daily_bars.CA_FUTURE_DAYS).
+PROCESS_AHEAD_DAYS = 120
+MAX_PAGES = 10
+# #1593 (audit 6, E46-7): an accrual still unpaid this many days after its pay date (or OVERDUE_NO_PAY_DAYS after
+# its ex-date when Alpaca gave no pay date) is overdue: it leaves the receivable, so the reconciliation shows it
+OVERDUE_PAY_DAYS = 10
+OVERDUE_NO_PAY_DAYS = 45
 
 
 @dataclass(frozen=True)
@@ -66,9 +76,22 @@ class ExDateDividends:
         if not syms:
             return []
         d = str(day)
-        payload = self.get(CA_PATH, {"symbols": ",".join(syms), "types": "cash_dividend", "start": d, "end": d,
-                                     "limit": 1000})
-        return [x for x in parse_cash_dividends(payload) if x.ex_date == d and x.symbol in syms]
+        end = str(date.fromisoformat(d) + timedelta(days=PROCESS_AHEAD_DAYS))
+        rows: list[dict] = []
+        token = None
+        for _ in range(MAX_PAGES):
+            p = {"symbols": ",".join(syms), "types": "cash_dividend", "start": d, "end": end, "limit": 1000}
+            if token:
+                p["page_token"] = token
+            payload = self.get(CA_PATH, p) or {}
+            rows += ((payload.get("corporate_actions") or {}).get("cash_dividends") or [])
+            token = payload.get("next_page_token")
+            if not token:
+                break
+        else:  # never "nothing": the caller's read fails (an event) and the next session start reads again
+            raise ValueError(f"the corporate actions did not end after {MAX_PAGES} pages")
+        divs = parse_cash_dividends({"corporate_actions": {"cash_dividends": rows}})
+        return [x for x in divs if x.ex_date == d and x.symbol in syms]
 
 
 def open_accruals(entries: Iterable) -> dict[str, dict]:
@@ -83,8 +106,27 @@ def open_accruals(entries: Iterable) -> dict[str, dict]:
     return acc
 
 
-def receivable(entries: Iterable) -> float:
-    return float(sum(float(b.get("amount") or 0.0) for b in open_accruals(entries).values()))
+def _overdue(body: dict, as_of: date) -> bool:
+    try:
+        if body.get("pay_date"):
+            return as_of > date.fromisoformat(str(body["pay_date"])[:10]) + timedelta(days=OVERDUE_PAY_DAYS)
+        return as_of > date.fromisoformat(str(body["ex_date"])[:10]) + timedelta(days=OVERDUE_NO_PAY_DAYS)
+    except (KeyError, ValueError):
+        return False
+
+
+def overdue_accruals(entries: Iterable, as_of: date) -> list[dict]:
+    """#1593 (E46-7): the open accruals still unpaid OVERDUE_PAY_DAYS after their pay date (OVERDUE_NO_PAY_DAYS
+    after the ex-date without one), oldest first. They stay open: a late payment still matches them."""
+    return sorted((b for b in open_accruals(entries).values() if _overdue(b, as_of)), key=lambda b: b["ex_date"])
+
+
+def receivable(entries: Iterable, as_of: date | None = None) -> float:
+    """Dividends accrued and not yet paid. With `as_of` (#1593, E46-7), an overdue accrual is no longer counted: the
+    cash it stands for never came, so the reconciliation shows the difference (the owner accepts it there, which is
+    its write-off) instead of hiding it for ever."""
+    return float(sum(float(b.get("amount") or 0.0) for b in open_accruals(entries).values()
+                     if as_of is None or not _overdue(b, as_of)))
 
 
 def match_payment(row: dict, accruals: dict[str, dict]) -> str | None:
