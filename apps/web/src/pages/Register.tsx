@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import CodeEntry from "../pwa/CodeEntry";
 import { api, supa, type InviteReason } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
@@ -26,8 +27,22 @@ export const NOT_OPEN = "Registration isn't open yet: the database update for in
 // 0048: the check no longer compares the email, so a wrong address is refused here, by the database: say so first
 export const REFUSED = "This invite can't create an account with this email. Use the address the invite was sent to; if you did, the invite may have expired or the account limit is reached. Ask for a new invite.";
 
+/** The invite code from the address: `?invite=` (from X7-2, #1672), or `?code=` (the links invites carry, migration 0048). */
 export function codeFromUrl(search: string): string {
-  return (new URLSearchParams(search).get("code") ?? "").trim().slice(0, 40);
+  const q = new URLSearchParams(search);
+  return (q.get("invite") ?? q.get("code") ?? "").trim().slice(0, 40);
+}
+
+/** X7-2 (#1672): the address keeps the invite as `?invite=`, never `?code=`, which the sign-in library reads as a
+ *  sign-in return on any later load of the page (lib/supa.ts guards /register too; this keeps a copied or shared
+ *  address safe as well). */
+export function inviteAddress(search: string): string | null {
+  const q = new URLSearchParams(search);
+  if (!q.has("code")) return null;
+  const code = q.get("code") ?? "";
+  q.delete("code");
+  if (!q.has("invite")) q.set("invite", code);
+  return `/register?${q.toString()}`;
 }
 
 export function Register({ search = typeof window === "undefined" ? "" : window.location.search }: { search?: string }) {
@@ -37,6 +52,10 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  useEffect(() => {
+    const to = inviteAddress(search);
+    if (to && typeof window !== "undefined" && window.location.pathname === "/register") window.history.replaceState(window.history.state, "", to);
+  }, [search]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,8 +84,10 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
         {state === "sent" ? (
           <>
             <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
-            <p className="muted" style={{ margin: 0 }}>We sent a link to {email}. Open it in this same browser to finish registering.
-              After that, sign in any time with your email on the sign-in page.</p>
+            <p className="muted" style={{ margin: 0 }}>We sent a link and a code to {email}. Open the link in this same browser, or
+              type the code here, to finish registering. After that, sign in any time with your email on the sign-in page.</p>
+            {/* X7-2 (#1672): another browser, a mail app's own window or a reload is never a dead end */}
+            <CodeEntry email={email} action="Finish registering" />
             <a href="/">Go to sign-in</a>
           </>
         ) : (

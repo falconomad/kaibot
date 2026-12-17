@@ -162,7 +162,9 @@ describe("registration: /register?code=...", () => {
     const arg = rec.otp.mock.calls[0][0];
     expect(arg.email).toBe("friend@example.com");
     expect(arg.options).toMatchObject({ shouldCreateUser: true, data: { name: "Fran", invite_code: "ABCD-1234-ABCD-1234" } });
-    expect(text(document.body)).toContain("We sent a link to friend@example.com.");
+    expect(text(document.body)).toContain("We sent a link and a code to friend@example.com.");
+    // X7-2 (#1672): the e-mailed code can be typed here too, so a reload or another browser is not a dead end
+    expect(text(document.body)).toContain("Code from the email");
     expect(text(document.body)).toContain("After that, sign in any time with your email");
   });
 
