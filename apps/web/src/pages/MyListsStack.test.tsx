@@ -57,7 +57,7 @@ describe("stacked logos on a saved list's card", () => {
     stubs(() => { throw new Error("no lookup expected"); });
     await open([{ name: "High beta", symbols: FIVE }]);
     const card = cardOf("High beta");
-    expect(imgs(card).map((i) => i.getAttribute("src"))).toEqual(FIVE.map((s) => `https://cdn.tickerlogos.com/${dom(s)}`));
+    expect(imgs(card).map((i) => i.getAttribute("src"))).toEqual(FIVE.map((s) => `/api/logo?t=${dom(s)}`)  /* P7-9: from this site */);
     for (const i of imgs(card)) { expect(i.getAttribute("loading")).toBe("lazy"); expect(i.getAttribute("decoding")).toBe("async"); }
     expect(card.querySelector(".kb-lstack b")).toBeNull();
     expect(lookups.filter((s) => FIVE.includes(s))).toEqual([]);   // the editor's chips (the draft's tickers) look up their own

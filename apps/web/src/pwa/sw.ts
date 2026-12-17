@@ -12,9 +12,10 @@
 //   stored under a script's name).
 // A new build has a new list, so a new store name; the old store is deleted when the new worker takes over.
 // Used by vite.config.ts and the tests only: none of this ships in the app's JavaScript.
-// Logos (owner, 14 Dec 2026): the one exception to "another host passes straight through" is the company-logo CDN
-// (cdn.tickerlogos.com, GETs only), kept in its own bucket LOGO_CACHE so a restarted app draws its logos without asking
-// again. Cache-first; each entry is kept LOGO_DAYS days, a 404 (and an opaque answer, whose status cannot be read)
+// Logos (owner, 14 Dec 2026; P7-9 #1640): the one exception to "/api/* passes straight through" is this site's own logo
+// address /api/logo (api/logo.ts, GETs with one source parameter), kept in its own bucket LOGO_CACHE so a restarted app
+// draws its logos without asking again. (Before P7-9 the bucket held cdn.tickerlogos.com's files; the browser no longer
+// asks any logo host itself.) Cache-first; each entry is kept LOGO_DAYS days, a 404 (and an opaque answer, whose status cannot be read)
 // one day; at most LOGO_MAX entries, the oldest stored dropped past that. Only a 200 is stored, plus a 404 and an
 // opaque answer to a no-cors request; anything else (an error, a redirect) passes on and is never stored. A logo is
 // public and holds no price or account, so it may be shown from the store. The bucket is never a shell store, so a new
@@ -29,8 +30,9 @@ export { LOGO_CACHE };
 
 export const SW_PATH = "sw.js";
 export const CACHE_PREFIX = "kb-shell-";
-/** Only https://cdn.tickerlogos.com/* lives in the logo bucket LOGO_CACHE (Cache Storage). */
-export const LOGO_HOST = "cdn.tickerlogos.com";
+/** P7-9 (#1640): logos are loaded from this site's own /api/logo (api/logo.ts); only those answers live in the logo
+ *  bucket LOGO_CACHE (Cache Storage). */
+export const LOGO_PATH = "/api/logo";
 export const LOGO_DAYS = 30;
 export const LOGO_MAX = 600;
 /** Marks the small entry that holds when its logo was stored and for how long (a key of the logo bucket only). */
@@ -61,9 +63,9 @@ const KEEP = new Set(SHELL);
 const ASSET = /^\\/assets\\/[^/]+\\.(?:js|css)$/;
 const CODE = /javascript|text\\/css/;
 const LOGOS = ${JSON.stringify(LOGO_CACHE)};
-const LOGO_HOST = ${JSON.stringify(LOGO_HOST)};
 const DAY = 864e5, LOGO_TTL = ${LOGO_DAYS} * DAY, LOGO_MAX = ${LOGO_MAX};
-const STAMP = ${JSON.stringify("?" + LOGO_STAMP + "=")};
+const LOGO_PATH = ${JSON.stringify(LOGO_PATH)};
+const STAMP = ${JSON.stringify("&" + LOGO_STAMP + "=")};
 // an opaque answer (a no-cors request): its status cannot be read, and it can never answer a CORS request
 const opaque = (r) => r.type === ${JSON.stringify("opaque")};
 
@@ -125,7 +127,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.protocol === "https:" && url.hostname === LOGO_HOST && !url.search && url.pathname.length > 1) {
+  // P7-9 (#1640): this site's own logo address; one source parameter (t, f or m), never a stamp key
+  if (url.origin === self.location.origin && url.pathname === LOGO_PATH && url.search && !url.searchParams.has(${JSON.stringify(LOGO_STAMP)})) {
     event.respondWith(logo(req));
     return;
   }
