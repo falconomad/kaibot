@@ -166,7 +166,7 @@ def build(settings: Settings) -> Engine:
                   calendar_until=covers_until, events=events, strategies=strategies, room=room,
                   pack_fn=make_pack_fn(locked) if intraday else None,
                   rules_extra=make_rules_extra(locked) if intraday else None,
-                  ex_dividends=ExDateDividends(data),  # S78: dividends accrued at the ex-date (#118)
+                  ex_dividends=ex_dividends_reader(data),  # S78: dividends accrued at the ex-date (#118)
                   daily=daily_path(data, review=make_preopen(gw, locked),  # #131: review None unless switched on
                                    shadow=make_preopen_shadow(remote, locked),  # #310: None unless shadow
                                    note=make_daily_note(remote)),  # #311: None unless KAIBOT_DAILY_NOTE=on
@@ -226,6 +226,13 @@ def bounded_data(data):
     quick.http = copy.copy(data.http)
     quick.http.timeout_s, quick.http.deadline_s = ORDER_TIMEOUT_S, ORDER_DEADLINE_S
     return quick
+
+
+def ex_dividends_reader(data) -> ExDateDividends:
+    """#1543 (audit 6, E36-6): the ex-date dividends read of the session start (S78), through the bounded client:
+    6 s an attempt, 20 s in all. On the plain client a slow data API at the open held the first tick for minutes,
+    with no heartbeat, past the watchdog's 90 s."""
+    return ExDateDividends(bounded_data(data))
 
 
 def bounded_data_get(data):
