@@ -7,7 +7,7 @@ The liveness rule (`kaibot.engine_liveness`) then says `planned_stop`, not `stal
 within 10 minutes of the record, until it runs out:
 
     planned_stop.py stop [--hold] [--env-file FILE]   until the next calendar start (the next weekday at
-                                                        --start-hour, default 15:00 local, plus 30 minutes);
+                                                        --start-hour, default 13:00 local, plus 30 minutes);
                                                         --hold: until cleared
     planned_stop.py clear [--env-file FILE]           end every open planned stop (the engine is meant to run)
 
@@ -63,7 +63,7 @@ def main(argv=None, now: datetime | None = None) -> int:
     ap.add_argument("action", choices=["stop", "clear"])
     ap.add_argument("--hold", action="store_true")
     ap.add_argument("--env-file", help="the engine's .env (service.sh passes it)")
-    ap.add_argument("--start-hour", type=int, default=15, help="the service's daily start hour (service.sh passes it)")
+    ap.add_argument("--start-hour", type=int, default=13, help="the service's daily start hour (service.sh passes it)")
     a = ap.parse_args(argv)
     s = settings(a.env_file)
     key = s.get("SUPABASE_SERVICE_KEY") or s.get("SUPABASE_SERVICE_ROLE_KEY")

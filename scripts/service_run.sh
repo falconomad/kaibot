@@ -448,16 +448,17 @@ refused_backoff() {
   return 0
 }
 
-# #852 (audit 3 O-18): is New York in a regular session now (weekdays 09:30-16:00; a holiday counts as a session,
-# so a clean exit on a holiday is restarted too, which is harmless)? KAIBOT_SESSION_NOW="<ISO weekday> <HHMM>"
-# replaces the clock, so the tests do not depend on the time of day.
+# #852 (audit 3 O-18): is New York in the engine's day now (weekdays 09:00-16:00; a holiday counts as a session,
+# so a clean exit on a holiday is restarted too, which is harmless)? Audit 6 O6-12 (#1594): from 09:00, not 09:30:
+# the service starts the engine before the open, and a clean exit at 09:10 was left stopped for the whole session.
+# KAIBOT_SESSION_NOW="<ISO weekday> <HHMM>" replaces the clock, so the tests do not depend on the time of day.
 in_session() {
   local now="${KAIBOT_SESSION_NOW:-}" d t
   [ -n "$now" ] || now="$(TZ=America/New_York date '+%u %H%M')"
   d="${now%% *}"; t="${now##* }"
   case "$d$t" in ''|*[!0-9]*) say "KAIBOT_SESSION_NOW='$now' is not '<weekday> <HHMM>': taken as outside a session"
                               return 1 ;; esac
-  [ "$d" -ge 1 ] && [ "$d" -le 5 ] && [ "$((10#$t))" -ge 930 ] && [ "$((10#$t))" -lt 1600 ]
+  [ "$d" -ge 1 ] && [ "$d" -le 5 ] && [ "$((10#$t))" -ge 900 ] && [ "$((10#$t))" -lt 1600 ]
 }
 
 run_engine() {
@@ -548,7 +549,11 @@ run_engine() {
     hc fail "kaibot engine exited cleanly without a stop request inside a session on $(hostname -s); restarting"
     exit 1
   fi
-  if [ "$code" = 0 ]; then say "engine exited cleanly"; exit 0; fi
+  if [ "$code" = 0 ]; then  # O6-12: nobody asked it to stop (a stop sets `stopping`): said, and an alarm, always
+    say "engine exited cleanly without a stop request (outside a session: started again at the next weekday start)"
+    hc fail "kaibot engine exited cleanly without a stop request on $(hostname -s), outside a session: not restarted until the next weekday start (./scripts/service.sh start)"
+    exit 0
+  fi
   if [ "$code" = 5 ]; then exit 1; fi  # refused_backoff said it and waited: launchd tries again in about a minute
   if [ "$code" = 4 ]; then  # QA-Ops (#511): the journal was refused; a restart does not cure it, so say what it is
     say "engine exited with code 4: it refused its journal (the reason is the last ERROR line of engine.log;" \

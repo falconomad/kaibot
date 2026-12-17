@@ -1,5 +1,5 @@
-# Audit 4 O-7 (#1256): launchd's StartCalendarInterval for com.kaibot.engine (weekdays 15:00 Berlin = 09:00 New
-# York). systemd takes the New York time zone directly, so daylight saving needs no second rule. Persistent: a VM
+# Audit 4 O-7 (#1256): launchd's StartCalendarInterval for com.kaibot.engine (weekdays 13:00 Berlin = 07:00 New
+# York, 08:00 in the weeks the clocks differ; audit 6 O6-11). systemd takes the New York time zone directly, so daylight saving needs no second rule. Persistent: a VM
 # that was down at 08:45 starts the engine when it comes back (launchd's RunAtLoad).
 [Unit]
 Description=Start the Kaibot engine before each weekday's session

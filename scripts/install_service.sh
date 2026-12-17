@@ -37,7 +37,10 @@ if [ -n "$ONLY" ] && [ "$MODE" = auto ]; then
 fi
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
 LOG_DIR="$HOME/Library/Logs/kaibot"
-ENGINE_HOUR="${KAIBOT_START_HOUR:-15}"  # Mac local time; 15:00 Berlin = 09:00 New York (08:00 in two weeks a year)
+# Mac local time. Audit 6 O6-11 (#1594): 15:00 Berlin was 09:00 New York most of the year but 10:00, inside the
+# session, in the weeks the US has changed its clocks and Europe has not (mid to late March, around 1 November).
+# 13:00 Berlin is 07:00 New York, 08:00 in those weeks: always before the 09:30 open.
+ENGINE_HOUR="${KAIBOT_START_HOUR:-13}"
 
 if [ "$DRY" = 0 ]; then
   [ "$(uname -s)" = Darwin ] || { echo "launchd is macOS only. On Linux use: docker compose up -d (docs/ops/run_engine.md)"; exit 1; }

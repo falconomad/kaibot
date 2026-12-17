@@ -79,7 +79,7 @@ def test_engine_plist_keys(plists):
     assert p["RunAtLoad"] is True
     assert p["KeepAlive"] == {"SuccessfulExit": False}  # restart after a crash, not after a clean stop
     assert p["ThrottleInterval"] >= 30
-    assert p["StartCalendarInterval"] == [{"Weekday": d, "Hour": 15, "Minute": 0} for d in range(1, 6)]
+    assert p["StartCalendarInterval"] == [{"Weekday": d, "Hour": 13, "Minute": 0} for d in range(1, 6)]  # O6-11
     assert p["AbandonProcessGroup"] is True  # the watchdog survives an engine crash
     log_dir = f"{home}/Library/Logs/kaibot"
     assert p["StandardOutPath"] == p["StandardErrorPath"] == f"{log_dir}/engine.log"
@@ -864,7 +864,7 @@ def test_wrapper_exit_codes_drive_keepalive(wrapper):
     assert (tmp / "ran").read_text().count("ran") == 2 and not (r / "data/live/service.pid").exists()
 
 
-@pytest.mark.parametrize("now", ["1 0930", "3 1200", "5 1559"])
+@pytest.mark.parametrize("now", ["1 0930", "3 1200", "5 1559", "2 0900", "4 0910"])  # O6-12: from 09:00
 def test_a_clean_exit_inside_a_session_is_restarted_with_an_alarm(wrapper, now):
     """Audit 3 O-18 (#852): an engine that exits cleanly with no stop request while the market is open is started
     again (exit 1: launchd restarts only after a non-zero exit) and the alarm says so; the 24 Nov outage began
@@ -879,12 +879,17 @@ def test_a_clean_exit_inside_a_session_is_restarted_with_an_alarm(wrapper, now):
     assert not (r / "data/live/service.pid").exists()
 
 
-@pytest.mark.parametrize("now", ["1 0929", "2 1600", "6 1200", "7 1000", "nonsense"])
+@pytest.mark.parametrize("now", ["1 0859", "2 1600", "6 1200", "7 1000", "nonsense"])
 def test_a_clean_exit_outside_a_session_stays_stopped(wrapper, now):
+    """Audit 6 O6-12 (#1594): stopped, but never silently: an exit nobody asked for is a /fail at any time."""
     r, env, tmp = wrapper
+    (r / "scripts/healthcheck.py").write_text(
+        f"import sys\nopen({str(tmp / 'alarms')!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n")
     x = sh(["bash", "scripts/service_run.sh", "engine"], r, {**env, "KAIBOT_SESSION_NOW": now})
     assert x.returncode == 0 and "engine exited cleanly" in x.stdout, x.stdout + x.stderr
     assert "inside a session" not in x.stdout
+    alarms = (tmp / "alarms").read_text()
+    assert "fail kaibot engine exited cleanly without a stop request" in alarms and "outside a session" in alarms
     if now == "nonsense":
         assert "is not '<weekday> <HHMM>': taken as outside a session" in x.stdout
 
