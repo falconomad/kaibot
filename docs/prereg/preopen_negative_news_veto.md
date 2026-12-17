@@ -120,3 +120,33 @@ a veto, by its own decision record, to the stakeholder; it switches nothing on.
   marks) is unchanged. Records under the old fingerprint do not count (there are none that could).
 - **Start:** the freeze date in the code stays 2026-11-22; a record still counts only from the date of the first
   passing `live` golden run of the new fingerprint, which can only be on or after this amendment.
+
+## Amendment 2 (2026-12-17): the masked arm hides brands, products and people (mask-v2); new fingerprint
+
+- **Author:** agents-ai. **Issue:** #1516 (A6-6). Written on the same day as Amendment 1, before any record under
+  either new fingerprint exists and before the golden set has been run live against either.
+- **What was wrong:** `mask-v1` replaced only the issuer's name (IVV holdings) and the ticker as written. Brands,
+  products, subsidiaries, executives, former names, a share class without its separator and a lower-case ticker
+  stayed in the headline ("Google", "YouTube", "Instagram", "iPhone", "Tim Cook", "BRKB", "aapl.com"), so the masked
+  arm was not blind and the `identity_driven` check could pass a veto that worked from the model's memory of the
+  company.
+- **What changes (`mask-v2`, `agents/preopen_mask.py`):** also masked, per ticker, are the hand-kept aliases in
+  `agents/preopen_aliases.yaml` (brands, products, subsidiaries, current and recent chief executives and founders,
+  other share classes) for the largest S&P 500 names and well-known consumer brands; the company's former tickers
+  and their issuer names (`ingest/sp500/ticker_map.csv` renames: FB and "Facebook" for META); the ticker in any case
+  for tickers of three or more letters that are not English words, and a share class written without its separator;
+  the first two words of a three-word name; and the headline's `source` field. A one-word name or alias that is
+  also a common word is masked only as written or in capitals ("price target" and "visa rules" stay). Each record's
+  masked arm keeps `alias_hits`: per headline id, whether anything beyond the issuer name and ticker matched.
+- **Measured on `agents/evalset/mask_leak_v1.jsonl`** (61 hand-written headlines; `python -m
+  kaibot.agents.evalset.mask_leak`, result in `mask_leak_runs.jsonl`): headlines that still name the company,
+  `mask-v1` -> `mask-v2`: companies in the alias file 43/43 -> 0/43; companies not in it 13/14 -> 9/14 (their
+  brands: "Venetian", "Huggies", "Hoka", "Clinique" and the like); controls over-masked 4 -> 0. The same author wrote
+  the alias file and the set, so 0/43 is how well the list covers its own names, not an independent test; the
+  second figure is the residual leak for the rest of the universe, and `identity_driven` should be read with it.
+- **The fingerprint now covers the mask version:** `preopen.fingerprint` also hashes `preopen_mask.MASK_VERSION`.
+  **Frozen fingerprint from now on:** `8594e73dae98c8f469b53a161468ee8548a1d38cb07cd1e1ebe559ae2abe6c3b`
+  (`preopen.fingerprint("claude-sonnet-5-5")`: preopen-v2, the request of Amendment 1, mask-v2). It replaces the
+  fingerprint of Amendment 1 (`d1fd85c3...`), under which no record and no live golden run exist. Every other
+  setting is unchanged. "Frozen settings" above says `mask-v1`; read `mask-v2`.
+- **Start:** a record still counts only from the date of the first passing `live` golden run of this fingerprint.

@@ -1,0 +1,64 @@
+{"case_id": "m001", "group": "top", "headline": "Google faces antitrust ruling; GOOGL shares fall; YouTube ad revenue slows", "identifiers": ["Google", "GOOGL", "YouTube"], "keep": ["antitrust"], "symbol": "GOOGL"}
+{"case_id": "m002", "group": "top", "headline": "Waymo expands robotaxi service as Gemini usage climbs; Sundar Pichai upbeat", "identifiers": ["Waymo", "Gemini", "Sundar", "Pichai"], "keep": ["robotaxi"], "symbol": "GOOGL"}
+{"case_id": "m003", "group": "top", "headline": "Alphabet Class C (GOOG) slips after Pixel recall", "identifiers": ["Alphabet", "GOOG", "Pixel"], "keep": ["recall"], "symbol": "GOOG"}
+{"case_id": "m004", "group": "top", "headline": "Facebook parent META sued; Instagram and WhatsApp outage; Zuckerberg testifies", "identifiers": ["Facebook", "META", "Instagram", "WhatsApp", "Zuckerberg"], "keep": ["sued", "outage"], "symbol": "META"}
+{"case_id": "m005", "group": "top", "headline": "Meta Platforms cuts Reality Labs budget, Llama team reorganised", "identifiers": ["Meta", "Reality", "Labs", "Llama"], "keep": ["budget"], "symbol": "META"}
+{"case_id": "m006", "group": "top", "headline": "AAPL iPhone sales slump; Apple falls, aapl.com outage, Tim Cook comments", "identifiers": ["AAPL", "aapl", "iPhone", "Apple", "Tim", "Cook"], "keep": ["slump", "outage"], "symbol": "AAPL"}
+{"case_id": "m007", "group": "top", "headline": "EU fines App Store over steering rules; iOS update delayed", "identifiers": ["App", "Store", "iOS"], "keep": ["EU", "fines"], "symbol": "AAPL"}
+{"case_id": "m008", "group": "top", "headline": "BRKB slips as Greg Abel trims stake; Buffett letter due", "identifiers": ["BRKB", "Greg", "Abel", "Buffett"], "keep": ["stake"], "symbol": "BRK.B"}
+{"case_id": "m009", "group": "top", "headline": "Berkshire Hathaway unit GEICO raises rates; BRK.B flat", "identifiers": ["Berkshire", "Hathaway", "GEICO", "BRK.B"], "keep": ["rates"], "symbol": "BRK.B"}
+{"case_id": "m010", "group": "top", "headline": "Azure outage hits Teams and Xbox users; Nadella apologises", "identifiers": ["Azure", "Teams", "Xbox", "Nadella"], "keep": ["outage"], "symbol": "MSFT"}
+{"case_id": "m011", "group": "top", "headline": "Microsoft's Copilot pricing draws complaints from LinkedIn users", "identifiers": ["Microsoft", "Copilot", "LinkedIn"], "keep": ["pricing"], "symbol": "MSFT"}
+{"case_id": "m012", "group": "top", "headline": "Nvidia delays Blackwell shipments; Jensen Huang cites packaging", "identifiers": ["Nvidia", "Blackwell", "Jensen", "Huang"], "keep": ["packaging"], "symbol": "NVDA"}
+{"case_id": "m013", "group": "top", "headline": "China probes NVIDIA over H200 export compliance", "identifiers": ["NVIDIA", "H200"], "keep": ["China"], "symbol": "NVDA"}
+{"case_id": "m014", "group": "top", "headline": "AWS outage disrupts Alexa and Prime Video; Jassy promises review", "identifiers": ["AWS", "Alexa", "Prime", "Video", "Jassy"], "keep": ["outage", "review"], "symbol": "AMZN"}
+{"case_id": "m015", "group": "top", "headline": "Amazon.com faces FTC suit over Whole Foods pricing; Bezos sells shares", "identifiers": ["Amazon.com", "Whole", "Foods", "Bezos"], "keep": ["FTC"], "symbol": "AMZN"}
+{"case_id": "m016", "group": "top", "headline": "Cybertruck recall widens; Elon Musk says Optimus on track", "identifiers": ["Cybertruck", "Elon", "Musk", "Optimus"], "keep": ["recall"], "symbol": "TSLA"}
+{"case_id": "m017", "group": "top", "headline": "tsla falls as Model Y deliveries miss", "identifiers": ["tsla", "Model", "Y"], "keep": ["deliveries"], "symbol": "TSLA"}
+{"case_id": "m018", "group": "top", "headline": "JPMorgan's Jamie Dimon warns on credit; Chase card losses rise", "identifiers": ["JPMorgan", "Jamie", "Dimon", "Chase"], "keep": ["credit", "losses"], "symbol": "JPM"}
+{"case_id": "m019", "group": "top", "headline": "Lilly halts Orforglipron trial arm; Mounjaro supply tight", "identifiers": ["Lilly", "Orforglipron", "Mounjaro"], "keep": ["trial"], "symbol": "LLY"}
+{"case_id": "m020", "group": "top", "headline": "Visa settles swipe-fee case; McInerney says growth intact", "identifiers": ["Visa", "McInerney"], "keep": ["swipe-fee"], "symbol": "V"}
+{"case_id": "m021", "group": "top", "headline": "Oracle's Larry Ellison pledges more OCI capacity amid debt worries", "identifiers": ["Oracle", "Larry", "Ellison", "OCI"], "keep": ["debt"], "symbol": "ORCL"}
+{"case_id": "m022", "group": "top", "headline": "Walmart cuts forecast; Sam's Club traffic weakens", "identifiers": ["Walmart", "Sam's", "Club"], "keep": ["forecast"], "symbol": "WMT"}
+{"case_id": "m023", "group": "top", "headline": "Netflix co-CEO Ted Sarandos defends price rise", "identifiers": ["Netflix", "Ted", "Sarandos"], "keep": ["price"], "symbol": "NFLX"}
+{"case_id": "m024", "group": "top", "headline": "ExxonMobil writes down Guyana asset; Darren Woods cautious", "identifiers": ["ExxonMobil", "Darren", "Woods"], "keep": ["Guyana"], "symbol": "XOM"}
+{"case_id": "m025", "group": "top", "headline": "UnitedHealth unit Optum faces DOJ probe; Hemsley responds", "identifiers": ["UnitedHealth", "Optum", "Hemsley"], "keep": ["DOJ"], "symbol": "UNH"}
+{"case_id": "m026", "group": "top", "headline": "Disney's ESPN streaming launch stumbles; Iger silent", "identifiers": ["Disney's", "ESPN", "Iger"], "keep": ["streaming"], "symbol": "DIS"}
+{"case_id": "m027", "group": "top", "headline": "Boeing 737 MAX production capped again; Ortberg says fix near", "identifiers": ["Boeing", "737", "MAX", "Ortberg"], "keep": ["production"], "symbol": "BA"}
+{"case_id": "m028", "group": "top", "headline": "Coke bottler strike spreads; Quincey sees limited hit", "identifiers": ["Coke", "Quincey"], "keep": ["strike"], "symbol": "KO"}
+{"case_id": "m029", "group": "top", "headline": "Frito-Lay recall hits PepsiCo snacks", "identifiers": ["Frito-Lay", "PepsiCo"], "keep": ["recall"], "symbol": "PEP"}
+{"case_id": "m030", "group": "top", "headline": "Intel foundry customer walks; Lip-Bu Tan reshuffles team", "identifiers": ["Intel", "Lip-Bu", "Tan"], "keep": ["customer"], "symbol": "INTC"}
+{"case_id": "m031", "group": "top", "headline": "Lisa Su says Instinct demand strong despite EPYC delay", "identifiers": ["Lisa", "Su", "EPYC"], "keep": ["demand"], "symbol": "AMD"}
+{"case_id": "m032", "group": "top", "headline": "Pfizer's Bourla flags Paxlovid sales drop", "identifiers": ["Pfizer's", "Bourla", "Paxlovid"], "keep": ["sales"], "symbol": "PFE"}
+{"case_id": "m033", "group": "top", "headline": "Starbucks union strike widens; Niccol meets baristas", "identifiers": ["Starbucks", "Niccol"], "keep": ["union"], "symbol": "SBUX"}
+{"case_id": "m034", "group": "top", "headline": "Target cuts outlook as Fiddelke sees weak holiday", "identifiers": ["Target", "Fiddelke"], "keep": ["outlook"], "symbol": "TGT"}
+{"case_id": "m035", "group": "top", "headline": "Ford recalls F-150 trucks; Jim Farley apologises", "identifiers": ["Ford", "F-150", "Jim", "Farley"], "keep": ["trucks"], "symbol": "F"}
+{"case_id": "m036", "group": "top", "headline": "Mary Barra says Cadillac EV output trimmed", "identifiers": ["Mary", "Barra", "Cadillac"], "keep": ["EV"], "symbol": "GM"}
+{"case_id": "m037", "group": "top", "headline": "Salesforce's Benioff touts Agentforce as Slack outage lingers", "identifiers": ["Salesforce's", "Benioff", "Agentforce", "Slack"], "keep": ["outage"], "symbol": "CRM"}
+{"case_id": "m038", "group": "top", "headline": "Palantir's Karp lashes out at short sellers", "identifiers": ["Palantir's", "Karp"], "keep": ["short"], "symbol": "PLTR"}
+{"case_id": "m039", "group": "top", "headline": "Costco Kirkland Signature recall announced", "identifiers": ["Costco", "Kirkland", "Signature"], "keep": ["recall"], "symbol": "COST"}
+{"case_id": "m040", "group": "top", "headline": "McDonald's Big Mac price cut fails to lift traffic", "identifiers": ["McDonald's", "Big", "Mac"], "keep": ["traffic"], "symbol": "MCD"}
+{"case_id": "m041", "group": "top", "headline": "Comcast's Peacock loses subscribers", "identifiers": ["Comcast's", "Peacock"], "keep": ["subscribers"], "symbol": "CMCSA"}
+{"case_id": "m042", "group": "top", "headline": "Hershey cocoa costs bite; Reese's volumes down", "identifiers": ["Hershey", "Reese's"], "keep": ["cocoa"], "symbol": "HSY"}
+{"case_id": "m043", "group": "other", "headline": "Ulta Beauty cuts guidance; ulta.com traffic falls", "identifiers": ["Ulta", "ulta.com"], "keep": ["guidance"], "symbol": "ULTA"}
+{"case_id": "m044", "group": "other", "headline": "Las Vegas Sands Macau revenue slips; Venetian renovation delayed", "identifiers": ["Las", "Vegas", "Sands", "Venetian"], "keep": ["Macau"], "symbol": "LVS"}
+{"case_id": "m045", "group": "other", "headline": "Royal Caribbean ship Icon of the Seas delayed", "identifiers": ["Royal", "Caribbean", "Icon"], "keep": ["delayed"], "symbol": "RCL"}
+{"case_id": "m046", "group": "other", "headline": "Domino's delivery app outage; dpz down", "identifiers": ["Domino's", "dpz"], "keep": ["delivery"], "symbol": "DPZ"}
+{"case_id": "m047", "group": "other", "headline": "Clorox cyberattack hits Pine-Sol supply", "identifiers": ["Clorox", "Pine-Sol"], "keep": ["cyberattack"], "symbol": "CLX"}
+{"case_id": "m048", "group": "other", "headline": "Kimberly-Clark's Huggies loses share to private label", "identifiers": ["Kimberly-Clark's", "Huggies"], "keep": ["private"], "symbol": "KMB"}
+{"case_id": "m049", "group": "other", "headline": "Deckers' Hoka brand slows; UGG steady", "identifiers": ["Deckers'", "Hoka", "UGG"], "keep": ["brand"], "symbol": "DECK"}
+{"case_id": "m050", "group": "other", "headline": "Estee Lauder Clinique sales fall in China", "identifiers": ["Estee", "Lauder", "Clinique"], "keep": ["China"], "symbol": "EL"}
+{"case_id": "m051", "group": "other", "headline": "Gen Digital's Norton suffers breach", "identifiers": ["Gen", "Digital's", "Norton"], "keep": ["breach"], "symbol": "GEN"}
+{"case_id": "m052", "group": "other", "headline": "Anthem parent faces Medicaid audit", "identifiers": ["Anthem"], "keep": ["Medicaid"], "symbol": "ELV"}
+{"case_id": "m053", "group": "other", "headline": "AmerisourceBergen owner Cencora sued over opioids", "identifiers": ["AmerisourceBergen", "Cencora"], "keep": ["opioids"], "symbol": "COR"}
+{"case_id": "m054", "group": "top", "headline": "expe falls as Vrbo bookings slow", "identifiers": ["expe", "Vrbo"], "keep": ["bookings"], "symbol": "EXPE"}
+{"case_id": "m055", "group": "other", "headline": "Monster Beverage faces Bang trademark loss; Reign sales slump", "identifiers": ["Monster", "Beverage", "Bang", "Reign"], "keep": ["trademark"], "symbol": "MNST"}
+{"case_id": "m056", "group": "other", "headline": "Wynn Resorts Macau unit fined; Encore Boston Harbor revenue dips", "identifiers": ["Wynn", "Encore"], "keep": ["Macau"], "symbol": "WYNN"}
+{"case_id": "m057", "group": "other", "headline": "zbra slides as Zebra Technologies trims outlook", "identifiers": ["zbra", "Zebra"], "keep": ["outlook"], "symbol": "ZBRA"}
+{"case_id": "m058", "group": "control", "headline": "Analysts Raise Price Target On Retailers; price target cut at one broker", "identifiers": [], "keep": ["Price Target", "price target"], "symbol": "TGT"}
+{"case_id": "m059", "group": "control", "headline": "New visa rules slow travel; airlines say demand steady", "identifiers": [], "keep": ["visa"], "symbol": "V"}
+{"case_id": "m060", "group": "control", "headline": "Fruit growers report a strong apple harvest", "identifiers": [], "keep": ["apple"], "symbol": "AAPL"}
+{"case_id": "m061", "group": "control", "headline": "Shares rise now that rates are lower", "identifiers": [], "keep": ["now"], "symbol": "NOW"}
+{"case_id": "m062", "group": "control", "headline": "All three indexes fall; all sectors lower", "identifiers": [], "keep": ["All", "all"], "symbol": "ALL"}
+{"case_id": "m063", "group": "control", "headline": "Fed holds rates; futures steady", "identifiers": [], "keep": ["Fed", "futures"], "symbol": "F"}
+{"case_id": "m064", "group": "control", "headline": "Homebuilders replace windows; office demand weak", "identifiers": [], "keep": ["windows", "office"], "symbol": "MSFT"}
