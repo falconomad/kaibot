@@ -62,6 +62,28 @@ def test_the_targets_have_teeth():
         journal.check_entry = real
 
 
+def test_the_halt_feed_target_has_teeth(monkeypatch):
+    """T6-12 (#1688): a feed reader that takes an unreadable body for "none halted" is caught by the corpus."""
+    from kaibot.ingest import trade_halts as th
+
+    monkeypatch.setattr(th, "status_from_body", lambda body, now: th.HaltStatus(True, frozenset(), now))
+    caught = 0
+    for p in _corpus("halt_feed"):
+        try:
+            targets.halt_feed(p.read_bytes())
+        except targets.Violation:
+            caught += 1
+    assert caught, "no corpus input notices a damaged feed read as known"
+
+
+def test_the_fuzz_run_instruments_the_fence_and_the_halt_feed():
+    """T6-12: `fence.unproved` decides "not taken" in submit_answers, and the halt feed is a target: both are
+    imported inside Atheris' instrumented block, so the search is guided by their branches."""
+    text = (Path(__file__).parent / "run_fuzz.py").read_text()
+    block = text[text.index("atheris.instrument_imports"):text.index("corpus = Path(")]
+    assert "import kaibot.engine.fence" in block and "import kaibot.ingest.trade_halts" in block
+
+
 # ---------------------------------------------------------------- the engine defects found (strict xfails)
 def test_a_damaged_kind_index_does_not_hide_entries_543():
     """#543 fixed: the journal's structure is checked at open (`pragma integrity_check`): refused, exit code 4."""

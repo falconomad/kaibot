@@ -37,9 +37,11 @@ def main(argv: list[str] | None = None) -> int:
 
     with atheris.instrument_imports(include=["kaibot"]):
         import kaibot.broker.protocol  # noqa: F401
+        import kaibot.engine.fence  # noqa: F401  (T6-12: `unproved` decides "not taken" in submit_answers)
         import kaibot.engine.journal  # noqa: F401
         import kaibot.engine.ledger  # noqa: F401
         import kaibot.engine.orders  # noqa: F401
+        import kaibot.ingest.trade_halts  # noqa: F401  (T6-12: the halt_feed target)
         import kaibot.news.desk  # noqa: F401
         import kaibot.news.text  # noqa: F401
 
