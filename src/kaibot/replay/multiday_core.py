@@ -1175,6 +1175,13 @@ NOT_A_PASS = ("every result of this research harness stays provisional (the harn
 
 
 def mark1(s: Mapping) -> bool:
+    """Mark 1 of a stats row. S6-32 (audit 6, #1597): a row of the engine's own runs carries the pre-declared reading
+    (`mark_1_gate_v2`: `evaluation.gate_v2.mark_1`, 10 counted calendar years, a part-year only with 6 months, 6 of
+    10 positive), and that is the mark. A harness row (no such key) keeps the harness's looser reading: net return
+    positive and at least 6 positive calendar years; its results stay provisional (`NOT_A_PASS`)."""
+    pre = s.get("mark_1_gate_v2")
+    if pre is not None:
+        return bool(pre.get("met"))
     return bool(s["return_pct"] > 0 and s["positive_years"] >= MIN_POSITIVE_YEARS)
 
 
@@ -1203,7 +1210,9 @@ def gate_b(base: Mapping, at_2x: Mapping | None, at_3x: Mapping | None, spy: Map
     point-in-time run, for a run on today's list."""
     word = {True: "pass", False: "fail"}
     yrs = f"{base['positive_years']} of {base['n_years']} calendar years positive"
-    out = [{"mark": 1, "verdict": word[mark1(base)], "detail": f"net return {base['return_pct']}%, {yrs}"}]
+    why1 = (base.get("mark_1_gate_v2") or {}).get("why")  # S6-32: the pre-declared reading says why it fails
+    out = [{"mark": 1, "verdict": word[mark1(base)],
+            "detail": f"net return {base['return_pct']}%, {yrs}" + (f"; {why1}" if why1 else "")}]
     po = (f"against price-only SPY (CAGR {spy['cagr_pct']}%, max drawdown {spy['max_drawdown_pct']}%) it would "
           f"{word[mark2_price_only(base, spy)]}")
     if spy_tr is None:
