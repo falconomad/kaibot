@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         from kaibot.evaluation import holdout
 
         now = datetime.now(UTC).isoformat(timespec="seconds")
-        trials_mod.append(Path(a.data) / "trials.jsonl", {
+        trials_mod.append_verified(Path(a.data) / "trials.jsonl", {
             "ts": now, "trial_id": f"research_{a.strategy}_{a.level}_{now}", "strategy": rule,
             "variant": "engine_simbroker_intraday", "label": f"engine {a.strategy}", "level": a.level,
             "prereg_sha256": pre_sha, "n_trials": 1, "params": {"spec": a.strategy, "bars": str(a.bars)},

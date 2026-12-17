@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> dict:
         # S6-6 (#1570): the rows go into the registry before the book is judged and before any number is written,
         # so B2 counts this run from the registry itself and a crash cannot leave a seen result unlogged
         for label, (_, row) in runs.items():
-            trials_mod.append(trials_path, {
+            trials_mod.append_verified(trials_path, {
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": RULE,
                 "variant": "engine_simbroker",
                 "label": f"engine {label}", "level": row["level"], "cost_model": COST_MODEL,

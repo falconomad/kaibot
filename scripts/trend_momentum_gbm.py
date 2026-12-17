@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> dict:
         # is written, so S4 counts this run's own configurations and a crash cannot leave a seen result unlogged
         for label, (_, row) in runs.items():
             ref = label.startswith("reference")
-            trials_mod.append(trials_path, json.loads(json.dumps({
+            trials_mod.append_verified(trials_path, json.loads(json.dumps({
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}",
                 "strategy": "trend_momentum" if ref else RULE,
                 "variant": "engine_simbroker", "label": f"engine {label}", "level": LEVEL,
