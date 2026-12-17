@@ -75,9 +75,17 @@ def test_parse_refuses_what_is_not_the_feed(raw, why):
 
 def test_parse_refuses_an_item_without_a_symbol():
     raw = (b'<rss xmlns:ndaq="http://www.nasdaqtrader.com/"><channel><pubDate>Mon, 14 Dec 2026 20:45:00 GMT'
-           b'</pubDate><item><ndaq:IssueSymbol>not a symbol!</ndaq:IssueSymbol></item></channel></rss>')
+           b'</pubDate><item><ndaq:IssueSymbol></ndaq:IssueSymbol></item></channel></rss>')
     with pytest.raises(th.FeedError, match="symbol"):
         th.parse_feed(raw)
+
+
+def test_parse_skips_an_item_whose_symbol_cannot_be_ours():
+    """#1525 (D6-4): an unreadable symbol (a preferred, a unit) is skipped and counted, not a failed feed."""
+    raw = (b'<rss xmlns:ndaq="http://www.nasdaqtrader.com/"><channel><pubDate>Mon, 14 Dec 2026 20:45:00 GMT'
+           b'</pubDate><item><ndaq:IssueSymbol>not a symbol!</ndaq:IssueSymbol></item></channel></rss>')
+    pub, halts, skipped = th.parse_feed_counted(raw)
+    assert halts == [] and skipped == ["NOT.A.SYMBOL!"]
 
 
 # --- status: unknown is never "none halted" ------------------------------------------------------------------------
