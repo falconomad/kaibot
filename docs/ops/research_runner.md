@@ -177,6 +177,29 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   `origin/main` (as of the last fetch). Informational only: the engine starts either way (a pinned release is
   behind `main` by design).
 
+## Only released code (audit 6 O-2, #1550; needs owner approval)
+
+Before #1550 the runner pulled `main` every 15 minutes and ran its scripts from main's head: a merge reached the Mac
+within a quarter of an hour, before the nightly soak and release, and an `env: true` job opened the engine's `.env`.
+Now (`KAIBOT_RUNNER_CODE=release`, the default):
+
+- Each tick fetches main and the tags and puts the checkout on the local branch `runner-release` at the newest
+  `rel-YYYYMMDD-N` tag that GitHub confirms the release workflow made from a green nightly soak (the same
+  `provenance` check as the engine's auto-release, `scripts/auto_release.py`). The scripts, `src/`, the allow-list
+  and the runner itself are that release's. A tag made by hand is refused.
+- Only the queue is main's: `ops/runner/queue.yaml` is read from `origin/main` into `data/runner/queue.main.yaml`
+  and every job is checked against the **release's** `allowed.yaml`. A new script or flag therefore waits for the
+  release that carries it.
+- No verified release: no job runs and the runner's check gets a `/fail` ("runner has no verified release to run").
+- Results branches start at the release commit; their pull requests still go to main. The tags GitHub confirmed or
+  refused are kept in `data/runner/releases.json`, so it is asked once per tag.
+- `KAIBOT_RUNNER_CODE=main` in the launchd job's environment brings back the old behaviour (main's head).
+
+The `.env` half of O-2 is a setup check, not code: with `install_runner.sh --daemon` (section "Its own macOS user")
+the runner is a user of its own whose `--env` file holds **data keys only** (never the trading pair or the Supabase
+service key) and who cannot write the engine's `data/daily`. The owner confirms that on the Mac:
+`sudo -u kaibot-runner grep -c '^ALPACA_API_KEY=' <the runner's .env>` prints 0.
+
 ## Safety rules
 
 - **The allow-list only.** A job names a key of `allowed.yaml` and nothing else. The runner refuses an allow-list

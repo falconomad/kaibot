@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -511,9 +512,10 @@ def test_the_runner_never_names_the_engine_its_lease_or_service_sh():
     assert "read_bytes()).get(\"WorkingDirectory\")" in code
     code = code.replace('"~/Library/LaunchAgents/com.kaibot.engine.plist"', '""')
     code = "\n".join(ln for ln in code.splitlines() if "FORBIDDEN" not in ln and not ln.lstrip().startswith("#"))
-    for word in ("service.sh", "launchctl", "kaibot.engine", "engine.lease", "lease.py", "shell=True", "os.system",
-                 "graphql"):
+    for word in ("service.sh", "launchctl", "kaibot.engine", "engine.lease", "shell=True", "os.system", "graphql"):
         assert word not in code
+    # lease.py as a file name, not inside auto_release.py (#1550: the runner checks a release as auto-release does)
+    assert not re.search(r"(?<![A-Za-z_])lease\.py", code)
     # #870: the one engine-named target an allow-list may name, and only by this exact name
     assert frozenset({"kaibot.engine.research"}) == rr.FORBIDDEN_TARGET_EXCEPT
     assert src.count("kaibot.engine.research") == 2  # the exception's comment and its set, nothing else

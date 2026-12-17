@@ -60,6 +60,16 @@ reads the GitHub check runs of the checked-out commit (`commit_checks`; with gh 
 anonymously: the repository is public). Any red check: no job runs (`_checks`). A check still running, or no
 `python` check yet (CI has not reported): no job runs this tick, the next one looks again. Checks that cannot be
 read: no job runs and the tick is an alarm (`_unchecked`). Jobs that did not run stay queued.
+Audit 6 O-2 (#1550; NEEDS OWNER APPROVAL): the runner runs only RELEASED code. With KAIBOT_RUNNER_CODE=release (the
+default; `main` is the old behaviour) a tick fetches main and the tags, picks the newest `rel-YYYYMMDD-N` tag that
+GitHub confirms the release workflow made from a green nightly soak (scripts/auto_release.py `provenance`, the same
+check the engine's auto-release uses), and puts the checkout on the local branch `runner-release` at that tag's
+commit. The scripts, src/, the allow-list and this runner all come from that release; only the QUEUE (data, read
+from origin/main's ops/runner/queue.yaml into data/runner/queue.main.yaml) is main's, and every queued job is still
+checked against the release's allow-list. A merge reaches the Mac's runner only after its nightly soak and release,
+never within 15 minutes. With no verified release no job runs (`_release`, an alarm). Results branches start at the
+release commit; their pull requests still go to main. The verified tags are kept in data/runner/releases.json, so
+GitHub is asked once per new tag.
 """
 
 from __future__ import annotations
@@ -128,6 +138,12 @@ WRITES_RE = re.compile(r"docs/[a-z0-9_-]{1,64}(/[a-z0-9_-]{1,64}){0,5}/")
 SAFE_PATH_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}(/[A-Za-z0-9_.-]{1,128}){0,15}")
 MAX_COMMIT_FILES, MAX_FILE_BYTES = 400, 2_000_000
 BRANCH_PREFIX = "runner/"
+# #1550: the release the checkout sits on (KAIBOT_RUNNER_CODE=release)
+RELEASE_BRANCH = "runner-release"
+RELEASE_STATE = "release.json"   # in data/runner: {"tag", "commit"} of the release checked out by the last pull
+RELEASES_SEEN = "releases.json"  # in data/runner: tag -> commit, or tag -> "refused: why", as GitHub answered
+QUEUE_MAIN = "queue.main.yaml"   # in data/runner: main's queue, read with the release's allow-list
+RELEASES_ASKED = 5               # how many of the newest tags a tick may verify
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -725,7 +741,8 @@ def tick_problem(res: dict, free: int | None) -> str | None:
     tick by hand beside launchd's); everything else that kept jobs from running is. #1251: so is the tracking
     drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
-                      ("_unchecked", "ran nothing"), ("_tracking", "drift alarm")):
+                      ("_unchecked", "ran nothing"), ("_release", "has no verified release to run (#1550)"),
+                      ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
     return disk_problem(free)
@@ -998,6 +1015,96 @@ def checks_verdict(checks: list[dict] | str) -> tuple[str, str] | None:
     return None
 
 
+# ---------------------------------------------------------------- #1550: only released code
+def code_mode(env: dict | None = None) -> str:
+    """`release` (default) or `main` (KAIBOT_RUNNER_CODE=main: the behaviour before #1550)."""
+    v = (os.environ if env is None else env).get("KAIBOT_RUNNER_CODE", "release").strip().lower()
+    return "main" if v == "main" else "release"
+
+
+def _auto_release():
+    """scripts/auto_release.py, for its tag order and `provenance` (one rule for the engine and the runner)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("kb_auto_release_for_runner", Path(__file__).with_name(
+        "auto_release.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod  # its dataclasses look their module up by name
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def newest_release(root: Path, state: Path, run=subprocess.run, verify=None, order=None) -> tuple[str, str] | str:
+    """(tag, commit) of the newest rel-* tag whose provenance GitHub confirms, or why there is none. `verify(tag,
+    message, commit, tagger)` returns None when confirmed (default: auto_release.provenance); answers are kept in
+    data/runner/releases.json, so a tag is asked about once (a refusal that says "tried again" is not kept)."""
+    if verify is None or order is None:
+        ar = _auto_release()
+        verify, order = verify or ar.provenance, order or ar.key
+    seen = _load_json(state / RELEASES_SEEN)
+    tags = [t for t in _git(root, "tag", "--list", "rel-*", run=run).stdout.split() if order(t)]
+    tags.sort(key=order, reverse=True)
+    why = "no rel-* tag in the checkout"
+    for tag in tags[:RELEASES_ASKED]:
+        commit = _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}", run=run).stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            why = f"{tag}: no commit"
+            continue
+        got = seen.get(tag)
+        if got is None:
+            message = _git(root, "for-each-ref", "--format=%(contents)", f"refs/tags/{tag}", run=run).stdout
+            tagger = _git(root, "for-each-ref", "--format=%(taggeremail)", f"refs/tags/{tag}", run=run).stdout
+            problem = verify(tag, message, commit, tagger)
+            got = commit if problem is None else f"refused: {problem}"
+            if problem is None or "tried again" not in problem:
+                seen[tag] = got
+                _save_json(state / RELEASES_SEEN, seen)
+        if got == commit:
+            return tag, commit
+        why = f"{tag}: {got}"
+    return f"no verified release among the newest {RELEASES_ASKED} rel-* tags (last: {why})"
+
+
+def release_base(state: Path) -> tuple[str, str]:
+    """The branch the checkout must be on and the commit or ref it must equal: the release the last pull checked out
+    (#1550), else main and origin/main (KAIBOT_RUNNER_CODE=main, or no pull yet)."""
+    rel = _load_json(state / RELEASE_STATE)
+    if isinstance(rel, dict) and re.fullmatch(r"[0-9a-f]{40}", str(rel.get("commit", ""))):
+        return RELEASE_BRANCH, rel["commit"]
+    return "main", "refs/remotes/origin/main"
+
+
+def release_pull(root: Path, state: Path, run=subprocess.run, verify=None, order=None) -> tuple[str, bool]:
+    """#1550: fetch main and the tags, put the checkout on `runner-release` at the newest verified release, and copy
+    origin/main's queue to data/runner/queue.main.yaml. Returns (log line, ok); not ok: no job may run this tick."""
+    env = {**job_env(), "GIT_TERMINAL_PROMPT": "0"}
+    env.pop("PYTHONPATH", None)
+    try:
+        br = run(["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True,
+                 timeout=30, env=env).stdout.strip()
+        if br not in ("main", RELEASE_BRANCH):
+            return f"not updated: the checkout is on {br!r}, not main or {RELEASE_BRANCH}", False
+        f = run(["git", "-C", str(root), "fetch", "--quiet", "--tags", "--force", "origin",
+                 "+refs/heads/main:refs/remotes/origin/main"], capture_output=True, text=True, timeout=120, env=env)
+        if f.returncode != 0:
+            return f"fetch failed ({redact(f.stderr.strip())[:300]}); no job runs this tick", False
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"fetch failed ({type(e).__name__}); no job runs this tick", False
+    got = newest_release(root, state, run, verify, order)
+    if isinstance(got, str):
+        return got + "; no job runs until a release is verified", False
+    tag, commit = got
+    head = _git(root, "rev-parse", "HEAD", run=run).stdout.strip()
+    if (br != RELEASE_BRANCH or head != commit) and \
+            _git(root, "checkout", "-q", "-B", RELEASE_BRANCH, commit, run=run).returncode != 0:
+        return f"could not check out {tag} ({commit[:12]}); no job runs this tick", False
+    q = _git(root, "show", "refs/remotes/origin/main:ops/runner/queue.yaml", run=run)
+    if q.returncode != 0:
+        return "could not read main's ops/runner/queue.yaml; no job runs this tick", False
+    (state / QUEUE_MAIN).write_text(q.stdout)
+    _save_json(state / RELEASE_STATE, {"tag": tag, "commit": commit})
+    return f"code: release {tag} ({commit[:12]}){'' if head == commit else ', checked out'}; queue: main", True
+
+
 def git_pull(root: Path, run=subprocess.run) -> str:
     env = {**job_env(), "GIT_TERMINAL_PROMPT": "0"}
     env.pop("PYTHONPATH", None)
@@ -1218,12 +1325,14 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
         return _hold(outside, f"{len(outside)} changed path(s) outside the job's output folders ({where})")
     if len(paths) > MAX_COMMIT_FILES:
         return _hold(paths, f"more than {MAX_COMMIT_FILES} changed files")
-    if (b := _git(root, "rev-parse", "--abbrev-ref", "HEAD", run=run).stdout.strip()) != "main":
-        return _hold(paths, f"the checkout is on {b!r}, not main")
+    base, ref = release_base(state)  # #1550: main, or the release the checkout sits on
+    if (b := _git(root, "rev-parse", "--abbrev-ref", "HEAD", run=run).stdout.strip()) != base:
+        return _hold(paths, f"the checkout is on {b!r}, not {base}")
     head = _git(root, "rev-parse", "HEAD", run=run).stdout.strip()
-    upstream = _git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main", run=run).stdout.strip()
+    upstream = ref if base == RELEASE_BRANCH else _git(root, "rev-parse", "--verify", "--quiet", ref,
+                                                       run=run).stdout.strip()
     if not head or head != upstream:
-        return _hold(paths, "local main is not origin/main (local commits, or the last pull failed)")
+        return _hold(paths, f"local {base} is not {ref[:40]} (local commits, or the last pull failed)")
     bad = [f"{p}: {why}" for p in paths if (why := _file_problem(root, p, home))]
     if bad:
         return _hold(bad, f"{len(bad)} file(s) may not be published")
@@ -1242,7 +1351,7 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
         "commit", "-q", "--no-verify", "-m", message, run=run).returncode == 0
     if not committed:  # back to main with the changes still on disk (same commit), and pause
         _git(root, "reset", "-q", run=run)
-        _git(root, "checkout", "-q", "main", run=run)
+        _git(root, "checkout", "-q", base, run=run)
         _git(root, "branch", "-q", "-D", branch, run=run)
         return _hold(paths, "git could not commit them")
 
@@ -1271,10 +1380,10 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
                 url = u if re.fullmatch(rf"https://github\.com/{re.escape(cfg.repo)}/pull/[0-9]+", u) else None
 
     # back to clean main: the branch holds the files, and main == origin/main, so switching back changes only them
-    _git(root, "checkout", "-q", "main", run=run)
+    _git(root, "checkout", "-q", base, run=run)
     after = checkout_changes(root, run)
     on = _git(root, "rev-parse", "--abbrev-ref", "HEAD", run=run).stdout.strip()
-    if after is None or after or on != "main":
+    if after is None or after or on != base:
         return _hold(after or [], f"the checkout is not clean main after the commit (branch {branch} kept)")
     if pushed:
         _git(root, "branch", "-q", "-D", branch, run=run)
@@ -1534,7 +1643,16 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         if why := paused_reason(root, state, run):  # before the pull: a dirty checkout is never pulled or run in
             log(state, f"paused: {why}; no job runs until it is clean")
             return {"_paused": why}
-        if pull:
+        released = True
+        if pull and code_mode() == "release":  # #1550: released code, main's queue
+            line, released = release_pull(root, state, run)
+            log(state, line)
+            if released:
+                queue = state / QUEUE_MAIN
+            else:
+                did["_release"] = line
+        elif pull:
+            (state / RELEASE_STATE).unlink(missing_ok=True)  # KAIBOT_RUNNER_CODE=main: main, as before #1550
             log(state, git_pull(root, run))
         try:  # #376: engine data folders made since the install (a report, never a reason to stop the tick)
             if linked := link_engine_data(root, engines):
@@ -1565,6 +1683,8 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         ran = 0
         at = wall_now()
         due = [r for r in (weekly_run(w, at) for w in weekly) if r is not None]  # #874: this week's runs
+        if not released:  # #1550: no verified release: nothing runs (the alarm is `_release`)
+            jobs, due = [], []
         for raw, wid in [*((r, "") for r in jobs), *due]:
             jid = raw.get("id") if isinstance(raw, dict) else None
             key = jid if isinstance(jid, str) and ID_RE.fullmatch(jid) else None
