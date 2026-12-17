@@ -11,6 +11,7 @@ Third audit, W-1 and W-5: the close `_finalize_day` books is provisional (the la
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timedelta
 
 from kaibot.broker import payloads
@@ -37,6 +38,15 @@ from kaibot.engine.ledger import in_split_terms, price_key
 from kaibot.evaluation import gate_report
 
 
+def _price(x) -> float | None:
+    """Audit 6, R6-5: `x` as a usable price (finite and above zero), else None. `if px:` let a NaN through."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) and v > 0 else None
+
+
 class Bookkeeping:
     # ================= multi-day sleeves (S80, #120) =================
     def _md_sleeves(self, run_id=None) -> dict:
@@ -54,11 +64,10 @@ class Bookkeeping:
     def _md_price(self, symbol: str) -> float | None:
         """The last price of a multi-day holding: the minute bars if the symbol is in the live universe, else the
         broker's own `current_price` (Alpaca marks positions)."""
-        px = self.market.last_close(symbol)
-        if px:
-            return float(px)
-        cp = (self._bpos.get(symbol) or {}).get("current_price")
-        return float(cp) if cp else None
+        px = _price(self.market.last_close(symbol))  # audit 6, R6-5: a NaN, an infinity or a zero is no price
+        if px is not None:
+            return px
+        return _price((self._bpos.get(symbol) or {}).get("current_price"))
 
     def _md_realized(self, body: dict) -> None:
         """A sale of a multi-day sleeve: its result against cost is today's realised P&L (as an intraday exit's is),
