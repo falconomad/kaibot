@@ -520,6 +520,9 @@ class Scenario:
         among them, `wide_week`), with the cash binding and invariants 15 and 16. `rule` (#862): who decides the big
         book (None: the real rule, except on the full index, whose plan stays scripted). `dividends` (#1215): the
         seed's dividend draw at the venue (None: as the DIVIDEND_*_IN_SEEDS switches say; True: all of it)."""
+        # audit 6, T-3 (#1684): the drawn events only where the seed's own week is drawn too (the per-PR seeds, the
+        # soak); a test or regression line that names its week replays the scenario it was written for
+        own_week = week is None
         if wide:
             week = wide_week(seed) if week is None else week
             book = book or BOOK_NAMES
@@ -663,7 +666,7 @@ class Scenario:
                 dividend_twice &= DIVIDEND_TWICE_IN_SEEDS
         host: tuple = ()
         halt_feed = False
-        if book_loop and not book and not liveness and week is not SUMMER:  # audit 6, T-3 (#1684): its own stream
+        if own_week and book_loop and not book and not liveness and week is not SUMMER:  # T-3 (#1684): own stream
             extra, host, halt_feed = seed_events(seed, week, plan)
             forced = (*forced, *extra)
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
