@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Pinned releases (issue #121, audit H4; audit 2 5.2, #682): the engine trades a tagged release, not whatever is on main.
 #   ./scripts/release.sh --latest             pin the newest rel-YYYYMMDD-N tag (made by CI, .github/workflows/release.yml)
+#                                             that GitHub confirms (--verify-origin; audit 6 O6-5, #1553: fails closed)
+#   ./scripts/release.sh --newest             print that tag only (build_image.sh --latest); pins nothing
 #   ./scripts/release.sh rel-20261126-1       pin this tag; the engine switches to it at its next start
 #   ./scripts/release.sh rel-20261126-1 --force  same, even during 09:30-16:00 ET (normally refused)
 #   ./scripts/release.sh main                 follow main again (git pull at every start; needs KAIBOT_FOLLOW_MAIN)
@@ -134,10 +136,49 @@ ci_record() {  # ci_record TAG COMMIT: 0 when TAG's message is the release workf
   fi
 }
 
-latest_tag() {  # the newest rel-YYYYMMDD-N tag that is a release (check_tag), "" when there is none
+latest_local() {  # the newest rel-YYYYMMDD-N tag that passes check_tag (what is on disk only), "" when none
   local t
   for t in $(git tag --list 'rel-[0-9]*' --sort=-v:refname 2>/dev/null); do
     check_tag "$t" >/dev/null 2>&1 && { echo "$t"; return 0; }
+  done
+  return 0
+}
+
+verifier_py() {  # a Python 3.11+ for scripts/auto_release.py (datetime.UTC); macOS's /usr/bin/python3 is 3.9
+  local p
+  for p in .venv/bin/python python3.13 python3.12 python3.11 python3; do
+    command -v "$p" >/dev/null 2>&1 || continue
+    "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
+origin_ok() {  # origin_ok TAG (audit 6 O6-5, #1553): does GitHub confirm the release workflow made TAG (#1252,
+  # auto_release.py provenance)? 0 yes; 1 refused (the reason on stdout); 3 GitHub could not be read, or no Python
+  # 3.11+ to ask it: fail closed, never "pick an older one instead"
+  local py text rc=0
+  py="$(verifier_py)" || { echo "no Python 3.11+ here to ask GitHub about '$1' (brew install python@3.13)"; return 3; }
+  text="$("$py" scripts/auto_release.py --repo "$PWD" --verify-origin "$1" 2>&1)" || rc=$?
+  [ "$rc" = 0 ] && return 0
+  printf '%s\n' "$text" | tail -n 1
+  if [ "$rc" != 1 ] || grep -q "could not read" <<<"$text"; then return 3; fi
+  return 1
+}
+
+latest_tag() {  # the newest rel-YYYYMMDD-N tag that is a release (check_tag) AND that GitHub confirms the release
+  # workflow made (audit 6 O6-5, #1553: the message alone is anyone's text); "" when there is none, or when GitHub
+  # cannot be asked (fail closed). Each tag skipped is said on stderr. --latest, an unpinned start and
+  # build_image.sh --latest use it; --show and --status only read the disk (latest_local)
+  local t why rc
+  for t in $(git tag --list 'rel-[0-9]*' --sort=-v:refname 2>/dev/null); do
+    check_tag "$t" >/dev/null 2>&1 || continue
+    rc=0; why="$(origin_ok "$t")" || rc=$?
+    case "$rc" in
+      0) echo "$t"; return 0 ;;
+      1) echo "skipped $t: not made by the release workflow (GitHub): $why" >&2 ;;
+      *) echo "could not confirm $t with GitHub ($why): no release is chosen (fail closed; try again later)" >&2
+         return 0 ;;
+    esac
   done
   return 0
 }
@@ -218,8 +259,8 @@ status() {  # --status (#832, audit 3 O-4): read-only. What is checked out again
     if [ "$(follow_main_value 2>/dev/null)" = 1 ]; then
       echo "  pinned:      ${rel:-nothing}: the next engine start pulls main (KAIBOT_FOLLOW_MAIN=1)"
     else
-      if [ -z "$rel" ] && [ -n "$(latest_tag)" ]; then
-        echo "  pinned:      nothing: the next engine start pins $(latest_tag), the newest verified release (KAIBOT_FOLLOW_MAIN=0)"
+      if [ -z "$rel" ] && [ -n "$(latest_local)" ]; then
+        echo "  pinned:      nothing: the next engine start pins $(latest_local), the newest verified release, once GitHub confirms it (KAIBOT_FOLLOW_MAIN=0)"
       else
         echo "  pinned:      ${rel:-nothing}: the next engine start is refused (KAIBOT_FOLLOW_MAIN=0): ./scripts/release.sh --latest"
       fi
@@ -248,7 +289,11 @@ case "${1:-}" in
   --verify-origin)  # #1252: --verify, then GitHub's record of the runs the tag names (auto_release.py provenance)
     [ -n "${2:-}" ] || { echo "usage: release.sh --verify-origin <tag>"; exit 2; }
     check_tag "$2" || exit 1
-    exec python3 scripts/auto_release.py --repo "$PWD" --verify-origin "$2" ;;
+    PY="$(verifier_py)" || { echo "no Python 3.11+ here to ask GitHub (brew install python@3.13)"; exit 3; }
+    exec "$PY" scripts/auto_release.py --repo "$PWD" --verify-origin "$2" ;;
+  --newest)  # audit 6 O6-5 (#1553): print the newest release GitHub confirms (build_image.sh --latest); pins nothing
+    git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)" >&2
+    T="$(latest_tag)"; [ -n "$T" ] || exit 1; echo "$T"; exit 0 ;;
   --verify)  # #832: a question only. A tag that is not here yet is fetched by the caller that needs it
     [ -n "${2:-}" ] || { echo "usage: release.sh --verify <tag>"; exit 2; }
     check_tag "$2"; exit ;;
@@ -257,7 +302,7 @@ case "${1:-}" in
     echo "pinned:      $(pin || true)${KAIBOT_RELEASE:+ (from KAIBOT_RELEASE)}"
     [ -n "$(pin)" ] || echo "             (nothing pinned: the next start pins the newest verified release; it pulls main only while KAIBOT_FOLLOW_MAIN=1)"
     echo "follow main: KAIBOT_FOLLOW_MAIN=$(follow_main_value 2>/dev/null) (1: an unpinned start follows main; 0, the default: it pins the newest verified release)"
-    echo "newest rel:  $(latest_tag)"
+    echo "newest rel:  $(latest_local) (on disk; --latest and a start also ask GitHub, #1553)"
     # audit 4 O-6 (#1255): how far main is ahead of what is pinned, and the auto-release job's last reason (why not
     # newer). From this clone only: as of its last fetch (`git fetch` refreshes it; --show itself fetches nothing)
     P="$(pin || true)"; MREF="$(main_ref)"
@@ -277,7 +322,7 @@ case "${1:-}" in
     rm -f "$PIN_FILE" "$PROMOTED" "$OLD_PROMOTED"; mkdir -p data
     echo "$(date -u +%FT%TZ) cleared by $(id -un)" >> "$HISTORY"
     echo "Pin removed: the next start pins the newest verified release (or follows main, only while KAIBOT_FOLLOW_MAIN=1)."; exit 0 ;;
-  ""|-h|--help) sed -n '2,20p' "$0"; exit 2 ;;
+  ""|-h|--help) sed -n '2,22p' "$0"; exit 2 ;;
 esac
 
 REL="$1"; FORCE=0
@@ -285,8 +330,9 @@ REL="$1"; FORCE=0
 if [ "$REL" = --latest ]; then
   git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)"
   REL="$(latest_tag)"
-  [ -n "$REL" ] || { echo "No verified rel-* tag yet: run the release workflow first (GitHub > Actions > release > Run workflow)."
-                     exit 1; }
+  [ -n "$REL" ] || { echo "No verified rel-* tag yet that GitHub confirms the release workflow made (or GitHub could not be asked:"
+                     echo "see the lines above). Nothing was changed. Run the release workflow first (GitHub > Actions >"
+                     echo "release > Run workflow), or try again when GitHub answers."; exit 1; }
   echo "Newest release: $REL"
 fi
 if in_market_hours && [ "$FORCE" = 0 ]; then

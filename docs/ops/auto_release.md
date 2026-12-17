@@ -69,13 +69,16 @@ setting it up: run the release workflow once (it must still tag, or say `No rele
 workflow's tag is refused too, the app id differs on this account: `gh api repos/falconomad/kaibot/rulesets/<id>`
 and set the bypass to "Repository admin" for now. The hand-made `rel-20261130-1` stays valid.
 
-**Still not set up on 12 Dec 2026** (audit 4 O-1, #1252: `GET /repos/falconomad/kaibot/rulesets` lists only the
+**Still not set up on 17 Dec 2026** (audit 4 O-1, #1252; audit 6 O6-5, #1553: `GET /repos/falconomad/kaibot/rulesets` lists only the
 branch ruleset; an agent's token may not create one). Until it is, and after it as a second check, the Mac does not
 take a tag's message on trust: before it pins a tag, `auto_release.py` asks GitHub's REST API (public, no token)
 whether the `made-by` run is a green `release.yml` run on main whose `tag` job succeeded on the tag's date, whether
 the `soak-run` is a green nightly soak of exactly the tag's commit that started before it, that the soak ran at
 least 1,000 seeds, and that GitHub Actions' bot is the tagger (`provenance()`). GitHub unreachable: the tag waits for
-the next run. A pin by hand checks the same with `./scripts/release.sh --verify-origin <tag>`. The audit's
+the next run. A pin by hand checks the same with `./scripts/release.sh --verify-origin <tag>`; since audit 6
+O6-5 (#1553) `./scripts/release.sh --latest`, an unpinned engine start (`release.sh --apply` pins the newest
+release) and `./scripts/build_image.sh` (`--latest` or a tag) ask the same, and refuse when GitHub cannot be read
+(fail closed: they never fall back to an older tag then); `--show` and `--status` still read only the disk. The audit's
 hand-made tag (`soak-run: 1`, `soak-seeds: 1 (0 failed)`) passes `--verify` and fails `--verify-origin`
 (`tests/unit/test_release_provenance.py`). Later (audit 4's third step): a signed attestation from the workflow.
 

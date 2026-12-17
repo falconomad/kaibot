@@ -22,6 +22,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
+ORIGIN_OK = "import sys\nprint(f\"'{sys.argv[-1]}' was made by the release workflow from a green soak\")\n"
 
 
 def load_hc():
@@ -416,6 +417,10 @@ def repo(tmp_path):
     (r / "scripts").mkdir(parents=True)
     for n in ("release.sh", "run_engine.sh", "engine_guard.sh"):
         shutil.copy(SCRIPTS / n, r / "scripts" / n)
+    # audit 6 O6-5 (#1553): --latest, an unpinned start and build_image.sh ask GitHub (release.sh --verify-origin ->
+    # scripts/auto_release.py). These tests are about the local rules: a stand-in verifier that confirms every tag
+    # (tests/unit/test_latest_verifies_origin_o6_5.py runs the real one against a stand-in GitHub)
+    (r / "scripts" / "auto_release.py").write_text(ORIGIN_OK)
     (r / ".gitignore").write_text("data/\nlogs/\n")
     g = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
     for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "one"]):

@@ -5,7 +5,8 @@
 #   ./scripts/build_image.sh --test             build HEAD as kaibot-engine:test (CI's check of the image; not a
 #                                               release: a host with KAIBOT_REQUIRE_PROMOTED=1 refuses it unless
 #                                               HEAD is the commit it promoted)
-# A release must be an annotated (or signed) tag whose commit is on main (scripts/release.sh's rule, the same code).
+# A release must be an annotated (or signed) tag whose commit is on main (scripts/release.sh's rule, the same code),
+# and GitHub must confirm the release workflow made it (release.sh --verify-origin; audit 6 O6-5, #1553).
 # The image carries the release in KAIBOT_CODE_SHA ("<tag>@<short>": every heartbeat and decision records it) and its
 # full commit in KAIBOT_BUILD_COMMIT and the OCI revision label; scripts/engine_entry.sh compares that commit with the
 # host's promotion (data/promotion/promoted, mounted read-only at /promotion; #841) before the engine starts. Also tagged kaibot-engine:latest, the name compose
@@ -20,13 +21,17 @@ case "${1:-}" in
   *)
     REL="$1"
     if [ "$REL" = --latest ]; then
-      git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)" >&2
-      REL="$(git tag --list 'rel-[0-9]*' --sort=-v:refname | head -n 1)"
-      [ -n "$REL" ] || { echo "No rel-* tag yet: run the release workflow first." >&2; exit 1; }
+      # audit 6 O6-5 (#1553): the newest tag GitHub confirms the release workflow made (release.sh --newest), not
+      # simply the newest name: a hand-made rel-20991231-1 sorted first and was built
+      REL="$(bash scripts/release.sh --newest)" || {
+        echo "No rel-* tag that GitHub confirms (or GitHub could not be asked): run the release workflow first." >&2
+        exit 1; }
     fi
     # #832: `release.sh --verify` only reads what is on disk, so a tag that is not here yet is fetched here
     git rev-parse -q --verify "refs/tags/$REL^{commit}" >/dev/null 2>&1 || git fetch -q --tags 2>/dev/null || true
-    WHY="$(bash scripts/release.sh --verify "$REL")" || { echo "Refused: $WHY. No image was built." >&2; exit 1; }
+    # audit 6 O6-5 (#1553): --verify-origin, the message's rule and GitHub's record of the runs it names (fails closed)
+    WHY="$(bash scripts/release.sh --verify-origin "$REL" 2>&1)" || {
+      echo "Refused: $(printf '%s\n' "$WHY" | tail -n 1). No image was built." >&2; exit 1; }
     COMMIT="$(git rev-parse "refs/tags/$REL^{commit}")"; NAME="$REL"; LABEL="$REL@$(git rev-parse --short "$COMMIT")"
     TREE="refs/tags/$REL" ;;
 esac
