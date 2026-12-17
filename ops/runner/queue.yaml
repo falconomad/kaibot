@@ -568,6 +568,16 @@ jobs:
     posts_to_issue: 1247
     note: "re-score under the B2 drawdown ceiling of config/gate_v3.yaml (#1247)"
 
+  # #1569 (audit 6 S6-5): trend_momentum_gbm ranked its features across the buy candidates at prediction but across
+  # the day's universe in training; the code now matches pre-registration row 3. The rule's model-ordered decisions
+  # change, so it is run again with the same arguments as tm-gbm-pit-after812-2026-11-27 and logs its trial rows
+  # (the rule and its five neighbours: six new configurations).
+  - id: tm-gbm-pit-s6-5-1569-2026-12-17
+    script: scripts/trend_momentum_gbm.py
+    args: ["--end", "2024-12-31", "--universe", "pit", "--cost-model", "v1"]
+    posts_to_issue: 1569
+    note: "re-run after S6-5, prediction features ranked across the universe of the day (#1569)"
+
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
 # a Saturday entry would skip every week): the first tick of the week, after Friday's close and its ledger row, kept
