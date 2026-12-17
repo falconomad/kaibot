@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -40,7 +40,7 @@ import pandas as pd
 
 MAX_LOOKBACK = 504
 MAX_NODES = 12
-WEEKLY_CAP = 3  # machine proposals per ISO week
+WEEKLY_CAP = 3  # capped proposals per ISO week (machine ones, and human ones no person typed: S6-35)
 FUNCS = {"ret": (1, 2), "vol": (1, 1), "sma_gap": (1, 1), "high_gap": (1, 1), "rank": (1, 1), "zscore": (1, 1),
          "sign": (1, 1)}
 _TOKEN = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d+)?)|(?P<name>[a-z_]+)|(?P<op>[-+*(),]))")
@@ -269,20 +269,54 @@ def read_proposals(path: Path | str) -> list[dict]:
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
 
 
-def intake(path: Path | str, formula: str, *, proposer: str, family: str, on: date, why: str = "") -> dict:
-    """Check one proposal and append it to the proposals ledger (append-only). Machine proposals (`proposer`
-    starting with "model:") are capped at three an ISO week; a refused formula or a fourth machine proposal raises
-    FormulaError and writes nothing. A duplicate of an earlier proposal is accepted, marked, and still counted (a
-    model that repeats itself spends its tries)."""
+def _number(pid: object) -> int:
+    """The counter of a proposal id `p0007` (0 for anything else)."""
+    t = str(pid or "")
+    return int(t[1:]) if t.startswith("p") and t[1:].isdigit() else 0
+
+
+def _capped(row: Mapping) -> bool:
+    """Whether a ledger row counts against the weekly cap: its own `capped` mark, else (rows before S6-35) a
+    `model:` proposer."""
+    c = row.get("capped")
+    return bool(c) if c is not None else str(row.get("proposer", "")).startswith("model:")
+
+
+def intake(path: Path | str, formula: str, *, proposer: str, family: str, on: date, why: str = "",
+           today: date | None = None, capped: bool | None = None, registry: Path | str | None = None) -> dict:
+    """Check one proposal and append it to the proposals ledger (append-only). Capped proposals are limited to three
+    an ISO week; a refused formula or a fourth capped proposal raises FormulaError and writes nothing. A duplicate
+    of an earlier proposal is accepted, marked, and still counted (a model that repeats itself spends its tries).
+
+    S6-35 (audit 6, #1597):
+    - the cap's week is the clock's (`today`, default the machine's date), the day the row is `logged`, never the
+      proposal's own `on` date, which the caller chooses;
+    - `capped`: None means a `model:` proposer (the old reading); scripts/propose.py also caps a `human:` proposal
+      that no person typed (no terminal on stdin);
+    - the id's counter is one above the highest of the ledger's and the registry's (`registry`: the trial registry
+      file, whose proposal rows keep their ids), so a ledger put back to an earlier state never hands out an id the
+      registry already counts for another formula."""
     canon, cid = canonical(formula)
     rows = read_proposals(path)
-    week = on.isocalendar()[:2]
-    machine = proposer.startswith("model:")
-    if machine and sum(1 for r in rows if r["proposer"].startswith("model:")
-                       and tuple(date.fromisoformat(r["date"]).isocalendar()[:2]) == tuple(week)) >= WEEKLY_CAP:
-        raise FormulaError(f"{WEEKLY_CAP} machine proposals already in ISO week {week[0]}-W{week[1]:02d}")
+    today = today or date.today()
+    week = today.isocalendar()[:2]
+    cap = proposer.startswith("model:") if capped is None else bool(capped)
+
+    def logged_week(r: Mapping) -> tuple:
+        return tuple(date.fromisoformat(str(r.get("logged") or r["date"])).isocalendar()[:2])
+
+    if cap and sum(1 for r in rows if _capped(r) and logged_week(r) == tuple(week)) >= WEEKLY_CAP:
+        raise FormulaError(f"{WEEKLY_CAP} machine proposals already in ISO week {week[0]}-W{week[1]:02d} (human ones "
+                           "not typed by a person count as machine ones)")
     first = next((r for r in rows if r["canonical_id"] == cid), None)
-    row = {"id": f"p{len(rows) + 1:04d}", "date": on.isoformat(), "proposer": proposer, "family": family,
+    seen = [_number(r.get("id")) for r in rows]
+    if registry is not None:
+        from kaibot.evaluation import trials
+
+        seen += [_number(t.get("proposal_id")) for t in trials.read_jsonl(registry)[0]
+                 if t.get("variant") == "proposal"]
+    row = {"id": f"p{max([len(rows), *seen]) + 1:04d}", "date": on.isoformat(), "logged": today.isoformat(),
+           "proposer": proposer, "capped": cap, "family": family,
            "formula": formula, "canonical": canon, "canonical_id": cid, "duplicate_of": first["id"] if first else None,
            "why": why, "n_trials": 1}
     with Path(path).open("a") as fh:
