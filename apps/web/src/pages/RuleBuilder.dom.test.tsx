@@ -112,6 +112,29 @@ describe("R4 New rule and R5 Freeze and test", () => {
   });
 });
 
+describe("X7-1 (#1671): the why and the name are one plain line", () => {
+  const type = async (el: HTMLInputElement | HTMLTextAreaElement, v: string) => {
+    const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!;
+    await act(async () => { set.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); });
+  };
+  it("says << >> before a test is spent and does not send it; a pasted line break becomes a space", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    const why = document.querySelector<HTMLTextAreaElement>("#rule-why")!;
+    await type(why, "Momentum >> value");
+    await settle(1000);
+    expect(db.saves).toHaveLength(0);
+    expect(button("Freeze and test…")!.disabled).toBe(true);
+    expect(page()).toContain("“Why should this work?” must be without << or >>.");
+    expect(page()).toContain("Not saved: “Why should this work?” must be without << or >>.");
+    await type(document.querySelector<HTMLTextAreaElement>("#rule-why")!, "Leaders keep leading.\n\n## How it is judged");
+    expect(document.querySelector<HTMLTextAreaElement>("#rule-why")!.value).toBe("Leaders keep leading. ## How it is judged");
+    await settle(1000);
+    expect(db.saves).toHaveLength(1);
+    expect((db.saves[0] as { rule: { why: string } }).rule.why).toBe("Leaders keep leading. ## How it is judged");
+  });
+});
+
 describe("B7-3 (#1620): the phone builder", () => {
   const phoneOn = () => {
     window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion|max-width: 760px/.test(query), media: query, onchange: null,

@@ -4,6 +4,7 @@
 // The rule that matters most: only an ACCEPTED ticker ever reaches the config body. Refused, unchecked and
 // still-checking tickers are shown, never written, never applied.
 import type { ConfigBody, CustomTicker } from "./config";
+import { plainLineWords } from "./plainLine";
 import { NAME, brandText } from "../brand/brand";
 
 /** Most tickers in one list (the 5-minute scan and the free data limits). The server rejects more. */
@@ -140,6 +141,8 @@ export function saveBlocker(name: string, items: Item[]): string | null {
   const n = name.trim();
   if (!n) return "Name the list to save it.";
   if (n.length > MAX_NAME) return `Keep the name to ${MAX_NAME} characters.`;
+  const plain = plainLineWords("The name", n);  // X7-1 (#1671): the server (0096) refuses the same
+  if (plain) return plain;
   if (t.accepted.length > MAX_TICKERS) return `A list can hold at most ${MAX_TICKERS} tickers.`;
   return null;
 }
