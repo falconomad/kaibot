@@ -13,7 +13,14 @@
   --d-fast: 120ms; --d-base: 200ms; --d-sheet: 320ms; --d-sheet-out: 240ms;
   /* #1661: a press shows at once and eases out on release in --press-out */
   --press-out: var(--d-fast);
+  /* #1662: a damped spring (damping ratio 0.75, settled to 0.1% in 440 ms; overshoot 2.8%) sampled at 23 even steps.
+     Browsers without linear() (before Chrome 113, Firefox 112, Safari 17.2) keep --ease. */
+  --d-spring: 440ms; --ease-spring: var(--ease);
   --ease-out: cubic-bezier(.4, 0, 1, 1);
   --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
 }
 @media (min-width: 761px) { :root { --t-hero: 60px; } }
+@supports (animation-timing-function: linear(0, 1)) {
+  :root { --ease-spring: linear(0, 0.0708, 0.2278, 0.4107, 0.5838, 0.7296, 0.8421, 0.9224, 0.9752, 1.0066, 1.0225, 1.0281, 1.0274, 1.0236,
+    1.0185, 1.0134, 1.009, 1.0055, 1.0029, 1.0011, 1.0001, 0.9995, 1); }
+}

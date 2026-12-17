@@ -82,7 +82,7 @@ describe("v4 shell", () => {
   });
   it("the sheet is a labelled modal dialog that closes on Escape, the scrim, the X and a swipe, and returns focus", () => {
     expect(sheetSrc).toContain('role="dialog" aria-modal="true" aria-labelledby={id}');
-    for (const k of ['e.key === "Escape"', "onKeyDown={onKey}", 'className="sheet-scrim" onClick={onClose}', 'aria-label="Close" onClick={onClose}', "d.dy > 80", "opener.current", 'e.key !== "Tab"'])
+    for (const k of ['e.key === "Escape"', "onKeyDown={onKey}", 'className="sheet-scrim" onClick={onClose}', 'aria-label="Close" onClick={onClose}', "sheetRelease(", "onPointerDown={down}", "opener.current", 'e.key !== "Tab"'])
       expect(sheetSrc, k).toContain(k);
   });
 });

@@ -1,33 +1,71 @@
 // v4 bottom sheet (docs/design/mobile_first_v4.md, "Bottom sheet"): detail behind a tap. A modal dialog that slides up
 // from the bottom on phones and sits centred near the bottom on wider screens.
-// - Opens with transform only (320 ms), closes in 240 ms; with reduced motion it appears and goes in place.
-// - Closes on the X, Escape, a tap on the scrim, and a downward swipe on the grabber or the title bar.
-// - Focus moves into the sheet and returns to the element that opened it; Tab stays inside while it is open.
+// - Opens on a spring (--ease-spring, transform only); closes in 240 ms; with reduced motion it appears and goes in place.
+// - Closes on the X, Escape, a tap on the scrim, and a downward drag (#1662, audit 7 D7-3), like a native sheet:
+//   the sheet follows the finger from the grabber and title bar, or from the body when the body is scrolled to its top;
+//   the scrim fades with the drag; on release it closes when it was pulled past a quarter of its height OR flicked
+//   down faster than 0.5 px/ms, and otherwise springs back. A drag that closes ends the slide from where the finger
+//   left it. A drag only ever closes (the same as "Keep running" / the X): it never confirms anything.
+// - Focus moves into the sheet and returns to the element that opened it; Tab stays inside while it is open; the page
+//   behind (#root) is inert while it is open.
 // - Height never animates; long content scrolls inside the sheet.
 // - `side` (#1333 g): from 1,100 px (#1371: one breakpoint set) a full-height panel at the right edge with no grabber and a light scrim, so the
-//   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet.
+//   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet. The side panel is not dragged.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { reducedMotion } from "../lib/a11y";
 
 const CLOSE_MS = 240;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Release rule (#1662): close past this share of the sheet's height, or above this downward speed (px/ms). */
+export const CLOSE_SHARE = 0.25;
+export const CLOSE_SPEED = 0.5;
+/** Movement (px) before a touch on the body counts as a drag and not a tap or a scroll. */
+const SLOP = 8;
+/** Where nothing starts a drag: fields and controls that take a drag of their own. */
+const NO_DRAG = "input, textarea, select, [role=slider], [data-no-drag]";
+
+/** What a release does: "close" past CLOSE_SHARE of the height or on a downward flick faster than CLOSE_SPEED,
+ *  otherwise "back". A flick needs a little travel (12 px), so a tap with a twitch never closes. */
+export function sheetRelease({ dy, v, h }: { dy: number; v: number; h: number }): "close" | "back" {
+  if (dy <= 0) return "back";
+  if (h > 0 && dy > h * CLOSE_SHARE) return "close";
+  return v > CLOSE_SPEED && dy > 12 ? "close" : "back";
+}
+
+/** Sheets open at once share one inert page: the last to close lets it go. */
+let openSheets = 0;
+const pageRoot = () => (typeof document === "undefined" ? null : document.getElementById("root"));
+
+interface Drag { y0: number; dy: number; y: number; t: number; v: number; h: number; on: boolean }
 
 export function Sheet({ open, onClose, title, children, side = false }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; side?: boolean }) {
   const [shown, setShown] = useState(open);   // mounted
   const [leaving, setLeaving] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
-  const drag = useRef<{ y: number; dy: number } | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const id = useId();
+  const inertHeld = useRef(false);
+  const holdPage = () => { if (inertHeld.current) return; inertHeld.current = true; openSheets += 1; pageRoot()?.setAttribute("inert", ""); };
+  // let the page go before focus goes back to the opener on it (an inert element cannot take focus)
+  const releasePage = () => { if (!inertHeld.current) return; inertHeld.current = false; openSheets = Math.max(0, openSheets - 1); if (!openSheets) pageRoot()?.removeAttribute("inert"); };
 
   useEffect(() => {
     if (open) { opener.current = document.activeElement; setShown(true); setLeaving(false); return; }
     if (!shown) return;
+    releasePage();
     setLeaving(true);
     const t = setTimeout(() => { setShown(false); setLeaving(false); (opener.current as HTMLElement | null)?.focus?.(); }, reducedMotion() ? 0 : CLOSE_MS);
     return () => clearTimeout(t);
-  }, [open]); 
+  }, [open]);
 
   useEffect(() => {
     if (!shown || leaving) return;
@@ -35,8 +73,39 @@ export function Sheet({ open, onClose, title, children, side = false }: { open: 
     (el?.querySelector<HTMLElement>("[data-autofocus]") ?? el)?.focus();
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = overflow; };
+    holdPage();
+    return () => { document.body.style.overflow = overflow; releasePage(); };
   }, [shown, leaving]);
+
+  // A drag from the body (touch only): the body scrolls as usual; only a downward pull while it is at its top moves the
+  // sheet. Native listeners, because React's touchmove is passive and cannot stop the page from scrolling.
+  useEffect(() => {
+    const b = body.current;
+    if (!shown || leaving || !b) return;
+    let start: { x: number; y: number; ok: boolean } | null = null;
+    const ts = (e: TouchEvent) => {
+      const t = e.touches[0];
+      start = e.touches.length === 1 && draggable() && !(e.target as Element).closest?.(NO_DRAG) ? { x: t.clientX, y: t.clientY, ok: b.scrollTop <= 0 } : null;
+    };
+    const tm = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!start || !t) return;
+      if (!drag.current?.on) {
+        const dx = t.clientX - start.x, dy = t.clientY - start.y;
+        if (Math.abs(dy) < SLOP && Math.abs(dx) < SLOP) return;
+        if (!start.ok || b.scrollTop > 0 || dy <= 0 || Math.abs(dx) > Math.abs(dy)) { start = null; return; }
+        begin(start.y);
+      }
+      e.preventDefault();
+      follow(t.clientY);
+    };
+    const te = () => { if (start && drag.current?.on) release(); start = null; };
+    b.addEventListener("touchstart", ts, { passive: true });
+    b.addEventListener("touchmove", tm, { passive: false });
+    b.addEventListener("touchend", te);
+    b.addEventListener("touchcancel", te);
+    return () => { b.removeEventListener("touchstart", ts); b.removeEventListener("touchmove", tm); b.removeEventListener("touchend", te); b.removeEventListener("touchcancel", te); };
+  }, [shown, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keys are handled on the sheet itself (React events bubble through the portal to whatever opened it, and an
   // opener that stops propagation would otherwise hide them from a document listener).
@@ -51,22 +120,74 @@ export function Sheet({ open, onClose, title, children, side = false }: { open: 
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
 
+  /** The side panel (wide screens) is not dragged. */
+  function draggable() {
+    return !(side && typeof window !== "undefined" && window.matchMedia?.("(min-width: 1100px)").matches);
+  }
+  function begin(y: number) {
+    const p = panel.current;
+    if (!p) return;
+    drag.current = { y0: y, dy: 0, y, t: performance.now(), v: 0, h: p.getBoundingClientRect().height || p.offsetHeight, on: true };
+    p.style.transition = "none";
+    if (scrim.current) scrim.current.style.transition = "none";
+    // data-moved: the open animation stops for good (taking it off and back would replay it); app.css
+    root.current?.setAttribute("data-moved", "");
+    root.current?.setAttribute("data-dragging", "");
+  }
+  function follow(y: number) {
+    const d = drag.current, p = panel.current;
+    if (!d || !p) return;
+    const now = performance.now(), dt = now - d.t;
+    // speed in px/ms, smoothed so one late event does not decide a flick
+    if (dt > 0) d.v = 0.8 * ((y - d.y) / dt) + 0.2 * d.v;
+    d.y = y; d.t = now;
+    const raw = y - d.y0;
+    // pulled up past where it rests: a little give (a third), never more than 24 px (the strip under it covers that)
+    d.dy = raw >= 0 ? raw : -Math.min(24, -raw / 3);
+    p.style.transform = `translateY(${d.dy}px)`;
+    if (scrim.current) scrim.current.style.opacity = String(d.h > 0 ? Math.max(0, Math.min(1, 1 - d.dy / d.h)) : 1);
+  }
+  function release() {
+    const d = drag.current, p = panel.current;
+    drag.current = null;
+    root.current?.removeAttribute("data-dragging");
+    if (!d || !p) return;
+    // a pause before lifting the finger is not a flick
+    const v = performance.now() - d.t > 100 ? 0 : d.v;
+    const still = reducedMotion();
+    if (sheetRelease({ dy: d.dy, v, h: d.h }) === "close") {
+      // finish the slide from here: the rest of the height at the flick's speed, between 120 and 240 ms
+      const rest = Math.max(0, d.h - d.dy);
+      const ms = still ? 0 : Math.round(Math.max(120, Math.min(CLOSE_MS, rest / Math.max(v, rest / CLOSE_MS))));
+      root.current?.setAttribute("data-drag", "out");
+      p.style.transition = ms ? `transform ${ms}ms var(--ease-out)` : "none";
+      p.style.transform = "translateY(100%)";
+      if (scrim.current) { scrim.current.style.transition = ms ? `opacity ${ms}ms var(--ease-out)` : "none"; scrim.current.style.opacity = "0"; }
+      closeRef.current();
+      // a sheet its opener kept open (it ignored onClose) comes back
+      setTimeout(() => { if (openRef.current && panel.current) { root.current?.removeAttribute("data-drag"); springBack(panel.current); } }, CLOSE_MS + 60);
+      return;
+    }
+    springBack(p);
+  }
+  function springBack(p: HTMLElement) {
+    const still = reducedMotion();
+    p.style.transition = still ? "none" : "transform var(--d-sheet) var(--ease-spring)";
+    p.style.transform = "";
+    if (scrim.current) { scrim.current.style.transition = still ? "none" : "opacity var(--d-sheet) var(--ease)"; scrim.current.style.opacity = ""; }
+  }
+
   if (!shown || typeof document === "undefined") return null;
-  const down = (e: React.PointerEvent) => { drag.current = { y: e.clientY, dy: 0 }; (e.target as Element).setPointerCapture?.(e.pointerId); };
-  const move = (e: React.PointerEvent) => {
-    if (!drag.current || !panel.current) return;
-    drag.current.dy = Math.max(0, e.clientY - drag.current.y);
-    panel.current.style.transform = `translateY(${drag.current.dy}px)`;
+  const down = (e: React.PointerEvent) => {
+    if (!draggable() || (e.pointerType === "mouse" && e.button !== 0) || (e.target as Element).closest?.("button")) return;
+    begin(e.clientY);
+    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
   };
-  const up = () => {
-    const d = drag.current; drag.current = null;
-    if (!panel.current || !d) return;
-    panel.current.style.transform = "";
-    if (d.dy > 80) onClose();
-  };
+  const move = (e: React.PointerEvent) => { if (drag.current?.on) follow(e.clientY); };
+  const up = () => { if (drag.current?.on) release(); };
   return createPortal(
-    <div className={`sheet-root ${side ? "side" : ""} ${leaving ? "leaving" : ""}`} onKeyDown={onKey}>
-      <div className="sheet-scrim" onClick={onClose} aria-hidden="true" />
+    <div ref={root} className={`sheet-root ${side ? "side" : ""} ${leaving ? "leaving" : ""}`} onKeyDown={onKey}>
+      <div ref={scrim} className="sheet-scrim" onClick={onClose} aria-hidden="true" />
       <div ref={panel} className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <span className="sheet-grab" aria-hidden="true" />
@@ -75,7 +196,7 @@ export function Sheet({ open, onClose, title, children, side = false }: { open: 
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6 L18 18 M18 6 L6 18" /></svg>
           </button>
         </div>
-        <div className="sheet-body">{children}</div>
+        <div ref={body} className="sheet-body">{children}</div>
       </div>
     </div>,
     document.body,
