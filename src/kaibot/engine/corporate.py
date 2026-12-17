@@ -939,6 +939,19 @@ class CorporateActions:
             k = str(f.get("strategy"))
             q = float(f.get("qty") or 0)
             out[k] = out.get(k, 0.0) + (-q if f.get("side") == "buy" else q)
+        # #1779 (DST seed 130): shares a spin-off or a stock merger delivered on or after the ex-date were not held
+        # over the last close either (the venue entitles none of them). Their split among the rules: the entry's
+        # `sleeves` when it names them, else the rules' holdings now.
+        rid = int(b.run_id)
+        for *_, e in self.journal.entries(kinds=("spinoff", "stock_merger")):
+            if e.get("new_symbol") != symbol or int(e.get("run_id", -1)) != rid or str(e.get("ex_date"))[:10] < on:
+                continue
+            q = float(e.get("qty") or 0)
+            w = {str(k): float(v) for k, v in dict(e.get("sleeves") or {}).items() if float(v) > 0} \
+                or {k: v for k, v in out.items() if v > 1e-9}
+            tw = sum(w.values())
+            for k, v in w.items():
+                out[k] = out.get(k, 0.0) - q * v / tw if tw > 0 else out.get(k, 0.0)
         return {k: q for k, q in out.items() if q > 1e-9}
 
     def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str) -> None:
