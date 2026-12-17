@@ -72,6 +72,7 @@ class LoopResult:
     deferred: list[Key] = field(default_factory=list)  # a sale waiting for its protective stop to free the shares
     withheld: list[tuple[Key, str, str]] = field(default_factory=list)  # (key, side, why): the pre-send gate (1.16)
     aged: list[tuple[Key, str]] = field(default_factory=list)  # a sale no longer waiting for an old unbooked fill
+    capped: list[tuple[Key, str]] = field(default_factory=list)  # #1590 E16-4: a sale cut to the venue's share count
 
 
 WINDOW_OVER = "withheld: the send window is over"  # E-2 (#1193): the pass reached `until`; carried, never sent late
@@ -229,6 +230,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         todo.append((t, diff))
     if sells_first:
         todo.sort(key=lambda x: x[1] > 0)  # stable: the caller's order within sales and within purchases
+    sold: dict[str, float] = {}  # #1590 E16-4: shares sold per symbol in this pass (a share cap is shared)
     for t, diff in todo:
         late = _late(clock, until)
         if late:  # E-2 (#1193): the window is over: this and every order after it is withheld (carried)
@@ -288,6 +290,21 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             res.skipped.append((t.key, f"order {lost.coid} was called lost today and may still be at the venue: "
                                        "no second buy on its day"))
             continue
+        top = reconciler.sale_cap(t.symbol, t.purpose) if side == "sell" and hasattr(reconciler, "sale_cap") \
+            else None
+        if top is not None and not om.blocked(t.symbol):
+            # #1590 E16-4: an open share difference caps sales at min(ledger, broker), shared by the symbol's
+            # sleeves in this pass. A sale above it was refused whole (the 60 shares the venue holds never went
+            # out); it now goes out for the whole shares under the cap, and the rest waits
+            left = float(math.floor(top - sold.get(t.symbol, 0.0) + 1e-9))
+            if 1 <= left < abs(diff):
+                res.capped.append((t.key, f"sale of {abs(diff):g} {t.symbol} cut to {left:g}: an open share "
+                                          f"difference caps sales at the venue's count ({top:g})"))
+                diff = -left
+            elif left < 1 and sold.get(t.symbol):
+                res.skipped.append((t.key, f"an open share difference caps sales of {t.symbol} at {top:g}: this "
+                                           "pass already sold them"))
+                continue
         why = om.blocked(t.symbol) or (reconciler.allows(t.symbol, side, t.purpose, abs(diff)) if reconciler
                                        else None)  # a sale that reduces exposure is never refused
         if why:
@@ -322,6 +339,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
         if cap is not None:
             cap.took(t.symbol, abs(diff))
+        if side == "sell":
+            sold[t.symbol] = sold.get(t.symbol, 0.0) + abs(diff)
         beat()
     return res
 
