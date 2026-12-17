@@ -152,9 +152,12 @@ def _one(strat, b, k, cfg, trades, sess, random_days, since, fp, amount, dd_cap_
     # Deflated Sharpe on daily returns. Number of trials: the configurations in the one trial registry (audit
     # F5: configurations, not rows, and the same count as the walk-forward); at least one, the live strategy
     # itself. V: the variance of the daily Sharpe across the logged research trials of this strategy. With
-    # fewer than two logged Sharpes V is unknown and taken as zero, so the hurdle is zero: `n_trial_sharpes`
-    # in the report shows when that is the case.
+    # fewer than two logged Sharpes V is unknown. S6-12 (#1596): as in gate v3 (amendment 1), V is never below
+    # 1/(T-1), the sampling variance of an unskilled daily Sharpe over T sessions, so the hurdle cannot vanish
+    # when the logged Sharpes are few or alike: `n_trial_sharpes` in the report shows how many were logged.
     var = float(np.var(trial_sharpes, ddof=1)) if len(trial_sharpes) > 1 else 0.0
+    if len(daily_ret) > 1:
+        var = max(var, 1.0 / (len(daily_ret) - 1))
     n_cfg = max(int(n_configurations or 0), len(trial_sharpes), 1)
     dsr = deflated_sharpe(daily_ret, n_cfg, var) if n and len(daily_ret) >= 3 else 0.0
 
@@ -308,7 +311,7 @@ def build(store, bar: Bar, run_id: int, fp: str, run: dict | None, dd_cap_pct: f
     out = evaluate(bar, strategies=strategies, trades=trades, sessions=sessions, random_days=random_days,
                    starts=starts, fingerprint_now=fp, amount=float((run or {}).get("amount_usd") or 0) or 1.0,
                    dd_cap_pct=dd_cap_pct, trials=reg.daily_sharpes(), config_version=config_version,
-                   n_configurations=reg.configurations)
+                   n_configurations=reg.counted_configurations)  # S6-12: the lost rows of #1441 too
     out["trial_registry"] = reg.summary()
     return out
 

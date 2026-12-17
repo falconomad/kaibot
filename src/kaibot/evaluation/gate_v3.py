@@ -1037,7 +1037,9 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
                None: f"{which} could not all be scored on the point-in-time universe"}[held])
     marks["s6"] = _neighbours(gate, kind, neighbours, prereg.neighbours if prereg is not None else None, tbill)
 
-    checks, reasons = _gate_a(gate, rule, prereg, registry, first_run_at, source,
+    # S6-10 (#1596): "committed before the first run" is asked of the EARLIEST run, logged or this one (the
+    # scripts pass this run's time, which made the check always true)
+    checks, reasons = _gate_a(gate, rule, prereg, registry, min(first_logged) if first_logged else None, source,
                               final_requires(gate, "sleeve", kind))
     verdict = _verdict(marks, reasons)
     for k, m in marks.items():
@@ -1442,8 +1444,9 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
     listed7 = gate.book(book)
     own = (listed7.get("sleeves") or {}) if listed7 is not None else (sleeves or budgets or {})
     marks["b7"] = b7(gate, sorted(own), control_books)
-    checks, reasons = _gate_a(gate, book, prereg, registry, first_run_at, source,
-                              final_requires(gate, "book"), role="book")
+    first_book = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, [book])) if t]
+    checks, reasons = _gate_a(gate, book, prereg, registry, min(first_book) if first_book else None, source,
+                              final_requires(gate, "book"), role="book")  # S6-10 (#1596): the earliest run
     # #547: the budgets the engine actually ran must be the pre-registered ones; a book run at other weights is
     # another book, so B6 fails and the run cannot carry a verdict
     if ran_budgets is None and gate.book(book) is not None:
