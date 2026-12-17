@@ -55,8 +55,10 @@ class Commands:
         entry read on the way: the command whose handling read it stays pending, no command after it runs, and
         JournalCorrupt goes to the main loop (`engine_error`, stop, exit code 4)."""
         self._journal_intact()
+        seen: set[str] = set()
         for c in self.store.pending_commands():
             self._journal_intact()
+            seen.add(str(c.get("id")))
             kind, pl = c["kind"], c.get("payload") or {}
             try:
                 why = self._command_refusal(kind, pl)
@@ -103,6 +105,32 @@ class Commands:
                 log.exception("command %s failed", kind)
                 self._cmd_done(str(c.get("id")))
                 self.store.mark_applied(c["id"], {**pl, "error": str(e)[:200]})
+        self.sell_waiting_flattens(seen)
+
+    def sell_waiting_flattens(self, seen: set[str] | frozenset[str] = frozenset()) -> None:
+        """Audit 6, E26-3 (#1535): the sales of a waiting "Flatten and stop" go on from the local journal when its
+        command cannot be read: Supabase unreachable (`pending_commands` answers none), a degraded start, or a
+        lease not proved (E26-10: then no command is applied, `__main__.before_tick`). Before, the sale was tried
+        only from inside the command loop, so a book half sold when Supabase went down stayed half sold until it
+        came back, with entries blocked all the while.
+
+        For every waiting `flatten_and_stop` (`command_waiting` in the journal, restored at a restart) not read
+        this pass (`seen`), the flatten step runs (`_flatten_step`: sales only while the market is open). It sells
+        only: the run is ended, and the command marked applied, by the command itself once it is read again (the
+        block of entries stands until then). A waiting `new_run` is left to its command. Never raises, except a
+        damaged journal (JournalCorrupt goes to the main loop)."""
+        if not self._cmd_waiting or not self.run:
+            return
+        for cid in sorted(self._cmd_waiting):
+            if cid in seen or self._cmd_kind.get(cid) != "flatten_and_stop":
+                continue
+            try:
+                if self._nothing_to_sell():
+                    continue
+                self._flatten_step(cid, "flatten_and_stop")
+            except Exception as e:
+                self._journal_intact(cause=e)
+                log.warning("flatten and stop (id %s): the sale without its command failed (%s): tried again", cid, e)
 
     def _cmd_wait(self, cid: str, kind: str, why: str) -> None:
         """QA-Ops second key on #525: the entry block of a waiting flatten command is journalled when it starts
@@ -118,10 +146,12 @@ class Commands:
                                                            "sales are sent while the market is open and tried "
                                                            "again on every pass"}, rid)
         self._cmd_waiting[cid] = why
+        self._cmd_kind[cid] = kind
 
     def _cmd_done(self, cid: str) -> None:
         self._cmd_note.pop(cid, None)
         self._cmd_aged.pop(cid, None)
+        self._cmd_kind.pop(cid, None)
         if self._cmd_waiting.pop(cid, None) is not None:
             self.journal.append("command_done", {"id": cid, "ts": self.now().isoformat()})
 
@@ -131,13 +161,16 @@ class Commands:
         with the command (applied, or failed) or with the run."""
         rid = self._rid()
         waiting: dict[str, str] = {}
+        kinds: dict[str, str] = {}
         if rid is not None:
             for _, _t, kind, b in self.journal.entries(kinds=("command_waiting", "command_done")):
                 if kind == "command_done":
                     waiting.pop(str(b.get("id")), None)
+                    kinds.pop(str(b.get("id")), None)
                 elif b.get("run_id") == rid:
                     waiting[str(b.get("id"))] = str(b.get("why") or "a flatten command is pending")
-        self._cmd_waiting = waiting
+                    kinds[str(b.get("id"))] = str(b.get("kind") or "")
+        self._cmd_waiting, self._cmd_kind = waiting, kinds
         if waiting:
             log.warning("a flatten command was waiting before the restart (%s): no position is opened until it "
                         "is completed", ", ".join(sorted(waiting)))
@@ -165,6 +198,12 @@ class Commands:
         if flat:
             return True  # the caller completes the command (`_cmd_done` lifts the block)
         self._cmd_wait(cid, kind, "new run pending: the old book is being sold" if new else "flatten and stop pending")
+        self._flatten_step(cid, kind)
+        return False
+
+    def _flatten_step(self, cid: str, kind: str) -> None:
+        """One pass of a waiting command's sales (`_flat_for_command`, and `sell_waiting_flattens` while the
+        command cannot be read): sent only while the market is open; what is left is tried again next pass."""
         note = "the market is closed (or its clock could not be read): the sales wait for the open"
         if self._market_open_now():
             note = "sales sent, waiting for their fills"
@@ -178,7 +217,6 @@ class Commands:
         if self._cmd_note.get(cid) != note:  # once per change, not every 10 s
             self._cmd_note[cid] = note
             log.warning("command %s (id %s) stays pending: %s", kind, cid, note)
-        return False
 
     def _nothing_to_sell(self) -> bool:
         """For "Flatten and stop": no intraday position, no multi-day sale still to book, and no multi-day sleeve

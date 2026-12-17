@@ -725,20 +725,33 @@ def retry_rules(eng: Engine, force: bool = False) -> str | None:
 def before_tick(eng: Engine, lease: EngineLease, adopt_journal: bool = False) -> bool:
     """The start of every loop pass. True on the pass a degraded engine became fully active (the caller then
     starts what waits for that: replication, the news poller). While degraded no command is applied: a command
-    marked applied here would be taken from the engine that holds the lease."""
+    marked applied here would be taken from the engine that holds the lease. Audit 6, E26-10 (#1591): nor while
+    the lease is not proved (a renewal failed while the tables still answer). In both cases the sales of a waiting
+    "Flatten and stop" go on from the journal (E26-3, #1535: `sell_waiting_flattens`; they only reduce)."""
     became = False
     if lease.degraded:
         if not confirm_lease(eng, lease, adopt_journal):
             if lease.held:  # taken, identity not verified yet: keep it alive
                 lease.renew()
+            sell_waiting_flattens(eng)
             return False
         became = True
     if not lease.ok:  # a slow or failed step may have let it lapse: prove it is ours before acting
         lease.renew(force=True)
     if lease.ok and not became:  # #536: a config unreadable at the session's start is asked again (once a minute)
         retry_rules(eng)
-    eng.apply_commands()
+    if lease.ok:
+        eng.apply_commands()
+    else:
+        sell_waiting_flattens(eng)
     return became
+
+
+def sell_waiting_flattens(eng: Engine) -> None:
+    """`Engine.sell_waiting_flattens` where the engine has it (the start-up tests' stand-in does not)."""
+    sell = getattr(eng, "sell_waiting_flattens", None)
+    if sell is not None:
+        sell()
 
 
 def write_pid_file(data_dir, host: str) -> None:
