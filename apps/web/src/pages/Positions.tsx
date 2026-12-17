@@ -56,7 +56,7 @@ const pctOf = (a: number, b: number) => (b ? `${a >= 0 ? "+" : "−"}${Math.abs(
 /** `rank`: the value at the booked close, so rows keep their order while prices move. */
 type Open =
   | { kind: "day"; symbol: string; p: IntradayPos; value: number; gain: number | null; rank: number }
-  | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null };
+  | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null; note?: string | null };
 
 /** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
  *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
@@ -121,7 +121,7 @@ export function Positions() {
     }),
     ...(b?.positions ?? []).map((p): Open => {
       const v = holdingView(p, b!, markOf(live?.live ?? live?.engine, p.symbol));
-      return { kind: "book", symbol: p.symbol, p, value: v.value, gain: v.gain, day: v.dayPct, rank: p.qty * p.mark };
+      return { kind: "book", symbol: p.symbol, p, value: v.value, gain: v.gain, day: v.dayPct, note: v.note, rank: p.qty * p.mark };
     }),
   ].sort((x, y) => y.rank - x.rank);
   // for Tick: a change of source (live prices, the engine's row, close marks) replaces a figure without the tint of a move
@@ -188,7 +188,7 @@ export function Positions() {
                 const xr = o.kind === "book" ? extRow(ext, o.symbol, o.p.mark) : null;
                 // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
                 return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={multiRule ? x : null} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
-                  day={o.kind === "book" ? o.day : undefined} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
+                  day={o.kind === "book" ? o.day : undefined} note={o.kind === "book" ? o.note : null} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}
             </ul>
             </>
@@ -309,9 +309,10 @@ const openKey = (o: Open) => `${o.kind}-${o.symbol}-${o.kind === "book" ? o.p.ru
 
 /** One open row. Memoised on its figures and words (all primitives, and a stable `onOpen`): a streamed price
  *  re-renders only the rows whose figures moved, never the whole list. */
-const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen, ext = null }: { rowKey: string; symbol: string;
+const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen, ext = null, note = null }: { rowKey: string; symbol: string;
   /** #1070: the extended-hours line ("After hours · 18:42 ET: $161.20 (+0.36%)"), apart from the booked figures */ ext?: string | null;
   sub: string; exp: string | null; tag: string | null; value: number; gain: number | null; day?: number | null; book: boolean; waiting: boolean; from: string;
+  /** W6-5 (#1579): the price's age when it is not live */ note?: string | null;
   onOpen: (key: string) => void }) {
   return (
     <li>
@@ -325,7 +326,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
         </span>
         <span className="row-end num"><b><Tick value={value} from={from}>{money(value)}</Tick></b>
           {gain !== null && <Tick value={gain} from={from} className={tone(gain)}>{signedMoney(gain)}</Tick>}
-          {book && <DayChange pct={day} waiting={waiting} />}</span>
+          {book && <DayChange pct={day} waiting={waiting} note={note} />}</span>
       </button>
     </li>
   );

@@ -29,8 +29,15 @@ import { type Book, type LiveMark, type PotNow, type SeriesPoint, potNow } from 
 
 /** Prices older than this are not live any more (three missed polls). */
 export const STALE_MS = 30_000;
+/** W6-5 (#1579): a held stock whose own last trade is older than this is shown with that trade's time, never as live. */
+export const QUIET_MS = 5 * 60_000;
 
-export interface Mark { qty: number; price: number; prevClose: number | null }
+/** W6-5 (#1579): `at`, when the answer says it, is the stock's own last trade (this device's clock, measured on the
+ *  server's clock as the answer's age is): a halted or quiet stock is as old as its last trade, not as the read.
+ *  `prevSession`: the session `prevClose` closed. `quietAt`: set by liveBook when that trade is older than QUIET_MS
+ *  (the row says "as of" its time). `closeOnly`: set by liveBook when the stock has not traded yet today (its price is
+ *  the book's close mark, and it has no change today). */
+export interface Mark { qty: number; price: number; prevClose: number | null; at?: number; prevSession?: string | null; quietAt?: number; closeOnly?: boolean }
 /** `at`: when the poll's prices were read, on this device's clock (ms). `streamAt`: when streamed prices
  *  (lib/stream.ts) last replaced some of them; absent on the poll alone. */
 export interface Marks { at: number; by: Record<string, Mark>; streamAt?: number; spy?: SpyMark | null }
@@ -52,12 +59,17 @@ export function parseMarks(raw: unknown, received = Date.now(), sent?: string | 
   const asOf = typeof r?.as_of === "string" ? Date.parse(r.as_of) : NaN;
   if (r?.available !== true || !Number.isFinite(asOf) || !Array.isArray(r.positions)) return null;
   const by: Record<string, Mark> = {};
-  for (const p of r.positions as ({ symbol?: unknown; qty?: unknown; price?: unknown; prev_close?: unknown } | null)[]) {
-    if (!p || typeof p.symbol !== "string" || !fin(p.qty) || !fin(p.price) || p.symbol in by) return null;
-    by[p.symbol] = { qty: p.qty, price: p.price, prevClose: fin(p.prev_close) && p.prev_close > 0 ? p.prev_close : null };
-  }
   const server = sent ? Date.parse(sent) : NaN;
   const back = (t: number) => (Number.isFinite(server) ? received - Math.max(0, server - t) : t);
+  type Pos = { symbol?: unknown; qty?: unknown; price?: unknown; prev_close?: unknown; as_of?: unknown; prev_session?: unknown } | null;
+  for (const p of r.positions as Pos[]) {
+    if (!p || typeof p.symbol !== "string" || !fin(p.qty) || !fin(p.price) || p.symbol in by) return null;
+    // W6-5: the stock's own trade time (absent from an older function: the read's time stands in, as before)
+    const t = typeof p.as_of === "string" ? Date.parse(p.as_of) : NaN;
+    by[p.symbol] = { qty: p.qty, price: p.price, prevClose: fin(p.prev_close) && p.prev_close > 0 ? p.prev_close : null,
+      ...(Number.isFinite(t) ? { at: back(Math.min(t, asOf)) } : {}),
+      ...(typeof p.prev_session === "string" && SESSION.test(p.prev_session) ? { prevSession: p.prev_session } : {}) };
+  }
   const out: Marks = { at: back(asOf), by };
   const spy = parseSpy((r as { spy?: unknown }).spy);
   if (spy) out.spy = { ...spy, at: back(spy.at) };
@@ -158,14 +170,21 @@ export function liveBook(book: Book | null | undefined, marks: Marks | null | un
     const m = marks.by[s];
     if (!m || !fin(m.price) || m.price <= 0 || !(Math.abs(m.qty - qty) < 1e-6)) return null;
   }
-  const dayPnl = book.positions.reduce((a, p) => a + p.qty * (marks.by[p.symbol].price - p.mark), 0);
-  // W6-8 (#1598): each row's "today" starts from the same price as the pot's: the book's close mark, not the IEX
-  // daily bar's last trade, so the rows add up to the pot's change
+  // W6-5 (#1579): each stock by its own last trade. No trade yet today (a halt, or IEX has not printed it since the
+  // open): its price is the book's close mark, it adds nothing to today and its row has no change today (its last
+  // trade's previous close would be the day before: yesterday's move read as today's). A trade today older than
+  // QUIET_MS: its price stands, and its row says the trade's time.
+  const today = etDay(now);
+  // W6-8 (#1598): a row's "today" starts from the book's close mark, as the pot's does, so the rows add up
   const by: Marks["by"] = {};
   for (const [sym, m] of Object.entries(marks.by)) {
     const mark = book.positions.find((p) => p.symbol === sym && p.mark > 0)?.mark;
-    by[sym] = { ...m, prevClose: mark ?? m.prevClose };
+    const at = m.at !== undefined && Number.isFinite(m.at) ? m.at : null;
+    if (at !== null && etDay(at) < today && mark !== undefined) by[sym] = { ...m, price: mark, prevClose: null, closeOnly: true };
+    else if (at !== null && now - at > QUIET_MS) by[sym] = { ...m, prevClose: mark ?? m.prevClose, quietAt: at };
+    else by[sym] = { ...m, prevClose: mark ?? m.prevClose };
   }
+  const dayPnl = book.positions.reduce((a, p) => a + p.qty * (by[p.symbol].price - p.mark), 0);
   return { ...marks, by, pot: close + dayPnl, dayPnl, dayPct: close ? (dayPnl / close) * 100 : 0 };
 }
 
@@ -252,7 +271,8 @@ export function investedShare(book: Book | null | undefined, p: { pot: number; l
 /** One stock's live price for lib/book.holdingView; null when the page is not live. */
 export function markOf(live: PricedBook | null | undefined, symbol: string): LiveMark | null {
   const m = live?.by[symbol];
-  return live && m ? { price: m.price, prevClose: m.prevClose, pot: live.pot } : null;
+  return live && m ? { price: m.price, prevClose: m.prevClose, pot: live.pot,
+    ...(m.quietAt !== undefined ? { asOf: m.quietAt } : {}), ...(m.closeOnly ? { closeOnly: true } : {}) } : null;
 }
 
 /** The pot for Home and Positions: live when the marks may be used, else exactly potNow. `fresh` says which. */

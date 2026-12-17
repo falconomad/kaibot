@@ -28,9 +28,10 @@
 //    read is not tried again until the window is over. After a failure the last good answer is served, with its own
 //    as_of, for at most 30 seconds; the page stops calling it live at the same age. (The data host's budget is the
 //    `alpaca` budget of config/sources.yaml; this is one call in 10 s per instance, half of what it was.)
-// The answer is {available, as_of, positions: [{symbol, qty, price, prev_close}], spy: {price, as_of, prev_close,
-// prev_session} | null} and nothing else: no account number, no cost, no key. spy.as_of is the time of SPY's last IEX
-// trade (not of the read), so the page can apply its 30 s rule to the price itself; prev_session lets the page check
+// The answer is {available, as_of, positions: [{symbol, qty, price, prev_close, as_of, prev_session}], spy: {price, as_of,
+// prev_close, prev_session} | null} and nothing else: no account number, no cost, no key. spy.as_of is the time of SPY's last IEX
+// trade (not of the read), so the page can apply its 30 s rule to the price itself; W6-5 (#1579): each position's as_of
+// and prev_session are the same for that stock, so a halted or quiet stock, or one with no trade yet today, is never live; prev_session lets the page check
 // SPY's close is the very close its S&P 500 line ends at (a holiday, a weekend, a missing close: it is not, and the page
 // says "at last close" instead). This file cannot place, change or cancel anything at the broker: it sends Alpaca a GET
 // to one fixed address of the data host and holds no other. Keys are read from the environment only and never logged
@@ -56,7 +57,8 @@ export const MAX_HELD = 300;
 /** The paper runs whose book is held now. */
 const LIVE = new Set(["running", "paused"]);
 
-export interface Mark { symbol: string; qty: number; price: number; prev_close: number | null }
+/** W6-5 (#1579): `as_of` is the stock's own last IEX trade (not the read), `prev_session` the session `prev_close` closed. */
+export interface Mark { symbol: string; qty: number; price: number; prev_close: number | null; as_of: string; prev_session: string | null }
 export interface Spy { price: number; as_of: string; prev_close: number | null; prev_session: string | null }
 export interface Answer { available: boolean; as_of: string | null; positions: Mark[]; spy?: Spy | null }
 /** One instance's memory: when upstream was last called, the last good answer, the last good SPY, and the call under way. */
@@ -161,7 +163,7 @@ async function held(db: Db, f: Fetch, signal: AbortSignal): Promise<Map<string, 
 function priced(hold: Map<string, number>, snaps: Obj): Mark[] {
   return [...hold].map(([symbol, qty]) => {
     const s = spyOf(snaps[symbol]);
-    return { symbol, qty, price: s.price, prev_close: s.prev_close };
+    return { symbol, qty, price: s.price, prev_close: s.prev_close, as_of: s.as_of, prev_session: s.prev_session };
   });
 }
 

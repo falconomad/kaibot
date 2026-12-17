@@ -11,6 +11,8 @@
 // A figure that is not expected to change now (the market is closed and the pot is the booked close; the engine is
 // asleep on purpose) is not stale: callers pass no freshness then, and nothing shows.
 
+import { closeMin } from "./nyse";
+
 export type FreshState = "live" | "recent" | "stale";
 export interface Freshness { state: FreshState; text: string | null }
 
@@ -64,10 +66,41 @@ type Source = { kind: "live"; at: number } | { kind: "engine"; at: number } | { 
  *  fill today, share counts that differ: lib/marks.ts) is the booked figure, not a late one (stakeholder, 23 Nov 2026:
  *  no "At the close of" line): only the prices' own age is said then, and nothing when the page has no prices. */
 export function bookFreshness(src: Source, watching: boolean, pricesAt: number | null, now = Date.now()): Freshness | null {
-  if (!watching) return null;
+  if (!watching) return src?.kind === "engine" ? engineRowAge(src.at, now) : null;
   if (src?.kind === "live") return freshness(pricesAt ?? src.at, EVERY.prices, now);
   if (src?.kind === "engine") return freshness(src.at, EVERY.minute, now);
   return src && pricesAt !== null ? freshness(pricesAt, EVERY.prices, now) : null;
+}
+
+const etParts = (t: number) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(t).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute), hm: `${p.hour}:${p.minute}` };
+};
+/** The engine's minute row may be this much older than the close and still count as the day's last figure. */
+export const CLOSE_GAP_MIN = 5;
+
+/** W6-4 (#1578): the pot is the engine's minute row (lib/book.potNow: today's row, today's close not booked yet) while
+ *  the page is not asking for prices. After the close, a row from at least
+ *  CLOSE_GAP_MIN minutes before it is the engine's last figure of a day whose close was never booked: "As of 10:00 ET ·
+ *  today's close not booked yet", amber, until the close is booked. A row from the last minutes is the day's figure:
+ *  nothing. Before the close nothing either, as before: the page is then not watching only while it is hidden or its
+ *  first prices are on their way, and the session's own cue (watching) says the row's age. */
+export function engineRowAge(at: number, now = Date.now()): Freshness | null {
+  if (!Number.isFinite(at)) return freshness(null, EVERY.minute, now);
+  const a = etParts(at), n = etParts(now), close = closeMin(n.date);
+  if (a.date !== n.date || n.min < close) return null;
+  return a.min < close - CLOSE_GAP_MIN ? { state: "stale", text: `As of ${a.hm} ET · today's close not booked yet` } : null;
+}
+
+/** W6-5 (#1579): the holdings whose own last trade is not live (lib/marks.liveBook: `quietAt`, `closeOnly`), in one
+ *  line under the rows, so a frozen price is never read as live even when the poll itself is. Null when all are live. */
+export function quietMarks(by: Record<string, { quietAt?: number; closeOnly?: boolean }> | null | undefined): Freshness | null {
+  const v = Object.values(by ?? {});
+  const quiet = v.filter((m) => m.quietAt !== undefined).length, none = v.filter((m) => m.closeOnly).length;
+  if (!quiet && !none) return null;
+  const parts = [none ? `${none} not traded yet today (at the last close)` : "", quiet ? `${quiet} with no trade for over 5 min` : ""].filter(Boolean);
+  return { state: "recent", text: `${parts.join(", ")}: their prices are not live` };
 }
 
 /** The holdings' freshness: their rows are priced by the live prices, else the engine's minute row, else the booked
@@ -75,7 +108,10 @@ export function bookFreshness(src: Source, watching: boolean, pricesAt: number |
 export function holdingsFreshness(p: { fresh?: Source; live?: unknown; engine?: { at: number } | null } | null | undefined,
   bookSession: string | null | undefined, watching: boolean, pricesAt: number | null, now = Date.now()): Freshness | null {
   const src: Source = p?.live ? p.fresh : p?.engine ? { kind: "engine", at: p.engine.at } : bookSession ? { kind: "close", session: bookSession } : null;
-  return bookFreshness(src, watching, pricesAt, now);
+  const f = bookFreshness(src, watching, pricesAt, now);
+  // W6-5: live rows can still hold a stock whose own last trade is old: say so when nothing else is said
+  if (p?.live && (!f || f.state === "live")) return quietMarks((p.live as { by?: Record<string, { quietAt?: number; closeOnly?: boolean }> }).by) ?? f;
+  return f;
 }
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);

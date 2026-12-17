@@ -42,7 +42,7 @@ describe("the rule: live, a few minutes old, stale with its age", () => {
 
 describe("the pot and the holdings", () => {
   it("nothing while the page is not watching (market closed, hidden tab, the first answer on its way)", () => {
-    expect(bookFreshness({ kind: "engine", at: T - 3_600_000 }, false, null, T)).toBeNull();
+    expect(bookFreshness({ kind: "engine", at: T - 3_600_000 }, false, null, T)).toBeNull(); // in the session (W6-4: after the close it says its time)
     expect(bookFreshness({ kind: "close", session: "2026-11-24" }, false, T - 3_600_000, T)).toBeNull();
   });
   it("live prices are as old as the held stock with the oldest price", () => {
