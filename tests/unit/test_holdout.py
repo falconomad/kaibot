@@ -300,6 +300,69 @@ def test_the_engine_research_command_on_the_store_is_guarded_too(tmp_path: Path,
     assert "hold-out" not in str(getattr(e.value, "code", e.value))
 
 
+def _never_run(*a, **k):
+    raise AssertionError("bars were read")
+
+
+def test_s6_2_the_intraday_research_path_refuses_the_hold_out(tmp_path: Path, monkeypatch):
+    """S6-2 (#1566): `--strategy <intraday> --bars <dir>` read any folder and any dates. Now the last day of --days
+    (or of the folder's meta.json) passes the hold-out guard before a bar is read, and nothing is logged."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    from kaibot.engine import research
+
+    monkeypatch.setattr(research, "run", _never_run)
+    bars = tmp_path / "spine_2026"
+    bars.mkdir()
+    (bars / "meta.json").write_text(json.dumps({"sessions": ["2024-12-30", "2026-03-02"]}))
+    for extra in (["--days", "2024-12-30", "2026-03-02"], [], ["--days", "2025-01-02"]):
+        with pytest.raises(SystemExit) as e:
+            research.main(["--strategy", "orb_stocks_in_play", "--bars", str(bars), "--data", str(tmp_path / "d"),
+                           *extra])
+        assert str(e.value.code).startswith("hold-out: research.py would read to 20"), e.value.code
+    (bars / "meta.json").unlink()  # a folder that names no session reads "to the newest bar"
+    with pytest.raises(SystemExit) as e:
+        research.main(["--strategy", "orb_stocks_in_play", "--bars", str(bars), "--data", str(tmp_path / "d")])
+    assert "would read to the newest bar" in str(e.value.code)
+    assert not (tmp_path / "d").exists()
+
+
+def test_s6_2_the_intraday_path_inside_the_research_window_runs_and_logs_its_trial(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    from kaibot.engine import research
+
+    monkeypatch.setattr(research, "run", lambda *a, **k: {"ok": True})
+    research.main(["--strategy", "orb_stocks_in_play", "--bars", str(tmp_path), "--data", str(tmp_path),
+                   "--days", "2024-12-31", "2024-12-30"])
+    rows = [json.loads(x) for x in (tmp_path / "trials.jsonl").read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["window"] == ["2024-12-30", "2024-12-31"]
+    assert rows[0]["holdout"]["read"] is False
+    assert ho.read_log(tmp_path) == []
+
+
+def test_s6_2_the_committed_intraday_fixture_needs_no_guard(tmp_path: Path, monkeypatch):
+    """The committed engine-spine fixture is synthetic (dated 2026) and logs no trial: it stays open."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    from kaibot.engine import research
+
+    monkeypatch.setattr(research, "run", lambda *a, **k: {"ok": True})
+    assert research.main(["--strategy", "orb_stocks_in_play", "--data", str(tmp_path)]) == 0
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_s6_2_universe_fixture_reads_only_the_committed_fixture(tmp_path: Path, monkeypatch):
+    """S6-2 (#1566): `--universe fixture --bars <dir>` loaded any folder with a fixture.json, with no guard and no
+    trial row. Any folder but the committed one is refused before it is read."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    from kaibot.engine import daily_report as dr
+    from kaibot.engine import research
+
+    monkeypatch.setattr(dr, "load_fixture", _never_run)
+    (tmp_path / "fixture.json").write_text("{}")
+    with pytest.raises(SystemExit) as e:
+        research.main(["--strategy", "trend_momentum", "--bars", str(tmp_path)])
+    assert "--universe fixture reads only the committed fixture" in str(e.value.code)
+
+
 def test_the_momentum_band_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     """#460: scripts/trend_momentum_band.py never reads 2025 on."""
     monkeypatch.delenv(ho.ENV_OPENING, raising=False)
