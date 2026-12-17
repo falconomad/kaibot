@@ -28,6 +28,7 @@ from scenarios import quiet, silent_tick
 from world import D1, D2, WEEKS, Outage, Scenario, World, et, run_scenario, run_seed, share_defects
 
 from kaibot.engine.corporate import CorporateActions
+from kaibot.engine.journal import JournalStore
 from kaibot.engine.live_daily import UNCONFIRMED, LiveDaily
 
 TG = next(w for w in WEEKS if w.name == "thanksgiving_no_calendar")
@@ -83,6 +84,10 @@ def test_one_defect_is_reported_once(monkeypatch):
     # and whose engine did not beat from inside a tick (E-1, #1196: the send's beats and the history load's): they
     # move the heartbeat the watchdog reads, and with them the seed no longer meets the split under its stop
     silent_tick(monkeypatch)
+    # and whose heartbeat shared the one breaker of every Supabase call (audit 6, E36-3 #1540 gave it its own: a
+    # failed read no longer skips the beat, which moves the heartbeat the watchdog reads)
+    shared = JournalStore._remote
+    monkeypatch.setattr(JournalStore, "_remote", lambda self, fn, beat=False: shared(self, fn))
     sc = Scenario.from_seed(796863339, week=OCT, book_loop=True)
     res = run_scenario(replace(sc, profile=replace(sc.profile, network_down=0.0), split_orders="unadjusted",
                                reverse_splits=False, audit_v1_venue=False, paper_split=None))

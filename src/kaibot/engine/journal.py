@@ -652,6 +652,10 @@ class JournalStore:
         self.breaker_s, self.mono = breaker_s, mono
         self._keep = keep or (lambda table: True)
         self._open_until = -1.0  # remote reads are skipped until then (after a failure)
+        # Audit 6, E36-3 (#1540): the heartbeat has its own breaker. With one shared breaker a remote read that kept
+        # failing (the commands read, called before the beat in every loop pass) re-opened it before every beat, and
+        # no heartbeat was sent at all: a healthy engine looked dead to the watchdog and the dead-man
+        self._beat_open_until = -1.0
         self.tables: dict[str, list[dict]] = {}
         self.applied: set = set()  # command ids this engine has applied (the update may not have reached Supabase)
         self.beats: dict = {}
@@ -803,15 +807,21 @@ class JournalStore:
     def remote_ok(self) -> bool:
         return self.remote is not None and self.mono() >= self._open_until
 
-    def _remote(self, fn: Callable[[], Any]) -> Any:
+    def _remote(self, fn: Callable[[], Any], beat: bool = False) -> Any:
+        """A remote call behind a breaker: after a failure, calls are skipped for `breaker_s`. `beat`: the
+        heartbeat's own breaker (E36-3), which no other call opens and which opens no other call's."""
         from kaibot.engine.store import StoreError
 
-        if not self.remote_ok():
+        until = self._beat_open_until if beat else self._open_until
+        if self.remote is None or self.mono() < until:
             raise StoreError("supabase skipped: unreachable a moment ago (breaker open)")
         try:
             return fn()
         except Exception:
-            self._open_until = self.mono() + self.breaker_s
+            if beat:
+                self._beat_open_until = self.mono() + self.breaker_s
+            else:
+                self._open_until = self.mono() + self.breaker_s
             raise
 
     def _quick(self):
@@ -870,7 +880,7 @@ class JournalStore:
         detail = {**detail, "journal": {"id": self.journal.journal_id, "seq": seq, **({"sum": sm} if sm else {})}}
         self.beats[process] = detail
         try:
-            self._remote(lambda: self._quick().heartbeat(process, detail))
+            self._remote(lambda: self._quick().heartbeat(process, detail), beat=True)
         except Exception as e:  # Supabase down: the watchdog will see a stale heartbeat; trading carries on
             log.warning("heartbeat not sent: %s", str(e)[:120])
 
