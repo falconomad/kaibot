@@ -161,6 +161,11 @@ def check_adjustment(store: DailyStore, keys: Sequence[str] | None = None) -> tu
             verdicts.append({"key": key, "verdict": "no_reference"})
             continue
         split, div = p.split[has, 0], p.div[has, 0]
+        # #1522 (D6-1): Alpaca's series is adjusted as of its own download. An action after its last bar (an
+        # incremental night extended only the raw bars) is not in it yet, so it is left out of the table side too;
+        # otherwise a split after the reference's end reads as "every earlier day is on another basis"
+        after_ref = np.arange(len(dates)) > int(np.flatnonzero(np.isfinite(rc))[-1])
+        split, div = np.where(after_ref, 1.0, split), np.where(after_ref, 0.0, div)
         t_split, t_total, _ = table_factors(c[:, None], split[:, None], div[:, None])
         idx = np.flatnonzero(both)
         alpaca, table = np.log(rc[idx] / c[idx]), np.log(t_total[idx, 0])

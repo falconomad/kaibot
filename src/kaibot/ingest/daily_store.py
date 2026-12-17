@@ -442,7 +442,12 @@ class DailyStore:
         if not keep.any():
             raise ValueError(f"no daily bars between {start} and {end} in {self.root}")
         dates, arr = dates[keep], {k: a[keep] for k, a in arr.items()}
-        ref_split, ref_total = self._reference_factors(keys, dates, arr["c"], arr["v"])
+        ref_split, ref_total, ref_end = self._reference_factors(keys, dates, arr["c"], arr["v"])
+        if any(e < len(dates) - 1 for e in ref_end.values()):  # #1522 (D6-1): a reference that ends early
+            t_split, t_total, _ = table_factors(arr["c"], *event_arrays(dates, np.isfinite(arr["c"]), events))
+            for j, e in ref_end.items():
+                ref_split[:, j] = _chain_after(ref_split[:, j], t_split[:, j], e)
+                ref_total[:, j] = _chain_after(ref_total[:, j], t_total[:, j], e)
         return _assemble(dates, keys, arr, events, ref_split, ref_total, self.flagged(), minute_share, notes)
 
     def total_return(self, key: str = "SPY", start=None, end=None) -> pd.DataFrame:
@@ -490,12 +495,13 @@ class DailyStore:
         return {j: by_key[k] for j, k in enumerate(keys) if k in by_key}
 
     def _reference_factors(self, keys: Sequence[str], dates: np.ndarray, c: np.ndarray, v: np.ndarray,
-                           ) -> tuple[np.ndarray, np.ndarray]:
+                           ) -> tuple[np.ndarray, np.ndarray, dict[int, int]]:
         """Factors implied by Alpaca's adjusted bars: close ratio (everything Alpaca adjusts for) and volume
         ratio (splits only: Alpaca adjusts volume for splits and nothing else), carried over sessions without a
-        bar and set to 1.0 at the last bar."""
+        bar and set to 1.0 at the last bar. Also {column: row of the reference's last bar} (#1522)."""
         ref_split = np.full(c.shape, np.nan)
         ref_total = np.full(c.shape, np.nan)
+        ends: dict[int, int] = {}
         for j, k in enumerate(keys):
             p = ref_path(self.root, k)
             if not p.exists():
@@ -510,7 +516,8 @@ class DailyStore:
                 split = _fill(np.where((rv > 0) & (v[:, j] > 0), v[:, j] / rv, np.nan))
             if np.isfinite(total).all() and np.isfinite(split).all():
                 ref_total[:, j], ref_split[:, j] = total / total[-1], split / split[-1]
-        return ref_split, ref_total
+                ends[j] = int(pos[ok].max())
+        return ref_split, ref_total, ends
 
 
 def _assemble(dates: np.ndarray, keys: list[str], arr: dict[str, np.ndarray], events: dict[int, list[tuple]],
@@ -528,6 +535,18 @@ def _assemble(dates: np.ndarray, keys: list[str], arr: dict[str, np.ndarray], ev
              "references": int(np.isfinite(ref_total).all(axis=0).sum()), "minute_volume_estimated": estimated}
     return DailyPanel(dates, keys, **arr, split=split, div=div, pf_split=pf_split, pf_total=pf_total,
                       ref_split=ref_split, ref_total=ref_total, flagged=flagged, notes=notes)
+
+
+def _chain_after(ref: np.ndarray, table: np.ndarray, end: int) -> np.ndarray:
+    """#1522 (audit 6, D6-1): a reference factor column whose series ends at row `end` (the key's raw bars were
+    extended by an incremental night, its reference was not) continues with the table's steps after that row
+    instead of being carried forward: a split after the reference's end is applied, not read as a crash.
+    Normalised to 1.0 at the last row, as both inputs are."""
+    if end >= len(ref) - 1 or not np.isfinite(ref[end]) or not table[end] > 0:
+        return ref
+    out = ref.copy()
+    out[end + 1:] = ref[end] * table[end + 1:] / table[end]
+    return out / out[-1]
 
 
 def _fill(a: np.ndarray) -> np.ndarray:
