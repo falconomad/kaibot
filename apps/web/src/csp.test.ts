@@ -1,8 +1,9 @@
 // Audit 2 ticket 7.3 (#713): the Content-Security-Policy in vercel.json, sent Report-Only first, ENFORCED since the
 // fourth audit's O-11 (#1271; checked in a real browser by scripts/csp_check.py, `npm run check:csp`). It must name
 // every origin the browser really uses, or the dashboard breaks:
-// - scripts: our own files; the one inline handler in index.html (the Inter sheet's onload) and the one inline script
-//   (the theme before the first paint, #720) by their hashes;
+// - scripts: our own files and the one inline script (the theme before the first paint, #720) by its hash; no inline
+//   handler at all (X7-4, #1674: the Google Fonts sheet and its onload are gone, so no 'unsafe-hashes');
+// - styles and fonts: our own files only (no Google Fonts);
 // - images: the logo sources of components/StockBadge.tsx (tickerlogos, our list's Finnhub URLs, FMP), data: and blob:;
 // - connect: our /api/* functions ('self') and the Supabase project, over https and wss (the price stream); and the
 //   logo CDN, because the service worker (src/pwa/sw.ts) fetches its logos itself, under sw.js's own copy of this
@@ -35,17 +36,16 @@ describe("Content-Security-Policy (enforced)", () => {
     expect(csp).not.toMatch(/'unsafe-inline'|'unsafe-eval'|\*/);
   });
 
-  it("allows index.html's inline handler and its theme script by hash, and nothing inline else", async () => {
+  it("allows index.html's theme script by hash, and nothing inline else: no inline handler, no 'unsafe-hashes'", async () => {
     const handlers = [...html.matchAll(/\son[a-z]+="([^"]*)"/g)].map((m) => m[1]);
-    expect(handlers.length).toBeGreaterThan(0);
+    expect(handlers).toEqual([]);
     const sha256 = async (s: string) =>
       btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))));
-    const hashes = await Promise.all(handlers.map(async (h) => `'sha256-${await sha256(h)}'`));
     // the one inline <script> block: the theme before the first paint (#720, lib/theme.ts PREPAINT), by its hash
     const blocks = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(blocks).toEqual([PREPAINT]);
     const inline = await Promise.all(blocks.map(async (b) => `'sha256-${await sha256(b)}'`));
-    expect(directive("script-src")).toEqual(["'self'", "'unsafe-hashes'", ...hashes, ...inline]);
+    expect(directive("script-src")).toEqual(["'self'", ...inline]);
   });
 
   it("allows every logo source the badges use", () => {
@@ -57,10 +57,12 @@ describe("Content-Security-Policy (enforced)", () => {
     expect(`https://${LOGO_HOST}`).toBe(origin(TICKERLOGOS)); // the worker's logo host is the badges' tickerlogos
   });
 
-  it("allows the fonts and the Inter stylesheet of index.html", () => {
+  it("styles and fonts come from this site only: no stylesheet or font from another host (X7-4, #1674)", () => {
     const sheets = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map((m) => /href="([^"]+)"/.exec(m[0])![1]);
-    for (const s of sheets.filter((s) => s.startsWith("https://"))) expect(directive("style-src")).toContain(origin(s));
-    expect(directive("font-src")).toEqual(["'self'", "https://fonts.gstatic.com"]);
+    expect(sheets.filter((s) => /^https?:/.test(s))).toEqual([]);
+    expect(html).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
+    expect(directive("style-src")).toEqual(["'self'"]);
+    expect(directive("font-src")).toEqual(["'self'"]);
   });
 
   it("sends its reports to our own /api/csp-report, by report-uri and the Reporting API (#892)", () => {

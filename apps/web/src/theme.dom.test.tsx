@@ -111,7 +111,9 @@ describe("before the first paint (index.html)", () => {
     const at = html.indexOf(`<script>${PREPAINT}</script>`);
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(html.indexOf("</head>"));
-    expect(at).toBeLessThan(html.indexOf('rel="stylesheet"'));
+    // the source has no stylesheet link since the Google Fonts sheet went (#1674); the build adds its own after this
+    const sheet = html.indexOf('rel="stylesheet"');
+    if (sheet >= 0) expect(at).toBeLessThan(sheet);
     expect(at).toBeLessThan(html.indexOf('type="module"'));
   });
   it("draws what the app will: the saved choice, else the device's scheme; it never throws", () => {
