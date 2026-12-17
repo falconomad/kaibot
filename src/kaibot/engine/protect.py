@@ -70,6 +70,14 @@ from kaibot.broker.protocol import BrokerError, OrderRequest
 from kaibot.engine.failsafe import COID, FAILSAFE_COID, clean
 from kaibot.engine.orders import TERMINAL, UNCONFIRMED, OrderManager, St
 
+
+def _rule_has_stop(strategy: str) -> bool:
+    """A rule whose pre-registration has a protective stop (an unknown rule counts as one: fail closed)."""
+    from kaibot.engine.live_daily import exit_kind  # late: live_daily imports this module
+
+    return exit_kind(strategy) == "broker_stop"
+
+
 REARM_DAYS = 10  # re-arm a GTC stop this many days before its expiry
 GTC_DAYS = 90  # Alpaca cancels GTC orders 90 days after creation
 Key = tuple[str, str]
@@ -151,12 +159,13 @@ class ProtectiveStops:
     def _own_unknown(self, coid: str):
         """E26-2 (audit 6, #1534): a stop this run's order manager placed (`kb<run>-...-stop-<n>`) that its journal
         does not know: the journal is new (a takeover, docs/ops/ledger.md). Adopted like a fail-safe's stop, so it
-        is the sleeve's own again (its fill is the sleeve's sale, not a foreign fill; it is replaced and cancelled
-        with the sleeve). A known one is the manager's own and is skipped by the caller as before."""
+        with the sleeve). A known one is the manager's own and is skipped by the caller as before.
+        Only for a rule pre-registered WITH a stop (#1713: a rule without one gets no fail-safe stop): adopting it
+        for a no-stop rule handed it to the daily path's fail-safe sweep, which cancelled it."""
         m = COID.match(coid)
         if m is None or m.group(5) != "stop" or str(m.group(1)) != str(self.om.run_id):
             return None
-        return m
+        return m if _rule_has_stop(m.group(2)) else None
 
     def stops_of(self, key: Key):
         return self.om.working(symbol=key[1], strategy=key[0], purposes=("stop",))

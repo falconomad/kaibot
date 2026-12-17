@@ -14,6 +14,7 @@ from test_m9_flatten_stop import _cmd, _row
 
 from kaibot.engine import takeover
 from kaibot.engine.journal import Journal, JournalStore
+from kaibot.engine.live_daily import exit_kind as live_daily_exit_kind
 
 
 def _old_engine_holds_b(tmp_path, monkeypatch, **kw) -> DailyAccount:
@@ -93,8 +94,12 @@ def test_E26_2_the_old_engines_own_stop_is_adopted_and_its_fill_is_the_sleeves_s
     journal never saw that order; it is adopted at the start, so the fill is the sleeve's sale (before: a foreign
     fill, the ledger still holding 40 B, a drift halt, and a flatten that would sell shares no longer there)."""
     from kaibot.broker.protocol import OrderRequest
+    from kaibot.engine import protect
     from kaibot.engine.orders import OrderManager
 
+    # as for a rule pre-registered WITH a stop (#1713: a rule without one has no stop to adopt, test below; the live
+    # daily path refuses such a rule today, so only the adoption's own check is told so)
+    monkeypatch.setattr(protect, "_rule_has_stop", lambda strategy: True)
     a = _old_engine_holds_b(tmp_path, monkeypatch, gap_b=0.7)
     om = OrderManager(a.broker, a.eng.journal, a.clock, run_id=a.rid)  # the old engine's manager, its journal
     coid = om.next_coid(a.rid, MD, "B", DAY1, "stop")
@@ -108,6 +113,27 @@ def test_E26_2_the_old_engines_own_stop_is_adopted_and_its_fill_is_the_sleeves_s
     assert "B" not in a.broker.pos and (MD, "B") not in a.eng.ledger.book(a.rid).sleeves
     assert a.eng.kill is None and not [d for d in a.eng.recon.last.diffs if d.kind == "foreign_fill"]
     assert not a.sells("B"), "nothing sold twice"
+
+
+def test_E26_2_a_rule_without_a_pre_registered_stop_adopts_no_stop(tmp_path, monkeypatch):
+    """#1713's design (a rule pre-registered without a stop gets no fail-safe stop): a takeover neither adopts nor
+    creates a stop for such a rule. Before: a stop under this run's id the new journal did not know was adopted as
+    the takeover's, and the daily path's fail-safe sweep then cancelled it as a stop the rule never had (the same
+    adoption also took the engine's own resting stops in a session without any takeover)."""
+    from kaibot.broker.protocol import OrderRequest
+    from kaibot.engine.orders import OrderManager
+
+    assert live_daily_exit_kind(MD) == "target_list"
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    om = OrderManager(a.broker, a.eng.journal, a.clock, run_id=a.rid)
+    coid = om.next_coid(a.rid, MD, "B", DAY1, "stop")
+    om.submit(OrderRequest("B", "sell", QTY, "stop", "gtc", coid, stop_price=round(a.b_px * 0.9, 2)), strategy=MD,
+              purpose="stop", session=DAY1, override_block=True)
+    _take_over(a, tmp_path)
+    a.ticks(a.open2, 0, 4)
+    assert not [x for *_, x in a.eng.journal.entries(kinds=("stop_adopted",))]
+    assert not [x for *_, x in a.eng.journal.entries(kinds=("om_intent",)) if x.get("purpose") == "stop"]
+    assert [o["client_order_id"] for o in a.stop_b()] == [coid], "the takeover places and cancels no stop"
 
 
 def test_E26_2_a_book_that_had_ended_stays_ended(tmp_path, monkeypatch):
