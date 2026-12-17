@@ -180,9 +180,28 @@ class PreSendGate:
                         f"({close:.2f} -> {ref:.2f}; collar {100 * self.collar:.0f}%)")
         else:
             ref = close  # no quote: the prior close
+        if ref is None:  # audit 6, R6-4: no quote and no sizing close: nothing to check the buy against
+            return f"{WITHHELD}no price: no quote and no sizing close to check the buy against"
         if max_value is not None and ref is not None and float(qty) * ref > max_value + 1e-6:
             return f"{WITHHELD}order value ${float(qty) * ref:,.0f} is above the cap ${max_value:,.0f}"
         return None
+
+
+def name_ceiling_cut(qty: float, price: float | None, room: float | None) -> str | CashCut | None:
+    """Audit 6, R6-1 (the value cap): the hard per-name ceiling at send time. `room`: the $ the name may still take
+    (BOOK_HARD_CEILINGS.max_name_pct of equity, less what every rule holds and has working in it, at `price`).
+    None: the buy fits (or there is nothing to judge: no price, which the cash budget withholds, or no room
+    known, which the caller withholds); a `CashCut` to the whole shares that fit; else a withheld reason. Pure."""
+    if room is None or not (price is not None and math.isfinite(price) and price > 0) or not math.isfinite(room):
+        return None
+    if float(qty) * float(price) <= room + 1e-6:
+        return None
+    fit = min(int(math.floor(max(room, 0.0) / float(price) + 1e-9)), int(qty) - 1)
+    said = (f"name ceiling: {float(qty):g} shares at {float(price):.2f} would take the name past the hard ceiling "
+            f"(room ${max(room, 0.0):,.0f})")
+    if fit >= 1:
+        return CashCut(fit, f"{WITHHELD}reduced to {fit} of {float(qty):g} shares; {said}")
+    return f"{WITHHELD}{said}"
 
 
 def flatten_at_close(holding) -> bool:

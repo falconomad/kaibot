@@ -163,10 +163,12 @@ from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
     NY,
     REGULAR_CLOSE,
+    WITHHELD,
     CashCut,
     ExecutionPolicy,
     PreSendGate,
     minus,
+    name_ceiling_cut,
     quote_from_alpaca,
 )
 from kaibot.engine.fence import unproved
@@ -2639,12 +2641,28 @@ class LiveDaily:
             halted("")  # the pass's one read of the halt feed
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
+            state["ceiling"], state["unread"] = None, None
             try:
                 lim, eq = r.builder.limits, float(self.account.equity())
+                if not (math.isfinite(eq) and eq > 0):
+                    raise ValueError(f"the equity read is {eq}")
                 state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
-            except Exception:
-                log.exception("pre-send gate: no value cap (the book's limits or equity are unreadable)")
+                state["ceiling"] = eq * float(BOOK_HARD_CEILINGS.max_name_pct) / 100  # audit 6, R6-1
+            except Exception as e:
+                # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
+                log.exception("pre-send gate: the book's limits or equity are unreadable: no buy this pass")
+                state["unread"] = f"{type(e).__name__}: {e}"[:160]
+                if self._said.get(f"{r.name}:limits") != str(session):  # once per session, not per tick
+                    self._said[f"{r.name}:limits"] = str(session)
+                    self.event("multi_day_error", {
+                        "step": "presend_limits", "strategy": r.name, "session": str(session),
+                        "error": state["unread"],
+                        "action": "no buy is sent while the equity or the book's limits cannot be read (the value "
+                                  "cap and the cash floor need them); sales still go; asked again at every tick, "
+                                  "carried to the next session if the window ends first"})
+            else:
+                self._said.pop(f"{r.name}:limits", None)
             if self.quotes is None:
                 return
             state["quotes"], unread, why = read_quotes(self.quotes, symbols)
@@ -2664,6 +2682,10 @@ class LiveDaily:
             if side != "buy":
                 return None  # the gate withholds no sale, and a sale never waits for the quote read (QA-Ops, #490)
             stop = halted(t.symbol) is True  # #1201: unknown (None) is not a halt
+            load()
+            if state["unread"] is not None and not stop:  # audit 6, R6-4: fail closed for a buy
+                return (f"{WITHHELD}the book's equity or limits cannot be read ({state['unread']}): no value cap "
+                        "and no cash floor, so no buy this pass")
             if self.quotes is None:
                 why = self.presend_gate.check(side, qty, close=None, quote=None, now=self.now(), halted=True) \
                     if stop else None
@@ -2718,12 +2740,27 @@ class LiveDaily:
                 check = budget_presend(self.om, str(session), cash=self.account.cash, floor=floor(), price=price,
                                        gate=gate)
             why = check(t, side, qty)
+            if why is None or isinstance(why, CashCut):  # audit 6, R6-1: the hard per-name ceiling, at the ask
+                n = why.shares if isinstance(why, CashCut) else qty
+                over = name_ceiling_cut(n, price(t.symbol, "buy"), self._name_room(t.symbol, state, price))
+                why = over if over is not None else why
             t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
             if self.halts is not None:
                 t.meta["presend"]["checks"]["halt"] = self._halt_check(halt.get("status"), halted(t.symbol))
             return why
 
         return presend
+
+    def _name_room(self, sym: str, state: dict, price) -> float | None:
+        """Audit 6, R6-1: the $ `sym` may still take under the hard per-name ceiling (BOOK_HARD_CEILINGS.max_name_pct
+        of the equity the gate read): less every rule's shares of it and every working buy in it, at the buy's
+        price. None when it cannot be valued (the gate withholds a buy without its equity; no price: the budget)."""
+        ceiling, px = state.get("ceiling"), price(sym, "buy")
+        if ceiling is None or px is None:
+            return None
+        shares = sum(float(self.account.held(r.name).get(sym, (0.0, None))[0]) for r in self.rules)
+        shares += sum(float(o.left) for o in self.om.working(symbol=sym) if o.side == "buy" and o.purpose != "stop")
+        return float(ceiling) - shares * float(px)
 
     def _read_halts(self):
         """#1201: the trade-halt feed's status now (HaltStatus), or None when the read itself failed (unknown). The
