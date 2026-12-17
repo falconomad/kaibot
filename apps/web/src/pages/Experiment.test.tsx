@@ -66,7 +66,7 @@ describe("Engine (#210)", () => {
   it("the card, the note, and halt rows toned: ended amber, re-enable info, breach red", () => {
     const html = render(<Health />, { seeds: [{ key: ["health"], data: health(withExp, halts) }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
-    expect(t).toContain("Trend momentum Experiment: failed the ten-year test");
+    expect(t).not.toContain("Trend momentum Experiment: failed the ten-year test"); // S7-8 (#1648): not on Safety
     expect(t).toContain("No decision today: Trend momentum skipped its decision");
     expect(t).toContain("Trend momentum switched back on by you info");
     expect(t).toContain("Experiment ended: Trend momentum retired");
@@ -99,7 +99,7 @@ describe("Trades, Tape, Trade detail (#210)", () => {
         reasons: [], veto: null, approved: true, qty: 1, binding: null, trade_id: null, counterfactual: null },
     ];
     const t = text(render(<Tape />, { ctx: ctx(withExp), seeds: [{ key: ["tape", 1], data: items, infinite: true }] }));
-    expect(t.split("Experiment: failed the ten-year test").length - 1).toBe(1); // the fill only: the dip rule is no experiment
+    expect(t.split("Experiment: failed the ten-year test").length - 1).toBe(0); // S7-8 (#1648): no banner row on Activity
   });
   it("Trade detail: badge in the header, cap and stop line next to the rule", () => {
     const d: TradeDetail = { trade, run, gate: null, room: null, fills: [] };

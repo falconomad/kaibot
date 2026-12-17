@@ -14,8 +14,9 @@ import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import type { Snapshot } from "../lib/snapshot";
 import { engineClock } from "../lib/engineclock";
 import { exitKinds } from "../lib/engineevents";
-import { experimentsFrom, multiDayFrom } from "../lib/experiment";
-import { engineDetail } from "./Experiment";
+import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
+import { ExperimentSheetBody, engineDetail } from "./Experiment";
+import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
@@ -352,6 +353,22 @@ export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists
 /** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */
 export const navKind = (path: string) => (!TAB_PAGES.includes(path) && path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
+/** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
+ *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. */
+function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; md: ReturnType<typeof multiDayFrom> }) {
+  const [open, setOpen] = useState(false);
+  if (!exp) return <span className="pill" title={title}>PAPER</span>;
+  return (
+    <>
+      <button type="button" className="pill-btn" aria-haspopup="dialog" title={`${title} · ${experimentTag(exp)}`} onClick={() => setOpen(true)}>
+        <span className="pill">PAPER<span className="pill-exp" aria-hidden="true"> · EXP</span></span>
+        <span className="sr-only">: {experimentTag(exp)}</span>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><ExperimentSheetBody e={exp} md={md} /></Sheet>
+    </>
+  );
+}
+
 export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
@@ -444,7 +461,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
       <header className="top">
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
-          <span className="pill" title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}>PAPER</span>
+          <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
+            exp={run.kind === "paper" ? experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.experiment) ?? null : null} md={md} />
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
