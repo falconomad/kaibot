@@ -10,7 +10,7 @@
 // - kb_book_closed(p_run, p_limit): [{ rule, symbol, opened_session, closed_session, qty, avg_cost, exit_px, pnl_usd,
 //     dividends, days_held, reason }]
 import { NAME } from "../brand/brand";
-import { shares } from "./fmt";
+import { dateWord, shares } from "./fmt";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -61,11 +61,10 @@ function one(code: string, met: boolean, o: Record<string, unknown>): Reading[] 
     : `Largest daily move ${pctText(at)} in ${days ?? "recent"} days: sells after one over ${pctText(cut)}` }];
   return [];
 }
-/** W4-08 (#1223): the readings are those of one decision, not of now. "as of the decision after the close of Tue, Dec 8"
+/** W4-08 (#1223): the readings are those of one decision, not of now. "as of the decision after the close of Tue 8 Dec"
  *  from the readings' own `as_of` (the newest when they differ); null when the engine did not send it. */
-const SESSION_DAY = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-/** "Tue, Dec 8" for a session date (the date as written, not moved by a time zone). */
-export const sessionDay = (s: string) => SESSION_DAY.format(new Date(`${s.slice(0, 10)}T00:00:00Z`));
+/** "Tue 8 Dec" for a session date (the date as written, not moved by a time zone): the app's one date style (S7-11). */
+export const sessionDay = (s: string) => dateWord(s.slice(0, 10));
 export function readingsAsOf(rs: readonly Reading[], day: (s: string) => string = sessionDay): string | null {
   const at = rs.map((r) => r.asOf).filter((x): x is string => !!x).sort().at(-1);
   return at ? `as of the decision after the close of ${day(at)}` : null;
@@ -106,7 +105,7 @@ export function rowTag(plans: Plan[], rule: string, symbol: string): string | nu
   }
   return p && !p.orders.length && p.sellSoon.includes(symbol) ? "Selling tonight" : null;
 }
-export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", working: "at the broker", filled: "filled", canceled: "canceled",
+export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", working: "waiting for the close", filled: "filled", canceled: "canceled",
   refused: "refused by the broker", deferred: "waits for a sale first" };
 
 // ---------------------------------------------------------------- 4. sold
