@@ -118,6 +118,12 @@ class Book:
     broker_cash0: float | None = None
     # #206: realised P&L and dividends since the run began, per strategy (the multi-day book's own P&L)
     realized_by: dict[str, float] = field(default_factory=dict)
+    # audit 6, E46-1: per rule, the realised result booked since the last `mark` (against cost: what the next close
+    # adds to `days` for the rules its entry names, `md`) and the part of it against the last close mark (what the
+    # session's equity has gained since the start equity: `Engine.equity_now`). Folded from the journal, so a fill
+    # booked after a close, at start-up or before a restart is counted at the next close all the same
+    day_by: dict[str, float] = field(default_factory=dict)
+    day_mark_by: dict[str, float] = field(default_factory=dict)
     dividends_by: dict[str, float] = field(default_factory=dict)
     # T-3 (fourth audit): symbol -> the splits booked, in journal order: {"on": ex date, "ratio", "cil": the price of
     # a whole split's fraction paid in cash (None: kept, or not a whole split), "exact": the account's exact count
@@ -165,6 +171,15 @@ class Book:
             px = px if px is not None else (s.mark if s.mark is not None else s.avg_cost)
             open_term += s.qty * px - s.cost
         return reported + open_term + self.dividends_total + self.fees_total
+
+
+def _realize(b: Book, strategy: str, pnl: float, vs_mark: float | None = None) -> None:
+    """A realised result of `strategy` (against cost): since the run began (`realized_by`) and since the last close
+    (`day_by`, audit 6 E46-1). `vs_mark`: its part against the last close mark, for a sale (`day_mark_by`)."""
+    b.realized_by[strategy] = b.realized_by.get(strategy, 0.0) + pnl
+    b.day_by[strategy] = b.day_by.get(strategy, 0.0) + pnl
+    if vs_mark is not None:
+        b.day_mark_by[strategy] = b.day_mark_by.get(strategy, 0.0) + vs_mark
 
 
 class Ledger:
@@ -262,7 +277,8 @@ class Ledger:
         b.cash += qty * px - fees
         b.realized_venue += qty * px - fees - basis
         b.day_realized += qty * px - fees - basis
-        b.realized_by[e["strategy"]] = b.realized_by.get(e["strategy"], 0.0) + qty * px - fees - basis
+        _realize(b, e["strategy"], qty * px - fees - basis,
+                 qty * px - fees - (qty * s.mark if s is not None and s.mark is not None else basis))
         if s is None:
             return
         s.cost -= basis
@@ -310,7 +326,7 @@ class Ledger:
             b.cash += out * px
             b.realized_venue += pnl
             b.day_realized += pnl
-            b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + pnl
+            _realize(b, s.strategy, pnl)
 
     def _dividend(self, b: Book, e: dict) -> None:
         if self._seen(b, e):
@@ -386,7 +402,7 @@ class Ledger:
                 cost_out = s.cost * frac / exact
                 s.cost -= cost_out
                 b.realized_venue += frac * float(e["price"]) - cost_out
-                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + frac * float(e["price"]) - cost_out
+                _realize(b, s.strategy, frac * float(e["price"]) - cost_out)
                 b.day_realized += frac * float(e["price"]) - cost_out
                 s.qty = float(whole)
             else:
@@ -427,7 +443,7 @@ class Ledger:
                 pnl = out * px - cost_out
                 b.cash += out * px
                 b.realized_venue += pnl
-                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + pnl
+                _realize(b, s.strategy, pnl)
                 b.day_realized += pnl
             elif d > 1e-9:
                 s.cost += d * px
@@ -448,7 +464,7 @@ class Ledger:
             if abs(s.cost) > 1e-9:
                 b.realized_venue -= s.cost
                 b.day_realized -= s.cost
-                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) - s.cost
+                _realize(b, s.strategy, -s.cost)
             del b.sleeves[key]
             b.traded.pop(key, None)
 
@@ -551,7 +567,7 @@ class Ledger:
                 s.cost -= cost_out
                 b.cash += part
                 b.realized_venue += part - cost_out
-                b.realized_by[s.strategy] = b.realized_by.get(s.strategy, 0.0) + part - cost_out
+                _realize(b, s.strategy, part - cost_out)
                 b.day_realized += part - cost_out
             b.sleeves.pop((s.strategy, old))
             mark = s.mark / ratio if s.mark is not None else None
@@ -573,6 +589,12 @@ class Ledger:
             elif s.mark is None:
                 s.mark = s.avg_cost  # no price at all: held at cost, and said so in the position row
         venue, shadow = float(e.get("pnl_venue") or 0.0), float(e.get("pnl_shadow") or 0.0)
+        if e.get("md") is not None:
+            # audit 6, E46-1: the multi-day rules' result since the last close comes from the ledger itself, not from
+            # the session's Day (which lost a fill booked after the close, at start-up or before a restart). An
+            # older entry without `md` carried it in its pnl_* (folded as it was written)
+            part = sum(float(b.day_by.get(str(x), 0.0)) for x in e["md"])
+            venue, shadow = venue + part, shadow + part
         b.days.append(min(venue, shadow))
         invested = sum(s.qty * s.mark for s in b.sleeves.values())
         positions = [{"strategy": s.strategy, "symbol": s.symbol, "qty": s.qty, "avg_cost": s.avg_cost,
@@ -581,6 +603,7 @@ class Ledger:
         b.closes.append(Close(str(e["session"]), start, b.equity({}), b.cash + invested, b.cash, invested,
                               b.day_realized, venue, shadow, b.day_dividends, positions, e.get("ts")))
         b.day_realized = b.day_dividends = 0.0
+        b.day_by, b.day_mark_by = {}, {}
 
     def _official_close(self, b: Book, e: dict) -> None:
         """Third audit, W-5: a closed session marked again at its official closing prices. Each position of that
