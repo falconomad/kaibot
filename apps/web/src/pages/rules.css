@@ -208,7 +208,7 @@ button.idea-chip { min-height: 44px; height: auto; padding: 8px 14px; font-size:
 .rules-starters { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 button.rules-starter { height: 100%; width: 100%; min-height: 64px; padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   border-radius: var(--r-row); border: 1px solid var(--rule); background: var(--paper); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); }
-button.rules-starter:active:not(:disabled) { transform: none; }
+button.rules-starter:active:not(:disabled) { transform: scale(.98); background: var(--surface-2); transition-duration: 0s; }
 .rules-starter b { font-size: var(--t-md); font-weight: 600; }
 .rules-starter-idea, .rules-starter-note { font-size: var(--t-cap); line-height: 1.4; }
 .rules-starter-line { line-height: 1.45; }
