@@ -284,7 +284,9 @@ def test_a_sale_never_waits_for_the_quote_read(data, tmp_path):
     assert h.asked == [sorted(["AAA", b])]
     # audit 4, S-1: a buy with neither a quote nor a prior close cannot be valued against the cash: withheld
     check = h.live._gate_check(rule, day, [Target(rule.name, "BBB", 10, "buy")])
-    assert "cash" in str(check(Target(rule.name, "BBB", 10, "buy"), "buy", 10))
+    # audit 6, R6-4: the per-order gate itself now withholds it first (no price to check it against)
+    why = str(check(Target(rule.name, "BBB", 10, "buy"), "buy", 10))
+    assert why.startswith("withheld") and ("no price" in why or "cash" in why)
 
 
 def test_without_quotes_the_orders_go_out_at_the_prior_close_exactly_as_before(data, tmp_path):
