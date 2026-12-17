@@ -224,17 +224,19 @@ def lagging_path(root: Path) -> Path:
     return Path(root) / "lagging.json"
 
 
-def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iterable[str], now: datetime) -> dict:
+def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iterable[str], now: datetime,
+                     members: Iterable[str] = ()) -> dict:
     """#1235 (audit 4, D4-1): which requested keys hold session k = last_session(through).
 
-    A key with bars is `ended` when its last bar is more than DEAD_AFTER_DAYS before `through`, else live; a live key
-    whose last bar is before k lacks it. Each run that asked such a key (`asked`) counts one ask in lagging.json
-    (reset when k changes). A lagging key is `recorded` (halted or late, with a reason) once asked MAX_ASKS times for
-    k, and only while the lagging keys are few (at most max(LAG_RECORD_MIN, LAG_RECORD_SHARE of the live keys)): more
-    is a vendor late for the market and is never recorded. `complete` is True when no lagging key is unrecorded.
-    Keys without bars (holes) are not counted: holes.csv names them with their reason."""
+    A key with bars is `ended` when its last bar is more than DEAD_AFTER_DAYS before `through` and it is not the
+    key of a current index member (`members`, D6-9 #1589: a long-suspended member lags, it has not ended), else
+    live; a live key whose last bar is before k lacks it. Each run that asked such a key (`asked`) counts one ask
+    in lagging.json (reset when k changes). A lagging key is `recorded` (halted or late, with a reason) once asked
+    MAX_ASKS times for k, and only while the lagging keys are few (at most max(LAG_RECORD_MIN, LAG_RECORD_SHARE
+    of the live keys)): more is a vendor late for the market and is never recorded. `complete` is True when no
+    lagging key is unrecorded. Keys without bars (holes) are not counted: holes.csv names them with their reason."""
     root, k = Path(root), last_session(through)
-    asked = set(asked)
+    asked, members = set(asked), set(members)
     prev = {}
     p = lagging_path(root)
     if p.exists():
@@ -253,7 +255,7 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
             last = date.fromisoformat(read_meta(bp)["last"])
         except (KeyError, TypeError, ValueError):
             continue
-        if _dead(last, through):
+        if _dead(last, through) and key not in members:
             ended += 1
             continue
         live += 1
@@ -473,10 +475,12 @@ def is_dead(last: date, through: date) -> bool:
     return _dead(last, through)
 
 
-def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
+def is_fresh(meta: dict, req: Request, start: date, through: date, member: bool = False) -> bool:
     """Does a stored file already hold everything a request made now would return? Raw bars never change after
     the fact, so a file is fresh until a new session may exist; an ended series (delisted) stays fresh for good.
-    #1235: a live series whose last bar is before the last session on or before its `through` is not fresh."""
+    #1235: a live series whose last bar is before the last session on or before its `through` is not fresh.
+    D6-9 (#1589): `member`, the key of a current index member, never ends that way: a member suspended for more than
+    DEAD_AFTER_DAYS is asked again each night (once), so its bars resume with its trading."""
     if not meta or meta.get("schema") != SCHEMA_VERSION or meta.get("start") != start.isoformat():
         return False
     if meta.get("asof") != (req.asof.isoformat() if req.asof else None):
@@ -485,7 +489,7 @@ def is_fresh(meta: dict, req: Request, start: date, through: date) -> bool:
         got, last = date.fromisoformat(meta["through"]), date.fromisoformat(meta["last"])
     except (KeyError, TypeError, ValueError):
         return False
-    if req.asof is not None and _dead(last, got):
+    if req.asof is not None and _dead(last, got) and not member:
         return True
     if _weekday_between(got, through):
         return False
@@ -518,8 +522,9 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
               refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False,
-              incremental: bool = False) -> Outcome:
+              incremental: bool = False, member: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
+    `member`: the key of a current index member (`is_fresh`, D6-9).
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
     (Alpaca fell back to another company with the same ticker) leave a `.empty` marker instead of a bar file.
@@ -533,7 +538,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         if marker.exists() and not retry_holes:
             return Outcome(req.key, "hole_known", reason=read_hole(marker).get("reason", ""))
         meta = read_meta(p) if p.exists() else {}
-        if is_fresh(meta, req, start, through) and (not reference or ref_path(root, req.key).exists()
+        if is_fresh(meta, req, start, through, member) and (not reference or ref_path(root, req.key).exists()
                                                     or meta.get("reference") == "none"):
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
