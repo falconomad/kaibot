@@ -239,7 +239,27 @@ export function Live() {
       </div>
       </ErrorBoundary>
 
-      {/* M-5 (audit 4, #1232): the pot and today's change come first, under the shell's red bar; the notices follow it,
+      {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
+      <div className="home-cols">
+      <ErrorBoundary name="Pot chart">
+      <section aria-label="Pot over time" className="home-chart">
+        <PotChart data={shown} start={chartStart} compact caption={run.kind === "paper" ? caption ?? "" : null} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
+          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
+          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
+            : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
+          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
+        {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
+          {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
+        </div>}
+      </section>
+      </ErrorBoundary>
+
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
+      </div>
+      {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
+          chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
+          A halt or a red limit still shows at once in the shell's red bar and the header chip.
+          M-5 (audit 4, #1232): the pot and today's change come first, under the shell's red bar; the notices follow it,
           one line each (their sheets say the rest), and the earnings card is never above the pot. At 320x568 with a
           halt, "No decision today", the experiment and the earnings card the pot had moved under the tab bar. */}
       <div className="home-notices">
@@ -254,23 +274,6 @@ export function Live() {
       {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
       </div>
 
-      {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
-      <div className="home-cols">
-      <ErrorBoundary name="Pot chart">
-      <section aria-label="Pot over time" className="home-chart">
-        <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
-          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
-          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
-            : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
-          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
-        {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
-          {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
-        </div>}
-      </section>
-      </ErrorBoundary>
-
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
-      </div>
       {note && <DailyNoteCard note={note} />}
       {run.kind === "replay" && (
         <section className="card" aria-labelledby="last-h">
