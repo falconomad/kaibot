@@ -57,6 +57,7 @@ class Commands:
         JournalCorrupt goes to the main loop (`engine_error`, stop, exit code 4)."""
         self._journal_intact()
         seen: set[str] = set()
+        held = False  # audit 6, E26-1: an older flatten command still waits in this pass
         for c in self.store.pending_commands():
             self._journal_intact()
             seen.add(str(c.get("id")))
@@ -72,8 +73,14 @@ class Commands:
                 continue
             try:
                 if kind == "new_run":
-                    if not self._flat_for_command(c, kind):  # close the old run's positions first (multi-day
-                        continue  # sleeves too, S80); the command waits until flat
+                    # close the old run's positions first (multi-day sleeves too, S80); the command waits until
+                    # flat, by the checks of "Flatten and stop" (audit 6, E26-1), and behind an older flatten
+                    # command that still waits (else that command, applied later, would stop the new run)
+                    if held or not self._flat_for_command(c, kind):
+                        if held:
+                            self._cmd_wait(str(c.get("id")), kind, "new run pending: an earlier flatten waits")
+                        held = True
+                        continue
                     self._new_run(float(pl["amount_usd"]), pl["level"])
                 elif kind == "pause" and self.run:
                     self._set_run_status("paused")
@@ -81,6 +88,7 @@ class Commands:
                     self._set_run_status("running")
                 elif kind == "flatten_and_stop" and self.run:
                     if not self._flat_for_command(c, kind):  # M9 1.2: pending until nothing is left to sell
+                        held = True
                         continue
                     self._end_run("stopped", "stopped by user")
                 elif kind == ACCEPT_COMMAND and self.run:  # S78: the owner accepts the open differences
@@ -189,9 +197,13 @@ class Commands:
         unreachable: `pending_commands` answers none) does not lift it."""
         cid = str(c.get("id"))
         new = kind == "new_run"
-        flat = not (self.pos or self._md_sleeves() or self._md_exits) if new else self._nothing_to_sell()
-        if flat and not new:  # nothing to sell: the flatten still cancels the daily path's working orders (#207),
-            try:  # once, at any hour (it sends no sale), before the run is ended
+        # audit 6, E26-1 (#1533): a new run ends the old run by the same test as "Flatten and stop" (open orders,
+        # orders called lost, finished orders whose fills are not booked yet: #533, #591, soak of 4 Dec). Its own
+        # weaker test (positions and sleeves only) ended the old run with orders working, never cancelled them,
+        # and their fills were then booked into the new run.
+        flat = self._nothing_to_sell()
+        if flat and (self.run or not new):  # nothing to sell: the flatten still cancels the daily path's working
+            try:  # orders (#207: protective stops too), once, at any hour (it sends no sale), before the run is ended
                 self.flatten_all("manual")
             except Exception as e:
                 log.warning("command %s (id %s): the last flatten failed (%s): tried again", kind, cid, e)

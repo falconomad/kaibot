@@ -228,6 +228,22 @@ class Fill:
     fees: float
     ts: str | None
     purpose: str
+    run_id: int | None = None  # audit 6, E16-6: the run whose order this is (`run_of`), the ledger's book for it
+
+
+_RUN_TAG = re.compile(r"kb([A-Za-z0-9_.]*)-")
+
+
+def run_tag(run) -> str:
+    """The run's part of its client order ids (`client_order_id`: at most 12 characters of the run id)."""
+    return re.sub(r"[^A-Za-z0-9_.]", "", str(run))[:12]
+
+
+def run_of(coid: str | None) -> str | None:
+    """Audit 6, E16-6 (#1590) / E26-1 (#1533): the run part of an order's client id (`kb<run>-...`, cut to 12
+    characters: compare it with `run_tag`); None when the id has none (a research or a fail-safe id)."""
+    m = _RUN_TAG.match(str(coid or ""))
+    return m.group(1) or None if m else None
 
 
 class OrderManager:
@@ -960,6 +976,25 @@ class OrderManager:
                 self._poll(r)
         return fills
 
+    def fill_run(self, r: OrderRecord) -> int | None:
+        """Audit 6, E16-6 (#1590) / E26-1 (#1533): the run a fill of `r` is booked to: the run its client id names
+        (an order an ended run sent is that run's, also when its activity comes after a new run began; the run is
+        found by its `run` entry in the journal), else this manager's run. None for a manager without a run
+        (research: `om_fill`)."""
+        if self.run_id is None:
+            return None
+        tag = run_of(r.coid)
+        if tag is None or tag == run_tag(self.run_id):
+            return self.run_id
+        try:
+            runs = [b.get("run_id") for _, _, _, b in self.journal.entries(kinds=("run",))]
+        except Exception:  # a journal that cannot list its runs: as before, this manager's run
+            return self.run_id
+        found = [x for x in runs if x is not None and run_tag(x) == tag]
+        if found:
+            return found[-1]
+        return int(tag) if tag.isdigit() and len(tag) < 12 else self.run_id  # an id not cut: the run itself
+
     def read_fills(self) -> list[Fill]:
         after = None if self.last_fill is None else self.last_fill - FILL_LOOKBACK
         # QA-Ops on #545: a refused fill (kept in `foreign`) may carry a time that cannot be read: it is left out of
@@ -1027,13 +1062,17 @@ class OrderManager:
                 self._refused(aid, why[:200], "fill activity")
                 self.foreign[aid] = {**a, payloads.INVALID: why[:200]}
                 continue
+            rid = self.fill_run(r)
             f = Fill(r.coid, aid, r.strategy, str(a["symbol"]), str(a["side"]), float(a["qty"]), float(a["price"]),
-                     float(a.get("fees") or 0.0), a.get("transaction_time"), r.purpose)
+                     float(a.get("fees") or 0.0), a.get("transaction_time"), r.purpose, rid)
             body = {"coid": f.coid, "activity": aid, "strategy": f.strategy, "symbol": f.symbol, "side": f.side,
                     "qty": f.qty, "px": f.px, "fees": f.fees, "ts": f.ts, "purpose": f.purpose,
                     "session": r.session}
-            if self.run_id is not None:
-                self._append("fill", {"run_id": self.run_id, **body})
+            if rid is not None:
+                if rid != self.run_id:
+                    log.warning("%s: fill %s of run %s booked to that run, not to run %s (E16-6)", r.coid, aid, rid,
+                                self.run_id)
+                self._append("fill", {"run_id": rid, **body})
             else:
                 self._append("om_fill", body)
             out.append(f)
@@ -1140,11 +1179,12 @@ class OrderManager:
         qty = r.cum - r.booked
         px = float(o["filled_avg_price"])
         aid = f"{OWNER_FILL}{r.coid}:{r.cum:g}"
-        f = Fill(r.coid, aid, r.strategy, r.symbol, r.side, qty, px, 0.0, self.now().isoformat(), r.purpose)
+        rid = self.fill_run(r)
+        f = Fill(r.coid, aid, r.strategy, r.symbol, r.side, qty, px, 0.0, self.now().isoformat(), r.purpose, rid)
         body = {"coid": f.coid, "activity": aid, "strategy": f.strategy, "symbol": f.symbol, "side": f.side,
                 "qty": f.qty, "px": f.px, "fees": 0.0, "ts": f.ts, "purpose": f.purpose, "session": r.session,
                 "by": by, "reason": str(reason)[:200]}
-        self._append("fill", {"run_id": self.run_id, **body} if self.run_id is not None else body)
+        self._append("fill", {"run_id": rid, **body} if rid is not None else body)
         if self.on_fill is not None:
             self.on_fill(f, r)
         return f

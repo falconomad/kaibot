@@ -121,12 +121,35 @@ def overdue_accruals(entries: Iterable, as_of: date) -> list[dict]:
     return sorted((b for b in open_accruals(entries).values() if _overdue(b, as_of)), key=lambda b: b["ex_date"])
 
 
-def receivable(entries: Iterable, as_of: date | None = None) -> float:
+def receivable(entries: Iterable, as_of: date | None = None, *, run_id=None) -> float:
     """Dividends accrued and not yet paid. With `as_of` (#1593, E46-7), an overdue accrual is no longer counted: the
     cash it stands for never came, so the reconciliation shows the difference (the owner accepts it there, which is
-    its write-off) instead of hiding it for ever."""
-    return float(sum(float(b.get("amount") or 0.0) for b in open_accruals(entries).values()
-                     if as_of is None or not _overdue(b, as_of)))
+    its write-off) instead of hiding it for ever.
+
+    With `run_id` (audit 6, E46-2, #1546): the term of that run's cash check: its own unpaid accruals, less what the
+    venue paid since the run began (its `run` entry, which the entries must include) for accruals of other runs. An
+    older run's accrual was booked into that run's cash, not this one's: unpaid, it is no difference of this run;
+    paid after this run's broker baseline, it raises the broker's cash with no change in this run's ledger. An
+    accrual with no run is counted as this run's (as before)."""
+    if run_id is None:
+        return float(sum(float(b.get("amount") or 0.0) for b in open_accruals(entries).values()
+                         if as_of is None or not _overdue(b, as_of)))
+    acc: dict[str, dict] = {}
+    started, other_paid = False, 0.0
+    for e in entries:
+        kind, body = (e[2], e[3]) if len(e) == 4 else (e[0], e[1])
+        if kind == "run":
+            started = started or body.get("run_id") == run_id
+        elif kind == "div_accrual":
+            acc[body["ref"]] = body
+        elif kind == "div_paid":
+            a = acc.pop(body.get("ref"), None)
+            if started and a is not None and a.get("run_id") not in (None, run_id):
+                paid = body.get("net_amount", body.get("accrued", a.get("amount")))
+                other_paid += float(paid or 0.0)
+    mine = sum(float(b.get("amount") or 0.0) for b in acc.values()
+               if b.get("run_id") in (None, run_id) and (as_of is None or not _overdue(b, as_of)))
+    return float(mine - other_paid)
 
 
 def match_payment(row: dict, accruals: dict[str, dict]) -> str | None:

@@ -1132,7 +1132,8 @@ class LiveDaily:
 
     def _on_fill(self, f: Fill, r: OrderRecord) -> None:
         """The manager journalled the ledger's `fill` entry; fold the same body into the engine's ledger."""
-        body = {"run_id": self.om.run_id, "coid": f.coid, "activity": f.activity, "strategy": f.strategy,
+        rid = f.run_id if f.run_id is not None else self.om.run_id  # E16-6: the run whose order filled
+        body = {"run_id": rid, "coid": f.coid, "activity": f.activity, "strategy": f.strategy,
                 "symbol": f.symbol, "side": f.side, "qty": f.qty, "px": f.px, "fees": f.fees, "ts": f.ts,
                 "purpose": f.purpose, "session": r.session}
         self.account.book_fill({k: v for k, v in body.items() if v is not None})
@@ -1146,35 +1147,34 @@ class LiveDaily:
     def _entries(self, kind: str) -> list[dict]:
         return [b for _, _, _, b in self.journal.entries(kinds=(kind,))]
 
-    def decision(self, strategy: str, session: date) -> dict | None:
-        """The journalled decision taken after the close of `session` (None: not taken)."""
+    def _run_entry(self, kind: str, strategy: str, field: str, value: str) -> dict | None:
+        """Audit 6, E16-1 (#1530): the latest `kind` entry of `strategy` with `field == value` written by the CURRENT
+        run (None: none, or no run). A record of another run (an ended run's decision, plan, review or sent mark) is
+        never this run's: a new run trades only what it decided itself, as the carry and standing code read it."""
+        rid = self.account.run_id()
+        if rid is None:
+            return None
         find = getattr(self.journal, "find", None)  # M10 1.24 (#449): by the journal's index, not a full read
         if find is not None:
-            got = find("md_decision", strategy=strategy, session=str(session))
-            return got[-1] if got else None
-        out = None
-        for b in self._entries("md_decision"):
-            if b.get("strategy") == strategy and b.get("session") == str(session):
-                out = b
-        return out
-
-    def _decision_for(self, strategy: str, fill: date) -> dict | None:
-        out = None
-        for b in self._entries("md_decision"):
-            if b.get("strategy") == strategy and b.get("fill_session") == str(fill):
-                out = b
-        return out
-
-    def _send_entry(self, strategy: str, session: date, kind: str = "md_send") -> dict | None:
-        find = getattr(self.journal, "find", None)  # M10 1.24 (#449)
-        if find is not None:
-            got = find(kind, strategy=strategy, session=str(session))
+            got = find(kind, strategy=strategy, run_id=rid, **{field: value})
             return got[-1] if got else None
         out = None
         for b in self._entries(kind):
-            if b.get("strategy") == strategy and b.get("session") == str(session):
+            if b.get("strategy") == strategy and b.get(field) == value and b.get("run_id") == rid:
                 out = b
         return out
+
+    def decision(self, strategy: str, session: date) -> dict | None:
+        """The journalled decision of this run taken after the close of `session` (None: not taken)."""
+        return self._run_entry("md_decision", strategy, "session", str(session))
+
+    def _decision_for(self, strategy: str, fill: date) -> dict | None:
+        """This run's decision whose fill session is `fill` (None: none)."""
+        return self._run_entry("md_decision", strategy, "fill_session", str(fill))
+
+    def _send_entry(self, strategy: str, session: date, kind: str = "md_send") -> dict | None:
+        """This run's `kind` record (md_send, md_sent, md_review, md_review_shadow) of (strategy, session)."""
+        return self._run_entry(kind, strategy, "session", str(session))
 
     def working_symbols(self) -> set[str]:
         """Symbols with an open order of this path (not a protective stop): the engine treats them as known and
@@ -3098,11 +3098,11 @@ class LiveDaily:
 
     def _pending(self, rule: str, session: date, held: Mapping[str, object]) -> dict[str, str]:
         """Sales sent on an earlier session that did not fill (no closing print): sent again, with their reason."""
-        last = None
+        last, rid = None, self.account.run_id()
         for b in self._entries("md_send"):
             if b.get("strategy") == rule and b.get("session") < str(session):
                 last = b
-        if last is None:
+        if last is None or last.get("run_id") != rid:  # E16-1 (#1530): another run's sale is never this run's
             return {}
         return {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
 
