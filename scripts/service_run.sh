@@ -611,20 +611,28 @@ dispatch_ci() {
 run_daily() {
   command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &  # -s too: as the engine (keep_awake)
   local failed=() warned=() rc done_mark="data/live/daily_job.$(date +%F)"
+  local bk_mark="data/live/backup_rc.$(date +%F)" bk_rc
   mkdir -p logs
-  if [ ! -f "$done_mark" ]; then  # the 07:45 catch-up run does only the refresh
+  if [ ! -f "$done_mark" ]; then  # the 07:45 catch-up run does only the refresh (and a backup that failed)
     say "daily job: rotate logs"
     for f in "$LOG_DIR"/*.log logs/*.log; do [ -f "$f" ] && rotate "$f" 1; done
-    say "daily job: backup"
-    # #890 follow-up: exit 3 is a local archive without its off-box copy, or (#889) without its database dump,
-    # because one is not set up yet: a warning (Healthchecks /log), not a failure. Once set up, a copy or a dump
-    # that fails is exit 1: the /fail alarm.
+  fi
+  # #890 follow-up: exit 3 is a local archive without its off-box copy, or (#889) without its database dump,
+  # because one is not set up yet: a warning, not a failure. Once set up, a copy or a dump that fails is exit 1.
+  # Audit 6 O-3 (#1551): the day's backup result is kept in $bk_mark; a failed backup (any code but 0 and 3) runs
+  # again at the 07:45 catch-up instead of waiting a day, and the catch-up reports the day's backup as it stands.
+  bk_rc="$(cat "$bk_mark" 2>/dev/null || true)"
+  if [ ! -f "$done_mark" ] || { [ -n "$bk_rc" ] && [ "$bk_rc" != 0 ] && [ "$bk_rc" != 3 ]; }; then
+    say "daily job: backup${bk_rc:+ (again: it failed with code $bk_rc earlier today)}"
     rc=0; ./scripts/backup_local.sh || rc=$?
-    case "$rc" in
-      0) ;;
-      3) warned+=("backup without off-box copy or database dump (not set up: ./scripts/backup_local.sh --setup)") ;;
-      *) failed+=(backup) ;;
-    esac
+    rm -f data/live/backup_rc.*; echo "$rc" > "$bk_mark"; bk_rc="$rc"
+  fi
+  case "$bk_rc" in
+    0|"") ;;  # "": a day's mark from before #1551 (the backup ran; its result was reported then)
+    3) warned+=("backup without off-box copy or database dump (not set up: ./scripts/backup_local.sh --setup)") ;;
+    *) failed+=(backup) ;;
+  esac
+  if [ ! -f "$done_mark" ]; then
     # #1104 (#837 decision 2): the read-only journal copy for the runner's own user (group kaibot-trials, 640); only
     # when that group exists. Never fails the daily job: one line, a WARNING at most
     { [ -x .venv/bin/python ] && .venv/bin/python scripts/share_journal.py || python3 scripts/share_journal.py; } \
@@ -697,7 +705,21 @@ run_daily() {
   local warn=""
   local w
   if [ "${#warned[@]}" -gt 0 ]; then for w in "${warned[@]}"; do warn="$warn; WARNING: $w"; done; fi
-  if [ "${#failed[@]}" -eq 0 ]; then
+  # Audit 6 O-10 (#1558) and O-3 (#1551): with a check of its own (HEALTHCHECKS_DAILY_URL, period 1 day), the nightly
+  # job pings success only when nothing failed AND the backup wrote its verified off-box copy (exit 0); anything else
+  # is /fail there, and stays red until the next good night, since nothing else pings that check. A night the job
+  # does not run at all turns it red by itself. The engine's check then gets only a /log line: a /fail there was
+  # turned green by the engine watcher's next success ping within 5 minutes. Without the setting: as before.
+  if [ -n "$(setting HEALTHCHECKS_DAILY_URL "")" ]; then
+    if [ "${#failed[@]}" -eq 0 ] && [ "${bk_rc:-0}" = 0 ]; then
+      say "daily job finished$warn"; hc --check daily success "kaibot daily job finished on $(hostname -s)$warn"
+    else
+      say "daily job FAILED: ${failed[*]:-backup not set up}$warn"
+      hc --check daily fail "kaibot daily job failed on $(hostname -s): ${failed[*]:-backup without its off-box copy}$warn"
+      hc log "kaibot daily job failed (its own check, HEALTHCHECKS_DAILY_URL, is red): ${failed[*]:-backup}$warn"
+      [ "${#failed[@]}" -eq 0 ] || exit 1
+    fi
+  elif [ "${#failed[@]}" -eq 0 ]; then
     say "daily job finished$warn"; hc log "kaibot daily job finished on $(hostname -s)$warn"
   else say "daily job FAILED: ${failed[*]}$warn"; hc fail "kaibot daily job failed: ${failed[*]}$warn"; exit 1; fi
 }

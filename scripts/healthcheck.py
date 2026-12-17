@@ -20,6 +20,10 @@ the engine's log file and makes short HTTP calls (10 s timeout, in a background 
 
 The URL comes from HEALTHCHECKS_PING_URL in the environment, or from that one line of the secrets file given with
 --env-file (no other line is read). Unset: one log line, then nothing. The URL is never printed.
+    --check daily|release   (audit 6 O-10, #1558; O-3, #1551) ping a check of that job's own instead of the engine's:
+        HEALTHCHECKS_DAILY_URL (the nightly job and its backup) or HEALTHCHECKS_RELEASE_URL (the auto-release job,
+        its roll-back included). A /fail there stays red until that job's own next success; on the engine's check the
+        watcher's next success ping (every 5 minutes) turned it green again. Unset: the engine's check, as before.
 Stdlib only, Python 3.9+ (macOS /usr/bin/python3 is enough in Docker mode). Runbook: docs/ops/always_on.md.
 """
 
@@ -35,6 +39,8 @@ import time
 import urllib.request
 
 ENV_KEY = "HEALTHCHECKS_PING_URL"
+# O-10 (#1558): a job's own check, so the engine watcher's success pings never turn the job's /fail green
+CHECK_KEYS = {"engine": ENV_KEY, "daily": "HEALTHCHECKS_DAILY_URL", "release": "HEALTHCHECKS_RELEASE_URL"}
 TIMEOUT_S = 10
 EVERY_S = 300  # success ping while alive
 STALL_S = 600  # no tick for this long, mid-session: stalled
@@ -85,15 +91,20 @@ def log(msg: str) -> None:
     print(time.strftime("%Y-%m-%d %H:%M:%S") + " healthcheck " + msg, file=sys.stderr, flush=True)
 
 
-def url_from(env: dict, env_file: str | None) -> str:
-    url = (env.get(ENV_KEY) or "").strip()
+def url_from(env: dict, env_file: str | None, key: str = ENV_KEY) -> str:
+    url = (env.get(key) or "").strip()
     if not url and env_file and os.path.isfile(env_file):
         with open(env_file, encoding="utf-8") as f:
             for line in f:
-                if line.startswith(ENV_KEY + "="):
+                if line.startswith(key + "="):
                     url = line.split("=", 1)[1].split(" #", 1)[0].strip().strip("'\"")
                     break
     return url.rstrip("/")
+
+
+def check_url(env: dict, env_file: str | None, check: str = "engine") -> str:
+    """The URL of `check`'s own Healthchecks check, else the engine's (the behaviour before #1558)."""
+    return url_from(env, env_file, CHECK_KEYS[check]) or url_from(env, env_file)
 
 
 class Pinger:
@@ -291,8 +302,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pid", type=int)
     ap.add_argument("--disk", default=REPO, help="a path on the volume to watch (default: the repo)")
     ap.add_argument("--min-gb", type=float, default=DISK_MIN_GB)
+    ap.add_argument("--check", choices=sorted(CHECK_KEYS), default="engine",
+                    help="whose Healthchecks check: the engine's (default), the nightly job's or auto-release's")
     a = ap.parse_args(argv)
-    pinger = Pinger(url_from(dict(os.environ), a.env_file))
+    pinger = Pinger(check_url(dict(os.environ), a.env_file, a.check))
     if a.action == "watch":
         if not a.pid or not a.log:
             ap.error("watch needs --pid and --log")

@@ -812,13 +812,15 @@ class Job:
             (state / "note").write_text(text + "\n")
 
     def ping(self, kind: str, text: str) -> None:
-        """Through the engine's Healthchecks.io check (scripts/healthcheck.py, copied beside this file)."""
+        """Through auto-release's own Healthchecks.io check (HEALTHCHECKS_RELEASE_URL; audit 6 O-10, #1558), else the
+        engine's (scripts/healthcheck.py, copied beside this file). On the engine's check a /fail (a failed roll-back)
+        was turned green by the engine watcher's next success ping within 5 minutes."""
         hc = HERE / "healthcheck.py"
         if not hc.exists():
             self.log(f"no {hc}: the {kind} ping was not sent")
             return
-        run([sys.executable, str(hc), *(["--env-file", self.env_file] if self.env_file else []), kind,
-             f"kaibot auto_release: {text}"], self.repo, 30)
+        run([sys.executable, str(hc), *(["--env-file", self.env_file] if self.env_file else []), "--check", "release",
+             kind, f"kaibot auto_release: {text}"], self.repo, 30)
 
     def alarm(self, text: str) -> None:
         self.ping("fail", text)
