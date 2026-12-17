@@ -33,7 +33,7 @@ describe("Positions (v4, Holdings folded in)", () => {
     expect(t).toContain("Portfolio 5 open · $5,121.70 invested · 51% of the pot");
     expect(t).toContain("NVDA 10 shares · in at $200.00 $2,070.00 +$70.00");
     expect(t).toContain("AAPL Trend momentum · 4 shares · 51 days");
-    expect(t).toContain("Trend momentum is an experiment: it failed the ten-year test");
+    expect(t).not.toContain("is an experiment"); // S7-8 (#1648): said once, on Home and Rule; the header pill opens it here
     expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
     // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
     expect(html).toContain('<ul class="rows pos-rows" aria-label="Open now">');
@@ -67,7 +67,7 @@ describe("Activity (v4)", () => {
     const html = render(<Tape />, { ctx, seeds: [{ key: ["tape", 1], data: items, infinite: true }] });
     const t = text(html);
     expect(t).toContain("Sold NVDA 5 shares at $142.18 · target reached");
-    expect(t).toContain("Experiment: failed the ten-year test");
+    expect(t).not.toContain("Experiment: failed the ten-year test"); // S7-8 (#1648): no banner row on Activity
     expect(t).toContain("+$38.20");
     expect(t).toContain("Skipped AMD the company had news in the last 24 hours");
     expect(t).toContain("3 losses in a row: 60-minute pause");
