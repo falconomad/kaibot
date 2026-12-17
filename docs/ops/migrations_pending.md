@@ -217,13 +217,30 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
   Then `echo 'KAIBOT_MIGRATIONS_PGSERVICE=kaibot-prod' >> ~/Projects/kaibot-secrets/.env`. Check:
   `python3 scripts/migration_record_check.py --service kaibot-prod` ends with `0 differences`. The check runs in a
   read-only transaction (`default_transaction_read_only=on`) and reads one table.
-- **Applying a migration.** In the same sitting, add its history row: Supabase's `apply_migration` writes it;
-  a file applied with psql does not, so add it to `scripts/backfill_migration_history.sql` and run that (0041-0055
-  were backfilled this way). Then mark it applied here, and run the check: `0 differences`.
+- **Applying a migration: the file's content, exactly (O6-9, #1557).** Production runs only the reviewed file, never
+  SQL retyped from it (0085 went live with one character changed by a transcription, 16 Dec 2026). In this order:
+  1. Apply the file itself. Either psql reads it: `PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -P
+     pager=off -f migrations/<file>`, or an agent passes the file's content to Supabase's `apply_migration` as read
+     from disk by a tool (`Read` of the whole file), never typed, summarised or "cleaned up"; for invisible or
+     non-ASCII characters write a new file with `\u` escapes instead of pasting them. Never a part of a file
+     (the guard of #1519 is its first statement).
+  2. Record the history row in the same sitting: `apply_migration` writes it; a file applied with psql does not,
+     so add it to `scripts/backfill_migration_history.sql` and run that (0041-0055 were backfilled this way).
+  3. **Run the body check** (read-only): `python3 scripts/migration_body_check.py --service kaibot-prod` on the
+     Mac, or, for an agent, run the query of `python3 scripts/migration_body_check.py --print-sql` with
+     `execute_sql`, save the answer to a file unchanged and run `python3 scripts/migration_body_check.py --json
+     <file>`. It compares every live function in `kaibot` and `public` with the last definition the files give it
+     (comments and whitespace aside) and ends with `body check: N differences`. Anything but 0: the database does
+     not run the files; fix it with the file (or a new migration), never by hand in the SQL Editor.
+  4. Mark the migration applied in "What production has now" **with the body check's result in its entry**, e.g.
+     `- 0089: **applied by Product on 18 Dec 2026, 21:05 UTC (history row ...; body check: 0 differences)**`.
+     From 0089 on the record check counts an applied entry without `body check: 0 differences` as a difference.
+  5. Run the record check: `0 differences`.
 - What it compares: every file has a history row (by `NNNN_` in the name, or the early unnumbered names in the
   script's `ALIASES`); every row names a file; numbered rows are in number order; this page's applied/pending
-  agrees with the history. It does not compare function bodies with the files (audit 3 O-14 proposed that as well;
-  not in this check).
+  agrees with the history; from 0089 on, every applied entry names a clean body check. With `--service` it then
+  prints the body check (`body check (report only): ...`, #1520) after its own lines; that part never changes the
+  exit code, so a difference there is read in `logs/migration_record.log`, not raised as the Saturday alarm.
 
 ## Never
 
