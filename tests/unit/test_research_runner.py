@@ -205,7 +205,8 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/check_pit_store.py",  # #843: the read-only point-in-time store check
                               "scripts/report_851_rows.py",  # #851: the hole log and ELV/ANTM rows, read-only
                               "kaibot.engine.research",  # #870 (C5): the engine + SimBroker run, SimBroker only
-                              "kaibot.evaluation.rule_tests"}  # #1392: queued rule tests, as the helper
+                              "kaibot.evaluation.rule_tests",  # #1392: queued rule tests, as the helper
+                              "kaibot.evaluation.rule_preview"}  # #1619: the builder's daily picks snapshot
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
@@ -1348,3 +1349,15 @@ def test_the_rule_tests_entry_is_strict_1392():
     assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
     for w in weekly:
         assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ("--max", "3")
+
+
+def test_the_rule_preview_entry_is_strict_1619():
+    """#1619: the rule preview's snapshot job takes only --dry-run; no --env, no holdout opening, no writes."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.rule_preview"]
+    assert set(spec.flags) == {"--dry-run"} and spec.flags["--dry-run"] is None
+    assert not spec.env and not spec.holdout_opening and not spec.writes
+    weekly = [w for w in rr.load_weekly() if w["script"] == "kaibot.evaluation.rule_preview"]
+    assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
+    for w in weekly:
+        assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ()

@@ -622,3 +622,36 @@ weekly:
     weekday: friday
     posts_to_issue: 1392
     note: "queued rule tests (#1392), at most 3; the runner has no schedule finer than weekly yet"
+  # #1619: the rule builder's "what this rule would pick today" snapshot, once each weekday (the Mac is off at
+  # weekends): the first tick of the New York day publishes the last finished close (Monday's: Friday's). It is
+  # read-only on the Mac and publishes once per session: a run whose session is already in is a no-op.
+  - id: rule-preview-tuesday
+    script: kaibot.evaluation.rule_preview
+    args: []
+    weekday: tuesday
+    posts_to_issue: 1619
+    note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
+  - id: rule-preview-wednesday
+    script: kaibot.evaluation.rule_preview
+    args: []
+    weekday: wednesday
+    posts_to_issue: 1619
+    note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
+  - id: rule-preview-thursday
+    script: kaibot.evaluation.rule_preview
+    args: []
+    weekday: thursday
+    posts_to_issue: 1619
+    note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
+  - id: rule-preview-friday
+    script: kaibot.evaluation.rule_preview
+    args: []
+    weekday: friday
+    posts_to_issue: 1619
+    note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
+  - id: rule-preview-monday
+    script: kaibot.evaluation.rule_preview
+    args: []
+    weekday: monday
+    posts_to_issue: 1619
+    note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
