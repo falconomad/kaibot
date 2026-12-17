@@ -147,7 +147,10 @@ select.chip { appearance: none; padding-right: 28px; font: inherit; font-size: v
 .tabbar { display: none; }
 
 .body { flex: 1 1 auto; display: flex; flex-direction: column; }
-main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; min-width: 0; overflow-x: clip; }
+/* overflow-x: clip: a push slides the page in from 24 px to the right (kb-push); without it the slide (the loading
+   skeleton first) made a 390 px phone's page 398 px wide for a moment, which can leave it zoomed out. Clip, not hidden:
+   main does not become a scroll box, so sticky parts inside keep working. */
 
 /* ---------- surfaces ---------- */
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 22px; min-width: 0;
