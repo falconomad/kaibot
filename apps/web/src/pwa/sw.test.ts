@@ -294,7 +294,7 @@ describe("push and notificationclick", () => {
     const caches = { open: async () => ({}), keys: async () => [], delete: async () => true };
     new Function("self", "caches", "fetch", "Request", "Response", "URL", swSource(FILES))(self, caches, () => { throw new Error("no network"); }, class {}, {}, URL);
     const fire = async (t: string, e: Record<string, unknown>) => { let p: Promise<unknown> = Promise.resolve(); handlers[t]({ ...e, waitUntil: (x: Promise<unknown>) => { p = x; } }); await p; };
-    return { fire, shown, opened, clientsList };
+    return { fire, shown, opened, clientsList, self };
   }
   it("shows the message's title and body, and keeps only a path on this site", async () => {
     const w = pushScope();
@@ -318,6 +318,24 @@ describe("push and notificationclick", () => {
     await w.fire("notificationclick", { notification: { close() {}, data: { url: "https://evil.example/" } } });
     expect(went.slice(2)).toEqual(["/", "focus"]);
     expect(w.opened).toEqual(["/activity"]);
+  });
+  it("W6-32: an address that browsers read as another host ('/\\host') is never opened", async () => {
+    const w = pushScope();
+    await w.fire("push", { data: { json: () => ({ title: "z", url: "/\\evil.example/x" }) } });
+    await w.fire("push", { data: { json: () => ({ title: "q", url: "/activity?x=1#top" }) } });
+    expect(w.shown.map((s) => s.o.data.url)).toEqual(["/", "/activity?x=1#top"]);
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/\\evil.example/x" } } });
+    expect(w.opened).toEqual(["/"]);
+  });
+  it("W6-23: a changed subscription: subscribe again with the same key and tell the open pages", async () => {
+    const w = pushScope();
+    const told: unknown[] = [];
+    w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => {}, navigate: async () => null, postMessage: (m: unknown) => { told.push(m); } } as never);
+    const made: unknown[] = [];
+    (w.self.registration as Record<string, unknown>).pushManager = { subscribe: async (o: unknown) => { made.push(o); return { endpoint: "https://push.example/new" }; } };
+    await w.fire("pushsubscriptionchange", { oldSubscription: { options: { applicationServerKey: "KEY" } }, newSubscription: null });
+    expect(made).toEqual([{ userVisibleOnly: true, applicationServerKey: "KEY" }]);
+    expect(told).toEqual([{ type: "kb-push-changed" }]);
   });
   it("an open page that cannot be navigated: a new window", async () => {
     const w = pushScope();

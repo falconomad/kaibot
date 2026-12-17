@@ -111,6 +111,12 @@ function Gate() {
   // #1443: once the owner's dashboard is on the screen, warm the Safety page's chunk at the next idle moment
   const isOwner = !!session && !code && owner.data === true;
   useEffect(() => { if (isOwner) prefetchSafetyWhenIdle(); }, [isOwner]);
+  // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
+  useEffect(() => {
+    if (!isOwner) return;
+    const t = window.setTimeout(() => { void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null); }, 4000);
+    return () => window.clearTimeout(t);
+  }, [isOwner]);
 
   if (session === undefined) return <Skeleton variant="center" />;
   if (!session) return pathname === "/register"

@@ -152,4 +152,22 @@ describe("the Settings card", () => {
     expect(text()).toContain(PUSH_DENIED);
     expect(rec.sub).not.toHaveBeenCalled();
   });
+  it("W6-23 (#1585): turned on here earlier, and the phone dropped the subscription: Settings says notifications are off", async () => {
+    localStorage.setItem("kb.push.device", JSON.stringify({ endpoint: "https://web.push.apple.com/old", device: "This computer", categories: ["safety"], quietFrom: null, quietUntil: null }));
+    permission = "granted";
+    await mount(<PushCard />);
+    await settle();
+    expect(text()).toContain("Notifications are off on this device.");
+    expect(button("Turn on for this device")).toBeTruthy();
+    localStorage.removeItem("kb.push.device");
+  });
+  it("W6-23: turning on remembers this device; turning off forgets it", async () => {
+    permission = "granted";
+    await mount(<PushCard />);
+    await settle();
+    await activate(button("Turn on for this device"));
+    await settle();
+    expect(JSON.parse(localStorage.getItem("kb.push.device") ?? "null")?.endpoint).toBe("https://web.push.apple.com/xyz");
+    expect(text()).not.toContain("Notifications are off on this device.");
+  });
 });

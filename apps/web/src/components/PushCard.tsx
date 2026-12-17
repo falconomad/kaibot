@@ -11,6 +11,7 @@ import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
+import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 
 export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
 export const PUSH_NO_SENDER = "Almost ready: the notification sender has not run yet. Check again in a few minutes.";
@@ -95,8 +96,10 @@ export function PushCard() {
         sub = null;
       }
       sub ??= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key!) as BufferSource });
-      const saved = await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device: deviceName(navigator.userAgent, navigator.maxTouchPoints), ...settings() });
+      const device = deviceName(navigator.userAgent, navigator.maxTouchPoints), set = settings();
+      const saved = await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device, ...set });
       if (saved === null) { setMsg({ text: PUSH_NOT_SET_UP, ok: false }); return; }
+      remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
       setMine(sub.endpoint);
       setMsg({ text: "Notifications are on for this device. Send a test to see one arrive.", ok: true });
       refresh();
@@ -109,7 +112,9 @@ export function PushCard() {
     try {
       const sub = await (await registration())?.pushManager.getSubscription();
       if (!sub) { setMine(null); return; }
-      await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device: row?.device ?? deviceName(navigator.userAgent, navigator.maxTouchPoints), ...settings() });
+      const device = row?.device ?? deviceName(navigator.userAgent, navigator.maxTouchPoints), set = settings();
+      await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device, ...set });
+      remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
       setMsg({ text: "Saved.", ok: true });
       refresh();
     } catch (e) { setMsg({ text: `Couldn't save: ${(e as Error).message}`, ok: false }); }
@@ -132,6 +137,7 @@ export function PushCard() {
     try {
       await api.notifyUnsubscribe(mine);
       await (await (await registration())?.pushManager.getSubscription())?.unsubscribe();
+      forget();
       setMine(null);
       setMsg({ text: "Notifications are off for this device.", ok: true });
       refresh();
@@ -140,6 +146,9 @@ export function PushCard() {
   }
   const flip = (k: string) => setCats((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
   const on = !!(mine && row);
+  // W6-23 (#1585): notifications were turned on here and have stopped (the phone dropped the subscription, or the
+  // sender marked it gone): say so plainly instead of the plain button
+  const lost = !on && !busy && !!remembered() && (!mine || status.data.devices.some((d) => d.endpoint === mine && !d.active));
 
   return section(<>
     <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>{PUSH_NOTE}</p>
@@ -161,6 +170,8 @@ export function PushCard() {
       <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
       <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.</span>
     </div>}
+    {lost && !denied && <p className="banner warn" role="alert" data-note="push-lost"><b>Notifications are off on this device.</b>{" "}
+      They were on, but {offReason() ?? `the phone no longer accepts them for ${NAME}`}. Nothing arrives here until you turn them on again.</p>}
     {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className="primary" disabled={busy} onClick={() => void save()}>Save</button>
