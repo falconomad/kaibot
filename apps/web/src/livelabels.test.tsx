@@ -74,14 +74,3 @@ it("the exception is only that accordion: Go / no-go's verdict card says no '/ 9
   expect(t).toContain("The rule that trades now holds stocks for weeks and books no trades in it, so it can neither pass nor fail here");
   expect(t.replace(BAR_RECORD, "")).not.toMatch(/900/);
 });
-
-describe("#885 (W-13): Strategy, Fine-tune and My lists say that no setting changes current trading", () => {
-  for (const name of ["Strategy (themes)", "Strategy (My lists)", "Fine-tune"])
-    it(name, async () => {
-      const p = PAGES.find((x) => x.name === name)!;
-      await mount(p.el, { path: p.path, route: p.route, children: p.children, seeds: p.loaded });
-      const t = text(document.body.innerHTML);
-      expect(t).toContain("These settings do not change current trading. They apply to the day rules, which are switched off.");
-      expect(t).not.toMatch(/kaibo trades only these stocks/);
-    });
-});

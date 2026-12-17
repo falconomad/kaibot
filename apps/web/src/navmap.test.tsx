@@ -70,12 +70,17 @@ describe("page map v5: addresses (section 8)", () => {
   });
   it("Results and Rule lead to a route that exists on main; an old address keeps working until its new page is there", () => {
     for (const to of [DEST.results, DEST.rule]) expect(Object.keys(ROUTE_LOADERS)).toContain(to);
-    for (const [old, to] of [["/report", "/results"], ["/strategy", "/rule"]]) {
+    for (const [old, to] of [["/report", "/results"]]) {
       const target = Object.keys(ROUTE_LOADERS).includes(to);
       if (target) expect(mainSrc).toContain(`<Route path="${old.slice(1)}" element={<Moved to="${to}" />} />`);
       else expect(mainSrc).toMatch(new RegExp(`<Route path="${old.slice(1)}" element=\\{page\\(`));
     }
     expect(mainSrc).toMatch(/<Route path="gate" element=\{(page\(|<Moved to="\/rule#evidence" \/>)/);
+  });
+  it("#1602: the retired Strategy and Fine-tune addresses, old and new, open Rules", () => {
+    expect(mainSrc).toContain('<Route path="strategy/*" element={<Navigate to="/rule/rules" replace />} />');
+    expect(mainSrc).toContain('<Route path="rule/retired/*" element={<Navigate to="/rule/rules" replace />} />');
+    expect(Object.keys(ROUTE_LOADERS).filter((k) => k.includes("retired"))).toEqual([]);
   });
 });
 
