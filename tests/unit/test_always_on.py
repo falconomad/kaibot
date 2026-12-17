@@ -299,9 +299,14 @@ def test_stall_mid_session_fails_once_and_recovers():
     assert p.kinds() == ["fail", "success"]
 
 
-@pytest.mark.parametrize("minute", [388, 208, -1])
-def test_silence_after_the_close_is_not_a_stall(minute):
+@pytest.mark.parametrize(("minute", "day"), [(388, (2026, 12, 16)), (208, (2026, 11, 27)), (-1, (2026, 12, 16))])
+def test_silence_after_the_close_is_not_a_stall(minute, day):
+    """Audit 6 O6-7 (#1555): which minute is the close comes from the NYSE calendar (208: an early close only)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
     p, c = Pings(), Clock()
+    c.t = datetime(*day, 9, 30, 7, tzinfo=ZoneInfo("America/New_York")).timestamp() + max(minute, 388) * 60
     m = hc.Monitor(p, now=c)
     m.line(tick(minute) if minute >= 0 else "INFO tick {'state': 'idle'}")
     c.t += 3600
