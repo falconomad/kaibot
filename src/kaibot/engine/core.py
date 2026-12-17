@@ -310,6 +310,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self._flatten_slow: set[str] = set()  # S74: symbols the last flatten could not close; tried last next time
         # M9 1.2: a `flatten_and_stop` / `new_run` command waiting for a flat book: id -> why no position is opened
         self._cmd_waiting: dict[str, str] = {}
+        self._cmd_kind: dict[str, str] = {}  # E26-3: id -> kind of a waiting command (from its `command_waiting`)
         self._cmd_note: dict[str, str] = {}  # id -> the last logged reason it waits (logged once per change)
         self._cmd_aged: dict[str, tuple[str, ...]] = {}  # QA-Ops on #544: id -> the aged unbooked orders last raised
         self._closed_seen: datetime | None = None  # when the broker's clock last said "closed" (_market_open_now)
