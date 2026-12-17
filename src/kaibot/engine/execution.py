@@ -217,16 +217,20 @@ class CashBudget:
     account does not make it: each buy on its own, in the plan's order, cut to the whole shares the room holds or,
     with room for none, withheld. No buy waits because an earlier one was cut (the venue does not stop either).
 
-    The room is the run's cash now (the ledger's: booked fills) plus what the session's working sales will bring
-    (choice 11: a decision's sale proceeds fund its purchases at the same print), less what its working buys will
-    cost, less `floor` (the book's hard cash floor, `min_cash_pct` of equity, BOOK_HARD_CEILINGS; decision 15, the
+    The room is the run's cash now (the ledger's: booked fills) plus what the session's sales have brought and the
+    ledger has not booked yet (choice 11: a decision's sale proceeds fund its purchases), less what its working
+    buys will cost and what its filled buys the ledger has not booked yet cost (audit 6, E16-2), less `floor`
+    (the book's hard cash floor, `min_cash_pct` of equity, BOOK_HARD_CEILINGS; decision 15, the
     decisions of 13 Nov 2026, item 2: "the 3% cash reserve ... on the 1% hard floor"; Amendment 12 item 4 checks a
     carried buy against the same floor). On the live path the floor also absorbs the move between the quote and the
     fill. `working`: the working, non-protective orders of the run as (side, shares left, price or None), priced by
     the caller at the live quote (a buy at its ask, a sale at its bid; else the sizing close). A buy whose own price
     is unknown, or any buy while a working buy's price is unknown, is withheld (its cost cannot be bounded); a sale
-    whose price is unknown brings nothing. Sales are never asked here (they are never withheld). Pure: no reads, no
-    clock."""
+    whose price is unknown brings nothing. Sales are never asked here (they are never withheld).
+    Audit 6, R6-2: only cash that is certain is spent. A sale's shares that have not filled (an order the venue has
+    not confirmed, the rest of a partial) may never fill: the caller passes their proceeds as `pending`, never in
+    `working`. A buy that fits only with them is withheld this pass ("waiting until the working sales fill"), not
+    cut; once they fill it goes out whole, and if they never do, it is carried. Pure: no reads, no clock."""
 
     cash: float
     floor: float
@@ -244,9 +248,12 @@ class CashBudget:
                 r -= float(shares) * px
         return r
 
-    def check(self, symbol: str, qty: float, price: float | None, *, working=()) -> str | CashCut | None:
+    def check(self, symbol: str, qty: float, price: float | None, *, working=(),
+              pending: float = 0.0) -> str | CashCut | None:
         self.last = {"cash": round(float(self.cash), 2), "floor": round(float(self.floor), 2),
                      "price": price, "cost": None, "room": None}
+        if pending > 0:
+            self.last["pending"] = round(float(pending), 2)
         if not (price is not None and math.isfinite(price) and price > 0):
             return f"{WITHHELD}cash: no price to value the buy against the cash"
         room = self.room(working)
@@ -254,6 +261,12 @@ class CashBudget:
         self.last.update(cost=round(cost, 2), room=round(room, 2) if math.isfinite(room) else None)
         if cost <= room + 1e-6:
             return None
+        if math.isfinite(room) and pending > 0 and math.isfinite(pending) and cost <= room + float(pending) + 1e-6:
+            # audit 6, R6-2: it fits only with the unfilled shares of working sales; they may never fill (an order
+            # the venue has not confirmed, the rest of a partial): no cut now, the buy waits for their fills
+            return (f"{WITHHELD}cash: {float(qty):g} shares at {float(price):.2f} cost ${cost:,.0f}, the certain room "
+                    f"is ${max(room, 0.0):,.0f}; waiting until the working sales fill (${float(pending):,.0f} "
+                    "unfilled)")
         fit = int(math.floor(max(room, 0.0) / float(price) + 1e-9)) if math.isfinite(room) else 0
         fit = min(fit, int(qty) - 1)
         said = (f"cash: {float(qty):g} shares at {float(price):.2f} cost ${cost:,.0f}, the room is "
