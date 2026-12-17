@@ -52,7 +52,9 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ ET\) \| \$3,177\.24$/);
     expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 · [^|]+ ET\) \| \$694\.20$/);
     expect(r[2]).toMatch(/^Sold HAL \| 4 shares at \$50\.25 · sold · [^|]+ \| \$201\.00$/); // no reason sent: "sold"
-    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| \+\$38\.20$/); // intraday: its result
+    // S7-22 (#1657): the value column is always the order's value; a sale's result is a second line under it
+    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| \$710\.90 result \+\$38\.20$/);
+    expect(row("NVDA").querySelector(".row-end .row-sub")!.className).toContain("gain");
     expect(r.join(" ")).not.toMatch(/AMD|—|null|undefined|NaN/);
     // the sale's value is its proceeds, not a gain or loss: no tint
     expect(row("XOM").querySelector(".row-end")!.className).not.toMatch(/gain|loss/);
@@ -112,5 +114,34 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(chip("Orders")).toBeUndefined();
     expect(chip("Decisions")).toBeDefined();
     expect(rows().map((t) => t.split(" | ")[0])).toEqual(["Skipped AMD"]);
+  });
+});
+
+describe("S7-22 (#1657): one time per day, one kind of figure on the right, a stock search", () => {
+  const typeIn = async (el: HTMLInputElement, value: string) => {
+    const { act } = await import("react");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  it("the close's time is said once, in the day's header; a row keeps a time only when it differs", async () => {
+    const MSFT = md({ ts: "2026-11-25T20:51:00Z", side: "buy", qty: 2, venue_px: 400, symbol: "MSFT", exit_reason: null, coid: "kb1-trend_momentum-MSFT-20261125-buy-1" });
+    const ODD = md({ ts: "2026-11-25T18:02:00Z", side: "buy", qty: 1, venue_px: 10, symbol: "ODD", exit_reason: null, coid: "kb1-trend_momentum-ODD-20261125-buy-1" });
+    await start([XOM, MSFT, ODD]);
+    const head = norm(q("ul.act-rows .day-head"));
+    expect(head).toMatch(/at the close, \d\d:\d\d \(15:51 ET\)|at the close, 15:51 ET/);
+    expect(norm(row("XOM").querySelector(".row-mid .muted"))).not.toMatch(/\d\d:\d\d/);
+    expect(norm(row("MSFT").querySelector(".row-mid .muted"))).not.toMatch(/\d\d:\d\d/);
+    expect(norm(row("ODD").querySelector(".row-mid .muted"))).toMatch(/13:02 ET\)$|13:02 ET$/);
+  });
+  it("typing a ticker's start shows that stock's rows only; × shows every stock again", async () => {
+    await start([XOM, AAPL, HAL, NVDA]);
+    const box = q<HTMLInputElement>('input[type="search"]')!;
+    expect(box.getAttribute("aria-label")).toBe("Find a stock");
+    await typeIn(box, "nv");
+    expect(rows().map((t) => t.split(" | ")[0])).toEqual(["Sold NVDA"]);
+    await activate(all<HTMLButtonElement>("button.act-search-x")[0]);
+    expect(rows()).toHaveLength(4);
   });
 });
