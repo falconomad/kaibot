@@ -302,7 +302,7 @@ function HelpedHurt({ runId, period, orders, endBook, potUsd }: { runId: number;
     const potEnd = period.pts[period.pts.length - 1].pot;
     const off = Math.abs(sum - potUsd) > Math.max(100, 0.005 * potEnd);
     body = off ? <p className="muted">The stock figures for this period do not add up to the pot's change yet ({arrowMoney(sum)} against {arrowMoney(potUsd)}),
-      so they are not shown. They will come directly from the database (#1349).</p> : !cs.length ? <p className="muted">Nothing bought or held in this period.</p> : (
+      so they are not shown yet.</p> : !cs.length ? <p className="muted">Nothing bought or held in this period.</p> : (
       <>
         <div className="res-hh">
           <HHList title="What helped" rows={hh.helped} none="No stock gained in this period." />

@@ -75,7 +75,7 @@ export function Settings() {
           </Link>
         ))}
       </nav>
-      <p className="muted settings-account" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Signed in as the owner · Alpaca paper account · data on Supabase</p>
+      <p className="muted settings-account" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Signed in as the owner · paper money only, never real money</p>
     </>
   );
   const label = SECTIONS.find((x) => x.id === section)!.label;
