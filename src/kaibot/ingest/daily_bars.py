@@ -607,6 +607,45 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised)
 
 
+STALE_REF_TYPES = (*SHARE_TYPES, "spin_off")  # #1522 (D6-1): actions a stale reference must not miss
+
+
+def stale_references(root: Path) -> dict[str, str]:
+    """#1522 (audit 6, D6-1): keys whose adjusted reference (ref_all/) ends before a share action or spin-off of
+    the corporate-actions table that their raw bars already show (ex-date after the reference's last bar, on or
+    before the raw file's last bar): {key: first such ex-date}. An incremental night (#1269) extends only the raw
+    bars, so after a split the reference still holds the old basis until the key's next full download; such a
+    key is downloaded again in full the same night (`scripts/fetch_daily.py`). Cash dividends are left out: the
+    check compares the reference only over its own sessions (`daily_check.check_adjustment`), and a dividend
+    moves a price by its own small size, not by a split ratio."""
+    root = Path(root)
+    p = actions_path(root)
+    if not p.exists():
+        return {}
+    a = pq.read_table(p, columns=["key", "type", "ex_date", "dup"]).to_pydict()
+    by_key: dict[str, list[date]] = {}
+    for key, kind, ex, dup in zip(a["key"], a["type"], a["ex_date"], a["dup"], strict=True):
+        if kind in STALE_REF_TYPES and not dup and ex is not None:
+            by_key.setdefault(key, []).append(ex)
+    out: dict[str, str] = {}
+    for key, exs in sorted(by_key.items()):
+        rp, bp = ref_path(root, key), bars_path(root, key)
+        if not rp.exists() or not bp.exists():
+            continue
+        try:
+            ref_days = pq.read_table(rp, columns=["date"]).column("date").to_pylist()
+            raw_last = date.fromisoformat(str(read_meta(bp).get("last")))
+        except (OSError, ValueError, pa.ArrowException):
+            continue
+        if not ref_days:
+            continue
+        ref_last = max(ref_days)
+        late = sorted(ex for ex in exs if ref_last < ex <= raw_last)
+        if late:
+            out[key] = late[0].isoformat()
+    return out
+
+
 RECENT_SESSIONS = 10  # #1269 D4-10: an incremental fetch asks again for this many stored sessions (the overlap)
 FULL_EVERY = timedelta(days=7)  # #1269 D4-10: a key not fully downloaded for this long is downloaded in full
 

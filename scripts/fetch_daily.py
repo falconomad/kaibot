@@ -395,6 +395,31 @@ def write_manifest(root: Path, now: datetime) -> int:
     return 0
 
 
+def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: date, now: datetime) -> int:
+    """#1522 (audit 6, D6-1): after the corporate actions are synced, a key whose adjusted reference ends before
+    a split (or other share action, or spin-off) that its raw bars already show is downloaded again in full (raw
+    bars and reference), so the check and the live signals never compare a new split with an old reference.
+    A few keys a year; two requests each. Returns 1 when Alpaca failed (the run ends non-zero, the next run
+    retries), else 0."""
+    stale = db.stale_references(root)
+    if not stale:
+        return 0
+    by_key = {r.key: r for r in reqs}
+    for key, ex in sorted(stale.items()):
+        req = by_key.get(key) or db.parse_key(key)
+        try:
+            out = db.fetch_key(api, req, root, start, now, reference=True, refresh=True)
+        except HttpError as err:
+            print(f"WARNING: {key} has a share action on {ex} after its adjusted reference ends, and the full "
+                  f"download failed (HTTP {err.status}). The check compares only up to the reference's end; run "
+                  "the same command again. (#1522)", flush=True)
+            return 1
+        print(f"{key}: share action on {ex} after its adjusted reference ended: downloaded again in full "
+              f"({out.status}, {out.rows} sessions{', + adjusted reference' if out.reference else ''}) (#1522)",
+              flush=True)
+    return 0
+
+
 def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now: datetime) -> int:
     """The download itself: every request, holes.csv, the manifest (keys.csv, #846), the corporate actions, the
     status. The manifest is written wherever holes.csv is: also when the run stops early, so a key that got its
@@ -492,6 +517,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
         write_end_outcomes(root, now)
+        if not a.no_reference and refresh_stale_references(api, reqs, root, start, now):
+            return 1
     print_status(root, reqs)
     # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
     # is recorded (asked MAX_ASKS times for k, few of them) with a reason
