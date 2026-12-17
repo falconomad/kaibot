@@ -378,8 +378,12 @@ plan table):
   the sector ETFs) are joined by their ticker, as before. The next full fetch rewrites the table; research re-runs
   then differ slightly from the runs on record (more dividends credited to renamed names).
 - **A bound on volume.** A bar whose volume is more than 50 times the median of the key's previous 60 bars (at least
-  20; splits and stock dividends of the table taken out) is dropped by both readers (`DailyStore.bars`, `panel`) with
-  a warning in the log, and `panel` names it in `notes["volume_dropped"]`. Only earlier bars set the median (point in
-  time). The nightly check lists each as `volume_bound` (a warning: it never fails the run). A held name whose newest
-  bar is dropped has no bar that evening, so it is not rankable and its rule sells it (reason `rank`) at its next
-  decision; the gate does not report the dropped bar (#1524).
+  20; splits and stock dividends of the table taken out) is flagged, never deleted (D6-3, #1524): both readers
+  (`DailyStore.bars`, `panel`) keep the bar and its prices, read its volume as unknown (so a false print cannot
+  inflate the 20-session dollar volume), log a warning, and `panel` names it in `notes["volume_flagged"]`. Only
+  earlier bars set the median (point in time). The nightly check lists each as `volume_bound` (a warning: it never
+  fails the run); the live gate's checks read the stored volume. Why not drop it: 50x is what a real collapse or
+  takeover trades (SIVB on 9 Mar 2023 about 60x). Until D6-3 the readers dropped those days, so a held name in a
+  crash was not rankable and sold for "rank" instead of on its real price, a false 50x print on a held name's
+  decision bar sold a healthy holding, and research skipped the worst days of failing companies. A wrong price is
+  the integrity and envelope checks' business, not the volume bound's.

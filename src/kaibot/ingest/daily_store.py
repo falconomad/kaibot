@@ -30,12 +30,17 @@ Total return of a symbol (the SPY benchmark): each session's return is (close x 
 close - 1, the dividend counted on its ex-date and reinvested at that close (the convention of total-return
 indices). `DailyPanel.total_return`, `DailyStore.total_return`.
 
-A bound on volume (#851, audit 3 D-21). A bar whose volume is more than VOLUME_BOUND times the median volume of the
-key's previous VOLUME_WINDOW bars (at least VOLUME_MIN_BARS of them, on one share basis: splits and stock
-dividends of the table taken out) is a bad print, not a trading day: both readers drop it (`bars`, `panel`: the
-row is left out, or NaN in its column) and log a warning; `panel` names it in `notes["volume_dropped"]`. Only
-earlier bars set the median, so a bar's fate is known on its own evening (point in time) and a later bar never
-changes it. The nightly integrity check lists each as `volume_bound`.
+A bound on volume (#851, audit 3 D-21; D6-3, #1524). A bar whose volume is more than VOLUME_BOUND times the median
+volume of the key's previous VOLUME_WINDOW bars (at least VOLUME_MIN_BARS of them, on one share basis: splits and
+stock dividends of the table taken out) is flagged: both readers (`bars`, `panel`) KEEP the bar and its prices but
+read its volume as unknown (NaN, so a false print cannot inflate a dollar-volume average), log a warning, and
+`panel` names it in `notes["volume_flagged"]`. Volume alone never deletes a bar: 50x and more is what a real
+collapse or takeover trades (SIVB on 9 Mar 2023 about 60x), and before D6-3 the readers dropped exactly those days,
+so the rule decided on the pre-crash close's absence ("rank") and research skipped the worst days of failing
+companies. A bad price is the integrity check's business (`daily_integrity`), not the volume bound's. Only earlier
+bars set the median, so a bar's flag is known on its own evening (point in time) and a later bar never changes it.
+The nightly integrity check lists each as `volume_bound` (a warning). `bars(..., bound=False)` gives the stored
+volume (the integrity checks read that).
 
 Conventions the data cannot settle (rare): an action takes effect at the symbol's first bar on or after its
 ex-date; when a dividend and a split share an ex-date, the dividend is per share held before the split; a
@@ -73,7 +78,7 @@ MODES = ("split", "total")
 SOURCES = ("table", "reference", "auto")
 SCALE_TOL = 0.05  # a minute-derived close further than this from the stored close is on another split basis
 MINUTE_SHARE = 0.02  # first / last minute as a share of the day's volume when no minute history is given
-VOLUME_BOUND = 50.0  # #851 (D-21): a bar above this many times the median volume of the bars before it is dropped
+VOLUME_BOUND = 50.0  # #851 (D-21), D6-3: a bar above this many times the median volume before it: volume unknown
 VOLUME_WINDOW = 60  # bars before it whose median is the yardstick
 VOLUME_MIN_BARS = 20  # fewer earlier bars with volume: no bound yet (a new listing)
 
@@ -351,12 +356,15 @@ class DailyStore:
         return read_meta(bars_path(self.root, key))
 
     def bars(self, key: str, start=None, end=None, bound: bool = True) -> pd.DataFrame:
-        """Raw daily bars of one key: date, o, h, l, c, v, n, vw, available_ts. #851: a bar above the volume bound
-        is left out with a warning (`volume_outliers`; `bound=False`: every stored bar, for the integrity check)."""
+        """Raw daily bars of one key: date, o, h, l, c, v, n, vw, available_ts. #851, D6-3 (#1524): a bar above the
+        volume bound is kept, its volume read as NaN, with a warning (`volume_outliers`; `bound=False`: the stored
+        volume, for the integrity checks)."""
         df = pd.DataFrame(_columns(bars_path(self.root, key)))
         keep = np.ones(len(df), dtype=bool)
         if bound and len(df):
-            keep &= ~self._volume_drop(key, df["date"].to_numpy(), df["v"].to_numpy())
+            flagged = self._volume_flag(key, df["date"].to_numpy(), df["v"].to_numpy())
+            if flagged.any():
+                df["v"] = np.where(flagged, np.nan, df["v"].to_numpy(dtype=float))
         if start is not None:
             keep &= df["date"].to_numpy() >= _day(start)
         if end is not None:
@@ -418,18 +426,18 @@ class DailyStore:
         if not loaded:
             raise ValueError(f"no daily bars for any of {len(keys)} keys in {self.root} (run scripts/fetch_daily.sh)")
         events = self._events(keys)
-        dropped: list[str] = []
-        for j, d in loaded.items():  # #851 (D-21): a bar above the volume bound is not read
-            bad = self._volume_drop(keys[j], d["date"], d["v"], events.get(j, ()), dropped)
+        flagged: list[str] = []
+        for j, d in loaded.items():  # #851 (D-21), D6-3: a bar above the volume bound is kept, its volume unknown
+            bad = self._volume_flag(keys[j], d["date"], d["v"], events.get(j, ()), flagged)
             if bad.any():
-                loaded[j] = {name: col[~bad] for name, col in d.items()}
+                loaded[j] = {**d, "v": np.where(bad, np.nan, np.asarray(d["v"], dtype=float))}
         dates = np.unique(np.concatenate([d["date"] for d in loaded.values()]))
         arr = {k: np.full((len(dates), len(keys)), np.nan) for k in FIELDS}
         for j, d in loaded.items():
             rows = np.searchsorted(dates, d["date"])
             for name in ("o", "h", "l", "c", "v"):
                 arr[name][rows, j] = d[name]
-        notes: dict = {"volume_dropped": dropped}
+        notes: dict = {"volume_flagged": flagged}
         if intraday is not None and len(intraday):
             # on the whole history: the minute files are split-adjusted as of the store's last session, not `end`
             basis = table_factors(arr["c"], *event_arrays(dates, np.isfinite(arr["c"]), events))[0]
@@ -458,9 +466,10 @@ class DailyStore:
 
     # -- internals
 
-    def _volume_drop(self, key: str, dates: np.ndarray, v: np.ndarray, events: Iterable[tuple] | None = None,
+    def _volume_flag(self, key: str, dates: np.ndarray, v: np.ndarray, events: Iterable[tuple] | None = None,
                      said: list[str] | None = None) -> np.ndarray:
-        """#851: the mask of `key`'s bars above the volume bound, each logged as a warning (and added to `said`)."""
+        """#851, D6-3: the mask of `key`'s bars above the volume bound, each logged as a warning (and added to
+        `said`). The readers keep those bars and read their volume as NaN."""
         if events is None:
             try:
                 events = self._events([key]).get(0, ())
@@ -469,7 +478,8 @@ class DailyStore:
         bad, mult = volume_outliers(dates, v, events)
         for i in np.flatnonzero(bad):
             line = f"{key} {np.asarray(dates).astype('datetime64[D]')[i]} ({mult[i]:.0f}x the median volume)"
-            log.warning("daily store: bar dropped, volume above the bound of %sx: %s", f"{VOLUME_BOUND:g}", line)
+            log.warning("daily store: bar kept, its volume above the bound of %sx is read as unknown: %s",
+                        f"{VOLUME_BOUND:g}", line)
             if said is not None:
                 said.append(line)
         return bad
