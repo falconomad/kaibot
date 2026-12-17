@@ -19,7 +19,7 @@ describe("type and the font swap", () => {
   it("all four Outfit weights load first, and the fallback is Arial set to Outfit's measures", () => {
     for (const w of [400, 500, 600, 700]) expect(indexHtml).toContain(`<link rel="preload" href="/fonts/outfit-core-${w}-normal.woff2" as="font" type="font/woff2" crossorigin />`);
     expect(tokens).toMatch(/@font-face \{ font-family: "Outfit Fallback"; src: local\("Arial"\)[^}]*size-adjust: 101\.43%; ascent-override: 98\.59%; descent-override: 25\.63%; line-gap-override: 0%; \}/);
-    expect(tokens).toContain('--font-ui: "Outfit", "Outfit Fallback", "Inter",');
+    expect(tokens).toContain('--font-ui: "Outfit", "Outfit Fallback", system-ui,'); // no font from another host (#1674)
   });
   it("each weight is two faces of one file: the preloaded core cut and the full Latin file for the rest, with no character in both", () => {
     const cps = (r: string) => new Set(r.split(",").flatMap((p) => {
@@ -38,9 +38,8 @@ describe("type and the font swap", () => {
       for (const ch of "éü€") expect(r.has(ch.codePointAt(0)!)).toBe(true);
     }
   });
-  it("no other host holds up the first paint: Inter's stylesheet never blocks, and the data API and the logo host are connected early (#297)", () => {
-    expect(indexHtml.match(/<link[^>]*rel="stylesheet"[^>]*>/g)).toEqual([
-      `<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />`]);
+  it("no other host holds up the first paint: no stylesheet from another host (X7-4, #1674), and the data API and the logo host are connected early (#297)", () => {
+    expect(indexHtml.match(/<link[^>]*rel="stylesheet"[^>]*>/g)).toBeNull();
     expect(indexHtml.match(/<link rel="preconnect"[^>]*>/g)).toEqual([
       '<link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />', '<link rel="preconnect" href="https://cdn.tickerlogos.com" crossorigin />']);
   });

@@ -26,9 +26,9 @@
     <link rel="preload" href="/fonts/outfit-core-500-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/outfit-core-600-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/outfit-core-700-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- Inter is only the fallback behind Outfit and its measured Arial (tokens.css), so its stylesheet from another host must
-         not hold up the first paint (#297): it is fetched as a print sheet, which never blocks, and applies once loaded. -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <!-- X7-4 / P7-10 (#1674, #1641): no font from another host. Inter (Google Fonts) was a third fallback after Outfit and its
+         measured Arial; it cost a request to Google on every cold start (and passed the visitor's address to Google) and
+         needed an inline handler. Outfit is self-hosted (/fonts); what it lacks falls back to the system font. -->
     <meta name="theme-color" content="#0A0B0D" />
     <!-- The hosts the first screen talks to next: the data API (the build fills the address in from the env) and the logos (AllInvestView's ticker-logo CDN, fetched with CORS for the tile colour). -->
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
