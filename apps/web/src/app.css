@@ -976,9 +976,9 @@ svg text.axis, svg text.ct { font-size: var(--t-cap); }
    @media (hover: hover) everywhere, so a phone never keeps a hover look after a tap. With the pressed state in place
    the browser's own grey tap flash is switched off. */
 html { -webkit-tap-highlight-color: transparent; }
-:is(.hold-row, .row, .more-row, .posrow, .kb-srow > button, .navmenu-btn, .navmenu-pop [role=menuitem]) {
+:is(.hold-row, .row, .more-row, .posrow, .navmenu-btn, .navmenu-pop [role=menuitem]) {
   transition: background-color var(--press-out) var(--ease), color var(--press-out) var(--ease); }
-:is(.hold-row, .row, .more-row, .posrow, .kb-srow > button, .navmenu-btn, .navmenu-pop [role=menuitem]):active:not(:disabled) {
+:is(.hold-row, .row, .more-row, .posrow, .navmenu-btn, .navmenu-pop [role=menuitem]):active:not(:disabled) {
   background: var(--surface-2); transform: none; transition-duration: 0s; }
 :is(.note-btn, .nt-row, .since-row) { transition: background-color var(--press-out) var(--ease), transform var(--press-out) var(--ease); }
 :is(.note-btn, .nt-row, .since-row, .hl-card):active:not(:disabled) { background: var(--surface-2); transform: scale(.98); transition-duration: 0s; }
