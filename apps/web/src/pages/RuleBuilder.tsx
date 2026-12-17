@@ -74,6 +74,18 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
   }, [fields]);
   const sug = (k: DraftKey) => suggested.includes(k);
   const [step, setStep] = useState(0);
+  // B7-3 (#1620): on a phone each step opens at its top, under the sticky header, with its heading focused
+  const phoneRef = useRef<HTMLDivElement>(null);
+  const stepHead = useRef<HTMLParagraphElement>(null);
+  const stepMoved = useRef(false);
+  useEffect(() => {
+    if (!stepMoved.current) { stepMoved.current = true; return; }
+    const el = phoneRef.current;
+    if (!el) return;
+    const cover = Math.max(0, ...[...document.querySelectorAll("header.top, .haltbar-wrap")].map((e) => e.getBoundingClientRect().bottom));
+    try { window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - cover - 8) }); } catch { /* no layout (tests) */ }
+    stepHead.current?.focus({ preventScroll: true });
+  }, [step]);
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const [sheet, setSheet] = useState(false);
   const id = useRef<string | null>(rule?.id ?? null);
@@ -232,17 +244,14 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
       <span className="muted rules-note num">{why.length} of {WHY_MAX}</span>
     </Field>
   );
-  const freezeBtn = (
-    <div className="rules-freeze">
-      <button type="button" className="primary rules-cta" disabled={!!blocker} aria-describedby="freeze-why" onClick={() => setSheet(true)}>Freeze and test…</button>
-      <p id="freeze-why" className="muted rules-note">{blocker ?? budgetLine(lib.data?.budget ?? null)}</p>
-    </div>
-  );
+  const freezeCta = <button type="button" className="primary rules-cta" disabled={!!blocker} aria-describedby="freeze-why" onClick={() => setSheet(true)}>Freeze and test…</button>;
+  const freezeNote = <p id="freeze-why" className="muted rules-note">{blocker ?? budgetLine(lib.data?.budget ?? null)}</p>;
+  // on a phone the button sits in the sticky bar (always in view); the card keeps the line that says what blocks it
   const readCard = (
     <section className="card rules-read" aria-labelledby="rw-h">
       <h2 id="rw-h">Your rule in words</h2>
       <dl className="rule-lines">{words.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
-      {freezeBtn}
+      <div className="rules-freeze">{phone ? null : freezeCta}{freezeNote}</div>
     </section>
   );
   const locked = (
@@ -264,34 +273,67 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
     </p>
   );
 
+  const nameField = (
+    <div className="rules-name">
+      <label htmlFor="rule-name" className="rules-label">Name</label>
+      <input id="rule-name" type="text" value={name} maxLength={NAME_MAX} placeholder={autoName(fields)} autoComplete="off"
+        onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "name")); edit(() => setName(e.target.value)); }} />
+      {sug("name") && <Suggested />}
+    </div>
+  );
+  const describeBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>;
+  const draftedText = suggested.length ? "Each field marked suggested came from the drafter: check it, and change it if it is not what you meant. " : "You have changed every suggested field. ";
+  const title = rule ? "Draft rule" : "New rule";
+
   return (
     <>
-      <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
-      <h1 className="page-title">{rule ? "Draft rule" : "New rule"}</h1>
-      <div className="rules-name">
-        <label htmlFor="rule-name" className="rules-label">Name</label>
-        <input id="rule-name" type="text" value={name} maxLength={NAME_MAX} placeholder={autoName(fields)} autoComplete="off"
-          onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "name")); edit(() => setName(e.target.value)); }} />
-        {sug("name") && <Suggested />}
-      </div>
-      <p className="rules-describe"><button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>
-        <span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>
-      {status}
-      {drafted !== null && (
+      {phone ? (
+        // B7-3 (#1620): one line on a phone: back, the rule's name as the title, and the save state as a dot
+        <div className="rules-top">
+          <Link to={RULES} className="rules-top-back" aria-label="Back to Rules">‹</Link>
+          <h1 className="page-title rules-top-title"><span className="sr-only">{title}: </span>{name.trim() || autoName(fields)}</h1>
+          <SaveDot save={save} local={rule?.local === true} />
+        </div>
+      ) : <>
+        <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
+        <h1 className="page-title">{title}</h1>
+        {nameField}
+      </>}
+      {phone ? <p className="rules-tools">{describeBtn}</p>
+        : <p className="rules-describe">{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>}
+      {(!phone || save.kind === "error") && status}
+      {drafted !== null && (phone ? (
+        <details className="banner rules-banner rules-drafted rules-drafted-sm">
+          <summary>Drafted from your words{suggested.length ? ": check the fields marked suggested" : ""}</summary>
+          <p style={{ margin: "6px 0 0" }}>“{drafted}”</p>
+          <p className="muted" style={{ margin: "4px 0 0" }}>{draftedText}The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
+        </details>
+      ) : (
         <section className="banner rules-banner rules-drafted" aria-label="Drafted from your words">
           <p style={{ margin: 0 }}>Drafted from your words: “{drafted}”</p>
           <p className="muted" style={{ margin: "4px 0 0" }}>
-            {suggested.length ? "Each field marked suggested came from the drafter: check it, and change it if it is not what you meant. " : "You have changed every suggested field. "}
-            The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
+            {draftedText}The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
         </section>
-      )}
+      ))}
       {phone ? (
-        <div className="rules-phone">
-          <p className="muted rules-step num">Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
-          {step < 5 ? cards[step] : <>{whyCard}{readCard}{locked}</>}
-          <div className="rules-stepnav">
-            <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
-            {step < 5 && <button type="button" className="primary" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1].split(",")[0]}</button>}
+        <div className="rules-phone" ref={phoneRef}>
+          <div className="rules-progress">
+            <p className="muted rules-step num" ref={stepHead} tabIndex={-1}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
+            <ol className="rules-dots" aria-label="Steps">
+              {STEPS.map((s, i) => (
+                <li key={s}><button type="button" className={`rules-dotbtn${i === step ? " on" : i < step ? " done" : ""}`}
+                  aria-current={i === step ? "step" : undefined} aria-label={`Step ${i + 1} of ${STEPS.length}: ${s}`} onClick={() => setStep(i)}>
+                  <span aria-hidden="true" /></button></li>
+              ))}
+            </ol>
+          </div>
+          {step < 5 ? cards[step] : <>{nameField}{whyCard}{readCard}{locked}</>}
+          <div className="rules-stepbar">
+            <p className="rules-stepsentence" aria-live="off">{sentence(fields)}</p>
+            <div className="rules-stepnav">
+              <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
+              {step < 5 ? <button type="button" className="primary" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1].split(",")[0]}</button> : freezeCta}
+            </div>
           </div>
         </div>
       ) : (
@@ -322,6 +364,15 @@ function Field({ n, title, hint, children, tag = false }: { n: number; title: st
       {children}
     </section>
   );
+}
+/** B7-3: the save state on a phone, as a dot and one word (the full sentence for screen readers). */
+function SaveDot({ save, local }: { save: Save; local: boolean }) {
+  const [cls, word, long] = save.kind === "saving" ? ["saving", "Saving", "Saving…"]
+    : save.kind === "saved" ? (save.local ? ["local", "On device", `Draft saved on this device at ${clock(new Date(save.at))}. Rule storage is not ready yet.`]
+      : ["saved", "Saved", `Draft saved at ${clock(new Date(save.at))}.`])
+    : save.kind === "error" ? ["error", "Not saved", "Not saved."]
+    : local ? ["local", "On device", "Draft · saved on this device only."] : ["idle", "Draft", "A draft saves by itself and costs nothing until you test it."];
+  return <span className={`rules-savedot ${cls}`} role="status"><i aria-hidden="true" /><span aria-hidden="true">{word}</span><span className="sr-only">{long}</span></span>;
 }
 /** R9: a field the drafter filled and the owner has not changed yet. */
 const Suggested = () => <span className="tag rules-suggested">suggested</span>;
