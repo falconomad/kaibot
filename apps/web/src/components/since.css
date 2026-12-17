@@ -8,7 +8,7 @@
 .since-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 8px 12px 8px 14px;
   border-radius: var(--r-row); border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
   font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
-.since-row:hover { background: var(--surface-2); }
+@media (hover: hover) { .since-row:hover { background: var(--surface-2); } }
 .since-row svg { flex: none; color: var(--stale); }
 .since-text { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .since-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--text-3); }

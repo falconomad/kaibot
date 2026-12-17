@@ -33,12 +33,12 @@
 .kb-tgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .kb-tcard { position: relative; border-radius: var(--r-row); border: 1.5px solid var(--rule); background: var(--surface-2);
   transition: transform var(--d-fast) var(--ease), border-color var(--d-base) var(--ease), background var(--d-base) var(--ease); }
-.kb-tcard:hover { transform: translateY(-2px); }
+@media (hover: hover) { .kb-tcard:hover { transform: translateY(-2px); } }
 .kb-tcard:active { transform: scale(.98); }
 .kb-tcard.on { border-color: var(--sea); background: var(--sea-tint); }
 .kb-tcard-open { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; height: auto; min-height: 104px; padding: 14px;
   border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: left; font-weight: 400; }
-.kb-tcard-open:hover:not(:disabled) { filter: none; }
+@media (hover: hover) { .kb-tcard-open:hover:not(:disabled) { filter: none; } }
 /* On a phone the theme cards and the saved lists sit in a sideways scroller, which cuts off anything drawn outside it:
    their focus ring is drawn just inside the card instead (#327). */
 .kb-tcard-open:focus-visible, .kb-tcheck:focus-visible, .kb-lcard:focus-visible { outline-offset: -2px; }
@@ -100,8 +100,7 @@
 .kb-srow + .kb-srow, .kb-srow-static + .kb-srow-static, figure + .kb-srow { border-top: 1px solid var(--surface-2); }
 .kb-srow > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 0 20px; border: 0; border-radius: 0;
   background: transparent; text-align: left; font-weight: 400; }
-.kb-srow > button:hover { background: var(--surface-2); filter: none; }
-.kb-srow > button:active { transform: none; }
+@media (hover: hover) { .kb-srow > button:hover { background: var(--surface-2); filter: none; } }
 .kb-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--sea); }
 .kb-chev { transition: transform .25s var(--ease); } .kb-chev.open { transform: rotate(90deg); }
 .kb-expand { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 18px; animation: kb-rise .3s var(--ease) both; }

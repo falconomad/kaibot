@@ -38,7 +38,8 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-choice, .rules-tile { height: auto; min-height: 64px; padding: 14px 16px; border-radius: var(--r-row); border: 1px solid var(--rule);
   background: var(--paper); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); }
 .rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border: 2px solid var(--ink); padding: 13px 15px; }
-.rules-choice:active:not(:disabled), .rules-tile:active:not(:disabled) { transform: none; }
+/* #1661: a choice answers the finger: it darkens and gives a little (tiles, unlike full-width rows, may scale) */
+.rules-choice:active:not(:disabled), .rules-tile:active:not(:disabled) { transform: scale(.98); background: var(--surface-2); transition-duration: 0s; }
 .rules-tile-in { display: flex; flex-direction: column; gap: 6px; }
 .rules-tile-in b { font-size: var(--t-md); font-weight: 600; }
 .rules-tile-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--slate); }

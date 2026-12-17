@@ -27,9 +27,9 @@ describe("Activity: a result's arrow sits on the figure's line", () => {
 
 describe("link rows and rows in a card", () => {
   it("a row that is a link is not underlined like a link in running text", () => {
-    expect(css).toMatch(/li > a\.row, li > a\.row:hover \{ text-decoration: none; \}/);
+    expect(css).toMatch(/li > a\.row \{ text-decoration: none; \} @media \(hover: hover\) \{ li > a\.row:hover \{ text-decoration: none; \} \}/); // #1661: hover only with a pointer
     // the running-text rule it overrides comes first, so the later, more specific rule wins
-    expect(css.indexOf("p a, li a, .foot a")).toBeLessThan(css.indexOf("li > a.row, li > a.row:hover"));
+    expect(css.indexOf("p a, li a, .foot a")).toBeLessThan(css.indexOf("li > a.row { text-decoration: none; }"));
   });
   it("on small phones a row inside a card has 12 px padding and a 10 px gap", () => {
     expect(css).toMatch(/@media \(max-width: 420px\) \{ \.card \.rows \.row \{ padding: 12px; gap: 10px; \} \}/);
