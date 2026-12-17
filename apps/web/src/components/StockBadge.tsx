@@ -107,6 +107,7 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
           onError={() => { markBroken(src); setLoaded(false); setFailed((f) => [...f, src]); }} />
       </span>
     );
+  // The initials fit inside the tile's curve (Initials, below), when no logo loads
   return <Initials symbol={symbol} size={size} label={label} sr={sr} />;
 }
 
