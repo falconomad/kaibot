@@ -171,3 +171,17 @@ def test_d6_3_a_takeover_jump_on_heavy_volume_is_judged_on_its_price(tmp_path, b
     dec = h.decision(full.day(KD))
     assert dec["sell"].get(SYM) == "gap"  # before: "rank" (the bars were gone and P24 was not rankable)
     assert h.sold(full.day(KD + 1))
+
+
+def test_d6_3_a_held_names_collapse_on_heavy_volume_is_sold_on_its_real_price(tmp_path, base):
+    # verifier V case A: -60% on 60x volume, then -25%, -17%, -20% on 70-90x. Before: the bars were dropped and P24
+    # sold for "rank"; with them kept, the 60% step is split-sized, and #1523's witness reads the heavy dollar
+    # volume (stored volume, `bound=False`) as a real move: the rule decides on time and sells for its "gap" rule
+    edit, _ = _event(base, [0.4, 0.75, 0.83, 0.8], [60, 70, 80, 90])
+    uni, _ = T._stamped_store(tmp_path, edit=edit)
+    full = _full(tmp_path, uni)
+    h = _H(full, tmp_path, uni)
+    h.go(I0, KD + 1)
+    dec = h.decision(full.day(KD))
+    assert dec["sell"].get(SYM) == "gap"
+    assert h.sold(full.day(KD + 1))
