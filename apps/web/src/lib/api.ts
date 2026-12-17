@@ -10,6 +10,7 @@ import { type ExtAnswer, parseExtended } from "./extended";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
+import type { DeadmanState } from "./deadman";
 // lib/history.ts and lib/invites.ts are read only by pages loaded on demand (My lists, Settings): their parsers are
 // fetched with the answer, not in the first load (size budget, #297).
 const history = () => import("./history");
@@ -342,6 +343,11 @@ export const api = {
   tape: async (run: number, limit = 100, before?: string) =>
     coerce(await rpc<TapeItem[]>("kb_tape", { p_run: run, p_limit: limit, p_before: before ?? null })),
   // #886 (W-12): kb_health's `now` is the database's clock; every heartbeat age is taken against it (lib/serverclock.ts)
+  /** W6-3 / B6-1 (migration 0093): the dead-man's real readiness; null until 0093 is applied. */
+  deadmanState: async () => {
+    const r = await optional(() => rpc<DeadmanState>("kb_deadman_state"));
+    return r ? coerce(r) : null;
+  },
   health: async () => {
     const sent = Date.now();
     const h = coerce(await rpc<Health>("kb_health"));
