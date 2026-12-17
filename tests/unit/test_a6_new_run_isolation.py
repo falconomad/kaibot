@@ -271,6 +271,7 @@ def _cmd_engine(records, venue=None, run=True):
     e._cmd_unbooked_aged = lambda cid, kind: None
     e._cmd_note = {}
     e._nothing_to_sell = lambda: core.Engine._nothing_to_sell(e)
+    e._flatten_step = lambda cid, kind: core.Engine._flatten_step(e, cid, kind)  # E26-3 (#1746) split it out
     return e
 
 
@@ -320,6 +321,7 @@ def test_E26_1_a_new_run_waits_behind_an_older_flatten_command_that_waits():
         def __init__(self):
             self.store, self.run, self.policies = Store(), {"id": 7}, {"balanced": object()}
             self.started, self.waits = [], []
+            self._cmd_waiting = {}  # E26-3 (#1746): apply_commands ends with sell_waiting_flattens
 
         def _journal_intact(self, cause=None):
             pass
