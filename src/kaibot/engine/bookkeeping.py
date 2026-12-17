@@ -564,7 +564,6 @@ class Bookkeeping:
             px = self._md_price(sym)
             if px:
                 prices[price_key(strategy, sym)] = px
-        md_stops = self._md_stops() if md else {}
         b = self.ledger.book(d.run_id)
         if b is None:
             return
@@ -572,6 +571,13 @@ class Bookkeeping:
         self._book("mark", {"run_id": d.run_id, "session": str(d.day), "prices": prices, "ts": self.now(),
                             "pnl_venue": round(d.realized_venue, 2), "pnl_shadow": round(d.realized_shadow, 2),
                             "md": self._md_day(b)[0]})
+        # #1590 E16-5: the open-orders read for the rows' stops comes after the `mark` is journalled (a kill there
+        # no longer loses the close); an unreadable answer leaves the rows without their resting stop
+        try:
+            md_stops = self._md_stops() if md else {}
+        except Exception:
+            log.exception("open orders unreadable at the ledger close: rows written without their stops")
+            md_stops = {}
         c = b.closes[-1]
         rec = self._reconcile(b)
         gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
@@ -675,10 +681,19 @@ class Bookkeeping:
         if day is None or day == self._finalize_checked or str(day) < str(run["started_on"]):
             return
         self._finalize_checked = day
-        if self.store.select("daily_result", {"run_id": f"eq.{run['id']}", "session": f"eq.{day}"}):
-            return
+        results = self.store.select("daily_result", {"run_id": f"eq.{run['id']}"})
+        result = any(str(r.get("session")) == str(day) for r in results)
         b = self.ledger.book(run["id"])
         if b is not None and b.closes and b.closes[-1].session >= str(day):
+            return
+        if result:
+            # #1590 E16-5: the day's result is written but the ledger has no close for it (a kill or an exception
+            # between the two, in the close's broker reads): the close alone is written now, else the hole stayed
+            # for good. Not for a run whose earlier sessions have results and the ledger no close at all (rows from
+            # before the ledger: nothing to repair there)
+            if b is None or (not b.closes and any(str(r.get("session")) < str(day) for r in results)):
+                return
+            self._late_ledger_close(run, day)
             return
         open_utc, n_min = session_minutes(self.broker.calendar(str(day)), day)
         d = Day(run["id"], day, open_utc, n_min, self._start_equity())
@@ -689,6 +704,21 @@ class Bookkeeping:
         self.store.event("session_finalized_late", {"day": str(day), "positions": list(self.pos)}, self._rid())
         self._sync_orders()
         self._finalize_day()
+
+    def _late_ledger_close(self, run: dict, day: date) -> None:
+        """#1590 E16-5: the ledger's close of a finalised session whose close was lost (`_finalize_missed`)."""
+        open_utc, n_min = session_minutes(self.broker.calendar(str(day)), day)
+        d = Day(run["id"], day, open_utc, n_min, self._start_equity())
+        d.last_m = d.done_m = n_min - 1
+        d.flattened = True
+        self.day = d
+        self._restore_session(d)
+        self.store.event("session_finalized_late", {"day": str(day), "positions": list(self.pos),
+                                                    "only": "ledger_close"}, self._rid())
+        self._sync_orders()
+        self._close_ledger(d)
+        self._book_line_marked()
+        d.finalized = True
 
     def _last_closed_session(self, now: datetime) -> date | None:
         today = now.astimezone(_et()).date()
