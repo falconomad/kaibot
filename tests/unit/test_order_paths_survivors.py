@@ -456,7 +456,9 @@ def test_fills_are_read_from_a_little_before_the_last_one_booked():
     v = Venue()
     m = mgr(v)
     m.read_fills()
-    assert v.after == (None, ("FILL",))
+    # #1564 (audit 6, R6-6): a journal that booked no fill and has no order reads from now, less the lookback (not
+    # the account's first fill)
+    assert v.after == (NOW - FILL_LOOKBACK, ("FILL",))
     m.last_fill = NOW
     m.read_fills()
     assert v.after == (NOW - FILL_LOOKBACK, ("FILL",))
