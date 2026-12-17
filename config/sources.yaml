@@ -113,5 +113,5 @@ news:
 nlp:
   finbert_local:    {use: cheap_sentiment, note: "CPU, non-commercial licence: fine for paper, review before live",
                    licence: {terms: "FinBERT model weights: licence noted as non-commercial here; review before live or a second user", engine: yes, owner: yes, others: ask, store: "scores only"}}
-  claude:           {use: triage_and_room, models: {triage: claude-haiku-5-5, room: claude-sonnet-5-5}, monthly_alert_usd: 150, monthly_hard_stop_usd: 190,
+  claude:           {use: triage_and_room, models: {triage: claude-haiku-5-5, room: claude-sonnet-5-5}, budget: "config/llm.yaml (A6-13: the caps live there only)",
                    licence: {terms: "Anthropic commercial terms (API): outputs usable by the customer", engine: yes, owner: yes, others: yes, store: "own database"}}

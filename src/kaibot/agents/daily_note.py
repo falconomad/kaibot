@@ -182,7 +182,14 @@ def plain(f: Mapping) -> str:
     return (" ".join(parts) or f"No trading records for {day_words(f.get('session'))}.")[:900]
 
 
-_NUM = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?%?")
+# A6-7 (#1587): a number glued to letters counts too ("USD9000"), and so does one written with a leading dot (".75%");
+# only a digit or a dot before it means it is the middle of another number.
+_NUM = re.compile(r"(?<![\d.,])-?\$?(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?")
+# A6-7: the note states what happened; a forecast or advice has no place in it, with or without digits
+_ADVICE = re.compile(r"\b(?:should|ought to|recommend\w*|advis\w*|expect\w*|forecast\w*|predict\w*|likely to|"
+                     r"will (?:rise|fall|gain|drop|climb|double|recover|rebound|go up|go down|outperform)|"
+                     r"buy more|sell now|doubles?)\b", re.IGNORECASE)
+_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?\b")
 # QA-Ops on #318: numbers written as words are numbers too ("five shares", "a thousand dollars")
 _UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
           "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
@@ -222,12 +229,20 @@ def allowed_numbers(f: Mapping) -> set[str]:
     """Every number of the facts in the forms a writer may use (as is, whole, two decimals), plus zero and the
     counts of the facts' own lists (QA-Ops on #318: not any small number, which let "bought 7 shares" through)."""
     out = {"0", str(len(f.get("rules") or {}))} | {str(n) for n in _counts(f)}
-    for tok in re.findall(r"-?\d+(?:\.\d+)?", json.dumps(f, default=str)):
+    # A6-7: a date stands for its day of the month only ("Fri 11 Dec"); its year and month digits are not numbers a
+    # writer may state ("kaibo bought 2026 shares" must not pass)
+    text = _DATE.sub(lambda m: str(int(m.group(3))), json.dumps(f, default=str))
+    for tok in re.findall(r"-?\d+(?:\.\d+)?", text):
         v = float(tok)
         out |= {tok, f"{v:.2f}", f"{v:.0f}", f"{v:g}"}
         if v.is_integer():
             out.add(str(int(v)))
     return out
+
+
+def advice_words(text: str) -> list[str]:
+    """Words of a forecast or advice in the paragraph (A6-7): the note reports, it never predicts or advises."""
+    return sorted({m.group(0).lower() for m in _ADVICE.finditer(text)})
 
 
 def unknown_numbers(text: str, f: Mapping) -> list[str]:
@@ -343,6 +358,11 @@ def write(day: date, f: dict, gateway) -> dict:
         log.warning("daily note named numbers not in the facts %s: the template is used", bad[:5])
         return {**base, "text": plain(f), "source": "template", "why": f"numbers not in the facts: {bad[:5]}",
                 "rejected": note.paragraph}
+    advice = advice_words(note.paragraph)
+    if advice:
+        log.warning("daily note read as a forecast or advice %s: the template is used", advice[:5])
+        return {**base, "text": plain(f), "source": "template", "why": f"forecast or advice: {advice[:5]}",
+                "rejected": note.paragraph}
     return {**base, "text": note.paragraph, "source": "model", "model": model, "why": None}
 
 
@@ -404,6 +424,7 @@ def status_block(rec: Mapping | None) -> dict | None:
     return out
 
 
-__all__ = ["NoteDesk", "enabled", "facts", "plain", "write", "unknown_numbers", "event_body", "status_block",
+__all__ = ["NoteDesk", "enabled", "facts", "plain", "write", "unknown_numbers", "advice_words", "event_body",
+           "status_block",
            "book_of", "corrected", "rule_name", "usd", "day_words",
            "KIND", "EVENT", "NOTE_TOOL", "FLAG_ENV"]
