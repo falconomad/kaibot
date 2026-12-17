@@ -5,6 +5,7 @@ provenance() as the job) and fail closed when GitHub cannot be read. GitHub is a
 
 from __future__ import annotations
 
+import base64
 import http.server
 import json
 import os
@@ -31,8 +32,13 @@ def msg(sha):
 def github(sha):
     return {
         "actions/runs/600": {"path": ".github/workflows/release.yml", "head_branch": "main", "event": "schedule",
-                             "status": "completed", "conclusion": "success", "created_at": "2026-12-13T13:47:00Z"},
-        "actions/runs/600/jobs": {"jobs": [{"name": "tag", "status": "completed", "conclusion": "success"}]},
+                             "status": "completed", "conclusion": "success", "created_at": "2026-12-13T13:47:00Z",
+                             "head_sha": "f" * 40},
+        "actions/runs/600/jobs": {"jobs": [{"name": "tag", "id": 9600, "status": "completed",
+                                            "conclusion": "success"}]},
+        # #1554: a run from before the `release-tag` note, and the one rel-20261213-* tag
+        "contents/.github/workflows/release.yml": {"content": base64.b64encode(b"name: release\n").decode()},
+        "git/matching-refs/tags/rel-20261213-": [{"ref": "refs/tags/rel-20261213-1"}],
         "actions/runs/500": {"path": ".github/workflows/dst.yml", "head_branch": "main", "event": "schedule",
                              "status": "completed", "conclusion": "success", "head_sha": sha,
                              "created_at": "2026-12-13T02:41:00Z"},
