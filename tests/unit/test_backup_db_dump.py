@@ -41,6 +41,9 @@ def prod(mac, tmp_path):
       insert into kaibot.run (amount_usd, status) values (5000, 'ended'), (7000, 'running');
       insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000aa', 'o@example.com');
       insert into kaibot.owner (user_id) values ('00000000-0000-0000-0000-0000000000aa');
+      -- audit 6 O-4 (#1552): production's Vault holds the dead-man's paper pair; the drill checks its names
+      insert into vault.secrets (name, secret) values ('kaibot_alpaca_paper_key_id', 'PKTEST'),
+        ('kaibot_alpaca_paper_secret', 'paper-secret-test');
       create schema if not exists supabase_migrations;
       create table if not exists supabase_migrations.schema_migrations (version text primary key, name text);
       insert into supabase_migrations.schema_migrations values ('20261130084337', '0056_tape_every_sale_broker_time');

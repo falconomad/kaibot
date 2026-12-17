@@ -15,7 +15,9 @@
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
-#   grants, never Vault, auth or cron, as supabase/kaibot.sql.gz. With an age recipients file the dump is encrypted
+#   grants, as supabase/kaibot.sql.gz; and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
+#   and, only age-encrypted, auth's users and identities and the Vault secrets (supabase/auth.sql.gz.age,
+#   supabase/vault.sql.gz.age; never in plain, not even for a moment on disk). With an age recipients file the dump is encrypted
 #   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
 #   through the libpq service $KAIBOT_BACKUP_PGSERVICE (default: $KAIBOT_MIGRATIONS_PGSERVICE, the read-only check's
 #   service of #888; the password in ~/.pgpass, never on a command line), in a read-only transaction;
@@ -247,6 +249,54 @@ dump_db() {
     rm -f "$out"; out="$out.age"
   fi
   echo "backup: database dump supabase/$(basename "$out") ($(du -h "$out" | cut -f1); libpq service $PGSVC)"
+  dump_extra
+}
+# Audit 6 O-4 (#1552): what a restore needs beyond kaibot and public, each as SQL that loads into a new project:
+#   supabase/cron.sql.gz[.age]   the kaibot* pg_cron jobs (cron.schedule lines; the dead-man runs on them);
+#   supabase/auth.sql.gz.age     auth.users and auth.identities rows (e-mails, password hashes): ONLY age-encrypted;
+#   supabase/vault.sql.gz.age    every Vault secret as vault.create_secret(...): ONLY age-encrypted.
+# Secrets never touch this disk in plain: psql writes into gzip into age, in one pipe. Without an age recipients file
+# the auth and Vault parts are left out with a note (the openssl copy would hold them in plain on this Mac).
+# A part that cannot be read (the service's role may not read auth or Vault) is a note, never a failure of the dump.
+extra_q() {  # extra_q QUERY: one row a line, no header, read-only, through the service
+  PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
+    psql -X -q -At -v ON_ERROR_STOP=1 -c "$1" </dev/null 2>>"$STAGE/pg_dump.err"
+}
+extra_part() {  # extra_part NAME SECRET QUERY...: supabase/NAME.sql.gz (.age when SECRET or an age key)
+  local name="$1" secret="$2" out; shift 2
+  out="$B/supabase/$name.sql.gz"
+  if [ "$secret" = 1 ] && { [ ! -f "$AGE_RCPT" ] || ! command -v age >/dev/null 2>&1; }; then
+    echo "backup: note: no $name part in the dump: it is written only age-encrypted (no age recipients file or no age)"
+    return 0
+  fi
+  if [ -f "$AGE_RCPT" ] && command -v age >/dev/null 2>&1; then
+    if ! { for q in "$@"; do extra_q "$q" || exit 1; done; } | gzip -9 | age -R "$AGE_RCPT" -o "$out.age"; then
+      rm -f "$out.age"; echo "backup: note: no $name part in the dump: it could not be read ($(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-160))"; return 0
+    fi
+    out="$out.age"
+  elif ! { for q in "$@"; do extra_q "$q" || exit 1; done; } | gzip -9 > "$out"; then
+    rm -f "$out"; echo "backup: note: no $name part in the dump: it could not be read ($(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-160))"; return 0
+  fi
+  echo "backup: database dump supabase/$(basename "$out")"
+}
+dump_extra() {
+  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"; return 0; }
+  extra_part cron 0 "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
+      || case when coalesce((to_jsonb(j)->>'active')::boolean, true) then ''
+              else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end
+    from cron.job j where jobname like 'kaibot%' order by jobname"
+  local auth_q="with c as (select string_agg(quote_ident(column_name), ', ' order by ordinal_position) l
+        from information_schema.columns where table_schema = 'auth' and table_name = '%s' and is_generated = 'NEVER'
+          and column_name not in (select attname from pg_attribute where attrelid = 'auth.%s'::regclass
+                                  and attgenerated <> ''))
+    select format('insert into auth.%s (%%s) select %%s from jsonb_populate_record(null::auth.%s, %%L::jsonb)'
+                  ' on conflict (id) do nothing;', c.l, c.l, to_jsonb(t)) from auth.%s t, c order by t.id"
+  local qs=("$(printf "$auth_q" users users users users users)")
+  [ "$(extra_q "select to_regclass('auth.identities') is not null" 2>/dev/null)" = t ] &&
+    qs+=("$(printf "$auth_q" identities identities identities identities identities)")
+  extra_part auth 1 "${qs[@]}"
+  extra_part vault 1 "select format('select vault.create_secret(%L, %L, %L);', decrypted_secret, name,
+      coalesce(to_jsonb(s)->>'description', '')) from vault.decrypted_secrets s order by name"
 }
 if [ "$DB_ON" = 0 ]; then
   echo "backup: database dump off (KAIBOT_BACKUP_DB=0)"

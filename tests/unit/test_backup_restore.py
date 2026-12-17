@@ -37,7 +37,7 @@ FAKE_AGE = r"""#!/bin/bash
 # stand-in for age: -R recipients -o out in | -d -i identity -o out in; "encrypts" by prefixing a header
 set -e
 if [ "$1" = -d ]; then id="$3"; out="$5"; in="$6"; grep -q AGE-SECRET-KEY "$id"; tail -c +9 "$in" > "$out"
-else r="$2"; out="$4"; in="$5"; grep -q '^age1' "$r"; { printf 'FAKEAGE\n'; cat "$in"; } > "$out"; fi
+else r="$2"; out="$4"; in="${5:--}"; grep -q '^age1' "$r"; { printf 'FAKEAGE\n'; cat "$in"; } > "$out"; fi
 """
 
 

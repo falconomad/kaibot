@@ -27,6 +27,10 @@ Steps (docs/ops/backup_restore.md, "Restore drill"):
    number of kaibot tables and of migration history rows are printed. Any load error but the harmless ones (a
    setting the scratch server does not know, an object that exists already) fails. Never Supabase. An archive
    without a dump (not set up) or an encrypted dump without --identity is noted, not loaded.
+   Audit 6 O-4 (#1552): the dump's other parts are loaded too, in the order a real restore needs: auth (accounts
+   and identities, age only) before the kaibot dump, then Vault (secrets, age only; only their NAMES are checked
+   and printed: the paper key pair must be there) and the kaibot pg_cron jobs (kaibot_deadman and
+   kaibot_deadman_watch must be there and active). A part that is absent or encrypted without --identity is noted.
 --record FILE writes the printed block, dated, to FILE (a new file) for docs/ops/drill_records/.
 Exit 0 when every check passed, 1 when one failed (each failure is printed), 2 for a usage error. The temporary
 folder is deleted unless --keep. The drill result is printed as one block to paste into the drill record.
@@ -249,7 +253,24 @@ create table if not exists auth.users (id uuid primary key, email text, raw_user
   email_confirmed_at timestamptz);
 create schema if not exists extensions;
 create schema if not exists supabase_migrations;
+-- audit 6 O-4 (#1552): Vault's and pg_cron's interfaces, as far as the restored parts call them
+create schema if not exists vault;
+create table if not exists vault.secrets (id uuid primary key default gen_random_uuid(), name text unique,
+  secret text, description text);
+create or replace function vault.create_secret(s text, n text default null, d text default null) returns uuid
+  language sql as $f$ insert into vault.secrets (name, secret, description) values (n, s, d) returning id $f$;
+create schema if not exists cron;
+create table if not exists cron.job (jobid bigserial primary key, jobname text unique, schedule text, command text,
+  active boolean not null default true);
+create or replace function cron.schedule(n text, s text, c text) returns bigint language sql as
+  $f$ insert into cron.job (jobname, schedule, command) values (n, s, c)
+      on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $f$;
 """
+# audit 6 O-4 (#1552): the dead-man's two jobs (0057) and the keys it acts with; a restore without them has no
+# off-box protection
+CRON_NEEDED = ("kaibot_deadman", "kaibot_deadman_watch")
+VAULT_NEEDED = ("kaibot_alpaca_paper_key_id", "kaibot_alpaca_paper_secret")
+AUTH_COLS = re.compile(r"^insert into auth\.(users|identities) \(([^)]*)\)", re.M)
 
 
 def pg_bindir() -> Path | None:
@@ -261,6 +282,41 @@ def pg_bindir() -> Path | None:
         if f and Path(f).exists() and (Path(f).parent / "pg_ctl").exists():
             return Path(f).parent
     return None
+
+
+def read_part(folder: Path, name: str, work: Path, identity: Path | None, d: Drill) -> str | None:
+    """supabase/<name>.sql.gz or .sql.gz.age (O-4, #1552) as text; None when absent or not readable (noted)."""
+    plain, enc = folder / f"{name}.sql.gz", folder / f"{name}.sql.gz.age"
+    if not plain.is_file() and not enc.is_file():
+        d.note(f"database: no {name} part in this archive" + (" (written only age-encrypted)"
+                                                               if name in ("auth", "vault") else ""))
+        return None
+    if not plain.is_file():
+        if identity is None:
+            d.note(f"database: the {name} part is age-encrypted; give --identity to load it")
+            return None
+        plain = work / f"{name}.sql.gz"
+        r = subprocess.run(["age", "-d", "-i", str(identity), "-o", str(plain), str(enc)], capture_output=True,
+                           text=True)
+        if r.returncode != 0:
+            d.fail(f"database: could not decrypt the {name} part: {r.stderr.strip()[-200:]}")
+            return None
+    with gzip.open(plain, "rt", encoding="utf-8") as f:
+        text = f.read()
+    if plain.parent == work:
+        plain.unlink()  # a decrypted secret part never stays in the work folder longer than needed
+    return text
+
+
+def auth_standin(sql: str) -> str:
+    """The columns the auth part names, added (as text) to the drill's stand-in tables, so its rows load."""
+    out = ["create table if not exists auth.identities (id text primary key);"]
+    for table, cols in AUTH_COLS.findall(sql):
+        for c in cols.split(","):
+            c = c.strip().strip('"')
+            if re.fullmatch(r"[a-z_][a-z0-9_]*", c) and c != "id":
+                out.append(f'alter table auth.{table} add column if not exists "{c}" text;')
+    return "\n".join(dict.fromkeys(out))
 
 
 def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> None:
@@ -305,11 +361,26 @@ def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> No
         started = True
         subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=STANDINS, check=True, capture_output=True,
                        text=True)
+        # O-4 (#1552): auth first, so the kaibot rows that point at an account load with their links
+        parts = {n: read_part(folder, n, work, identity, d) for n in ("auth", "vault", "cron")}
+        part_errors: list[str] = []
+        if parts["auth"] is not None:
+            subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=auth_standin(parts["auth"]), check=True,
+                           capture_output=True, text=True)
+            ra = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=parts["auth"], capture_output=True,
+                                text=True)
+            part_errors += [f"auth: {ln}" for ln in ra.stderr.splitlines() if "ERROR:" in ln]
         with gzip.open(dump, "rt", encoding="utf-8") as f:
             sql = f.read()
         r = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=sql, capture_output=True, text=True)
+        for n in ("vault", "cron"):
+            if parts[n] is not None:
+                rp = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=parts[n], capture_output=True,
+                                    text=True)
+                # never the statement itself: a Vault line holds a secret
+                part_errors += [f"{n}: {ln.split('LINE')[0][:120]}" for ln in rp.stderr.splitlines() if "ERROR:" in ln]
         errors = [ln for ln in r.stderr.splitlines() if "ERROR:" in ln]
-        auth = [ln for ln in errors if AUTH_LINK.search(ln)]  # auth.users is not dumped, by design
+        auth = [ln for ln in errors if AUTH_LINK.search(ln)]  # without the auth part (no age key), auth.users is empty
         bad = [ln for ln in errors if not HARMLESS.search(ln) and ln not in auth]
 
         def one(q: str) -> str:
@@ -320,6 +391,10 @@ def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> No
         tables = one("select count(*) from pg_tables where schemaname = 'kaibot'")
         history = one("select count(*) from supabase_migrations.schema_migrations")
         ver = one("show server_version")
+        users = one("select count(*) from auth.users")
+        names = set(one("select string_agg(name, ',') from vault.secrets").split(","))  # names only, never values
+        jobs_q = "select string_agg(jobname || '|' || case when active then 't' else 'f' end, E'\\n') from cron.job"
+        jobs = dict(ln.split("|", 1) for ln in one(jobs_q).splitlines() if "|" in ln)
     except (subprocess.CalledProcessError, OSError, EOFError, gzip.BadGzipFile) as e:
         msg = getattr(e, "stderr", "") or str(e)
         d.fail(f"database: the scratch Postgres or the dump failed: {str(msg).strip()[-200:]}")
@@ -328,14 +403,28 @@ def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> No
         if started:
             subprocess.run([*as_pg, str(bindir / "pg_ctl"), "-D", str(pgdir / "data"), "-m", "immediate", "stop"],
                            capture_output=True)
+    for e in part_errors:
+        d.fail(f"database: a restored part did not load: {e[:200]}")
+    if parts["auth"] is not None:
+        d.ok(f"database: auth part loaded: {users} accounts")
+    if parts["vault"] is not None:
+        missing = [n for n in VAULT_NEEDED if n not in names]
+        (d.fail if missing else d.ok)(f"database: Vault part loaded: {len(names - {''})} secrets (names only checked)"
+                                      + (f"; MISSING {', '.join(missing)}: the dead-man could not act" if missing
+                                         else ""))
+    if parts["cron"] is not None:
+        off = [n for n in CRON_NEEDED if jobs.get(n) != "t"]
+        (d.fail if off else d.ok)(f"database: cron part loaded: {len(jobs)} kaibot jobs"
+                                  + (f"; MISSING or off: {', '.join(off)}" if off else
+                                     f" ({', '.join(CRON_NEEDED)} active)"))
     if "?" in counts.values() or bad:
         first = (bad or ["a table is missing"])[0][:200]
         d.fail(f"database: the dump did not load cleanly ({len(bad)} errors; first: {first})")
     else:
         d.ok(f"database: dump loaded into a scratch Postgres {ver}: kaibot.run {counts['run']}, kaibot.ledger "
              f"{counts['ledger']}, kaibot.trade {counts['trade']} rows; {tables} kaibot tables; {history} migration "
-             f"history rows" + (f"; {len(auth)} links to auth.users not restored (auth.users is not in the dump, "
-                                f"by design)" if auth else "")
+             f"history rows" + (f"; {len(auth)} links to auth.users not restored (auth.users is not in the dump: "
+                                f"its part is written only age-encrypted, or was not loaded)" if auth else "")
              + (f"; {len(errors) - len(auth)} harmless load errors" if len(errors) > len(auth) else ""))
 
 

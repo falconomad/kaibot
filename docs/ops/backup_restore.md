@@ -23,7 +23,9 @@ writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and
 | `runner/data/reports/`, `runner/data/alarm/`, `runner/data/fundamentals/` without `raw/` | the runner's checkout | what the runner's jobs write: every results report since #733, its alarm files, its SEC store |
 | `runner/data/runner/done.json` | the runner's checkout | if it is lost, every queued job runs again |
 | `logs/`, `service-logs/` | the checkout, `~/Library/Logs/kaibot` | what happened |
-| `supabase/kaibot.sql.gz` (`.gz.age` when an age key is set up) | Supabase, `pg_dump` through a libpq service (#889) | **the database's only backup**: Supabase's free plan keeps none (audit 3 O-15). Schemas `kaibot` and `public` and the migration history (`supabase_migrations.schema_migrations`), data and schema, no owners or grants. Never Vault, `auth` or `cron` |
+| `supabase/kaibot.sql.gz` (`.gz.age` when an age key is set up) | Supabase, `pg_dump` through a libpq service (#889) | **the database's only backup**: Supabase's free plan keeps none (audit 3 O-15). Schemas `kaibot` and `public` and the migration history (`supabase_migrations.schema_migrations`), data and schema, no owners or grants |
+| `supabase/cron.sql.gz` (`.gz.age` with an age key) | `cron.job`, through the same service (audit 6 O-4, #1552) | the `kaibot*` pg_cron jobs as `cron.schedule(...)` lines (the dead-man runs on them); no secret |
+| `supabase/auth.sql.gz.age`, `supabase/vault.sql.gz.age` | `auth.users` and `auth.identities`; `vault.decrypted_secrets` (#1552) | the accounts (e-mails, password hashes) and every Vault secret (the dead-man's paper pair, its Healthchecks URL), as SQL that loads into a new project. **Only age-encrypted**: psql writes straight into gzip and age, so no secret touches the disk in plain. Without an age recipients file they are left out, with a `backup: note:` line |
 | `MANIFEST.sha256` | written last | the restore drill checks every file against it |
 
 Before #890 the archive took the research stores from the engine's checkout only, where they stopped changing when
@@ -66,10 +68,8 @@ archive holds no database rows. The off-box copy is encrypted as a whole anyway.
 | Set up, the dump **fails** (no `pg_dump`, cannot connect, a `pg_dump` older than the server) | `database dump FAILED: <why>`, exit 1 (the archive and its off-box copy are still written) | `daily job FAILED: backup` | `/fail`: the alarm |
 | Off on purpose (`KAIBOT_BACKUP_DB=0`) | `backup: database dump off` | nothing | nothing |
 
-Restoring the real database (a deleted project, a wrong `delete`): make a new project, apply nothing, then load the
-dump with psql into it (`gunzip -c kaibot.sql.gz | psql ...`), and re-create the Vault secrets, the auth users and
-the pg_cron jobs by hand (`docs/ops/failsafe.md`): none of those is in the dump. The drill below proves the dump
-loads.
+Restoring the real database (a deleted project, a wrong `delete`) is in [The owner's restore drill](#the-owners-restore-drill-audit-6-o-4-1552)
+below, step "A real database restore". The drill proves every part loads, in that order.
 
 ## The encrypted off-box copy
 
@@ -164,8 +164,14 @@ What it does and checks (exit 0 when every check passes, 1 when one fails):
    encrypted dump (`.gz.age`) needs `--identity`. Without one it is noted and not loaded. The drill prints the row
    counts of `kaibot.run`, `kaibot.ledger` and `kaibot.trade`, the number of kaibot tables and the migration history
    rows. Load errors fail the drill, except harmless ones: a setting the scratch server lacks, an object that
-   already exists, and the owner and profile rows' links to `auth.users` (not dumped, by design; counted). An
+   already exists, and, when no auth part was loaded, the owner and profile rows' links to `auth.users` (counted). An
    archive without a dump (not set up) is noted.
+   **Since audit 6 O-4 (#1552)** the dump's other parts load too, in a real restore's order: `auth` (accounts and
+   identities) before the kaibot dump, so the owner's rows keep their links; then `vault` and `cron`. Only the
+   NAMES of the Vault secrets are checked and printed, never a value: the paper pair (`kaibot_alpaca_paper_key_id`,
+   `kaibot_alpaca_paper_secret`) must be there. The cron part must hold `kaibot_deadman` and `kaibot_deadman_watch`,
+   active. A part that is missing fails the drill if it should be there and does not load; a part that is absent
+   from the archive, or age-encrypted without `--identity`, is noted.
 8. When it picks the newest backup itself (no `--archive`), that backup must be under 36 hours old.
 
 It prints one block (`restore drill <date>: PASSED`, one line per check). `--record FILE` also writes it, dated, to
@@ -200,6 +206,47 @@ outside its folder.
 5. Start the engine. The lease and the journal identity check against Supabase decide whether it may run
    ([run_engine.md](run_engine.md#engine-lease-one-engine-whatever-the-machine)). A journal older than the one
    Supabase has seen is refused by design (`IdentityError`).
+
+## The owner's restore drill (audit 6 O-4, #1552)
+
+CI proves the scripts: every pull request backs up a scratch "production" (all migrations, an account, the paper
+pair in a stand-in Vault, the dead-man's cron jobs) and restores it into a second scratch Postgres
+(`tests/unit/test_restore_drill_o6_4.py`, `tests/unit/test_backup_db_dump.py`). Only the owner can prove the real
+thing: that the USB key opens the real off-box copy, that the real dump has every part, and that the runner's
+stores are in it. Once now, then monthly; `.github/workflows/restore-drill-age.yml` opens an issue on the 2nd of
+the month when the newest `docs/ops/drill_records/*-restore.md` is more than 35 days old (`scripts/restore_drill_age.py`).
+
+**Before (once, about 10 minutes).** An age key (`./scripts/backup_local.sh --setup`, step 1): without it the auth
+and Vault parts are never written. `brew install postgresql@17` for the scratch server. The off-box copy set up and
+one nightly backup since. The libpq service of the dump (`KAIBOT_BACKUP_PGSERVICE` or `KAIBOT_MIGRATIONS_PGSERVICE`)
+connects as a role that may read `auth.users` and `vault.decrypted_secrets` (the `postgres` role does); otherwise
+the backup prints `no auth part in the dump: it could not be read` and the drill notes it.
+
+**The drill (about 5 minutes, any time; it never touches Supabase, the broker or the live `data/`).**
+```bash
+cd ~/Projects/kaibot
+./scripts/backup_local.sh                      # tonight's backup now; look for the three lines
+                                               #   backup: database dump supabase/{cron,auth,vault}.sql.gz.age
+./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey \
+  --record ~/Desktop/$(date +%F)-restore.md
+```
+**PASSED** needs these lines: `decrypted .age copy`; the manifest; the engine journal; both registries "the same as"
+(or rows appended since); `database: dump loaded ...`; `auth part loaded: N accounts` (N is the number of people
+who sign in); `Vault part loaded: N secrets`; `cron part loaded: ... (kaibot_deadman, kaibot_deadman_watch active)`.
+Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent too: it is the finding.
+
+**A real database restore** (the project is lost). Outside 09:30-16:00 ET, the engine stopped
+(`./scripts/service.sh hold`), on a new Supabase project:
+1. Decrypt and unpack the newest off-box copy: `./scripts/restore_drill.sh --offbox --identity <key> --keep --into ~/kaibot-restore`
+   (it also checks it); the parts are in `~/kaibot-restore/unpacked/kaibot/supabase/`.
+2. In this order, with psql through a libpq service of the NEW project (never a connection string):
+   `age -d -i <key> auth.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1`, then the kaibot dump
+   (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then `vault.sql.gz.age`, then `cron.sql.gz`.
+   Nothing is written to disk decrypted.
+3. Check: `select kb_schema_level();` the level of the dump; `select count(*) from auth.users;`;
+   `select name from vault.secrets;` (names only); `select jobname, active from cron.job;` both dead-man jobs.
+4. Point the engine's `.env`, the dashboard (Vercel) and the Edge Functions at the new project (its URL and keys:
+   [secrets.md](secrets.md)), then start the engine. The lease and journal identity checks decide whether it may run.
 
 ## Secrets: a second copy off the Mac
 
