@@ -263,7 +263,7 @@ class Drill:
 def run_drill(tmp_path, monkeypatch, laptop: bool) -> Drill:
     d = Drill(tmp_path, monkeypatch, laptop)
     d.d0()
-    db = DeadmanDb(tmp_path, upto=80)  # audit 6: 0087's dead-man places no stop on trend_momentum
+    db = DeadmanDb(tmp_path, upto=80)  # audit 6: 0094's dead-man places no stop on trend_momentum
     try:
         d.outage(db)
         d.d4()

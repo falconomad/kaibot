@@ -1,4 +1,4 @@
--- 0087: the dead-man's protection matches the rule, and it never sells the multi-day book at the flatten
+-- 0094: the dead-man's protection matches the rule, and it never sells the multi-day book at the flatten
 -- (audit 6: B6-5 #1521, the SQL half of E36-2 #1539 and E36-7 #1544). After 0080.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -17,7 +17,7 @@
 --
 -- The change: kaibot.deadman_act is 0080's body with three edits, and two new helpers:
 --   - kaibot.deadman_wants_stop(strategy): false for a rule whose pre-registration has no stop (the same list as
---     engine/failsafe.PREREG_STOP_ATR; tests/test_audit6_deadman_0087_sql.py keeps the two equal). No stop is placed
+--     engine/failsafe.PREREG_STOP_ATR; tests/test_audit6_deadman_0094_sql.py keeps the two equal). No stop is placed
 --     for such a sleeve; its shares still count as multi-day (never sold).
 --   - kaibot.deadman_intraday_on(): false (the intraday path is retired, M10 1.19). Re-enabling it needs a migration
 --     that makes this true (the test above fails until then). While false, and whenever the book is unknown (no
@@ -42,6 +42,20 @@
 
 begin;
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 94 then
+      raise exception '0094 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 do $guard$
 declare
   a text;
@@ -49,7 +63,7 @@ begin
   select prosrc into a from pg_proc
     where oid = to_regprocedure('kaibot.deadman_act(bigint, jsonb, boolean, timestamptz)');
   if a is null or a not like '%deadman_split_reverse_like%' or a like '%deadman_wants_stop%' then
-    raise exception '0087: kaibot.deadman_act is not 0080''s (missing, without the split hold, or already 0087): nothing changed';
+    raise exception '0094: kaibot.deadman_act is not 0080''s (missing, without the split hold, or already 0094): nothing changed';
   end if;
 end
 $guard$;
@@ -68,7 +82,7 @@ language sql immutable set search_path = '' as $$
   select false
 $$;
 
--- 0080's deadman_act, with 0087's three edits (marked "0087")
+-- 0080's deadman_act, with 0094's three edits (marked "0094")
 create or replace function kaibot.deadman_act(pass_id bigint, hdr jsonb, flatten boolean, t timestamptz)
 returns jsonb
 language plpgsql
@@ -251,7 +265,7 @@ begin
              where lp.run_id = rid and lp.session = sess and lp.symbol = coalesce(renamed->>sym, sym)  -- #291
                and kaibot.deadman_md(lp.strategy)
              group by lp.strategy order by lp.strategy loop
-      -- 0087 (E36-2, #1539): a rule pre-registered without a protective stop gets none from the dead-man either
+      -- 0094 (E36-2, #1539): a rule pre-registered without a protective stop gets none from the dead-man either
       continue when not kaibot.deadman_wants_stop(s.strategy);
       -- #291: on a split the sleeve's shares times the ratio; the book's stop price is on the old basis (or, for a
       -- renamed holding, another symbol's): not used, the emergency stop below the last price is
@@ -365,7 +379,7 @@ begin
                'applied yet?): nothing sold at the flatten; the owner checks the position', sym, have, book_md, sym)));
       continue;
     end if;
-    -- 0087 (B6-5 #1521, E36-7 #1544): with the intraday path off nothing legitimate is intraday (shares no sleeve
+    -- 0094 (B6-5 #1521, E36-7 #1544): with the intraday path off nothing legitimate is intraday (shares no sleeve
     -- explains are multi-day shares the book copy does not show yet, a run without rows, or the owner's), and with
     -- the book unknown every position looks intraday: nothing is sold, the shares are listed with an alarm
     if not kaibot.deadman_intraday_on() or sess is null then

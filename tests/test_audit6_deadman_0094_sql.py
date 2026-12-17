@@ -1,4 +1,4 @@
-"""Audit 6, migration 0087: the database dead-man's protection matches the rule, and it never sells the multi-day
+"""Audit 6, migration 0094: the database dead-man's protection matches the rule, and it never sells the multi-day
 book at the flatten (B6-5 #1521; the SQL half of E36-2 #1539 and E36-7 #1544).
 
 - E36-2: a sleeve of a rule pre-registered without a stop (trend_momentum) gets no emergency stop from the dead-man;
@@ -26,7 +26,7 @@ from kaibot.engine import failsafe
 from kaibot.risk.profiles import intraday_enabled
 
 ROOT = Path(__file__).resolve().parents[1]
-M87 = ROOT / "migrations" / "0087_deadman_rule_stops_no_book_sale.sql"
+M87 = ROOT / "migrations" / "0094_deadman_rule_stops_no_book_sale.sql"
 ET = "America/New_York"
 DAY, YESTERDAY = "2026-11-25", "2026-11-24"
 MD = "trend_momentum"
@@ -36,7 +36,7 @@ BASE = "https://paper-api.alpaca.markets"
 
 @pytest.fixture(scope="module")
 def db(tmp_path_factory):
-    d = DeadmanDb(tmp_path_factory.mktemp("dm0087"))
+    d = DeadmanDb(tmp_path_factory.mktemp("dm0094"))
     d.sql("create table if not exists kaibot.event (id bigint generated always as identity primary key, ts timestamptz "
           "not null default now(), run_id bigint, type text not null, payload jsonb not null, prev_hash text, "
           "hash text not null default '')")
@@ -117,8 +117,8 @@ def test_the_sql_lists_match_the_python_ones():
     assert intraday_enabled() is False
 
 
-def test_0087_refuses_to_apply_twice(db):
-    with pytest.raises(RuntimeError, match="0087: kaibot.deadman_act is not 0080"):
+def test_0094_refuses_to_apply_twice(db):
+    with pytest.raises(RuntimeError, match="0094: kaibot.deadman_act is not 0080"):
         db.file(M87)
     assert db.one("select kaibot.deadman_wants_stop('trend_momentum~reg60')") == "f"
     assert db.one("select kaibot.deadman_wants_stop('stop_rule')") == "t"

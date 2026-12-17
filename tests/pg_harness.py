@@ -83,7 +83,7 @@ def _free_port() -> int:
 
 class DeadmanDb:
     def __init__(self, tmp: Path, upto: int | None = None) -> None:
-        """`upto=30` stops after 0030 (the md5 guard and the before/after drills of #585); `upto=80` before 0087 (the
+        """`upto=30` stops after 0030 (the md5 guard and the before/after drills of #585); `upto=80` before 0094 (the
         stop and intraday-sale machinery for a rule with a stop and the intraday path on, audit 6)."""
         self.bin = _bindir()
         if self.bin is None or shutil.which("psql") is None and not (self.bin / "psql").exists():
@@ -113,8 +113,8 @@ class DeadmanDb:
             self.file(ROOT / "migrations" / "0044_deadman_idempotency_key.sql")  # #585: one id per decision
         if upto is None or upto >= 80:
             self.file(ROOT / "migrations" / "0080_deadman_split_ghost_hold.sql")  # #1450: a split's ghost held
-        if upto is None or upto >= 87:  # audit 6: no stop for a rule without one; the flatten sells no book shares
-            self.file(ROOT / "migrations" / "0087_deadman_rule_stops_no_book_sale.sql")
+        if upto is None or upto >= 94:  # audit 6: no stop for a rule without one; the flatten sells no book shares
+            self.file(ROOT / "migrations" / "0094_deadman_rule_stops_no_book_sale.sql")
         self.sql("insert into vault.decrypted_secrets values ('kaibot_alpaca_paper_key_id', 'k'), "
                  "('kaibot_alpaca_paper_secret', 's')")
 

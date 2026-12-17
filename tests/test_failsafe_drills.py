@@ -604,7 +604,7 @@ def db(tmp_path_factory):
 
 def _python(positions, orders, sleeves, flatten):
     pos = {s: {"qty": q, "current_price": px} for s, (q, px) in positions.items()}
-    # 0080 sells with no ledger rows; audit 6 (0087 and the watchdog) sells nothing with the book unknown. The cases
+    # 0080 sells with no ledger rows; audit 6 (0094 and the watchdog) sells nothing with the book unknown. The cases
     # here are 0080's machinery: a readable empty book stands for "no rows"
     book = failsafe.BookView([failsafe.SleeveView(*s) for s in sleeves], "store", R)
     p = failsafe.plan(pos, orders, book, flatten=flatten)

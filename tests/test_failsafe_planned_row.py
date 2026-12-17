@@ -124,7 +124,7 @@ def test_the_dead_man_sells_an_unexplained_position_next_to_a_planned_row(tmp_pa
     from pg_harness import DeadmanDb
 
     a, qty = _planned_b_unfilled_and_a_with_the_same_shares(tmp_path, monkeypatch)
-    db = DeadmanDb(tmp_path, upto=80)  # audit 6: the intraday sale of 0080 (0087 sells nothing with intraday off)
+    db = DeadmanDb(tmp_path, upto=80)  # audit 6: the intraday sale of 0080 (0094 sells nothing with intraday off)
     try:
         db.beat(a.clock())
         db.run(a.rid)
@@ -162,6 +162,6 @@ def test_0030_is_0022s_deadman_act_with_only_the_344_line_added():
     m30 = "0030_deadman_planned_row_not_gone.sql"
     later = [p.name for p in sorted(root.glob("*.sql"))
              if p.name > m30 and "function kaibot.deadman_act(" in p.read_text()]
-    # #585: md5-guarded on 0030's body; #1450: 0080 md5-guarded on 0044's; audit 6: 0087 guarded on 0080's
+    # #585: md5-guarded on 0030's body; #1450: 0080 md5-guarded on 0044's; audit 6: 0094 guarded on 0080's
     assert later == ["0044_deadman_idempotency_key.sql", "0080_deadman_split_ghost_hold.sql",
-                     "0087_deadman_rule_stops_no_book_sale.sql"]
+                     "0094_deadman_rule_stops_no_book_sale.sql"]
