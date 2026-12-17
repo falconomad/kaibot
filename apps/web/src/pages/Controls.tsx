@@ -56,7 +56,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   return (
     <section className="card" aria-labelledby="ctl-h">
       <h2 id="ctl-h">Controls</h2>
-      <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.
+      <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.{" "}
         {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>

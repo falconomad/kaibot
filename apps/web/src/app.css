@@ -20,7 +20,8 @@ body[data-glow-move="none"]::before { transition: none; }
 @keyframes kb-glow-arrive { from { transform: translate(-90vw, 90vh); } to { transform: translate(-50vw, 50vh); } }
 body[data-glow-move="arrive"]::before { transition: none; animation: kb-glow-arrive 600ms var(--ease) both; }
 a { color: var(--sea-ink); text-decoration: none; }
-@media (hover: hover) { a:hover { color: var(--blue-200); } }
+/* #1666: on hover a link moves further from the page in both themes (--link-hover: lighter on dark, darker on light) */
+@media (hover: hover) { a:hover { color: var(--link-hover); } }
 .serif { font-family: var(--font-ai); }
 .muted { color: var(--slate); }
 .gain { color: var(--gain); } .loss { color: var(--loss); } .flat { color: var(--slate); }
@@ -81,8 +82,8 @@ main[data-nav="push"] > * { animation: kb-push 240ms var(--ease) both; }
 
 /* ---------- top bar + nav ---------- */
 header.top { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
-  min-height: 80px; padding: 13px max(24px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--surface-2); }
+  min-height: 80px; padding: 13px max(24px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px); border-bottom: 1px solid var(--surface-2); }
 .brand { display: flex; align-items: center; min-height: 44px; color: var(--ink); }
 @media (hover: hover) { .brand:hover { color: var(--ink); } }
 /* the logo (components/Logo.tsx SIZE): Design's wordmark, 37.5 px tall on phones and 40 px above (stakeholder, 25 Nov 2026);
@@ -135,7 +136,7 @@ header.top .engine-chip::before { content: ""; position: absolute; z-index: -1; 
 @media (hover: hover) { a.chip:hover { border-color: var(--rule-strong); color: var(--slate); } }
 .chip b { color: var(--ink); font-weight: 600; }
 select.chip { appearance: none; padding-right: 28px; font: inherit; font-size: var(--t-sm); color: var(--ink); cursor: pointer;
-  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23A1A8B3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
+  background: var(--surface) var(--chevron) no-repeat right 12px center; } /* #1666: the arrow's colour follows the theme (tokens.css) */
 .meters { display: flex; gap: 10px; }
 .meter { display: flex; flex-direction: column; gap: 6px; min-width: 150px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-row); }
 .meter .row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
@@ -311,8 +312,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   /* a run's name ("Paper 1") is one piece too */
   table.list td.run-name, table.list td.run-status { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-    padding: 6px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--bar-bg); backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--surface-2); }
+    padding: 6px 4px calc(8px + env(safe-area-inset-bottom)); background: var(--bar-bg); -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px); border-top: 1px solid var(--surface-2); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: var(--tab-item);
     color: var(--text-3); font-size: var(--t-cap); font-weight: 600; transition: color var(--d-fast) var(--ease), transform var(--d-fast) var(--ease); }
   .tabbar { -webkit-touch-callout: none; }
@@ -376,10 +377,11 @@ table.list tr.expand td { background: var(--paper); white-space: normal; }
 /* M5 Strategy page (design canvas boards 09 / 09m / 09b), its fine-tune and My lists: in pages/strategy.css, loaded with
    the Strategy chunk (#723: the first load's CSS budget). The switch below stays here: Settings' motion card uses it. */
 .kb-tog { flex: none; position: relative; width: 48px; min-height: 44px; height: 44px; padding: 0 3px; border: 0; border-radius: var(--r-pill); background: transparent; display: flex; align-items: center; }
-.kb-tog::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; bottom: 8px; border-radius: var(--r-pill); background: var(--rule-strong); }
+/* #1666: the off track is --control (5:1 on the card, was 1.9:1); on the blue track the knob is --on-sea */
+.kb-tog::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; bottom: 8px; border-radius: var(--r-pill); background: var(--control); }
 .kb-tog[aria-checked=true]::before { background: var(--sea); }
 .kb-tog > span { position: relative; width: 22px; height: 22px; border-radius: var(--r-pill); background: var(--ink); transition: transform .25s var(--ease); }
-.kb-tog[aria-checked=true] { background: transparent; } .kb-tog[aria-checked=true] > span { transform: translateX(20px); }
+.kb-tog[aria-checked=true] { background: transparent; } .kb-tog[aria-checked=true] > span { transform: translateX(20px); background: var(--on-sea); }
 /* S48 chapters */
 .chapter-tag { font-size: var(--t-cap); font-weight: 700; padding: 3px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--slate); white-space: nowrap; }
 /* Shared states (components/States.tsx) */
@@ -437,7 +439,9 @@ table.list:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 p a, li a, .foot a, .muted a, .state a { text-decoration: underline; text-underline-offset: 2px; }
 .foot a { display: inline-flex; align-items: center; min-height: 44px; }
 main > * { min-width: 0; max-width: 100%; }
-.body, .body-pending { min-height: 100vh; } /* the footer stays below the fold while a page loads (no jump) */
+/* #1663: a page is as tall as its content (.body is flex: 1 in the .shell column, so the footer still sits at the bottom of
+   a short page); only while a page loads does the footer stay below the fold (no jump) */
+.body-pending { min-height: 100vh; min-height: 100dvh; }
 
 /* ---------- v4 PR 2: shell pieces ---------- */
 .phone-only { display: none; }
@@ -887,7 +891,10 @@ table.pos-table tfoot td.r { text-align: right; }
   .navmenu.nav-more { display: block; }
   header.top select.chip { display: none; } /* the run picker is in Run & settings */
   /* the chip: its dot and first word; the whole line stays its title and what a screen reader hears */
-  header.top .ts-chip { padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
+  /* #1665: the chip never shrinks below its words (at 761-768 px they ran out of the pill and over the gear); the header's
+     items sit 8 px apart instead of 12 to make that room */
+  header.top { column-gap: 8px; }
+  header.top .ts-chip { flex: none; padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
   header.top .ts-chip .trading-line > b, header.top .ts-chip .trading-reason, header.top .ts-chip .fresh, header.top .ts-chip .chip-host {
     position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header.top .ts-chip .trading-tl { display: inline; }
