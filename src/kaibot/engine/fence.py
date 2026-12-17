@@ -34,8 +34,10 @@ def unproved(reason: str | None) -> bool:
     answer, a new attempt at the next pass."""
     text = str(reason or "")
     # audit 4, E-4: or one the venue refused before making any order (a 401: orders.NOT_TAKEN_AUTH)
+    # #1561 (audit 6, R6-3): or one that never left this process (no slot of the local budget: orders.NOT_SENT)
     return f"fenced: {NOT_PROVED}" in text or text.startswith("429: not taken (rate limit)") \
-        or (text[:3].isdigit() and text[3:].startswith(": not taken (auth)"))
+        or (text[:3].isdigit() and text[3:].startswith(": not taken (auth)")) \
+        or text.startswith("0: not taken (not sent")
 
 
 class Fenced(BrokerError):

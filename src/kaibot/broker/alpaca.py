@@ -17,6 +17,7 @@ from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-ex
     ALPACA_ACTIVITY_TYPES,
     BrokerBase,
     BrokerError,
+    NotSent,
     OrderRequest,
     names_client_order_id,
     not_sendable,
@@ -29,6 +30,10 @@ from kaibot.engine.config import PAPER_TRADING_URL
 class AlpacaError(BrokerError):
     def __init__(self, status: int, body: str):
         super().__init__(status, body, f"Alpaca {status}: {body[:300]}")
+
+
+class AlpacaNotSent(AlpacaError, NotSent):
+    """#1561 (audit 6, R6-3): no request of the call left this process (broker/protocol.NotSent)."""
 
 
 # S74c (#147): every call of the trading client (submit, cancel, replace, close, positions, open orders, clock)
@@ -86,12 +91,14 @@ class _Http:
         # call before processing it, so giving up says 429 (an order then never reached the venue: the engine sends
         # a new attempt). One attempt without an answer or with a 5xx makes it ambiguous: 0, as before
         only_429 = False
+        sent = False  # #1561 (R6-3): did any attempt leave this process?
         for attempt in range(5):
             if self._left(end) < MIN_ATTEMPT_S or not self._acquire(end):
                 break
             delay = min(2**attempt, 20)
             try:
                 req = urllib.request.Request(url, data=data, headers=self.h, method=method)
+                sent = True
                 with self._open(req, timeout=min(self.timeout_s, self._left(end))) as r:
                     raw = r.read()
                     return json.loads(raw) if raw else None
@@ -115,6 +122,9 @@ class _Http:
                 self._sleep(delay)
         else:
             raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}")
+        if not sent:  # #1561 (audit 6, R6-3): no slot of the local budget before the deadline: nothing went out
+            raise AlpacaNotSent(0, f"not sent: {method} {url}: no request slot of the local rate budget before the "
+                                   f"{self.deadline_s:g} s deadline")
         raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}: deadline {self.deadline_s:g} s")
 
 
@@ -158,6 +168,10 @@ class AlpacaPaper(BrokerBase):
             if len(rows) < ACTIVITY_PAGE:
                 break
             params["page_token"] = rows[-1]["id"]
+        else:  # #1564 (audit 6, R6-6): the last page was still full: never returned as if complete
+            raise AlpacaError(0, json.dumps({"message": f"activities truncated: more than {len(out)} rows after "
+                                                        f"{params.get('after') or 'the first'}; read a later window",
+                                             "source": "kaibot: not returned as complete"}))
         return out
 
     def clock(self) -> dict:
