@@ -32,6 +32,12 @@ def _icloud(home: Path) -> Path:
     return p
 
 
+def _next_second() -> None:
+    """The archive is named by the second (kaibot-YYYYMMDD-HHMMSS.tar.gz): a second run in the same second writes the
+    same name, and the tests that count two archives were flaky on fast runners. Wait for the next second."""
+    time.sleep(1.05 - time.time() % 1)
+
+
 def _backup(r, env, **extra):
     return sh(["bash", "scripts/backup_local.sh"], r, {**env, **extra})
 
@@ -54,6 +60,7 @@ def test_o6_3_icloud_lost_after_a_copy_worked_is_a_failure(mac):
     for p in sorted(icloud.rglob("*"), reverse=True):
         p.unlink() if p.is_file() else p.rmdir()
     icloud.rmdir()  # iCloud Drive signed out
+    _next_second()
     x = _backup(r, env)
     assert x.returncode == 1, x.stdout + x.stderr
     assert "off-box copy FAILED: it was written until" in x.stderr and "no iCloud Drive" in x.stderr
@@ -116,6 +123,7 @@ def test_o6_3_a_failed_backup_runs_again_at_the_catch_up(mac, pings, tmp_path):
     x = daily(r, env, url, KAIBOT_BACKUP_OFFBOX_DIR=str(blocker / "kb"))
     assert x.returncode == 1 and "daily job FAILED: backup" in x.stdout
     off = tmp_path / "disk" / "kaibot-backups"
+    _next_second()
     y = daily(r, env, url, KAIBOT_BACKUP_OFFBOX_DIR=str(off))  # the 07:45 catch-up, the disk back
     assert y.returncode == 0 and "again: it failed with code 1 earlier today" in y.stdout, y.stdout + y.stderr
     assert list(off.glob("kaibot-*.enc"))
