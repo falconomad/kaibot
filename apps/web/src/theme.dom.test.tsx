@@ -100,6 +100,13 @@ describe("the theme setting", () => {
     document.documentElement.style.setProperty("--paper", "#F4F5F7");
     setTheme("light");
     expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content).toBe("#F4F5F7");
+  });
+  it("with one theme-color per device scheme (D7-8), the theme chosen in Settings sets both: a light choice on a dark device", () => {
+    document.head.innerHTML = '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0B0D" />'
+      + '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7" />';
+    document.documentElement.style.setProperty("--paper", "#F4F5F7");
+    setTheme("light");
+    expect([...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((m) => m.content)).toEqual(["#F4F5F7", "#F4F5F7"]);
     document.documentElement.style.removeProperty("--paper");
   });
 });
