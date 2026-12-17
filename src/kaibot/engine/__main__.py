@@ -903,6 +903,7 @@ def main() -> None:
         fetch.wake("start")
     write_pid_file(settings.data_dir, host)
     replicator = Replicator(eng.journal, eng.store.remote)  # S77: Supabase catches up in the background
+    replicator.lease = lease  # audit 6, E26-9: rows only while the lease is proved; inserts only once it is lost
     news = getattr(eng, "news_poller", None)
     feed = getattr(eng, "headline_feed", None)
 
@@ -1001,7 +1002,7 @@ def main() -> None:
         # here would fork the hash-chained event log it is now appending to. Its `engine_lease_takeover` event
         # is the record; this side has the log line.
         log.error("engine stopped: lease lost (positions it was managing: %s)", sorted(eng.pos))
-        replicator.stop(flush_s=5.0)  # our own rows only (engine-assigned ids): safe to finish sending
+        replicator.stop(flush_s=5.0)  # our own rows only (inserts, engine-assigned ids: E26-9): safe to finish
         raise SystemExit(EXIT_LEASE)
     # #311: the daily note, if the engine stops after the close before its 16:10 ET tick wrote it (off: a no-op)
     note_final = getattr(getattr(eng, "daily", None), "note_final", None)

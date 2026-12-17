@@ -1732,7 +1732,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         open_utc, n_min = self._session_hours(today, "session_start")
         if self.run["status"] == "scheduled":
             self._set_run_status("running")
-            self.store.update("run", {"id": self.run["id"]}, {"started_on": str(today)})
+        if not self.run.get("started_on"):  # audit 6, E26-11: also for a run paused or resumed before its first
+            self.store.update("run", {"id": self.run["id"]}, {"started_on": str(today)})  # session
+            self.run = {**self.run, "started_on": str(today)}
         segs = self.store.select(
             "segment",
             {
