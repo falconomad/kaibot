@@ -13,9 +13,21 @@ import contextlib
 import socket
 from pathlib import Path
 
-import conftest
-
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_conftest():
+    """tests/conftest.py itself, by its path: a bare `import conftest` takes whichever conftest module pytest put in
+    sys.modules first (tests/candidates/conftest.py on some xdist workers), so its functions were missing there."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("kaibot_tests_conftest", ROOT / "tests" / "conftest.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+conftest = _load_conftest()
 
 
 def test_t6_13_the_documented_skips_are_read_from_the_table_and_each_names_a_real_test():
