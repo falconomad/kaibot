@@ -216,6 +216,10 @@ jobs:
           tag=$(gh api --method POST "repos/$REPO/git/tags" -f tag="$name" -f message="$message" -f object="$SHA" \
                   -f type=commit --jq .sha)
           gh api --method POST "repos/$REPO/git/refs" -f ref="refs/tags/$name" -f sha="$tag" --silent
+          # audit 6 O6-6 (#1554): the record that THIS run made THIS tag object, on this job's own check run (public,
+          # read by the Mac's provenance() without a token): a tag that only names this run in its message is refused
+          case "$tag" in *[!0-9a-f]*|"") echo "::error::bad tag object '$tag'"; exit 1 ;; esac
+          echo "::notice title=release-tag::$name $tag $SHA"
           {
             echo "Made the annotated tag \`$name\` on \`$SHA\` (soak run $SOAK_RUN, $SEEDS seeds, 0 failed)."
             echo
