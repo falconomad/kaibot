@@ -49,3 +49,13 @@ describe("audit 5 P3", () => {
     expect(css).not.toContain("max-width: 720px");
   });
 });
+
+describe("S7-13 (#1679): an empty state says what comes next", () => {
+  it("a mark, the sentence, the next step with its time, and one link", async () => {
+    const { Empty } = await import("./components/States");
+    const html = render(<Empty next="Next: weekly orders Wed 15:50 ET" action={<a href="/rule">What the rule does ›</a>}>Nothing yet.</Empty>);
+    expect(html).toContain('class="empty-mark"');
+    expect(text(html)).toBe("Nothing yet. Next: weekly orders Wed 15:50 ET What the rule does ›");
+    expect(render(<Empty>Nothing yet.</Empty>)).not.toContain("empty-next");
+  });
+});

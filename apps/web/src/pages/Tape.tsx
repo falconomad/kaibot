@@ -6,7 +6,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PortfolioSeg } from "../components/SegLinks";
-import { useRunCtx } from "../components/Shell";
+import { engineChip, useRunCtx } from "../components/Shell";
+import { nextAction } from "../lib/nextaction";
 import { poll } from "../lib/poll";
 import { api, type Halt, type TapeItem } from "../lib/api";
 import { RoomBySignal } from "../components/Room";
@@ -179,6 +180,9 @@ export function Tape() {
   const expShown = exps.find((e) => e.experiment && rows.some((r) => (r.kind === "item" && findExperiment(r.it.strategy, [e]))
     || (r.kind === "order" && findExperiment(r.o.strategy, [e])))) ?? null;
   const shadowN = all.filter((it) => it.kind === "signal" && it.mode === "shadow").length;
+  // S7-13 (#1679): an empty Activity says when the first orders go out (lib/nextaction.ts)
+  const emptyNext = paper && overview ? nextAction({ run, detail: overview.heartbeat.find((h) => h.process === "engine")?.detail,
+    engine: engineChip(overview, run, health.data?.events), held: book.data?.positions.length ?? 0, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;
   let lastDay = "";
   return (
     <>
@@ -201,7 +205,7 @@ export function Tape() {
         </StatusRow>
       )}
       {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
-        <Empty>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
+        <Empty next={!all.length ? emptyNext : null} action={!all.length && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
           : symbol && all.length ? `Nothing for ${symbol} in the loaded part. Load older entries, or show every stock.`
           : all.length ? "Nothing of this kind in the loaded part. Choose All, or load older entries."
           : `Nothing yet. ${NAME}'s buys and sells are listed here as the broker fills them.`}</Empty>

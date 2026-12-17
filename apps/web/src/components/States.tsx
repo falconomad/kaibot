@@ -35,8 +35,20 @@ export function ErrorState({ what, error, retry, compact }: { what: string; erro
   return compact ? body : <section className="card">{body}</section>;
 }
 
-export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return <div className="state state-empty"><p className="muted" style={{ margin: 0 }}>{children}</p>{action}</div>;
+/** S7-13 (#1679): an empty list says what it is, what happens next and when (`next`: lib/nextaction's sentence, with
+ *  its real time), and offers one way on (`action`, a link). A small mark beside it, so it reads as a state of the page
+ *  and not as a stray grey line. */
+export function Empty({ children, action, next }: { children: ReactNode; action?: ReactNode; next?: string | null }) {
+  return (
+    <div className="state state-empty">
+      <span className="empty-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13 H8 L10 16 H14 L16 13 H20 M4 13 L6.5 6 H17.5 L20 13 V19 H4 Z" /></svg>
+      </span>
+      <p className="muted" style={{ margin: 0 }}>{children}</p>
+      {next && <p className="empty-next" style={{ margin: 0 }}>{next}</p>}
+      {action}
+    </div>
+  );
 }
 
 /** Engine v3 test phase: one sentence and the plan (Live, Report). */
