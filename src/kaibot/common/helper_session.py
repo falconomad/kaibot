@@ -26,6 +26,7 @@ import os
 import ssl
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,23 @@ def helper_env(path: str | None = None, keep_trading: bool = False) -> dict[str,
     return env
 
 
+class HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Audit 6, E36-11 (#1592): a redirect is followed only to another https:// URL. urllib follows a 302 of a POST
+    as a GET with the same headers (the publishable key, the token): to plain HTTP that would be clear text."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise urllib.error.URLError(f"refused redirect to non-HTTPS URL (HTTP {code})")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _https_open(req, timeout):
+    """The default opener: certificate verification and HTTPS-only redirects (E36-11)."""
+    op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+                                     HttpsOnlyRedirect())
+    return op.open(req, timeout=timeout)
+
+
 class HelperSession:
     """A signed-in helper. `rpc` calls a `kb_helper_*` function; `broadcast` sends on a private Realtime topic.
     The sign-in is repeated shortly before the access token ends and once after a 401."""
@@ -82,9 +100,10 @@ class HelperSession:
                  clock=time.monotonic, timeout_s: float = TIMEOUT_S) -> None:
         if publishable_key.startswith("sb_secret_"):
             raise ValueError("that is a secret key: the helpers sign in with the publishable key")
+        if urllib.parse.urlsplit(url).scheme != "https":  # E36-11 (#1592): never a password in clear text
+            raise ValueError("the helpers sign in over https only: SUPABASE_URL must start with https://")
         self.url, self._key, self._email, self._password = url.rstrip("/"), publishable_key, email, password
-        self._open = opener or (lambda req, timeout: urllib.request.urlopen(  # noqa: S310 - https URL built above
-            req, timeout=timeout, context=ssl.create_default_context()))
+        self._open = opener or _https_open
         self.clock, self.timeout_s = clock, timeout_s
         self._token: str | None = None
         self._until = 0.0

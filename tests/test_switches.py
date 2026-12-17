@@ -435,4 +435,4 @@ def test_the_watchdog_starts_on_a_bad_behaviour_switch_but_not_on_a_bad_data_dir
     with pytest.raises(SystemExit, match="KAIBOT_ENGINE_NAME"):
         Settings.from_env(strict_switches=False)
     src = (ROOT / "src" / "kaibot" / "engine" / "watchdog.py").read_text()
-    assert "Settings.from_env(strict_switches=False)" in src
+    assert "Settings.from_env(strict_switches=False" in src  # E36-12 (#1592): also need_fred=False

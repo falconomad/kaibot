@@ -23,6 +23,7 @@ from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-ex
     not_sendable,
     unknown_activity_types,
 )
+from kaibot.common.http import refuse_if_no_network
 from kaibot.common.ratelimit import Budget, get_budget
 from kaibot.engine.config import PAPER_TRADING_URL
 
@@ -85,6 +86,7 @@ class _Http:
     def call(self, method: str, url: str, params: dict | None = None, body: dict | None = None):
         if params:
             url = f"{url}?{urllib.parse.urlencode(params)}"
+        refuse_if_no_network(url)  # T6-11 (#1688): a test process never reaches the paper account
         data = json.dumps(body).encode() if body is not None else None
         end = None if self.deadline_s is None else self.budget.clock.monotonic() + self.deadline_s
         # soak of 30 Nov 2026 (audit 3, T-5): while every attempt was answered 429, the venue's rate limit refused the

@@ -114,6 +114,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
        "multi-day send needs (on unless switched off)", default=True),
     _s("KAIBOT_REENABLE", "text", "backend-quant", "the owner's word to switch a retired multi-day rule back on "
        "(read once at start)"),
+    _s("KAIBOT_NO_NETWORK", "flag", "qa-ops", "T6-11 (#1688): set by the test suite for itself and its child "
+       "processes; the broker's HTTP client and common.http refuse to connect (NetworkRefused)", default=False),
     _s("KAIBOT_TESTWRITER", "flag", "qa-ops", "M12 3.8 (#470): the test-writing agent (spends API credit)",
        default=False, field_name="test_writer"),
     # ---- where things are, and names
@@ -360,6 +362,7 @@ class Switches:
     daily_checks_block: tuple[str, ...]
     engine_fetch: bool
     reenable: str | None
+    no_network: bool
     test_writer: bool
     env_file: Path | None
     data_dir: Path | None

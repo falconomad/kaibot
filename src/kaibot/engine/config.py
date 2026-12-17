@@ -24,22 +24,38 @@ def load_env_file(path: str | Path | None) -> None:
             os.environ.setdefault(k.strip(), v.split(" #")[0].strip().strip('"').strip("'"))
 
 
+def _needs_fred(need: bool | None) -> bool:
+    """E36-12: whether FRED_API_KEY is required (see `Settings.from_env`)."""
+    if need is not None:
+        return need
+    try:
+        from kaibot.risk import profiles
+
+        return profiles.intraday_enabled()
+    except Exception:
+        return True
+
+
 @dataclass(frozen=True)
 class Settings:
     alpaca_key: str
     alpaca_secret: str
     supabase_url: str
     supabase_service_key: str
-    fred_key: str
+    fred_key: str  # "" when not needed (E36-12): read only by the retired intraday path's VIX loader
     data_dir: Path
     engine_name: str = "engine"
 
     @classmethod
-    def from_env(cls, *, strict_switches: bool = True) -> Settings:
+    def from_env(cls, *, strict_switches: bool = True, need_fred: bool | None = None) -> Settings:
         """`strict_switches=False` (the watchdog only): a bad behaviour switch is logged, not fatal. The watchdog reads
         none of them, and a typo in one must not also stop the process that protects the open positions while the
         engine refuses to start (QA-Ops on #588). The two it does read, KAIBOT_DATA_DIR and KAIBOT_ENGINE_NAME, stay
-        strict."""
+        strict.
+
+        Audit 6, E36-12 (#1592): FRED_API_KEY is read only by the intraday path's VIX loader. `need_fred`: False
+        (the watchdog) never requires it; None (the engine) requires it only when config/profiles.yaml has
+        `intraday.enabled: true` (an unreadable file: required, as before); True always."""
         from kaibot.common import switches  # M10 1.23 (#448)
 
         env_file = switches.get("KAIBOT_ENV_FILE")
@@ -53,7 +69,8 @@ class Settings:
                 os.environ[name] = os.environ[alias]
         missing = [
             k
-            for k in ("ALPACA_API_KEY", "ALPACA_SECRET", "SUPABASE_SERVICE_KEY", "FRED_API_KEY")
+            for k in ("ALPACA_API_KEY", "ALPACA_SECRET", "SUPABASE_SERVICE_KEY",
+                      *(("FRED_API_KEY",) if _needs_fred(need_fred) else ()))
             if not os.environ.get(k)
         ]
         if missing:
@@ -81,7 +98,7 @@ class Settings:
             alpaca_secret=os.environ["ALPACA_SECRET"],
             supabase_url=os.environ["SUPABASE_URL"].rstrip("/"),
             supabase_service_key=os.environ["SUPABASE_SERVICE_KEY"],
-            fred_key=os.environ["FRED_API_KEY"],
+            fred_key=os.environ.get("FRED_API_KEY", ""),
             data_dir=data_dir or ROOT / "data" / "live",
             engine_name=engine_name,
         )

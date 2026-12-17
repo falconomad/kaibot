@@ -131,6 +131,9 @@ def build(settings: Settings) -> Engine:
     if intraday:
         from kaibot.engine.market import LiveMarket
 
+        if not settings.fred_key:  # E36-12 (#1592): asked for only when the intraday path runs (Settings.from_env)
+            raise SystemExit("missing settings: FRED_API_KEY (the intraday path's VIX filter reads it)")
+
         market = LiveMarket(
             data, sorted(etf_of), etf_of, cfg["market"], settings.data_dir / "history",
             vix_loader(settings.fred_key),
