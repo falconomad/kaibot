@@ -89,7 +89,7 @@ def test_many_revisions_raise_the_alarm(tmp_path, capsys):
     past = [d for d in DAYS if d <= K][-40:-10]
     api.revise = {(s, d): 1.0 for s in ("AAA", "BBB") for d in past}
     api.upto = date(2026, 12, 11)
-    assert fd.download(args(), api, REQS, root, NOW + timedelta(days=1)) == 0
+    assert fd.download(args(), api, REQS, root, NOW + timedelta(days=1)) == 4  # #1526: the store is held
     rep = json.loads(db.revisions_report_path(root).read_text())
     assert rep["values"] > db.REVISION_ALARM and rep["verdict"] == "ALARM"
     assert "WARNING" in capsys.readouterr().out

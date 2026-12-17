@@ -30,6 +30,8 @@ case "$*" in
   *fetch_daily_close*) [ "${CLOSE_RC:-0}" = 0 ] && echo "OK: 2 held stocks' closes written" \
                      || echo "FAIL: daily_close not written"
                      exit "${CLOSE_RC:-0}" ;;
+  *fetch_alarms*) echo "$*" >> alarms.txt; echo "${ALARMS_OUT:-OK: no data alarm tonight}"
+                 [ -n "${ALARMS_OUT:-}" ] && exit 1; exit 0 ;;
   *healthcheck*) echo "$*" >> pinged.txt; exit 0 ;;
   *--check*) mkdir -p data/daily/check
              echo "Bar integrity: 2 keys: 2 clean, 0 warn, 0 error." > data/daily/check/integrity.txt
@@ -57,10 +59,10 @@ def repo(tmp_path):
 
 def sh(repo: Path, *args: str, rc: int = 0, stdout=None, pit: int = 0,
        envelope: int = 0, holdings: int = 0, second: int = 0, close: int = 0,
-       fetch: int = 0) -> subprocess.CompletedProcess:
+       fetch: int = 0, alarms: str = "") -> subprocess.CompletedProcess:
     env = {**os.environ, "KAIBOT_ENV_FILE": str(repo / ".env"), "CHECK_RC": str(rc), "PIT_RC": str(pit),
            "ENVELOPE_RC": str(envelope), "HOLDINGS_RC": str(holdings), "SECOND_RC": str(second), "CLOSE_RC": str(close),
-           "FETCH_RC": str(fetch),
+           "FETCH_RC": str(fetch), "ALARMS_OUT": alarms,
            "KAIBOT_FORMER_MEMBERS": str(repo / "none.csv")}
     return subprocess.run(["bash", str(repo / "scripts" / "fetch_daily.sh"), *args], cwd=repo, env=env, text=True,
                           stdout=stdout if stdout is not None else subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -189,3 +191,27 @@ def test_a_failed_download_is_the_exit_code_and_stops_before_the_checks(repo):
     p = sh(repo, fetch=1)
     assert p.returncode == 1
     assert "Checking the session envelope" not in p.stdout
+
+
+def test_d6_5_a_held_store_exits_4_pings_once_and_runs_no_check(repo):
+    """#1526 (D6-5): exit 4 of the download = a mass revision holds the store: one /fail ping, exit 4, no checks."""
+    (repo / "scripts" / "healthcheck.py").write_text("# stand-in\n")
+    p = sh(repo, fetch=4, alarms="ALARM: revisions: Alpaca revised 18000 stored value(s) ... HELD")
+    assert p.returncode == 4, p.stdout
+    assert "Checking (offline)" not in p.stdout
+    assert "--revisions-only" in (repo / "alarms.txt").read_text()
+    (call,) = (repo / "pinged.txt").read_text().splitlines()
+    assert " fail daily data: ALARM: revisions: Alpaca revised 18000" in call
+
+
+def test_d6_5_a_second_source_or_holdings_warn_is_pinged_and_never_changes_the_exit_code(repo):
+    """#1526 (D6-5): the night's data alarms go out as one /fail ping; the exit code stays the integrity check's."""
+    (repo / "scripts" / "healthcheck.py").write_text("# stand-in\n")
+    p = sh(repo)
+    assert p.returncode == 0 and not (repo / "pinged.txt").exists()
+    call = (repo / "alarms.txt").read_text()
+    assert "--second-source OK: 2 keys compared" in call and "--holdings WARN: 2026-12-07: NEWCO" in call
+    assert "== data alarms" in (repo / "logs" / "fetch_daily.log").read_text()
+    p = sh(repo, rc=3, alarms="ALARM: second_source: WARN: 300 closes differ")
+    assert p.returncode == 3
+    assert " fail daily data: ALARM: second_source: WARN" in (repo / "pinged.txt").read_text()
