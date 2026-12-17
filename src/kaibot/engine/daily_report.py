@@ -11,7 +11,7 @@ Runtime (measured 12 Nov 2026 on 2 shared CPUs, a synthetic store of 730 stocks 
 Each run is one continuous $100k account of one frozen configuration through `engine/daily.run_daily`: the
 strategy plug-in decides after each close, the shared ATR sizing rule sizes, `SimBroker` fills at the next
 closing auction (cost model v1 with impact, as pre-registered), the ledger stand-in books. The Gate B marks
-(`replay.multiday_core.gate_b`, the one implementation of the pass marks) are judged on those accounts:
+(`replay.multiday_core.gate_b`; mark 1 as config/gate_v2.yaml reads it, S6-32) are judged on those accounts:
 
 - marks 1, 2: the base version (base fill, 1x costs, 100% exposure cap, hold through earnings) against SPY total
   return from the daily store (price-only SPY beside it);
@@ -199,10 +199,28 @@ def list_sha(tickers) -> str:
     return hashlib.sha256(",".join(sorted({str(t).upper() for t in tickers})).encode()).hexdigest()[:8]
 
 
+_GATE_V2 = None
+
+
+def mark_1_pre_declared(net: pd.Series) -> dict:
+    """S6-32 (audit 6, #1597): Gate B mark 1 as config/gate_v2.yaml pre-declares it (`gate_v2.mark_1`) on a daily
+    net return series: {"met", "numbers", "limit", "why"}. The report's marks 1, 4, 5 and 6 read it
+    (`multiday_core.mark1`), so the engine report and the gate say the same thing."""
+    global _GATE_V2
+    from kaibot.evaluation import gate_v2
+
+    if _GATE_V2 is None:
+        _GATE_V2 = gate_v2.GateV2.load(ROOT)
+    return gate_v2.mark_1(_GATE_V2, net)
+
+
 def run_stats(run: DailyRun) -> dict:
     from kaibot.replay import multiday_core as mc
 
     st = mc.account_stats(run.book)
+    net = pd.Series(mc.daily_returns(run.book),
+                    index=pd.DatetimeIndex(pd.to_datetime([str(r["date"]) for r in run.book.daily])))
+    st["mark_1_gate_v2"] = mark_1_pre_declared(net)
     od = run.ledger.overdrafts
     eq = {str(r["date"]): r["end"] for r in run.book.daily}
     st.update({"new_entries": len(run.opened), "skipped_under_one_share": run.skipped,
