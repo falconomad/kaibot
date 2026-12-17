@@ -1631,8 +1631,8 @@ def render_sleeve(rep: dict) -> str:
         dp = n3.get("drawdown_percentile")
         line += f"; drawdown percentile {dp:.1f}" if dp is not None else "; drawdown percentile not in the report"
         if str(n3.get("kind") or "").startswith("exposure_matched"):  # S6-33 (audit 6): say where S3's runs come from
-            line += ("; the random portfolios are simulated by the research harness (`replay.multiday.Engine`), not "
-                     "by the engine with `SimBroker`: a harness number beside the rule's engine run")
+            line += ("; the random portfolios are simulated by the research harness (the replay package's multi-day "
+                     "engine), not by the engine with `SimBroker`: a harness number beside the rule's engine run")
         out.append(line + ".")
     n4 = m["s4"]["numbers"]
     if n4.get("dsr") is not None:

@@ -18,4 +18,5 @@ def test_s6_33_the_sleeve_page_names_the_harness_behind_an_exposure_matched_cont
     harness["marks"]["s3"]["numbers"]["kind"] = "exposure_matched"
     text = g3.render_sleeve(harness)
     line = next(x for x in text.splitlines() if x.startswith("- Control:"))
-    assert "simulated by the research harness (`replay.multiday.Engine`)" in line and "not by the engine" in line
+    assert "simulated by the research harness (the replay package's multi-day engine)" in line
+    assert "not by the engine" in line
