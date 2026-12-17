@@ -86,12 +86,17 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
 
 def _hunt_run(seed: int) -> tuple[int, bool, list[str]]:
     """The hunt's run of a seed (#859): its violations, so the caller can look for the plant's word."""
+    import net_guard
     from world import run_seed
 
+    net_guard.take()
     try:
         res = run_seed(seed)
     except Exception as e:
         return seed, False, [f"the simulation raised {type(e).__name__}: {e}"]
+    tried = net_guard.take()
+    if tried:  # T6-13 (#1688): as `_run` (#1440): an attempt to reach a blocked host fails the seed
+        return seed, False, ["tried to reach a blocked host (#1440): " + "; ".join(tried)]
     return seed, res.ok, list(res.violations)
 
 

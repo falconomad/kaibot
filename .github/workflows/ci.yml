@@ -85,8 +85,8 @@ jobs:
         # changed file (TESTS); `full` runs everything
         # #256: the SQL tests get a throwaway local Postgres 16 with every migration (tests/pg_scratch.py; the runner
         # has the binaries); `-rs` prints why anything is skipped, and more skips than docs/ops/skipped_tests.md
-        # accounts for (KAIBOT_MAX_SKIPPED, per part) fail the part
-        env: {KAIBOT_TEST_SHARD: "${{ matrix.shard }}", KAIBOT_TEST_PG_AUTO: "1", KAIBOT_MAX_SKIPPED: "3",
+        # accounts for (KAIBOT_MAX_SKIPPED, per part) fail the part, and so does a skip the doc does not name (T6-13)
+        env: {KAIBOT_TEST_SHARD: "${{ matrix.shard }}", KAIBOT_TEST_PG_AUTO: "1", KAIBOT_MAX_SKIPPED: "4",
               KAIBOT_REQUIRE_SANDBOX: "1", TESTS: "${{ needs.changes.outputs.pytest_args }}"}
         run: |
           (while sleep 2; do free -m | awk '/^Mem:/{print $3}'; done) > mem.txt & sampler=$!

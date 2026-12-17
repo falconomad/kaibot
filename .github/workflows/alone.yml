@@ -1,0 +1,52 @@
+# Audit 6, T-7 (#1688): every test file run ALONE (`pytest <file>`, its own process), once a week. A test that
+# passes in the full run only because another file imported first put something on sys.path (or set a module-level
+# state) is red here. Such a test misleads the weekly mutation run (mutmut runs only the tests that reach a function)
+# and the docs-only `subset` mode of ci.yml (scripts/ci_changes.py), which both run a few files without the rest.
+# No secret, no write; the failing files are listed in the step summary.
+name: alone
+on:
+  schedule:
+    - cron: "37 5 * * 0"  # Sundays 05:37 UTC (no market, no deploy window; after the mutation run starts)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alone
+  cancel-in-progress: false
+env:
+  PYTHONHASHSEED: "0"
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version-file: .python-version}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with: {version: "0.11.32", enable-cache: true}
+      - run: uv sync --locked
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0  # the sandbox tests, as in ci.yml
+      - name: each file of this part alone
+        env: {PART: "${{ matrix.part }}", PARTS: "6", KAIBOT_TEST_PG_AUTO: "1"}
+        run: |
+          failed=""; n=0
+          for f in $(git ls-files 'tests/**/test_*.py' 'tests/test_*.py' | sort -u); do
+            n=$((n + 1)); [ $(( (n - 1) % PARTS )) -eq "$PART" ] || continue
+            rc=0; uv run pytest -q -p no:cacheprovider -p no:xdist "$f" > out.txt 2>&1 || rc=$?
+            # 5: nothing collected (a file of helpers only); anything else non-zero is a failure of the file alone
+            if [ "$rc" != 0 ] && [ "$rc" != 5 ]; then
+              failed="$failed $f"; echo "::error file=$f::fails when run alone (exit $rc)"; tail -40 out.txt
+            fi
+          done
+          if [ -n "$failed" ]; then
+            { echo "### Test files that fail when run alone (part $PART)"; for f in $failed; do echo "- \`$f\`"; done; } \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "part $PART: every file passes alone" >> "$GITHUB_STEP_SUMMARY"
