@@ -50,9 +50,10 @@ def test_0082_is_additive_and_every_function_checks_its_caller_first():
     assert "insert into kaibot.rule_test_request" not in s
 
 
-def test_the_migration_record_lists_0082_as_pending():
+def test_the_migration_record_lists_0082():
+    # pending until Product applied it on 15 Dec 2026; the record then names the date and the history row
     doc = (ROOT / "docs" / "ops" / "migrations_pending.md").read_text()
-    assert re.search(r"^- 0082: \*\*pending\*\*", doc, re.M)
+    assert re.search(r"^- 0082: \*\*(pending|applied [^*]*2026[^*]*)\*\*", doc, re.M)
     assert "migrations/0082_rule_test_runner.sql" in doc
 
 
