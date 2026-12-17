@@ -48,7 +48,7 @@ import json
 import sqlite3
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -60,7 +60,7 @@ from kaibot.engine import daily_report as dr  # noqa: E402
 from kaibot.engine.daily import DailyData, decide_after_close, run_daily, sessions_window  # noqa: E402
 from kaibot.engine.live_daily import FULL_INDEX  # noqa: E402
 from kaibot.evaluation import holdout, tracking  # noqa: E402
-from kaibot.risk.profiles import live_universe, load_profiles, rule_exposure_pct  # noqa: E402
+from kaibot.risk.profiles import load_profiles, rule_exposure_pct  # noqa: E402
 from kaibot.strategies import momentum as mom  # noqa: E402
 
 RULE = "trend_momentum"
@@ -232,16 +232,79 @@ def replay(data: DailyData, rule: str, level: str, equity: float, first: str, la
     return ret, targets, sizes
 
 
-def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dict]) -> dict[str, dict | None]:
+def wide_from(decisions: dict[str, dict]) -> str | None:
+    """S6-30 (#1573): the first journalled decision session the live engine took on the full-index view
+    (`md_decision.universe.universe == "full_index"`, `live_daily.decision_universe`), else None (every decision on
+    the narrow view, tickers only)."""
+    wide = sorted(s for s, b in decisions.items() if ((b or {}).get("universe") or {}).get("universe") == FULL_INDEX)
+    return wide[0] if wide else None
+
+
+def apply_live_boundary(data: DailyData, decisions: dict[str, dict], ms=None, sectors=None,
+                        universe_sectors=None) -> dict:
+    """S6-30 (#1573): the live loader's own boundary on the replay's view, session by session as the journal records
+    it, so the replay and the acceptance check name a stock the way the journal does. Changes `data` in place.
+
+    - Before the first full-index decision (`wide_from`; all of it when there is none): the narrow view, as
+      `live_daily.StoreLoader` without `wide` (`tickers_only`, audit 3 E-1): a store key (SYMBOL@ASOF) is never
+      tradable, never a member.
+    - From it on: the wide view (#849, `live_daily.wide_boundary`): every key of a member (or of a company still
+      trading) is renamed to its ticker on the view's last session (`widen`); a key left, or a member without a
+      sector, is held back on every row (`tickers_only`). The renamed columns stay out of the tradable set on the
+      rows before the switch, as they were out of the narrow live view then.
+
+    The map is taken once, on the view's last session (the record's), where the live engine took it each evening:
+    a ticker that changed inside the record is the one difference, and a held name the view then lacks is named by
+    `decide_on_live_holdings`, never a KeyError. `ms`, `sectors`, `universe_sectors`: the membership, the
+    company -> sector ETF map and the universe file's sectors (the live loader's; given in tests).
+    {"wide_from", "renamed", "kept", "no_sector", "not_mapped"}."""
+    from kaibot.engine.live_daily import tickers_only, widen
+
+    first = wide_from(decisions)
+    if first is None:
+        info = tickers_only(data)
+        return {"wide_from": None, "renamed": 0, "kept": {}, "no_sector": [], "not_mapped": info["not_mapped"]}
+    wide = widen(data, ms, sectors or {}, universe_sectors or {})
+    cut = int(np.searchsorted(data.dates, np.datetime64(first, "D"), side="left"))
+    renamed = [data.col(t) for t in wide["ticker_key"]]
+    if renamed and cut > 0:  # the narrow live view before the switch: these were keys, never tradable or members
+        data.ok[:cut, renamed] = False
+        if data.member is not None:
+            data.member[:cut, renamed] = False
+    info = tickers_only(data, wide["no_sector"])
+    data.notes["ticker_key"] = dict(wide["ticker_key"])
+    return {"wide_from": first, "renamed": len(renamed), "kept": dict(wide["kept"]),
+            "no_sector": list(wide["no_sector"]), "not_mapped": info["not_mapped"]}
+
+
+def live_boundary_inputs(universe_file: Path, data_dir: Path, today) -> tuple:
+    """(membership, company -> sector ETF, universe file sectors) as `live_daily.StoreLoader` reads them for the wide
+    view (D4-7: the membership in force on `today`, the record's last session)."""
+    import yaml
+
+    from kaibot.ingest.sp500_pit import Membership, read_sectors
+    from kaibot.replay import multiday_core as mc
+
+    ms = Membership.load(universe=universe_file, store=data_dir / "daily", today=today)
+    return ms, read_sectors(), mc.universe_sectors(yaml.safe_load(universe_file.read_text()))
+
+
+def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dict],
+                            skipped: dict[str, str] | None = None) -> dict[str, dict | None]:
     """#874: the acceptance check's replay side. For each journalled decision (session -> `md_decision` body), the
     decision core (`decide_after_close`, the one the live path calls) on the replay's view of that evening, with the
     book the journal says the live engine held then (`held`) and its fill session. The free-running replay keeps its
     own book: SimBroker fills every order at the close, so once the paper venue left an order unfilled (18 Nov 2026:
     23 of 30 market-on-close buys expired) its target lists differ by the names only one book holds, which is a fill
-    difference and not the decision. Call it after `replay` on the same `data`, so the same universe masks apply."""
+    difference and not the decision. Call it after `replay` on the same `data`, so the same universe masks apply.
+
+    A held name the live engine itself found outside its view (`outside_view`, audit 3 E-2) is left out of the
+    holdings and sold, as the live path does (`sold_outside`). S6-30 (#1573): a held name the replay's view has no
+    column for, where the live view had one, is not looked up (it raised KeyError and stopped the job before any
+    page was written): that session is not compared and is named in `skipped` (session -> why)."""
     from datetime import date as _date
 
-    from kaibot.engine.live_daily import target_to_json
+    from kaibot.engine.live_daily import sold_outside, target_to_json
 
     strategy = mom.VERSIONS[rule]
     out: dict[str, dict | None] = {}
@@ -251,8 +314,15 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
             fill = _date.fromisoformat(str(body.get("fill_session") or ""))
         except (KeyError, ValueError):
             continue  # a session the view does not hold, or a record without its fill session: not compared
-        held = {str(s): float(q) for s, q in (body.get("held") or {}).items()}
-        out[session] = target_to_json(decide_after_close(strategy, data, k, fill, held))
+        outside = {str(s): str(w) for s, w in (body.get("outside_view") or {}).items()}
+        held = {str(s): float(q) for s, q in (body.get("held") or {}).items() if str(s) not in outside}
+        missing = sorted(s for s in held if s not in data._col)
+        if missing:
+            if skipped is not None:
+                skipped[session] = ("the live book held " + ", ".join(missing) + ", which the replay's view has no "
+                                    "column for")
+            continue
+        out[session] = target_to_json(sold_outside(decide_after_close(strategy, data, k, fill, held), outside))
     return out
 
 
@@ -355,10 +425,13 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
     causes = tracking.session_causes(whole["dates"], targets, decisions or {}, unfilled or ())
     pooled = {"tracking": whole, "causes": tracking.cause_split(whole, causes), "session_causes": causes}
     active = tracking.active_vs_spy(live, spy) if spy is not None else None  # #1270 R-15
+    if short := tracking.coverage_gap(whole):  # S6-31 (#1574): said at the top of the page, and by the alarm
+        notes = [f"**Alarm: {short}.**", *notes]
     return {"rule": RULE, "run": run, "as_of": as_of, "written": written or datetime.now(UTC).date().isoformat(),
             "pooled": {"stop_rule_2_fired": whole["stop_rule_2_fired"], "judged": whole["judged"],
                        "longest_breach": whole["longest_breach"], "mean_abs_bp": whole["mean_abs_bp"],
                        "sessions": whole["sessions"], "causes": pooled["causes"],
+                       "missing_in_replay": whole["missing_in_replay"],  # S6-31: read by `tracking.alarm`
                        "session_causes": causes},
             "breaks": [b.date().isoformat() for b in breaks],
             "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
@@ -420,24 +493,32 @@ def main(argv: list[str] | None = None) -> dict:
         holdout.enforce(script=__file__, end=None, rule=RULE, opening=a.open_holdout, data=data_dir)
         market, _ = dr.load_store(data_dir, Path(a.universe_file), "pit", "2016-01-04", last)
         data = DailyData.from_market(market)
+        # S6-30 (#1573): the live view's boundary, session by session as the journal records it (tickers only, then
+        # the full index's ticker names), before anything looks a journalled name up in the view
+        wide_inputs = (live_boundary_inputs(Path(a.universe_file), data_dir, date.fromisoformat(last))
+                       if wide_from(decisions) else (None, None, None))
+        boundary = apply_live_boundary(data, decisions, *wide_inputs)
+        if boundary["wide_from"]:
+            notes.append(f"The live universe is the full index (#849) from the decision of {boundary['wide_from']}: "
+                         f"the replay names {boundary['renamed']} store keys by their tickers from then on, as the "
+                         "live view does, and trades none of them before.")
         # #1483: the paper fills' slippage, from the minute bars of the traded sessions (same hold-out read)
         slippage = fill_slippage(fc_orders(rec), data_dir, last, data)
         # #1484: the same minute history at the journalled send minutes, for the second replay below
         sm_prices = send_minute_inputs(fc_orders(rec), data_dir, last, data)
     universe_of = {s: (b.get("universe") or {}).get("tradable") for s, b in decisions.items()}
     breaks = tracking.universe_breaks(universe_of, () if a.fixture else KNOWN_BREAKS)
-    if not a.fixture and live_universe() == FULL_INDEX:  # #849 switched on: keys trade under their tickers
-        notes.append("The live universe is the full index (#849): the replay does not apply its ticker boundary yet, "
-                     "so its target lists name store keys where the journal names tickers.")
-    rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks,
-                                 live_boundary=live_universe() != FULL_INDEX) if not a.fixture else (rep0, tg0, {})
+    rep, rep_targets, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last,
+                                 breaks) if not a.fixture else (rep0, tg0, {})
     send_minute = None
     if sm_prices is not None:  # #1484: a second replay, at the journalled send minute (information, not the stop rule)
         rep_send, _, _ = replay(data, RULE, run["level"], float(run["amount_usd"]), first, last, breaks,
-                                live_boundary=live_universe() != FULL_INDEX, send_minute=sm_prices[:2])
+                                send_minute=sm_prices[:2])
         send_minute = send_minute_section(live, rep, rep_send, sm_prices[2])
     # #874: the check proper: the same view with the journal's holdings (after `replay`: the same universe masks)
-    checked = decide_on_live_holdings(data, RULE, decisions) if decisions else None
+    skipped: dict[str, str] = {}
+    checked = decide_on_live_holdings(data, RULE, decisions, skipped) if decisions else None
+    notes += [f"Decision {s} is not compared: {why} (S6-30)." for s, why in sorted(skipped.items())]
     as_of = live.index[-1].date().isoformat()
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
                  decided={s: decided_note(b) for s, b in decisions.items()}, decisions=decisions,
@@ -450,6 +531,9 @@ def main(argv: list[str] | None = None) -> dict:
                                                  default=str) + "\n")
     print(res["page"])
     print(f"wrote {out / RULE}.md and .json at {datetime.now(UTC).isoformat(timespec='seconds')}")
+    short = tracking.coverage_gap(res["pooled"])
+    if short:  # S6-31 (#1574): the page is written (and carries the alarm), but the run is not "ok"
+        sys.exit(f"the replay does not cover the paper record: {short}")
     return res
 
 
