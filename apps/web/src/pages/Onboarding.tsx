@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo } from "../components/Logo";
 import { useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { api, type Level } from "../lib/api";
 import { BOOK_LEVELS, LEVELS } from "../lib/model";
-import { dateWord, money } from "../lib/fmt";
-import { holding, runInProgress, startLabel, stocksWord } from "../lib/startover";
+import { dateWord, money, timeBoth } from "../lib/fmt";
+import { holding, pendingNewRun, runInProgress, startLabel, stocksWord } from "../lib/startover";
+import { intentKeys } from "../lib/intentkey";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { experimentsOf } from "../components/Experiment";
@@ -30,14 +31,19 @@ export function Onboarding() {
   const [amountFromPot, setAmountFromPot] = useState(false);
   const nav = useNavigate();
   const qc = useQueryClient();
+  // W6-2 (#1576): one key per intent (this amount and level), kept until the server answers: a retry after a lost
+  // answer sends the same key and kb_new_run queues one command
+  const keys = useRef(intentKeys()).current;
   const start = useMutation({
-    mutationFn: () => api.newRun(amount, level),
-    onSuccess: () => { qc.invalidateQueries(); nav("/"); },
+    mutationFn: (v: { amount: number; level: Level }) => api.newRun(v.amount, v.level, keys.key("new_run", v)),
+    onSuccess: (_r, v) => { keys.done("new_run", v); qc.invalidateQueries(); nav("/"); },
   });
   // What the engine runs now: with the multi-day path on (heartbeat `experiments`, #205) the contract says that the
   // paper experiment holds stocks overnight. No heartbeat, or an older engine: the day-only contract, as before.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
   const exps = experimentsOf(health.data?.heartbeat).filter((e) => e.experiment);
+  // W6-2: a new run already waits for the engine: say so and do not queue a second one
+  const waiting = pendingNewRun(health.data?.pending_commands);
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, retry: false });
   const current = runInProgress(runs.data);
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
@@ -160,7 +166,10 @@ export function Onboarding() {
             )}
             {/* #1335 h: no machine or check interval in the owner's words; the times match Home's start banner */}
             <p className="muted">{NAME} starts it at the next open. If the market is open now, it starts within a few minutes.</p>
-            {start.isError && <p className="loss" role="alert">{String(start.error)}</p>}
+            {waiting && <p className="banner warn" role="status" style={{ marginBottom: 0 }}><b>A new run is already waiting for {NAME}</b> (sent {timeBoth(waiting.ts)}).
+              It starts when {NAME} picks it up; a second one is not sent.</p>}
+            {start.isError && <p className="loss" role="alert">The new run was not confirmed: {start.error instanceof Error ? start.error.message : String(start.error)}.
+              Press again to retry; the same request is queued only once.</p>}
           </section>
         )}
 
@@ -169,8 +178,8 @@ export function Onboarding() {
           <span className="spacer" />
           {step < 4
             ? <button className="primary" disabled={!canNext} onClick={() => setStep(step + 1)}>Next</button>
-            : <button className={current ? "destructive" : "primary"} disabled={start.isPending || (!!current && !held)}
-                onClick={() => start.mutate()}>{start.isPending ? "Queuing…" : startLabel(held, !!current)}</button>}
+            : <button className={current ? "destructive" : "primary"} disabled={start.isPending || (!!current && !held) || !!waiting}
+                onClick={() => start.mutate({ amount, level })}>{start.isPending ? "Queuing…" : startLabel(held, !!current)}</button>}
         </div>
         </>}
       </main>

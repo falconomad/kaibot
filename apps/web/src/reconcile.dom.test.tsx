@@ -84,7 +84,7 @@ describe("Engine page: books and broker", () => {
     await settle();
     expect(sent.command).toHaveBeenCalledTimes(1);
     expect(sent.command).toHaveBeenCalledWith("accept_reconcile", { reason: "a broker fee the books don't include",
-      shown: [{ kind: "quantity", symbol: "XOM", offset: -2 }, { kind: "cash", symbol: null, offset: -2.75 }] });
+      shown: [{ kind: "quantity", symbol: "XOM", offset: -2 }, { kind: "cash", symbol: null, offset: -2.75 }] }, expect.any(String));
     expect(said().join(" ")).toContain("Sent. The engine reads the broker once more");
     expect(button().disabled).toBe(true); // one acceptance per look
 
@@ -122,7 +122,7 @@ describe("Engine page: books and broker", () => {
     await activate(button());
     await settle();
     expect(sent.command).toHaveBeenCalledWith("accept_reconcile", { reason: "a broker fee",
-      shown: [{ kind: "quantity", symbol: "XOM", offset: -3 }, { kind: "cash", symbol: null, offset: -2.75 }] });
+      shown: [{ kind: "quantity", symbol: "XOM", offset: -3 }, { kind: "cash", symbol: null, offset: -2.75 }] }, expect.any(String));
   });
 
   it("the engine refuses while the sheet is still open: 'Sent' gives way to the reason, and the owner can accept again", async () => {
@@ -146,8 +146,12 @@ describe("Engine page: books and broker", () => {
     await settle();
     expect(sent.command).toHaveBeenCalledTimes(2);
     expect(sent.command).toHaveBeenLastCalledWith("accept_reconcile", { reason: "a broker fee",
-      shown: [{ kind: "quantity", symbol: "XOM", offset: -3 }, { kind: "cash", symbol: null, offset: -2.75 }] });
+      shown: [{ kind: "quantity", symbol: "XOM", offset: -3 }, { kind: "cash", symbol: null, offset: -2.75 }] }, expect.any(String));
     expect(said().join(" ")).toContain("Sent."); // the old refusal is not an answer to the second send
+    // W6-2 (#1576): each answered acceptance is its own intent: the second send has a new key
+    const [k1, k2] = sent.command.mock.calls.map((c: unknown[]) => c[2]);
+    expect(k1).toBeTruthy();
+    expect(k2).not.toBe(k1);
   });
 
   it("nothing to accept here: a failed read, an unknown fill, or a list cut short", async () => {

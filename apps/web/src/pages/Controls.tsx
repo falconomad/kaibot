@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sheet } from "../components/Sheet";
 import { bookTotals } from "../lib/book";
-import { flattenWords, pauseLine } from "../lib/controlwords";
+import { flattenWords, pauseControl, pauseLine } from "../lib/controlwords";
 import { serverNow } from "../lib/serverclock";
 import { api, type CommandKind, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
@@ -52,6 +52,8 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const pending = overview.pending_commands.filter((p) => p.kind !== "flatten_and_stop");
   const plan = levelPlan(run, overview.segments);
   const paused = run.status === "paused";
+  // W6-1 (#1575): the button follows the newest waiting pause or resume, so a queued resume can be taken back
+  const pc = pauseControl({ paused, pending: overview.pending_commands });
   const ended = !["scheduled", "running", "paused"].includes(run.status);
   return (
     <section className="card" aria-labelledby="ctl-h">
@@ -60,7 +62,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
         {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-          <button className="full-sm" disabled={cmd.isPending} onClick={() => send(paused ? "resume" : "pause")}>{paused ? "Resume buying" : "Pause buying"}</button>
+          <button className="full-sm" disabled={cmd.isPending} onClick={() => send(pc.kind)}>{pc.label}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>Change level on the Rule page ›</Link>
