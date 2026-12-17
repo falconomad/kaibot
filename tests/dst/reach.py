@@ -65,13 +65,24 @@ ROWS: dict[str, tuple[str, Callable[[dict, list[str]], bool]]] = {
     "official_close_7b": ("a session's books judged at its close plus 30 minutes (7b)",
                           lambda s, t: "7b" in s.get("close_checks", [])),
     "liveness_kept": ("a liveness seed's kept fault hits", lambda s, t: bool(s.get("kept"))),
+    # audit 6, T-3 (#1684): the kinds the seeds draw since then (world.SEED_EVENTS)
+    "halt_with_feed": ("a stock halted while the engine reads the halt feed",
+                       lambda s, t: {"halt", "halt_feed"} <= set(s.get("host", []))),
+    "journal_fail": ("the journal's disk fails and the engine lives through it",
+                     lambda s, t: s.get("journal_write_fails", 0) > 0),
+    "clock_back": ("the Mac's clock runs fast and steps back", lambda s, t: "clock_back" in s.get("host", [])),
+    "ca_rename": ("a held stock changes its ticker", lambda s, t: "symbol_change" in s.get("corporate_actions", [])),
+    "ca_stock_merger": ("a held stock is bought for the acquirer's shares",
+                        lambda s, t: "stock_merger" in s.get("corporate_actions", [])),
+    "dividend": ("the venue pays a dividend", lambda s, t: s.get("dividends", 0) > 0),
 }
 # every drawn fault kind of DEFAULT_FAULTS is a row too ("fault <kind>")
 FAULT_KINDS = ("submit_timeout_accepted", "submit_timeout_lost", "lookup_lag", "listing_lag", "cancel_lost",
                "cancel_late", "fill_duplicate", "fill_dropped", "partial_fill", "hold", "rate_limit", "clock_skew",
                "mark_bad", "quote_stale", "quote_missing", "quote_zero", "quote_crossed", "write_fail",
                "write_timeout", "write_twice", "read_fail", "sale_refused", "endpoint_down", "lease_renew_fail",
-               "ca_split", "ca_spinoff", "ca_merger", "network_down")
+               "ca_split", "ca_spinoff", "ca_merger", "network_down",
+               "submit_refused", "auth_burst", "duplicate_answer")  # audit 6, T-3 (#1684)
 # the rows the per-PR budget must reach (all of them but those a run of the budget meets too rarely to require;
 # they are still counted in the table)
 REQUIRED = (*ROWS, *(f"fault {k}" for k in FAULT_KINDS))

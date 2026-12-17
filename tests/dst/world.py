@@ -167,16 +167,16 @@ DIVIDEND_SHARE = 0.3
 RESIZE_SHARE = 0.25
 RESIZE_SPIKES = (1.3, 1.45, 1.6)
 DIVIDEND_P = (0.35, 0.6, 0.9)
-# The engine defects the dividend venue found, each held by a switch until Backend-quant's fix is on main (engine
-# hold to the 16 Dec release); each has a strict xfail in test_dst_dividends.py that fails the day the fix lands,
-# and the seeds that draw it are listed on its issue (`run_seed.py <seed> --dividends` runs one with them on):
+# The engine defects the dividend venue found, each held by a switch until Backend-quant's fix was on main. All
+# three are fixed (test_dst_dividends.py runs each as a plain test) and the switches are on since audit 6, T-3
+# (#1684): the seeds draw dividends, a net that differs and a row listed twice (`dividend_draw`):
 #   #1395  a dividend accrued on shares bought in the ex-date session: almost every dividend seed reaches it, so
 #          until it is fixed the seeds draw dividends (`dividend_draw`) and the venue pays none (DIVIDEND_IN_SEEDS)
 #   #1307  a payment at a different net amount leaves the ledger at the accrued cash for good
 #   #1394  a DIV row listed twice in one read is booked as a second dividend
-DIVIDEND_IN_SEEDS = False
-DIVIDEND_NET_IN_SEEDS = False
-DIVIDEND_TWICE_IN_SEEDS = False
+DIVIDEND_IN_SEEDS = True
+DIVIDEND_NET_IN_SEEDS = True
+DIVIDEND_TWICE_IN_SEEDS = True
 
 
 def dividend_draw(seed: int) -> tuple[float, bool, bool]:
@@ -186,6 +186,23 @@ def dividend_draw(seed: int) -> tuple[float, bool, bool]:
     if rv.random() >= DIVIDEND_SHARE:
         return 0.0, False, False
     return rv.choice(DIVIDEND_P), rv.random() < 0.5, rv.random() < 0.5
+# audit 6, T-3 (#1684): kinds of event that existed only as hand-written single cases, now drawn by a share of the
+# seeds (live process's engine, three stocks, the new weeks), from their own stream (`seed_events`): nothing else a
+# seed draws moves. Each drawn seed gets one or two of them, on top of everything else it draws (kills, pauses, the
+# venue's faults), so they meet the combinations no hand-written case has:
+#   halt              ("halt", symbol, from, until) in `host`, with the trade-halt feed on (`halt_feed`)
+#   refused_buy       Forced("submit_refused", "|<symbol>|buy", n): the venue refuses the buy n times (403)
+#   auth_burst        Forced("auth_burst", "|<minute>"): every call of one to three minutes is refused 401
+#   duplicate_answer  Forced("duplicate_answer", "|<symbol>|buy", status): the buy is taken, answered as a duplicate
+#   ca_rename         Forced("ca_rename", "<symbol>|<session>"): a held stock changes its ticker before the open
+#   ca_stock_merger   Forced("ca_stock_merger", "<symbol>|<session>"): a held stock is bought for the acquirer's shares
+#   journal_fail      ("journal_fail", from, until) in `host`: the journal's disk fails for minutes
+#   clock_back        ("clock_back", at, seconds, since) in `host`: the Mac's clock runs fast and steps back
+SEED_EVENTS_SHARE = 0.3
+SEED_EVENTS = ("halt", "refused_buy", "auth_burst", "duplicate_answer", "ca_rename", "ca_stock_merger",
+               "journal_fail", "clock_back")
+
+
 # the band table of a band-mode run (trend_momentum at balanced): a 95% line of 0.01%, so the alert (a record, nothing
 # sold) is met about once a session, and a 99% line far beyond the simulation's gentle walks, so the band is read and
 # judged at every check and never ends the book (the book's end is its own tests' business: test_m11_book_band)
@@ -319,7 +336,7 @@ SAID = {  # the journal entries the trace shows, with the fields that tell the s
     "md_decision_lost": ("session", "fill_session", "why"),
     "md_cancel": ("day", "sides", "reason"), "md_withheld": ("session", "symbol", "why"),
     "md_book_end": ("drawdown_pct",), "reconcile": ("when", "ok"),
-    "stock_merger": ("symbol", "new_symbol", "qty", "cash"),  # #856: never in a seed (the merger is never drawn)
+    "stock_merger": ("symbol", "new_symbol", "qty", "cash"),  # #856; in seeds since audit 6 T-3 (`seed_events`)
 }
 
 
@@ -421,8 +438,8 @@ class Scenario:
     # decided by the real trend_momentum rule (`rule`, #862) or a scripted plan of 20-30 of them in rank order, the
     # run's cash binding, and the independent size check (invariant 15)
     book: int = 0
-    # audit 3, T-11 (#867): faults of the engine's own host, only when a hand-written scenario names them (never drawn:
-    # no seed's run changes). Each a tuple:
+    # audit 3, T-11 (#867): faults of the engine's own host, named by a hand-written scenario or, since audit 6 T-3
+    # (#1684), by a share of the seeds (`seed_events`). Each a tuple:
     #   ("journal_fail", from, until)    every journal append in [from, until) fails: sqlite's "disk I/O error"
     #                                    (a full or failing disk), nothing written
     #   ("clock_back", at, seconds[, since])  the Mac's wall clock runs `seconds` fast from `since` (default: an
@@ -643,7 +660,13 @@ class Scenario:
             if dividends is None:  # (`dividends=True`: every kind, the switches of the open issues aside)
                 dividend_net &= DIVIDEND_NET_IN_SEEDS
                 dividend_twice &= DIVIDEND_TWICE_IN_SEEDS
+        host: tuple = ()
+        halt_feed = False
+        if book_loop and not book and not liveness and week is not SUMMER:  # audit 6, T-3 (#1684): its own stream
+            extra, host, halt_feed = seed_events(seed, week, plan)
+            forced = (*forced, *extra)
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
+                   host=host, halt_feed=halt_feed,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
                    split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
@@ -658,6 +681,55 @@ class Scenario:
             if self.plan[day] is not None and (decidable is None or day in decidable):
                 last = self.plan[day]
         return () if self.flatten is not None else tuple(last or ())
+
+
+def seed_events(seed: int, week: Week, plan: dict) -> tuple[tuple, tuple, bool]:
+    """Audit 6, T-3 (#1684): a seed's draw of SEED_EVENTS, from its own stream: (forced venue faults, host faults,
+    halt feed on). Most seeds draw none. The events aim at the stocks and sessions where they matter: a buy the plan
+    sends, a stock the book holds, the send window of a fill session."""
+    rv = random.Random(f"kaibot-dst-t63-{seed}")
+    if rv.random() >= SEED_EVENTS_SHARE:
+        return (), (), False
+    _, d1, d2, d3 = week.evenings
+    kinds = rv.sample(SEED_EVENTS, rv.choice((1, 1, 2)))
+    buys = [(day, sym) for day in (d1, d2, d3) for sym in (plan.get(day) or ())]
+    held = [(day, sym) for day, sym in buys if day != d3]  # bought before the last session: held at a later open
+    forced: list = []
+    host: list = []
+    feed = False
+
+    def window(day: str) -> datetime:  # the start of the session's send window
+        return session_open(day) + timedelta(minutes=week.minutes(day) - 10)
+
+    for kind in kinds:
+        day = rv.choice((d1, d2, d3))
+        if kind == "halt":
+            sym = rv.choice(buys)[1] if buys else rv.choice(STOCKS)
+            a = window(day) + timedelta(minutes=rv.choice((-40, -5, 0, 2, 6)))
+            b = a + timedelta(minutes=rv.choice((3, 12, 60, 18 * 60)))
+            host.append(("halt", sym, a, b))
+            feed = True
+        elif kind == "refused_buy" and buys:
+            forced.append(Forced("submit_refused", f"|{rv.choice(buys)[1]}|buy", rv.choice((1, 2, 50))))
+        elif kind == "auth_burst":
+            start = window(day) + timedelta(minutes=rv.choice((-1, 0, 1, 3)))
+            for m in range(rv.choice((1, 2, 3))):
+                forced.append(Forced("auth_burst", "|" + (start + timedelta(minutes=m)).astimezone(UTC).strftime(
+                    "%Y%m%dT%H%M")))
+        elif kind == "duplicate_answer" and buys:
+            forced.append(Forced("duplicate_answer", f"|{rv.choice(buys)[1]}|buy", rv.choice((422, 429, 403))))
+        elif kind in ("ca_rename", "ca_stock_merger") and held:
+            bought, sym = rv.choice(held)
+            later = [x for x in (d2, d3) if x > bought]
+            forced.append(Forced(kind, f"{sym}|{rv.choice(later)}"))
+        elif kind == "journal_fail":
+            a = rv.choice((window(day) + timedelta(minutes=rv.choice((-2, 0, 1, 4))),
+                           et(day, week.close(day)) + timedelta(minutes=rv.choice((5, 40)))))
+            host.append(("journal_fail", a, a + timedelta(minutes=rv.choice((1, 3, 10)))))
+        elif kind == "clock_back":
+            at = window(day) + timedelta(minutes=rv.choice((-3, 1, 3, 30)))
+            host.append(("clock_back", at, rv.choice((30, 150, 600)), at - timedelta(minutes=rv.choice((20, 60)))))
+    return tuple(forced), tuple(host), feed
 
 
 # ---------------------------------------------------------------- the rule, the bars, the venue, the replica
@@ -2048,6 +2120,9 @@ class World:
         self.stats["close_checks"] = sorted({c for got in self.check.close_judged.values() for c in got})
         self.stats["band_alerts"] = self.check.kinds.get("md_book_band_alert", 0)
         self.stats["corporate_actions"] = sorted({a["kind"] for a in self.broker.actions})
+        # audit 6, T-3 (#1684): the host's faults the scenario named (tests/dst/reach.py)
+        self.stats["dividends"] = self.check.kinds.get("dividend", 0)
+        self.stats["host"] = sorted({f[0] for f in self.s.host} | ({"halt_feed"} if self.s.halt_feed else set()))
         return Result(self.s, self.violations, self.trace, self.stats)
 
 
