@@ -6,6 +6,7 @@ next session. Written before the fix."""
 
 from __future__ import annotations
 
+import world
 from world import THANKSGIVING, run_seed
 
 from kaibot.engine import live_daily as ld
@@ -23,6 +24,7 @@ def test_a_forward_split_of_a_short_buy_journals_the_carry_skip(monkeypatch):
         return out, note
 
     monkeypatch.setattr(ld.LiveDaily, "_carry", seen)
+    monkeypatch.setattr(world, "SEED_EVENTS_SHARE", 0.0)  # audit 6 T-3 (#1684): this seed's case, without its events
     res = run_seed(2797083314, week=THANKSGIVING, book_loop=True)
     assert res.ok, res.report()
     skips = [n["skipped"].get("C") for n in notes if n.get("skipped")]

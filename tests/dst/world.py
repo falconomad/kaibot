@@ -3201,6 +3201,8 @@ class Checker:
             return
         if w.broker._skew is not None and w.broker.armed:
             return  # the host's clock and the venue's disagree: no order is sent (M9 1.10), the send waits
+        if w.host_clock() != now:
+            return  # audit 6, T-3 (#1684, seed 179): the Mac's own clock is off (`clock_back`): the same, by the host
         with contextlib.suppress(Exception):
             if self.eng.daily is not None and self.eng.daily.account.book_ended():
                 return
@@ -3293,6 +3295,20 @@ class Checker:
         w.bad(f"at the end the book holds {held}; the latest decision wanted {tuple(sorted(wanted))}"
               + (" (the owner flattened)" if w.s.flatten is not None else "")
               + (f" (sold by a fail-safe, not bought back: {sorted(flat)})" if flat else ""))
+
+    def held_by_action(self, kept: set[str]) -> list[str]:
+        """Audit 6, T-3 (#1684): the new tickers of the latest decision's names that a ticker change or a stock merger
+        replaced on or after that decision's fill session: no decision has judged them yet, so the book keeps them."""
+        w = self.w
+        last = None
+        for day in w.week.sessions:
+            if w.s.plan[day] is not None and day in w.decidable:
+                last = day
+        names = set(w.s.wanted(w.decidable))
+        return sorted({str(a["new_symbol"]) for a in w.broker.actions
+                       if a.get("kind") in ("symbol_change", "stock_merger") and a.get("symbol") in names
+                       and a.get("new_symbol") and str(a["new_symbol"]) not in kept
+                       and (last is None or str(a.get("on")) >= last)})
 
     def _side_of(self, coid: str) -> str | None:
         """The side of one of the engine's orders by its client order id (the order manager's record), or None."""
@@ -3422,6 +3438,10 @@ class Checker:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
         wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed
                        and s not in kept)
+        # audit 6, T-3 (#1684, seed 195): a ticker change or a stock merger of a wanted name AFTER the latest
+        # decision leaves the new ticker held by design: the next decision sells it (`not_in_daily_view`); with no
+        # decision since, the book holds it at the end
+        wanted = (*wanted, *(n for n in self.held_by_action(kept) if n not in wanted))
         if no_buys:
             wanted = tuple(s for s in wanted if s in held)
             if w.s.flatten is not None or len(self.chances.get(w.s.heal_day, [])) < 2:
