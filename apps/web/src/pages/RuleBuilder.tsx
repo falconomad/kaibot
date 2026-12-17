@@ -46,6 +46,8 @@ function usePhone(): boolean {
 }
 
 const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
+// C7-9 (#1617): after a draft, "Change something…" sends the card and the change to the same drafter (same chunk)
+const ChangeIdea = lazy(() => import("../components/DescribeIdea").then((m) => ({ default: m.ChangeIdea })));
 
 /** Whether the drafter's use is in the saved rule's test plan yet (R9). */
 type Link_ = { kind: "none" } | { kind: "pending"; loggedId: string } | { kind: "linked" } | { kind: "off"; loggedId: string } | { kind: "error"; loggedId: string };
@@ -304,6 +306,9 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
   const describeBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>;
   const draftedText = suggested.length ? "Each field marked suggested came from the drafter: check it, and change it if it is not what you meant. " : "You have changed every suggested field. ";
   const title = rule ? "Draft rule" : "New rule";
+  const changeBox = drafted !== null && (
+    <Suspense fallback={null}><ChangeIdea fields={fields} lists={lib.data?.lists ?? []} onDraft={takeDraft} before={drafted} /></Suspense>
+  );
 
   return (
     <>
@@ -328,13 +333,16 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
           <p style={{ margin: "6px 0 0" }}>“{drafted}”</p>
           <p className="muted" style={{ margin: "4px 0 0" }}>{draftedText}The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
         </details>
-      ) : (
+      ) : null)}
+      {drafted !== null && phone && changeBox}
+      {drafted !== null && !phone && (
         <section className="banner rules-banner rules-drafted" aria-label="Drafted from your words">
           <p style={{ margin: 0 }}>Drafted from your words: “{drafted}”</p>
           <p className="muted" style={{ margin: "4px 0 0" }}>
             {draftedText}The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
+          {changeBox}
         </section>
-      ))}
+      )}
       {phone ? (
         <div className="rules-phone" ref={phoneRef}>
           <div className="rules-progress">

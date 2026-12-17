@@ -186,3 +186,14 @@ button.rules-preset { min-width: 52px; }
 .rules-slider input[type=range] { width: 100%; min-height: 44px; accent-color: var(--ink); }
 .rules-slider-ends { display: flex; justify-content: space-between; font-size: var(--t-cap); }
 .rules-fit { margin: 0; }
+/* C7-9 (#1617): "Describe an idea" as a short conversation: example chips, the turns so far, and "Change something…" */
+.idea-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+button.idea-chip { min-height: 44px; height: auto; padding: 8px 14px; font-size: var(--t-sm); font-weight: 500; text-align: left; line-height: 1.3; }
+.idea-turns { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.idea-turns li { display: flex; flex-direction: column; gap: 6px; }
+.idea-you, .idea-said { margin: 0; padding: 8px 12px; border-radius: var(--r-input); font-size: var(--t-sm); line-height: 1.45; max-width: 88%; }
+.idea-you { align-self: flex-end; background: var(--surface-2); }
+.idea-said { align-self: flex-start; border: 1px solid var(--rule); }
+.idea-change { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.idea-change-input { flex: 1 1 200px; min-width: 0; min-height: 44px; }
+.idea-change-said { flex-basis: 100%; margin: 0; }

@@ -7,7 +7,7 @@
 // then work as for any rule. The card has no field for price, size, stop or exit, so an answer that carries any key the
 // card does not have, or a value outside the grammar, is not used at all: nothing is filled ("not a rule card").
 // The server checks the same against migration 0073's rules; this check is the second key, not the first.
-import { ENTER_MAX, ENTER_MIN, NAME_MAX, SIGNALS, STAY_MAX, WHY_MAX, currentMenu, normalise, type RuleFields, type Weekday } from "./rules";
+import { ENTER_MAX, ENTER_MIN, NAME_MAX, SIGNALS, STAY_MAX, WHY_MAX, currentMenu, normalise, sentence, type RuleFields, type Weekday } from "./rules";
 import { NAME } from "../brand/brand";
 
 /** The longest description the box takes (the server takes the same). */
@@ -39,6 +39,25 @@ export const NEEDS_PREFIX = `That needs something ${NAME} does not have`;
 export const DRAFTER_OFF = "The drafter is not switched on yet. You can fill in the five fields yourself.";
 export const DRAFT_COSTS = `A draft costs nothing. Testing it uses one of your 3 tests this month, like any rule; nothing is tested until you freeze it.`;
 export const CANNOT_SET = `It cannot set prices, sizes, stops or exits: the rule card has no field for them. ${NAME} sets those from your level.`;
+
+/** C7-9 (#1617): ideas to tap, each built only from the six signals of the menu, the two cadences and the one market
+ *  filter (nothing the card cannot hold: no price, size, stop or exit, no figure about the future). */
+export const IDEA_EXAMPLES = [
+  "Steady risers, monthly, stay out in weak markets",
+  "The 20 stocks with the strongest 12-month trend, every Friday",
+  "Calm stocks that are near their 52-week high",
+  "Strongest 6-month trend among the calmest stocks, weekly",
+  "Stocks furthest above their 100-day average, once a month",
+];
+
+/** C7-9: the text a follow-up sends to the same drafter: the card as it is now, in words, then the owner's change.
+ *  Cut to IDEA_MAX by shortening the card's words, never the change. */
+export function changeText(f: RuleFields, change: string): string {
+  const ask = ` Change: ${change.trim().replace(/\s+/g, " ")}`;
+  const now = `The rule now: ${sentence(f)}`;
+  const room = Math.max(0, IDEA_MAX - ask.length);
+  return (now.length <= room ? now : `${now.slice(0, Math.max(0, room - 1)).trimEnd()}…`) + ask;
+}
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
