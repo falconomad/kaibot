@@ -90,6 +90,14 @@ class Flatten:
                         left -= q
                         capped.append((k, q))
                     keys = [(k, q) for k, q in capped if q > 0]
+            waiting = self._md_unbooked_buys(sym)
+            if waiting:
+                # Soak of 17 Dec 2026 (seed 515286553): a buy of today the flatten's cancel came too late for has
+                # filled, its activity not booked yet: a sale sized from the ledger now would leave those shares to
+                # a second sale. Its activity is on its way (as `OrderManager.unbooked_sold` waits for it); the next
+                # pass sells the whole sleeve in one sale
+                failed[sym] = f"{sym}: waiting for the fill of {', '.join(waiting)} to be booked before the sale"
+                continue
             if self.monotonic() - t0 > FLATTEN_BUDGET_S - CLOSE_MAX_S:
                 failed.setdefault(sym, f"not tried: flatten time budget ({FLATTEN_BUDGET_S:g} s) used")
                 continue
@@ -143,6 +151,19 @@ class Flatten:
             except Exception as e:
                 log.warning("flatten (%s): selling the multi-day sleeves in %s failed: %s", reason, sym, e)
                 failed[sym] = e
+
+    def _md_unbooked_buys(self, sym: str) -> list[str]:
+        """Soak of 17 Dec 2026 (seed 515286553, invariant 14b): the client ids of the run's finished BUYS of today in
+        `sym` whose filled shares the ledger has not booked yet (`OrderManager.settling`). A buy of an earlier New York
+        day does not count (an activity that old may never come: the reconciliation and the owner decide, #529)."""
+        from kaibot.engine.orders import _day_over
+
+        om = getattr(self.daily, "om", None) if self.daily is not None else None
+        if om is None:
+            return []
+        now = self.now()
+        return sorted(r.coid for r in list(getattr(om, "settling", {}).values())
+                      if r.symbol == sym and r.side == "buy" and not _day_over(r, now))
 
     def _md_om(self, rid):
         """M9 1.8 (#433): the daily path's order manager for run `rid`. None without the daily path or a run id:
