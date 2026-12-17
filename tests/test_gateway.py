@@ -28,6 +28,7 @@ def test_forced_tool_and_cached_system_prompt():
     llm = FakeLLM({"score": {"s": 1}})
     gw(client=llm).call("triage", "claude-haiku-5-5", "sys", "u", TOOL, 300, 10)
     kw = llm.calls[0]
+    # Haiku 5.5 accepts a forced tool (A6-1: config/llm.yaml tool_mode keeps it forced)
     assert kw["tool_choice"] == {"type": "tool", "name": "score"} and kw["timeout"] == 10
     assert kw["system"][0]["cache_control"] == {"type": "ephemeral"}
 
@@ -45,6 +46,7 @@ def test_failure_still_settles_and_returns_none():
     llm = FakeLLM({"score": {"s": 1}}, fail={"score"})
     assert gw(st, llm).call("room", "claude-sonnet-5-5", "s", "u", TOOL, 700, 15) is None
     assert st.llm["open"] == {} and st.tables["llm_call"][0]["error"].startswith("TimeoutError")
+    assert st.tables["llm_call"][0]["actual_usd"] > 0  # A6-5: no usage read, so the reservation is booked
 
 
 def test_missing_tool_block_is_a_failure():

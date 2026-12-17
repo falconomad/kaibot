@@ -8,6 +8,23 @@
 # 7 Oct 2026 at $0.10/$0.50 for prompts <= 100k tokens; Sonnet 5.5 $2/$10, cache read cut to $0.10 on 7 Oct).
 # Re-check https://platform.claude.com/docs/en/about-claude/pricing when models change.
 enabled_by_default: false   # the room only runs when ANTHROPIC_API_KEY is set AND KAIBOT_ROOM=on
+# A6-1 (#1511): which client agents/gateway.py uses (gateway.PROVIDERS). Only `anthropic` (Claude) is built; the
+# owner moves the AI helpers to another provider on 7 Jan 2027 (the Claude key ends 10 Jan): that is a new adapter in
+# PROVIDERS plus its models' prices and tool_mode below.
+provider: anthropic
+# A6-1 (#1511): how each model is asked for its answer tool (agents/gateway.TOOL_MODES). Anthropic's tool-use page
+# (read 17 Dec 2026): Claude Sonnet 5.5 (also Opus 5.5, Fable/Mythos 5.1 and 5.2) returns a 400 for a forced tool
+# ("`any` and `tool` return a 400 error"); the replacement it names is `auto` with strict tool use. Haiku 5.5
+# accepts a forced tool. A model not listed gets auto_strict, which every model accepts.
+# A change here changes the pre-open review's fingerprint (agents/preopen.fingerprint): see the pre-registration.
+tool_mode:
+  claude-haiku-5-5: forced
+  claude-sonnet-5-5: auto_strict
+# A6-1 / A6-3: extra request settings per model, part of the review's fingerprint. With `auto` the model may think
+# before it answers, and thinking counts toward max_tokens (adaptive thinking page, read 17 Dec 2026); Sonnet 5.5's
+# default effort is `high` (effort page). `low` keeps the answer inside max_tokens; output_config.effort.
+request:
+  claude-sonnet-5-5: {effort: low}
 budget:
   daily_soft_usd: 1.0
   monthly_alert_usd: 20.0

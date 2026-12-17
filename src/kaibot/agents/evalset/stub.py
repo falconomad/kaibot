@@ -1,7 +1,7 @@
 """A deterministic stand-in for the room's model: no network, no key, the same answer every time.
 
 It implements the gateway's `Client` protocol, so the replay still runs the real Room and the real budget gateway
-(prompt building, forced tools, schema validation, evidence checks, admissible()). It reads the DATA block the room
+(prompt building, the answer tool, schema validation, evidence checks, admissible()). It reads the DATA block the room
 sends and applies the room's written rules mechanically:
 
 1. incomplete news read                                      -> unknown           (veto)
@@ -24,6 +24,69 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace
+
+# A6-2 (#1512): what the real API refuses, written from Anthropic's documentation and NOT from config/llm.yaml, so
+# a test fails when the gateway sends a request the pinned model would refuse. "Implement tool use" (read 17 Dec
+# 2026): for these models "`any` and `tool` return a 400 error"; Haiku 5.5 accepts a forced tool.
+REFUSES_FORCED_TOOL = frozenset({"claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-sonnet-5-5",
+                                 "claude-fable-5-1", "claude-mythos-5-1"})
+# Structured outputs, "JSON Schema limitations" (same day): keywords a strict schema may not carry (400 error).
+STRICT_REFUSED_KEYWORDS = frozenset({"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+                                     "minLength", "maxLength", "maxItems", "oneOf", "not"})
+
+
+class FakeAPIError(Exception):
+    """Shaped like anthropic.APIStatusError: `status_code` and the API's error `body`."""
+
+    def __init__(self, status: int, kind: str, message: str):
+        super().__init__(f"Error code: {status} - {message}")
+        self.status_code, self.body = status, {"type": "error", "error": {"type": kind, "message": message}}
+
+
+def _strict_errors(schema) -> list[str]:
+    bad, stack = [], [schema]
+    while stack:
+        s = stack.pop()
+        if isinstance(s, list):
+            stack.extend(s)
+        elif isinstance(s, dict):
+            props = s.get("properties")
+            if (s.get("type") == "object" or isinstance(props, dict)) and s.get("additionalProperties") is not False:
+                bad.append("additionalProperties must be false")
+            if isinstance(s.get("minItems"), int) and s["minItems"] > 1:
+                bad.append("minItems above 1")
+            bad += sorted(k for k in s if k in STRICT_REFUSED_KEYWORDS)
+            for k, v in s.items():
+                if k in ("properties", "$defs", "definitions") and isinstance(v, dict):
+                    stack.extend(v.values())
+                elif k not in ("default", "enum", "const", "description", "title", "examples"):
+                    stack.append(v)
+    return bad
+
+
+def answer_tool(kw: dict) -> str:
+    """The name of the tool a fake should answer with, after refusing what the real API refuses (A6-2): a forced
+    tool for a model in REFUSES_FORCED_TOOL, a strict tool whose schema strict mode does not accept, a forced tool
+    that is not in `tools`. Raises FakeAPIError (HTTP 400) like the API."""
+    tools = kw.get("tools") or []
+    choice = kw.get("tool_choice") or {"type": "auto"}
+    if choice.get("type") in ("any", "tool") and kw.get("model") in REFUSES_FORCED_TOOL:
+        raise FakeAPIError(400, "invalid_request_error",
+                           "tool_choice: type tool and any are not supported for this model")
+    for t in tools:
+        if t.get("strict"):
+            bad = _strict_errors(t.get("input_schema") or {})
+            if bad:
+                raise FakeAPIError(400, "invalid_request_error", f"strict tool {t.get('name')}: {bad[0]}")
+    names = [t.get("name") for t in tools]
+    if choice.get("type") == "tool":
+        if choice.get("name") not in names:
+            raise FakeAPIError(400, "invalid_request_error", "tool_choice names a tool that is not in tools")
+        return choice["name"]
+    if not names:
+        raise FakeAPIError(400, "invalid_request_error", "no tools")
+    return names[0]
+
 
 PROMO_WIRES = frozenset({"prnewswire", "globenewswire", "accesswire", "businesswire", "newsfile"})
 FRESH = timedelta(hours=24)
@@ -117,7 +180,7 @@ class StubModel:
 
     def create(self, **kw):
         self.calls += 1
-        name = kw["tool_choice"]["name"]
+        name = answer_tool(kw)  # A6-2: refuses what the real API refuses
         user = kw["messages"][0]["content"]
         data = read_data(user)
         d = decide(data)

@@ -34,7 +34,7 @@ from datetime import date
 from kaibot.agents.budget import BudgetGateway, ModelPrice
 from kaibot.agents.contracts import PreopenVerdicts
 from kaibot.agents.evalset.preopen import ON_ENV, StubReviewer, evaluate, load_lists
-from kaibot.agents.gateway import LLMConfig, Price, cost_of, estimate_tokens
+from kaibot.agents.gateway import LLMConfig, Price, build_request, cost_of, estimate_tokens
 from kaibot.agents.preopen import (
     PREOPEN_TOOL,
     SYSTEM,
@@ -186,14 +186,17 @@ def _answer_tokens(session: date, cands: list[ReviewCandidate]) -> tuple[int, in
     return estimate_tokens(json.dumps(ans)), estimate_tokens(json.dumps(long))
 
 
-def size_call(model: str, pack: str, session: date, cands: list[ReviewCandidate], max_tokens: int) -> Call:
+def size_call(model: str, pack: str, session: date, cands: list[ReviewCandidate], max_tokens: int,
+              cfg: LLMConfig | None = None) -> Call:
     """The gateway's own input estimate for this prompt, split into the fixed part and the pack. For "today" the
     answer is sized on the candidates as shown (after `preopen.fit`)."""
-    tool = json.dumps(PREOPEN_TOOL)
     if pack == "today":
         with contextlib.suppress(PromptTooLong):  # too long even with no news: sized as it is (no call is made)
             cands = fit(session, cands)[0]
-    user = f"{render_pack(pack, session, cands)}\n\n{ASK}"
+    # A6-1: sized on the request as the gateway sends it to `model` (the tool as sent, the line asking for it)
+    req, _st = build_request(cfg or LLMConfig.load(), model, [], f"{render_pack(pack, session, cands)}\n\n{ASK}",
+                             PREOPEN_TOOL, max_tokens, 1)
+    user, tool = req["messages"][0]["content"], json.dumps(req["tools"][0])
     total, fixed = estimate_tokens(SYSTEM, user, tool), estimate_tokens(SYSTEM, tool)
     out, out_long = _answer_tokens(session, cands)
     return Call(model, len(cands), fixed, total - fixed, out, out_long, max_tokens, cut_off(pack, session, cands))
@@ -241,13 +244,13 @@ def calls_for(v: Variant, session: date, cands: list[ReviewCandidate], cfg: LLMC
         raise ValueError(err)
     room, triage = cfg.models["room"], cfg.models["triage"]
     if not v.first_pass:
-        return [size_call(room, v.pack, session, cands, lim["max_tokens"])]
-    first = size_call(triage, v.pack, session, cands, lim["max_tokens"])
+        return [size_call(room, v.pack, session, cands, lim["max_tokens"], cfg)]
+    first = size_call(triage, v.pack, session, cands, lim["max_tokens"], cfg)
     cap = cfg.prices[triage].max_prompt_tokens
     if cap and first.tokens_in > cap:
         raise ValueError(f"first pass of {first.tokens_in} tokens is over the triage model's {cap}-token tier")
     flagged = flagged_by_stub(session, cands) if flagged is None else flagged
-    return [first] + ([size_call(room, v.pack, session, flagged, lim["max_tokens"])] if flagged else [])
+    return [first] + ([size_call(room, v.pack, session, flagged, lim["max_tokens"], cfg)] if flagged else [])
 
 
 def review_cost(calls: list[Call], cfg: LLMConfig, cache: str = "plain", long: bool = False) -> float:

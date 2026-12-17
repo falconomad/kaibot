@@ -101,7 +101,7 @@ def test_every_call_is_recorded_with_model_hash_and_input():
     assert call["input"] == sent and call["served_model"] == vp.PINNED_MODEL and call["response_id"] == "msg_1"
     assert call["fingerprint"] == preopen.fingerprint(vp.PINNED_MODEL) == vp.FROZEN_FINGERPRINT
     assert call["prompt_sha256"] == preopen.sha256(preopen.SYSTEM + "\n" + sent + "\n"
-                                                   + json.dumps(PREOPEN_TOOL, sort_keys=True))
+                                                   + json.dumps(llm.calls[0]["tools"][0], sort_keys=True))
     assert call["prompt_version"] == preopen.PROMPT_VERSION
     assert rec["would_have"]["vetoed"] == ["AAPL"] and rec["acted"] is False
     assert "masked" not in rec

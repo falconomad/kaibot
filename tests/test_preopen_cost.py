@@ -20,7 +20,7 @@ from kaibot.agents.budget import BudgetGateway
 from kaibot.agents.contracts import PreopenVerdicts
 from kaibot.agents.evalset import preopen_cost as pc
 from kaibot.agents.evalset.preopen import ON_ENV, StubReviewer, load_lists
-from kaibot.agents.gateway import Gateway, LLMConfig, cost_of, estimate_tokens
+from kaibot.agents.gateway import AUTO_LINE, Gateway, LLMConfig, cost_of, estimate_tokens, strict_tool
 from kaibot.agents.preopen import PREOPEN_TOOL, SYSTEM, GatewayReviewer, candidates, render
 from kaibot.agents.room import FORBIDDEN_FIELDS, _field_names
 from kaibot.strategies.base import TargetList
@@ -55,11 +55,13 @@ def test_today_measures_exactly_what_the_gateway_reviewer_sends_reserves_and_set
 
     sent = llm.calls[0]
     assert len(llm.calls) == 1 and sent["model"] == ROOM == call.model
-    assert sent["system"][0]["text"] == SYSTEM and sent["tools"] == [PREOPEN_TOOL]
-    assert sent["messages"][0]["content"] == f"{pc.render_pack('today', session, cands)}\n\n{pc.ASK}"
+    # A6-1: Sonnet 5.5 gets the tool strict, under auto, with a line asking for it
+    assert sent["system"][0]["text"] == SYSTEM and sent["tools"] == [strict_tool(PREOPEN_TOOL)]
+    assert sent["messages"][0]["content"] == (f"{pc.render_pack('today', session, cands)}\n\n{pc.ASK}"
+                                              + AUTO_LINE.format(name=PREOPEN_TOOL["name"]))
     assert sent["max_tokens"] == call.max_tokens == CFG.limits["preopen"]["max_tokens"]
     # the input estimate is the gateway's own, and so is the reservation
-    assert call.tokens_in == estimate_tokens(SYSTEM, sent["messages"][0]["content"], json.dumps(PREOPEN_TOOL))
+    assert call.tokens_in == estimate_tokens(SYSTEM, sent["messages"][0]["content"], json.dumps(sent["tools"][0]))
     row = store.tables["llm_call"][0]
     assert row["reserved_usd"] == call.reserved(CFG.prices[ROOM])
     # with the estimated usage reported back, the settled cost is the "plain" cost of the table

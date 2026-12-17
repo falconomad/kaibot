@@ -39,7 +39,10 @@ from kaibot.agents.preopen import fingerprint
 
 ROOT = Path(__file__).resolve().parents[3]
 PINNED_MODEL = "claude-sonnet-5-5"
-FROZEN_FINGERPRINT = "1c5c8833b9de955c109f707918f33e698b0a62c2c995987fc62be32c66e5eaa2"
+# Amendment 1 (A6-3, #1513, 17 Dec 2026): the fingerprint of 22 Nov (1c5c8833...) never produced a record (every
+# call with it was refused by the API, A6-1); it is replaced by the review as now sent (preopen-v2, tool mode auto
+# with a strict tool, effort low, max_tokens 6000), which the fingerprint now covers.
+FROZEN_FINGERPRINT = "d1fd85c3f7eeb051c2a03ffa8fe8ec5e6d6291de21147370bad81803d063e4fa"
 FREEZE_DATE = date(2026, 11, 22)
 HORIZON = 5
 LOOKS = (25, 50)
