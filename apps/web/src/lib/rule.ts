@@ -150,9 +150,13 @@ export const dayWord = (d: string) => dateWord(d);
 
 // ---------------------------------------------------------------- the receipt (spec 3.2)
 
-export type ReceiptStep = "sent" | "applied" | "offline";
+export type ReceiptStep = "sent" | "applied" | "offline" | "not_applied";
+/** W6-12 (#1598): how long after the engine took the command off its queue the page waits for the run's levels to show
+ *  it, before it says the change was not applied (the engine refused it). */
+export const NOT_APPLIED_AFTER_MS = 60_000;
 export function receiptText(step: ReceiptStep, at: string, scheduled: string | null): string {
   if (step === "applied") return `Done at ${at}.${scheduled ? ` ${scheduled}.` : ""}`;
+  if (step === "not_applied") return `Sent at ${at}, but not applied: ${NAME} took it off the queue without changing the level. Look at Safety's log, or try again.`;
   if (step === "offline") return `Sent at ${at}. ${NAME} is not running; it picks this up when it is back.`;
   return `Sent at ${at}. Waiting for ${NAME} to pick it up.`;
 }

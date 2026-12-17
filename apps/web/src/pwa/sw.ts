@@ -119,6 +119,8 @@ async function trimLogos(cache) {
   for (const r of keys.slice(0, Math.max(0, keys.length - LOGO_MAX))) { await cache.delete(r); await cache.delete(stampKey(r.url)); }
 }
 
+const NAV_WAIT_MS = 4000;
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -129,7 +131,19 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(async () => (await (await caches.open(CACHE)).match("/")) || Response.error()));
+    // W6-12 (#1598): on a very slow link the stored page is used after NAV_WAIT_MS instead of a blank screen; the
+    // network's answer is still used whenever it comes first, and when nothing is stored the page waits for it
+    event.respondWith((async () => {
+      const stored = async () => (await (await caches.open(CACHE)).match("/")) || null;
+      const net = fetch(req);
+      try {
+        const first = await Promise.race([net, new Promise((r) => setTimeout(() => r(null), NAV_WAIT_MS))]);
+        if (first) return first;
+        const s = await stored();
+        if (s) { net.catch(() => null); return s; }
+        return await net;
+      } catch (e) { return (await stored()) || Response.error(); }
+    })());
     return;
   }
   if (!KEEP.has(url.pathname) && !ASSET.test(url.pathname)) return;

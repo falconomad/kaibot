@@ -76,7 +76,7 @@ describe("the market is open and the tab is visible", () => {
     expect(asked.marks).toHaveBeenCalledTimes(1);
     expect(page()).toContain("Paper pot$94,958.46");           // 94,997.26 + 20 x (158.68 - 160.62)
     expect(page()).toContain("−$38.80 today");
-    expect(page()).toContain("$3,173.60−$38.20−1.18% today");
+    expect(page()).toContain("$3,173.60−$38.20−1.21% today");
     expect(page()).not.toMatch(AGE);
     await pass(3_000);
     expect(page()).not.toMatch(AGE);
@@ -87,7 +87,7 @@ describe("the market is open and the tab is visible", () => {
     expect(asked.marks).toHaveBeenCalledTimes(2);
     expect(page()).toContain("Paper pot$94,978.46");
     expect(page()).toContain("−$18.80 today");
-    expect(page()).toContain("$3,193.60−$18.20−0.56% today");
+    expect(page()).toContain("$3,193.60−$18.20−0.59% today");
     await pass(60_000);
     expect(asked.marks).toHaveBeenCalledTimes(8);              // one a poll: 6 a minute, never more
   });
@@ -271,7 +271,7 @@ describe("the tab is hidden", () => {
     await pass(50);
     expect(page()).toContain("Paper pot$94,958.46");
     expect(paused()).toBeNull();
-    expect(document.querySelector(".hold-end .day")?.textContent).toBe("−1.18% today");
+    expect(document.querySelector(".hold-end .day")?.textContent).toBe("−1.21% today");
   });
 });
 

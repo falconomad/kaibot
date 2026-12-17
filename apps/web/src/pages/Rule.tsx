@@ -28,7 +28,7 @@ import { commandText } from "../lib/explain";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
   HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
-  nextWeekly, pct1, receiptText, ruleLines, scheduledText, sendClock, type ReceiptStep,
+  NOT_APPLIED_AFTER_MS, nextWeekly, pct1, receiptText, ruleLines, scheduledText, sendClock, type ReceiptStep,
 } from "../lib/rule";
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
@@ -200,7 +200,9 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       return () => clearTimeout(t);
     }
   }, [sent, pending, cmd.isPending, shows]);
-  const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : offline ? "offline" : "sent";
+  // W6-12 (#1598): the engine took the command off its queue and, a minute on, the run's levels still do not show it
+  const refused = !!sent && sent.doneAt === null && !pending && !cmd.isPending && !shows && Date.now() - sent.at > NOT_APPLIED_AFTER_MS;
+  const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline ? "offline" : "sent";
   const lines = levelCardLines(current, pot, endPct);
   const scheduled = plan.next ? scheduledText(current, plan.next) : null;
   const end = endPct ?? null;
@@ -214,7 +216,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       </div>
       {halted && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Change level waits until the problem above is cleared.</p>}
       {step ? (
-        <p role="status" className="rule-receipt">{receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled)}
+        <p role="status" className={step === "not_applied" ? "rule-receipt warn-text" : "rule-receipt"}>{receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled)}
           {step === "applied" && plan.next && <> <UndoButton onAsk={() => setUndo(true)} /></>}</p>
       ) : scheduled ? (
         <p role="status" className="rule-receipt">{scheduled}. <UndoButton onAsk={() => setUndo(true)} /></p>

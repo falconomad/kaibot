@@ -203,8 +203,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
 
 function rpcClient(url: string, key: string, auth: string, f: Fetch) {
-  return async (fn: string, args: Obj): Promise<unknown> => {
-    const r = await f(`${url.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, { method: "POST", signal: AbortSignal.timeout(8000),
+  return async (fn: string, args: Obj, ms = 8000): Promise<unknown> => {
+    const r = await f(`${url.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, { method: "POST", signal: AbortSignal.timeout(ms),
       headers: { apikey: key, Authorization: auth, "Content-Type": "application/json" }, body: JSON.stringify(args) });
     const text = await r.text();
     let body: unknown = null;
@@ -219,7 +219,20 @@ const missingFn = (e: unknown) => e instanceof RpcError && (e.code === "PGRST202
 /** A paper base URL or none; anything else (a live URL) is refused. Same rule as engine/config.py. */
 const paperOnly = (base: string | undefined) => base === undefined || base === "" || base.replace(/\/+$/, "") === PAPER_URL;
 
-export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, now: Date = new Date()): Promise<Response> {
+/** W6-33 b (#1599): the whole call must end inside Vercel's 20 s (vercel.json maxDuration). The broker and data reads
+ *  get what is left of DEADLINE_MS after the first database call, minus ANSWER_MS kept for writing the answer; a read
+ *  cut off there is stored as a failed attempt (the owner's retry, or the Mac worker, checks it again). */
+export const DEADLINE_MS = 16_000;
+const ANSWER_MS = 4_000;
+class DeadlineError extends Error { constructor() { super("the check took too long"); this.name = "TimeoutError"; } }
+const within = <T,>(p: Promise<T>, ms: number): Promise<T> => new Promise<T>((ok, no) => {
+  const t = setTimeout(() => no(new DeadlineError()), Math.max(0, ms));
+  p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); });
+});
+
+export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, now: Date = new Date(), deadlineMs = DEADLINE_MS): Promise<Response> {
+  const t0 = Date.now();
+  const left = () => deadlineMs - (Date.now() - t0);
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
   const auth = req.headers.get("authorization") ?? "";
   if (!/^Bearer [\w.-]+$/.test(auth)) return json({ error: "sign in first" }, 401);
@@ -251,7 +264,7 @@ export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, now
   // 3. the check itself (GET only), then 4. the answer through the owner-only RPC
   let args: Obj;
   try {
-    const r = await checkSymbol(symbol, env, fetchFn, now, keyId, secret);
+    const r = await within(checkSymbol(symbol, env, fetchFn, now, keyId, secret), left() - ANSWER_MS);
     args = { p_symbol: symbol, p_status: r.status, p_reason: r.reason, p_etf: r.etf, p_name: r.name, p_industry: r.industry, p_detail: r.detail };
   } catch (e) {
     const name = e instanceof HttpError ? `HTTP ${e.status}` : (e as Error).name;
@@ -259,7 +272,7 @@ export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, now
     args = { p_symbol: symbol, p_status: "failed", p_reason: null, p_etf: null, p_name: null, p_industry: null, p_detail: { error: name, checked_by: "vercel" } };
   }
   let res: Obj | null;
-  try { res = obj(await rpc("kb_ticker_check_answer", args)); } catch (e) {
+  try { res = obj(await rpc("kb_ticker_check_answer", args, Math.min(8000, Math.max(1500, left())))); } catch (e) {
     if (forbidden(e)) return json({ error: "not authorised" }, 403);
     if (missingFn(e)) return json({ status: "unavailable", reason: "database update not applied", check });
     console.error("check-ticker: kb_ticker_check_answer failed", (e as Error).message);

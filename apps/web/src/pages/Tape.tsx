@@ -31,6 +31,7 @@ import { carriesFrom } from "../lib/carry";
 import { FAILSAFE_STOP, type Fill, eventsFrom, failsafeCoid, fillTime, healthSales, mergeSales } from "../lib/tapesales";
 import { type Order, daySummary, groupOrders, sessionOf, sharesText, summaryText } from "../lib/orders";
 import { type Plan, parseSold } from "../lib/multiday";
+import { dedupeTape, nextTapeBefore } from "../lib/results";
 
 const PAGE = 100;
 // #1325 (UI-07): four filters; one is shown only when it can match something in the loaded part (All always is).
@@ -118,14 +119,15 @@ export function Tape() {
     queryKey: ["tape", run.id],
     queryFn: ({ pageParam }) => api.tape(run.id, PAGE, pageParam),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.length === PAGE ? last[last.length - 1].ts : undefined),
+    // W6-9 (#1598): the next page overlaps the last row's instant, so rows sharing it are not skipped (lib/results)
+    getNextPageParam: (last, _all, lastParam) => (last.length === PAGE ? nextTapeBefore(last[last.length - 1].ts, lastParam) : undefined),
     ...poll(run.kind === "paper" ? 15_000 : false),
   });
   const exps = experimentsOf(overview?.heartbeat);
   // #266: buys the multi-day rule left out because of an announced corporate action (engine events, read through
   // kb_health; none until the engine and the RPC send them). The same query as Engine's, so it is shared.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: run.kind === "paper", retry: false, ...poll(60_000) });
-  const loaded = q.data?.pages.flat() ?? [];
+  const loaded = dedupeTape(q.data?.pages.flat() ?? []);
   // #884 (W-7): the tape's own events (0056) with kb_health's, once each; none of them is a tape row of its own
   const events = eventsFrom(loaded, health.data?.events);
   const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))
