@@ -1085,12 +1085,18 @@ class JournalStore:
         try:
             run = self.remote.active_run()
             rows: dict[str, list[dict]] = {}
+            hb: list[dict] = []
             if run:
                 rid = run["id"]
                 q = {"run_id": f"eq.{rid}"}
                 rows["run"] = [run]
                 for t in ("segment", "trade", "daily_result", "halt", "gate_random"):
                     rows[t] = self.remote.select(t, dict(q))
+                # E26-2 (audit 6, #1534): the multi-day book's closes and sleeves, which the engine imports into the
+                # ledger at its start (Bookkeeping._import_book, engine/takeover.py); with the old engine's last
+                # book line (its journalled peak), read before this engine writes a heartbeat of its own
+                rows.update(self._ledger_rows(q))
+                hb = self.remote.select("heartbeat", {"process": f"eq.{process}"})
                 rows["event"] = self.remote.select("event", {**q, "type": "eq.engine_start"})
                 rows["signal"] = self.remote.select("signal", {**q, "mode": "eq.live", "order": "id.desc",
                                                                "limit": "200"})
@@ -1120,12 +1126,34 @@ class JournalStore:
                 n += 1
         prev = last[0]["hash"] if last else None
         body = {"run_id": run and run["id"], "rows": n, "prev_hash": prev, **seen}
+        book_line = takeover_book_line(hb if run else [], self.journal.journal_id)
+        if book_line is not None and str(book_line.get("run_id")) == str(run["id"]):
+            body["book_line"] = book_line
         self.journal.append("bootstrap", body)
         self._know(body)
         # #1112: as the fold does (`bootstrap` entries after the imports), the chain goes on from Supabase's newest
         # event, not from the last imported `engine_start`; else snapshot() refuses until the first new event
         self._prev_hash = prev or self._prev_hash
         return {"imported": n, "run_id": run and run["id"]}
+
+    def _ledger_rows(self, q: dict) -> dict[str, list[dict]]:
+        """E26-2: the run's `ledger_day` rows and its `ledger_position` rows (every session: the import takes the
+        last closed one). None before migration 0018 (the tables do not exist: nothing to import)."""
+        out: dict[str, list[dict]] = {}
+        for t in ("ledger_day", "ledger_position"):
+            try:
+                out[t] = self.remote.select(t, dict(q))
+            except Exception as e:
+                if not _schema_missing(e):
+                    raise
+                out[t] = []
+        return out
+
+
+def takeover_book_line(heartbeat_rows, journal_id) -> dict | None:
+    from kaibot.engine.takeover import book_line_of
+
+    return book_line_of(heartbeat_rows, journal_id)
 
 
 def _fold_row(rows: list[dict], op: dict) -> None:

@@ -1,0 +1,168 @@
+"""E26-2 (audit 6, #1534): a takeover with a fresh journal (docs/ops/ledger.md "Taking over") imports the multi-day
+book from Supabase's ledger rows. Before the fix the new engine held the run's stocks as foreign shares: no rule
+exit, a drawdown stop that measured an empty book, a "Flatten and stop" that sold nothing.
+
+Each test: the old engine holds 40 B over DAY1's close (its ledger rows and its heartbeat are in the store, which is
+Supabase here); then the Mac dies and a new engine starts on the same store with an EMPTY journal."""
+
+from __future__ import annotations
+
+import pytest
+from test_failsafe_drills import DAY1, MD, QTY
+from test_live_daily_engine import DailyAccount
+from test_m9_flatten_stop import _cmd, _row
+
+from kaibot.engine import takeover
+from kaibot.engine.journal import Journal, JournalStore
+
+
+def _old_engine_holds_b(tmp_path, monkeypatch, **kw) -> DailyAccount:
+    a = DailyAccount(tmp_path, monkeypatch, view=False, **kw)
+    a.day1()
+    a.eng._book_line_marked()
+    a.store.upsert("heartbeat", {"process": "engine", "ts": a.clock().isoformat(), "detail": {
+        "journal": {"id": a.eng.journal.journal_id, "seq": a.eng.journal.last_seq()},
+        "multi_day": {"book_line": dict(a.eng.book_line)}}}, "process")
+    return a
+
+
+def _take_over(a: DailyAccount, tmp_path):
+    """The documented takeover: the old file moved aside, a new engine with no journal on the same Supabase."""
+    old = a.eng
+    old.journal.close()
+    a.jpath = tmp_path / "new_host_journal.sqlite"
+    a.eng = a.engine()
+    a.quiet(a.eng)
+    assert a.eng.ledger.book(a.rid) is None and not list(a.eng.journal.entries(kinds=("md_book_peak",)))
+    a.eng.startup()
+    return old
+
+
+def test_E26_2_a_fresh_journal_imports_the_book_as_of_the_last_close(tmp_path, monkeypatch):
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    ob = a.eng.ledger.book(a.rid)
+    want = (ob.closes[-1].close_equity, ob.closes[-1].close_equity_venue, ob.cash, a.eng._book_peak(a.rid),
+            ob.strategy_pnl([MD]))
+    real = a.broker.account
+    a.broker.account = lambda: {**real(), "cash": "90000.00"}  # Alpaca reports the account's cash
+    _take_over(a, tmp_path)
+    b = a.eng.ledger.book(a.rid)
+    sl = b.sleeves[(MD, "B")]
+    assert sl.qty == QTY and sl.mark == pytest.approx(ob.closes[-1].positions[0]["mark"], abs=1e-4)
+    assert b.closes[-1].close_equity == pytest.approx(want[0], abs=0.01)
+    assert b.closes[-1].close_equity_venue == pytest.approx(want[1], abs=0.01)
+    assert b.equity({}) == pytest.approx(want[0], abs=0.01)  # the next close goes on from the imported one
+    assert b.cash == pytest.approx(want[2], abs=0.01)
+    assert b.strategy_pnl([MD]) == pytest.approx(want[4], abs=0.05)  # the book's P&L: what its stop measures
+    assert a.eng._book_peak(a.rid) == pytest.approx(want[3], abs=0.01)  # the old engine's peak, from its heartbeat
+    (rec,) = [x for *_, x in a.eng.journal.entries(kinds=("takeover_import",))]
+    assert rec["matches_broker"] and rec["differences"] == {} and rec["peak_source"] == "heartbeat"
+    # every share matches: the cash check has its baseline again, and it finds no difference
+    assert b.broker_cash0 == pytest.approx(90_000.0 - (b.cash - b.amount), abs=0.01)
+    # the account guard and the reconciliation know the shares: buys are allowed again
+    assert a.eng.account_clean and a.eng.recon.check("test").diffs == []
+    assert "B" in a.eng.daily.account.held(MD)  # what the target loop's exits sell from
+
+
+def test_E26_2_flatten_and_stop_sells_the_imported_book(tmp_path, monkeypatch):
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    _take_over(a, tmp_path)
+    a.ticks(a.open2, 0, 10)
+    _cmd(a.store, "flatten_and_stop", {}, "k-take")
+    a.eng.apply_commands()
+    assert len(a.sells("B")) == 1 and float(a.sells("B")[0]["qty"]) == QTY
+    a.ticks(a.open2, 10, 12)
+    a.eng.apply_commands()
+    assert _row(a.store, "k-take")["applied_at"] is not None and a.eng.run is None
+    assert "B" not in a.broker.pos and not a.stop_b(), "the shares are sold before the run ends"
+
+
+def test_E26_2_the_book_drawdown_stop_fires_on_the_imported_book(tmp_path, monkeypatch):
+    """B opens DAY2 5% lower (above its resting stop at 90%): the imported book's own end (1% here) sells it."""
+    a = _old_engine_holds_b(tmp_path, monkeypatch, gap_b=0.95, book_end=1.0)
+    _take_over(a, tmp_path)
+    a.ticks(a.open2, 0, 4)
+    ends = [b for *_, b in a.eng.journal.entries(kinds=("md_book_end",))]
+    assert len(ends) == 1 and ends[0]["drawdown_pct"] >= 1.0
+    assert a.sells("B") and "B" not in a.broker.pos and a.eng.daily.account.book_ended()
+    assert (MD, "B") not in a.eng.ledger.book(a.rid).sleeves and a.eng.kill is None  # the sale is booked
+
+
+def test_E26_2_the_old_engines_own_stop_is_adopted_and_its_fill_is_the_sleeves_sale(tmp_path, monkeypatch):
+    """B opens DAY2 30% lower: the stop the old engine's order manager left resting fills at the open. The new
+    journal never saw that order; it is adopted at the start, so the fill is the sleeve's sale (before: a foreign
+    fill, the ledger still holding 40 B, a drift halt, and a flatten that would sell shares no longer there)."""
+    from kaibot.broker.protocol import OrderRequest
+    from kaibot.engine.orders import OrderManager
+
+    a = _old_engine_holds_b(tmp_path, monkeypatch, gap_b=0.7)
+    om = OrderManager(a.broker, a.eng.journal, a.clock, run_id=a.rid)  # the old engine's manager, its journal
+    coid = om.next_coid(a.rid, MD, "B", DAY1, "stop")
+    om.submit(OrderRequest("B", "sell", QTY, "stop", "gtc", coid, stop_price=round(a.b_px * 0.9, 2)), strategy=MD,
+              purpose="stop", session=DAY1, override_block=True)
+    assert a.stop_b()
+    _take_over(a, tmp_path)
+    (ad,) = [x for *_, x in a.eng.journal.entries(kinds=("stop_adopted",))]
+    assert ad["coid"] == coid and ad["by"] == "takeover"
+    a.ticks(a.open2, 0, 4)
+    assert "B" not in a.broker.pos and (MD, "B") not in a.eng.ledger.book(a.rid).sleeves
+    assert a.eng.kill is None and not [d for d in a.eng.recon.last.diffs if d.kind == "foreign_fill"]
+    assert not a.sells("B"), "nothing sold twice"
+
+
+def test_E26_2_a_book_that_had_ended_stays_ended(tmp_path, monkeypatch):
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    a.store.insert("halt", {"run_id": a.rid, "kind": "book_drawdown", "reason": "ended before the takeover",
+                            "session": "2026-08-03"})
+    _take_over(a, tmp_path)
+    assert a.eng.daily.account.book_ended()
+    a.ticks(a.open2, 0, 3)
+    assert "B" not in a.broker.pos  # an ended book still holding shares is sold at the next tick
+
+
+def test_E26_2_shares_the_broker_does_not_hold_block_buys_until_resolved(tmp_path, monkeypatch):
+    """The old engine traded after its last close (or a stop filled while nobody watched): the import cannot know.
+    The difference is named and buys stay blocked; exits still act on what the book holds."""
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    a.broker.pos["B"]["qty"] = QTY - 10
+    _take_over(a, tmp_path)
+    (rec,) = [x for *_, x in a.eng.journal.entries(kinds=("takeover_import",))]
+    assert not rec["matches_broker"] and rec["differences"] == {"B": {"ledger": QTY, "broker": QTY - 10}}
+    assert a.eng.ledger.book(a.rid).broker_cash0 is None
+    assert a.eng.recon.last.diffs and not a.eng._may_enter(10)
+
+
+def test_E26_2_the_bootstrap_copies_the_ledger_rows_and_the_old_book_line(tmp_path):
+    """JournalStore.bootstrap (the production store) copies what the import reads, and the old engine's book line
+    before the new engine writes a heartbeat of its own."""
+    from test_journal import Remote
+
+    remote = Remote()
+    run = remote.insert("run", {"amount_usd": 10_000, "status": "running", "level": "balanced",
+                                "started_on": "2026-08-03"})
+    rid = run["id"]
+    remote.insert("ledger_day", {"run_id": rid, "session": "2026-08-03", "start_equity": 10_000,
+                                 "close_equity": 10_100, "close_equity_venue": 10_100, "cash": 6_000,
+                                 "invested": 4_100, "realized_venue": 0, "pnl_venue": 0, "pnl_shadow": 0,
+                                 "dividends": 0})
+    remote.insert("ledger_position", {"run_id": rid, "session": "2026-08-03", "strategy": MD, "symbol": "B",
+                                      "qty": 40, "avg_cost": 100, "mark": 102.5, "priced": True,
+                                      "opened_session": "2026-08-03", "dividends": 0, "stop_state": "resting"})
+    remote.upsert("heartbeat", {"process": "engine", "detail": {
+        "journal": {"id": "old-journal", "seq": 5},
+        "multi_day": {"book_line": {"run_id": rid, "peak": 10_150.0, "peak_ts": "2026-08-03T15:00:00-04:00"}}}},
+        "process")
+    st = JournalStore(Journal(tmp_path / "j.sqlite"), remote, live=True)
+    st.bootstrap()
+    assert len(st.select("ledger_day", {"run_id": f"eq.{rid}"})) == 1
+    assert len(st.select("ledger_position", {"run_id": f"eq.{rid}"})) == 1
+    (b,) = [x for *_, x in st.journal.entries(kinds=("bootstrap",))]
+    assert b["book_line"]["peak"] == 10_150.0
+    imp = takeover.plan(run, st.select("ledger_day", {}), st.select("ledger_position", {}), (), b["book_line"])
+    assert imp.qty_by_symbol() == {"B": 40} and imp.peaks[-1]["peak"] == 10_150.0
+    assert imp.run["book_carry"] == pytest.approx(6_000 + 4_000 - 10_000)
+    assert imp.run["carry"] == pytest.approx(10_100 - (10_000 + 0 + 40 * 2.5))
+
+
+def test_E26_2_plan_without_a_close_imports_nothing():
+    assert takeover.plan({"id": 1, "amount_usd": 5000}, [], []) is None
