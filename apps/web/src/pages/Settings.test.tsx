@@ -53,13 +53,6 @@ describe("Run & settings page states", () => {
     expect(text(html)).not.toContain("The run controls couldn't load.");
   });
 
-  it("phones (mobile audit, 4 Dec 2026): the levels' last column keeps 16em, so its rows stay short", async () => {
-    const css = (await import("../app.css?raw")).default;
-    const html = render(<Settings />, { ctx: ctxFor(run) });
-    expect(html.match(/<td class="muted lv-strat">/g)).toHaveLength(3); // the retired day rules' table (W4-05)
-    expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*table\.list td\.lv-strat \{ min-width: 16em; \}/);
-  });
-
   it("W4-05 (#1188): the levels are the live book's limits; the engine's figures win for this run; no 'no overnight holds'", () => {
     const r = paperRun({ level: "aggressive" });
     const beat = { process: "engine", ts: new Date().toISOString(), detail: { multi_day: { book: "open", rules: {},
@@ -70,8 +63,7 @@ describe("Run & settings page states", () => {
     expect(t).toMatch(/Hunter · current 100% 20% 30 40% 27% below peak/);
     expect(t).toMatch(/Steady 30% 10% 30 40% 13% below peak/);
     expect(t).toContain("This run now: 3.2% below its peak, ends at 27%");
-    expect(t).toContain("Retired day rules");
-    expect(t).toContain("They do not limit the rule above.");
+    expect(t).not.toContain("Retired day rules"); // #1602: removed (owner, 17 Dec 2026)
   });
 });
 

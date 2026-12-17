@@ -37,10 +37,10 @@ describe("Results page", () => {
     const t = text(html);
     expect(t).toContain("The first results appear after the first close, Mon 16 Nov");
     expect(t).not.toContain("Week by week");
-    expect(t).toContain("Retired day-rule pages");
+    expect(t).not.toContain("Retired day-rule pages"); // #1602: removed (owner, 17 Dec 2026)
   });
 
-  it("since the start by default in the first weeks: figures, a row for every week, the old pages in one closed fold", () => {
+  it("since the start by default in the first weeks: figures, a row for every week, no retired day-rule fold (#1602)", () => {
     const html = render(<Results />, { ctx, seeds });
     const t = text(html);
     expect(t).toContain("Since 16 Nov · 19 sessions");
@@ -57,7 +57,7 @@ describe("Results page", () => {
     // phone rows: no aria-label (axe label-content-name-mismatch); the visible week words, then the spoken summary
     { const row = html.slice(html.indexOf("class=\"row res-week\""), html.indexOf("</button>", html.indexOf("class=\"row res-week\"")));
       expect(row).not.toContain("aria-label"); expect(row.replace(/<!-- -->/g, "")).toMatch(/<b>7–11 Dec[^<]*<\/b><span class="sr-only">: Week of 7 to 11 December, pot down/); }
-    expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Retired day-rule pages/);
+    expect(t).not.toContain("Retired day-rule pages");
     // retired concepts stay below the fold: nothing of the day pages before Week by week
     const before = t.slice(0, t.indexOf("Week by week"));
     for (const w of ["evidence", "Chapters", "Day vs stop", "Daily report card"]) expect(before).not.toContain(w);

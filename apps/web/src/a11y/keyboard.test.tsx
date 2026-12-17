@@ -1,24 +1,22 @@
 // @vitest-environment jsdom
-// #327: focus groups, the stock summary card and the My lists "checking" state by keyboard alone, and what a screen
+// #327: the stock summary card and the My lists "checking" state by keyboard alone, and what a screen
 // reader is told. jsdom has no Tab key and draws nothing, so this file checks what can be read from the DOM: the
 // controls are native buttons in the Tab order, a sheet takes focus, keeps Tab inside, closes on Escape and gives focus
 // back, the opener says open or closed, and changes are written to a polite live region. The real Tab key, the focus
 // ring as drawn and the 44 px targets are measured in Chromium by scripts/mobile_check.py --interact.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { Route } from "react-router-dom";
 import appCss from "../app.css?raw";
-import strategyCss from "../pages/strategy.css?raw";
-// #723: the Strategy pages' rules come with their chunk (pages/strategy.css); together they are what those pages get
-const css = `${appCss}\n${strategyCss}`;
+import listsCss from "../pages/lists.css?raw";
+// #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
+const css = `${appCss}\n${listsCss}`;
 import { StockSummary } from "../components/StockSummary";
 import { Sheet } from "../components/Sheet";
 import { MyListsCard, type ListEditor } from "../pages/MyLists";
-import { Strategy, StrategyHome } from "../pages/Strategy";
 import type { Item } from "../lib/tickers";
 import { boom } from "../pages/testkit";
 import { activate, all, client, doing, mount, press, q, reducedMotionOn, said, settle, unmount } from "./dom";
-import { configThemes, summary } from "./fixtures";
+import { summary } from "./fixtures";
 
 vi.mock("../lib/api", () => import("../pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -27,61 +25,6 @@ afterEach(unmount);
 
 const dialog = () => q('[role="dialog"]');
 const focused = () => document.activeElement as HTMLElement;
-
-describe("focus groups by keyboard", () => {
-  const page = () => mount(<Strategy />, { path: "/strategy", route: "/strategy", children: <Route index element={<StrategyHome />} />,
-    seeds: [{ key: ["config", 1], data: configThemes() }, { key: ["chapters", 1], data: [] }] });
-  const opener = () => all<HTMLButtonElement>(".kb-tcard-open").find((b) => /Chips/.test(b.textContent ?? ""))!;
-
-  it("a group's card says it opens a dialog and whether it is open", async () => {
-    await page();
-    expect(opener().getAttribute("aria-haspopup")).toBe("dialog");
-    expect(opener().getAttribute("aria-expanded")).toBe("false");
-    await activate(opener());
-    expect(opener().getAttribute("aria-expanded")).toBe("true");
-    expect(all(".kb-tcard-open").filter((b) => b.getAttribute("aria-expanded") === "true")).toHaveLength(1);
-  });
-
-  it("Enter opens the sheet with focus inside; Tab stays inside; Escape closes it and focus returns to the card", async () => {
-    await page();
-    const from = opener();
-    await activate(from);
-    const d = dialog()!;
-    expect(d.getAttribute("aria-modal")).toBe("true");
-    expect(document.getElementById(d.getAttribute("aria-labelledby")!)!.textContent).toBe("Chips");
-    expect(d.contains(focused())).toBe(true);
-    // Tab from the last control goes to the first, Shift+Tab from the first to the last.
-    const stops = [...d.querySelectorAll<HTMLElement>("button:not([disabled])")];
-    expect(stops.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Close", "In your focus · remove"]);
-    stops[stops.length - 1].focus();
-    await press("Tab");
-    expect(focused()).toBe(stops[0]);
-    await doing(() => { focused().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })); });
-    expect(focused()).toBe(stops[stops.length - 1]);
-    await press("Escape");
-    await settle();
-    expect(dialog()).toBeNull();
-    expect(focused()).toBe(from);
-    expect(from.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("the round button adds or removes the group and says which (aria-pressed)", async () => {
-    await page();
-    const round = () => all<HTMLButtonElement>(".kb-tcheck").find((b) => /Energy/.test(b.getAttribute("aria-label") ?? ""))!;
-    expect([round().getAttribute("aria-pressed"), round().getAttribute("aria-label")]).toEqual(["false", "Add Energy to focus"]);
-    await activate(round());
-    expect([round().getAttribute("aria-pressed"), round().getAttribute("aria-label")]).toEqual(["true", "Remove Energy from focus"]);
-  });
-
-  it("the button in the sheet adds the group without closing it", async () => {
-    await page();
-    await activate(all<HTMLButtonElement>(".kb-tcard-open").find((b) => /Energy/.test(b.textContent ?? ""))!);
-    const btn = () => dialog()!.querySelector<HTMLButtonElement>(".kb-peek-btn")!;
-    expect(btn().textContent).toBe("Add to focus");
-    await activate(btn());
-    expect(btn().textContent).toBe("In your focus · remove");
-  });
-});
 
 /** A list editor with fixed state (as in pages/MyLists.test.tsx), around items the test can change. */
 function fakeEd(items: Item[], over: Partial<ListEditor> = {}): ListEditor {
@@ -99,7 +42,7 @@ let setItems: (xs: Item[]) => void = () => {};
 function Lists({ start, over }: { start: Item[]; over?: Partial<ListEditor> }) {
   const [items, set] = useState(start);
   setItems = set;
-  return <MyListsCard ed={fakeEd(items, over)} mode="only" />;
+  return <MyListsCard ed={fakeEd(items, over)} />;
 }
 const ok = (symbol: string): Item => ({ symbol, state: "accepted", etf: "XLK", inCatalogue: false });
 
@@ -216,12 +159,12 @@ describe("the focus ring", () => {
     const off = [...css.matchAll(/([^{}]+)\{[^}]*outline:\s*(?:none|0)\b[^}]*\}/g)].map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim());
     // Not controls: a heading and the page area that take focus after a navigation, the sheet's panel (focus moves to
     // it so the next Tab is inside), and the search box, whose ring is drawn on its wrapper (.kb-search:focus-within).
-    // (sorted: since #723 the Strategy rules, .kb-search among them, come after app.css's)
+    // (sorted: since #723 the list editor's rules, .kb-search among them, come after app.css's)
     expect(off.sort()).toEqual([".kb-search input", ".sheet", 'h1[tabindex="-1"]:focus', "main:focus"]);
     expect(css).toMatch(/\.kb-search:focus-within \{[^}]*(?:outline|border-color|box-shadow)/);
   });
-  it("cards in a sideways scroller (theme cards, saved lists on a phone) draw the ring inside, where it is not cut off", () => {
-    expect(css).toMatch(/\.kb-tgrid \{ display: flex; overflow-x: auto;/);
-    expect(css).toContain(".kb-tcard-open:focus-visible, .kb-tcheck:focus-visible, .kb-lcard:focus-visible { outline-offset: -2px; }");
+  it("cards in a sideways scroller (saved lists on a phone) draw the ring inside, where it is not cut off", () => {
+    expect(css).toMatch(/\.kb-lgrid \{ display: flex; overflow-x: auto;/);
+    expect(css).toContain(".kb-lcard:focus-visible { outline-offset: -2px; }");
   });
 });

@@ -72,7 +72,7 @@ main > *, .enter { animation: kb-in var(--d-base) var(--ease) both; }
 .tk > .tk-mid { display: inline-block; }
 .tint-up > .tk-mid { animation: kb-roll-up 680ms var(--ease); } .tint-down > .tk-mid { animation: kb-roll-down 680ms var(--ease); }
 /* v4 PR 7: route fades. A tab change cross-fades with a 4 px rise (kb-in above); a push to a detail page
-   (/positions/12, /strategy/fine-tune) slides in 24 px from the right and fades, 240 ms. */
+   (/positions/12, /rule/rules/new) slides in 24 px from the right and fades, 240 ms. */
 @keyframes kb-push { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 main[data-nav="push"] > * { animation: kb-push 240ms var(--ease) both; }
 @media (prefers-reduced-motion: reduce) {
@@ -322,9 +322,6 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   table.list td:has(.exp) { min-width: 180px; }
   table.list td.r, table.list th { white-space: nowrap; }
   table.list .hide-sm { display: none; }
-  /* Settings' levels (mobile audit): the table scrolls inside its card; its last column, a sentence, keeps 16em so it
-     does not wrap a word a line and make each row ~200 px tall */
-  table.list td.lv-strat { min-width: 16em; }
   /* a date or an amount is one piece: "Nov 4, 2026" never breaks after the comma (Settings' runs) */
   table.list td.num { white-space: nowrap; }
   /* a run's name ("Paper 1") is one piece too */
@@ -392,8 +389,8 @@ table.list tr.expand td { background: var(--paper); white-space: normal; }
 .gate-dot.gate-pass::before { background: var(--gain); } .gate-dot.gate-fail::before { background: var(--loss); }
 .gate-dot.gate-unknown::before { background: transparent; border: 1px solid var(--slate); }
 
-/* M5 Strategy page (design canvas boards 09 / 09m / 09b), its fine-tune and My lists: in pages/strategy.css, loaded with
-   the Strategy chunk (#723: the first load's CSS budget). The switch below stays here: Settings' motion card uses it. */
+/* My lists: in pages/lists.css, loaded with its chunk (#723: the first load's CSS budget; the retired Strategy pages were
+   removed in #1602). The switch below stays here: Settings' motion card uses it. */
 .kb-tog { flex: none; position: relative; width: 48px; min-height: 44px; height: 44px; padding: 0 3px; border: 0; border-radius: var(--r-pill); background: transparent; display: flex; align-items: center; }
 /* #1666: the off track is --control (5:1 on the card, was 1.9:1); on the blue track the knob is --on-sea */
 .kb-tog::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; bottom: 8px; border-radius: var(--r-pill); background: var(--control); }

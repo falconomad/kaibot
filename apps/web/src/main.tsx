@@ -32,11 +32,7 @@ const Results = lazy(() => load["/results"]().then((m) => ({ default: m.Results 
 const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
 const TradeDetailPage = lazy(() => load["/positions/:id"]().then((m) => ({ default: m.TradeDetailPage })));
 const Rule = lazy(() => load["/rule"]().then((m) => ({ default: m.Rule })));
-// #1320: the retired day rules' pages, behind the Rule page's "Retired day-rule settings" row (not in the navigation)
-const Strategy = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.Strategy })));
-const StrategyHome = lazy(() => load["/rule/retired"]().then((m) => ({ default: m.StrategyHome })));
 const StockLists = lazy(() => load["/rule/lists"]().then((m) => ({ default: m.StockLists })));
-const FineTune = lazy(() => load["/rule/retired/fine-tune"]().then((m) => ({ default: m.FineTune })));
 // Decision 25 (#1341 #1342): the rule-card builder under /rule
 const Rules = lazy(() => load["/rule/rules"]().then((m) => ({ default: m.Rules })));
 const RuleScreen = lazy(() => load["/rule/rules/:id"]().then((m) => ({ default: m.RuleScreen })));
@@ -156,10 +152,8 @@ function Gate() {
         <Route path="health" element={<Moved to="/safety" />} />
         {/* #1339 (page_map_v5 section 8): Go / no-go and Strategy are the Rule page now; old links keep working */}
         <Route path="rule" element={page("Rule", <Rule />)} />
-        <Route path="rule/retired" element={page("Strategy", <Strategy />)}>
-          <Route index element={<StrategyHome />} />
-          <Route path="fine-tune" element={<FineTune />} />
-        </Route>
+        {/* #1602 (owner, 17 Dec 2026): the retired day rules' pages are removed; their old addresses open Rules */}
+        <Route path="rule/retired/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
         <Route path="rule/rules" element={page("Rules", <Rules />)} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
@@ -168,8 +162,7 @@ function Gate() {
         <Route path="rule/rules/:id/experiment" element={page("Paper experiment", <RuleExperiment />)} />
         <Route path="rule/rules/:id/confirm" element={page("Confirm orders", <RuleConfirm />)} />
         <Route path="gate" element={<Moved to="/rule#evidence" />} />
-        <Route path="strategy" element={<Moved to="/rule" />} />
-        <Route path="strategy/fine-tune" element={<Moved to="/rule/retired/fine-tune" />} />
+        <Route path="strategy/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="settings" element={page("Settings", <Settings />)} />
         <Route path="how" element={page("How it decides", <HowItDecides />)} />
       </Route>

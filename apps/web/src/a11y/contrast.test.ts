@@ -4,9 +4,9 @@
 // Chromium by scripts/mobile_check.py and scripts/a11y_check.py (axe's color-contrast rule).
 import { describe, expect, it } from "vitest";
 import appCss from "../app.css?raw";
-import strategyCss from "../pages/strategy.css?raw";
-// #723: the Strategy pages' rules come with their chunk (pages/strategy.css); together they are what those pages get
-const css = `${appCss}\n${strategyCss}`;
+import listsCss from "../pages/lists.css?raw";
+// #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
+const css = `${appCss}\n${listsCss}`;
 import tokens from "../tokens.css?raw";
 import v4 from "../v4tokens.css?raw";
 import badge from "../components/StockBadge.tsx?raw";
@@ -79,19 +79,6 @@ describe("text on the new screens meets 4.5:1", () => {
     expect(rule(".kb-chip.slow")).toContain("background: var(--warn-tint)");
     expect(rule(".kb-chip.slow .kb-chip-why")).toContain("color: var(--warn-text)");
     expect(rule(".linkbtn")).toContain("color: var(--sea-text)");
-    expect(rule(".kb-tcard.on")).toContain("background: var(--sea-tint)");
-    expect(rule(".kb-tcard.on .kb-tmeta")).toContain("color: var(--sea-ink)");
-  });
-});
-
-describe("a stock you never trade, in an opened focus group", () => {
-  it("is dimmed by its tile and a grey ticker, never by fading its words", () => {
-    // Fading the whole row to 50% put the 13 px "never traded" line at 3.5:1 on the sheet.
-    expect(ratio(over(T.slate, T.surface, 0.5), T.surface)).toBeLessThan(4.5);
-    expect(css).not.toMatch(/\.kb-peek li\.off \{[^}]*opacity/);
-    expect(rule(".kb-peek li.off .badge")).toContain("opacity: .5");
-    expect(rule(".kb-peek li.off b")).toContain("color: var(--slate)");
-    expect(r("slate", "surface")).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -123,12 +110,6 @@ describe("touch targets on the new controls are 44 px (as declared; measured in 
     expect(v4).toContain("--tap: 44px;");
     expect(px(rule("button, .btn"), "min-height")).toBe(44);
   });
-  it("a focus group's card and its round add button", () => {
-    expect(px(rule(".kb-tcard-open"), "min-height")).toBeGreaterThanOrEqual(44);
-    expect(rule(".kb-tcard-open")).toContain("width: 100%");
-    const round = rule(".kb-tcheck");
-    expect([px(round, "width"), px(round, "height"), px(round, "min-height")]).toEqual([44, 44, 44]);
-  });
   it("a ticker chip: its summary button, Remove and Retry", () => {
     expect(px(rule(".kb-chip"), "min-height")).toBe(44);
     expect(px(rule(".kb-chip-info"), "min-height")).toBe(44);
@@ -141,7 +122,6 @@ describe("touch targets on the new controls are 44 px (as declared; measured in 
   });
   it("a sheet's close button and the button at its foot", () => {
     expect(rule(".sheet-x")).toMatch(/width: var\(--tap\); min-height: var\(--tap\); height: var\(--tap\)/);
-    expect(rule(".kb-peek-btn")).toContain("width: 100%");
   });
 });
 

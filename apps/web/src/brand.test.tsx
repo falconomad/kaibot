@@ -29,9 +29,9 @@ import { PRESETS, SPEC } from "./lib/config";
 import { applyBlockers, itemFromCheck } from "./lib/tickers";
 import indexHtml from "../index.html?raw";
 import appCss from "./app.css?raw";
-import strategyCss from "./pages/strategy.css?raw";
-// #723: the Strategy pages' rules come with their chunk (pages/strategy.css); together they are what those pages get
-const css = `${appCss}\n${strategyCss}`;
+import listsCss from "./pages/lists.css?raw";
+// #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
+const css = `${appCss}\n${listsCss}`;
 import { ExperimentSheetBody } from "./components/Experiment";
 import { riskStatus } from "./lib/derive";
 import { roomOutcome } from "./lib/roomview";
@@ -285,15 +285,13 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
 
   it("the header's logo is the largest brand element on every page: no page title is set larger (25 Nov 2026)", () => {
     const n = (re: RegExp, src = css) => Number(re.exec(src)?.[1]);
-    // Strategy and Fine-tune (.kb-h1); Positions, Activity, Engine, Report, Go / no-go and More (.page-title, --t-xl)
-    const xl = n(/--t-xl: (\d+)px;/, tokens); // #1371: the retired pages' titles are --t-xl, as every page title
-    const kb = { wide: /\n\.kb-h1 \{ margin: 0; font-size: var\(--t-xl\);/.test(css) ? xl : NaN, phone: /@media \(max-width: 760px\) \{\n {2}\.kb-h1 \{ font-size: var\(--t-xl\); \}/.test(css) ? xl : NaN };
+    // every page title (.page-title, --t-xl); the retired Strategy pages' .kb-h1 went with them (#1602)
     expect(css).toMatch(/\n\.page-title \{[^}]*font-size: var\(--t-xl\);/);
     const page = n(/--t-xl: (\d+)px;/, tokens);
-    expect([kb.wide, kb.phone, page]).toEqual([28, 28, 28]);
+    expect(page).toBe(28);
+    expect(css).not.toContain(".kb-h1");
     // at most 85% of the logo's height, on phones and above
-    expect(kb.wide).toBeLessThanOrEqual(0.85 * SIZE.header.wide);
-    expect(kb.phone).toBeLessThanOrEqual(0.85 * SIZE.header.phone);
+    expect(page).toBeLessThanOrEqual(0.85 * SIZE.header.wide);
     expect(page).toBeLessThanOrEqual(0.85 * SIZE.header.phone);
     // and no page sets a larger <h1> inline (the trade's name is 28 px; sign-in, /register and New run 18-20 px)
     const sources = import.meta.glob("./pages/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -304,7 +302,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
   });
 
   it("from 1100 px the header is one row, the halt chip too: the chip gives way, never the logo or the nav (#673; page map v5)", () => {
-    const wide = [...css.matchAll(/@media \(min-width: 1100px\) \{([^@]*)\}\n/g)].map((m) => m[1]).join("\n"); // #1371: the side sheet moved to 1100 too
+    const wide = [...appCss.matchAll(/@media \(min-width: 1100px\) \{([^@]*)\}\n/g)].map((m) => m[1]).join("\n"); // #1371: the side sheet moved to 1100 too
     expect(wide).toMatch(/header\.top \{ flex-wrap: nowrap; \}/);
     expect(wide).toMatch(/nav\.topnav \{ flex: none; \}/);
     expect(wide).toMatch(/header\.top \.engine-chip \{ min-width: 0; \}/);

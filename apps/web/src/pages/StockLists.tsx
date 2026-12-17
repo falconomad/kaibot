@@ -2,8 +2,7 @@
 // section be back? those were really good"). The same list editor as the retired Strategy page's My lists (create,
 // rename, add or remove tickers, the ticker check, the 10-year history download #1015) and the themes, which are saved
 // as lists. A list or a theme only picks which stocks a rule may buy: nothing trades until a rule passes its test and
-// the owner confirms it. The retired page's My lists (/rule/retired?lists=1) keeps working and still carries its
-// "do not affect trading" note.
+// the owner confirms it. This is the one copy: the retired Strategy page's My lists was removed (#1602, owner 17 Dec 2026).
 // Addresses: /rule/lists, /rule/lists?list=<name> (opens that list), /rule/lists?themes=1 (opens the themes).
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -11,7 +10,6 @@ import { RadioGroup } from "../components/ConfigControls";
 import { ThemeLists } from "../components/ThemePick";
 import type { ConfigBody } from "../lib/config";
 import { MyListsCard, useListEditor } from "./MyLists";
-import { UNIVERSE } from "./StrategyShared";
 import { RULES } from "./Rules";
 import { NAME } from "../brand/brand";
 import "./rule.css";
@@ -26,7 +24,7 @@ export function StockLists() {
   const [params, setParams] = useSearchParams();
   const want = params.get("list");
   const [tab, setTab] = useState<"lists" | "themes">(params.get("themes") === "1" && !want ? "themes" : "lists");
-  const ed = useListEditor(NO_DRAFT, ignore, UNIVERSE, ignore);
+  const ed = useListEditor(NO_DRAFT, ignore, [], ignore);
   // open the list the address names (or the one a theme was just saved as) once the saved lists have it
   const [open, setOpen] = useState<string | null>(want);
   const opened = useRef<string | null>(null);
@@ -56,7 +54,7 @@ export function StockLists() {
         options={[{ value: "lists" as const, label: "My lists" }, { value: "themes" as const, label: "Themes" }]} />
       {tab === "lists" ? (
         <section className="lists-card" aria-label="My lists">
-          <MyListsCard ed={ed} mode="all" place="rule" />
+          <MyListsCard ed={ed} />
         </section>
       ) : (
         <section className="card lists-card" aria-labelledby="th-h">

@@ -8,7 +8,7 @@ import { Sheet } from "../components/Sheet";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { JournalSteps, TradingLine, tradingState } from "../components/TradingState";
 import { api, type Heartbeat } from "../lib/api";
-import { ageS, haltResolved, haltText, scanSummary, sessionTime } from "../lib/derive";
+import { ageS, haltResolved, haltText } from "../lib/derive";
 import { engineVersion } from "../lib/engine";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
 import { commandText, ruleName } from "../lib/explain";
@@ -128,28 +128,6 @@ function LlmBudgetCard() {
       </div>
       <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Above ${b.caps.daily_soft} a day the rules decide alone; ${b.caps.monthly_alert} a month raises an alert;
         at ${b.caps.monthly_hard} no new entries{life !== null ? <>; at ${lifeCap} in all, no AI call at all</> : null}. Each call reserves its worst case first, so the caps can't be overshot.</p>
-    </section>
-  );
-}
-
-function ScanCard({ beat }: { beat: Heartbeat | undefined }) {
-  const d = beat?.detail ?? null;
-  const { headline, lines } = scanSummary(d?.scan, d?.entries_today ?? 0);
-  const near = d?.scan?.recent_near ?? [];
-  return (
-    <section className="card" aria-labelledby="scan-h">
-      <h2 id="scan-h">Day scan (retired dip rule)</h2>
-      <p style={{ fontWeight: 600, marginTop: 0 }}>{headline}</p>
-      <ul style={{ fontSize: "var(--t-sm)", margin: "0 0 8px", paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
-      {near.length > 0 && (
-        <div>
-          <table className="list" tabIndex={0} aria-label="Today's scan">
-            <thead><tr><th>Near-miss</th><th>Time (ET)</th><th>Dip (σ)</th><th>Why it didn't qualify</th></tr></thead>
-            <tbody>{near.map((n, i) => <tr key={`${n.symbol}-${n.m}-${i}`}><td>{n.symbol}</td><td>{sessionTime(n.m)}</td><td>{n.z.toFixed(2)}</td><td>{n.why.replace(/ sigma/g, "σ")}</td></tr>)}</tbody>
-          </table>
-        </div>
-      )}
-      <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>The dip rule (retired, switched off) buys only a fall of at least 1.5σ that its sector doesn't explain, on calm volume, with no company news in 24 h, after a 5-minute higher low. Quiet up-days often have none.</p>
     </section>
   );
 }
@@ -354,7 +332,6 @@ export function Health() {
 
       <Accordion title="Technical details" hint="version, processes, AI cost, halts, log">
         <VersionCard h={h} />
-        {engine?.detail?.scan ? <ScanCard beat={engine} /> : null}
         <section className="card" aria-labelledby="proc-h">
           <h2 id="proc-h">Processes</h2>
           <table className="list" tabIndex={0} aria-label="Processes">

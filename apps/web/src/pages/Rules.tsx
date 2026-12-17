@@ -82,18 +82,13 @@ export function Rules() {
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
         const rows = (lib.data?.rules ?? []).filter((r) => groupOf(r.state) === g.id);
-        const extra = g.id === "retired" ? [{ id: "day", title: "Dip rule · SPY late-day rule", line: "The retired day rules · do not affect trading", to: "/rule#retired" }] : [];
-        if (!rows.length && !extra.length && !EMPTY[g.id]) return null;
+        if (!rows.length && !EMPTY[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
             <h2 id={`g-${g.id}`} className="section-h">{g.title}</h2>
-            {rows.length || extra.length ? (
+            {rows.length ? (
               <ul className="rows">
                 {rows.map((r) => <RuleRow key={r.id} r={r} />)}
-                {extra.map((x) => (
-                  <li key={x.id}><Link to={x.to} className="row"><span className="row-mid"><b>{x.title}</b><span className="muted">{x.line}</span></span>
-                    <span className="row-end" aria-hidden="true">›</span></Link></li>
-                ))}
               </ul>
             ) : <p className="muted rules-empty">{EMPTY[g.id]}</p>}
           </section>

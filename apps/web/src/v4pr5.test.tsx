@@ -1,9 +1,8 @@
 // v4 PR 5 (docs/design/mobile_first_v4.md, "Engine", "Go / no-go", "Report", "Trade detail") and the Activity trim.
 import { describe, expect, it, vi } from "vitest";
-import type { GateResp, Health as HealthResp, Heartbeat, LlmBudget, Report as ReportResp, TapeItem, TradeDetail } from "./lib/api";
+import type { GateResp, Health as HealthResp, Heartbeat, LlmBudget, TapeItem, TradeDetail } from "./lib/api";
 import { Health } from "./pages/Health";
 import { Gate } from "./pages/Gate";
-import { Report } from "./pages/Report";
 import { Tape } from "./pages/Tape";
 import { TradeDetailPage } from "./pages/TradeDetail";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
@@ -52,24 +51,6 @@ describe("Go / no-go: the verdict first", () => {
     expect(t).toContain("not yet Trades on frozen code now 37 · pass mark ≥ 900");
     expect(html).toContain("How the day rules&#x27;");
     expect(html).not.toContain("<table");
-  });
-});
-
-describe("Report: the day in one line", () => {
-  const report: ReportResp = { session: "2026-11-13", sessions: ["2026-11-13"], start_equity: 10000,
-    day: { pnl: 25, pnl_venue: 26, pnl_shadow: 25, spy_ret: 0.003, cash_ret: 0.00016, trades: 1 },
-    trades: [{ id: 7, strategy: "dip_reversal", symbol: "AMD", entry_ts: "2026-11-13T15:00:00Z", exit_ts: "2026-11-13T19:00:00Z", qty: 2, entry_px: 150,
-      exit_px: 162.5, pnl_usd: 25, risk_usd: 10, exit_reason: "target" }] };
-  it("P&L against the S&P 500 and cash, the trades as rows, the rest in accordions", () => {
-    const html = render(<Report />, { ctx, seeds: [{ key: ["report", 1, undefined], data: report },
-      // W4-01 (#1184): the ledger's closes; this retired day-rule session ended flat, so its close is the start plus the trade
-      { key: ["equity_series", 1], data: [{ session: "2026-11-13", closeEquity: 10025, marked: true }] }, { key: ["report-fills", 1, "2026-11-13"], data: [] }] });
-    const t = text(html);
-    expect(t).toContain("+$25.00 · +0.25% , behind the S&P 500, ahead of cash.");
-    expect(t).toContain("S&P 500 +0.30% · cash +0.016%");
-    expect(t).toContain("AMD Dip rule · target reached");
-    for (const a of ["More about this day", "Day-trade evidence counter", "What worked, and what did not", "Agent room", "Chapters", "How to read this"])
-      expect(html, a).toContain(`<span class="acc-title">${a}</span>`);
   });
 });
 

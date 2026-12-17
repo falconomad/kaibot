@@ -74,7 +74,7 @@ describe("R1: the Rule page", () => {
     expect(t).toContain("Ideas tested");
     expect(t).toContain("not available yet. Every test raises the pass mark.");
     expect(t).toContain("Review date: not available yet");
-    expect(t).toContain("Retired day-rule settings (do not affect trading)");
+    expect(t).not.toContain("Retired day-rule settings"); // #1602: removed with their pages
     // nothing on the page changes anything but Change level
     expect([...document.querySelectorAll("button.primary")].map((b) => b.textContent)).toEqual(["Change level"]);
   });

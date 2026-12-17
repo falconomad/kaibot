@@ -77,6 +77,6 @@ describe("every tile on every page", () => {
       document.body.innerHTML = render(p.el, { path: p.path, route: p.route, children: p.children, seeds: p.loaded, ctx: loadedCtx() });
       return document.querySelectorAll(".badge").length;
     };
-    for (const name of ["Home", "Positions", "Trade", "Activity", "Report", "Strategy (themes)", "Strategy (My lists)"]) expect(count(name), name).toBeGreaterThan(0);
+    for (const name of ["Home", "Positions", "Trade", "Activity", "Stock lists"]) expect(count(name), name).toBeGreaterThan(0);
   });
 });

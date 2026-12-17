@@ -1,7 +1,6 @@
 // Audit 4, area M polish (#1268): M-6 (landscape header), M-8 (persistent storage), M-9 (sheets), M-10 (16 px selects).
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
-import strategyCss from "./pages/strategy.css?raw";
 import { keepStorage, watchUpdates } from "./pwa/install";
 
 const flat = (s: string) => s.replace(/\s+/g, " ");
@@ -13,11 +12,9 @@ describe("CSS", () => {
   it("M-10: selects are 16 px on touch screens, so iOS does not zoom on focus", () => {
     expect(flat(css)).toContain("@media (pointer: coarse) { select, select.chip { font-size: var(--t-md); } }");
   });
-  it("M-9: sheets keep their scroll (overscroll contained) and the Strategy dialog is sized in dvh", () => {
+  it("M-9: sheets keep their scroll (overscroll contained)", () => {
     expect(flat(css)).toMatch(/\.sheet-body \{[^}]*overscroll-behavior: contain/);
     expect(flat(css)).toContain(".sheet-root, dialog.kb-sheet { overscroll-behavior: contain; }");
-    expect(flat(strategyCss)).toContain("max-height: 86vh; max-height: 86dvh;");
-    expect(flat(strategyCss)).toContain("max-height: 90vh; max-height: 90dvh;");
   });
 });
 

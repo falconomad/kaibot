@@ -13,7 +13,6 @@ import { PotChart } from "./components/PotChart";
 import { Meter, RouteVisit, TabBar } from "./components/Shell";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { Ladder } from "./pages/TradeDetail";
-import { DayBar } from "./pages/StrategyShared";
 import { DRAW_DWELL_MS, DRAW_STEPS, drawVisible, resetMotionMemo } from "./lib/motion";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -68,7 +67,6 @@ const series = (last: number) => [{ session: "2026-11-12", pot: 10000, spy: 1000
 const clipRect = () => document.querySelector("clipPath#kb-potdraw rect");
 const state = () => document.querySelector(".potchart")?.getAttribute("data-draw");
 const trade = { entry_px: 100, stop_px: 94, target_px: 112, exit_px: 104 } as never;
-const timing = { timing: { entry_start: "09:45", entry_end: "15:30", event_window_min: 15 } } as never;
 
 describe("the pot chart draws when it comes into view", () => {
   it("no draw before it intersects: the clip is closed and the chart keeps its full box", async () => {
@@ -165,19 +163,19 @@ describe("the pot chart draws when it comes into view", () => {
   });
 });
 
-describe("the grow-ins (ladder, day bar, meters) wait for the view too", () => {
+describe("the grow-ins (ladder, meters) wait for the view too", () => {
   const all = () => [...document.querySelectorAll("[data-draw]")].map((e) => e.getAttribute("data-draw"));
   it("wait, then go on intersect; once per mount; drawn at once with reduced motion", async () => {
-    await mount(<><Ladder t={trade} /><div className="ladder-wrap" /><DayBar body={timing} /><Meter label="Run drawdown" value="1.0 / 8.0%" frac={0.12} /></>);
-    expect(all()).toEqual(["wait", "wait"]); // the day bar's svg and the meter (the bare Ladder has no wrapper)
+    await mount(<><Ladder t={trade} /><div className="ladder-wrap" /><Meter label="Run drawdown" value="1.0 / 8.0%" frac={0.12} /></>);
+    expect(all()).toEqual(["wait"]); // the meter (the bare Ladder has no wrapper)
     await view(0.5);
-    expect(all()).toEqual(["go", "go"]);
+    expect(all()).toEqual(["go"]);
     await view(0);
-    expect(all()).toEqual(["go", "go"]);
+    expect(all()).toEqual(["go"]);
     await act(async () => root!.unmount());
     reduce = true; observers = [];
-    await mount(<><DayBar body={timing} /><Meter label="Run drawdown" value="1.0 / 8.0%" frac={0.12} /></>);
-    expect(all()).toEqual(["still", "still"]);
+    await mount(<><Meter label="Run drawdown" value="1.0 / 8.0%" frac={0.12} /></>);
+    expect(all()).toEqual(["still"]);
   });
   it("the ladder's wrapper waits for the view (TradeDetail's LadderIn)", async () => {
     const src = (await import("./pages/TradeDetail.tsx?raw")).default;

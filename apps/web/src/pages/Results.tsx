@@ -10,7 +10,6 @@ import { spyGapText } from "../lib/marks";
 import { useRunCtx } from "../components/Shell";
 import { engineDetail } from "../components/Experiment";
 import { ErrorState } from "../components/States";
-import { Accordion } from "../components/Accordion";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
 import { AgainstTest } from "../components/AgainstTest";
@@ -24,7 +23,6 @@ import { bookLine, parseSold, reasonText } from "../lib/multiday";
 import { px, tone } from "../lib/fmt";
 import { SAME_NOTE, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersFrom, periods,
   points, span, spyGapIn, tapeSince, wdm, weeks, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
-import { RetiredReport } from "./Report";
 
 const pct1 = (v: number) => `${Number(Math.abs(v).toFixed(1))}%`;
 /** The colour of a figure as printed: a per cent that reads 0.0% is flat, never a red or green zero. */
@@ -61,14 +59,9 @@ export function Results() {
   const [week, setWeek] = useState<Week | null>(null);
 
   const title = <h1 className="page-title">Results</h1>;
-  const older = (
-    <Accordion title="Retired day-rule pages" hint="They do not affect trading.">
-      <RetiredReport />
-    </Accordion>
-  );
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions. Never back to the
-  // skeleton by itself: only Try again asks once more (the retired block's reader does not restart it, Report.tsx).
-  if (series.isError) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => void series.refetch()} />{older}</>;
+  // skeleton by itself: only Try again asks once more.
+  if (series.isError) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => void series.refetch()} /></>;
   if (series.isPending || !overview) return <>{title}<ResultsSkeleton /></>;
 
   // A replay (or a run before the ledger) has no marked closes: its line is the realised results by day, as on Home.
@@ -84,7 +77,6 @@ export function Results() {
       <section className="card res-first" aria-label="Results">
         <p>The first results appear after the first close{runStart ? `, ${wdm(runStart)}` : ""} at 22:00 Berlin (16:00 ET).</p>
       </section>
-      {older}
     </>
   );
 
@@ -155,7 +147,6 @@ export function Results() {
       {/* #1290: the month's statement and the CSV files */}
       <DownloadBlock run={run} series={series.data} />
 
-      {older}
 
       <Sheet open={!!week} onClose={() => setWeek(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>
         {week && <WeekDetail w={week} />}

@@ -43,8 +43,6 @@
 
 .rule-rows { display: flex; flex-direction: column; gap: 12px; }
 .rule-link { display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 14px 22px; color: inherit; text-decoration: none; font-weight: 600; }
-.rule-retired { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
-.rule-retired a { color: var(--sea-text); }
 
 .rule-levels { border: 0; margin: 0 0 14px; padding: 0; }
 .rule-levels [role="radiogroup"] { display: flex; flex-direction: column; gap: 10px; }

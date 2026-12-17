@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 // Stakeholder, 25 Nov 2026: a saved list's card shows its tickers' company logos, stacked. These tests mount the
-// Strategy page in jsdom with the lists as the store keeps them (plain symbols), and check: the logos show after a
+// Rules › Lists page in jsdom with the lists as the store keeps them (plain symbols), and check: the logos show after a
 // reload from the domains cached in localStorage, with no lookup; a long list shows 4 logos and "+N"; a ticker with no
 // logo gets the letter tile; changing the selected card asks nothing again and keeps the same images; the card's name
 // lists the tickers for screen readers. Each test loads the modules afresh, so the logo caches start as a new page's do.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Route } from "react-router-dom";
 
 const calls = vi.hoisted(() => ({ tickerLists: 0 }));
 vi.mock("../lib/api", async () => {
@@ -36,12 +35,10 @@ function stubs(answer: (symbol: string) => string | null) {
 async function open(lists: { name: string; symbols: string[] }[]) {
   vi.resetModules();
   const k = await import("../a11y/dom");
-  const { Strategy, StrategyHome } = await import("./Strategy");
-  const { configLists } = await import("../a11y/fixtures");
+  const { StockLists } = await import("./StockLists");
   k.reducedMotionOn();
-  await k.mount(<Strategy />, { path: "/strategy", route: "/strategy", children: <Route index element={<StrategyHome />} />,
-    seeds: [{ key: ["config", 1], data: configLists() }, { key: ["chapters", 1], data: [] },
-      { key: ["tickerLists"], data: { max_tickers: 40, max_lists: 20, min_only: 5, lists: lists.map((l) => ({ ...l, updated_at: null })) } }] });
+  await k.mount(<StockLists />, { path: "/rule/lists", route: "/rule/lists",
+    seeds: [{ key: ["tickerLists"], data: { max_tickers: 40, max_lists: 20, min_only: 5, lists: lists.map((l) => ({ ...l, updated_at: null })) } }] });
   for (let i = 0; i < 4; i++) await k.settle();
   return k;
 }
