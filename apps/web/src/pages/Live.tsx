@@ -260,6 +260,8 @@ export function Live() {
           markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
         {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
+          {/* S7-16: beside the buttons too, where the finger is (on a phone the pot's lines are above the screen by now) */}
+          {rangeChange && <span className={`range-result num ${tone(rangeChange.usd)}`} aria-hidden="true">{signedMoney(rangeChange.usd)} ({rangeChange.pct})</span>}
         </div>}
       </section>
       </ErrorBoundary>

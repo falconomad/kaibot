@@ -45,5 +45,6 @@ describe("S7-16: the pot's change in dollars and per cent", () => {
     // the chart's 1W shows the last six closes: from 95,400 to 95,900
     expect(change()).toContain("+$500.00 past week (+0.52%)");
     expect(change()).not.toMatch(/today|on Mon/);
+    expect(document.querySelector(".range .range-result")?.textContent).toBe("+$500.00 (+0.52%)");
   });
 });
