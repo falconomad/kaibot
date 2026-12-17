@@ -45,7 +45,9 @@ describe("sheet spring, route fades, live pulse", () => {
   it("the sheet springs with transform only, and a strip under it covers the overshoot on phones", () => {
     const k = keyframes("kb-sheet-in");
     expect(props(k).every((p) => p === "transform")).toBe(true);
-    expect(k).toMatch(/70% \{ transform: translateY\(-1\.5%\); \}/);
+    // #1662: the overshoot comes from the curve (--ease-spring, a linear() spring), not from a keyframe
+    expect(k).toMatch(/from \{ transform: translateY\(100%\); \} to \{ transform: none;/);
+    expect(css).toMatch(/animation: kb-sheet-in var\(--d-spring\) var\(--ease-spring\) both/);
     expect(css).toMatch(/\.sheet::after \{[^}]*top: 100%; height: 24px; background: var\(--surface\)/);
   });
   it("a tab fades; a detail page is pushed in from the right, transform and opacity only", () => {

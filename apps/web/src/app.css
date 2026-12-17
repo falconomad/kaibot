@@ -472,20 +472,26 @@ main > * { min-width: 0; max-width: 100%; }
 .more-signout { align-self: flex-start; }
 
 /* bottom sheet: transform and opacity only; height never animates */
-/* v4 PR 7: the sheet arrives on a spring: a 1.5% overshoot settling back, in the same 320 ms. A strip under the sheet
-   (::after, same colour) covers the overshoot, so no gap shows at the bottom edge. */
-@keyframes kb-sheet-in { 0% { transform: translateY(100%); } 70% { transform: translateY(-1.5%); } 100% { transform: none; } }
+/* v4 PR 7, #1662: the sheet arrives on a real spring (--ease-spring, v4tokens.css: about 2.8% overshoot, settled in
+   --d-spring). A strip under the sheet (::after, same colour) covers the overshoot, so no gap shows at the bottom edge. */
+@keyframes kb-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes kb-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
 @keyframes kb-fade-out { from { opacity: 1; } to { opacity: 0; } }
 .sheet-root { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); animation: kb-fade var(--d-base) var(--ease) both; }
 .sheet { position: relative; width: min(560px, 100%); max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-card) var(--r-card) 0 0;
-  box-shadow: var(--elev-sheet); padding-bottom: env(safe-area-inset-bottom); animation: kb-sheet-in var(--d-sheet) var(--ease) both; outline: none; }
+  box-shadow: var(--elev-sheet); padding-bottom: env(safe-area-inset-bottom); animation: kb-sheet-in var(--d-spring) var(--ease-spring) both; outline: none; }
 .sheet::after { content: ""; position: absolute; left: -1px; right: -1px; top: 100%; height: 24px; background: var(--surface); pointer-events: none; }
 @media (min-width: 761px) { .sheet::after { display: none; } }
 .sheet-root.leaving .sheet { animation: kb-sheet-out var(--d-sheet-out) var(--ease-out) both; }
 .sheet-root.leaving .sheet-scrim { animation: kb-fade-out var(--d-sheet-out) var(--ease-out) both; }
+/* #1662: while a finger moves the sheet, script sets its transform and the scrim's opacity. Once moved, the open
+   animation stays off (taking it off and on would replay it); a drag that closes finishes its own slide, so the
+   leave animation does not start again from the top. */
+.sheet-root[data-moved]:not(.leaving) .sheet, .sheet-root[data-moved]:not(.leaving) .sheet-scrim { animation: none; }
+.sheet-root.leaving[data-drag=out] .sheet, .sheet-root.leaving[data-drag=out] .sheet-scrim { animation: none; }
+.sheet-root[data-dragging] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .sheet-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px 12px 8px 20px; touch-action: none; cursor: grab; }
 .sheet-grab { position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: var(--r-pill); background: var(--line-strong); }
 .sheet-title { flex: 1; margin: 0; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
@@ -501,7 +507,7 @@ main > * { min-width: 0; max-width: 100%; }
   .sheet-root.side { align-items: stretch; justify-content: flex-end; }
   .sheet-root.side .sheet-scrim { background: transparent; }
   .sheet-root.side .sheet { width: 440px; max-height: none; height: 100%; border-radius: 0; border: 0; border-left: 1px solid var(--line-strong);
-    animation-name: kb-side-in; }
+    animation: kb-side-in var(--d-sheet) var(--ease) both; } /* no spring: an overshoot would open a gap at the right edge */
   .sheet-root.side.leaving .sheet { animation-name: kb-side-out; }
   .sheet-root.side .sheet-grab { display: none; }
   .sheet-root.side .sheet-head { cursor: auto; touch-action: auto; padding-top: 14px; }
