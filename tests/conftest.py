@@ -193,3 +193,16 @@ def intraday_on(monkeypatch: pytest.MonkeyPatch) -> None:
     import kaibot.risk.profiles as prof
 
     monkeypatch.setattr(prof, "intraday_enabled", lambda *a, **k: True)
+
+
+@pytest.fixture
+def failsafes_before_audit6(monkeypatch: pytest.MonkeyPatch, intraday_on) -> None:
+    """The world a seed was found in before audit 6: the fail-safes put a stop on every multi-day sleeve (E36-2),
+    the watchdog's flatten sells shares no sleeve explains (E36-7), and the engine cancels a fail-safe stop only in
+    the send (not at every sync). For the soak seeds whose story is such a stop; the live rules keep their own
+    pre-registration (no stop), so the live daily path builds as before."""
+    from kaibot.engine import failsafe
+    from kaibot.engine import live_daily as ld
+
+    monkeypatch.setattr(failsafe, "wants_stop", lambda strategy: True)
+    monkeypatch.setattr(ld.LiveDaily, "_release_failsafe_stops", lambda self: None)

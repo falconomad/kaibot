@@ -31,6 +31,10 @@ from world import D1, D2, D3, Outage, et, run_scenario
 from kaibot.broker.faulty import Forced, _minute
 from kaibot.engine import live_daily as ld
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): these seeds' story is a fail-safe stop on the live rule, which the fail-safes no
+# longer place (and the engine now cancels at its next sync): the world they were found in (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 # D1 buys B at 15:50; the engine is killed at 15:51, before the fill is booked, and is back at 16:36: the watchdog
 # has rested an emergency stop on B meanwhile. Before D2's open B splits 2-for-1 (or is bought for cash)
 KILLED_AFTER_SEND = (Outage(et(D1, "15:51"), 45, kill=True),)
