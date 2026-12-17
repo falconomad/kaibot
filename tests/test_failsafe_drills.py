@@ -455,8 +455,13 @@ def test_drill_network_cut_overnight(tmp_path):
         _mirror_ledger(db, a)
         errors = a.ticks(a.open2, 0, 10, catch=True)  # 09:30-09:40: the engine and the watchdog cannot reach Alpaca
         assert len(errors) == 10 and a.eng.kill == "engine_errors"
-        with pytest.raises(BrokerError, match="network down"):
-            wd.step()
+        # E36-4 (#1541): the clock read fails too, so the watchdog goes on with the local NYSE calendar (open at
+        # 09:40); it beats and tries its cancels, but cannot read the open orders: nothing is cancelled or sold
+        out = wd.step()
+        assert out["state"] == "engine_stale" and out["canceled"] == [] and out["closed"] == []
+        assert "network down" in out["entry_read_failed"]
+        assert a.store.beats["watchdog"]["clock"] == "local"
+        assert "network down" in a.store.beats["watchdog"]["clock_error"]
         for k in (5, 6):  # the dead-man (Supabase has its own network): read, then act
             db.check(a.open2 + timedelta(minutes=k, seconds=2))
             db.pump(a.broker)
