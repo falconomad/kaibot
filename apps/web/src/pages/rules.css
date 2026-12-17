@@ -176,3 +176,13 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-describe { font-size: var(--t-sm); margin: 4px 0 0; }
 .rules-suggested { margin-left: 8px; vertical-align: middle; color: var(--warn-text); background: var(--warn-tint); }
 .rules-drafted { margin-bottom: 16px; }
+
+/* B7-4 / B7-8 (#1621): quick choices and a slider for the Holds numbers; the list's fit said where it is chosen */
+.rules-steppers { flex-direction: column; gap: 18px; }
+.rules-presets { margin: 0; }
+button.rules-preset { min-width: 52px; }
+.rules-preset:disabled { opacity: .45; }
+.rules-slider { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+.rules-slider input[type=range] { width: 100%; min-height: 44px; accent-color: var(--ink); }
+.rules-slider-ends { display: flex; justify-content: space-between; font-size: var(--t-cap); }
+.rules-fit { margin: 0; }

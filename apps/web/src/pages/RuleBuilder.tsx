@@ -18,11 +18,12 @@ import { Sheet } from "../components/Sheet";
 import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
 import { ThemeLists } from "../components/ThemePick";
+import { savedSymbols } from "../lib/tickers";
 import { freeze, freezeError, library, saveDraft } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import { applyDraft, keyOfEdit, type Draft, type DraftKey } from "../lib/ruleDraft";
 import {
-  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, LOCKED_WHY, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
+  DEFAULT_FIELDS, ENTER_MIN, LIST_MIN, LOCKED_WHY, fitToList, holdsMax, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
   lockedRows, readBack, ruleFrom, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
 import { clock } from "../lib/fmt";
@@ -94,6 +95,23 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
   const dirty = useRef(false);
   const list = useSavedList(fields.universe === "list" ? fields.list : null);
   const check = useListCheck(fields.universe === "list" ? list : null);
+  // B7-4 (#1621): a list needs at least as many stocks as the rule holds (the server's rule). When the chosen list is
+  // smaller than "Buys from the top", that number comes down to the list's size at once, and the screen says so here,
+  // not at the end.
+  const listSize = fields.universe === "list" && list ? savedSymbols(list).length : null;
+  const [fitted, setFitted] = useState<{ list: string; from: number; to: number } | null>(null);
+  useEffect(() => {
+    if (listSize === null || !list) return;
+    const next = fitToList(fields, listSize);
+    if (next === fields) return;
+    setFitted({ list: list.name, from: fields.enterN, to: next.enterN });
+    edit(() => setFields(next));
+  }, [listSize, list?.name, fields.enterN]); // eslint-disable-line react-hooks/exhaustive-deps
+  const maxN = holdsMax(listSize);
+  const listNote = listSize === null || !list ? null
+    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in Stock lists.`
+    : `Your list “${list.name}” has ${listSize} stocks, so the rule can hold at most ${maxN}.`;
+  const fittedNote = fitted && list && fitted.list === list.name ? ` “Buys from the top” went from ${fitted.from} to ${fitted.to} to fit it.` : "";
   const level = run.level ?? "balanced";
   // Field 1 offers three choices; a theme is saved as one of the owner's lists, so the stored universe stays sp500 | list.
   const [pick, setPick] = useState<"sp500" | "theme" | "list">(fields.universe);
@@ -179,7 +197,7 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
         }}
         options={[{ value: "sp500" as const, label: "The S&P 500", content: <Choice title="The S&P 500" line="About 500 large US companies." /> },
           { value: "theme" as const, label: "A theme", content: <Choice title="A theme" line="Start from stocks grouped by theme; saved as one of your lists." /> },
-          { value: "list" as const, label: "One of my lists", content: <Choice title="One of my lists" line={`Every ticker must pass the ticker check; at least ${LIST_MIN} stocks.`} /> }]} />
+          { value: "list" as const, label: "One of my lists", content: <Choice title="One of my lists" line="Every ticker must pass the ticker check. A list needs at least as many stocks as the rule holds (5 to 30)." /> }]} />
       {pick === "theme" && <ThemeLists idPrefix="rb-th" picked={themeKeys} onSaved={(nm) => {
         setPick("list"); setFromTheme(nm);
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
@@ -187,7 +205,8 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
       {pick === "list" && <>
         {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in Stock lists ›</Link></p>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
-        {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} />}
+        {listNote && <p className="rules-note rules-fit" role="status">{listNote}{fittedNote}</p>}
+        {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}
       </>}
     </Field>,
     <Field key="s" n={2} tag={sug("signals")} title="Looks for" hint="Choose one or two. With two, the rule ranks by the first and keeps only stocks that also pass the second.">
@@ -210,9 +229,10 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
     </Field>,
     <Field key="h" n={3} tag={sug("holds")} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
       <div className="rules-steppers">
-        <Steps label="Buys from the top" value={fields.enterN} min={ENTER_MIN} max={ENTER_MAX} unit="stocks"
+        <Steps label="Buys from the top" value={fields.enterN} min={ENTER_MIN} max={maxN} unit="stocks" presets={[5, 10, 20, 30]}
           onChange={(v) => edit(() => setFields((f) => withEnter(f, v)))} />
-        <Steps label="Keeps a stock until it falls below rank" value={fields.stayM} min={fields.enterN} max={STAY_MAX} unit=""
+        {listNote && <p className="rules-note rules-fit">{listNote}{fittedNote}</p>}
+        <Steps label="Keeps a stock until it falls below rank" value={fields.stayM} min={fields.enterN} max={STAY_MAX} unit="" slider
           onChange={(v) => edit(() => setFields((f) => withStay(f, v)))} />
       </div>
       <p className="muted rules-note">The keep line is never above the buy line: a stock bought in the top {fields.enterN} stays until it falls below rank {fields.stayM}.</p>
@@ -384,15 +404,36 @@ export const Lock = () => (
     <path d="M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11" /></svg>
 );
 
-function Steps({ label, value, min, max, unit, onChange }: { label: string; value: number; min: number; max: number; unit: string; onChange: (v: number) => void }) {
+/** B7-8 / B7-4: a number to choose. Quick choices (chips) or a slider for big moves, and - / + for one step. A choice
+ *  above `max` (a list's size) is off, with the reason said beside the control by the caller. */
+function Steps({ label, value, min, max, unit, onChange, presets, slider = false }: { label: string; value: number; min: number; max: number; unit: string;
+  onChange: (v: number) => void; presets?: number[]; slider?: boolean }) {
+  const id = `st-${label.replace(/\W+/g, "-").toLowerCase()}`;
   return (
     <div className="rules-stepper" role="group" aria-label={label}>
-      <span className="rules-label">{label}</span>
-      <span className="rules-stepper-ctl">
-        <button type="button" aria-label={`Fewer: ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
-        <output className="num" aria-live="polite">{value}{unit ? ` ${unit}` : ""}</output>
-        <button type="button" aria-label={`More: ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+      <span className="rules-label" id={id}>{label}</span>
+      {presets && (
+        <span className="chips rules-presets">
+          {presets.map((n) => (
+            <button key={n} type="button" className="chip-btn rules-preset num" aria-pressed={value === n} disabled={n < min || n > max}
+              aria-label={`${n}${unit ? ` ${unit}` : ""}`} onClick={() => onChange(n)}>{n}</button>
+          ))}
+        </span>
+      )}
+      <span className="rules-stepper-row">
+        <span className="rules-stepper-ctl">
+          <button type="button" aria-label={`Fewer: ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+          <output className="num" aria-live="polite">{value}{unit ? ` ${unit}` : ""}</output>
+          <button type="button" aria-label={`More: ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+        </span>
       </span>
+      {slider && min < max && (
+        <span className="rules-slider">
+          <input type="range" min={min} max={max} step={1} value={value} aria-labelledby={id} aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
+            onChange={(e) => onChange(Number(e.target.value))} />
+          <span className="rules-slider-ends muted num" aria-hidden="true"><span>{min} · sells sooner</span><span>holds longer · {max}</span></span>
+        </span>
+      )}
     </div>
   );
 }

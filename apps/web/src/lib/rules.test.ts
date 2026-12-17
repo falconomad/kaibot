@@ -2,7 +2,7 @@
 // nothing blocks or unblocks a freeze by accident, and a result screen never shows a figure the server did not send.
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
+  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
   experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, stateLine, tiles, toggleSignal,
   toWire, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
@@ -108,10 +108,14 @@ describe("what blocks Freeze and test", () => {
     expect(freezeBlocker(f(), "x", null, budget, true)).toBeNull();
   });
   it("a list with a refused ticker, one still checking, or fewer than 20 accepted", () => {
-    const L = f({ universe: "list", list: "AI" });
+    const L = f({ universe: "list", list: "AI", enterN: 20, stayM: 40 });
     expect(freezeBlocker(L, "x", { ...okList, refused: ["FSLY"] }, budget, true)).toMatch(/refused ticker \(FSLY\)/);
     expect(freezeBlocker(L, "x", { ...okList, checking: 2 }, budget, true)).toMatch(/Checking 2 tickers/);
-    expect(freezeBlocker(L, "x", { ...okList, accepted: LIST_MIN - 1 }, budget, true)).toMatch(/at least 20/);
+    expect(freezeBlocker(L, "x", { ...okList, accepted: LIST_MIN - 1 }, budget, true)).toMatch(/A rule holds at least 5, so its list needs at least 5/);
+    // B7-4 (#1621): the server's rule, said before the end: a list needs at least as many stocks as the rule holds
+    expect(freezeBlocker({ ...L, enterN: 30 }, "x", okList, budget, true))
+      .toBe("“AI” has 24 accepted stocks and the rule holds 30. A list needs at least as many stocks as the rule holds: hold 24 or fewer, or add stocks.");
+    expect(freezeBlocker({ ...L, enterN: 24 }, "x", okList, budget, true)).toBeNull();
     expect(freezeBlocker(L, "x", okList, budget, true)).toBeNull();
     expect(freezeBlocker(f({ universe: "list", list: null }), "x", null, budget, true)).toMatch(/Choose one of your lists/);
   });
@@ -213,5 +217,23 @@ describe("R7 refusals (#1474): every server error is one plain sentence", () => 
       const s = experimentRefusal(e);
       expect(s).toBe("Nothing was started. Check your connection and try again.");
     }
+  });
+});
+
+describe("B7-4 (#1621): one list-size rule, the server's", () => {
+  it("is 'at least as many stocks as the rule holds', never the old floor of 20", () => {
+    expect(LIST_MIN).toBe(ENTER_MIN);
+    expect(holdsMax(null)).toBe(30);
+    expect(holdsMax(24)).toBe(24);
+    expect(holdsMax(40)).toBe(30);
+    expect(holdsMax(3)).toBe(5);
+    expect(listFit(24)).toBe("a rule from it can hold up to 24");
+    expect(listFit(3)).toMatch(/^too small for a rule: a rule holds at least 5/);
+  });
+  it("brings 'Buys from the top' down to the list's size, and the keep line stays at or below it", () => {
+    expect(fitToList(f({ enterN: 30, stayM: 54 }), 24)).toMatchObject({ enterN: 24, stayM: 54 });
+    expect(fitToList(f({ enterN: 10, stayM: 20 }), 24)).toMatchObject({ enterN: 10, stayM: 20 });
+    expect(fitToList(f({ enterN: 30 }), 3).enterN).toBe(30); // too small for any rule: left to the blocker
+    expect(fitToList(f({ enterN: 30 }), null).enterN).toBe(30);
   });
 });

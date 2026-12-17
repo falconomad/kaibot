@@ -11,11 +11,13 @@ import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
 import { RuleScreen } from "./RuleResult";
 
-const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[] }));
+const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],
+  lists: [] as { name: string; symbols: string[]; updated_at: string }[] }));
 // The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
-  return { ...kit, api: { tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: [] }) } };
+  return { ...kit, api: { tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: db.lists }),
+    checkTicker: async (symbol: string) => ({ symbol, status: "accepted", reason: null }) } };
 });
 vi.mock("../lib/rulesRpc", () => {
   const budget = () => ({ limit: 3, used: 1, left: 2, resets_on: "2027-01-01" });
@@ -46,7 +48,7 @@ const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sh
   fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
     why: "Calm leaders keep leading." } };
 
-beforeEach(() => { db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("R3 Rules", () => {
@@ -143,5 +145,22 @@ describe("B7-3 (#1620): the phone builder", () => {
     // on the last step the bar holds "Freeze and test…"; the card keeps the line that says what blocks it
     expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Freeze and test…"]);
     expect(document.querySelectorAll("button.rules-cta")).toHaveLength(1);
+  });
+});
+
+describe("B7-4 (#1621): the list-size rule, said where the list is chosen", () => {
+  it("brings 'Buys from the top' down to a 24-stock list at once and says why; the stepper cannot go above it", async () => {
+    const syms = Array.from({ length: 24 }, (_, i) => `S${String.fromCharCode(65 + i)}`);
+    db.lists = [{ name: "Big 24", symbols: syms, updated_at: "2026-12-01T00:00:00Z" }];
+    db.rules = [{ ...draft, fields: { ...draft.fields, universe: { kind: "list", list_id: 3, list_name: "Big 24" } } }];
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle(); await settle();
+    expect(page()).toContain("Your list “Big 24” has 24 stocks, so the rule can hold at most 24. “Buys from the top” went from 30 to 24 to fit it.");
+    expect(document.querySelector(".rules-stepper output")?.textContent).toBe("24 stocks");
+    expect((document.querySelector('button[aria-label="More: Buys from the top"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((document.querySelector('button[aria-label="30 stocks"]') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { (document.querySelector('button[aria-label="10 stocks"]') as HTMLButtonElement).click(); });
+    expect(document.querySelector(".rules-stepper output")?.textContent).toBe("10 stocks");
+    expect(page()).not.toMatch(/at least 20/);
   });
 });

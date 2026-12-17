@@ -14,7 +14,7 @@ import {
   POLL_LIMIT_MS, POLL_MS, checkGate, isMissingFunction, itemFromCheck, itemFromSaved, rpcErrorText, savedSymbols, DB_UPDATE,
   type Item, type SavedList,
 } from "../lib/tickers";
-import { LIST_MIN, type ListInfo } from "../lib/rules";
+import { LIST_MIN, listFit, type ListInfo } from "../lib/rules";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Stock lists in the Rule area (owner, 14 Dec 2026); `?list=<name>` opens that list. */
@@ -81,7 +81,7 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
           content: <span className="rules-tile-in">
             <span className="rules-tile-top"><b>{l.name}</b><span className="rules-dot" aria-hidden="true" /></span>
             <Stack symbols={syms} />
-            <span className="muted rules-tile-meta">{syms.length} ticker{syms.length === 1 ? "" : "s"}{syms.length < LIST_MIN ? ` · needs ${LIST_MIN}` : ""}</span>
+            <span className="muted rules-tile-meta">{syms.length} ticker{syms.length === 1 ? "" : "s"} · {listFit(syms.length)}</span>
           </span> };
       })} />
   );
@@ -103,14 +103,17 @@ export function Stack({ symbols }: { symbols: string[] }) {
 }
 
 /** The check of the chosen list: a tally, then the refused and still-checking tickers with their reason, then the rest. */
-export function ListCheck({ items, info, retry, editLink = true }: { items: Item[]; info: ListInfo; retry: (s: string) => void; editLink?: boolean }) {
+export function ListCheck({ items, info, retry, editLink = true, holds = null }: { items: Item[]; info: ListInfo; retry: (s: string) => void; editLink?: boolean;
+  /** B7-4: the rule's "Buys from the top"; the list needs at least that many accepted stocks */
+  holds?: number | null }) {
+  const need = Math.max(LIST_MIN, holds ?? LIST_MIN);
   const said = useAnnounce(items, (changed) => changed.filter((i) => i.state !== "checking")
     .map((i) => (i.state === "accepted" ? `${i.symbol} accepted.` : `${i.symbol} refused: ${i.reason ?? ""}`)).join(" "));
   const order = (i: Item) => (i.state === "refused" || i.state === "error" ? 0 : i.state === "slow" || i.state === "checking" ? 1 : 2);
   return (
     <div className="rules-check">
       <p className="num rules-tally">{info.accepted} accepted{info.refused.length ? ` · ${info.refused.length} refused` : ""}{info.checking ? ` · ${info.checking} checking` : ""}
-        {info.accepted < LIST_MIN && !info.checking ? ` · a rule needs at least ${LIST_MIN}` : ""}</p>
+        {info.accepted < need && !info.checking ? (holds ? ` · the rule holds ${holds}, so it needs at least ${need}` : ` · a rule needs at least ${need}`) : ""}</p>
       <ul className="chips" aria-label={`Tickers in ${info.name}`}>
         {[...items].sort((a, b) => order(a) - order(b)).map((i) => (
           <li key={i.symbol} className={`chip rules-chip ${i.state}`}
