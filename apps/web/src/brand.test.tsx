@@ -361,7 +361,7 @@ describe("the logo's motion on load", () => {
   });
 });
 
-describe("the logo's idle motion: the point's hop and the arm's redraw in turn (stakeholder, 25 Nov 2026)", () => {
+describe("the logo's idle motion: the point's hop and the arm's redraw in turn, three times, then rest (stakeholder, 25 Nov and 17 Dec 2026)", () => {
   const frames = (name: string) => new RegExp(`@keyframes ${name} \\{(.*)\\}`).exec(css)?.[1] ?? "";
   // [start %, end %] of the one motion in a cycle: the keyframes between the first two "none" stops that frame it
   const span = (name: string) => {
@@ -372,9 +372,10 @@ describe("the logo's idle motion: the point's hop and the arm's redraw in turn (
   };
   const rule = (sel: string) => new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 
-  it("one 4 s cycle shared by both, from 2 s after the intro, on the brand easing; only transforms move", () => {
-    expect(IDLE).toEqual({ cycle: 4, offset: 2, after: 2 });
-    expect(rule(".logo-hop, .logo-arm")).toBe(` will-change: transform; animation: kb-logo-hop ${IDLE.cycle}s var(--ease) ${IDLE.after}s infinite; `);
+  it("one 4 s cycle shared by both, from 2 s after the intro, three times and no more, on the brand easing; only transforms move", () => {
+    expect(IDLE).toEqual({ cycle: 4, offset: 2, after: 2, times: 3 });
+    expect(rule(".logo-hop, .logo-arm")).toBe(` will-change: transform; animation: kb-logo-hop ${IDLE.cycle}s var(--ease) ${IDLE.after}s ${IDLE.times}; `);
+    expect(css).not.toMatch(/kb-logo-(hop|arm)[^;]*infinite/); // D7-17: nothing loops but the skeleton and the live dot
     expect(rule(".logo-arm")).toBe(" display: block; width: 100%; height: 100%; animation-name: kb-logo-arm; ");
     // the point's layer has the letters' own box, like the arm's and the leg's, so it is drawn exactly where it rests
     expect(rule(".logo-clip, .logo-leg, .logo-hop")).toBe(" position: absolute; left: 0; top: 0; width: 100%; height: 100%; ");

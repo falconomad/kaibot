@@ -10,7 +10,8 @@
 // Idle (stakeholder, 24 Nov 2026; 25 Nov 2026 13:21 and 16:38): once the intro has ended, the blue point hops (a few px
 // up, a soft squashed landing, 600 ms) and, 2 s later, the k's blue arm replays its intro draw in short (it slides back
 // into its lower end and draws out again along its own line, 500 ms); then the point again, and so on: one motion every
-// 2 s, alternating, in one 4 s cycle, the same on sign-in, /register, the app's header and New run. CSS only (app.css,
+// 2 s, alternating, in one 4 s cycle, the same on sign-in, /register, the app's header and New run. Three cycles after
+// the app opens, then the logo rests for the rest of the visit (D7-17, stakeholder, 17 Dec 2026). CSS only (app.css,
 // kb-logo-hop and kb-logo-arm share one animation-delay): the classes go on when the intro ends, so the 2 s delay counts
 // from there. The point and the arm are then each their own <svg> layer (below), so they move on the compositor.
 // Paused while the tab is hidden; none with reduced motion, nor after "Pause animations" in Settings (lib/motion.ts,
@@ -35,8 +36,9 @@ export function mark(kind: "word" | "symbol", on: "dark" | "light"): Mark {
 
 /** Which path is which, by its place in Design's file (brand.test.tsx checks the files still have this shape). */
 export const ROLES = { word: { arm: 0, leg: 1, stem: 2, point: 6 }, symbol: { arm: 0, point: 1, leg: 2, stem: 3 } } as const;
-/** The idle motion in seconds (app.css): one cycle, the arm's turn this far into it, and the delay after the intro. */
-export const IDLE = { cycle: 4, offset: 2, after: 2 } as const;
+/** The idle motion in seconds (app.css): one cycle, the arm's turn this far into it, the delay after the intro, and how
+ *  many cycles play before the logo rests for the rest of the visit (D7-17, stakeholder, 17 Dec 2026). */
+export const IDLE = { cycle: 4, offset: 2, after: 2, times: 3 } as const;
 /** The logo's height in px (app.css .logo and .logo-lg): the app's header, and sign-in and /register (`large`), on phones
  *  (760 px wide and less) and above (stakeholder, 25 Nov 2026, twice: "still too small", then 25% larger again; it was
  *  26/28 and 32.5/35, then 30/32 and 40/44). No page title is drawn larger than the header's logo (brand.test.tsx). */
@@ -47,7 +49,9 @@ export const TIMING = { stem: [0, 0.2], leg: [0.12, 0.24], arm: [0.26, 0.3], poi
 // Once per app load: the first logo that asks for the motion plays it; route changes and data refreshes never do.
 let played = false;
 /** Tests only. */
-export const resetLogoMotion = () => { played = false; };
+/** The idle hops have played their IDLE.times cycles in this visit: every logo from now on is still. */
+let rested = false;
+export const resetLogoMotion = () => { played = false; rested = false; };
 
 /** `size`: the height of the letters in px, from the top of the k to the baseline (without it, the stylesheet sizes the
  *  logo: SIZE.header). `symbolOnly`: the k alone, carrying its point. `on`: the background it stands on. Without it
@@ -69,7 +73,8 @@ export function Logo({ size, symbolOnly = false, on = "theme", animate = false, 
   const [moving, setMoving] = useState(() => animate && !played && !reducedMotion());
   useEffect(() => { if (moving) played = true; }, [moving]);
   const still = useMotionStill();
-  const hops = !!idle && !moving && !still;
+  const [rest, setRest] = useState(rested);
+  const hops = !!idle && !moving && !still && !rest;
   // Paused, not restarted, while the tab is hidden: a listener, no timer.
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
@@ -146,7 +151,7 @@ export function Logo({ size, symbolOnly = false, on = "theme", animate = false, 
       </span>
       <svg className="logo-leg" viewBox={vb} aria-hidden="true">{shape(role.leg)}</svg>
       {/* the hop rises 60% of the point's height (--up, in % of this box) and squashes about the point's foot */}
-      <svg className="logo-hop" viewBox={vb} aria-hidden="true"
+      <svg className="logo-hop" viewBox={vb} aria-hidden="true" onAnimationEnd={(e) => { if (e.target === e.currentTarget) { rested = true; setRest(true); } }}
         style={{ "--up": `${round(-60 * ((2 * r) / h))}%`, transformOrigin: `${pc(cx - x, w)} ${round(((cy + r - y) / h) * 100 - lift)}%`, ...paused } as CSSProperties}>
         {shape(role.point)}
       </svg>

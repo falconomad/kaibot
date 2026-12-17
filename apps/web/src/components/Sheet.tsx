@@ -14,6 +14,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { reducedMotion } from "../lib/a11y";
+import { keyboardViewport } from "../lib/viewport";
 
 const CLOSE_MS = 240;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -106,6 +107,8 @@ export function Sheet({ open, onClose, title, children, side = false }: { open: 
     b.addEventListener("touchcancel", te);
     return () => { b.removeEventListener("touchstart", ts); b.removeEventListener("touchmove", tm); b.removeEventListener("touchend", te); b.removeEventListener("touchcancel", te); };
   }, [shown, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  // D7-15: while open, the sheet sits in the visible part of the screen, above an iPhone's keyboard (lib/viewport.ts).
+  useEffect(() => (shown && root.current ? keyboardViewport(root.current) : undefined), [shown]);
 
   // Keys are handled on the sheet itself (React events bubble through the portal to whatever opened it, and an
   // opener that stops propagation would otherwise hide them from a document listener).

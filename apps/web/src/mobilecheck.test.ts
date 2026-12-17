@@ -84,7 +84,8 @@ describe("320 px: no horizontal scroll on any page", () => {
   it("under 360 px the header gives the trading chip its room: 12 px sides, a 6 px gap and a 34 px logo", () => {
     const tiny = /@media \(max-width: 359px\) \{\n([^]*?)\n\}/.exec(css)?.[1] ?? "";
     expect(css).not.toMatch(/@media \(max-width: 360px\) \{\n  header\.top \{ padding-left: 12px/);
-    expect(tiny).toMatch(/header\.top \{ padding-left: 12px; padding-right: 12px; gap: 6px; \}/);
+    // D7-15: never less than the notch's inset either
+    expect(tiny).toMatch(/header\.top \{ padding-left: max\(12px, env\(safe-area-inset-left\)\); padding-right: max\(12px, env\(safe-area-inset-right\)\); gap: 6px; \}/);
     expect(tiny).toMatch(/header\.top \.logo \{ height: 34px; \}/);
   });
   it("a loading placeholder is never wider than its column (the 320 px hero bar pushed the page 16 px wide)", () => {
