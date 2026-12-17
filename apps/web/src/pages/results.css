@@ -59,7 +59,7 @@ table.res-weektable { display: none; }
 
 /* #1363 / #1291 Against the test, #1290 Download (bff2) */
 .res-test, .res-dl { margin-bottom: 20px; }
-.res-test h2, .res-dl h2 { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+.res-test h2, .res-dl h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 10px; }
 .res-test-verdict { margin: 0 0 6px; }
 .res-test-stale { padding: 6px 10px; border: 1px solid var(--warn-line); border-radius: var(--r-row); background: var(--amber-tint); }
 .res-dl-month { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: var(--t-sm); color: var(--text-2); }

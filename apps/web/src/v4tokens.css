@@ -10,7 +10,16 @@
   --t-hero: 44px; --t-xl: 28px; --t-lg: 20px; --t-md: 17px; --t-sm: 15px; --t-cap: 13px;
   --r-tag: 8px; --r-input: 12px; --r-row: 16px; --r-card: 24px; --r-pill: 999px;
   --tap: 44px; --tab-item: 48px; --row: 64px; --btn: 52px; --topbar: 72px;
-  --d-fast: 120ms; --d-base: 200ms; --d-sheet: 320ms; --d-sheet-out: 240ms;
+  /* D7-9 (#1668, docs/design/tokens_v5.md): the 4 px grid's optical nudge (a glyph's baseline, a ring's offset; never
+     a gap between blocks) */
+  --sp-hair: 2px;
+  /* five interface speeds: everything a tap causes */
+  --d-fast: 120ms; --d-base: 200ms; --d-move: 240ms; --d-slow: 320ms; --d-spring: 440ms;
+  --d-sheet: var(--d-slow); --d-sheet-out: var(--d-move);
+  /* signal and data speeds, each for one thing (--d-point, --d-draw and --d-grow are in tokens.css) */
+  --d-wash: 560ms; --d-glow: 600ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;
+  /* layers, in order */
+  --z-behind: -1; --z-raised: 5; --z-haltbar: 9; --z-header: 10; --z-dock: 15; --z-tabbar: 20; --z-menu: 30; --z-sheet: 50; --z-toast: 60;
   /* #1661: a press shows at once and eases out on release in --press-out */
   --press-out: var(--d-fast);
   /* #1662: a damped spring (damping ratio 0.75, settled to 0.1% in 440 ms; overshoot 2.8%) sampled at 23 even steps.
@@ -18,6 +27,7 @@
   --d-spring: 440ms; --ease-spring: var(--ease);
   --ease-out: cubic-bezier(.4, 0, 1, 1);
   --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
+  --elev-1: 0 8px 24px rgba(0, 0, 0, .4); /* the chart's tooltip */
 }
 @media (min-width: 761px) { :root { --t-hero: 60px; } }
 @supports (animation-timing-function: linear(0, 1)) {

@@ -73,7 +73,7 @@ describe("v4 shell", () => {
     expect(mainSrc).toMatch(/<Navigate to=\{`\/positions\/\$\{id\}\$\{search\}`\} replace \/>/);
   });
   it("tokens: role names exist as aliases; nothing below 13 px; only transform and opacity animate", () => {
-    for (const t of ["--bg", "--text", "--accent", "--up", "--down", "--amber", "--t-cap: 13px", "--tap: 44px", "--d-base: 200ms", "--d-sheet: 320ms"])
+    for (const t of ["--bg", "--text", "--accent", "--up", "--down", "--amber", "--t-cap: 13px", "--tap: 44px", "--d-base: 200ms", "--d-slow: 320ms", "--d-sheet: var(--d-slow)"])
       expect(tokens, t).toContain(t);
     const keyframes = [...css.matchAll(/@keyframes [\w-]+ \{([^@]*?)\}\s*\}?/g)].map((m) => m[1]).join(" ");
     expect(keyframes).not.toMatch(/box-shadow|background-position|width:|height:/);
