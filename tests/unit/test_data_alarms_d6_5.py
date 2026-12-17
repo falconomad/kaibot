@@ -1,0 +1,115 @@
+"""#1526 (audit 6, D6-5): a mass vendor revision holds the store (no fetch-complete marker until a person confirms),
+and the revision, second-source and holdings checks reach an alarm (data_alarms.night_alarms -> a /fail ping)."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from daily_helpers import load_script
+from test_revisions_1236 import DAYS, NOW, REQS, K, Vendor, args
+
+from kaibot.ingest import daily_bars as db
+from kaibot.ingest import data_alarms as da
+
+ET = ZoneInfo("America/New_York")
+
+
+def _mass_revision(fd, root):
+    api = Vendor()
+    assert fd.download(args(), api, REQS, root, NOW) == 0
+    assert db.read_complete(root)["through"] == K.isoformat()
+    past = [d for d in DAYS if d <= K][-40:-10]
+    api.revise = {(s, d): 1.0 for s in ("AAA", "BBB") for d in past}
+    api.upto = date(2026, 12, 11)
+    return api
+
+
+def test_d6_5_a_mass_revision_is_held_not_marked_complete_until_confirmed(tmp_path, capsys):
+    fd = load_script()
+    root = tmp_path / "daily"
+    api = _mass_revision(fd, root)
+    nxt = NOW + timedelta(days=1)
+    assert fd.download(args(), api, REQS, root, nxt) == da.HOLD_EXIT
+    assert db.read_complete(root)["through"] == K.isoformat(), "the revised store must not be marked complete"
+    hold = da.active_hold(root)
+    assert hold is not None and hold["values"] > db.REVISION_ALARM and set(hold["keys"]) == {"AAA", "BBB"}
+    out = capsys.readouterr().out
+    assert "HELD" in out and "NOT MARKED COMPLETE" in out and "--confirm-revisions" in out
+    # the next run sees no new revision, but the hold stays until a person confirms it
+    assert fd.download(args(), api, REQS, root, nxt + timedelta(minutes=30)) == da.HOLD_EXIT
+    assert db.read_complete(root)["through"] == K.isoformat()
+    # a run that is not full never writes the marker anyway: it warns and exits 0
+    assert fd.download(args(symbols="AAA", pit_universe=False), api, REQS, root, nxt + timedelta(minutes=40)) == 0
+    assert fd.main(["--data", str(tmp_path), "--confirm-revisions"], now=nxt + timedelta(hours=1)) == 0
+    assert da.active_hold(root) is None
+    assert fd.download(args(), api, REQS, root, nxt + timedelta(hours=2)) == 0
+    assert db.read_complete(root)["through"] == "2026-12-11"
+
+
+def test_d6_5_a_few_revisions_do_not_hold(tmp_path):
+    fd = load_script()
+    root = tmp_path / "daily"
+    api = Vendor()
+    assert fd.download(args(), api, REQS, root, NOW) == 0
+    api.revise = {("AAA", [d for d in DAYS if d <= K][-30]): 55.0}
+    api.upto = date(2026, 12, 11)
+    assert fd.download(args(), api, REQS, root, NOW + timedelta(days=1)) == 0
+    assert da.active_hold(root) is None and db.read_complete(root)["through"] == "2026-12-11"
+
+
+def test_d6_5_an_unreadable_hold_file_holds(tmp_path):
+    root = tmp_path / "daily"
+    da.hold_path(root).parent.mkdir(parents=True)
+    da.hold_path(root).write_text("{not json")
+    assert da.active_hold(root) is not None
+    assert da.confirm_hold(root, NOW) is not None and da.active_hold(root) is None
+
+
+def at(d: date, h: int = 21) -> datetime:
+    """The night job's run on session `d`: h:30 ET (UTC, as the scripts pass it)."""
+    return datetime(d.year, d.month, d.day, h, 30, tzinfo=ET).astimezone(UTC)
+
+
+def test_d6_5_the_hold_alarm_is_sent_once_per_hold(tmp_path):
+    root = tmp_path / "daily"
+    da.hold_on_alarm(root, {"verdict": "ALARM", "values": 18000, "keys": ["AAA"] * 1, "alarm_above": 20}, NOW)
+    first = da.night_alarms(root, NOW, "", "", revisions_only=True)
+    assert len(first) == 1 and "HELD" in first[0] and "18000" in first[0]
+    assert da.night_alarms(root, NOW + timedelta(minutes=30), "", "", revisions_only=True) == []
+
+
+def test_d6_5_second_source_and_holdings_warn_raise_one_alarm_a_night(tmp_path):
+    root = tmp_path / "daily"
+    n1 = at(date(2026, 12, 15))
+    got = da.night_alarms(root, n1, "WARN: 300 closes differ for 2026-12-14", "OK: holdings match")
+    assert got == ["second_source: WARN: 300 closes differ for 2026-12-14"]
+    assert da.night_alarms(root, n1 + timedelta(minutes=40), "WARN: 300 closes differ", "OK: x") == []
+    got = da.night_alarms(root, at(date(2026, 12, 16)), "OK: 500 compared", "WARN: NEWCO held, not in our list")
+    assert got == ["holdings: WARN: NEWCO held, not in our list"]
+    assert da.night_alarms(root, at(date(2026, 12, 17)), "OK: 500 compared", "OK: holdings match") == []
+
+
+def test_d6_5_a_source_unavailable_three_nights_in_a_row_is_an_alarm(tmp_path):
+    root = tmp_path / "daily"
+    nights = [date(2026, 12, 10), date(2026, 12, 11), date(2026, 12, 14)]  # Thu, Fri, Mon: the weekend is no gap
+    got = []
+    for d in nights:
+        got += da.night_alarms(root, at(d, 21), "UNAVAILABLE: no bars for the session", "OK: x")
+        got += da.night_alarms(root, at(d, 22), "UNAVAILABLE: no bars for the session", "OK: x")  # a re-run
+    assert len(got) == 1 and got[0].startswith("second_source: UNAVAILABLE on 3 nights in a row")
+    state = json.loads((root / da.STATE).read_text())
+    assert state["second_source"]["missing_nights"] == 3
+    # an answer resets the count; a missed night (no run) breaks the run of nights
+    assert da.night_alarms(root, at(date(2026, 12, 15)), "OK: 500", "OK: x") == []
+    for d in (date(2026, 12, 16), date(2026, 12, 18), date(2026, 12, 21)):
+        assert da.night_alarms(root, at(d), "UNAVAILABLE: x", "OK: x") == []
+
+
+def test_d6_5_a_check_that_printed_nothing_counts_as_not_run(tmp_path):
+    root = tmp_path / "daily"
+    got = []
+    for d in (date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)):
+        got += da.night_alarms(root, at(d), "OK: 1", "")
+    assert len(got) == 1 and got[0].startswith("holdings: UNREADABLE on 3 nights")

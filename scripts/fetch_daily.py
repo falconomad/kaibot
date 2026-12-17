@@ -57,6 +57,7 @@ from fetch_history import DEFAULT_ENV, load_env, select_symbols  # noqa: E402
 from kaibot.common import switches  # noqa: E402  (M10 1.23: KAIBOT_* as declared there)
 from kaibot.common.http import HttpError  # noqa: E402
 from kaibot.ingest import daily_bars as db  # noqa: E402
+from kaibot.ingest import data_alarms  # noqa: E402  (#1526: the revision hold)
 from kaibot.ingest.alpaca_history import ET, Alpaca  # noqa: E402
 from kaibot.ingest.certs import CERT_HINT, ensure_ca_bundle  # noqa: E402
 
@@ -307,10 +308,21 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
                     help="write <data>/daily/keys.csv from the store's own files and exit (offline, #846)")
     ap.add_argument("--check", action="store_true", help="run the offline checks and exit")
     ap.add_argument("--sample", default="", help="--check: compare exactly these symbols with the minute history")
+    ap.add_argument("--confirm-revisions", action="store_true",
+                    help="#1526 (D6-5): a person has checked revisions.csv and accepts the vendor's revised bars: "
+                         "close the revision hold, so the next full download writes the fetch-complete marker")
     a = ap.parse_args(argv)
 
     now = now or datetime.now(UTC)
     root = Path(a.data) / db.STORE
+    if a.confirm_revisions:
+        done = data_alarms.confirm_hold(root, now, "fetch_daily.py --confirm-revisions")
+        if done is None:
+            print("No revision hold is open: nothing to confirm.")
+            return 0
+        print(f"Revision hold of {done.get('at')} confirmed ({done.get('values')} value(s)). The next full download "
+              "(./scripts/fetch_daily.sh, or the engine's own fetch) writes the fetch-complete marker again.")
+        return 0
     if a.check:
         from kaibot.ingest.daily_check import run_check
         if not db.store_keys(root):
@@ -463,6 +475,9 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         print(("WARNING: " if rep["verdict"] == "ALARM" else "")
               + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
               f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236)", flush=True)
+    if data_alarms.hold_on_alarm(root, rep, now) is not None:  # #1526 (D6-5): a mass revision holds the store
+        print(f"HELD: more than {rep['alarm_above']} revised values: the store is held (no fetch-complete marker) "
+              f"until a person confirms it ({data_alarms.hold_path(root)})", flush=True)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
@@ -512,6 +527,10 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
               + ("" if cov["few"] else " (too many to record as halted: the vendor is late; nothing is recorded)")
               + ".", flush=True)
         return 1
+    hold = data_alarms.active_hold(root)
+    if hold is not None:  # #1526 (D6-5): never mark a mass-revised store complete before a person has confirmed it
+        print("NOT MARKED COMPLETE: " + data_alarms.hold_line(hold), flush=True)
+        return data_alarms.HOLD_EXIT if full_run(a) else 0
     if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
         db.write_complete(root, through, now, len(reqs), cov, db.store_fingerprint(root)["sha256"])
         print(f"Fetch complete through {through} ({db.complete_path(root)}): {cov['holding']} of {cov['live']} live "

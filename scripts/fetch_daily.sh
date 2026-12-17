@@ -13,8 +13,12 @@
 #   ./scripts/fetch_daily.sh --check    only the offline checks (no keys, no network, no .env)
 #   ./scripts/fetch_daily.sh --write-manifest   list the store's keys in data/daily/keys.csv from its own files
 #                                       (#846; offline, no keys, read-only towards the bars; every download does it too)
+#   ./scripts/fetch_daily.sh --confirm-revisions   #1526 (D6-5): close a revision hold after checking
+#                                       data/daily/revisions.csv; the next run writes the fetch-complete marker again
 # Exit code of a run or --check: 0 fine (warnings, and errors older than the engine's 600-day window, are listed
-# only), 3 a bar inside that window fails a hard integrity check, anything else the download or check stopped.
+# only), 3 a bar inside that window fails a hard integrity check, 4 the store is held after a mass vendor revision
+# (#1526: no fetch-complete marker until --confirm-revisions; a /fail ping is sent), anything else the download or
+# check stopped.
 # Alpaca allows 200 requests/min per account. This uses 120/min, or 40/min while the engine is running.
 # How to read the result and how the research harness uses the store: docs/ops/daily_bars.md
 set -euo pipefail
@@ -44,8 +48,9 @@ case "${1:-}" in
   --status) exec .venv/bin/python scripts/fetch_daily.py --status ${ARGS[@]+"${ARGS[@]}"} ;;
   --check)  exec .venv/bin/python scripts/fetch_daily.py --check ;;
   --write-manifest) exec .venv/bin/python scripts/fetch_daily.py --write-manifest ;;
+  --confirm-revisions) exec .venv/bin/python scripts/fetch_daily.py --confirm-revisions ;;
   "") ;;
-  *) echo "Usage: ./scripts/fetch_daily.sh [--status|--check|--write-manifest]"; exit 2 ;;
+  *) echo "Usage: ./scripts/fetch_daily.sh [--status|--check|--write-manifest|--confirm-revisions]"; exit 2 ;;
 esac
 
 [ -f "$ENV_FILE" ] || { echo "No .env found at $ENV_FILE (set KAIBOT_ENV_FILE=/path/to/.env)"; exit 1; }
@@ -68,9 +73,23 @@ trap 'echo; echo "Stopped. Run again to resume."; exit 130' INT TERM
 LOG=logs/fetch_daily.log
 TO_LOG="$LOG"
 [ "$LOG" -ef /dev/stdout ] && TO_LOG=/dev/null
+frc=0
 awake .venv/bin/python scripts/fetch_daily.py --env "$ENV_FILE" --per-min "$PER_MIN" --lock-held --incremental \
   ${ARGS[@]+"${ARGS[@]}"} \
-  2>&1 | tee -a "$TO_LOG"
+  2>&1 | tee -a "$TO_LOG" || frc=$?
+# #1526 (audit 6, D6-5): exit 4 = a mass vendor revision holds the store (no fetch-complete marker, so the live loader
+# decides nothing on it). The alarm goes out once per hold as a /fail ping (scripts/fetch_alarms.py); the exit code
+# makes an engine-run fetch end in daily_fetch_failed. Any other failure stops here, as before.
+if [ "$frc" = 4 ]; then
+  ALARM="$(.venv/bin/python scripts/fetch_alarms.py --data data --revisions-only 2>&1 | tail -n 1 || true)"
+  echo "$ALARM"
+  if [ "${ALARM#ALARM}" != "$ALARM" ] && [ -f scripts/healthcheck.py ]; then
+    .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily data: $ALARM" >/dev/null 2>&1 \
+      || echo "The revision hold's ping could not be sent."
+  fi
+  exit 4
+fi
+[ "$frc" = 0 ] || exit "$frc"
 echo "Checking (offline)…"
 rc=0
 .venv/bin/python scripts/fetch_daily.py --check 2>&1 | tee logs/fetch_daily_check.log || rc=$?
@@ -131,6 +150,20 @@ echo "Comparing the last session with a second source…"
 SVERDICT="$(tail -n 1 logs/second_source.log 2>/dev/null || true)"
 if [ "$TO_LOG" != /dev/null ]; then
   echo "== second source check $(date '+%Y-%m-%d %H:%M:%S %Z'): $SVERDICT" >>"$LOG"
+fi
+# #1526 (audit 6, D6-5): the two comparisons above are report only, but their WARN (or a source that has not answered
+# on 3 nights in a row) is now an alarm: one /fail ping with the lines (scripts/fetch_alarms.py,
+# src/kaibot/ingest/data_alarms.py; once per night, an engine re-run the same night sends nothing more). Never
+# changes this script's exit code.
+ALARM="$(.venv/bin/python scripts/fetch_alarms.py --data data --second-source "$SVERDICT" --holdings "$HVERDICT" \
+         2>&1 | tail -n 1 || true)"
+if [ "$TO_LOG" != /dev/null ]; then
+  echo "== data alarms $(date '+%Y-%m-%d %H:%M:%S %Z'): $ALARM" >>"$LOG"
+fi
+if [ "${ALARM#ALARM}" != "$ALARM" ] && [ -f scripts/healthcheck.py ]; then
+  echo "$ALARM"
+  .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily data: $ALARM" >/dev/null 2>&1 \
+    || echo "The data alarm's ping could not be sent."
 fi
 # #1375: the held stocks' split-adjusted closes and 100-day average into kaibot.daily_close (migration 0076), for the
 # stock sheet's chart. Reads only this store (up to its fetch-complete marker) and writes Supabase with the service
