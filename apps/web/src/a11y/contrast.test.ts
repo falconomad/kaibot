@@ -169,7 +169,7 @@ describe("the light theme (#720)", () => {
   });
   it("--rule-strong, the edge of a switch's track, the round add button and a list card: 3:1 where the controls sit", () => {
     for (const g of ["paper", "surface", "sea-tint"]) expect(l("rule-strong", g), `--rule-strong on --${g}`).toBeGreaterThanOrEqual(3);
-    expect(rule(".kb-tog::before")).toContain("background: var(--rule-strong)");
+    expect(rule(".kb-tog::before")).toContain("background: var(--control)"); // #1666: the off track (was --rule-strong, 1.9:1 in dark)
     for (const g of ["paper", "surface", "surface-2"]) expect(l("control", g), `--control on --${g}`).toBeGreaterThanOrEqual(3);
   });
   it("the tab bar's resting label: 4.5:1 even with the darkest content scrolled under the bar", () => {
