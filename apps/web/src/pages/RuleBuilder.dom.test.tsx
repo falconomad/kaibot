@@ -109,3 +109,39 @@ describe("R4 New rule and R5 Freeze and test", () => {
     expect(db.freezes).toEqual([{ id: "5", sha: "a".repeat(64) }]);
   });
 });
+
+describe("B7-3 (#1620): the phone builder", () => {
+  const phoneOn = () => {
+    window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion|max-width: 760px/.test(query), media: query, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+  };
+  it("has one header line, six tappable step dots, and Back / Next in the sticky bar with the rule's sentence", async () => {
+    phoneOn();
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(document.querySelector(".rules-top h1")?.textContent).toBe("Draft rule: Low-volatility leaders");
+    expect(document.querySelector("#rule-name")).toBeNull(); // the name moves to the last step
+    const dots = [...document.querySelectorAll<HTMLButtonElement>(".rules-dots button")];
+    expect(dots.map((d) => d.getAttribute("aria-label"))[1]).toBe("Step 2 of 6: Looks for");
+    expect(dots[0].getAttribute("aria-current")).toBe("step");
+    const bar = document.querySelector(".rules-stepbar")!;
+    expect(bar.textContent).toContain("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks");
+    expect([...bar.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Next: Looks for"]);
+  });
+  it("opens each step at its top and lets a dot jump straight to a step", async () => {
+    phoneOn();
+    const to = vi.fn();
+    window.scrollTo = to as unknown as typeof window.scrollTo;
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await act(async () => { button("Next: Looks for")!.click(); });
+    expect(to).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.textContent).toBe("Step 2 of 6: Looks for");
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>(".rules-dots button")[5].click(); });
+    expect(page()).toContain("Step 6 of 6");
+    expect(document.querySelector("#rule-name")).not.toBeNull();
+    // on the last step the bar holds "Freeze and test…"; the card keeps the line that says what blocks it
+    expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Freeze and test…"]);
+    expect(document.querySelectorAll("button.rules-cta")).toHaveLength(1);
+  });
+});

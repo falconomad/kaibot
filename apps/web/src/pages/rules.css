@@ -78,10 +78,41 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 @media (min-width: 761px) { .rules-read .rule-lines > div { grid-template-columns: 120px 1fr; } }
 .rules-freeze { margin-top: 20px; border-top: 1px solid var(--rule); padding-top: 16px; }
 button.rules-cta { min-height: var(--btn); width: 100%; font-size: var(--t-md); }
-.rules-phone { display: flex; flex-direction: column; gap: 16px; }
+.rules-phone { display: flex; flex-direction: column; gap: 12px; }
 .rules-step { margin: 0; font-size: var(--t-sm); }
+.rules-step:focus { outline: none; }
 .rules-stepnav { display: flex; gap: 12px; justify-content: space-between; }
 .rules-stepnav button { flex: 1 1 0; min-height: var(--btn); }
+.rules-stepnav .rules-cta { width: auto; font-size: inherit; white-space: nowrap; }
+
+/* B7-3 (#1620), phones: one header line, a tappable progress row, and a bar with the rule's sentence and Back / Next
+   that sticks above the tab bar (48 px items + 14 px padding + its border), so "Next" is always in view */
+.rules-top { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: -4px 0 0; }
+.rules-top-back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: -12px;
+  font-size: var(--t-lg); color: var(--sea-text); text-decoration: none; }
+h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t-lg); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rules-savedot { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-cap); color: var(--slate); }
+.rules-savedot i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--control); }
+.rules-savedot.saved i { background: var(--ink); }
+.rules-savedot.saving i { background: transparent; border: 1.5px solid var(--slate); }
+.rules-savedot.error { color: var(--ink); } .rules-savedot.error i { background: var(--fail); }
+.rules-tools { margin: 0; font-size: var(--t-sm); }
+.rules-tools .linkbtn { min-height: 44px; }
+.rules-drafted-sm { margin: 0; padding: 10px 14px; font-size: var(--t-sm); }
+.rules-drafted-sm summary { cursor: pointer; min-height: 24px; }
+.rules-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rules-progress .rules-step { flex: 1 1 auto; min-width: 0; }
+.rules-dots { flex: none; list-style: none; display: flex; margin: 0; padding: 0; }
+button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0; border: 0; background: transparent; display: inline-flex;
+  align-items: center; justify-content: center; }
+.rules-dotbtn span { width: 10px; height: 10px; border-radius: var(--r-pill); border: 1.5px solid var(--control); }
+.rules-dotbtn.done span { background: var(--slate); border-color: var(--slate); }
+.rules-dotbtn.on span { background: var(--ink); border-color: var(--ink); width: 12px; height: 12px; }
+.rules-stepbar { position: sticky; bottom: calc(var(--tab-item) + 15px + env(safe-area-inset-bottom)); z-index: 5; margin: 0 -16px;
+  padding: 10px 16px 12px; background: var(--surface);
+  border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
+.rules-stepsentence { margin: 0; font-size: var(--t-cap); line-height: 1.4; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
 
 /* R5 */
 .rules-quote { margin: 4px 0 0; padding: 12px 14px; border-left: 2px solid var(--control); background: var(--surface-2); border-radius: 0 var(--r-input) var(--r-input) 0; font-size: var(--t-sm); line-height: 1.5; }
