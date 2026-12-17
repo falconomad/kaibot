@@ -3,7 +3,7 @@ import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { MANIFEST_PATH, brandHtml, manifestJson } from "./src/brand/assets";
-import { SW_PATH, shellFiles, swSource } from "./src/pwa/sw";
+import { SW_PATH, type Output, shellPlan, swSource } from "./src/pwa/sw";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { liveTiles, logoMeta } from "./src/data/logodata";
@@ -57,7 +57,9 @@ function pwa(): Plugin {
     apply: "build",
     enforce: "post",
     generateBundle(_options, bundle) {
-      this.emitFile({ type: "asset", fileName: SW_PATH, source: swSource(shellFiles(Object.keys(bundle))) });
+      // P7-5 (#1636): the first screen's files at install; the tab pages' code when the page is idle; the rest on first use
+      const plan = shellPlan(Object.values(bundle) as unknown as Output[]);
+      this.emitFile({ type: "asset", fileName: SW_PATH, source: swSource(plan.first, plan.later) });
     },
   };
 }

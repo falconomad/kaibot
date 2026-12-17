@@ -21,6 +21,7 @@ import { startTheme } from "./lib/theme";
 import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
+import { afterFirstData } from "./pwa/after";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
@@ -180,8 +181,9 @@ function Gate() {
   );
 }
 
-// The installable web app (#481): the service worker and the install offer, fetched after the first screen.
-if (import.meta.env.PROD) void import("./pwa/start");
+// The installable web app (#481): the service worker and the install offer. P7-5 (#1636): fetched and registered only
+// once the first screen has its data (or after 6 s), then when the browser is idle (pwa/install.ts).
+if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start"); });
 
 // Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
 // first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.

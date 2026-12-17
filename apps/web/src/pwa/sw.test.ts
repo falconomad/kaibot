@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import indexHtml from "../../index.html?raw";
 import { afterEach, vi } from "vitest";
-import { CACHE_PREFIX, LOGO_CACHE, LOGO_DAYS, LOGO_MAX, LOGO_PATH, SHELL_FONTS, SW_PATH, shellFiles, shellVersion, swSource } from "./sw";
+import { CACHE_PREFIX, LOGO_CACHE, LOGO_DAYS, LOGO_MAX, LOGO_PATH, SHELL_FONTS, SW_PATH, type Output, shellFiles, shellPlan, shellVersion, swSource } from "./sw";
 
 const ORIGIN = "https://kaibo.example";
 const OUTPUTS = ["index.html", "manifest.webmanifest", "assets/index-AbC12345.js", "assets/index-ZyX98765.css", "assets/Health-Qq11Ww22.js",
@@ -62,7 +62,8 @@ function boot(src: string, net: (url: string) => Res, stores = new Map<string, M
     handlers.fetch({ request: { url: url.startsWith("/") ? ORIGIN + url : url, method: o.method ?? "GET", mode: o.mode ?? "cors" }, respondWith: (x: Promise<Res>) => { p = x; } });
     return p === null ? null : await (p as Promise<Res>);
   };
-  return { lifecycle, get, asked, stores, flags, fresh };
+  const message = async (data: unknown) => { let p: Promise<unknown> = Promise.resolve(); handlers.message({ data, waitUntil: (x: Promise<unknown>) => { p = x; } }); await p; };
+  return { lifecycle, get, message, asked, stores, flags, fresh };
 }
 
 const online = (url: string) => (new URL(url, ORIGIN).pathname === "/" ? res("<html>shell</html>", "text/html") : res(`code of ${new URL(url, ORIGIN).pathname}`));
@@ -82,6 +83,62 @@ describe("the app shell's file list", () => {
     expect(shellVersion(FILES)).toMatch(/^[0-9a-f]{8}$/);
     expect(shellVersion(FILES)).toBe(shellVersion([...FILES]));
     expect(shellVersion(shellFiles([...OUTPUTS, "assets/More-Nn33Mm44.js"]))).not.toBe(shellVersion(FILES));
+  });
+});
+
+// P7-5 (#1636): install stores only what the first screen needs; the tab pages come when the page is idle; retired and
+// rarely opened pages are stored the first time they are opened.
+const chunk = (fileName: string, o: Partial<Output> = {}): Output => ({ fileName, type: "chunk", imports: [], facadeModuleId: null, ...o });
+const css = (...f: string[]) => ({ importedCss: new Set(f) });
+const BUNDLE: Output[] = [
+  chunk("assets/index-AbC12345.js", { isEntry: true, imports: ["assets/react-CozFcNv-.js", "assets/api-Aa.js"], viteMetadata: css("assets/index-ZyX98765.css") }),
+  chunk("assets/react-CozFcNv-.js"), chunk("assets/api-Aa.js"),
+  { fileName: "assets/index-ZyX98765.css", type: "asset" },
+  chunk("assets/Positions-Pp.js", { facadeModuleId: "/app/src/pages/Positions.tsx", imports: ["assets/Sheet-Ss.js", "assets/api-Aa.js"], viteMetadata: css("assets/Positions-Pp.css") }),
+  chunk("assets/Sheet-Ss.js"), { fileName: "assets/Positions-Pp.css", type: "asset" },
+  chunk("assets/Health-Qq11Ww22.js", { facadeModuleId: "/app/src/pages/Health.tsx", imports: ["assets/Sheet-Ss.js"] }),
+  chunk("assets/Strategy-Rr.js", { facadeModuleId: "/app/src/pages/Strategy.tsx", imports: ["assets/Retired-Xx.js"] }),
+  chunk("assets/Retired-Xx.js"), chunk("assets/FineTune-Ff.js", { facadeModuleId: "/app/src/pages/FineTune.tsx" }),
+  chunk("assets/Onboarding-Oo.js", { facadeModuleId: "/app/src/pages/Onboarding.tsx" }),
+  { fileName: "index.html", type: "asset" }, { fileName: "manifest.webmanifest", type: "asset" },
+];
+
+describe("the precache plan (P7-5)", () => {
+  it("first: the page, the entry and its static imports with their CSS, the fonts", () => {
+    expect(shellPlan(BUNDLE).first).toEqual(["/", "/assets/api-Aa.js", "/assets/index-AbC12345.js", "/assets/index-ZyX98765.css", "/assets/react-CozFcNv-.js", ...SHELL_FONTS]);
+  });
+  it("later: the tab pages and what they import, nothing of first; never the retired pages or a rarely opened one", () => {
+    const { later } = shellPlan(BUNDLE);
+    expect(later).toEqual(["/assets/Health-Qq11Ww22.js", "/assets/Positions-Pp.css", "/assets/Positions-Pp.js", "/assets/Sheet-Ss.js"]);
+    expect(later.some((f) => /Strategy|FineTune|Retired|Onboarding/.test(f))).toBe(false);
+  });
+  it("install stores the first list only; a 'warm' message fetches the later list, skipping what is stored or not code", async () => {
+    const { first, later } = shellPlan(BUNDLE);
+    const w = boot(swSource(first, later), (u) => (u.includes("Sheet") ? res("<html>", "text/html") : online(u)));
+    await w.lifecycle("install");
+    const name = CACHE_PREFIX + shellVersion([...first, ...later]);
+    expect([...w.stores.get(name)!.keys()]).toEqual(first);
+    expect(w.asked.some((u) => later.includes(u))).toBe(false);
+    await w.lifecycle("activate");
+    await w.message({ type: "something-else" });
+    expect(w.asked.some((u) => later.includes(u))).toBe(false);
+    await w.message({ type: "warm" });
+    expect([...w.stores.get(name)!.keys()]).toEqual([...first, "/assets/Health-Qq11Ww22.js", "/assets/Positions-Pp.css", "/assets/Positions-Pp.js"]);
+    const n = w.asked.length;
+    await w.message({ type: "warm" });
+    expect(w.asked.length - n).toBe(1); // only the one that was not stored (the host answered it with a page)
+    // a retired page is still stored on first use
+    expect((await w.get("/assets/Strategy-Rr.js"))?.body).toBe("code of /assets/Strategy-Rr.js");
+    expect(w.stores.get(name)!.has("/assets/Strategy-Rr.js")).toBe(true);
+  });
+  it("offline while warming: stops, stores nothing broken", async () => {
+    const { first, later } = shellPlan(BUNDLE);
+    let up = true;
+    const w = boot(swSource(first, later), (u) => { if (!up) throw new TypeError("Failed to fetch"); return online(u); });
+    await w.lifecycle("install");
+    up = false;
+    await w.message({ type: "warm" });
+    expect([...w.stores.get(CACHE_PREFIX + shellVersion([...first, ...later]))!.keys()]).toEqual(first);
   });
 });
 
