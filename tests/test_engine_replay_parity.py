@@ -440,7 +440,9 @@ def test_a4_13_run_drawdown_ends_the_run_in_the_engine_only(tmp_path):
     assert sorted(R) == [(D1, "AAA", 345), (D1, "BBB", 70), (D1, "BBB", 175), (D1, "CCC", 70), (D1, "EEE", 185)]
     assert sorted(E) == [(D1, "BBB", 70), (D1, "BBB", 175), (D1, "CCC", 70), (D1, "EEE", 185)]
     assert {E[k].reason for k in ((D1, "BBB", 175), (D1, "EEE", 185))} == {"run_drawdown"}
-    assert {E[k].exit_m for k in ((D1, "BBB", 175), (D1, "EEE", 185))} == {204}
+    # #1687 (T6-6 item 2): a market sale fills at the first minute the stock prints; one of the two has no print at
+    # 204 in the fixture and fills at 205 (it used to fill at the carried close of 204)
+    assert {E[k].exit_m for k in ((D1, "BBB", 175), (D1, "EEE", 185))} == {204, 205}
     assert run.store.tables["run"][0]["status"] == "ended" and run.sim.broker.positions() == {}
     assert any(h["kind"] == "run_drawdown" for h in run.store.tables["halt"])
 
