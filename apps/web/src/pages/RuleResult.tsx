@@ -15,6 +15,7 @@ import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { RuleBuilder } from "./RuleBuilder";
 import { isDraft, type Draft } from "../lib/ruleDraft";
+import { templateOf } from "../lib/ruleTemplates";
 import { RULES, ruleHref } from "./Rules";
 import { ResultChart } from "../components/ResultChart";
 import { RuleTrack } from "../components/RuleTrack";
@@ -24,13 +25,15 @@ import "./rules.css";
 /** /rule/rules/new and /rule/rules/:id: the builder for a draft, the result for a frozen rule. */
 export function RuleScreen() {
   const { id } = useParams();
-  const st = useLocation().state as { born?: boolean; draft?: Draft } | null;
+  const st = useLocation().state as { born?: boolean; draft?: Draft; template?: string } | null;
   const born = st?.born === true;
   // R9: a draft from "Describe an idea" on R3 arrives in the address's state and fills the new rule once
   const draft = isDraft(st?.draft) ? st.draft : null;
+  // C7-2 (#1611): an example from "Start from" on R3 fills the new rule the same way, each field marked suggested
+  const template = draft ? null : templateOf(st?.template);
   const isNew = !id || id === "new";
   const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), enabled: !isNew, staleTime: 30_000 });
-  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} />;
+  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} template={template} />;
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
   if (q.isError) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
     <button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p>;

@@ -23,6 +23,8 @@ import { savedSymbols } from "../lib/tickers";
 import { freeze, freezeError, library, saveDraft } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import { applyDraft, keyOfEdit, type Draft, type DraftKey } from "../lib/ruleDraft";
+import { TEMPLATE_KEYS, type Template } from "../lib/ruleTemplates";
+import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import {
   DEFAULT_FIELDS, ENTER_MIN, LIST_MIN, LOCKED_WHY, fitToList, holdsMax, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
   lockedRows, readBack, ruleFrom, sentence, sentenceParts, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
@@ -57,17 +59,20 @@ type Link_ = { kind: "none" } | { kind: "pending"; loggedId: string } | { kind: 
 type Save = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: number; local: boolean } | { kind: "error"; text: string };
 const STEPS = ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why, and your rule in words"] as const;
 
-export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; draft?: Draft | null }) {
+export function RuleBuilder({ rule, draft = null, template = null }: { rule: StoredRule | null; draft?: Draft | null; template?: Template | null }) {
   const { run } = useRunCtx();
   const nav = useNavigate();
   const qc = useQueryClient();
   const phone = usePhone();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
-  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : rule?.fields ?? DEFAULT_FIELDS));
-  const [name, setName] = useState(draft?.name ?? rule?.name ?? "");
+  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : template ? template.fields : rule?.fields ?? DEFAULT_FIELDS));
+  const [name, setName] = useState(draft?.name ?? template?.title ?? rule?.name ?? "");
   const [why, setWhy] = useState(draft?.why ?? rule?.why ?? "");
   // R9: the fields the drafter filled (tagged "suggested" until changed), the owner's words, and the plan link
-  const [suggested, setSuggested] = useState<DraftKey[]>(draft?.suggested ?? []);
+  const [suggested, setSuggested] = useState<DraftKey[]>(draft?.suggested ?? (template ? TEMPLATE_KEYS : []));
+  // C7-2 (#1611): the example this draft started from (its name), and the sheet of examples
+  const [from, setFrom] = useState<string | null>(template?.title ?? null);
+  const [starters, setStarters] = useState(false);
   const [drafted, setDrafted] = useState<string | null>(draft?.text ?? null);
   const [link, setLink] = useState<Link_>(draft?.loggedId ? { kind: "pending", loggedId: draft.loggedId } : { kind: "none" });
   const [describe, setDescribe] = useState(false);
@@ -131,7 +136,7 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
 
   const edit = (fn: () => void) => { dirty.current = true; fn(); };
   // a draft from R3 (the address's state) is new to the storage: save it at once, like any change
-  useEffect(() => { if (draft) dirty.current = true; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (draft || template) dirty.current = true; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const takeDraft = (d: Draft) => {
     const next = applyDraft(fields, d);
     prevFields.current = next;
@@ -143,6 +148,15 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
     setSuggested(d.suggested);
     setDrafted(d.text);
     if (d.loggedId) setLink({ kind: "pending", loggedId: d.loggedId });
+    setFrom(null);
+  };
+  const takeTemplate = (t: Template) => {
+    prevFields.current = t.fields;
+    edit(() => { setFields(t.fields); setName(t.title); });
+    setSuggested(TEMPLATE_KEYS);
+    setFrom(t.title);
+    setDrafted(null);
+    setStarters(false);
   };
   // Saves by itself, 0.8 s after the last change.
   useEffect(() => {
@@ -311,11 +325,13 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
     </div>
   );
   const describeBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>;
+  const startersBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setStarters(true)}>Start from an example…</button>;
   const draftedText = suggested.length ? "Each field marked suggested came from the drafter: check it, and change it if it is not what you meant. " : "You have changed every suggested field. ";
   const title = rule ? "Draft rule" : "New rule";
   const changeBox = drafted !== null && (
     <Suspense fallback={null}><ChangeIdea fields={fields} lists={lib.data?.lists ?? []} onDraft={takeDraft} before={drafted} /></Suspense>
   );
+  const fromText = `${suggested.length ? "Each field marked suggested came from it: change any of them. " : ""}Write your own reason under “Why should this work?”. Testing it uses one of your tests, like any rule.`;
 
   return (
     <>
@@ -333,8 +349,14 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
       </>}
       {/* C7-4 (#1613): where a draft stands on the road; the next step is "Freeze and test" */}
       <RuleTrack state="draft" compact />
-      {phone ? <p className="rules-tools">{describeBtn}</p>
-        : <p className="rules-describe">{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>}
+      {phone ? <p className="rules-tools">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}</p>
+        : <p className="rules-describe">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>}
+      {from !== null && drafted === null && (phone ? (
+        <details className="banner rules-banner rules-drafted rules-drafted-sm rules-from">
+          <summary>Started from the example “{from}”</summary>
+          <p className="muted" style={{ margin: "6px 0 0" }}>{fromText}</p>
+        </details>
+      ) : <p className="banner rules-banner rules-drafted rules-from" role="status">Started from the example “{from}”. {fromText}</p>)}
       {(!phone || save.kind === "error") && status}
       {drafted !== null && (phone ? (
         <details className="banner rules-banner rules-drafted rules-drafted-sm">
@@ -383,6 +405,10 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
           <div className="rules-col rules-side">{readCard}{locked}</div>
         </div>
       )}
+      <Sheet open={starters} onClose={() => setStarters(false)} title="Start from an example">
+        <p className="muted rules-starters-note" style={{ marginBottom: 12 }}>{TEMPLATES_NOTE} It replaces what is on the card now.</p>
+        <div className="rules-sheet-starters"><TemplateCards onPick={takeTemplate} /></div>
+      </Sheet>
       {describe && (
         <Suspense fallback={null}>
           <DescribeIdea open={describe} onClose={() => setDescribe(false)} onDraft={takeDraft} lists={lib.data?.lists ?? []} />
