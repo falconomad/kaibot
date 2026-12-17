@@ -114,6 +114,18 @@ export async function vapidAuthorization(endpoint: string, subject: string, publ
   return `vapid t=${head}.${claims}.${b64u(sig)}, k=${publicKey}`;
 }
 
+/** X7-3 (#1673): the push services browsers use, by the host of the endpoint (vendor docs read 17 Dec 2026: Apple
+ *  "allow https://*.push.apple.com"; Google fcm.googleapis.com and the older android.googleapis.com/gcm/send; Mozilla
+ *  updates.push.services.mozilla.com; Microsoft WNS *.notify.windows.com). The same list as migration 0098's
+ *  kaibot.notify_push_endpoint_ok: https, one of these hosts, no port or user-info, a path, at most 1024 characters.
+ *  Nothing is ever POSTed anywhere else. */
+export const PUSH_ENDPOINT =
+  /^https:\/\/(([a-z0-9-]+\.)*push\.apple\.com|fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)\/[^\s\\]*$/i;
+
+export function isPushEndpoint(endpoint: string): boolean {
+  return typeof endpoint === "string" && endpoint.length <= 1024 && PUSH_ENDPOINT.test(endpoint);
+}
+
 export interface Subscription { endpoint: string; p256dh: string; auth: string }
 export interface Vapid { publicKey: string; privateJwk: string; subject: string }
 export interface PushMessage { title: string; body: string; url: string; tag?: string | null }
@@ -123,6 +135,7 @@ export interface PushMessage { title: string; body: string; url: string; tag?: s
 export async function pushRequest(sub: Subscription, msg: PushMessage, vapid: Vapid,
                                   o: { ttl?: number; urgency?: "very-low" | "low" | "normal" | "high"; topic?: string } = {}) {
   if (!/^https:\/\/[^\s]+$/.test(sub.endpoint)) throw new Error("not an https push endpoint");
+  if (!isPushEndpoint(sub.endpoint)) throw new Error("not an https endpoint of a browser's push service");
   const payload = enc.encode(JSON.stringify({ title: msg.title, body: msg.body, url: msg.url, tag: msg.tag ?? undefined }));
   const body = await encrypt(payload, sub.p256dh, sub.auth);
   const headers: Record<string, string> = {
