@@ -56,4 +56,7 @@ export const rulesRpc = {
   /** R9: tie the drafter's log row to the saved draft, so the written test plan says the drafter was used. Answers the
    *  rule (with its new plan text and hash). Null while not in the database: then the builder does not let it freeze. */
   linkDraft: async (id: string, loggedId: string) => call("kb_rule_draft_link", { p_id: Number(id), p_draft_id: Number(loggedId) }),
+  /** B7-2 (#1619): "What it would pick today", kb_rule_preview(p_rule) (backend-quant): stocks only, from the last close;
+   *  spends no test and logs no trial. Null while not in the database; lib/rulePreview.previewFrom reads the answer. */
+  preview: async (rule: Record<string, unknown>) => call("kb_rule_preview", { p_rule: rule }),
 };

@@ -220,3 +220,13 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 }
 .rules-starters-note { margin: 0; font-size: var(--t-sm); }
 .rules-live-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* B7-2 (#1619): "What it would pick today": names only, in rank order */
+.rules-preview h2 { margin-bottom: 4px; }
+.rules-preview-sk { display: block; height: 120px; margin-top: 8px; }
+.rules-picks { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
+.rules-picks li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--rule); font-size: var(--t-sm); min-width: 0; }
+.rules-picks li:last-child { border-bottom: 0; }
+.rules-pick-rank { flex: none; width: 24px; text-align: right; color: var(--slate); font-size: var(--t-cap); }
+.rules-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rules-preview-about { font-size: var(--t-cap); }

@@ -14,7 +14,7 @@ import { RuleBuilder } from "./RuleBuilder";
 import { TEMPLATES } from "../lib/ruleTemplates";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],
-  lists: [] as { name: string; symbols: string[]; updated_at: string }[] }));
+  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[] }));
 // The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
@@ -33,6 +33,7 @@ vi.mock("../lib/rulesRpc", () => {
       db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
       return r;
     },
+    preview: async (rule: unknown) => { db.previews.push(rule); return db.preview; },
     freezeRule: async (id: string, sha: string) => {
       db.freezes.push({ id, sha });
       const r = { ...db.rules.find((x) => x.id === id)!, state: "frozen", test: { state: "queued", idea_no: 5 } };
@@ -50,7 +51,7 @@ const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sh
   fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
     why: "Calm leaders keep leading." } };
 
-beforeEach(() => { db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("R3 Rules", () => {
@@ -237,5 +238,28 @@ describe("C7-2 (#1611): Start from", () => {
     expect(page()).toContain("Started from the example “Near their highs”");
     expect((document.querySelector("#rule-name") as HTMLInputElement).value).toBe("Near their highs");
     expect((document.querySelector("#rule-why") as HTMLTextAreaElement).value).toBe("Calm leaders keep leading.");
+  });
+});
+
+describe("B7-2 (#1619): what it would pick today", () => {
+  it("lists the stocks from the last close with no figure about returns, and asks with the five fields only", async () => {
+    db.preview = { as_of: "2026-12-16", universe_size: 493, note: "Market filter today: buying.",
+      picks: Array.from({ length: 12 }, (_, i) => ({ symbol: `S${String.fromCharCode(65 + i)}`, name: `Company ${i + 1}`, rank: i + 1, ret: 12.3 })) };
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle(800); await settle(); await settle();
+    const card = document.querySelector(".rules-preview")!;
+    expect(card.textContent).toContain("What it would pick today");
+    expect(card.textContent).toContain("From the close of Wed 16 Dec · 12 stocks of 493");
+    expect(card.querySelectorAll(".rules-picks li")).toHaveLength(10);
+    expect(card.textContent).toContain("Market filter today: buying.");
+    expect(card.textContent).toContain("no returns, no test used");
+    expect(card.textContent).not.toMatch(/12\.3|%/);
+    expect(Object.keys(db.previews[0] as object).sort()).toEqual(["cadence", "filter", "holds", "signals", "universe"]);
+    expect(db.freezes).toHaveLength(0);
+  });
+  it("says it is not switched on yet while the function is missing", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle(800); await settle(); await settle();
+    expect(document.querySelector(".rules-preview")!.textContent).toContain("Not switched on yet.");
   });
 });
