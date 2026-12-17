@@ -38,6 +38,10 @@ from kaibot.replay.data import ET
 from kaibot.risk.profiles import load_profiles
 from kaibot.strategies import registry
 
+# Audit 6 (E36-2 #1539, E36-7 #1544, B6-5 #1521): these drills test the fail-safes' stop and intraday-sale machinery
+# (and 0080's SQL twin), which runs for a rule pre-registered with a stop and with the intraday path on
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 ROOT = Path(__file__).resolve().parents[1]
 DAY1, DAY2 = "2026-08-03", "2026-08-04"
 MD = "trend_momentum"
@@ -372,7 +376,7 @@ def test_drill_engine_killed_at_1550_dead_man(tmp_path):
     """The laptop died with the engine: no watchdog. The dead-man in Supabase acts alone."""
     a = _killed_at_1550(tmp_path)
     a.broker.cancel(a.stop_b()[0]["id"])  # and B's stop is missing
-    db = DeadmanDb(tmp_path)
+    db = DeadmanDb(tmp_path, upto=80)
     try:
         db.beat(a.clock())
         _mirror_ledger(db, a)
@@ -414,14 +418,15 @@ def test_drill_a_re_priced_stop_keeps_the_sleeve_with_the_watchdog_and_the_book_
     assert out["stops"] == [] and not any("B" in x for x in wd._alarms if "without a protective stop" in x)
     a.clock.t = a.open2 + timedelta(minutes=385, seconds=10)
     out = wd.step()
-    assert out["closed"] == ["A"] and out["kept"] == {"B": QTY}
+    # audit 6, E36-7 (#1544): the book is unknown, so the intraday A is not sold either: listed, for the owner
+    assert out["closed"] == [] and out["kept"] == {"B": QTY} and set(out["unexplained"]) == {"A"}
     assert a.broker.pos["B"]["qty"] == QTY and [o["id"] for o in a.stop_b()] == [s["id"]] and not a.sells("B")
 
 
 def test_drill_a_re_priced_stop_keeps_the_sleeve_with_the_dead_man_and_no_ledger_rows(tmp_path):
     a = _killed_at_1550(tmp_path)
     s = _re_price_b(a)
-    db = DeadmanDb(tmp_path)
+    db = DeadmanDb(tmp_path, upto=80)
     try:
         db.beat(a.clock())
         db.run(a.rid)  # the run, but no ledger rows: the book is unknown to the dead-man
@@ -449,7 +454,7 @@ def test_drill_network_cut_overnight(tmp_path):
     with pytest.raises(BrokerError, match="network down"):
         a.eng.tick()
     wd = Watchdog(a.broker, a.store, now=a.clock, book=book_reader(a.jpath, a.store))
-    db = DeadmanDb(tmp_path)
+    db = DeadmanDb(tmp_path, upto=80)
     try:
         db.beat(a.open1 + timedelta(hours=6, minutes=30))  # the last heartbeat that reached Supabase: 16:00 DAY1
         _mirror_ledger(db, a)
@@ -524,15 +529,17 @@ def test_drill_supabase_down_and_no_journal_keeps_a_position_its_multi_day_stop_
     assert out["closed"] == [] and out["kept"] == {"B": QTY} and a.broker.pos["B"]["qty"] == QTY
 
 
-def test_without_a_book_or_a_multi_day_stop_a_position_counts_as_intraday(tmp_path):
-    """Fail closed (docs/ops/failsafe.md): a position nobody can attribute and nothing protects is not carried."""
+def test_without_a_book_or_a_multi_day_stop_a_position_is_not_sold_but_listed(tmp_path):
+    """Audit 6, E36-7 (#1544): with the book unreadable every position would look intraday; selling them would sell
+    the multi-day book. Nothing is sold, the position is listed for the owner (was: closed, "fail closed")."""
     a = Account(tmp_path)
     a.day1()
     a.broker.cancel(a.stop_b()[0]["id"])
     down = DownStore(a.store)
     wd = Watchdog(a.broker, down, now=a.clock, book=book_reader(tmp_path / "nowhere.sqlite", down))
     a.clock.t = a.open2 + timedelta(minutes=385, seconds=10)
-    assert wd.step()["closed"] == ["B"]
+    out = wd.step()
+    assert out["closed"] == [] and out["unexplained"] == {"B": QTY} and a.broker.pos["B"]["qty"] == QTY
 
 
 # ======================================================================= the plan: Python and SQL agree
@@ -589,7 +596,7 @@ CASES = {
 
 @pytest.fixture(scope="module")
 def db(tmp_path_factory):
-    d = DeadmanDb(tmp_path_factory.mktemp("dm"))
+    d = DeadmanDb(tmp_path_factory.mktemp("dm"), upto=80)
     d.run(R)
     yield d
     d.stop()
@@ -597,7 +604,9 @@ def db(tmp_path_factory):
 
 def _python(positions, orders, sleeves, flatten):
     pos = {s: {"qty": q, "current_price": px} for s, (q, px) in positions.items()}
-    book = failsafe.BookView([failsafe.SleeveView(*s) for s in sleeves], "store", R) if sleeves else None
+    # 0080 sells with no ledger rows; audit 6 (0087 and the watchdog) sells nothing with the book unknown. The cases
+    # here are 0080's machinery: a readable empty book stands for "no rows"
+    book = failsafe.BookView([failsafe.SleeveView(*s) for s in sleeves], "store", R)
     p = failsafe.plan(pos, orders, book, flatten=flatten)
     return {"cancel": sorted(o["symbol"] for o in p.cancel),
             "stops": sorted((s.strategy, s.symbol, s.qty, s.stop) for s in p.stops),

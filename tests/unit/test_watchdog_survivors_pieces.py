@@ -12,11 +12,17 @@ import socket
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
 from test_watchdog_survivors import CLOSE, MD, NOW, Broker, book, dog
 
 from kaibot.engine import failsafe
 from kaibot.engine import watchdog as wd
 from kaibot.engine.watchdog import WATCHDOG_LOCK, WatchdogLock
+
+# Audit 6 (E36-2 #1539, E36-7 #1544): this module tests the fail-safes' stop and intraday-sale machinery, which runs for
+# a rule pre-registered with a stop and with the intraday path on (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+
 
 
 # ------------------------------------------------------------------ WatchdogLock
