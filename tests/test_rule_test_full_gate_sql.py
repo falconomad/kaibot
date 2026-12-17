@@ -26,7 +26,7 @@ from test_rule_test_runner_sql import (
     trial,
 )
 
-M87 = ROOT / "migrations" / "0086_rule_test_full_gate.sql"
+M87 = ROOT / "migrations" / "0087_rule_test_full_gate.sql"
 MARKS = ("s1_after_costs", "s2_doubled_costs", "s3_chance", "s4_luck", "s5_point_in_time")
 
 
@@ -42,7 +42,7 @@ def passed(**kw) -> dict:
 # ---------------------------------------------------------------- the file
 
 
-def test_0086_drops_and_deletes_nothing_and_checks_every_caller_first():
+def test_0087_drops_and_deletes_nothing_and_checks_every_caller_first():
     s = _code()
     assert not re.search(r"\b(drop table|drop column|truncate|delete from|alter function)\b", s)
     assert re.findall(r"alter table (\S+)", s) == ["kaibot.rule_test_request"]  # one added column
@@ -56,10 +56,10 @@ def test_0086_drops_and_deletes_nothing_and_checks_every_caller_first():
     assert "insert into kaibot.rule_test_request" not in s  # the budget stays 0073's
 
 
-def test_the_migration_record_lists_0086():
+def test_the_migration_record_lists_0087():
     doc = (ROOT / "docs" / "ops" / "migrations_pending.md").read_text()
     assert re.search(r"^- 0087: \*\*(pending|applied [^*]*2026[^*]*)\*\*", doc, re.M)
-    assert "migrations/0086_rule_test_full_gate.sql" in doc
+    assert "migrations/0087_rule_test_full_gate.sql" in doc
 
 
 # ---------------------------------------------------------------- the database
