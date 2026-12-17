@@ -5,6 +5,7 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { FoldsEager } from "../components/Accordion";
 import type { RunCtx } from "../components/Shell";
 import { ctxFor, paperRun, seededClient, type Seed } from "../pages/testkit";
 
@@ -21,8 +22,10 @@ export function reducedMotionOn() {
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
 }
 
-export async function mount(ui: ReactElement, opts: { seeds?: Seed[]; ctx?: RunCtx; path?: string; route?: string; children?: ReactNode } = {}) {
-  const { seeds = [], ctx = ctxFor(paperRun()), path = "/", route = "/", children } = opts;
+/** `lazyFolds`: closed folds stay empty, as in the app (S7-9); by default their bodies are rendered so a test can read
+ *  them. */
+export async function mount(ui: ReactElement, opts: { seeds?: Seed[]; ctx?: RunCtx; path?: string; route?: string; children?: ReactNode; lazyFolds?: boolean } = {}) {
+  const { seeds = [], ctx = ctxFor(paperRun()), path = "/", route = "/", children, lazyFolds = false } = opts;
   await unmount();
   document.body.innerHTML = '<main id="app"></main>';
   root = createRoot(document.getElementById("app")!);
@@ -30,13 +33,15 @@ export async function mount(ui: ReactElement, opts: { seeds?: Seed[]; ctx?: RunC
   await act(async () => {
     root!.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route element={<Outlet context={ctx} />}>
-              <Route path={route} element={ui}>{children}</Route>
-            </Route>
-          </Routes>
-        </MemoryRouter>
+        <FoldsEager.Provider value={!lazyFolds}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route element={<Outlet context={ctx} />}>
+                <Route path={route} element={ui}>{children}</Route>
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </FoldsEager.Provider>
       </QueryClientProvider>,
     );
   });

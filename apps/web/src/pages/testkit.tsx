@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { FoldsEager } from "../components/Accordion";
 import type { RunCtx } from "../components/Shell";
 import type { Overview, Run } from "../lib/api";
 import { BRAND } from "../brand/brand";
@@ -49,13 +50,15 @@ export function render(page: ReactElement, opts: { seeds?: Seed[]; ctx?: RunCtx;
   const { seeds = [], ctx = ctxFor(paperRun()), path = "/", route = "/", children } = opts;
   const html = renderToStaticMarkup(
     <QueryClientProvider client={seededClient(seeds)}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route element={<Outlet context={ctx} />}>
-            <Route path={route} element={page}>{children}</Route>
-          </Route>
-        </Routes>
-      </MemoryRouter>
+      <FoldsEager.Provider value>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<Outlet context={ctx} />}>
+              <Route path={route} element={page}>{children}</Route>
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </FoldsEager.Provider>
     </QueryClientProvider>,
   );
   const wrong = wrongName(html);
