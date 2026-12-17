@@ -81,6 +81,17 @@ def decision_rows(data: DailyData, i0: int, i1: int, horizon: int) -> np.ndarray
     return np.asarray(rows, dtype=int)
 
 
+def ran_before(batch_id: str, trials_path: Path | None) -> None:
+    """S6-16 (#1596): the ledger line that marks a batch as run is appended by hand in a later pull request; until
+    it is merged the ledger does not know the batch. Its trial rows (`screen_<id>_<candidate>`) are written by the
+    run itself, so a batch with any such row in the registry has run and is refused."""
+    if trials_path is None:
+        return
+    rows, _ = trials_mod.read_jsonl(trials_path)
+    if any(r.get("variant") == "screen" and str(r.get("batch")) == str(batch_id) for r in rows):
+        raise SystemExit(f"screen: batch {batch_id} already has trial rows in {trials_path}: a batch runs once")
+
+
 def main(argv: list[str] | None = None) -> dict:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--batch", required=True)
@@ -97,6 +108,8 @@ def main(argv: list[str] | None = None) -> dict:
     data_dir, path = Path(a.data), Path(a.batch)
     gate = g3.GateV3.load()
     batch = load_batch(path, gate)
+    trials_path = trials_mod.script_registry(a.trials, data_dir, fixture=a.fixture)  # S6-6 (#1570)
+    ran_before(batch["id"], trials_path)  # S6-16 (#1596): a batch runs once, also before its ledger line is merged
     holdout.enforce(script=__file__, end=a.end, rule=f"screen:{batch['id']}", opening=a.open_holdout, data=data_dir)
     if a.committed == "yes":
         try:
@@ -106,7 +119,6 @@ def main(argv: list[str] | None = None) -> dict:
         except ValueError:
             raise SystemExit(f"screen: {path} is not in the repository: a batch file is committed before its run")\
                 from None
-    trials_path = None if a.trials == "" else Path(a.trials or data_dir / "trials.jsonl")
     free = counted_proposals(batch, trials_path)
     cfg = sc.load_config()
     cfg_sha = hashlib.sha256(sc.CONFIG.read_bytes()).hexdigest()
@@ -147,9 +159,24 @@ def main(argv: list[str] | None = None) -> dict:
     code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                               cwd=ROOT).stdout.strip()
     line = sc.ledger_line(run_at.date().isoformat(), batch["id"], led["wealth"], level, len(survivors), budget)
+    window = [str(data.dates[i0]), str(data.dates[i1])]
+    if trials_path is not None:
+        # S6-6 (#1570): the rows go into the registry before the report is written
+        for k, v in results.items():
+            trials_mod.append(trials_path, {
+                "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"screen_{batch['id']}_{k}",
+                "strategy": f"screen:{batch['id']}:{k}",
+                "candidate": k, "variant": "screen",
+                "family": batch["family"], "batch": batch["id"], "code_sha": code_sha,
+                # Product, 22 Nov 2026: a proposal (#575) was counted at its intake; its screen row counts 0
+                "n_trials": 0 if v.get("proposal_id") in free else 1, "proposal_id": v.get("proposal_id"),
+                "config_sha256": cfg_sha,
+                "params": {"signal": v["signal"], **v["params"]}, "window": window,
+                "metrics": {"mean_ic": v["mean_ic"], "t": v["t"], "p": v["p"], "level": level,
+                            "survives": v["survives"]}})
     rep = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "batch": batch["id"],
            "family": batch["family"], "level": level, "wealth_before": led["wealth"], "decisions": int(len(rows)),
-           "window": [str(data.dates[i0]), str(data.dates[i1])], "candidates": results, "survivors": survivors,
+           "window": window, "candidates": results, "survivors": survivors,
            "ledger_line": line, "holdout": holdout.stamp(None),
            "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "note": "a survivor needs a pre-registration and an engine run; no result here is a verdict"}
@@ -157,18 +184,6 @@ def main(argv: list[str] | None = None) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     f = out_dir / f"screen_{batch['id']}_{run_at.strftime('%Y%m%dT%H%M%S')}.json"
     f.write_text(json.dumps(rep, indent=1, default=str))
-    if trials_path is not None:
-        for k, v in results.items():
-            trials_mod.append(trials_path, {
-                "ts": rep["run_at"], "trial_id": f"screen_{batch['id']}_{k}", "strategy": f"screen:{batch['id']}:{k}",
-                "candidate": k, "variant": "screen",
-                "family": batch["family"], "batch": batch["id"], "code_sha": code_sha,
-                # Product, 22 Nov 2026: a proposal (#575) was counted at its intake; its screen row counts 0
-                "n_trials": 0 if v.get("proposal_id") in free else 1, "proposal_id": v.get("proposal_id"),
-                "config_sha256": cfg_sha,
-                "params": {"signal": v["signal"], **v["params"]}, "window": rep["window"],
-                "metrics": {"mean_ic": v["mean_ic"], "t": v["t"], "p": v["p"], "level": level,
-                            "survives": v["survives"]}})
     print(f"batch {batch['id']}: level {level:.4f}, survivors {survivors or 'none'}; report {f}")
     print(f"ledger line to append (docs/research/tier_one_screen/budget.md):\n{line}")
     rep["file"] = str(f)

@@ -163,3 +163,21 @@ def test_the_script_on_the_fixture(tmp_path):
     assert "20 runs, 2000 needed" in rep["marks"]["s3"]["why"]
     t = out["turnover_mark"]
     assert t["max_ratio"] == pytest.approx(2 / 3) and t["trend_momentum"] > 0 and isinstance(t["met"], bool)
+
+
+def test_s6_3_the_sleeve_counts_its_own_run_in_s4(tmp_path):
+    """S6-3 (#1567): the script judged the sleeve before appending its own rows, so S4's N missed this run's six
+    configurations; on a family's first run S4 said "the run itself must be logged first". The rows now go in first."""
+    trials = tmp_path / "t.jsonl"
+    out = script.main(["--fixture", "--data", str(tmp_path), "--out", str(tmp_path / "o"), "--trials", str(trials),
+                       "--control-runs", "20"])
+    s4 = out["gate_v3_sleeve"]["marks"]["s4"]
+    assert "must be logged first" not in s4["why"]
+    assert s4["numbers"]["family_configurations"] >= 6
+
+
+def test_s6_6_no_registry_is_for_the_fixture_only(tmp_path):
+    """S6-6 (#1570): `--trials ''` on the store logged nothing; it is refused before any data is read."""
+    with pytest.raises(SystemExit, match="fixture only"):
+        script.main(["--data", str(tmp_path), "--trials", ""])
+    assert list(tmp_path.iterdir()) == []
