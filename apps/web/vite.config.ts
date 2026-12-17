@@ -7,6 +7,7 @@ import { SW_PATH, shellFiles, swSource } from "./src/pwa/sw";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { liveTiles, logoMeta } from "./src/data/logodata";
+import { missingDeployEnv, tidyHtml } from "./src/lib/shippedhtml";
 
 /** The first screen's cut of the logo data (src/data/logodata.ts): `virtual:kb-logo-meta` (logo and domain from
  *  symbols.json) and `virtual:kb-logo-tiles` (the sampled entries of logo_colors.json). The data files stay the one
@@ -61,9 +62,23 @@ function pwa(): Plugin {
   };
 }
 
+/** X7-9 (#1681): the shipped page without developer comments or an unfilled env placeholder (src/lib/shippedhtml.ts); a
+ *  Vercel build without the data API's address or key stops here. */
+function shippedHtml(): Plugin {
+  return {
+    name: "kb-shipped-html",
+    apply: "build",
+    configResolved(config) {
+      const missing = missingDeployEnv({ ...process.env, ...config.env });
+      if (missing.length) throw new Error(`Missing ${missing.join(" and ")}: the app could not reach its data.`);
+    },
+    transformIndexHtml: { order: "post", handler: (html) => tidyHtml(html) },
+  };
+}
+
 // Vendor code changes rarely: separate chunks stay cached across deploys of the app code.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), brand(), pwa(), logoData()],
+  plugins: [react(), tailwindcss(), brand(), pwa(), logoData(), shippedHtml()],
   // Tests read app.css as text (`?raw`) to check the focus and reduced-motion rules; by default vitest blanks CSS.
   // #1328: clock times are written in the viewer's zone first ("21:50 (15:50 ET)"); the tests run as the owner's
   // browser does, in Berlin, on every machine (CI's default is UTC).
@@ -81,6 +96,8 @@ export default defineConfig({
           if (["react", "react-dom", "scheduler", "react-router", "react-router-dom"].includes(pkg)) return "react";
           // The price stream's code (lib/supa.ts) is fetched on demand: in the "supabase" chunk it would be first load again.
           if (pkg === "@supabase/realtime-js" || pkg === "@supabase/phoenix") return "realtime";
+          // P7-13 (#1678): the edge-functions client is imported on demand (lib/supa.ts), so it is not first load either
+          if (pkg === "@supabase/functions-js") return undefined;
           if (pkg.startsWith("@supabase/")) return "supabase";
           if (pkg.startsWith("@tanstack/")) return "query";
           return undefined;
