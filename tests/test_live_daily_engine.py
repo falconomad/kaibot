@@ -356,6 +356,24 @@ def test_multi_day_buys_wait_while_shorting_is_on(tmp_path, monkeypatch):
     assert [o["side"] for o in a.md_orders()] == ["buy"]
 
 
+def test_t6_10_an_account_answer_without_shorting_enabled_counts_as_on(tmp_path, monkeypatch):
+    """T6-10 (#1688): the account answer arrives without the `shorting_enabled` field (a proxy's error page parsed as
+    `{"status": "ACTIVE"}`). Unreadable counts as ON (fail closed): the buys wait and `multi_day_shorting_on` is
+    written, exactly as for an account with shorting on. Once the field reads false, the buy goes out."""
+    a = DailyAccount(tmp_path, monkeypatch)
+    real = a.broker.account
+    a.broker.account = lambda: {k: v for k, v in real().items() if k != "shorting_enabled"}
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND + 2)
+    assert a.md_orders() == []
+    assert "multi_day_shorting_on" in [e["type"] for e in a.store.tables["event"]]
+    a.broker.account = real  # the field is back (shorting off)
+    a.eng.daily._shorting_day = None  # (read again at the next session; here: at once)
+    a.ticks(a.open2, SEND + 2, SEND + 4)
+    assert [o["side"] for o in a.md_orders()] == ["buy"]
+
+
 def test_one_failed_account_read_at_the_send_does_not_cost_the_sessions_buys(tmp_path, monkeypatch):
     """#929: the send's shorting read meets one 429. Shorting counts as on for that pass (fail closed), and the
     account is read again at the next pass of the same window: the buy goes out that session."""
