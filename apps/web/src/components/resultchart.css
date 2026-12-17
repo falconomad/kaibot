@@ -1,0 +1,6 @@
+/* S7-3 (#1643): the rule result chart in its box's own pixels (labels at the stylesheet's size), a read-out line above it
+   and the year table under it. Tokens only. */
+.rules-chart.result-chart svg { height: auto; overflow: visible; }
+.result-readout { margin: 0 0 6px; gap: 4px 14px; min-height: 1.5em; }
+.result-years { margin-top: 12px; max-width: 420px; }
+@media (max-width: 600px) { .result-readout { min-height: 3em; } }

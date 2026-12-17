@@ -9,13 +9,14 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
 import {
-  NOT_YET, copyName, editable, factsLine, mayExperiment, readBack, tiles, verdict, type Result, type StoredRule,
+  NOT_YET, copyName, editable, factsLine, mayExperiment, readBack, tiles, verdict, type StoredRule,
 } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { RuleBuilder } from "./RuleBuilder";
 import { isDraft, type Draft } from "../lib/ruleDraft";
 import { RULES, ruleHref } from "./Rules";
+import { ResultChart } from "../components/ResultChart";
 import "./rule.css";
 import "./rules.css";
 
@@ -85,7 +86,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
         </ul>
         <section className="card" aria-labelledby="ch-h">
           <h2 id="ch-h">The rule against the same amount in SPY</h2>
-          {res && res.series.length > 1 ? <ResultChart res={res} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
+          {res && res.series.length > 1 ? <ResultChart series={res.series} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
           {facts && <p className="muted num" style={{ marginBottom: 0 }}>{facts}</p>}
         </section>
         <section className="card" aria-labelledby="ku-h">
@@ -133,33 +134,3 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
   );
 }
 
-/** The rule and SPY at the same invested share, indexed to 100, with a below-peak strip under it. Pot line in the pot
- *  colour, SPY dotted (charts_v1); no gain or loss colours. */
-function ResultChart({ res }: { res: Result }) {
-  const W = 640, H = 200, S = 44;
-  const s = res.series;
-  const r0 = s[0].rule, p0 = s[0].spy;
-  const rule = s.map((x) => (x.rule / r0) * 100), spy = s.map((x) => (x.spy / p0) * 100);
-  const lo = Math.min(...rule, ...spy), hi = Math.max(...rule, ...spy);
-  const xs = (i: number) => (i / (s.length - 1)) * W;
-  const ys = (v: number) => H - 8 - ((v - lo) / (hi - lo || 1)) * (H - 16);
-  const path = (vs: number[]) => vs.map((v, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
-  let peak = -Infinity;
-  const dd = rule.map((v) => { peak = Math.max(peak, v); return (peak - v) / peak; });
-  const ddMax = Math.max(...dd, 0.0001);
-  const strip = `M0,${H + 8} ` + dd.map((d, i) => `L${xs(i).toFixed(1)},${(H + 8 + (d / ddMax) * (S - 12)).toFixed(1)}`).join(" ") + ` L${W},${H + 8} Z`;
-  const last = rule.at(-1)!, lastSpy = spy.at(-1)!;
-  return (
-    <figure className="rules-chart" style={{ margin: 0 }}>
-      <svg viewBox={`0 0 ${W} ${H + S}`} preserveAspectRatio="none" role="img" aria-label={`From 100 at the start: the rule ends at ${last.toFixed(0)}, the same amount in SPY at ${lastSpy.toFixed(0)}. Below: how far the rule was below its peak, deepest ${(ddMax * 100).toFixed(1)}%.`}>
-        <path d={path(spy)} fill="none" stroke="var(--s-spy)" strokeWidth="2" strokeDasharray="2 4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <path d={path(rule)} fill="none" stroke="var(--s-pot)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        <path d={strip} fill="var(--surface-2)" stroke="var(--rule-strong)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <figcaption className="muted rules-note">
-        <span className="rules-key pot" aria-hidden="true" /> the rule · <span className="rules-key spy" aria-hidden="true" /> the same amount in SPY · grey: below its peak
-        {s.length > 1 && <> · {dateWord(s[0].d)} to {dateWord(s.at(-1)!.d)}</>}
-      </figcaption>
-    </figure>
-  );
-}
