@@ -40,7 +40,7 @@ from kaibot.strategies import registry
 
 # Audit 6 (E36-2 #1539, E36-7 #1544, B6-5 #1521): these drills test the fail-safes' stop and intraday-sale machinery
 # (and 0080's SQL twin), which runs for a rule pre-registered with a stop and with the intraday path on
-pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
 
 ROOT = Path(__file__).resolve().parents[1]
 DAY1, DAY2 = "2026-08-03", "2026-08-04"
