@@ -86,7 +86,16 @@ class Commands:
                 elif kind == ACCEPT_COMMAND and self.run:  # S78: the owner accepts the open differences
                     self._accept_reconcile(pl)
                 elif kind == "set_level" and self.run and pl.get("level") in self.policies:
-                    nxt = self._next_session_date()
+                    try:
+                        nxt = self._next_session_date()
+                    except Exception as e:  # audit 6, E26-5 (#1537): a broker read that failed is not the
+                        self._journal_intact(cause=e)  # command's fault: it stays pending, tried again next pass
+                        note = f"the broker's clock could not be read ({type(e).__name__}): tried again"
+                        if self._cmd_note.get(str(c["id"])) != note:  # once per change, not every 10 s
+                            self._cmd_note[str(c["id"])] = note
+                            log.warning("command set_level (id %s) stays pending: %s: %s", c["id"], note,
+                                        str(e)[:160])
+                        continue
                     self.store.insert(
                         "segment",
                         {
@@ -106,6 +115,7 @@ class Commands:
                 log.exception("command %s failed", kind)
                 self._cmd_done(str(c.get("id")))
                 self.store.mark_applied(c["id"], {**pl, "error": str(e)[:200]})
+                self._command_failed(c, e)
         self.sell_waiting_flattens(seen)
 
     def sell_waiting_flattens(self, seen: set[str] | frozenset[str] = frozenset()) -> None:
@@ -132,6 +142,17 @@ class Commands:
             except Exception as e:
                 self._journal_intact(cause=e)
                 log.warning("flatten and stop (id %s): the sale without its command failed (%s): tried again", cid, e)
+
+    def _command_failed(self, c: dict, e: Exception) -> None:
+        """Audit 6, E26-5 (#1537): a command closed with an error is said on the Health page, not only in a log
+        line: one `command_rejected` event (warn, listed by kb_health since 0039; no migration) with `failed` and
+        the error. Never raises."""
+        try:
+            self.store.event("command_rejected", {"command_id": c.get("id"), "kind": str(c.get("kind"))[:40],
+                                                  "reason": f"the command failed: {type(e).__name__}: {e}"[:300],
+                                                  "failed": True, "payload": _brief(c.get("payload"))}, self._rid())
+        except Exception:
+            log.exception("command %r: its failure could not be recorded", c.get("kind"))
 
     def _cmd_wait(self, cid: str, kind: str, why: str) -> None:
         """QA-Ops second key on #525: the entry block of a waiting flatten command is journalled when it starts
