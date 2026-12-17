@@ -30,12 +30,12 @@ export function RankPic({ n, m, max = 100 }: { n: number; m: number; max?: numbe
   const rows = 10;
   const y = (rank: number) => 6 + Math.min(1, rank / max) * (rows * 10);
   return (
-    <svg className="rules-rankpic" width="132" height="124" viewBox="0 0 132 124" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
+    <svg className="rules-rankpic" width="150" height="124" viewBox="0 0 150 124" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
       {Array.from({ length: rows }, (_, i) => <path key={i} d={`M8 ${11 + i * 10} H${40 - i * 2}`} strokeWidth="5" opacity={0.25} />)}
       <path d={`M4 ${y(n)} H48`} strokeWidth="2" />
-      <text x="54" y={y(n) + 4} fontSize="10" fill="currentColor" stroke="none">buys above</text>
+      <text x="54" y={y(n) + 4} className="rules-rankpic-t" fill="currentColor" stroke="none">buys above</text>
       <path d={`M4 ${y(m)} H48`} strokeWidth="2" strokeDasharray="3 3" />
-      <text x="54" y={Math.max(y(m) + 4, y(n) + 16)} fontSize="10" fill="currentColor" stroke="none">sells below</text>
+      <text x="54" y={Math.max(y(m) + 4, y(n) + 16)} className="rules-rankpic-t" fill="currentColor" stroke="none">sells below</text>
     </svg>
   );
 }

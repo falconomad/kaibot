@@ -85,13 +85,15 @@ export const drafterPending = { of: pendingOf, set: setPending };
 const KEYS: DraftKey[] = ["universe", "signals", "holds", "cadence", "filter"];
 const STEPS = ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why, and your rule in words"] as const;
 
-export function RuleBuilder({ rule, draft = null, template = null }: { rule: StoredRule | null; draft?: Draft | null; template?: Template | null }) {
+export function RuleBuilder({ rule, draft = null, template = null, startList = null }: { rule: StoredRule | null; draft?: Draft | null; template?: Template | null;
+  startList?: string | null }) {
   const { run } = useRunCtx();
   const nav = useNavigate();
   const qc = useQueryClient();
   const phone = usePhone();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
-  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : template ? template.fields : rule?.fields ?? DEFAULT_FIELDS));
+  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : template ? template.fields
+    : rule?.fields ?? (startList ? { ...DEFAULT_FIELDS, universe: "list", list: startList, listId: null } : DEFAULT_FIELDS)));
   const [name, setName] = useState(draft?.name ?? template?.title ?? rule?.name ?? "");
   const [why, setWhy] = useState(draft?.why ?? rule?.why ?? "");
   // R9: the fields the drafter filled (tagged "suggested" until changed), the owner's words, and the plan link
@@ -309,7 +311,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
       <div className="rules-rank">
         <RankPic n={fields.enterN} m={fields.stayM} />
         <p className="muted rules-note">Every decision day {NAME} ranks the stocks from best (1) down. It buys {holdsWords(fields).replace(/^up to \d+ stocks: it buys /, "")}.
-          {" "}The sell line starts at {KEEP_FACTOR} times the number it buys, so a small slip in the ranking does not sell a stock at once.</p>
+          {" "}A new rule starts its sell line at {KEEP_FACTOR} times the number it buys, so a small slip in the ranking does not sell a stock at once.</p>
       </div>
     </Field>,
     <Field key="d" n={4} tag={sug("cadence")} title="Decides" hint="When the rule looks again.">

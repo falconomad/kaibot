@@ -6,7 +6,7 @@
 // not linked from the menu until the engine runner exists.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import {
@@ -29,6 +29,8 @@ import "./rules.css";
  *  background); any other state is read once. */
 export const rulePollMs = (r: StoredRule | null | undefined): number | false => (r && (r.state === "queued" || r.state === "testing") ? MIN : false);
 
+const pollRule = (q: { state: { data?: StoredRule | null } }) => rulePollMs(q.state.data);
+
 /** /rule/rules/new and /rule/rules/:id: the builder for a draft, the result for a locked rule. */
 export function RuleScreen() {
   const { id } = useParams();
@@ -39,8 +41,11 @@ export function RuleScreen() {
   // C7-2 (#1611): an example from "Start from" on R3 fills the new rule the same way, each field marked suggested
   const template = draft ? null : templateOf(st?.template);
   const isNew = !id || id === "new";
+  // B7-11 (#1628): "Use in a new rule" from Stock lists opens the builder with that list chosen
+  const [sp] = useSearchParams();
+  const startList = isNew && !draft && !template ? sp.get("list") : null;
   const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), enabled: !isNew, staleTime: 30_000,
-    refetchInterval: (qq) => rulePollMs(qq.state.data), refetchIntervalInBackground: false });
+    refetchInterval: pollRule, refetchIntervalInBackground: false });
   // B7-5: when the result comes in while the page is open, the library learns it too
   const qcs = useQueryClient();
   const was = useRef<string | null>(null);
@@ -49,7 +54,7 @@ export function RuleScreen() {
     if (was.current && st8 && was.current !== st8) void qcs.invalidateQueries({ queryKey: ["rules"] });
     was.current = st8;
   }, [st8, qcs]);
-  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} template={template} />;
+  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} template={template} startList={startList} />;
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
   if (q.isError) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
     <button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p>;

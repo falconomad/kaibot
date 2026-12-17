@@ -104,7 +104,7 @@ describe("B7-9 / B7-18: plain words, the monthly day, the save clock", () => {
     await act(async () => { (document.querySelector('button[aria-label="What locking means"]') as HTMLButtonElement).click(); });
     expect(page()).toContain("A test is fair only if the rule was fixed before anyone saw how it did.");
     expect(document.querySelector(".rules-rankpic")).not.toBeNull();
-    expect(page()).toContain("The sell line starts at 2 times the number it buys");
+    expect(page()).toContain("A new rule starts its sell line at 2 times the number it buys");
   });
   it("a monthly rule says kaibo sets its day, and a save shows one local clock", async () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
@@ -223,5 +223,15 @@ describe("B7-5 (#1622): a waiting test is read again every minute", () => {
     await settle(); await settle();
     expect(page()).toContain("Waiting for its test: expected by Fri 18 Dec.");
     expect(page()).toContain("kaibo's queue says: Not run yet: the request waits in the queue for the test runner's next run.");
+  });
+});
+
+describe("B7-11 (#1628): a new rule from a saved list", () => {
+  it("/rule/rules/new?list=Five opens the builder with that list chosen", async () => {
+    db.lists = [{ name: "Five", symbols: ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL"], updated_at: "2026-12-01T00:00:00Z" }];
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new?list=Five", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect([...document.querySelectorAll('[role="radio"]')].find((r) => r.textContent?.startsWith("One of my lists"))?.getAttribute("aria-checked")).toBe("true");
+    expect(page()).toContain("stocks of your list “Five”");
   });
 });
