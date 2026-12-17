@@ -8,9 +8,12 @@ import { api } from "../lib/api";
 import { day, px } from "../lib/fmt";
 import { STALE } from "../lib/poll";
 import { parsePrices, type PricePoint } from "../lib/pricehistory";
+import { pointAt, scrubHandlers, useChartWidth } from "./useChartWidth";
 import "./bars.css";
 
-const W = 760, H = 160, M = { t: 14, r: 150, b: 22, l: 56 };
+// S7-3 / S7-4 (#1643, #1644): drawn in the box's own pixels, so the labels are 13 px on a phone (they were 6 px); under
+// 600 px the last price and the average move to a line above the chart, and a finger on the chart shows its day there.
+const W0 = 760, M0 = { t: 14, r: 150, b: 22, l: 56 };
 const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(s + "T00:00:00Z"));
 
 export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: { session: string; label: "Bought" | "Sold"; price: number } | null }) {
@@ -25,6 +28,10 @@ export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: { ses
 
 export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: string; label: "Bought" | "Sold"; price: number } | null }) {
   const [table, setTable] = useState(false);
+  const [hover, setHover] = useState<number | null>(null);
+  const [boxRef, bw] = useChartWidth<HTMLDivElement>(W0);
+  const W = Math.max(280, bw), narrow = W < 600;
+  const H = narrow ? 180 : 160, M = { ...M0, r: narrow ? 12 : M0.r };
   const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mark ? [mark.price] : []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
@@ -37,21 +44,29 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
   const mi = mark ? pts.findIndex((p) => p.session >= mark.session) : -1;
   let yl = y(last.close), ya = lastAvg !== null ? y(lastAvg) : 0;
   if (lastAvg !== null && Math.abs(yl - ya) < 14) { const mid = (yl + ya) / 2, s = yl < ya ? -1 : 1; yl = mid + s * 7; ya = mid - s * 7; }
+  const h = hover !== null ? pts[hover] : null;
+  const scrub = scrubHandlers((i) => setHover(i), (e) => pointAt(e.clientX, (e.currentTarget as Element).getBoundingClientRect(), W, M.l, M.r, pts.length));
+  // the line above the chart: the day under the finger (or the mouse), else the last close; on a phone the end labels too
+  const show = h ?? (narrow ? last : null);
   return (
-    <div className="pricechart">
+    <div className="pricechart" ref={boxRef}>
       <button type="button" className="linkish" onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
+      {!table && <p className="legend chart-legend price-readout num" data-readout={h ? "" : undefined}>
+        {show ? <>{h && <b className="chart-at">{dm(h.session)}</b>}<span><b>{px(show.close)}</b>{h ? "" : " now"}</span>
+          {show.avg !== null && <span>100-day avg {px(show.avg)}</span>}</> : <span>&nbsp;</span>}
+      </p>}
       {table ? (
         <div style={{ maxHeight: 220, overflow: "auto" }}>
           <table className="list" tabIndex={0} aria-label="Price by session"><thead><tr><th>Date</th><th className="r">Close</th><th className="r">100-day average</th></tr></thead>
             <tbody>{[...pts].reverse().map((p) => <tr key={p.session}><td>{day(p.session)}</td><td className="r num">{px(p.close)}</td><td className="r num">{px(p.avg)}</td></tr>)}</tbody></table>
         </div>
       ) : (
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Price ${px(last.close)} at the last close${lastAvg !== null ? `, 100-day average ${px(lastAvg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" {...scrub} aria-label={`Price ${px(last.close)} at the last close${lastAvg !== null ? `, 100-day average ${px(lastAvg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}>
           {[lo + pad, hi - pad].map((v) => <text key={v} x={M.l - 8} y={y(v) + 4} textAnchor="end" fill="var(--slate)" className="num axis">{px(v)}</text>)}
           {avg && <path d={avg} fill="none" stroke="var(--control)" strokeWidth="1" />}
           <path d={line} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          <text x={W - M.r + 8} y={yl + 4} fontWeight="600" fill="var(--ink)" className="num axis">{px(last.close)} now</text>
-          {lastAvg !== null && <text x={W - M.r + 8} y={ya + 4} fill="var(--slate)" className="num axis">100-day avg {px(lastAvg)}</text>}
+          {!narrow && <text x={W - M.r + 8} y={yl + 4} fontWeight="600" fill="var(--ink)" className="num axis">{px(last.close)} now</text>}
+          {!narrow && lastAvg !== null && <text x={W - M.r + 8} y={ya + 4} fill="var(--slate)" className="num axis">100-day avg {px(lastAvg)}</text>}
           {mi >= 0 && mark && (
             <g data-mark={mark.label}>
               <circle cx={x(mi)} cy={y(mark.price)} r="4" fill="var(--ink)" stroke="var(--surface)" strokeWidth="2" />
@@ -60,6 +75,10 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
           )}
           <text className="axis" x={M.l} y={H - 4} fill="var(--slate)">{dm(pts[0].session)}</text>
           <text className="axis" x={W - M.r} y={H - 4} fill="var(--slate)" textAnchor="end">{dm(last.session)}</text>
+          {h && hover !== null && <g aria-hidden="true">
+            <line x1={x(hover)} x2={x(hover)} y1={M.t} y2={H - M.b} stroke="var(--stale)" strokeWidth="1" strokeDasharray="3 3" />
+            <circle cx={x(hover)} cy={y(h.close)} r="4" fill="var(--ink)" stroke="var(--surface)" strokeWidth="2" />
+          </g>}
         </svg>
       )}
     </div>

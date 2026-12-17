@@ -229,6 +229,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 /* ---------- charts ---------- */
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* S7-3 (#1643): a finger on a chart reads it (press and drag); a vertical swipe still scrolls the page */
+.chart svg, .pricechart svg, .result-chart svg { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.chart-at { color: var(--text); font-weight: 600; }
+.chart-mark { display: none; position: absolute; top: 2px; margin-left: 4px; font-size: var(--t-cap); color: var(--ai); pointer-events: none; }
+.price-readout { margin: 0; gap: 4px 14px; min-height: 1.5em; }
 .chart path.morph { transition: d .45s var(--ease); }
 .tip { position: absolute; pointer-events: none; background: var(--surface-2); border: 1px solid var(--rule-strong); border-radius: var(--r-input); padding: 8px 10px;
   font-size: var(--t-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .4); white-space: nowrap; animation: kb-fade .15s var(--ease) both; }
@@ -552,6 +557,7 @@ main > * { min-width: 0; max-width: 100%; }
 @media (max-width: 760px) {
   .potchart.compact .chart-table-btn, .potchart.compact .axis, .potchart.compact circle.fade-late { display: none; }
   .potchart.compact .chart-scale, .potchart.compact .chart-days { display: flex; }
+  .potchart.compact svg text.ct { display: none; } .potchart.compact .chart-mark { display: block; }
   .potchart.compact .chart svg { height: 170px; }
   .home-chart .range { justify-content: space-between; } .home-chart .range button { flex: 1; }
   .home-band { gap: 12px; }
