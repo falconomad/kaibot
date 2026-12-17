@@ -23,6 +23,7 @@ from kaibot.engine.core_common import (
     _et,
     log,
 )
+from kaibot.engine.ledger import split_ex_date
 from kaibot.engine.orders import St, _day_over
 from kaibot.engine.reconcile import ACCEPT_COMMAND
 
@@ -243,7 +244,7 @@ class Commands:
                 return set()
             since = str((self.now().astimezone(_et()) - timedelta(days=SPLIT_CREDIT_WAIT_DAYS)).date())
             due = {str(x.get("symbol")) for _, _, _, x in self.journal.entries(kinds=("split",))
-                   if x.get("run_id") == rid and str(x.get("ex_date"))[:10] >= since} & short
+                   if x.get("run_id") == rid and split_ex_date(x) >= since} & short
         except Exception as e:
             log.warning("flatten and stop: the paper split check failed (%s): not waited for", e)
             return set()
