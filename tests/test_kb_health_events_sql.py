@@ -72,7 +72,7 @@ def test_the_dashboard_reads_no_event_type_kb_health_leaves_out():
                  if "create or replace function public.kb_health()" in p.read_text())
     listed, read = set(_types(_sql(latest))), set()
     for f in (ROOT / "apps" / "web" / "src").rglob("*.ts*"):
-        if ".test." in f.name:
+        if ".test." in f.name or "pwa" in f.parts:  # pwa/: the service worker's own message types, not events
             continue
         t = f.read_text()
         read |= set(re.findall(r'\btype\s*===\s*"([a-z_]+)"', t))
