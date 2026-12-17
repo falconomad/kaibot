@@ -79,6 +79,7 @@ ALERTS = [
 ]
 TICK = re.compile(r" tick \{")
 MINUTE = re.compile(r"'minute': (-?\d+)")
+LOOP_ERROR = re.compile(r"loop error \(will retry\)")  # kaibot.engine.__main__: a pass that raised
 
 
 def log(msg: str) -> None:
@@ -144,17 +145,91 @@ def disk_problem(free: int | None, min_gb: float = DISK_MIN_GB, path: str = "") 
 
 
 def mid_session(minute: int) -> bool:
-    """A tick for this session minute should be followed by another one a minute later. The engine stops logging
-    ticks when the market closes: after minute ~388 on a normal day, ~208 on an early close (13:00 ET). Silence
-    after a tick in those windows is the close, not a stall."""
+    """Before audit 6 O6-7 (#1555): a tick in minutes 0-199 or 210-379 had to be followed by another; silence after
+    any other minute counted as the close. That left the send window (minutes 380-387, 15:50-15:57 ET) and minutes
+    200-209 blind. Kept only as the fallback for a day the calendar cannot be read (see close_minute)."""
     return 0 <= minute < 200 or 210 <= minute < 380
+
+
+try:
+    from zoneinfo import ZoneInfo
+
+    ET = ZoneInfo("America/New_York")
+except Exception:  # no tz database: the session-time rules below are off, the fixed minutes stay
+    ET = None
+_CAL: list = []  # [nyse_sessions module or None], loaded once
+
+
+def calendar():
+    """The local NYSE calendar (src/kaibot/ingest/nyse_sessions.py, or the copy beside this file that
+    install_auto_release.sh makes), or None. Stdlib only; on Python 3.9/3.10 (macOS /usr/bin/python3) the module's
+    `from datetime import UTC` is given datetime.timezone.utc first. Never raises."""
+    if _CAL:
+        return _CAL[0]
+    mod = None
+    try:
+        import datetime as _dt
+        import importlib.util
+
+        if not hasattr(_dt, "UTC"):
+            _dt.UTC = _dt.timezone.utc  # type: ignore[attr-defined]  # noqa: UP017 (3.9 has no UTC)
+        here = os.path.dirname(os.path.abspath(__file__))
+        for path in (os.path.join(here, "nyse_sessions.py"),
+                     os.path.join(REPO, "src", "kaibot", "ingest", "nyse_sessions.py")):
+            if os.path.isfile(path):
+                spec = importlib.util.spec_from_file_location("kaibot_hc_nyse_sessions", path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)  # type: ignore[union-attr]
+                break
+    except Exception as e:  # an alarm channel must never take anything down
+        log(f"NYSE calendar not readable ({type(e).__name__}): the stall alarm uses fixed session minutes")
+        mod = None
+    _CAL.append(mod)
+    return mod
+
+
+FULL_DAY_MIN, EARLY_DAY_MIN = 390, 210  # regular session minutes: 09:30-16:00, 09:30-13:00 (early close)
+LAST_TICKS = 2  # the engine's last logged ticks of a session are minutes close-2 and close-1 (then market_closed)
+MIN_SILENCE_S = 300  # silence shorter than this is never a stall (a slow send-window tick, a long step)
+
+
+def session_of(ts: float, cal=None):
+    """(session day, close minute, the close as epoch seconds) for the New York date of `ts`, or None when the
+    calendar cannot be read. A date the calendar has no session for, but on which the engine ticks, is taken as a
+    full day (the engine knows better than this copy)."""
+    cal = cal if cal is not None else calendar()
+    if cal is None or ET is None:
+        return None
+    from datetime import datetime, timedelta
+
+    et = datetime.fromtimestamp(ts, ET)
+    day = et.date()
+    minutes = EARLY_DAY_MIN if cal.early_close(day) else FULL_DAY_MIN
+    open_ = datetime(day.year, day.month, day.day, 9, 30, tzinfo=ET)
+    return day, minutes, (open_ + timedelta(minutes=minutes)).timestamp()
+
+
+def in_session(ts: float, cal=None) -> bool:
+    """`ts` is inside a regular session (NYSE calendar; without it, a weekday 09:30-16:00 New York)."""
+    cal = cal if cal is not None else calendar()
+    if ET is None:
+        return False
+    from datetime import datetime
+
+    et = datetime.fromtimestamp(ts, ET)
+    if cal is not None and not cal.is_session(et.date()):
+        return False
+    if cal is None and et.weekday() >= 5:
+        return False
+    close = (13, 0) if cal is not None and cal.early_close(et.date()) else (16, 0)
+    return (9, 30) <= (et.hour, et.minute) < close
 
 
 class Monitor:
     """Turns engine log lines and the passing of time into pings. Pure apart from `ping` and `now`."""
 
     def __init__(self, ping, now=time.time, every_s=EVERY_S, stall_s=STALL_S, repeat_s=REPEAT_S,
-                 disk=None, disk_min_gb: float = DISK_MIN_GB, disk_every_s: float = DISK_EVERY_S):
+                 disk=None, disk_min_gb: float = DISK_MIN_GB, disk_every_s: float = DISK_EVERY_S, cal=None):
         self.ping, self.now = ping, now
         self.every_s, self.stall_s, self.repeat_s = every_s, stall_s, repeat_s
         self.disk, self.disk_min_gb, self.disk_every_s = disk, disk_min_gb, disk_every_s  # disk(): free bytes
@@ -164,12 +239,19 @@ class Monitor:
         self.last_tick: tuple[float, int] | None = None
         self.sent: dict[str, float] = {}
         self.stalled = False
+        self.cal = cal  # the NYSE calendar (tests pass a stand-in); None: calendar() loads the local copy
+        self.started = now()
+        self.loop_error = False  # the engine's last loop pass raised (`loop error (will retry)`); a tick clears it
 
     def line(self, text: str) -> None:
         text = text.rstrip("\n")
         if TICK.search(text):
             m = MINUTE.search(text)
             self.last_tick = (self.now(), int(m.group(1)) if m else -1)
+            self.loop_error = False
+            return
+        if LOOP_ERROR.search(text):
+            self.loop_error = True
             return
         crit = CRITICAL.search(text)
         if crit:  # #833: any critical event of the registry; the event's name is the kind (one ping per 30 minutes)
@@ -188,11 +270,35 @@ class Monitor:
         self.ping("fail", f"kaibot {kind}: {text}"[:1000])
 
     def is_stalled(self) -> bool:
+        """Audit 6 O6-7 / E36-9 (#1555): silence after a tick is a stall unless that tick was one of the session's
+        last (minute close-2 or later, by the NYSE calendar: 390 minutes, 210 on an early close). The send window
+        (minutes 380-387) and minutes 200-209 of a full day are judged like any other: silence of STALL_S, or from
+        the close minus 1 minute on, whichever is first, but never less than MIN_SILENCE_S. A tick with no minute,
+        or before the open, is not judged (as before)."""
         if self.last_tick is None:
             return False
         t0, minute = self.last_tick
         age = self.now() - t0
-        return mid_session(minute) and self.stall_s <= age < 6 * 3600
+        if minute < 0 or age >= 6 * 3600:
+            return False
+        sess = session_of(t0, self.cal)
+        if sess is None:  # no calendar: the fixed minutes of before #1555, the send window included now
+            return (mid_session(minute) or 380 <= minute < FULL_DAY_MIN - LAST_TICKS) and age >= self.stall_s
+        _day, close_min, close_ts = sess
+        if minute >= close_min - LAST_TICKS:
+            return False
+        due = max(t0 + MIN_SILENCE_S, min(t0 + self.stall_s, close_ts - 60))
+        return self.now() >= due
+
+    def quiet_in_session(self) -> bool:
+        """No tick for STALL_S (counted from this watcher's start when none came yet) while a session is open, or
+        the engine's last word is a loop error: no success ping then (audit 6 O6-7 / E36-9, #1555). A success ping
+        is proof of a working engine, not of a live process."""
+        if self.loop_error:
+            return True
+        t = self.now()
+        last = self.last_tick[0] if self.last_tick else self.started
+        return t - last >= self.stall_s and in_session(t, self.cal)
 
     def check_disk(self) -> None:
         t = self.now()
@@ -216,6 +322,8 @@ class Monitor:
                 self.ping("fail", f"kaibot stalled: no engine tick for {age} minutes during the session")
             return
         self.stalled = False
+        if self.quiet_in_session():  # alive is not working: the check goes red by itself when this lasts
+            return
         t = self.now()
         if t - self.last_success >= self.every_s:
             self.last_success = t
