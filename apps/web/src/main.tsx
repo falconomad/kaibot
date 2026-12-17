@@ -20,6 +20,7 @@ import { primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
 import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
+import { prefetchStart, rememberSeen } from "./lib/startup";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
@@ -67,6 +68,13 @@ startTheme();
 // Sign-out, or another account in this tab: drop every cached answer and the realtime channels (lib/session.ts). Wired
 // before Gate subscribes, so the cache is empty before the next screen renders.
 watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
+
+// P7-1 (#1632): with a stored session that needs no two-factor code, the shell's first questions (runs, and the overview,
+// book, pot line and health of the run shown last) go out now, beside the ownership check, not one after another.
+rememberSeen(qc);
+void supa.auth.getSession().then(({ data }) => {
+  if (data.session && !needsCode(aalOf(data.session))) prefetchStart(qc);
+}).catch(() => { /* the gate asks again and shows its own state */ });
 
 /** An old address to a new one, keeping the query string (and a hash of its own, else the old one's). */
 function Moved({ to }: { to: string }) {

@@ -16,10 +16,19 @@ describe("Live (Home) page states", () => {
     expect(text(html)).not.toContain("$");
   });
 
-  it("loading: the skeleton while trades are on their way", () => {
+  // P7-1 / S7-5 (#1632, #1645): Home no longer waits for kb_trades. A paper run never asks for them; a replay shows its
+  // pot at once and only its "Trades on <day>" card waits.
+  it("loading: a paper run's pot does not wait for trades", () => {
     const html = render(<Live />, { ctx: ctxFor(run) });
+    expect(text(html)).toContain("$10,000.00");
+  });
+
+  it("loading: a replay's trades card shows a skeleton while its trades are on their way, the pot does not", () => {
+    const r = replayRun();
+    const html = render(<Live />, { ctx: ctxFor(r) });
+    expect(text(html)).toContain("Pot at the end of the replay");
     expect(hasStatus(html)).toBe(true);
-    expect(zeros(html)).toEqual([]);
+    expect(text(html)).not.toContain("No trades yet.");
   });
 
   it("empty: a new paper run says no trades and no positions, in words", () => {
@@ -59,8 +68,10 @@ describe("Live (Home) page states", () => {
     expect(text(html)).toContain("Try again");
   });
 
-  it("error: trades failed", () => {
-    const html = render(<Live />, { ctx: ctxFor(run), seeds: [{ key: ["trades-all", 1], error: boom("timeout") }] });
+  it("error: a replay's trades failed: its card says so, the pot stays", () => {
+    const r = replayRun();
+    const html = render(<Live />, { ctx: ctxFor(r), seeds: [{ key: ["trades-all", r.id], error: boom("timeout") }] });
+    expect(text(html)).toContain("Pot at the end of the replay");
     expect(hasAlert(html)).toBe(true);
     expect(text(html)).toContain("Trades couldn't load.");
     expect(text(html)).toContain("timeout");

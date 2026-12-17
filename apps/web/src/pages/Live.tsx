@@ -110,7 +110,10 @@ const Chevron = () => (
 
 export function Live() {
   const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
-  const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0) });
+  // P7-1 / S7-5 (#1632, #1645): the pot, the chart and the holdings come from the overview, the book and the pot line;
+  // the 500 trade rows are only for a replay's "Trades on <last day>" card, so a paper run never asks for them and
+  // nothing on Home waits for them (the card has its own skeleton).
+  const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0), enabled: run.kind === "replay" });
   // S48: chapter boundaries on the pot chart. Optional: if the RPC isn't there yet, the chart simply has no markers.
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, retry: false });
   // #130: the pot line marked to market (kb_equity_series) once the ledger has closes; before that, realised results.
@@ -130,8 +133,8 @@ export function Live() {
   // (kb_market_notices `sessions`); never asked for here.
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
   if (overviewError) return <ErrorState what="The run overview" error={overviewError} retry={retryOverview} />;
-  if (trades.isError) return <ErrorState what="Trades" error={trades.error} retry={() => trades.refetch()} />;
-  if (!overview || trades.isPending) return <Skeleton variant="dashboard" />;
+  // The book and the pot line are asked for beside the overview (lib/startup.ts), so they normally land with it.
+  if (!overview) return <Skeleton variant="dashboard" />;
 
   const daily = overview.daily;
   const marked = (series.data ?? []).filter((p) => p.marked);
@@ -157,12 +160,13 @@ export function Live() {
   const sameAll = c.length > 0 && c.every((p) => p.spyMatched !== undefined);
   const shown = keep && c.length > keep ? c.slice(-keep - 1) : c;
   const shownBelow = keep && below.length > keep ? below.slice(-keep - 1) : below;
-  const s = stats(run.amount_usd, daily, trades.data.rows);
+  // only the curve's figures (net and SPY) are read here; they come from the daily rows, not from trades
+  const s = stats(run.amount_usd, daily, []);
   const live = liveNow;
   const chip = engineChip(overview, run, healthCache.data?.events, serverNow(), link); // M-2 (#1279)
   const pot = end?.pot ?? live?.pot ?? run.amount_usd;
   const lastDay = [...daily].reverse().find((d) => d.trades > 0);
-  const lastRows = lastDay ? trades.data.rows.filter((t) => t.entry_ts.slice(0, 10) === lastDay.session) : [];
+  const lastRows = lastDay && trades.data ? trades.data.rows.filter((t) => t.entry_ts.slice(0, 10) === lastDay.session) : [];
   // the pot's gain (marked) against SPY's from the same start, both read from the line's last point
   const vsSpy = (live ? pot - run.amount_usd : s.netUsd) - (end ? end.spy - run.amount_usd : 0);
   const spyPct = end ? ((end.spy - run.amount_usd) / run.amount_usd) * 100 : s.spyPct;
@@ -271,7 +275,9 @@ export function Live() {
       {run.kind === "replay" && (
         <section className="card" aria-labelledby="last-h">
           <h2 id="last-h">{lastDay ? `Trades on ${day(lastDay.session)}, the last trading day` : "Trades"}</h2>
-          {lastRows.length ? <TradeRows rows={lastRows} /> : <Empty>No trades yet.</Empty>}
+          {trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => trades.refetch()} />
+            : trades.isPending ? <Skeleton variant="list" />
+            : lastRows.length ? <TradeRows rows={lastRows} /> : <Empty>No trades yet.</Empty>}
         </section>
       )}
 
