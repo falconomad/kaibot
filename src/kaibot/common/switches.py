@@ -134,6 +134,9 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
     _s("KAIBOT_RUNNER_GH_TOKEN_FILE", "path", "qa-ops", "audit 2 7.1 (#711): the research runner's fine-grained GitHub "
        "token file (default ~/Projects/kaibot-secrets/runner_gh_token, mode 600)", scope="script",
        readers=("scripts/research_runner.py",)),
+    _s("KAIBOT_RUNNER_CODE", "text", "qa-ops", "audit 6 O-2 (#1550): which code the research runner runs: release "
+       "(default; the newest verified rel-* tag) or main (main's head, the behaviour before #1550)", scope="script",
+       readers=("scripts/research_runner.py",)),
     _s("KAIBOT_DATA_ENV_FILE", "path", "qa-ops", "audit 2 7.2 (#712): the market-data key file of the price relay and "
        "the ticker-check worker (default ~/Projects/kaibot-secrets/data.env: the data pair of a second, empty Alpaca "
        "paper account; common/secret_files.py reads it itself)", scope="script",
