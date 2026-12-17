@@ -29,6 +29,9 @@ from kaibot.news.triage import triage as run_triage
 
 log = logging.getLogger("kaibot.news")
 WINDOW = timedelta(hours=24)
+# D6-8 (#1529): a failed fetch leaves a symbol's news incomplete unless a fetch of it succeeded at most this long
+# before (the engine's poller fetches every 5 minutes by day: such a gap holds at most a few minutes of news)
+FETCH_FRESH = timedelta(minutes=10)
 MAX_PACK_ITEMS = 20
 MAX_TICKERS = 20
 _TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
@@ -116,23 +119,64 @@ class NewsDesk:
         self.orphans_removed = 0  # such rows deleted so far (a count for tests and logs)
         self.triage_calls = 0
         self.feed = None  # the dashboard's headline line (news/feed.py): handed what `poll` fetched; never blocks
+        # D6-8 (#1529): per symbol, the time of its last successful and of its last failed news fetch
+        self._fetch_ok: dict[str, datetime] = {}
+        self._fetch_bad: dict[str, datetime] = {}
 
     # ---------------- ingest ----------------
     def poll(self, symbols: list[str], lookback: timedelta = WINDOW) -> dict:
-        """Fetch, store, dedup and triage the last `lookback` of news for `symbols`. Never raises."""
+        """Fetch, store, dedup and triage the last `lookback` of news for `symbols`. Never raises.
+
+        D6-8 (#1529): a failed fetch is not a quiet day. The result carries `fetch_ok` (False when a request
+        failed) and `fetch_failed` (the symbols not fetched: the failed request's and every later one's), and the
+        desk remembers them (`note_fetch`): `evidence_pack` then says `complete: False`, `fetch_failed: True` for
+        such a symbol until a fetch of it succeeds again, unless one succeeded within FETCH_FRESH before."""
         now = self.clock()
         raw: list[dict] = []
-        try:
-            for i in range(0, len(symbols), 50):
-                raw.extend(self.source.news(symbols[i : i + 50], now - lookback, now))
-        except Exception as e:
-            log.warning("news fetch failed: %s", type(e).__name__)
+        failed: list[str] = []
+        for i in range(0, len(symbols), 50):
+            chunk = list(symbols[i : i + 50])
+            try:
+                raw.extend(self.source.news(chunk, now - lookback, now))
+            except Exception as e:  # the source is down or out of budget: the rest is not asked for
+                log.warning("news fetch failed: %s (%d symbols not fetched)", type(e).__name__, len(symbols) - i)
+                failed = list(symbols[i:])
+                break
+        self._offer(raw, symbols)
+        out = self.ingest(raw)
+        self.note_fetch([s for s in symbols if s not in set(failed)], True, now)
+        self.note_fetch(failed, False, now)
+        return {**out, "fetch_ok": not failed, "fetch_failed": failed}
+
+    def note_fetch(self, symbols: Iterable[str], ok: bool, at: datetime | None = None) -> None:
+        """D6-8: record a news fetch of `symbols` that succeeded (fetched and stored) or failed, at `at` (now).
+        The engine's poller (ingest/news_poll.py) reports its own fetches here too."""
+        at = at or self.clock()
+        book = self._fetch_ok if ok else self._fetch_bad
+        for s in symbols:
+            key = (s or "").strip().upper()
+            if key and (key not in book or book[key] < at):
+                book[key] = at
+
+    def fetch_failed(self, symbol: str, as_of: datetime | None = None) -> bool:
+        """D6-8: True when the last news fetch of `symbol` (at or before `as_of`) failed and no fetch of it
+        succeeded after it, nor within FETCH_FRESH before it: its stored news may be missing stories."""
+        key = (symbol or "").strip().upper()
+        bad = self._fetch_bad.get(key)
+        if bad is None:
+            return False
+        as_of = parse_ts(as_of) if as_of is not None else None
+        if as_of is not None and bad > as_of:
+            return False
+        ok = self._fetch_ok.get(key)
+        return ok is None or ok < bad - FETCH_FRESH
+
+    def _offer(self, raw: list[dict], symbols: list[str]) -> None:
         if raw and self.feed is not None:  # a copy for the dashboard (no new request); never raises here
             try:
                 self.feed.offer(raw, symbols)
             except Exception:
                 log.debug("headline feed offer failed")
-        return self.ingest(raw)
 
     def ingest(self, raw_items: Iterable[dict]) -> dict:
         now = self.clock()
@@ -382,7 +426,9 @@ class NewsDesk:
         where items is at most 20 dicts {"id": "n<cluster_id>", "kind": "news", "scope": "ticker"|"sector", "source",
         "published_at", "headline", "url", "n_outlets", "triage"}, newest first. source/headline/url are the
         cluster's first story; published_at its time (ISO UTC); n_outlets and triage are as known at as_of.
-        complete=False means a store read failed (the pack may be missing stories: treat as no evidence).
+        complete=False means a store read failed, or (D6-8, #1529) the last news fetch for the symbol or its sector
+        ETF failed and none succeeded since (then also "fetch_failed": True; see `fetch_failed`): the pack may be
+        missing stories, so treat it as no evidence, never as "no news".
         Headlines are cleaned and capped but still untrusted: keep them inside a data block in any prompt."""
         as_of = parse_ts(as_of) or as_of
         seen: set[int] = set()
@@ -391,9 +437,11 @@ class NewsDesk:
         scopes = [(symbol, "ticker")]
         if sector_etf and sector_etf.upper() != (symbol or "").upper():
             scopes.append((sector_etf, "sector"))
+        fetch_failed = False
         for sym, scope in scopes:
             found, ok = self._query(sym, as_of, hours)
             complete = complete and ok
+            fetch_failed = fetch_failed or self.fetch_failed(sym, as_of)
             for c in found:
                 if c["id"] in seen:
                     continue
@@ -411,4 +459,5 @@ class NewsDesk:
             del r["_latest"]
         return {"symbol": symbol, "sector_etf": sector_etf, "as_of": as_of.astimezone(UTC).isoformat(),
                 "hours": hours, "items": rows[:MAX_PACK_ITEMS], "n_clusters": len(rows),
-                "truncated": len(rows) > MAX_PACK_ITEMS, "complete": complete}
+                "truncated": len(rows) > MAX_PACK_ITEMS, "complete": complete and not fetch_failed,
+                "fetch_failed": fetch_failed}

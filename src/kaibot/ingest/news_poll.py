@@ -181,7 +181,8 @@ class NewsPoller:
         return added, None
 
     # ---------------- one poll ----------------
-    def _fetch(self, symbols: list[str], start: datetime, end: datetime, raw: list, errors: list) -> int:
+    def _fetch(self, symbols: list[str], start: datetime, end: datetime, raw: list, errors: list,
+               done: dict[bool, list[str]] | None = None) -> int:
         ok = 0
         for i in range(0, len(symbols), CHUNK):
             chunk = symbols[i:i + CHUNK]
@@ -189,10 +190,26 @@ class NewsPoller:
                 raw.extend(self.source.news(chunk, start, end) or [])
                 ok += 1
                 self._known.update(chunk)
+                if done is not None:
+                    done[True].extend(chunk)
             except Exception as e:  # one failed chunk must not lose the others
                 errors.append(f"{type(e).__name__}: {e}"[:160])
+                if done is not None:
+                    done[False].extend(chunk)
             self._counts["calls"] += 1
         return ok
+
+    def _note(self, done: dict[bool, list[str]], stored: bool, now: datetime) -> None:
+        """D6-8 (#1529): tell the desk which symbols' news was fetched and stored, and which was not, so its
+        evidence pack is marked incomplete for a symbol whose news is missing (`NewsDesk.fetch_failed`)."""
+        note = getattr(self.desk, "note_fetch", None)
+        if note is None:
+            return
+        try:  # no desk lock: two dict writes per symbol (atomic), and the lock holds stay one per store batch
+            note(done[True], stored, now)
+            note(done[False], False, now)
+        except Exception:
+            log.debug("news fetch note failed")
 
     def poll_once(self) -> dict:
         """Fetch (outside the desk lock), store (inside it), update the health. Never raises."""
@@ -221,11 +238,12 @@ class NewsPoller:
             new = [s for s in ordered if s not in self._known]
             old = [s for s in ordered if s in self._known]
             before = self._counts["calls"]
+            done: dict[bool, list[str]] = {True: [], False: []}
             if new:
-                ok += self._fetch(new, now - BACKFILL, now, raw, errors)
+                ok += self._fetch(new, now - BACKFILL, now, raw, errors, done)
             if old:
                 since = max(now - BACKFILL, (self._through or now - BACKFILL) - OVERLAP)
-                ok += self._fetch(old, since, now, raw, errors)
+                ok += self._fetch(old, since, now, raw, errors, done)
             calls = self._counts["calls"] - before
             if raw and self.feed is not None:  # outside the desk lock; a copy for the dashboard, no new request
                 with contextlib.suppress(Exception):
@@ -238,6 +256,7 @@ class NewsPoller:
                 if store_error is not None:
                     errors.append(f"store: {store_error}")
                     self._known = known_before  # not stored: a new symbol keeps its backfill for the next poll
+            self._note(done, store_error is None, now)
             with self._mu:
                 self._n = {"symbols": len(syms), "planned": len(sc.planned)}
                 self._planned_polled = sc.planned <= self._known

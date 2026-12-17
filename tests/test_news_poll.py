@@ -139,6 +139,7 @@ def test_evidence_before_the_poll_sees_nothing_and_after_sees_the_story():
 
 def test_the_shadow_review_sees_polled_news_even_when_its_own_poll_fails():
     p, st, src, clock, locked = make([art("ZED guidance cut", sym="ZED")], symbols=(), planned=("ZED",))
+    clock.t = datetime(2026, 11, 19, 20, 45, tzinfo=UTC)  # D6-8: the poller fetched it 5 minutes before
     p.poll_once()
     src.fail = True  # the review's just-in-time poll (make_preopen_evidence) fails at 15:50
     clock.t = datetime(2026, 11, 19, 20, 50, tzinfo=UTC)
