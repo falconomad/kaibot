@@ -70,7 +70,8 @@ class BookMarket:
         counts. A daily bar is stamped with its midnight in New York, so this session's own bar, still in the
         making when the engine starts after the open, would otherwise be taken for the previous close."""
         try:
-            got = self.data.bars([self.spy], open_utc - timedelta(days=10), open_utc - timedelta(hours=7),
+            # #1543 (audit 6, E36-6): read in the session start, so through the bounded client (20 s in all)
+            got = self.minute_data.bars([self.spy], open_utc - timedelta(days=10), open_utc - timedelta(hours=7),
                                  feed="sip", timeframe="1Day").get(self.spy)
             return last_close_before(got, open_utc)
         except Exception as e:
