@@ -117,7 +117,10 @@ tests = ["tests/test_lease_fencing.py", "tests/test_send_beat_fence_1196.py", "t
 [order_path]
 # the order path's trading gate (what may be sent while trading is paused, stopped or held)
 source = "src/kaibot/engine/order_path.py"
-tests = ["tests/unit/test_order_path.py", "tests/unit/test_trading_gate.py", "tests/unit/test_trading_holds.py"]
+# (not test_one_call_site_per_broker_write: it reads order_path.py's source, which mutmut rewrites with one copy of
+# each function per mutant, so the clean run fails and nothing is tried; it kills no mutant either)
+tests = ["tests/unit/test_order_path.py::test_the_path_passes_every_call_through_unchanged",
+         "tests/unit/test_trading_gate.py", "tests/unit/test_trading_holds.py"]
 
 [failsafe]
 # the plan the watchdog and the SQL dead-man follow when the engine is gone (not test_failsafe_planned_row.py:
