@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 import pytest
@@ -67,7 +67,7 @@ def test_machine_proposals_are_capped_at_three_a_week_and_duplicates_count(tmp_p
     human = pr.intake(led, "ret(21,0)+vol(20)", proposer="human:quant", family="cross_sectional_momentum", on=d)
     assert human["duplicate_of"] == "p0003"  # the same formula, reordered: a duplicate, accepted and counted
     nxt = pr.intake(led, "vol(63)", proposer="model:x-2026-11", family="cross_sectional_momentum",
-                    on=date(2026, 11, 30))
+                    on=date(2026, 11, 30), today=date.today() + timedelta(days=7))  # S6-35: the clock's next week
     assert nxt["duplicate_of"] == "p0002" and pr.counted(pr.read_proposals(led)) == 5
     with pytest.raises(pr.FormulaError):
         pr.intake(led, "exp(ret(5))", proposer="human:quant", family="cross_sectional_momentum", on=d)
