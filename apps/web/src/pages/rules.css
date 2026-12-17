@@ -153,6 +153,7 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 
 /* Themes as lists (owner, 14 Dec 2026): the save row under the chosen themes' stocks */
 .themes-pick { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
+.themes-h { margin: 10px 0 2px; }
 .themes-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; font-size: var(--t-sm); line-height: 1.45; }
 .themes-save > span { flex: 1 1 220px; }
 .themes-done { margin: 12px 0 0; font-size: var(--t-sm); }

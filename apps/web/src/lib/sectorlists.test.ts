@@ -28,6 +28,6 @@ describe("C7-7 (#1615): ready lists by sector", () => {
     expect(sectorMeta({ key: "sector:X", label: "X", symbols: Array(19).fill("A"), fits: true }, 20)).toBe("19 stocks · a rule needs 20");
   });
   it("the hint gives the real number of themes needed", () => {
-    expect(pickHint(themes as never, 20)).toBe("A rule needs at least 20 stocks. A sector marked “enough for a rule” has them on its own; a theme holds at most 9, so it takes 3 or more themes together.");
+    expect(pickHint(themes as never, 20)).toBe("Pick a sector, or one or more themes. A rule needs at least 20 stocks: a sector marked “enough for a rule” has them on its own; a theme holds at most 9, so it takes 3 or more themes together.");
   });
 });
