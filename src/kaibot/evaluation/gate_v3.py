@@ -717,6 +717,27 @@ def verdict_text(verdict: str, late: Sequence[Mapping]) -> str:
     return f"{verdict}, hindsight ({which} written after the first run)"
 
 
+def final_check_status(verdict: str, check: Mapping | None) -> dict:
+    """S6-8 (#1572): where a verdict stands with the final check on the hold-out (decision 16 section 7).
+    status: "not_needed" (the verdict is no pass), "outstanding" (no check recorded), "held" or "failed"."""
+    if verdict not in ("pass", "evidence_based"):
+        return {"status": "not_needed"}
+    if check is None:
+        return {"status": "outstanding"}
+    return {"status": "held" if check.get("met") is True else "failed", "label": check.get("label"),
+            "clean": check.get("clean")}
+
+
+def final_check_text(text: str, status: Mapping) -> str:
+    """The printed verdict with the final check's state: never a bare "pass" while the check is outstanding."""
+    st = status.get("status")
+    if st == "outstanding":
+        return f"{text}, final check on the hold-out outstanding"
+    if st == "failed":
+        return f"{text}, final check on the hold-out failed"
+    return text
+
+
 def registry_line(numbers: Mapping) -> str | None:
     """#1441: the visible line under a mark scored on a short registry with its lost trials counted."""
     note = numbers.get("registry_note") or numbers.get("note")
@@ -1002,7 +1023,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
                     first_run_at: datetime | None = None, tbill: pd.Series | None = None,
                     other_family_p: Mapping[str, float | None] | None = None, control_source: str | None = None,
                     kind: str | None = None, as_of: datetime | None = None, blocks: bool = False,
-                    primaries: Sequence[str] | None = None) -> dict:
+                    primaries: Sequence[str] | None = None, final_check: Mapping | None = None) -> dict:
     """The sleeve test for one rule: marks S1 to S6 with pass / fail / unknown and their numbers.
 
     #1242: S4 is judged at N = 1 when the run is its family's one pre-registered primary hypothesis
@@ -1016,7 +1037,12 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
     sleeve and cannot pass).
 
     verdict: "fail", "incomplete", "provisional" (all marks hold but the run or the pre-registration cannot carry
-    a pass) or "pass"."""
+    a pass) or "pass".
+
+    S6-8 (#1572): a "pass" or "evidence_based" verdict still needs the final check on the hold-out (decision 16
+    section 7). `final_check`: its recorded result (`holdout_check`), or None. The report's `final_check` says
+    whether it is outstanding, held or failed, and the printed verdict says so ("pass, final check on the hold-out
+    outstanding"), so a reader never takes a research-window verdict for the full gate."""
     entry = gate.rule(rule)
     kind = kind or (entry or {}).get("kind") or "selection"
     control_source = control_source or (entry or {}).get("existing_control")
@@ -1060,6 +1086,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
         label = f"{label} ({EVIDENCE_ODDS})"
     first = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, [rule])) if t]
     late = hindsight(prereg, min(first) if first else None)
+    fc = final_check_status(verdict, final_check)
     kw = gate.stats_kw
     stats = {"window": [a["net"].index[0].date().isoformat(), a["net"].index[-1].date().isoformat()],
              "kind": kind, "benchmark": gate.cfg["sleeve"]["benchmark"][kind],
@@ -1083,9 +1110,9 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
                    "sessions_before_window_dropped": a["dropped_before"],
                    "sessions_in_holdout_dropped": a["dropped_holdout"], "marks": marks,
                    "provisional": bool(reasons), "provisional_reasons": reasons,
-                   "verdict": verdict, "verdict_text": verdict_text(verdict, late), "hindsight": late,
-                   "tier": tier, "label": label,
-                   "needs_holdout_check": verdict in ("pass", "evidence_based"),
+                   "verdict": verdict, "verdict_text": final_check_text(verdict_text(verdict, late), fc),
+                   "hindsight": late, "tier": tier, "label": label,
+                   "needs_holdout_check": verdict in ("pass", "evidence_based"), "final_check": fc,
                    "can_pass": not reasons, "statistics": stats,
                    "block_sensitivity": {"s1": s1_blocks(gate, a["active"])} if blocks else None})
 
@@ -1359,7 +1386,8 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
                   budgets: Mapping[str, float] | None = None,
                   ran_budgets: Mapping[str, float] | None = None, unlogged_configurations: int = 0,
                   control_books: Mapping[int, tuple[pd.Series, pd.Series]] | None = None,
-                  blocks: bool = False) -> dict:
+                  blocks: bool = False, final_checks: Mapping[str, Mapping | None] | None = None,
+                  final_check: Mapping | None = None) -> dict:
     """The book test: marks B1 to B7 for the whole account that would trade. `blocks` (#876): also print B2's
     bootstrap numbers at mean blocks of 60 and 120 sessions (`b2_blocks`; never judged).
 
@@ -1376,7 +1404,13 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
 
     Gate v3.1, B7 (#706): `control_books` maps each start offset (sessions) to (the book's daily net returns, its
     control book's), both started that many sessions after the window's first. The return sleeves are the book's
-    pre-registered ones under `books:` (else the `sleeves` given)."""
+    pre-registered ones under `books:` (else the `sleeves` given).
+
+    S6-8 (#1572): `final_checks` maps a sleeve to its recorded final check on the hold-out (`holdout_check`'s
+    result, or None). An evidence-based sleeve is admitted only with its required check (`evidence_based.
+    holdout_check: required`) recorded and held: without one B6 is unknown, with a failed one B6 fails.
+    `final_check`: the book's own recorded final check; a passing book without one prints "final check on the
+    hold-out outstanding" (`final_check` in the report), as the sleeve test does."""
     net, spy, costs, before, after = _cut_book(gate, account)
     n_book = book_configurations(gate, book, registry, unlogged_configurations)
     marks = _book_1_to_3(gate, account, n_book["configurations"])
@@ -1435,18 +1469,30 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
                 bad[k] = "evidence_based, but the book gives it no budget"
             else:
                 bad[k] = v
+        outstanding = []
+        if str(gate.evidence.get("holdout_check", "")).strip() == "required":
+            for k in list(eb):
+                chk = (final_checks or {}).get(k)
+                if chk is None:
+                    outstanding.append(k)  # S6-8 (#1572): admitted on its verdict alone it skipped the check
+                elif chk.get("met") is not True:
+                    bad[k] = "evidence_based, but its required final check on the hold-out did not hold"
         total = sum(eb.values())
         why = [f"{k}: {v}" for k, v in bad.items()]
         if total > cap + 1e-9:
             why.append(f"evidence-based sleeves take {total:g}% of the book together, at most {cap:g}% is allowed")
         # QA #542: every return sleeve the book lists needs a verdict; a missing one leaves B6 unknown
         missing = sorted(set(have) - set(sleeves)) if listed is not None else []
-        state = False if why else (None if missing else True)
+        state = False if why else (None if missing or outstanding else True)
         if missing:
             why.append("no sleeve verdict supplied for " + ", ".join(missing))
+        if outstanding:
+            why.append("the required final check on the hold-out (config/gate_v3.yaml evidence_based."
+                       "holdout_check) is not recorded for " + ", ".join(outstanding))
         label = gate.evidence.get("label", EVIDENCE_LABEL)
         marks["b6"] = _mark(state, {"sleeves": dict(sleeves), "evidence_based_budget_pct": total,
-                                    "labels": {k: label for k in eb}, "missing_verdicts": missing},
+                                    "labels": {k: label for k in eb}, "missing_verdicts": missing,
+                                    "final_check_outstanding": outstanding},
                             limit6, "; ".join(why))
     listed7 = gate.book(book)
     own = (listed7.get("sleeves") or {}) if listed7 is not None else (sleeves or budgets or {})
@@ -1484,14 +1530,17 @@ def evaluate_book(gate: GateV3, *, book: str, account: Account, pit_account: Acc
     if sens and sens["block_sensitive"] and verdict == "pass":
         text += ", block-sensitive (fails at a mean block of " + " and ".join(map(str, sens["fails_at"])) + \
             " sessions)"
+    fc = final_check_status(verdict, final_check)
+    text = final_check_text(text, fc)
     return _clean({"gate": "B-book", "gate_version": gate.version, "rule": book,
                    "generated_at": _iso(as_of or datetime.now(UTC)),
                    "gate_sha": gate.sha, "prereg": prereg.summary() if prereg is not None else None,
                    "gate_a": checks, "source": dict(source or {}), "sessions": int(net.size),
                    "sessions_before_window_dropped": before, "sessions_in_holdout_dropped": after, "marks": marks,
                    "provisional": bool(reasons), "provisional_reasons": reasons, "book_configurations": n_book,
-                   "hindsight": late, "verdict": verdict, "verdict_text": text,
-                   "can_pass": not reasons, "statistics": stats, "block_sensitivity": sens})
+                   "hindsight": late, "verdict": verdict, "verdict_text": text, "final_check": fc,
+                   "needs_holdout_check": verdict == "pass", "can_pass": not reasons, "statistics": stats,
+                   "block_sensitivity": sens})
 
 
 # ---------------------------------------------------------------- the final check on the hold-out

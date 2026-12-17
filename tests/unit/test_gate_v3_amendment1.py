@@ -249,7 +249,7 @@ def test_a_book_listed_under_books_passes_gate_a_and_is_not_a_family():
 
 
 def test_b6_admits_evidence_based_sleeves_inside_one_10_percent_budget():
-    m = book(book_gate({RULE: 10.0}), {RULE: "evidence_based"})["marks"]["b6"]
+    m = book(book_gate({RULE: 10.0}), {RULE: "evidence_based"}, final_checks={RULE: {"met": True}})["marks"]["b6"]
     assert m["met"] is True and m["numbers"]["evidence_based_budget_pct"] == 10.0
     assert m["numbers"]["labels"] == {RULE: "evidence-based, not proven here"}
     two = book_gate({RULE: 6.0, "news_gap_week": 6.0})
@@ -315,3 +315,32 @@ def test_the_evidence_based_book_budget_cannot_be_raised_by_config(cap):
     with pytest.raises(ValueError, match="book_budget_max_pct"):
         gate_with(lambda c: c["evidence_based"].update(book_budget_max_pct=cap))
     assert gate_with(lambda c: c["evidence_based"].update(book_budget_max_pct=5.0)).evidence["book_budget_max_pct"] == 5
+
+
+# ---------------------------------------------------------------- S6-8 (#1572): the required final check is wired
+
+
+def test_s6_8_b6_is_unknown_for_an_evidence_based_sleeve_without_its_final_check():
+    """`evidence_based.holdout_check: required`: B6 admitted the sleeve on its verdict string and budget alone."""
+    rep = book(book_gate({RULE: 10.0}), {RULE: "evidence_based"})
+    m = rep["marks"]["b6"]
+    assert m["met"] is None and "final check on the hold-out" in m["why"]
+    assert m["numbers"]["final_check_outstanding"] == [RULE] and rep["verdict"] != "pass"
+    failed = book(book_gate({RULE: 10.0}), {RULE: "evidence_based"}, final_checks={RULE: {"met": False}})
+    assert failed["marks"]["b6"]["met"] is False and "did not hold" in failed["marks"]["b6"]["why"]
+    held = book(book_gate({RULE: 10.0}), {RULE: "evidence_based"}, final_checks={RULE: {"met": True}})
+    assert held["marks"]["b6"]["met"] is True
+
+
+def test_s6_8_a_passing_verdict_says_its_final_check_is_outstanding():
+    rep = judge(evidence_gate(), sleeve(0.03))
+    assert rep["verdict"] == "pass" and rep["needs_holdout_check"] is True
+    assert rep["final_check"] == {"status": "outstanding"}
+    assert rep["verdict_text"] == "pass, final check on the hold-out outstanding"
+    assert "**Verdict: pass, final check on the hold-out outstanding**" in g3.render_sleeve(rep)
+    held = judge(evidence_gate(), sleeve(0.03), final_check={"met": True, "label": "out-of-sample check",
+                                                            "clean": True})
+    assert held["final_check"]["status"] == "held" and held["verdict_text"] == "pass"
+    failed = judge(evidence_gate(), sleeve(0.03), final_check={"met": False})
+    assert failed["verdict_text"] == "pass, final check on the hold-out failed"
+    assert judge(evidence_gate(), sleeve(-0.02))["final_check"] == {"status": "not_needed"}
