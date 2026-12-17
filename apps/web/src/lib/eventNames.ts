@@ -80,6 +80,9 @@ export const EVENT_LABELS: Record<string, string> = {
   daily_bars_off_session: "Daily prices may now include trades from outside the regular session: check the daily bars",
   buy_skipped_halted: "A planned buy was not sent: the stock is halted at its exchange",
   sale_held_halted: "A due sale is held: the stock is halted at its exchange (it goes out once trading resumes)",
+  halt_feed_unknown: "Trade-halt feed unknown for 10+ minutes: the halt check before buys and sales is off",
+  halt_feed_ok: "Trade-halt feed back",
+  preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
 };
 
 /** The event types kb_health() returns, in its order. */
@@ -171,6 +174,9 @@ export const HEALTH_EVENTS: readonly string[] = [
   "daily_bars_off_session",
   "buy_skipped_halted",
   "sale_held_halted",
+  "halt_feed_unknown",
+  "halt_feed_ok",
+  "preopen_shadow_failing",
 ];
 
 /** info: routine, nothing to do. warn: degraded, skipped or waiting; the engine carries on safely.
@@ -266,6 +272,9 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   daily_bars_off_session: "critical",
   buy_skipped_halted: "warn",
   sale_held_halted: "warn",
+  halt_feed_unknown: "warn",
+  halt_feed_ok: "info",
+  preopen_shadow_failing: "warn",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",

@@ -186,6 +186,8 @@ def build(settings: Settings) -> Engine:
     # main() after the lease; never with --check. KAIBOT_NEWS_POLL=off: None
     eng.news_poller = news_poll.for_engine(eng, desk, data, locked.lock)
     eng.headline_feed = headline_feed(eng, remote, desk, eng.news_poller)
+    # #1525 (audit 6, D6-4): the daily path's trade-halt feed, read by the main loop on every pass (halt_feed_step)
+    eng.halt_feed = halt_feed_of(eng)
     if not intraday:
         market.holdings = eng._md_symbols  # the book's sleeves and the symbols of its working orders
     return eng
@@ -520,6 +522,30 @@ def report_news(eng: Engine, poller) -> None:
     for kind, detail in poller.take_events():
         with contextlib.suppress(Exception):
             eng.store.event(kind, detail, eng._rid())
+
+
+def halt_feed_of(eng) -> object | None:
+    """#1525: the trade-halt feed the daily path reads before a buy or a sale (`live_daily.LiveDaily.halts`), or
+    None (no daily path, research, replays)."""
+    return getattr(getattr(eng, "daily", None), "halts", None)
+
+
+def halt_feed_step(eng, status):
+    """#1525 (audit 6, D6-4): the trade-halt feed, read on every pass of the main loop and not only when a send pass
+    has orders (`HaltFeed.poll`: at most one request a minute, only inside its window). Its health changes
+    (`halt_feed_unknown` once per session after 10 minutes unknown inside the window, `halt_feed_ok` on recovery)
+    are written from this thread like the news poller's, and the heartbeat gets its `halts` block. A report only:
+    it never raises and changes no order."""
+    feed = getattr(eng, "halt_feed", None)
+    if feed is None:
+        return status
+    try:
+        block = feed.poll(eng.now())
+    except Exception:
+        log.exception("trade halts: the feed's health was not read")
+        return status
+    report_news(eng, feed)
+    return {**status, "halts": block} if isinstance(status, dict) else status
 
 
 def fence_orders(eng, lease: EngineLease) -> None:
@@ -982,6 +1008,8 @@ def main() -> None:
         status = {**status, "replication": replicator.status()} if isinstance(status, dict) else status
         if news is not None and isinstance(status, dict):
             status = {**status, "news": news.status()}
+        if not lease.degraded:  # #1525: the halt feed's health; nothing is written while reducing only (M10 1.25)
+            status = halt_feed_step(eng, status)
         beat(status)
         for _ in range(10):
             if stop["now"]:

@@ -44,10 +44,13 @@ DYNAMIC_SITES = {
     # engine/__main__.report_conflicts: a replicator fallback's "event" key, "stop_state_fallback" by default
     ("src/kaibot/engine/__main__.py", 'f.get("event"'),
     # engine/__main__.report_news: the news poller's and the headline feed's queued events
-    # (`self._events.append(("<name>", ...))` in ingest/news_poll.py and news/feed.py)
+    # (`self._events.append(("<name>", ...))` in ingest/news_poll.py and news/feed.py) and, through
+    # engine/__main__.halt_feed_step (#1525), the trade-halt feed's (ingest/trade_halts.py)
     ("src/kaibot/engine/__main__.py", "kind"),
     # live_daily: the agents' `EVENT = "<name>"` constants (pre-open review, its shadow, the daily note)
     ("src/kaibot/engine/live_daily.py", "EVENT"),
+    # live_daily._shadow_collect (A6-4, #1704): the shadow review's `ALARM_EVENT = "<name>"` (agents/preopen_shadow.py)
+    ("src/kaibot/engine/live_daily.py", "ALARM_EVENT"),
     # live_daily's `event=` callback and the watchdog's `_event`: pass-throughs of names written at their callers
     ("src/kaibot/engine/live_daily.py", "kind"),
     ("src/kaibot/engine/watchdog.py", "kind"),
@@ -59,7 +62,7 @@ DYNAMIC_SITES = {
     ("src/kaibot/engine/corporate.py", 'f"{a.kind}_booked"'),
 }
 FALLBACK_RE = re.compile(r'"event":\s*"([a-z_0-9]+)"')
-AGENT_EVENT_RE = re.compile(r'^EVENT\s*=\s*"([a-z_0-9]+)"', re.M)
+AGENT_EVENT_RE = re.compile(r'^(?:ALARM_)?EVENT\s*=\s*"([a-z_0-9]+)"', re.M)  # A6-4: ALARM_EVENT too
 QUEUED_RE = re.compile(r'_events\.append\(\(\s*"([a-z_0-9]+)"')
 COMMAND_RE = re.compile(r'\bkind == (?:"([a-z_]+)"|([A-Z_]+))')
 
@@ -76,6 +79,7 @@ def _dynamic() -> set[str]:
         out |= set(AGENT_EVENT_RE.findall(p.read_text()))
     out |= set(QUEUED_RE.findall((src / "ingest" / "news_poll.py").read_text()))
     out |= set(QUEUED_RE.findall((src / "news" / "feed.py").read_text()))  # the headline feed, same report_news
+    out |= set(QUEUED_RE.findall((src / "ingest" / "trade_halts.py").read_text()))  # #1525: the halt feed, same
     core = (src / "engine" / "commands.py").read_text()  # #694: the command loop, moved from engine/core.py
     apply = core.split('self.store.event(f"command_{kind}"', 1)[0].rsplit("def ", 1)[1]  # the command loop
     consts = {"ACCEPT_COMMAND": re.search(r'^ACCEPT_COMMAND = "([a-z_]+)"', (src / "engine" / "reconcile.py")
@@ -154,7 +158,8 @@ def test_the_dynamic_names_are_found():
     d = _dynamic()
     assert {"multi_day_column_missing", "multi_day_review", "multi_day_review_shadow", "daily_note",
             "news_feed_unhealthy", "news_feed_ok", "command_pause", "command_set_level", "command_new_run",
-            "command_accept_reconcile", "stop_state_fallback", "headline_feed_failed", "headline_feed_ok"} <= d
+            "command_accept_reconcile", "stop_state_fallback", "headline_feed_failed", "headline_feed_ok",
+            "halt_feed_unknown", "halt_feed_ok", "preopen_shadow_failing"} <= d
 
 
 INSERT = """insert into kaibot.event (ts, type, payload, hash) values
