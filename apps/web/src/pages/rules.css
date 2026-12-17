@@ -238,7 +238,6 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 
 /* M37 (#1623 #1624 #1626 #1630): a full menu's other tiles, the rank picture, the idea card first, the summary's Change */
 .rules-tile.full { opacity: .5; }
-.rules-tile.full:active { transform: none; background: transparent; }
 .rules-rank { display: flex; gap: 14px; align-items: flex-start; margin-top: 12px; }
 .rules-rankpic { flex: none; color: var(--slate); }
 .rules-rank .rules-note { margin: 0; }
@@ -247,3 +246,4 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-idea-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
 button.rules-change { min-height: 44px; font-size: var(--t-sm); }
 .rules-read dt .rules-suggested { margin-left: 6px; }
+.rules-rankpic-t { font-size: var(--t-cap); }
