@@ -877,9 +877,9 @@ def main() -> None:
         step("journal", journal_state)
         step("multi_day", lambda: multi_day_state(remote))
         step("daily_path", lambda: daily_path_state(eng, remote))
+        step("pit_store", pit_store_state)  # #812: a WARNING line only, never FAILED (exit code unchanged)
         # E26-2 (#1534): what a takeover with a fresh journal would import, against the broker (read-only)
         step("takeover", lambda: takeover_preview(remote, eng.broker))
-        step("pit_store", pit_store_state)  # #812: a WARNING line only, never FAILED (exit code unchanged)
         def news_state():  # read-only: one request, nothing stored
             now = datetime.now(UTC)
             n = len(eng.market.data.news(["SPY"], now - pd.Timedelta(hours=72), now, max_pages=1))
