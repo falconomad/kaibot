@@ -104,6 +104,28 @@ per-family rule (decision 23), and a book that passed on paper.
 - Build order: dashboard and storage first (from 12 Dec 2026); the engine side (the runner that turns a queued test
   into a `SimBroker` run through the one decision core, and the compile into `Strategy`) after the 16 Dec release.
 
+## 7. Product note, 17 Dec 2026: "What this rule would pick today" (#1619)
+
+The owner approved it on 17 Dec 2026 (card; her comment on #1619): **stocks only, from the last close, no returns or
+past performance of any kind; it costs no test and logs no trial**. What it is and why it fits this decision:
+
+- **What the user sees.** While building a rule, the stocks it would rank highest at the last close, best first
+  (symbol, name, rank; at most its "top N"), how many stocks it could rank, and, when the market filter is chosen,
+  whether it would be buying or staying out at that close. Nothing else: no return, no price path, no signal or
+  score value, no chart, no count of past hits. Server: `public.kb_rule_preview(p_rule)` (migration 0086), owner
+  only, 60 a day; the draft is checked exactly as `kb_rule_save` checks it (no field for price, size, stop or exit).
+- **Why it is not a test (point 3) and logs no trial.** A trial row records a result about a rule's performance.
+  The preview computes none: one cross-section of today's ranks, the same the live engine sees each evening. So it
+  writes no `trial`, no `rule_test_request`, no rule, and does not touch the 3-a-month budget.
+- **Why it keeps the hold-out (point 4).** The hold-out guards runs whose result is a rule's performance on held-back
+  sessions. The preview has no window and no forward return; it reads only the last close through the live engine's
+  point-in-time loader (`python -m kaibot.evaluation.rule_preview`, the Mac's evening job, which publishes each
+  stock's place in each signal's order, never a value). It is not a backtest before the freeze (point 5's "no
+  sorting of variants by return" stands: nothing here is sorted by a return).
+- **What it cannot stop.** A user who writes down today's picks and watches their prices later learns what any
+  market screen tells them. That is forward data, outside the hold-out's guard, and the pre-registration already says
+  `design_saw_holdout: unknown` for that reason.
+
 ## References
 
 Product note `audit4/P_product_benchmark.md` sections 8.1-8.3, 9; audit 4 combined report sections 5 and 7;
