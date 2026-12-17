@@ -293,9 +293,39 @@ if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 
       --build-arg BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)" . >/dev/null
   fi
   [ "$PREPARE" = 0 ] || prepared "Docker: the kaibot-engine image is built"
-  if [ "$CHECK" = 0 ] && ! grep -q . <<<"$(docker ps -q -f name=^kaibot-watchdog$)"; then
-    docker run -d --rm --name kaibot-watchdog -e KAIBOT_ENV_FILE=/secrets/.env -v "$ENV_FILE:/secrets/.env:ro" \
-      -v "$PWD/data/live:/data" kaibot-engine python -m kaibot.engine.watchdog >/dev/null && echo "Watchdog started (container kaibot-watchdog)."
+  if [ "$CHECK" = 0 ]; then
+    # Audit 6 O6-8 (#1556): a watchdog container left over from an earlier start ran the OLD image after a promotion
+    # (it was started only when none ran) until Docker or the Mac restarted. As in Python mode, the old one is
+    # stopped and today's image started, so the watchdog runs this start's code and settings.
+    if grep -q . <<<"$(docker ps -aq -f name=^kaibot-watchdog$ 2>/dev/null)"; then
+      docker rm -f kaibot-watchdog >/dev/null 2>&1 && echo "Stopped the watchdog container of the earlier start."
+    fi
+    docker run -d --rm --name kaibot-watchdog --label org.kaibot.code="$CODE_SHA" -e KAIBOT_ENV_FILE=/secrets/.env \
+      -v "$ENV_FILE:/secrets/.env:ro" -v "$PWD/data/live:/data" kaibot-engine python -m kaibot.engine.watchdog \
+      >/dev/null && echo "Watchdog started (container kaibot-watchdog, code $CODE_SHA)."
+    # Audit 6 E36-5 (#1542): the container's log went only to `docker logs`, so the Healthchecks pinger, which reads
+    # $LOG_DIR/watchdog.log (service_run.sh), never saw a watchdog trip, flatten or critical event in Docker mode.
+    # A follower copies it into that file, as Python mode writes it; it follows a container the service's watchdog
+    # keeper starts again, and ends when none runs for KAIBOT_WD_LOG_GRACE_S (default 600 s) or at the next start.
+    LOG_DIR="${KAIBOT_LOG_DIR:-logs}"; mkdir -p "$LOG_DIR" data/live
+    WD_LOGS_PID=data/live/watchdog_logs.pid
+    if [ -f "$WD_LOGS_PID" ] && grep -q "kaibot-watchdog-log" <<<"$(ps -p "$(cat "$WD_LOGS_PID")" -o command= 2>/dev/null)"; then
+      kill "$(cat "$WD_LOGS_PID")" 2>/dev/null || true
+    fi
+    nohup bash -c '
+      grace="${KAIBOT_WD_LOG_GRACE_S:-600}"; wait_s=15 last="" ret=""  # 15 s: the container just started
+      wid() { docker ps -q -f name=^kaibot-watchdog$ 2>/dev/null | head -n 1; }
+      child=""; trap '"'"'[ -n "$child" ] && kill "$child" 2>/dev/null; exit 0'"'"' TERM INT HUP
+      while :; do
+        waited=0
+        until [ -n "$(wid)" ]; do [ "$waited" -ge "$wait_s" ] && exit 0; sleep 5; waited=$((waited + 5)); done
+        id="$(wid)"; wait_s="$grace"
+        if [ "$id" = "$last" ]; then docker logs -f --since "$ret" "$id" 2>&1 &  # the same container: no repeats
+        else docker logs -f "$id" 2>&1 & fi  # a new container (--rm): its whole log
+        child=$!; wait "$child"; child=""
+        last="$id"; ret="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; sleep 1
+      done' kaibot-watchdog-log </dev/null >> "$LOG_DIR/watchdog.log" 2>/dev/null &
+    echo $! > "$WD_LOGS_PID"; echo "Watchdog log: $LOG_DIR/watchdog.log (followed from the container)."
   fi
   # #206: the live daily path reads the daily store (written on this Mac by ./scripts/fetch_daily.sh). The image has
   # no data/ folder, so the store is mounted read-only (KAIBOT_DAILY_DATA from the environment or the .env, else
