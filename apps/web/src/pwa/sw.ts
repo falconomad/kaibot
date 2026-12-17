@@ -146,12 +146,22 @@ self.addEventListener("fetch", (event) => {
 });
 
 // Push: a message is JSON { title, body, url, tag }. A missing or broken one still shows a plain notification (iOS
-// ends the subscription of a site that receives a push and shows nothing). Only a path on this site is opened.
+// ends the subscription of a site that receives a push and shows nothing). Only a path on this site is opened:
+// W6-32 (#1599) the address is resolved against this site and kept only when its origin is this site's ("/\\host"
+// is read as "//host" by browsers).
+function sitePath(raw) {
+  if (typeof raw !== "string" || !raw) return "/";
+  try {
+    const u = new URL(raw, self.location.origin);
+    return u.origin === self.location.origin ? u.pathname + u.search + u.hash : "/";
+  } catch (e) { return "/"; }
+}
+
 self.addEventListener("push", (event) => {
   let m = {};
   try { m = event.data ? event.data.json() : {}; } catch (e) { m = {}; }
   const title = typeof m.title === "string" && m.title ? m.title.slice(0, 120) : ${JSON.stringify(BRAND)};
-  const url = typeof m.url === "string" && m.url.startsWith("/") && !m.url.startsWith("//") ? m.url : "/";
+  const url = sitePath(m.url);
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof m.body === "string" ? m.body.slice(0, 300) : ${JSON.stringify(`Open ${BRAND} to see what happened.`)},
     tag: typeof m.tag === "string" && m.tag ? m.tag.slice(0, 64) : undefined,
@@ -162,7 +172,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const raw = event.notification.data && event.notification.data.url;
-  const url = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+  const url = sitePath(raw);
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of open) {
@@ -174,6 +184,21 @@ self.addEventListener("notificationclick", (event) => {
       } catch (e) { /* an uncontrolled page cannot be navigated: open a window instead */ }
     }
     await self.clients.openWindow(url);
+  })());
+});
+
+// W6-23 (#1585): the browser replaced or dropped this device's subscription. Subscribe again with the same key when
+// the browser gave no new one, and tell the open pages: the app sends the new endpoint to the database
+// (lib/pushcheck.ts; a page opened later does the same at its start). The worker itself has no sign-in to do it.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil((async () => {
+    let sub = event.newSubscription || null;
+    const key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+    if (!sub && key) {
+      try { sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); } catch (e) { sub = null; }
+    }
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of open) { try { c.postMessage({ type: "kb-push-changed" }); } catch (e) { /* a closed page */ } }
   })());
 });
 `;
