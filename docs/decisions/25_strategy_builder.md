@@ -27,6 +27,33 @@
   chose the stricter one. Sections 2 and 4 now say so; the server refuses the start of an experiment for any rule
   whose test did not pass (#1474).
 
+- **Product note for the owner, 17 Dec 2026: what "passed" means for a rule test (verdict rules 2; audit 6, #1565,
+  #1571).** Until now a rule test said "passed" when three of the gate's marks held (S1 after costs, S2 at doubled
+  costs, S4 luck after this user's tests). That let three things through that the programme's own rules may not
+  pass with: a hand-picked list (a list of today's winners beats SPY over 2017-2024 by construction), a first test
+  judged at N = 1 with no random control, and a run against SPY's price alone with fills at the closing print. Under
+  section 2 point 6 such a "pass" was enough to start a paper experiment. From now on, a rule test uses the same
+  full gate as the programme's rules wherever it applies:
+  1. **S1 and S2** as before.
+  2. **S3, the random control:** random portfolios that hold the same number of stocks on the same days, drawn
+     from the same S&P 500 filter (500 runs for a user's first rule, 2,000 once the user has two or more, as for
+     every family), corrected inside the user's family and across all the programme's families.
+  3. **S4, luck after every test:** the count of this user's tests comes from the registry file **and** its
+     database copy, with the committed floor of #1441 (lost rows count against every new result). If the database
+     copy cannot be read, the count is unknown and the test cannot pass.
+  4. **S5, the S&P 500 as it was on each day.** A **hand-picked list is exploratory only**: it is picked today,
+     with hindsight, so its test reports what it showed ("ahead of SPY by X% a year") but can never say "passed",
+     and it can never start a paper experiment.
+  5. **The run's own requirements** (`sleeve.final_requires`): SPY with its dividends, orders filled at the 15:50
+     price the paper account gets, cost model v2. If any is missing the test says which and cannot pass.
+  6. S6 (declared neighbours) stays the full sleeve test's: a rule card declares none.
+  The verdict is still "passed" or "did not pass"; every reason a test cannot pass is listed on the result in words,
+  and the server refuses a "passed" that does not meet all of the above (migration 0087). A "passed" stored under
+  the earlier rules no longer starts a paper experiment. **Unchanged:** the budget (3 tests a month per user,
+  counted at freeze), the design window and hold-out, "only a rule that passed may run as a paper experiment". The
+  honest consequence: passing is now as hard for a user's rule as for the programme's own, so most first rules will
+  not pass. Nothing here needs the owner's answer to take effect, but the owner may overrule it.
+
 ## 1. The problem it solves
 
 Every builder on the market invites unlimited re-testing: Composer offers unlimited free backtests and an AI that
