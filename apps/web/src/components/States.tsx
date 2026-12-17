@@ -2,7 +2,7 @@
 // Error: role="alert", a plain sentence, the server's message as detail, and a Retry button when the query can retry.
 // Empty: a plain sentence with what to expect next. Loading: the shaped skeleton (role="status").
 import type { ReactNode } from "react";
-import { EXPERIMENT_LABEL, STATUS_TAG, TEST_PHASE, RETIRED_TEXT, ruleName, ruleStatus, ruleStatusText } from "../lib/explain";
+import { EXPERIMENT_LABEL, STATUS_TAG, RETIRED_TEXT, ruleName, ruleStatus, ruleStatusText } from "../lib/explain";
 import { Skeleton } from "./Skeleton";
 import { experimentView, type Experiment } from "../lib/experiment";
 import { ExperimentBadge, Whole } from "./Experiment";
@@ -37,21 +37,6 @@ export function ErrorState({ what, error, retry, compact }: { what: string; erro
 
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return <div className="state state-empty"><p className="muted" style={{ margin: 0 }}>{children}</p>{action}</div>;
-}
-
-/** Engine v3 test phase: one sentence and the plan (Live, Report). */
-export function TestPhaseBanner() {
-  return (
-    <div className="banner" role="note" aria-label="Paper only">
-      {TEST_PHASE.text} <a href={TEST_PHASE.url} target="_blank" rel="noopener noreferrer">{TEST_PHASE.link}<span className="sr-only"> (opens in a new tab)</span></a>
-    </div>
-  );
-}
-
-/** A plain word for an engine code. The code itself is never shown, not even in a tooltip (a screen reader reads a
- *  title aloud): content guide section 8, #1370. It stays in the Technical details fold on Safety. */
-export function Code({ text }: { text: string; code?: string | null }) {
-  return <>{text}</>;
 }
 
 /** A rule's plain name, with "retired, switched off" (or "test only") as a tag when it applies. A rule the engine
