@@ -13,7 +13,8 @@ import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { library, retire, saveDraft } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, copyName, groupOf, stateLine, type Group, type StoredRule } from "../lib/rules";
+import { BUDGET_WHY, GROUPS, budgetLine, copyName, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
+import { dateWord } from "../lib/fmt";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
@@ -72,7 +73,7 @@ export function Rules() {
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
         // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
-        const rows = (lib.data?.rules ?? []).filter((r) => groupOf(r.state) === g.id && !(r.state === "retired" && !r.frozenAt));
+        const rows = (lib.data?.rules ?? []).filter((r) => groupOfRule(r) === g.id && !(r.state === "retired" && !r.frozenAt));
         if (!rows.length && !EMPTY[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
