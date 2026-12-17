@@ -39,13 +39,6 @@ describe("Home's first figures do not wait for kb_trades", () => {
     expect(asked.calls).not.toContain("trades");
   });
 
-  it("a paper run still waits for its book and pot line (asked beside the overview), so the hero never changes source", async () => {
-    const run = paperRun({ id: 7, amount_usd: 95000, status: "ended" });
-    await mount(<Live />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), daily } }), seeds: [{ key: ["book", 7], data: BOOK }] });
-    expect(page()).not.toContain("$94,997.26");
-    expect(document.querySelector(".sk")).not.toBeNull();
-  });
-
   it("a replay shows its pot at once and its trades card loads on its own", async () => {
     const run = replayRun({ id: 9, amount_usd: 95000 });
     await mount(<Live />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), daily } }) });

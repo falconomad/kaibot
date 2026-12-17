@@ -133,9 +133,8 @@ export function Live() {
   // (kb_market_notices `sessions`); never asked for here.
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
   if (overviewError) return <ErrorState what="The run overview" error={overviewError} retry={retryOverview} />;
-  // A paper run's pot is drawn once with its book and line (asked for beside the overview, lib/startup.ts), so the hero
-  // does not change source a moment after it shows.
-  if (!overview || (run.kind === "paper" && (bookQ.isPending || series.isPending))) return <Skeleton variant="dashboard" />;
+  // The book and the pot line are asked for beside the overview (lib/startup.ts), so they normally land with it.
+  if (!overview) return <Skeleton variant="dashboard" />;
 
   const daily = overview.daily;
   const marked = (series.data ?? []).filter((p) => p.marked);
