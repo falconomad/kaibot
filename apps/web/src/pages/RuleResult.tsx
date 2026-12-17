@@ -8,8 +8,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
+import { rulesRpc } from "../lib/rulesRpc";
 import {
-  NOT_YET, copyName, editable, factsLine, mayExperiment, readBack, tiles, verdict, type StoredRule,
+  NOT_YET, copyName, editable, experimentLine, factsLine, mayExperiment, readBack, tiles, verdict, whyNoExperiment, type StoredRule,
 } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
@@ -78,6 +79,11 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
       <section className={`card rules-verdict ${r.state}`} aria-labelledby="vd-h">
         <h2 id="vd-h">{v.head}</h2>
         <p style={{ margin: 0 }}>{v.body}</p>
+        {/* #1702 (verdict rules 2): a hand-picked list is exploratory only, and why a rule cannot pass, in words */}
+        {r.exploratoryOnly && r.fields.universe === "list" && <p className="rules-explo"><span className="tag">Exploratory only</span>
+          {" "}A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more.</p>}
+        {(r.cannotPassBecause?.length ?? 0) > 0 && <div className="rules-cannot"><p className="rules-label">Why it cannot pass</p>
+          <ul>{r.cannotPassBecause!.map((w) => <li key={w}>{w}</li>)}</ul></div>}
         {res?.ideaProgramme && r.ideaNo && <p className="muted" style={{ marginBottom: 0 }}>This is idea {r.ideaNo} of yours and {res.ideaProgramme} of the programme
           {res.passMark ? `; the pass mark for luck is now ${res.passMark}` : ""}. Every test raises the pass mark.</p>}
       </section>
@@ -111,6 +117,8 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
           <div className="acc-body"><pre className="rules-plantext">{r.preregText}</pre></div></details>}
       </section>
 
+      {r.experiment && <ExperimentCard r={r} />}
+
       {r.state !== "retired" && (
         <section className="card" aria-labelledby="wd-h">
           <h2 id="wd-h">What you can do</h2>
@@ -131,7 +139,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
           )}
           {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
           {(retireIt.isError || copy.isError) && <p className="loss" role="alert">Not done: {String((retireIt.error ?? copy.error) as Error)}. Try again.</p>}
-          {!mayExperiment(r) && r.state !== "experiment" && <p className="muted rules-note">Only a rule that passed its own test can run as a paper experiment.</p>}
+          {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <p className="muted rules-note">{whyNoExperiment(r)}</p>}
         </section>
       )}
       </div>
@@ -139,3 +147,45 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
   );
 }
 
+
+/** #1582 (0087): the paper-experiment request, said as it is: requested, and nothing runs it yet; it can be cancelled
+ *  while nothing ran. */
+export function ExperimentCard({ r }: { r: StoredRule }) {
+  const qc = useQueryClient();
+  const [ask, setAsk] = useState(false);
+  const e = r.experiment!;
+  const cancel = useMutation({ mutationFn: () => rulesRpc.cancelRuleExperiment(r.id), onSuccess: (x) => {
+    if (x === null) return;
+    setAsk(false); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } });
+  return (
+    <section className="card rules-xp" aria-labelledby="xp-req-h">
+      <h2 id="xp-req-h">{e.state === "requested" ? "Paper experiment requested: nothing runs it yet" : experimentLine(e)}</h2>
+      {e.state === "requested" && <p style={{ marginTop: 0 }}>{e.runsOnPaper ? "Your request is recorded." : `Your request is recorded, but nothing in ${NAME} runs a paper experiment yet. No order list will come and nothing is traded until that part is switched on; ${NAME} will say so here.`}</p>}
+      {e.state === "stopped" && <p style={{ marginTop: 0 }}>You cancelled the request. Nothing ran.</p>}
+      <dl className="rule-lines">
+        {e.requestedAt && <div><dt>Requested</dt><dd>{dateWord(e.requestedAt)}</dd></div>}
+        {e.endsOn && <div><dt>Would end on</dt><dd>{dateWord(e.endsOn)}</dd></div>}
+        {e.confirmFirst !== null && <div><dt>You confirm</dt><dd>the first {e.confirmFirst} weekly order lists before they are sent</dd></div>}
+        <div><dt>Money</dt><dd>paper only</dd></div>
+      </dl>
+      {e.state === "requested" && !ask && <button type="button" onClick={() => setAsk(true)}>Cancel the request…</button>}
+      {e.state === "requested" && ask && (
+        <div className="banner rules-ask" role="alertdialog" aria-label="Cancel the paper-experiment request">
+          <span>Cancel the request for “{r.name}”? Nothing has run. A rule has one request only, so to try again you copy it as a new rule.</span>
+          <span className="rules-actions">
+            <button type="button" onClick={() => setAsk(false)}>Keep the request</button>
+            <button type="button" className="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? "Cancelling…" : "Cancel the request"}</button>
+          </span>
+        </div>
+      )}
+      {cancel.data === null && <p className="muted" role="status">Cancelling needs a database update that isn't applied yet. Nothing runs the request meanwhile.</p>}
+      {cancel.isError && <p className="loss" role="alert">Not cancelled: {cancelError(cancel.error)}</p>}
+    </section>
+  );
+}
+function cancelError(e: unknown): string {
+  const code = String((e as { code?: unknown })?.code ?? "");
+  if (code === "55000") return "a running experiment is stopped from its own page.";
+  if (code === "P0002") return "this rule has no paper-experiment request.";
+  return "check your connection and try again.";
+}

@@ -13,7 +13,7 @@ import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { library } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, groupOf, stateLine, type Group, type StoredRule } from "../lib/rules";
+import { BUDGET_WHY, GROUPS, budgetLine, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
@@ -73,7 +73,7 @@ export function Rules() {
       </section>
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
-        const rows = (lib.data?.rules ?? []).filter((r) => groupOf(r.state) === g.id);
+        const rows = (lib.data?.rules ?? []).filter((r) => groupOfRule(r) === g.id);
         if (!rows.length && !EMPTY[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">

@@ -230,3 +230,8 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-pick-rank { flex: none; width: 24px; text-align: right; color: var(--slate); font-size: var(--t-cap); }
 .rules-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rules-preview-about { font-size: var(--t-cap); }
+/* #1582 / #1702: the experiment request and the exploratory-only label */
+.rules-explo { margin: 10px 0 0; font-size: var(--t-sm); line-height: 1.45; }
+.rules-cannot { margin-top: 10px; font-size: var(--t-sm); }
+.rules-cannot ul { margin: 4px 0 0; padding-left: 20px; line-height: 1.45; }
+.rules-xp .rule-lines { margin-bottom: 12px; }

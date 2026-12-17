@@ -275,7 +275,7 @@ def run(browser, dist, fails: list[str]) -> None:
         ctx.close()
 
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/3/experiment")
-        look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "Start on paper from Mon 23 Nov"))
+        look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "Request it on paper from Mon 23 Nov", "Paper experiments are not switched on yet"))
         ctx.close()
         ctx, pg = page(browser, dist, RulesMock(mc.CLOSED, orders=True), w, h, "/rule/rules/3/confirm")
         look(pg, "r8", w, fails, must=("Confirm this week's orders", "Approve all 3 orders", "You cannot change a stock or an amount", "No answer: nothing is sent"))
