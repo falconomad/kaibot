@@ -102,15 +102,19 @@ export function parseSeries(raw: unknown): SeriesPoint[] {
  *  same amount in the market, with no stock picking, would have made." Only when the series carries an exposure; a
  *  close without one (sessions before the ledger: the retired intraday rule was flat at every close) counts as 0. */
 export function mtmCurve(start: number, series: SeriesPoint[], daily: Pick<Daily, "session" | "spy_ret">[]): Curve[] {
-  const spyRet = new Map(daily.map((d) => [d.session, d.spy_ret ?? 0]));
+  const spyRet = new Map<string, number>();
+  for (const d of daily) if (typeof d.spy_ret === "number" && Number.isFinite(d.spy_ret)) spyRet.set(d.session, d.spy_ret);
   const matched = series.some((p) => p.exposure !== undefined);
-  let spy = start, same = start, held = 0;
+  let spy = start, same = start, held = 0, gap = 0;
   return series.map((p) => {
-    const r = spyRet.get(p.session) ?? 0;
-    spy *= 1 + r;
-    same *= 1 + held * r;
+    // W6-6 (#1580): a session with no SPY return (no daily_result row, or spy_ret null) still counts as 0%, but it is
+    // counted, so the page can say the comparison is missing days instead of shifting it silently
+    const r = spyRet.get(p.session);
+    if (r === undefined) gap++;
+    spy *= 1 + (r ?? 0);
+    same *= 1 + held * (r ?? 0);
     held = p.exposure ?? 0;
-    return { session: p.session, pot: p.closeEquity, spy, ...(matched ? { spyMatched: same, exposure: held } : {}) };
+    return { session: p.session, pot: p.closeEquity, spy, ...(matched ? { spyMatched: same, exposure: held } : {}), ...(gap ? { spyGap: gap } : {}), ...(r === undefined ? { spyMissing: true } : {}) };
   });
 }
 

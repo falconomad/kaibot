@@ -107,7 +107,7 @@ export function homeLine(c: Curve[], p: Pick<PotNow, "pot"> & { fresh: Fresh | n
     const baseM = tail?.spyMatched;
     const same = k !== null && close!.spyMatched !== undefined ? close!.spyMatched * (1 + (close!.exposure ?? 0) * (k - 1)) : baseM;
     const point: Curve = { session: today, pot: p.pot, spy: k !== null ? close!.spy * k : base, live: true, ...(k !== null ? {} : { spyClose: true }),
-      ...(same !== undefined ? { spyMatched: same } : {}) };
+      ...(same !== undefined ? { spyMatched: same } : {}), ...(close?.spyGap ? { spyGap: close.spyGap } : {}) };
     if (tail?.session === today) curve[curve.length - 1] = point;
     else curve.push(point);
     return { curve, end: point, spyAt: k !== null ? "live" : "close" };
@@ -116,16 +116,25 @@ export function homeLine(c: Curve[], p: Pick<PotNow, "pot"> & { fresh: Fresh | n
   return { curve, end: curve.at(-1), spyAt: "none" };
 }
 
+/** W6-6 (#1580): "S&P 500 not known for 2 days (counted as unchanged)", or null when every session has SPY's return. */
+export function spyGapText(gap: number | undefined): string | null {
+  if (!gap || gap < 1) return null;
+  return `S&P 500 not known for ${gap === 1 ? "1 day" : `${gap} days`} (counted as unchanged)`;
+}
+
 /** "Ahead of the S&P 500 by $1,234", or "... the S&P 500 at last close by ..." when a live pot is measured against
- *  SPY's last close (spyAt "close"): it never reads as live when only one side is. */
-export function vsSpyText(vs: number, spyAt: SpyAt, amount = true): string {
-  return `${vs >= 0 ? "Ahead of" : "Behind"} the S&P 500${spyAt === "close" ? " at last close" : ""}${amount ? ` by ${money(Math.abs(vs))}` : ""}`;
+ *  SPY's last close (spyAt "close"): it never reads as live when only one side is. With `gap` (W6-6), the sessions
+ *  whose SPY return is missing are named after it. */
+export function vsSpyText(vs: number, spyAt: SpyAt, amount = true, gap?: number): string {
+  const g = spyGapText(gap);
+  return `${vs >= 0 ? "Ahead of" : "Behind"} the S&P 500${spyAt === "close" ? " at last close" : ""}${amount ? ` by ${money(Math.abs(vs))}` : ""}${g ? ` · ${g}` : ""}`;
 }
 
 /** "Ahead of the same amount in SPY by $1,234" (#719): the pot against SPY held at the pot's own invested share each
  *  day. "at last close" under the same rule as vsSpyText, so the two lines never disagree about what is live. */
-export function vsSameText(vs: number, spyAt: SpyAt, amount = true): string {
-  return `${vs >= 0 ? "Ahead of" : "Behind"} the same amount in SPY${spyAt === "close" ? " at last close" : ""}${amount ? ` by ${money(Math.abs(vs))}` : ""}`;
+export function vsSameText(vs: number, spyAt: SpyAt, amount = true, gap?: number): string {
+  const g = spyGapText(gap);
+  return `${vs >= 0 ? "Ahead of" : "Behind"} the same amount in SPY${spyAt === "close" ? " at last close" : ""}${amount ? ` by ${money(Math.abs(vs))}` : ""}${g ? ` · ${g}` : ""}`;
 }
 
 /** What the "same amount in SPY" line means, for its title and the Details row. */

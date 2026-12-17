@@ -25,14 +25,19 @@ export interface Point {
   same: number | null;
   /** the highest close so far (the run's start amount counts) */ peak: number;
   /** how far the close is under that peak, in per cent (0 at a new high) */ belowPct: number;
+  /** W6-6 (#1580): sessions up to this one with no SPY return (counted as 0%) */ spyGap: number;
+  /** W6-6: this session's SPY return is missing */ spyMissing?: boolean;
 }
+
+/** W6-6 (#1580): how many sessions of `pts` (after `prev`) had no SPY return. */
+export const spyGapIn = (pts: Point[], prev: Point | null) => (pts.at(-1)?.spyGap ?? 0) - (prev?.spyGap ?? 0);
 
 export function points(start: number, series: SeriesPoint[], daily: Pick<Daily, "session" | "spy_ret">[]): Point[] {
   let peak = start;
   return mtmCurve(start, series, daily).map((c) => {
     peak = Math.max(peak, c.pot);
     return { session: c.session, pot: c.pot, spy: c.spy, same: c.spyMatched ?? null, peak,
-      belowPct: peak > 0 ? Math.max(0, ((peak - c.pot) / peak) * 100) : 0 };
+      belowPct: peak > 0 ? Math.max(0, ((peak - c.pot) / peak) * 100) : 0, spyGap: c.spyGap ?? 0, ...(c.spyMissing ? { spyMissing: true } : {}) };
   });
 }
 

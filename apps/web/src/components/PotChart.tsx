@@ -4,6 +4,7 @@ import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { SPY_PRICE_ONLY, lastSpyExDividend, spyDividendNote } from "../lib/spydividend";
 import { missingNote, missingSessions } from "../lib/sessions";
+import { spyGapText } from "../lib/marks";
 import { useDrawOnView } from "../lib/motion";
 import "./potchart.css";
 
@@ -153,6 +154,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
     : { legend: "SPY, same start", short: "SPY", table: "SPY price, same start" });
   const exDiv = benchLabel ? null : lastSpyExDividend(data.slice(1).map((d) => d.session));
   const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day);
+  // W6-6 (#1580): sessions in view whose SPY return is missing are drawn flat; say so
+  const spyGap = benchLabel ? null : spyGapText(data.filter((d) => d.spyMissing).length);
 
   function move(e: React.PointerEvent) {
     const r = ref.current!.getBoundingClientRect();
@@ -183,6 +186,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
       {exDiv && <p className="chart-caption" data-note="spy-dividend">{spyDividendNote(exDiv, day)}</p>}
       {/* W4-14 (#1267): a trading day in view with no close is said, not drawn through silently (lib/sessions.ts) */}
       {gap && <p className="chart-caption" data-note="missing-session">{gap}</p>}
+      {spyGap && <p className="chart-caption" data-note="spy-missing">{spyGap}.</p>}
       {table ? (
         <div style={{ maxHeight: 260, overflow: "auto" }}>
           <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">{bench.table}</th>{same && <th className="r">SPY fully invested</th>}
