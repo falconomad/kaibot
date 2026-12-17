@@ -245,3 +245,12 @@ describe("picked themes survive a layout change", () => {
     expect(button("Save as a list")?.disabled).toBe(true);
   });
 });
+
+describe("N7-4 (#1603): My lists edits saved lists only", () => {
+  it("the editor takes no retired draft, stock catalogue or report", async () => {
+    const { useListEditor } = await import("./pages/MyLists");
+    expect(useListEditor.length).toBe(0);
+    const src = (await import("./pages/StockLists.tsx?raw")).default;
+    expect(src).not.toMatch(/NO_DRAFT|ConfigBody|StrategyShared/);
+  });
+});
