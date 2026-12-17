@@ -233,6 +233,10 @@ class Day:
     # S77: what moves today's equity besides realised and unrealised trade P&L: dividends booked today, and for a
     # position held over the last close and closed today, minus its gain to that close (already in start_equity)
     adjust: float = 0.0
+    # #1532 (audit 6, E16-3): every step of the session start (`Engine._start_day`) ran. False while a start that
+    # failed part-way waits for its retry (at most once a minute, `book_loop.tick`); buys wait for it, sales go on.
+    # True by default: a Day built anywhere else (a replay, a test) is complete
+    started: bool = True
 
     @property
     def flatten_m(self) -> int:
