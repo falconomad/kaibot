@@ -226,7 +226,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
       }} />}
       {pick === "list" && <>
-        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in Stock lists ›</Link></p>}
+        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in My lists ›</Link></p>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {listNote && <p className="rules-note rules-fit" role="status">{listNote}{fittedNote}</p>}
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}
