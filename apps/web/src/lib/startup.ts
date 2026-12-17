@@ -14,6 +14,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api, type Run } from "./api";
 import { STALE } from "./poll";
 import { defaultRun } from "./derive";
+import { ROUTE_LOADERS, type LazyRoute, preloadRoute } from "../routes";
 
 /** The run this device showed last, and whether it is a paper run (kept so the next start can ask for its data at once). */
 export const SEEN_KEY = "kb.run.seen";
@@ -62,4 +63,29 @@ export function rememberSeen(qc: QueryClient): () => void {
     if (!run) return;
     try { localStorage.setItem(SEEN_KEY, JSON.stringify({ id, paper: run.kind === "paper" } satisfies Seen)); } catch { /* full or blocked */ }
   });
+}
+
+/** P7-6 (#1637): the lazy route an address opens (`/positions/12` is `/positions/:id`), or null (Home, sign-in, unknown).
+ *  An exact route wins over one with a parameter; among those, the one with fewer parameters. */
+export function routeFor(pathname: string): LazyRoute | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const parts = path.split("/");
+  let best: LazyRoute | null = null, params = Infinity;
+  for (const key of Object.keys(ROUTE_LOADERS) as LazyRoute[]) {
+    const k = key.split("/");
+    if (k.length !== parts.length) continue;
+    let n = 0, ok = true;
+    for (let i = 0; i < k.length && ok; i++) {
+      if (k[i].startsWith(":")) { n++; ok = parts[i] !== ""; } else ok = k[i] === parts[i];
+    }
+    if (ok && n < params) { best = key; params = n; }
+  }
+  return best;
+}
+
+/** P7-6 (#1637): on a refresh or a deep link (a notification opens one), the page's own code is asked for now, beside
+ *  the first data calls, instead of after the shell's overview has answered. */
+export function preloadPath(pathname: string): boolean {
+  const r = routeFor(pathname);
+  return r ? preloadRoute(r) : false;
 }
