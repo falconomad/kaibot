@@ -174,6 +174,7 @@ from kaibot.engine.execution import (
 )
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import JournalCorrupt
+from kaibot.engine.ledger import split_ex_date
 from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, OrderRecord, St
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
@@ -3154,7 +3155,7 @@ class LiveDaily:
         if not cuts:
             return []
         split = {str(b.get("symbol")) for b in self._entries("split") if b.get("run_id") == rid
-                 and last["session"] < str(b.get("ex_date"))[:10] <= str(session)}
+                 and last["session"] < split_ex_date(b) <= str(session)}
         out = [Target(rule, s, q, "resize", {"why": w}) for s, q, w in cuts if s not in split]
         if out or split:
             log.warning("audit 2 5.9: unfilled reductions of %s sent again on %s: %s%s", last["session"], session,
@@ -3419,7 +3420,7 @@ class LiveDaily:
         `session` (its ex-dates), multiplied; a symbol without one is absent."""
         out: dict[str, float] = {}
         for b in self._entries("split"):
-            ex = str(b.get("ex_date"))[:10]
+            ex = split_ex_date(b)
             if b.get("run_id") != rid or not (sent_on < ex <= str(session)):
                 continue
             try:
@@ -3923,7 +3924,7 @@ class EngineAccount:
     def splits(self, day: date) -> dict[str, float]:
         out: dict[str, float] = {}
         for _, _, _, b in self.e.journal.entries(kinds=("split",)):
-            if str(b.get("ex_date"))[:10] == str(day) and b.get("run_id") == self.run_id() and b.get("ratio"):
+            if split_ex_date(b) == str(day) and b.get("run_id") == self.run_id() and b.get("ratio"):
                 out[str(b["symbol"])] = float(b["ratio"])
         return out
 

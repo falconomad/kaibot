@@ -384,8 +384,7 @@ class Ledger:
         ratio = float(e["ratio"])
         if not (ratio > 0 and math.isfinite(ratio)):
             return
-        ref = str(e.get("ref") or "")
-        on = ref.split(":")[2] if ref.startswith("split:") and ref.count(":") >= 3 else str(e.get("ex_date") or "")[:10]
+        on = split_ex_date(e)
         whole_cash = e.get("whole") and not e.get("kept") and e.get("price") is not None
         b.splits.setdefault(e["symbol"], []).append({
             "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None,
@@ -826,6 +825,22 @@ def announced_split(announced: Mapping[str, Sequence[tuple[str, float]]], symbol
     """The announced ratio of `symbol`'s split nearest `day` (see `announced_split_on`); None when none."""
     hit = announced_split_on(announced, symbol, day)
     return None if hit is None else hit[1]
+
+
+def split_ex_date(e: Mapping) -> str:
+    """Audit 6, E46-4 (#1548): the ex-date of a journalled `split` entry, as the ledger applies it. A live split is
+    matched to Alpaca's announced record within `SPLIT_MATCH_DAYS` (`announced_split_on`) and keyed by the ANNOUNCED
+    ex-date (`ref` split:<symbol>:<ex date>:<ratio>), while its `ex_date` is the SPLIT row's `date`, which Alpaca
+    documents only as "the date on which the activity occurred or on which the transaction associated with the
+    activity settled" (its corporate-action events are processed the evening before the ex-date). Every reader of
+    a split's day (the send step's prices, the resize and reduction checks, the flatten's wait) takes it from here,
+    so they agree with the ledger's fold. Other entries (research, older inferred splits): their `ex_date`."""
+    ref = str(e.get("ref") or "")
+    if ref.startswith("split:") and ref.count(":") >= 3:
+        on = ref.split(":")[-2]
+        if len(on) == 10:
+            return on
+    return str(e.get("ex_date") or "")[:10]
 
 
 def split_key(symbol: str, on: str, ratio: float) -> str:
