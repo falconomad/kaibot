@@ -33,7 +33,7 @@ from kaibot.engine.core_common import (
 from kaibot.engine.dividends import receivable
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.journal import canon
-from kaibot.engine.ledger import in_split_terms, price_key
+from kaibot.engine.ledger import price_key
 from kaibot.evaluation import gate_report
 
 
@@ -60,25 +60,17 @@ class Bookkeeping:
         cp = (self._bpos.get(symbol) or {}).get("current_price")
         return float(cp) if cp else None
 
-    def _md_realized(self, body: dict) -> None:
-        """A sale of a multi-day sleeve: its result against cost is today's realised P&L (as an intraday exit's is),
-        less the gain up to the last close mark, which start_equity already holds (audit B1 item 4)."""
-        d = self.day
-        key = (body.get("strategy"), body.get("symbol"))
-        if d is None or body.get("side") != "sell" or key in self.pos or flatten_at_close(_holding(key[0])):
-            return
-        b = self.ledger.book(body.get("run_id"))
-        sl = b.sleeves.get(key) if b is not None else None
-        if sl is None:
-            return
-        qty, px = in_split_terms(b, body)  # T-3: a late sale of shares held before a booked split
-        fees = float(body.get("fees") or 0.0)
-        pnl = qty * px - fees - sl.avg_cost * qty
-        d.realized_venue += pnl
-        d.realized_shadow += pnl
-        d.realized_reported += pnl
-        if sl.mark is not None:
-            d.adjust -= (sl.mark - sl.avg_cost) * qty
+    def _md_day(self, b) -> tuple[list[str], float, float]:
+        """Audit 6, E46-1: the multi-day rules with a realised result since the last close in the ledger (`Book.day_by`:
+        every sale and corporate-action result booked since, whenever it was booked: before the close, after it, at
+        start-up or before a restart), that result against cost (what the close reports) and its part against the
+        last close mark (what the session's equity gained since its start equity). The session's Day no longer
+        carries it: a fill booked with no day, into a finalised day or before a restart was lost there."""
+        if b is None:
+            return [], 0.0, 0.0
+        names = sorted(s for s in set(b.day_by) | set(b.day_mark_by) if not flatten_at_close(_holding(s)))
+        return (names, sum(float(b.day_by.get(s, 0.0)) for s in names),
+                sum(float(b.day_mark_by.get(s, 0.0)) for s in names))
 
     def _attach_ledger(self) -> None:
         """A run the ledger has not seen (it began before the ledger, or the journal is new) is imported from the
@@ -267,14 +259,15 @@ class Bookkeeping:
             for p in left:
                 p.carried = True
         rid = d.run_id
+        md_pnl = self._md_day(self.ledger.book(rid) if rid else None)[1]  # audit 6, E46-1: from the ledger
         if rid:
             self.store.upsert(
                 "daily_result",
                 {
                     "run_id": rid,
                     "session": str(d.day),
-                    "pnl_venue": round(d.realized_venue, 2),
-                    "pnl_shadow": round(d.realized_shadow, 2),
+                    "pnl_venue": round(d.realized_venue + md_pnl, 2),
+                    "pnl_shadow": round(d.realized_shadow + md_pnl, 2),
                     "spy_ret": self.market.spy_return(),
                     "trades": d.trades_closed,
                     "config_version": d.rules.version if d.rules else 0,
@@ -296,7 +289,7 @@ class Bookkeeping:
             "session_end",
             {
                 "day": str(d.day),
-                "pnl_reported": round(d.realized_reported, 2),
+                "pnl_reported": round(d.realized_reported + md_pnl, 2),
                 # #1140: intraday round trips closed + multi-day orders filled; `daily_result.trades` (the
                 # intraday gate's count) stays the intraday round trips alone
                 "trades": d.trades_closed + multi_day,
@@ -566,8 +559,10 @@ class Bookkeeping:
         b = self.ledger.book(d.run_id)
         if b is None:
             return
+        # audit 6, E46-1: `md` names the multi-day rules whose result since the last close the ledger adds itself
         self._book("mark", {"run_id": d.run_id, "session": str(d.day), "prices": prices, "ts": self.now(),
-                            "pnl_venue": round(d.realized_venue, 2), "pnl_shadow": round(d.realized_shadow, 2)})
+                            "pnl_venue": round(d.realized_venue, 2), "pnl_shadow": round(d.realized_shadow, 2),
+                            "md": self._md_day(b)[0]})
         c = b.closes[-1]
         rec = self._reconcile(b)
         gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0

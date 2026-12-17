@@ -775,8 +775,6 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     def _book(self, kind: str, body: dict) -> None:
         """Journal first, then fold: the ledger is always what the journal says."""
         body = canon(body)
-        if kind == "fill":
-            self._md_realized(body)
         self.journal.append(kind, body)
         self.ledger.apply(kind, body)
 
@@ -1867,7 +1865,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             base = sl.mark if sl.mark is not None else sl.avg_cost  # since that close counts: audit B1 item 4)
             last = self._md_price(sym) or base
             unreal += (last - base) * sl.qty
-        return d.start_equity + d.realized_reported + unreal + d.adjust, unreal
+        # audit 6, E46-1: the multi-day sales since the last close, against its marks, from the ledger (not the Day)
+        rid = self._rid() or d.run_id
+        md = self._md_day(self.ledger.book(rid) if rid is not None else None)[2]
+        return d.start_equity + d.realized_reported + unreal + d.adjust + md, unreal
 
     def _risk_halts(self, m: int, eq: float) -> None:
         if self.run is None:
