@@ -40,6 +40,12 @@ describe("Results page", () => {
     expect(t).not.toContain("Retired day-rule pages"); // #1602: removed (owner, 17 Dec 2026)
   });
 
+  it("N7-12 (#1675): the period comes from the address; an unknown one falls back to the default", () => {
+    const at = (q: string) => render(<Results />, { ctx, seeds, path: `/results${q}`, route: "/results" });
+    expect(at("?period=week")).toMatch(/aria-checked="true"[^>]*>This week</);
+    expect(at("?period=nonsense")).toMatch(/aria-checked="true"[^>]*>Since 16 Nov</);
+  });
+
   it("since the start by default in the first weeks: figures, a row for every week, no retired day-rule fold (#1602)", () => {
     const html = render(<Results />, { ctx, seeds });
     const t = text(html);
