@@ -87,7 +87,8 @@ FAULT_KINDS = ("submit_timeout_accepted", "submit_timeout_lost", "lookup_lag", "
 # they are still counted in the table)
 REQUIRED = (*ROWS, *(f"fault {k}" for k in FAULT_KINDS))
 # lease_lost: no per-PR seed loses its lease (the first CI run of the check, #991: 0 of 308); counted, not required
-NOT_REQUIRED: tuple[str, ...] = ("lease_lost",)
+NOT_REQUIRED: tuple[str, ...] = ("lease_lost",
+                                  "dividend")  # audit 6 T-3: no seed draws dividends until #1779 is fixed
 
 
 def reached(stats: dict, trace: list[str]) -> list[str]:

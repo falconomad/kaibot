@@ -3,8 +3,8 @@
 `world.seed_events` gives a share of the seeds (live process's engine, three stocks, the new weeks, the ordinary
 mode) one or two of `SEED_EVENTS`: a trade halt with the halt feed on, a refused buy, a 401 burst, a duplicate answer,
 a ticker change, a stock merger, a failing journal, a clock step. Its own stream, so nothing else a seed draws moves.
-And the three dividend switches are on (their defects #1395, #1307, #1394 are fixed): a share of the seeds draws
-dividends, a net that differs and a row listed twice. What the seeds reach is checked by tests/dst/reach.py.
+The three dividend switches were turned on as well and the seeds found #1779 (seed 130): they stay off until it is
+fixed. What the seeds reach is checked by tests/dst/reach.py.
 """
 
 from __future__ import annotations
@@ -56,17 +56,15 @@ def test_t6_3_the_draw_moves_nothing_else_a_seed_draws(monkeypatch):
         assert replace(on[s], forced=off.forced, host=(), halt_feed=False) == off, s
 
 
-def test_t6_3_the_dividend_switches_are_on():
-    assert world.DIVIDEND_IN_SEEDS and world.DIVIDEND_NET_IN_SEEDS and world.DIVIDEND_TWICE_IN_SEEDS
+def test_t6_3_the_dividend_switches_wait_for_1779():
+    """#1779 (found here): seed 130 with dividends breaks 7b (a dividend and a spin-off on one ex-date). The three
+    switches stay off until it is fixed; test_dst_dividends.py holds the seed as a strict xfail."""
+    assert not (world.DIVIDEND_IN_SEEDS or world.DIVIDEND_NET_IN_SEEDS or world.DIVIDEND_TWICE_IN_SEEDS)
     drawn = [s for s in PER_PR if dividend_draw(s)[0] > 0]
-    sc = [Scenario.from_seed(s) for s in drawn]
-    live = [x for x in sc if x.book_loop and not x.book]
-    assert live and all(x.dividend_p > 0 for x in live)
-    assert any(x.dividend_net for x in live) and any(x.dividend_twice for x in live)
+    assert 130 in drawn and Scenario.from_seed(130, dividends=True).dividend_p > 0
 
 
 @pytest.mark.parametrize("row", ["fault submit_refused", "fault auth_burst", "fault duplicate_answer",
-                                 "halt_with_feed", "journal_fail", "clock_back", "ca_rename", "ca_stock_merger",
-                                 "dividend"])
+                                 "halt_with_feed", "journal_fail", "clock_back", "ca_rename", "ca_stock_merger"])
 def test_t6_3_the_reach_check_requires_the_new_kinds(row):
     assert row in reach.REQUIRED and row not in reach.NOT_REQUIRED

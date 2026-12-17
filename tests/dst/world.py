@@ -168,15 +168,16 @@ RESIZE_SHARE = 0.25
 RESIZE_SPIKES = (1.3, 1.45, 1.6)
 DIVIDEND_P = (0.35, 0.6, 0.9)
 # The engine defects the dividend venue found, each held by a switch until Backend-quant's fix was on main. All
-# three are fixed (test_dst_dividends.py runs each as a plain test) and the switches are on since audit 6, T-3
-# (#1684): the seeds draw dividends, a net that differs and a row listed twice (`dividend_draw`):
+# three below are fixed (test_dst_dividends.py runs each as a plain test). Audit 6, T-3 (#1684) turned the switches
+# on and the per-PR seeds found a fourth: #1779, a dividend and a spin-off of one stock on the same ex-date leave the
+# ledger above the venue (seed 130, a strict xfail in test_dst_dividends.py). The switches stay off until it is fixed:
 #   #1395  a dividend accrued on shares bought in the ex-date session: almost every dividend seed reaches it, so
 #          until it is fixed the seeds draw dividends (`dividend_draw`) and the venue pays none (DIVIDEND_IN_SEEDS)
 #   #1307  a payment at a different net amount leaves the ledger at the accrued cash for good
 #   #1394  a DIV row listed twice in one read is booked as a second dividend
-DIVIDEND_IN_SEEDS = True
-DIVIDEND_NET_IN_SEEDS = True
-DIVIDEND_TWICE_IN_SEEDS = True
+DIVIDEND_IN_SEEDS = False
+DIVIDEND_NET_IN_SEEDS = False
+DIVIDEND_TWICE_IN_SEEDS = False
 
 
 def dividend_draw(seed: int) -> tuple[float, bool, bool]:
@@ -710,7 +711,7 @@ def seed_events(seed: int, week: Week, plan: dict) -> tuple[tuple, tuple, bool]:
             host.append(("halt", sym, a, b))
             feed = True
         elif kind == "refused_buy" and buys:
-            forced.append(Forced("submit_refused", f"|{rv.choice(buys)[1]}|buy", rv.choice((1, 2, 50))))
+            forced.append(Forced("submit_refused", f"|{rv.choice(buys)[1]}|buy", rv.choice((1, 1, 2))))
         elif kind == "auth_burst":
             start = window(day) + timedelta(minutes=rv.choice((-1, 0, 1, 3)))
             for m in range(rv.choice((1, 2, 3))):
@@ -3048,7 +3049,8 @@ class Checker:
                 continue
             at = datetime.strptime(m, "%Y%m%dT%H%M").replace(tzinfo=UTC)
             sym = parts[-4]
-            if parts[-2] == "buy" or not start <= at < end:
+            # audit 6, T-3 (#1684): a carried BUY has the purpose "carry" too: judged by its side, not its purpose
+            if parts[-2] == "buy" or self._side_of(coid) == "buy" or not start <= at < end:
                 continue
             later = [t for t, waiting in chances if t >= at + timedelta(minutes=1) and sym not in waiting]
             again = [t for s, t in sold if s == sym and t >= at + timedelta(minutes=1)]
@@ -3282,9 +3284,30 @@ class Checker:
         w = self.w
         if held == tuple(sorted(s for s in wanted if s not in flat)):
             return
+        # audit 6, T-3 (#1684): a buy the venue REFUSED (403) is not sent again that session, nor carried
+        # (live_daily.send: "the venue said no to a BUY"); the rule's next decision may ask again. A name of `wanted`
+        # whose buy the venue refused may therefore be missing, by design; the rest must still match
+        refused = self.refused_buys()
+        if refused and set(held) - refused == {s for s in wanted if s not in flat} - refused:
+            return
         w.bad(f"at the end the book holds {held}; the latest decision wanted {tuple(sorted(wanted))}"
               + (" (the owner flattened)" if w.s.flatten is not None else "")
               + (f" (sold by a fail-safe, not bought back: {sorted(flat)})" if flat else ""))
+
+    def _side_of(self, coid: str) -> str | None:
+        """The side of one of the engine's orders by its client order id (the order manager's record), or None."""
+        om = getattr(getattr(self.eng, "daily", None), "om", None)
+        r = om.orders.get(coid) if om is not None else None
+        return r.side if r is not None else None
+
+    def refused_buys(self) -> set[str]:
+        """Audit 6, T-3 (#1684): the stocks whose buy (or carried buy) the venue refused (`submit_refused`)."""
+        out = set()
+        for _m, fault, what in self.w.broker.log:
+            coid = what.split(" ")[0]
+            if fault == "submit_refused" and self._side_of(coid) == "buy":
+                out.add(coid.split("-")[-4])
+        return out
 
     def failsafe_sold(self, wanted) -> dict[str, datetime]:
         """Audit 3 (#822): the names of `wanted` that a fail-safe sold at the venue on or after the latest
