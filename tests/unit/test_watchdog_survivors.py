@@ -94,7 +94,7 @@ class Broker:
 
 
 def dog(broker=None, store=None, clock=None, **kw):
-    kw.setdefault("book", lambda: failsafe.BookView([], "journal", 7))  # E36-7: a readable book (empty); None sells nothing
+    kw.setdefault("book", lambda: failsafe.BookView([], "journal", 7))  # E36-7: readable (empty); None sells nothing
     return Watchdog(broker or Broker(), store or Store(), now=clock or Clock(), **kw)
 
 
