@@ -10,6 +10,8 @@ While the market is open, every 15 s:
   broker and re-create a missing one (whole shares, at the sleeve's last stop, else 10% below the last price;
   engine/failsafe.py). The book (which sleeve holds what) comes from the engine's local journal, read-only, else
   from the ledger rows in Supabase, else from the multi-day stops' own client ids.
+  Audit 6, E36-2 (#1539): only for a sleeve whose rule's pre-registration has a stop (failsafe.wants_stop); the
+  live momentum rules have none, so they get none (the engine cancels any such stop at its next sync).
 - still stale at 15:55 ET (5 minutes before the close) -> sell the INTRADAY shares only: every position no
   multi-day sleeve explains is closed; multi-day shares stay, with their stops (decision 15 section 4). With no
   multi-day shares at all this is exactly the old flatten of every position. The day counts as flattened only when
@@ -25,6 +27,8 @@ While the market is open, every 15 s:
   Symbols a retry does not start count as failed. A watchdog that first sees the stale engine after the dead-man
   time still gets its single late pass.
 - a failed open-orders read (entry cancels) is logged and recorded, and the poll's flatten still runs.
+- audit 6, E36-7 (#1544): with the intraday path off (config/profiles.yaml) or the book unknown, that pass sells
+  nothing: the shares no multi-day sleeve explains are listed in its alarm (`unexplained`), never sold.
 It never buys. The only orders it sends are protective stop sells and the sales of intraday shares.
 
 A heartbeat that cannot be READ (Supabase unreachable from this machine) is not yet a dead engine (M9 1.6, audit
@@ -270,12 +274,25 @@ class LocalEngine:
 class Watchdog:
     def __init__(self, broker: Broker, store, engine_process: str = "engine", stale_s: float = STALE_S,
                  now=lambda: datetime.now(UTC), book=None, local: LocalEngine | None = None,
-                 cancel_log: str | Path | None = None):
+                 cancel_log: str | Path | None = None, intraday: bool | None = None):
         """`book`: a callable returning the book (failsafe.BookView: which sleeve holds which shares, at which stop),
         or None. main() reads the engine's local journal, else the ledger rows in Supabase.
         `local` (M9 1.6): this machine's own evidence of the engine, asked only when the heartbeat could not be
         read; None: an unreadable heartbeat is stale. `cancel_log`: the local file every entry cancel is written
-        to first (CANCELS_FILE); None: not written."""
+        to first (CANCELS_FILE); None: not written.
+        `intraday` (audit 6, E36-7): whether the intraday path is on (config/profiles.yaml `intraday.enabled`); None:
+        read from the file now (unreadable: off). Off, the close-minus-5 pass sells nothing: it lists the shares no
+        multi-day sleeve explains in its alarm instead (they can only be multi-day shares the book does not show,
+        or the owner's)."""
+        if intraday is None:
+            try:
+                from kaibot.risk.profiles import intraday_enabled
+
+                intraday = intraday_enabled()
+            except Exception:
+                log.exception("intraday switch unreadable: the flatten sells nothing (fail toward keeping shares)")
+                intraday = False
+        self.intraday = bool(intraday)
         self.broker, self.store, self.engine_process = broker, store, engine_process
         self.stale_s, self.now = stale_s, now
         self.book = book
@@ -412,7 +429,7 @@ class Watchdog:
         self._listed = {str(o.get("client_order_id") or "") for o in orders}  # #585: what this plan counted
         # seed 772049902: the venue's recent SPLIT rows, read by the flatten just before (`_venue_splits`)
         p = failsafe.plan(positions, orders, self._read_book(), flatten=flatten,
-                          split_names=self._split_names if flatten else ())
+                          split_names=self._split_names if flatten else (), sell_unexplained=self.intraday)
         now = self.now()
         kept = []
         for st in p.stops:  # a stop this watchdog sent a moment ago may not be listed yet: never send it twice
@@ -566,9 +583,14 @@ class Watchdog:
             self._split_names = self._venue_splits()
             p = self._plan(True)
             held = dict(getattr(p, "split_held", None) or {})
-            if not p.multi_day:
+            if not p.multi_day and not p.unexplained and self.intraday:
                 # nothing held overnight: exactly the old flatten (seed 772049902: but a reverse split's ghost is held)
+                # E36-7: only with the intraday path on and the book known (else `unexplained` lists what is kept)
                 p.close = [s for s in self.broker.positions() if s not in held]
+            if p.unexplained:
+                out["unexplained"] = dict(p.unexplained)
+                log.error("close minus 5 min: NOT sold, shares no multi-day sleeve explains (%s): %s",
+                          "book unknown" if self.intraday else "intraday path off or book unknown", p.unexplained)
             if held:
                 out["split_held"] = held
                 log.error("close minus 5 min: not sold, a recent reverse split and the venue's count is not the "
@@ -606,7 +628,8 @@ class Watchdog:
                       out["kept"])
         self._event("watchdog_flatten", {"closed": out["closed"], "failed": failed, "complete": not failed,
                                          "attempt": attempt, "kept": out["kept"],
-                                         **({"split_held": out["split_held"]} if out.get("split_held") else {})})
+                                         **({"split_held": out["split_held"]} if out.get("split_held") else {}),
+                                         **({"unexplained": out["unexplained"]} if out.get("unexplained") else {})})
 
     def _keyed(self, strategy: str, symbol: str, purpose: str, final: frozenset[str] | None,
                listed: set[str] = frozenset()) -> tuple[str, dict | None]:
