@@ -360,7 +360,8 @@ def book_room(symbol: str, equity: float, book: Mapping[str, float], sectors: Ma
     check). Pure; fail closed: a non-finite or negative holding, or an equity that is not a positive finite
     number, gives (0.0, "inputs_finite").
 
-    `book`: $ per symbol held or working to buy, every rule together, at send-time prices. The multi-day book is
+    `book`: $ per symbol held or working to buy, every rule together, at send-time prices (`held_value`: a stock
+    without one at the higher of its last close and its cost). The multi-day book is
     the whole book (the intraday path is retired), so gross and overnight are the same sum today.
 
     Not re-checked here: the gap scenario (`max_gap_loss_pct`). Its only input besides prices is ATR(20) from the
@@ -383,6 +384,20 @@ def book_room(symbol: str, equity: float, book: Mapping[str, float], sectors: Ma
     }
     binding = min(rooms, key=rooms.get)
     return max(rooms[binding], 0.0), binding
+
+
+def held_value(shares: float, price: float | None, last_close: float | None = None,
+               cost: float | None = None) -> float | None:
+    """#1782 (seed 162): the $ a holding (or working buy) counts for in `book_room`. At its send-time `price` when
+    that is a positive finite number; else conservatively at the higher of its `last_close` and its `cost` (each
+    used only when positive and finite), so one stock without a quote does not stop the book's other buys. None
+    when nothing bounds it (or `shares` is not a finite number >= 0): the caller then fails closed. Pure."""
+    if not _finite(shares, 0.0):
+        return None
+    if _finite(price, 0.0, strict=True):
+        return float(shares) * float(price)
+    bounds = [float(x) for x in (last_close, cost) if _finite(x, 0.0, strict=True)]
+    return float(shares) * max(bounds) if bounds else None
 
 
 def _finite(x, low: float | None = None, strict: bool = False) -> bool:
