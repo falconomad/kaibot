@@ -44,23 +44,23 @@ describe("Buying", () => {
       const x = tradingState(run(), ov(beat({ state: "managing", ...due }, ny("2026-11-25", "15:52"))), undefined, ny("2026-11-25", "15:52"));
       expect([x.kind, x.tone, x.needsYou]).toEqual(["buying", "ok", false]);
     });
-    it("before and after it: Holding, with what the engine says (never 'reason not reported' five minutes before the orders)", () => {
-      expect(at("2026-11-25", "11:00", { state: "trading", ...due })).toBe("Holding — nothing blocks new buys");
-      expect(at("2026-11-25", "15:47", { state: "managing", ...due })).toBe("Holding — nothing blocks new buys");
-      expect(at("2026-11-25", "15:57", { state: "managing", ...due })).toBe("Holding — nothing blocks new buys");
+    it("before and after it: Running, with what the engine says (never 'reason not reported' five minutes before the orders)", () => {
+      expect(at("2026-11-25", "11:00", { state: "trading", ...due })).toBe("Running — nothing blocks new buys");
+      expect(at("2026-11-25", "15:47", { state: "managing", ...due })).toBe("Running — nothing blocks new buys");
+      expect(at("2026-11-25", "15:57", { state: "managing", ...due })).toBe("Running — nothing blocks new buys");
     });
     it("orders that are late go out in today's window; orders due on a later day do not", () => {
       expect(at("2026-11-25", "15:52", { state: "managing", ...book({ state: "due", fill_session: "2026-11-24" }) })).toBe("Buying — orders are going out now");
-      expect(at("2026-11-24", "15:52", { state: "managing", ...due })).toBe("Holding — nothing blocks new buys");
+      expect(at("2026-11-24", "15:52", { state: "managing", ...due })).toBe("Running — nothing blocks new buys");
     });
     it("on an early close the window is 12:50-12:57 ET", () => {
       const fri = book({ state: "due", fill_session: "2026-11-27" });
       expect(at("2026-11-27", "12:52", { state: "managing", ...fri })).toBe("Buying — orders are going out now");
-      expect(at("2026-11-27", "11:00", { state: "trading", ...fri })).toBe("Holding — nothing blocks new buys");
+      expect(at("2026-11-27", "11:00", { state: "trading", ...fri })).toBe("Running — nothing blocks new buys");
     });
     it("orders already sent, or a decision that is met: nothing is going out", () => {
-      expect(at("2026-11-25", "15:52", { state: "managing", ...book({ state: "sent", fill_session: "2026-11-25", sent_on: "2026-11-25" }) })).toBe("Holding — nothing blocks new buys");
-      expect(at("2026-11-25", "15:52", { state: "managing", ...book() })).toBe("Holding — nothing blocks new buys");
+      expect(at("2026-11-25", "15:52", { state: "managing", ...book({ state: "sent", fill_session: "2026-11-25", sent_on: "2026-11-25" }) })).toBe("Running — nothing blocks new buys");
+      expect(at("2026-11-25", "15:52", { state: "managing", ...book() })).toBe("Running — nothing blocks new buys");
     });
     it("a block wins over the window: never 'Buying' while the engine blocks buys", () => {
       expect(at("2026-11-25", "15:52", { state: "trading", ...due, ...blocked("data_check", "data check benchmark_bar_missing SPY: no bar") }))
@@ -182,8 +182,8 @@ describe("Holding", () => {
   it("the multi-day book in a session, nothing blocking: the engine's own word, calm, at any minute of the session", () => {
     for (const state of ["trading", "managing"]) {
       const x = s(run(), ov(beat({ state, ...book() })));
-      expect(tradingLine(x)).toBe(`Holding — ${NOTHING_BLOCKS}`);
-      expect([x.kind, x.tone, x.needsYou]).toEqual(["holding", "calm", false]);
+      expect(tradingLine(x)).toBe(`Running — ${NOTHING_BLOCKS}`);
+      expect([x.kind, x.tone, x.needsYou]).toEqual(["running", "calm", false]);
     }
   });
   it("managing with a rule note saying the market filter is off", () => {
@@ -374,15 +374,15 @@ describe("the market's session, for the phones' compact line (27 Nov 2026)", () 
       closed: "market closed", holiday: "Holiday" });
     const late = Date.parse("2026-11-24T02:30:00Z"); // Mon 21:30 ET
     const h = s(run(), ov(beat({ state: "market_closed" }, late)), undefined, late);
-    expect(tradingLine(h)).toBe("Holding — market closed");
-    expect(shortLine(h, marketSession(late))).toBe("Holding · market closed");
+    expect(tradingLine(h)).toBe("Running — market closed");
+    expect(shortLine(h, marketSession(late))).toBe("Running · market closed");
     const sell = s(run({ status: "paused" }), ov(beat({ state: "managing" })));
     expect(shortLine(sell, "after_hours")).toBe("Selling only · After hours");
     expect(shortLine(sell, "after_hours", "tiny")).toBe("Sell only · After hours");
     expect(shortLine(sell, "after_hours", "tinier")).toBe("Sell only · After");
-    expect(shortLine(h, "closed", "tinier")).toBe("Holding"); // #1336 a: no bare "Closed" at 380 px and under
+    expect(shortLine(h, "closed", "tinier")).toBe("Running"); // #1336 a: no bare "Closed" at 380 px and under
     expect(MARKET_TINY).toEqual({ pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "", holiday: "Holiday" });
-    expect(LABEL_TINY).toEqual({ buying: "Buying", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
+    expect(LABEL_TINY).toEqual({ buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
       offline: "Offline", unknown: "Unknown" });
   });
 });
