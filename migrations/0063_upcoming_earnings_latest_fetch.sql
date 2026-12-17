@@ -15,6 +15,20 @@
 -- What changes: `create or replace` of public.kb_upcoming_earnings(int), the same body as 0054's plus one condition.
 -- No delete, drop or truncate; no grant changes.
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 63 then
+      raise exception '0063 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create or replace function public.kb_upcoming_earnings(p_days int default 30) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare

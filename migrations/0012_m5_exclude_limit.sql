@@ -1,5 +1,20 @@
 -- 0012: M5 S53 (#69): at most 10 excluded stocks (config/presets.yaml limits.max_excluded). Only config_check changes;
 -- exclusions already apply in every focus mode (engine/userconfig.Rules.excluded).
+
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 12 then
+      raise exception '0012 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create or replace function kaibot.config_check(p_level text, p_body jsonb) returns text
 language plpgsql stable set search_path = '' as $$
 declare

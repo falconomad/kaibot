@@ -23,6 +23,20 @@
 -- Paper only: the URL stays https://paper-api.alpaca.markets. Nothing here changes a regular full trading day.
 -- Decision 15 (#120, multi-day books) will change what the dead-man closes; this keeps the 0006 behaviour.
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 17 then
+      raise exception '0017 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.market_calendar_exception (
   day      date primary key,
   close_et time check (close_et is null or close_et between time '09:31' and time '16:00'),  -- null: closed

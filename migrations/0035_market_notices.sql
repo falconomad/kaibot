@@ -26,6 +26,20 @@
 --   select has_table_privilege('authenticated', 'kaibot.market_notice', 'select');                 -- false
 --   select relrowsecurity from pg_class where oid = 'kaibot.market_notice'::regclass;               -- true
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 35 then
+      raise exception '0035 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.market_notice (
   id             text primary key check (length(id) between 3 and 120),
   kind           text not null check (kind in ('new_listing', 'big_day')),

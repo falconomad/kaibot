@@ -42,6 +42,20 @@
 --     (a helper with a verified factor would need aal2, which the relay's password sign-in never has)
 --   select has_function_privilege('service_role', 'kaibot.is_owner()', 'execute');           -- false (as before)
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 61 then
+      raise exception '0061 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 do $$ begin
   if not has_table_privilege(current_user, 'auth.mfa_factors', 'select') then
     raise exception '0061: % cannot read auth.mfa_factors; nothing changed', current_user;

@@ -17,6 +17,20 @@
 --   select public.kb_summary_spend();     -- as the owner: {"day_usd": 0, "month_usd": 0, "day_cap": 0.30, ...}
 --   select has_function_privilege('anon', 'public.kb_summary_reserve(text, text, numeric)', 'execute');  -- false
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 23 then
+      raise exception '0023 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.summary_call (
   id            bigint generated always as identity primary key,
   ts            timestamptz not null default now(),

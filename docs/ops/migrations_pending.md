@@ -93,8 +93,12 @@ Owner: backend-quant. Last checked against main on 18 Dec 2026 (0001-0088 applie
 
 Apply them one after the other in the same sitting. With psql, connect through a libpq service, never a
 connection string: `PGSERVICE=kaibot-prod psql -X -1 -v ON_ERROR_STOP=1 -P pager=off -f migrations/<file>`
-([secrets.md](secrets.md#the-database-password), #842). Each step is idempotent, so if one fails you can fix it and
-run it again. Do not reorder them.
+([secrets.md](secrets.md#the-database-password), #842). Do not reorder them. The table below is the archive of how
+0014-0086 went in: every step in it is applied, and none of them is run again (see "Never"). A step that fails
+inside its own transaction (`-1`) changes nothing: fix the cause and apply the same file again, before any later
+file goes in. Once a later migration is applied, an earlier file is never run again (#1519, audit 6 B6-3): each
+file starts with a guard that reads `kb_schema_level()` and refuses with `NNNN is older than this database
+(schema level N): an applied migration is never run again`. A repair is a new migration, never an old file.
 
 | # | What to apply | What it does | Supabase asks to confirm? |
 |---|---------------|--------------|---------------------------|
@@ -250,6 +254,14 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
 
 ## Never
 
+- Never re-run a migration file below the current schema level (`select public.kb_schema_level();`), in whole or in
+  part (#1519, audit 6 B6-3). Thirty functions are defined in more than one file, and an older file puts back the
+  older body without an error and without a history row: re-running 0057 took the watchdog and database-size
+  alarms out of the dead-man, 0074 put back the `kb_notify_claim` the API refuses, 0011 a `config_check` without
+  the exclusion cap and the pre-0016 strategy lists. Every file now refuses itself (its first statement, the
+  `$kb_level$` guard; `tests/test_migration_level_guard_sql.py`); a part pasted without that block has no guard,
+  so never paste a part. A fix to production is a new migration with the next free number. The guard only sees
+  history rows: a file applied with psql has no row until it is backfilled (above), so record every apply.
 - Never apply 0014's `config_check` after 0016. 0016's `config_check` is 0014's with only the strategies block
   replaced; going back would restore the hard-coded list (`tests/test_migrations_config_check.py` guards the files,
   not the database).

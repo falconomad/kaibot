@@ -6,6 +6,20 @@
 -- This replaces public.kb_llm_budget (0009), whose caps were written in ($3 / $150 / $190), and adds the lifetime
 -- total and its cap. The fields the dashboard reads today keep their names and types.
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 25 then
+      raise exception '0025 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create or replace function public.kb_llm_budget() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare

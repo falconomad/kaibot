@@ -19,6 +19,20 @@
 --   as the owner: select public.kb_tracking(1283812969414991)->>'verdict';   -- not_judged ("3 of 20 sessions so far
 --                                                                             -- since the stock list changed.")
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 79 then
+      raise exception '0079 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- (only where the run exists: a scratch database of the tests has no such run)
 insert into kaibot.tracking_day (run_id, rule, computed_at, session, segment, universe, live_ret, replay_ret, diff_bp, rolling_bp, targets_match, cause)
 select v.run_id, v.rule, v.computed_at::timestamptz, v.session::date, v.segment, v.universe, v.live_ret, v.replay_ret,

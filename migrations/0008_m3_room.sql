@@ -1,5 +1,19 @@
 -- 0008: M3 agent room (stories S32-S36). Engine-side only (service role); the dashboard reads via kb_* later.
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 8 then
+      raise exception '0008 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- S32: atomic budget reservations. kaibot.llm_reserve locks today's budget_day row, so concurrent calls from
 -- any process can never overspend: reserved + spent must stay under the caps or the call is refused (NULL).
 alter table kaibot.llm_call add column if not exists settled_at timestamptz;

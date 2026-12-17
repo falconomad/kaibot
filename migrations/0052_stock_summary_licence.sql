@@ -32,6 +32,20 @@
 --   select has_function_privilege('anon', 'public.kb_stock_summary(text)', 'execute');                -- false
 --   select public.kb_stock_summary('AAPL')->>'licence';             -- as the owner, once a card exists: owner_only
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 52 then
+      raise exception '0052 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 alter table kaibot.stock_summary add column if not exists licence text not null default 'owner_only';
 
 do $$ begin

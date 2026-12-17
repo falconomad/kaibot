@@ -22,6 +22,20 @@
 --   select has_function_privilege('authenticated', 'public.kb_helper_held_symbols()', 'execute');   -- true
 --   select prosecdef from pg_proc where proname = 'kb_helper_held_symbols';                         -- true
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 53 then
+      raise exception '0053 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create or replace function public.kb_helper_held_symbols() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare

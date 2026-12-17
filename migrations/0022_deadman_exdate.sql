@@ -32,6 +32,20 @@
 --     -- 2 | 0.1 (or 0.1000...) | null
 --   select prosrc like '%deadman_split_like%' from pg_proc where proname = 'deadman_act';        -- true
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 22 then
+      raise exception '0022 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- the broker's count over the book's when it is a split's ratio (failsafe.split_like, the same order of ratios)
 create or replace function kaibot.deadman_split_like(have numeric, book numeric) returns numeric
 language sql immutable set search_path = '' as $$

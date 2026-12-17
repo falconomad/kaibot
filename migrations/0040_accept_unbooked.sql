@@ -22,6 +22,20 @@
 --   select prosrc like '%unbooked%' and prosrc like '%accept_reconcile%' from pg_proc where proname = 'kb_command'; -- true
 --   select has_function_privilege('anon', 'public.kb_command(text, text, jsonb)', 'execute');                  -- false
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 40 then
+      raise exception '0040 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create or replace function public.kb_command(p_kind text, p_idem text, p_payload jsonb default '{}'::jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare

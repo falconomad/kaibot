@@ -32,6 +32,20 @@
 --   after the next night's job: select count(distinct symbol), max(session) from kaibot.daily_close;    -- about 60, the last session
 --   as the owner: select public.kb_price_history('XOM')->>'source';                                      -- daily_close
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 76 then
+      raise exception '0076 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.daily_close (
   symbol          text not null check (symbol = upper(btrim(symbol)) and length(symbol) between 1 and 12),
   session         date not null,
