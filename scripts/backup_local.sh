@@ -38,10 +38,16 @@
 #      (#837) when a file of the runner's checkout cannot be read by this user: it is left out, the WARNING names
 #      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>), up to the third day in a
 #      row, which is exit 1 (audit 4 O-12, #1271);
+#      Audit 6 O-3 (#1551): "not set up" holds only until the first off-box copy is written. That copy leaves a
+#      mark ($KAIBOT_BACKUP_DIR/.offbox-ok: the day and the folder); with the mark, "not set up" (iCloud Drive
+#      signed out, the key file gone) is exit 1, a failure, not a nightly note;
 #   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
 #      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the dump is set up and
 #      failed (no pg_dump, cannot connect, a pg_dump older than the server), or the archive itself failed. The local
-#      archive is kept either way.
+#      archive is kept either way. Also (O-3, #1551): the copy read back is not the size written; or the off-box
+#      folder is iCloud Drive and `brctl quota` says less than twice the copy's size is left (a full iCloud keeps
+#      every copy on this Mac's disk only, and the copy would still look written).
+# The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd -P)"
@@ -277,7 +283,14 @@ if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 [ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
 [ "$RUNNER_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
+OK_MARK="$DEST/.offbox-ok"  # O-3 (#1551): an off-box copy has been written before (the day and the folder)
 if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
+  if [ -s "$OK_MARK" ]; then  # O-3: it worked before; losing it is a failure, never a nightly note
+    echo "off-box copy FAILED: it was written until $(cut -d ' ' -f 1 "$OK_MARK") (to $(cut -d ' ' -f 2- "$OK_MARK"))" \
+         "and is not set up any more: $NOT_SET_UP; the archive above stays on this Mac only. Sign in to iCloud" \
+         "Drive again or put the key back (docs/ops/backup_restore.md); if it was given up on purpose, delete $OK_MARK" >&2
+    exit 1
+  fi
   echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \
        "(./scripts/backup_local.sh --setup; docs/ops/backup_restore.md)"
   [ "$DB_RC" = 1 ] && exit 1
@@ -304,8 +317,35 @@ elif [ -f "$PASSFILE" ]; then
 else
   offbox_fail "no key: neither $AGE_RCPT nor $PASSFILE exists (./scripts/backup_local.sh --setup); nothing is copied in plain"
 fi
+WROTE="$(wc -c < "$OUT.part" | tr -d ' ')"
 mv "$OUT.part" "$OUT" || offbox_fail "cannot write $OUT"
+# O-3 (#1551): the copy is read back (its size); then, for iCloud Drive, its room: a full iCloud uploads nothing
+[ "$(wc -c < "$OUT" 2>/dev/null | tr -d ' ')" = "$WROTE" ] && [ "$WROTE" -gt 0 ] ||
+  offbox_fail "$OUT reads back as $(wc -c < "$OUT" 2>/dev/null | tr -d ' ' || echo 0) bytes, $WROTE were written"
+case "$OFFBOX" in
+  *"com~apple~CloudDocs"*)
+    if command -v brctl >/dev/null 2>&1; then
+      left="$(brctl quota 2>/dev/null | grep -Eo '[0-9]+ bytes' | head -n 1 | grep -Eo '[0-9]+' || true)"
+      if [ -n "$left" ] && [ "$left" -lt $((2 * WROTE)) ]; then
+        offbox_fail "iCloud Drive has $((left / 1048576)) MB left, less than two copies ($((2 * WROTE / 1048576)) MB):" \
+                    "the copies stay on this Mac's disk and are not uploaded. Free iCloud space, lower" \
+                    "KAIBOT_BACKUP_OFFBOX_KEEP_DAYS or use an external disk (docs/ops/backup_restore.md)"
+      fi
+      [ -n "$left" ] || echo "backup: note: brctl quota gave no free iCloud space; the upload is not checked"
+    else
+      echo "backup: note: no brctl here; iCloud Drive's free space and upload are not checked"
+    fi
+    ;;
+esac
+mkdir -p "$DEST" && printf '%s %s\n' "$(date +%F)" "$OFFBOX" > "$OK_MARK"
+# prune by age, never the newest 3 (O-3: copies that stopped syncing must not all age out)
+NL='
+'
+NEWEST="$(cd "$OFFBOX" && ls -1t -- kaibot-*.tar.gz.age kaibot-*.tar.gz.enc 2>/dev/null | head -n 3 || true)"
 find "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaibot-*.tar.gz.enc' \) \
-  -mtime +"$OFFBOX_KEEP" -print -delete | sed 's/^/deleted old off-box copy: /'
+  -mtime +"$OFFBOX_KEEP" -print | while IFS= read -r f; do
+    case "$NL$NEWEST$NL" in *"$NL$(basename "$f")$NL"*) continue ;; esac
+    rm -f "$f" && echo "deleted old off-box copy: $f"
+  done
 echo "off-box copy: $OUT ($(du -h "$OUT" | cut -f1))"
 exit "$DB_RC"

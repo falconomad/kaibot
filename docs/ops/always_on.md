@@ -269,6 +269,20 @@ and **up** again at the engine's next alive ping (within 5 minutes), because the
 "down" message, and the event stays on the Health page. The weekly drill `refused sale alarm`
 ([drills.md](drills.md)) plays it end to end against a stand-in for Healthchecks.io.
 
+**Checks of their own for the nightly job and auto-release (audit 6 O-3 #1551, O-10 #1558).** On the engine's check a
+`/fail` from the nightly backup or from a failed roll-back was turned green by the watcher's next success ping, at most
+5 minutes later, and a backup that stopped (iCloud signed out) sent only a `/log`. Make two more checks on
+Healthchecks.io and add their URLs to the `.env` (one line each; nothing else changes):
+
+| `.env` line | Check | Schedule | Pinged |
+|---|---|---|---|
+| `HEALTHCHECKS_DAILY_URL=https://hc-ping.com/…` | `kaibot daily job` | Simple, period **1 day**, grace **3 hours** | success only when the nightly job had no failure **and** the backup wrote and read back its encrypted off-box copy; `/fail` for anything else, a backup that is not set up included. Nothing else pings it, so it stays red until the next good night; a night the job does not run turns it red by itself. The engine's check then gets a `/log` line only |
+| `HEALTHCHECKS_RELEASE_URL=https://hc-ping.com/…` | `kaibot auto-release` | Simple, period **1 day**, grace **6 hours** (it pings only when it acts or fails) | every auto-release ping, its `/fail` for a refused or rolled-back promotion and "ALSO FAILED" included |
+
+Without these lines both jobs ping the engine's check as before. A failed backup now runs again at the 07:45 catch-up
+the same day. After an off-box copy has been written once, "not set up" (iCloud Drive signed out, the key gone) is a
+failure, not a warning; give it up on purpose by deleting `~/Projects/kaibot-backups/.offbox-ok`.
+
 No pings at all (Mac off, asleep, offline, service stopped) turns the check red after period + grace (about 20
 minutes). Without `HEALTHCHECKS_PING_URL` the alarms are off: one line in `healthcheck.log`, nothing else.
 The dead-man in Supabase has a check of its own too, pinged from the database, not the Mac
@@ -334,7 +348,9 @@ the research stores (`data/fundamentals` without its download cache, `data/listi
 30 days (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). Once set up (`./scripts/backup_local.sh --setup`), an
 age- or openssl-encrypted copy also goes to iCloud Drive or an external disk (`KAIBOT_BACKUP_OFFBOX_DIR`); a copy that
 cannot be written fails the daily job. Until it is set up, the daily job ends with a WARNING and a Healthchecks
-`/log`, not a `/fail`. The secrets file is never included: it needs its own second copy off the Mac.
+`/log`, not a `/fail` (with `HEALTHCHECKS_DAILY_URL`, a `/fail` on the nightly job's own check). Once a copy has
+been written, losing the setup is a failure; with iCloud Drive a full iCloud (`brctl quota` under two copies) is too,
+and the newest 3 off-box copies are never pruned (audit 6 O-3, #1551). The secrets file is never included: it needs its own second copy off the Mac.
 `./scripts/restore_drill.sh` restores into a temporary folder and checks it. All of it:
 [backup_restore.md](backup_restore.md).
 

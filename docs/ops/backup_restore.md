@@ -87,6 +87,14 @@ What the nightly run does depends on whether the off-box copy is **set up**: the
 | Set up, copy written | `off-box copy: ...`, exit 0 | `daily job finished` | `/log` ("kaibot daily job finished") |
 | **Not set up**: no `KAIBOT_BACKUP_OFFBOX_DIR`, and no iCloud Drive or no key | `backup: WARNING no off-box copy, not set up: <why>`, exit 3 | `daily job finished; WARNING: backup without off-box copy (not set up ...)` | `/log` with the warning: a note in the check's log, **no alarm** |
 | Set up, copy **cannot be written**: no key for a named folder, a key inside a checkout, the disk not mounted, no access | `off-box copy FAILED: <why>`, exit 1 | `daily job FAILED: backup` | `/fail` ("kaibot daily job failed: backup"): the alarm, every night until fixed |
+| **Worked before, not set up now** (audit 6 O-3, #1551): `.offbox-ok` in the backup folder, then iCloud Drive signed out or the key gone | `off-box copy FAILED: it was written until <day> (to <folder>) and is not set up any more: <why>`, exit 1 | `daily job FAILED: backup` | `/fail`: the alarm. Given up on purpose: delete `~/Projects/kaibot-backups/.offbox-ok` |
+| iCloud Drive **full** (`brctl quota` under two copies) or the copy reads back short | `off-box copy FAILED: iCloud Drive has N MB left ...`, exit 1 | `daily job FAILED: backup` | `/fail` |
+
+With `HEALTHCHECKS_DAILY_URL` in the `.env` (audit 6 O-10, #1558; [always_on.md](always_on.md#alarms-free-healthchecksio))
+the nightly job pings a check of its own: success only for exit 0, `/fail` for every other row above (not set up
+included), and nothing on the engine's check but a `/log` line. That check stays red until the next good night,
+and a night the job does not run turns it red by itself. A backup that failed runs again at the 07:45 catch-up.
+The newest 3 off-box copies are never pruned by age, so copies that stopped syncing do not all age out.
 
 Not set up is a warning, not a failure (#890 follow-up), so the alarm keeps its meaning until the owner has chosen
 a folder: as merged, #890 failed every nightly backup on a Mac where nothing was set up yet, which would have rung
