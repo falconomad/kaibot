@@ -220,6 +220,7 @@ export function Tape() {
         <div className="chips chips-scroll" role="group" aria-label="Show">
           {shownFilters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
           <span className="act-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 Z M15.5 15.5 L20 20" /></svg>
             <input type="search" value={symbol ?? ""} onChange={(e) => setSymbol(e.target.value)} placeholder="Stock" aria-label="Find a stock"
               autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="search" maxLength={12} />
             {symbol && <button type="button" className="act-search-x" onClick={() => setSymbol(null)} aria-label={`Only ${symbol}: show every stock`}><span aria-hidden="true">×</span></button>}
