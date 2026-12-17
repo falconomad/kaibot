@@ -275,3 +275,29 @@ def test_0x_costs_fill_at_the_close_and_differ_from_1x_only_through_cash(fx):
     assert (s0, kind0, sym0) == (s1, kind1, sym1) and kind0 in ("buy", "resize") and q0 > q1
     day = next(n for n, d in enumerate(r0.book.daily) if d["date"] == data.dates[s0])
     assert all(a >= b for a, b in zip(eq0[:day], eq1[:day], strict=True))  # 0x is the larger account until then
+
+
+def test_s6_5_prediction_ranks_features_across_the_days_universe_as_training_does(fx):
+    """S6-5 (#1569): training ranks every feature across the day's ranked universe (pre-registration row 3); the
+    prediction ranked them across the buy candidates only, so their score rank ran 0 to 1 instead of 0.8 to 1."""
+    data, i0, i1 = fx
+    base = mom.VERSIONS["trend_momentum"]
+    r = gb.TrendMomentumGbm(min_decision_days=10)
+    k = next(k for k in range(i1 - 60, i1) if base.decision_day(data.day(k), data.day(k + 1)))
+    seen = []
+    real = r._predict
+    r._predict = lambda x: seen.append(x) or real(x)
+    t = r.on_event(DailyContext(Event.AFTER_CLOSE, data.day(k), data.day(k + 1), data.view(k), {}))
+    assert t.features["order"] == "model" and len(seen) == 1
+    t0 = base.on_event(DailyContext(Event.AFTER_CLOSE, data.day(k), data.day(k + 1), data.view(k), {}))
+    buy = list(t0.features["buy"])
+    v = data.view(k)
+    uni = r._universe(v, k)
+    cols = np.array([data._col[s] for s in buy])
+    assert np.isin(cols, uni).all() and uni.size > cols.size
+    want = gb.features_at(data.sig_c, data.adv, k, uni, r._base.reg_window, r.use_score)[np.searchsorted(uni, cols)]
+    assert np.array_equal(seen[0], want, equal_nan=True)
+    narrow = gb.features_at(data.sig_c, data.adv, k, cols, r._base.reg_window, r.use_score)
+    assert not np.array_equal(seen[0], narrow, equal_nan=True)  # the old, mismatched inputs
+    score = gb.FEATURES.index("regression")
+    assert np.nanmin(seen[0][:, score]) >= 0.5  # the buy list sits in the top of the day's score ranks

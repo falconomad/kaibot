@@ -157,6 +157,17 @@ class TrendMomentumGbm:
         score = regression_score(c)
         return np.flatnonzero(d.ok[t] & np.isfinite(score))
 
+    def buy_features(self, v, k: int, buy: list[str]) -> np.ndarray:
+        """The features of the week's buy candidates at row k, each RANKED ACROSS THE DAY'S RANKED UNIVERSE (row 3),
+        as in training, then the candidates' rows picked out. S6-5 (#1569): ranking across the few buy candidates
+        alone (all in the top 20% by score) put inputs in front of the model it was never trained on. A candidate
+        outside the universe (none is expected: the rule buys from it) is ranked with it."""
+        col = v.d._col
+        cols = np.array([col[s] for s in buy], dtype=int)
+        every = np.union1d(self._universe(v, k), cols)
+        x = features_at(v.d.sig_c, v.d.adv, k, every, self._base.reg_window, self.use_score)
+        return x[np.searchsorted(every, cols)]
+
     def training_rows(self, v, k: int) -> tuple[np.ndarray, np.ndarray, int]:
         """(X, y, decision days) from every weekly decision row t whose target ends at least EMBARGO sessions
         before row k (t + HORIZON <= k - EMBARGO), all read from rows <= k."""
@@ -223,9 +234,7 @@ class TrendMomentumGbm:
         keep = list(t.features.get("keep", []))
         order = "regression"
         if self.fitted is not None and len(buy) > 1:
-            col = v.d._col
-            cols = np.array([col[s] for s in buy])
-            x = features_at(v.d.sig_c, v.d.adv, k, cols, self._base.reg_window, self.use_score)
+            x = self.buy_features(v, k, buy)
             pred = self._predict(x)
             # best prediction first; equal predictions keep the regression score's order (row 8)
             buy = [buy[i] for i in sorted(range(len(buy)), key=lambda i: (-float(pred[i])
