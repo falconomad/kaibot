@@ -47,7 +47,7 @@ describe("Positions page states", () => {
     const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: parseBook(RAW_EMPTY_BOOK, 7) },
       { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] });
     const t = text(html);
-    expect(t).toContain("Positions 0 open");
+    expect(t).toContain("Portfolio 0 open");
     expect(t).toContain("Nothing held right now. Day trades are sold by 15:55");
     expect(html).not.toMatch(/next-close|book-strip/);
     expect(hasStatus(html)).toBe(false);
@@ -71,7 +71,7 @@ describe("Positions page states", () => {
     const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov }), seeds: [{ key: ["book", 7], data: BOOK },
       { key: ["md-plan", 7], data: PLAN }, { key: ["health"], data: health([UNFILLED]) }] });
     const t = text(html);
-    expect(t).toContain("Positions 2 open");
+    expect(t).toContain("Portfolio 2 open");
     expect(html).toMatch(/<b>ABBV<\/b>/);
     expect(html).toMatch(/<b>NVDA<\/b>/);
     // the exit kind: one stop needed (NVDA's, in place), ABBV sold by its rule's list

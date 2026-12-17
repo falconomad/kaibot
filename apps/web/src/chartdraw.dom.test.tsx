@@ -241,7 +241,7 @@ describe("switching tabs draws the chart again (owner, 4 Dec 2026: Positions →
     await finish();
     expect([kept(), home()]).toEqual(["done", "done"]);
 
-    await tab("Positions");
+    await tab("Portfolio");
     expect(home()).toBe("gone");
     expect(kept()).toBe("wait"); // a new visit, though this chart was never unmounted
 
@@ -259,7 +259,7 @@ describe("switching tabs draws the chart again (owner, 4 Dec 2026: Positions →
   it("with reduced motion a tab switch leaves it drawn", async () => {
     reduce = true;
     await mount(app);
-    await tab("Positions"); await tab("Home");
+    await tab("Portfolio"); await tab("Home");
     expect([kept(), home()]).toEqual(["still", "still"]);
   });
 });

@@ -168,7 +168,7 @@ export function TopNav({ dot }: { dot: EngineDot }) {
   return (
     <nav className="topnav" aria-label="Main">
       {NAV.map((n, i) => (
-        <Link key={n.to} to={n.to} {...warm(n.to)} className={`${isOn(n.to) ? "active" : ""}${i >= SHOWN ? " nav-fold" : ""}`}
+        <Link key={n.to} to={n.to} {...warm(n.to)} className={[isOn(n.to) && "active", i >= SHOWN && "nav-fold"].filter(Boolean).join(" ") || undefined}
           aria-current={isOn(n.to) ? "page" : undefined}
           aria-label={n.to === "/safety" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
           {n.label}{n.to === "/safety" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
