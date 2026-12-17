@@ -51,7 +51,7 @@ export function Results() {
   const paper = run.kind === "paper";
   const series = useQuery({ queryKey: ["equity_series", run.id], queryFn: () => api.equitySeries(run.id), staleTime: STALE.daily, retry: false });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily });
-  const soldQ = useQuery({ queryKey: ["md-sold", run.id], queryFn: () => api.bookClosed(run.id, 200), enabled: paper, staleTime: STALE.daily, retry: false });
+  const soldQ = useQuery({ queryKey: ["md-sold", run.id, 200], queryFn: () => api.bookClosed(run.id, 200), enabled: paper, staleTime: STALE.daily, retry: false });
   const daily = overview?.daily ?? [];
   const runStart = run.started_on ?? daily[0]?.session ?? null;
   const tape = useQuery({ queryKey: ["results-tape", run.id, runStart], enabled: !!runStart, staleTime: STALE.daily,

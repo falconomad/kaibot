@@ -145,7 +145,7 @@ export function Tape() {
     ...mergeSales(loaded, healthSales(health.data?.events, run.id), !q.hasNextPage)];
   const halts: Row[] = (overview?.halts_today ?? []).map((h) => ({ kind: "halt", h, ts: h.ts }));
   // #1325: fills become orders; a multi-day sale's result comes from the closed holding (the same query as Positions')
-  const soldQ = useQuery({ queryKey: ["md-sold", run.id], queryFn: () => api.bookClosed(run.id), enabled: paper, retry: false, ...poll(300_000) });
+  const soldQ = useQuery({ queryKey: ["md-sold", run.id, 50], queryFn: () => api.bookClosed(run.id, 50), enabled: paper, retry: false, ...poll(300_000) });
   const orders = groupOrders(all.filter((it): it is Fill => it.kind === "fill"), parseSold(soldQ.data));
   const orderRows: Row[] = orders.map((o) => ({ kind: "order", o, ts: o.ts }));
   const signalRows: Row[] = all.filter((it): it is Signal => it.kind === "signal" && (testOnly || it.mode !== "shadow"))

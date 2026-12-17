@@ -322,7 +322,7 @@ describe("each text the audit named, with the book as it is", () => {
 
   it("Positions keeps its one true line: 'Safety stop at the broker: none by design'", async () => {
     await mount(<Positions />, { ctx: ctxFor(run, { overview: overviewOf(beat()), stops: STOPS }),
-      seeds: [book(BY_DESIGN), { key: ["md-plan", 1], data: null }, { key: ["trades", 1, 0], data: { total: 0, rows: [] } }, { key: ["md-sold", 1], data: [] }] });
+      seeds: [book(BY_DESIGN), { key: ["md-plan", 1], data: null }, { key: ["trades", 1, 0], data: { total: 0, rows: [] } }, { key: ["md-sold", 1, 50], data: [] }] });
     const t = await readAll();
     expect(t).toContain("Safety stop at the broker none by design: the rule sells by its list at a close");
     // the audit's acceptance test: "stop at the broker" appears nowhere else

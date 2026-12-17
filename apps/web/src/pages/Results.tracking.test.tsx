@@ -23,7 +23,7 @@ const STATEMENT = { month: "2026-12", from: "2026-12-01", to: "2026-12-31", clos
   held_change_usd: 150, fees_usd: 0, bought_usd: 5000, sold_usd: 0, spy_ret: 0.004, same_spy_ret: 0.0015, check: { reconciles: true, diff_usd: 0 },
   breaks: [], cash_check: { diff_usd: 0 }, fills: [{ ts: "2026-12-01T20:50:00Z", session: "2026-12-01", symbol: "XOM", side: "buy", qty: 50, px: 100 }],
   corporate_actions: [] };
-const base = [{ key: ["equity_series", run.id], data: series }, { key: ["md-sold", run.id], data: [] }];
+const base = [{ key: ["equity_series", run.id], data: series }, { key: ["md-sold", run.id, 200], data: [] }];
 
 describe("Against the test (#1363, #1291)", () => {
   it("hidden while there is no report (function not applied, or no_data)", () => {
