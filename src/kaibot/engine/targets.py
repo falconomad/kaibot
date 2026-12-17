@@ -386,6 +386,11 @@ def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float],
     unknown. The working orders are this manager's open, non-protective orders that can still trade in `session`
     (`_working`'s rule), each at its limit when it has one (the most a buy pays), else at `price`. A sale is never
     withheld and never waits for a price.
+    Audit 6 (E16-2, R6-2): buys spend only cash that is certain. Every order's filled shares the ledger has not
+    booked yet (`cum` above `booked`/`waived`: working, finished and `settling`, or protective) count at `price`:
+    a buy's cost, a sale's proceeds. A working buy counts every share not booked (`left`). A sale's unfilled shares
+    (unconfirmed by the venue, the rest of a partial) bring nothing; they are `pending` (CashBudget.check: a buy
+    that fits only with them waits for them instead of being cut).
 
     `venue_cuts_at_print` (the venue's truth, given by the caller that built the venue): True when the venue keeps
     this run's own cash book and makes Amendment 3's cut itself, at the fill price: the research runner's
@@ -402,14 +407,31 @@ def budget_presend(om: OrderManager, session: str, *, cash: Callable[[], float],
         why = gate(t, side, qty) if gate is not None else None
         if why or side != "buy" or venue_cuts_at_print:
             return why
-        working = []
-        for r in om.working():
-            if r.purpose == "stop" or ended_with_session(r, session) or r.left <= 1e-9:
+        working, pending, seen = [], 0.0, set()
+        for r in list(om.working()) + list(getattr(om, "settling", {}).values()):
+            if r.coid in seen:
                 continue
-            px = r.limit if r.limit is not None and r.limit > 0 else price(r.symbol, r.side)
-            working.append((r.side, r.left, px))
+            seen.add(r.coid)
+            # audit 6, E16-2: filled at the venue, not in the ledger's cash yet (its FILL activity is on its way)
+            unbooked = max(float(r.cum) - max(float(r.booked), float(r.waived)), 0.0)
+            ended = not r.open or r.purpose == "stop" or ended_with_session(r, session)
+            if r.side == "buy":
+                # a working buy: every share not booked (left counts its filled-unbooked part); otherwise only that
+                shares = r.left if not ended else unbooked
+                if shares > 1e-9:
+                    px = r.limit if r.limit is not None and r.limit > 0 else price(r.symbol, r.side)
+                    working.append(("buy", shares, px))
+                continue
+            # audit 6, R6-2: a sale brings only what it has filled; its unfilled rest may never fill (`pending`)
+            if unbooked > 1e-9:
+                working.append(("sell", unbooked, price(r.symbol, r.side)))
+            rest = max(float(r.left) - unbooked, 0.0) if not ended else 0.0
+            if rest > 1e-9:
+                px = price(r.symbol, r.side)
+                if px is not None and math.isfinite(px) and px > 0:
+                    pending += rest * px
         budget.cash = float(cash())
-        return budget.check(t.symbol, qty, price(t.symbol, "buy"), working=working)
+        return budget.check(t.symbol, qty, price(t.symbol, "buy"), working=working, pending=pending)
 
     check.budget = budget  # audit 4, S-2: the caller reads `budget.last` for the order's verdict
     return check
