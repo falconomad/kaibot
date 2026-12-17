@@ -62,8 +62,8 @@
 .kb-ml-lock { display: flex; gap: 10px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: var(--t-sm); color: var(--slate); line-height: 1.5; }
 @media (max-width: 760px) {
   .kb-ml { padding: 14px; }
-  .kb-lgrid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 14px 4px; }
-  .kb-lgrid > * { flex: 0 0 58%; scroll-snap-align: start; }
+  /* B7-11 (#1628): the saved lists are rows, one under the other (no sideways strip that hid the selected card) */
+  .kb-lgrid { display: flex; flex-direction: column; }
   .kb-chip-name { display: none; }
   .kb-ml-addrow { flex-wrap: wrap; }
 }
@@ -72,3 +72,22 @@
 .kb-lgrid > * { position: relative; }
 .kb-lgrid { min-width: 0; max-width: 100%; }
 .kb-chip-info { display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+/* M37 (#1627 #1628 #1629): suggestions under the box, the editor's heading, Undo, the next step; lists as rows on a phone */
+.kb-ml-editing { margin: 0; font-size: var(--t-sm); font-weight: 600; }
+.kb-sugg { list-style: none; margin: 0; padding: 4px 0; border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface); }
+.kb-sugg-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 4px 12px; border: 0; border-radius: 0; background: transparent;
+  color: var(--ink); font-weight: 400; text-align: left; }
+.kb-sugg-row:hover { background: var(--surface-2); }
+.kb-sugg-name { flex: 1; min-width: 0; font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-sugg-add { flex: none; font-size: var(--t-md); color: var(--slate); }
+.kb-undo { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 14px; border-radius: var(--r-pill); background: var(--ink); color: var(--paper);
+  align-self: flex-start; font-size: var(--t-sm); }
+.kb-undo .linkbtn { color: var(--paper); min-height: 44px; font-weight: 600; }
+.kb-ml-next { margin: 0; }
+@media (max-width: 760px) {
+  .kb-lcard { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+  .kb-lcard-top { flex: 1 1 60%; min-width: 0; order: 1; }
+  .kb-lstack { order: 2; }
+  .kb-lcard-meta { flex: 1 1 100%; order: 3; }
+}
+.kb-lcard-plus { font-weight: 600; }
