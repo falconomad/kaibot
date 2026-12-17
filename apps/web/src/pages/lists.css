@@ -77,7 +77,8 @@
 .kb-sugg { list-style: none; margin: 0; padding: 4px 0; border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface); }
 .kb-sugg-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 4px 12px; border: 0; border-radius: 0; background: transparent;
   color: var(--ink); font-weight: 400; text-align: left; }
-.kb-sugg-row:hover { background: var(--surface-2); }
+@media (hover: hover) { .kb-sugg-row:hover { background: var(--surface-2); } }
+.kb-sugg-row:active { background: var(--surface-2); }
 .kb-sugg-name { flex: 1; min-width: 0; font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-sugg-add { flex: none; font-size: var(--t-md); color: var(--slate); }
 .kb-undo { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 14px; border-radius: var(--r-pill); background: var(--ink); color: var(--paper);
