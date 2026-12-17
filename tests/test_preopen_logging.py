@@ -152,7 +152,7 @@ def test_the_masked_arm_sends_no_ticker_or_name_and_maps_verdicts_back():
     for word in ("AAPL", "MSFT", "Apple", "Microsoft"):
         assert word not in masked_sent, word
     m = rec["masked"]
-    assert m["status"] == "done" and m["mask_version"] == "mask-v1"
+    assert m["status"] == "done" and m["mask_version"] == "mask-v2"
     assert m["verdicts"] == {f"{R}:AAPL": "veto", f"{R}:MSFT": "allow"}
     assert {v["candidate_id"] for v in m["answer"]["verdicts"]} == {f"{R}:AAPL", f"{R}:MSFT"}
     assert m["would_have"]["vetoed"] == ["AAPL"] and m["name_masked"] == {"AAPL": True, "MSFT": True}
