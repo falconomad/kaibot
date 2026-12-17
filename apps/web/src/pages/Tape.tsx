@@ -171,6 +171,9 @@ export function Tape() {
     daySummaries.set(d, summaryText(daySummary(os, plans, nf)));
   }
   const loading = q.isPending || (paper && health.isPending);
+  // S7-13 (#1679): an empty Activity says when the first orders go out (lib/nextaction.ts)
+  const emptyNext = paper && overview ? nextAction({ run, detail: overview.heartbeat.find((h) => h.process === "engine")?.detail,
+    engine: engineChip(overview, run, health.data?.events), held: book.data?.positions.length ?? 0, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;
   useEffect(() => {
     if (!at || loading) return;
     const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at) || (x.kind === "item" && Date.parse(x.it.ts) === Date.parse(at)));
@@ -180,9 +183,6 @@ export function Tape() {
   const expShown = exps.find((e) => e.experiment && rows.some((r) => (r.kind === "item" && findExperiment(r.it.strategy, [e]))
     || (r.kind === "order" && findExperiment(r.o.strategy, [e])))) ?? null;
   const shadowN = all.filter((it) => it.kind === "signal" && it.mode === "shadow").length;
-  // S7-13 (#1679): an empty Activity says when the first orders go out (lib/nextaction.ts)
-  const emptyNext = paper && overview ? nextAction({ run, detail: overview.heartbeat.find((h) => h.process === "engine")?.detail,
-    engine: engineChip(overview, run, health.data?.events), held: book.data?.positions.length ?? 0, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;
   let lastDay = "";
   return (
     <>
