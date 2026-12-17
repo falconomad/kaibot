@@ -190,6 +190,8 @@ class Link:
     kind: str  # "spin_off" | "symbol_change" | "cash_merger" (`ratio`: cash per share, `new_symbol` empty)
     # | "stock_merger" (#856: `new_symbol` the acquirer, `ratio` its shares per share of the acquired company)
     # | "split" (audit 3, #822: a forward or reverse split, `ratio` new shares per old share, `new_symbol` empty)
+    # | "stock_and_cash_merger" / "unit_split" (#1593 E46-9: read so they can be said, never booked; `new_symbol` the
+    # acquirer or the unit's new symbol, `ratio` its shares per old share)
     symbol: str  # the parent, or the old symbol
     new_symbol: str
     on: str
@@ -245,6 +247,21 @@ def parse_links(payload: dict) -> list[Link]:
         if sym and rate and len(on) == 10:
             out.append(Link("split", str(sym).upper(), "", on, 1.0 + rate,
                             f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}"))
+    # #1593 (audit 6, E46-9): read so a venue that applies one is said ("not adopted"); the engine books neither
+    for r in block.get("stock_and_cash_mergers") or []:
+        old, new = r.get("acquiree_symbol"), r.get("acquirer_symbol")
+        on = str(r.get("effective_date") or r.get("process_date") or "")[:10]
+        ar, er = _rate(r, "acquirer_rate"), _rate(r, "acquiree_rate")
+        if old and new and len(on) == 10:
+            out.append(Link("stock_and_cash_merger", str(old).upper(), str(new).upper(), on,
+                            ar / er if ar and er else None, f"alpaca-ca:{r.get('id') or f'{old}:{new}:sc:{on}'}"))
+    for r in block.get("unit_splits") or []:
+        old, new = r.get("old_symbol"), r.get("new_symbol")
+        on = str(r.get("effective_date") or r.get("process_date") or "")[:10]
+        nr, orate = _rate(r, "new_rate"), _rate(r, "old_rate")
+        if old and new and len(on) == 10:
+            out.append(Link("unit_split", str(old).upper(), str(new).upper(), on,
+                            nr / orate if nr and orate else None, f"alpaca-ca:{r.get('id') or f'{old}:{new}:u:{on}'}"))
     for r in block.get("name_changes") or []:
         old, new = r.get("old_symbol"), r.get("new_symbol")
         on = str(r.get("process_date") or r.get("ex_date") or "")[:10]
@@ -259,7 +276,8 @@ class RecentActions:
     (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger, stock_merger and, audit 3 #822,
     forward_split and reverse_split: the announced ratio a split is booked at)."""
 
-    TYPES = "spin_off,name_change,cash_merger,stock_merger,forward_split,reverse_split,stock_dividend"  # D6-7
+    TYPES = ("spin_off,name_change,cash_merger,stock_merger,forward_split,reverse_split,stock_dividend"  # D6-7
+             ",stock_and_cash_merger,unit_split")  # #1593 E46-9: said, not booked
 
     LOOKBACK_DAYS = 10
 
