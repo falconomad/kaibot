@@ -10,6 +10,7 @@ import { NAME } from "../brand/brand";
 import type { Level } from "./api";
 import { levelLimits, pct1 } from "./rule";
 import { dateWord } from "./fmt";
+import { plainLineWords } from "./plainLine";
 
 export const NOT_YET = "not available yet";
 /** The owner's budget (decision 25 section 6, 12 Dec 2026): three frozen-and-submitted tests a calendar month. The
@@ -207,7 +208,7 @@ export interface Budget { limit: number; used: number; left: number; resetsOn: s
 
 /** Why "Freeze and test" cannot be used now, in words, or null. Order: the rule itself, then the list, then the budget,
  *  then the storage. */
-export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null, budget: Budget | null, storage: boolean): string | null {
+export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null, budget: Budget | null, storage: boolean, name = ""): string | null {
   if (!f.signals.length) return "Choose what the rule looks for first.";
   if (f.universe === "list") {
     if (!f.list) return "Choose one of your lists first.";
@@ -217,6 +218,9 @@ export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null,
     if (list.accepted < LIST_MIN) return `A list needs at least ${LIST_MIN} accepted stocks; “${list.name}” has ${list.accepted}.`;
   }
   if (!why.trim()) return "Write one line on why this should work.";
+  // X7-1 (#1671): said before a test is spent; the server (0096) refuses the same
+  const plain = plainLineWords("“Why should this work?”", why) ?? plainLineWords("The name", name);
+  if (plain) return plain;
   if (!storage) return "Freezing needs the rule storage, which is not ready yet. Your draft is kept.";
   if (budget && budget.left <= 0) return `No tests left this month. Next test available on ${budget.resetsOn ? dateWord(budget.resetsOn) : "the 1st"}.`;
   return null;
@@ -307,7 +311,7 @@ export function toWire(name: string, f: RuleFields, why: string): Record<string,
     name: fitName(name, f), universe: f.universe === "list" ? { kind: "list", list_id: f.listId } : { kind: "sp500" },
     signals: f.signals, holds: { top: f.enterN, keep_until_rank: f.stayM },
     cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday - 1] } : { every: "month" },
-    filter: f.filter, why: why.trim() || null,
+    filter: f.filter, why: why.replace(/\s+/g, " ").trim() || null,
   };
 }
 

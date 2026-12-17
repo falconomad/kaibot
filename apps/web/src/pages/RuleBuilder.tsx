@@ -26,6 +26,7 @@ import {
   lockedRows, readBack, ruleFrom, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
 import { clock } from "../lib/fmt";
+import { oneLine, plainLineWords } from "../lib/plainLine";
 import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
 
@@ -127,6 +128,9 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
     if (!dirty.current) return;
     // the server takes a list only by its id (0073): wait until the chosen list's id is known, then save
     if (lib.data?.storage && fields.universe === "list" && fields.listId === null) return;
+    // X7-1 (#1671): a name or why the server refuses (0096) is said here and not sent
+    const plain = plainLineWords("“Why should this work?”", why) ?? plainLineWords("The name", name.trim());
+    if (plain) { setSave({ kind: "error", text: plain.replace(/\.$/, "") }); return; }
     const t = setTimeout(async () => {
       setSave({ kind: "saving" });
       try {
@@ -156,7 +160,7 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
 
   const storage = lib.data?.storage ?? false;
   // the builder's own check first (it is live), then the server's verdict on the saved draft, then a save in flight
-  const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage)
+  const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage, name)
     ?? (saved && !saved.local && saved.canFreeze === false ? saved.blockedBy[0] ?? "The server does not allow freezing this draft yet." : null)
     ?? (save.kind === "saving" || dirty.current ? "Saving your last change…" : null)
     ?? (!saved?.planSha && storage ? "Waiting for the written test plan from the server…" : null)
@@ -240,7 +244,9 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
     <Field key="w" n={6} tag={sug("why")} title="Why should this work?" hint="One line, in your words. It goes into the written test plan as the idea being tested; nothing reads it to set the rule.">
       <label className="sr-only" htmlFor="rule-why">Why should this work?</label>
       <textarea id="rule-why" className="rules-why-input" rows={2} maxLength={WHY_MAX} value={why} required aria-required="true"
-        placeholder="e.g. Steady leaders keep leading for a few months." onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "why")); edit(() => setWhy(e.target.value)); }} />
+        placeholder="e.g. Steady leaders keep leading for a few months."
+        onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+        onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "why")); edit(() => setWhy(oneLine(e.target.value))); }} />
       <span className="muted rules-note num">{why.length} of {WHY_MAX}</span>
     </Field>
   );

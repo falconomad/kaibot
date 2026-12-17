@@ -106,6 +106,9 @@ describe("what blocks Freeze and test", () => {
     expect(freezeBlocker(f(), "x", null, budget, false)).toMatch(/not ready yet/);
     expect(freezeBlocker(f(), "x", null, { ...budget, left: 0 }, true)).toBe("No tests left this month. Next test available on Fri 1 Jan 2027.");
     expect(freezeBlocker(f(), "x", null, budget, true)).toBeNull();
+    // X7-1 (#1671): a why or name the frozen plan would misread is refused before a test is spent
+    expect(freezeBlocker(f(), "Momentum >> value", null, budget, true)).toBe("“Why should this work?” must be without << or >>.");
+    expect(freezeBlocker(f(), "ok", null, budget, true, "## Forged")).toMatch(/^The name must be not starting with #/);
   });
   it("a list with a refused ticker, one still checking, or fewer than 20 accepted", () => {
     const L = f({ universe: "list", list: "AI" });
