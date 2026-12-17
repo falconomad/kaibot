@@ -3,7 +3,7 @@
 // answers, and with the storage missing (main today).
 // - R3: the live rule first, the budget always visible, groups in order; without the storage: said so, no count.
 // - R4: five fields, no Run button and no number about the future; a draft saves by itself (device when no storage).
-// - R5: two ticks before "Freeze and run the test"; freezing sends one key; the budget line names 1 of 3.
+// - R5: two ticks before "Lock and run the test"; freezing sends one key; the budget line names 1 of 3.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
@@ -66,7 +66,7 @@ describe("R3 Rules", () => {
     expect(t).toContain("Tests left this month: 2 of 3");
     expect(t.indexOf("Trend momentum")).toBeLessThan(t.indexOf("Quality dip"));
     expect(t.indexOf("Tested")).toBeLessThan(t.indexOf("Drafts"));
-    expect(t).toContain("Draft · not frozen yet · costs nothing until tested");
+    expect(t).toContain("Draft · not locked yet · costs nothing until tested");
     expect(button("i")?.getAttribute("aria-label")).toBe("Why tests are limited");
   });
   it("without the storage: says so and invents no count", async () => {
@@ -114,7 +114,7 @@ describe("R4 New rule and R5 Freeze and test", () => {
     expect(button(/run/i)).toBeUndefined();
     expect(page()).not.toMatch(/a year|trades a month|estimated|expected return/i);
     for (const h of ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why should this work?", "Your rule in words", "kaibo sets these"]) expect(page()).toContain(h);
-    expect(button("Freeze and test…")?.disabled).toBe(true);
+    expect(button("Lock and test…")?.disabled).toBe(true);
     expect(page()).toContain("Choose what the rule looks for first.");
   });
   it("a draft saves by itself; on the device while the storage is missing", async () => {
@@ -124,25 +124,25 @@ describe("R4 New rule and R5 Freeze and test", () => {
     await act(async () => { button(/Strongest 12-month trend/)!.click(); });
     await settle(1000);
     expect(db.saves).toHaveLength(1);
-    expect(page()).toMatch(/Draft saved on this device at \d\d:\d\d \(\d\d:\d\d ET\)\. Rule storage is not ready yet\./);
+    expect(page()).toMatch(/Draft saved on this device at \d\d:\d\d\. Rule storage is not ready yet\./);
     expect(JSON.parse(localStorage.getItem("kb.rules.drafts.v1")!)[0].fields.signals).toEqual(["mom_12_1"]);
   });
   it("freezes only after both ticks, with one key, and opens the queued result", async () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
-    const go = button("Freeze and test…")!;
+    const go = button("Lock and test…")!;
     expect(go.disabled).toBe(false);
     await act(async () => { go.click(); });
     await settle();
-    expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is idea 5 of yours");
-    expect(page()).toContain("The written test plan, as it will be frozen");
-    const confirm = button("Freeze and run the test")!;
+    expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is your idea number 5");
+    expect(page()).toContain("The written test plan, as it will be locked");
+    const confirm = button("Lock and run the test")!;
     expect(confirm.disabled).toBe(true);
     const ticks = [...document.querySelectorAll<HTMLInputElement>(".rules-ticks input")];
     await act(async () => { ticks[0].click(); });
-    expect(button("Freeze and run the test")!.disabled).toBe(true);
+    expect(button("Lock and run the test")!.disabled).toBe(true);
     await act(async () => { ticks[1].click(); });
-    await act(async () => { button("Freeze and run the test")!.click(); });
+    await act(async () => { button("Lock and run the test")!.click(); });
     await settle(); await settle();
     expect(db.freezes).toEqual([{ id: "5", sha: "a".repeat(64) }]);
   });
@@ -219,8 +219,8 @@ describe("B7-3 (#1620): the phone builder", () => {
     await act(async () => { document.querySelectorAll<HTMLButtonElement>(".rules-dots button")[5].click(); });
     expect(page()).toContain("Step 6 of 6");
     expect(document.querySelector("#rule-name")).not.toBeNull();
-    // on the last step the bar holds "Freeze and test…"; the card keeps the line that says what blocks it
-    expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Freeze and test…"]);
+    // on the last step the bar holds "Lock and test…"; the card keeps the line that says what blocks it
+    expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Lock and test…"]);
     expect(document.querySelectorAll("button.rules-cta")).toHaveLength(1);
   });
 });

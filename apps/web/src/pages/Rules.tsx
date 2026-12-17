@@ -6,14 +6,14 @@
 // and says so; no budget figure is invented.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { library, retire, saveDraft } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, copyName, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
+import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
@@ -25,7 +25,7 @@ export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
 
 const EMPTY: Record<Group, string> = {
   live: "", experiments: "",
-  tested: "No tested rules yet. A rule is tested once you freeze it.",
+  tested: "No tested rules yet. A rule is tested once you lock it.",
   drafts: "No drafts yet. A draft costs nothing until you test it.",
   retired: "",
 };
@@ -36,10 +36,12 @@ export function Rules() {
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
   const [why, setWhy] = useState(false);
   const nav = useNavigate();
+  const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
   const budget = lib.data?.budget ?? null;
   return (
     <>
       <RulesHead at="rules" />
+      {gone && <p className="banner rules-banner" role="status">Discarded the draft “{gone}”.</p>}
       <p className="rules-budget">
         <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
         <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>
@@ -72,7 +74,7 @@ export function Rules() {
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
         // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
-        const rows = (lib.data?.rules ?? []).filter((r) => groupOfRule(r) === g.id && !(r.state === "retired" && !r.frozenAt));
+        const rows = (lib.data?.rules ?? []).filter((r) => !discarded(r) && groupOfRule(r) === g.id);
         if (!rows.length && !EMPTY[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
