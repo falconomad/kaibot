@@ -300,6 +300,7 @@ class Watchdog:
         self._flatten_tries: tuple = (None, 0)  # (day, flatten attempts that day)
         self._calendar_close: tuple = (None, None)  # (ET day, the broker calendar's close as UTC, or None)
         self._calendar_failed: tuple = (None, False)  # (ET day, the read failed that day)
+        self._clock_local = False  # E36-4: the last poll's clock came from the local calendar
 
     def heartbeat_age(self) -> float:
         self.unreadable, self._row = False, False
@@ -468,14 +469,46 @@ class Watchdog:
                                              "unprotected": p.unprotected, "alarms": list(alarms)})
         self._alarms = alarms
 
+    def _clock(self) -> tuple[dict, dict]:
+        """The broker's clock, and what the watchdog's heartbeat says about it. Audit 6, E36-4 (#1541): a clock that
+        cannot be read is answered by the local NYSE calendar (engine/live_daily.local_hours, as the engine's own
+        fallback, audit 4 E-3), so a burst of 401s or timeouts on /v2/clock no longer ends every poll before the
+        heartbeat check, the entry cancels, the stop check and the close-minus-5 pass. Outside the local calendar's
+        years the broker's error is raised, after one heartbeat that names it."""
+        try:
+            return self.broker.clock(), {}
+        except Exception as e:
+            err = f"{type(e).__name__}: {e}"[:160]
+            try:
+                from kaibot.engine.live_daily import local_hours, local_session
+
+                now = self.now()
+                today = now.astimezone(NY).date()
+                if local_session(today) is None:
+                    raise RuntimeError("no local calendar for today")
+                cur = local_hours(today)
+            except Exception:
+                self._beat({"state": "clock_unreadable", "clock_error": err})
+                raise e from None
+            is_open = cur is not None and cur[0] <= now < cur[0] + timedelta(minutes=cur[1])
+            if not self._clock_local:
+                log.error("broker clock unreadable (%s): the watchdog goes on with the local NYSE calendar "
+                          "(market %s)", err, "open" if is_open else "closed")
+            self._clock_local = True
+            clk = {"is_open": is_open, "next_open": None, "source": "local",
+                   "next_close": (cur[0] + timedelta(minutes=cur[1])).isoformat() if is_open else None}
+            return clk, {"clock": "local", "clock_error": err}
+
     def step(self) -> dict:
-        clk = self.broker.clock()
+        clk, said = self._clock()
+        if not said:
+            self._clock_local = False
         if not clk.get("is_open"):
             self.tripped = False
-            self._beat({"state": "waiting", "next_open": clk.get("next_open")})  # visibly alive before the open
-            return {"state": "market_closed"}
+            self._beat({"state": "waiting", "next_open": clk.get("next_open"), **said})  # visibly alive before the open
+            return {"state": "market_closed", **({"clock": "local"} if said else {})}
         age = self.heartbeat_age()
-        self._beat({"engine_heartbeat_age_s": None if age == float("inf") else round(age, 1)})
+        self._beat({"engine_heartbeat_age_s": None if age == float("inf") else round(age, 1), **said})
         if age <= self.stale_s:
             if self.tripped:
                 self._event("watchdog_recovered", {"heartbeat_age_s": round(age, 1)})
