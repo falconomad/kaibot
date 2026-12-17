@@ -283,7 +283,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
         <label htmlFor="ml-add" className="kb-ml-label">Add stocks</label>
         <div className="kb-row kb-ml-addrow">
           <span className="kb-search"><input id="ml-add" type="text" value={ed.draft} disabled={t.full} autoCapitalize="none" autoComplete="off" spellCheck={false}
-            aria-describedby="ml-help" aria-controls="ml-sugg" placeholder={t.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NBIS, CRWV"}
+            aria-describedby="ml-help" aria-controls={hits.length ? "ml-sugg" : undefined} placeholder={t.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NBIS, CRWV"}
             onChange={(e) => ed.setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ed.commit(); } }} /></span>
           <button type="button" onClick={ed.commit} disabled={t.full || !ed.draft.trim()}>Add</button>
         </div>
