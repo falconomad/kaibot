@@ -8,18 +8,17 @@ import { Link } from "react-router-dom";
 import "./results.css";
 import { spyGapText } from "../lib/marks";
 import { useRunCtx } from "../components/Shell";
-import { engineDetail } from "../components/Experiment";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
 import { AgainstTest } from "../components/AgainstTest";
 import { DownloadBlock } from "../components/Download";
-import { api, type Run } from "../lib/api";
+import { api } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
-import { BOOK_LEVELS, curve } from "../lib/model";
+import { curve } from "../lib/model";
+import { runEnd } from "../lib/endline";
 import { STALE } from "../lib/poll";
-import { experimentsFrom, multiDayFrom } from "../lib/experiment";
-import { bookLine, parseSold, reasonText } from "../lib/multiday";
+import { parseSold, reasonText } from "../lib/multiday";
 import { px, tone } from "../lib/fmt";
 import { SAME_NOTE, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersFrom, periods,
   points, span, spyGapIn, tapeSince, wdm, weeks, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
@@ -33,17 +32,6 @@ const LIVE = ["scheduled", "running", "paused"];
 // arrow is never doubled. Plain text (the week sentences, the second lines) carries the arrow itself.
 const sp = (v: number | null | undefined) => arrowPct(v).replace(/^[▲▼] /, "");
 const sm = (v: number | null | undefined) => arrowMoney(v).replace(/^[▲▼] /, "");
-
-/** The end line (the rule's retire_drawdown_pct at the run's level): the engine's book line first, then the experiment
- *  row of the heartbeat, then the level's tested mirror (null without a level: the page says it is not known). */
-function endLine(overview: ReturnType<typeof useRunCtx>["overview"], run: Run): number | null {
-  const detail = engineDetail(overview?.heartbeat);
-  const line = bookLine(multiDayFrom(detail)?.raw, run.id);
-  if (line) return line.endPct;
-  const exps = experimentsFrom(detail);
-  // then the level's mirror of config/profiles.yaml (lib/model BOOK_LEVELS, tested against the file, W4-05) until #1349 H2
-  return (exps.find((e) => e.level === run.level) ?? exps[0])?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null);
-}
 
 export function Results() {
   const { run, overview } = useRunCtx();
@@ -69,7 +57,7 @@ export function Results() {
     : curve(run.amount_usd, daily).map((c) => ({ session: c.session, closeEquity: c.pot, marked: false }));
   const all = points(run.amount_usd, marked, daily);
   const ended = paper && !LIVE.includes(run.status);
-  const line = endLine(overview, run);
+  const line = runEnd(overview, run)?.pct ?? null; // S7-10 (#1650): lib/endline, the same as Home and Rule
 
   if (!all.length) return (
     <>
