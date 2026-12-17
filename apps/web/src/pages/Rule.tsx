@@ -59,6 +59,8 @@ export function Rule() {
 
   return (
     <>
+      {/* page map v6 (#1600): the current rule's page, under the Rules tab */}
+      <p className="rule-back"><Link to="/rule/rules">‹ Rules</Link></p>
       <h1 className="page-title">Rule</h1>
       {halted && (
         <p className="banner rule-halt" role="alert"><b>{halted}.</b> The level cannot be changed until this is cleared.{" "}
@@ -67,12 +69,6 @@ export function Rule() {
       <div className="rule-cols">
         <div className="rule-col">
           <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
-          {/* Product, 14 Dec 2026: the owner could not find "Your rules" below Evidence. Both builder rows sit right under
-              the rule card, on phones and desktop: decision 25's library (#1341) and Stock lists (lists and themes). */}
-          <nav aria-label="Build a rule" className="rule-rows rule-build">
-            <Link to="/rule/rules" className="card rule-link"><span>Your rules<span className="muted rule-link-sub"> · drafts, tests and new rules</span></span><span aria-hidden="true">›</span></Link>
-            <Link to="/rule/lists" className="card rule-link"><span>Stock lists<span className="muted rule-link-sub"> · your lists and themes: which stocks a rule may buy</span></span><span aria-hidden="true">›</span></Link>
-          </nav>
           <section className="card" aria-labelledby="ev-h" id="evidence">
             <h2 id="ev-h">Evidence</h2>
             <Evidence run={run} overview={overview} exp={exp} />

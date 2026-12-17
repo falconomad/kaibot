@@ -144,6 +144,10 @@ function Gate() {
         <Route path="trades/:id" element={<OldTrade />} />
         <Route path="tape" element={<Navigate to="/activity" replace />} />
         <Route path="holdings" element={<Navigate to="/positions" replace />} />
+        {/* page map v6 (#1600): the tab names as addresses */}
+        <Route path="portfolio" element={<Moved to="/positions" />} />
+        <Route path="rules" element={<Moved to="/rule/rules" />} />
+        <Route path="rules/lists" element={<Moved to="/rule/lists" />} />
         {/* #1321: Results replaces Report; the old address opens it (page_map_v5 section 8) */}
         <Route path="results" element={page("Results", <Results />)} />
         <Route path="report" element={<Moved to="/results" />} />

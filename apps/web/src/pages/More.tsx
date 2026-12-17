@@ -1,5 +1,5 @@
-// Page map v5 "More" (docs/design/page_map_v5.md section 5, #1322): on phones, every destination that is not a tab:
-// Results, Rule, Settings and Help, then Sign out. The run picker lives in Settings › Runs, Start over in Settings ›
+// Page map v6 "More" (docs/design/page_map_v6.md section 2, #1600; the owner's decision of 17 Dec 2026): on phones,
+// every destination that is not a tab: Results, Settings and Help, then Sign out. Rule is in the Rules tab now. The run picker lives in Settings › Runs, Start over in Settings ›
 // Runs (#1319), the two limit meters on Home's chart and on Safety.
 import { Link } from "react-router-dom";
 import { supa } from "../lib/api";
@@ -8,7 +8,6 @@ import { DEST } from "../routes";
 
 const ITEMS: { to: string; label: string; line: string }[] = [
   { to: DEST.results, label: "Results", line: "How it has done, week by week" },
-  { to: DEST.rule, label: "Rule", line: `What ${NAME} follows, how it tested, your level` },
   { to: "/settings", label: "Settings", line: "Appearance, people, sign-in, runs" },
   { to: "/how", label: "Help", line: `How ${NAME} decides, and the words` },
 ];

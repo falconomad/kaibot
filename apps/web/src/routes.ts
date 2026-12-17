@@ -30,7 +30,6 @@ export function preloadRoute(to: string): boolean {
   return true;
 }
 
-/** Page map v5 (#1322): where the Results and Rule names lead. Lanes web4 (#1321, `/results`) and web5 (#1338, `/rule`)
- *  build those pages; until their routes are on main the names lead to the pages they replace, and the old addresses
- *  keep working. When a target lands: point it here, add its loader, and redirect the old address in main.tsx. */
-export const DEST = { results: "/results", rule: "/rule" } as const;
+/** Page map v6 (#1600, docs/design/page_map_v6.md): where the names lead. Rules opens the library (`/rule/rules`) with
+ *  the current rule's card first; its Lists segment is `/rule/lists`; the current rule's own page is `/rule`. */
+export const DEST = { results: "/results", rule: "/rule", rules: "/rule/rules", lists: "/rule/lists" } as const;

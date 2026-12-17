@@ -609,6 +609,10 @@ main > * { min-width: 0; max-width: 100%; }
 .seg { display: inline-flex; align-self: flex-start; padding: 4px; gap: 4px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); }
 .seg button { min-height: 44px; min-width: 44px; padding: 0 20px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--t-sm); }
 .seg button[aria-selected=true], .seg button[aria-checked=true] { background: var(--text); color: var(--bg); }
+/* page map v6 (#1600, #1601): segments that are links (Portfolio: Open · Closed · Activity; Rules: Rules · Lists) */
+.seg-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 18px;
+  border-radius: var(--r-pill); color: var(--text-2); font-size: var(--t-sm); text-decoration: none; }
+.seg-links a[aria-current=page] { background: var(--text); color: var(--bg); }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .rows > li + li > .row, .rows > li + li > .day-head { border-top: 1px solid var(--line); }
 .row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: var(--row); height: auto; padding: 12px 16px; border: 0; border-radius: 0;

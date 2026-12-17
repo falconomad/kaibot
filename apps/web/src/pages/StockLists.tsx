@@ -4,13 +4,14 @@
 // as lists. A list or a theme only picks which stocks a rule may buy: nothing trades until a rule passes its test and
 // the owner confirms it. This is the one copy: the retired Strategy page's My lists was removed (#1602, owner 17 Dec 2026).
 // Addresses: /rule/lists, /rule/lists?list=<name> (opens that list), /rule/lists?themes=1 (opens the themes).
+// Page map v6 (#1601): the Lists segment of the Rules tab, the one place for My lists and Themes.
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { RadioGroup } from "../components/ConfigControls";
 import { ThemeLists } from "../components/ThemePick";
 import type { ConfigBody } from "../lib/config";
 import { MyListsCard, useListEditor } from "./MyLists";
-import { RULES } from "./Rules";
+import { RulesHead } from "../components/RulesHead";
 import { NAME } from "../brand/brand";
 import "./rule.css";
 import "./rules.css";
@@ -43,11 +44,7 @@ export function StockLists() {
 
   return (
     <>
-      <p className="rules-back"><Link to="/rule">‹ Rule</Link></p>
-      <div className="rules-head">
-        <h1 className="page-title">Stock lists</h1>
-        <Link to={`${RULES}/new`} className="btn rules-btn">New rule</Link>
-      </div>
+      <RulesHead at="lists" />
       <p className="muted lists-intro">A list or a theme picks which stocks a rule may buy. Nothing trades from a list: a rule
         that picks from it must first pass its test, and {NAME} buys only after you confirm.</p>
       <RadioGroup label="Show" className="seg lists-tabs" value={tab} onChange={show}
