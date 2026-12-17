@@ -571,6 +571,7 @@ main > * { min-width: 0; max-width: 100%; }
 /* #604 freshness (components/Fresh.tsx): words only when a figure is not live; amber once stale. Nothing counts. */
 .fresh { margin: 0; font-size: var(--t-cap); color: var(--text-2); } .fresh.stale { color: var(--warn-text); }
 .home-next { margin: 6px 0 0; font-size: var(--t-sm); }
+.home-asof { margin: 6px 0 0; font-size: var(--t-sm); }
 .day { color: var(--text-2); white-space: nowrap; }
 .hold-end .day, .hold-end .day span, .row-end .day, .row-end .day span { font-size: var(--t-cap); font-weight: 500; }
 .pbar { position: relative; display: block; height: 4px; max-width: 180px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--loss-tint), var(--surface-2) 50%, var(--gain-tint)); }

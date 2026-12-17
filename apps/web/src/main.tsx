@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { Session } from "./lib/supa";
-import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import "./tokens.css";
@@ -22,6 +22,7 @@ import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
+import { keepSnapshot, readSnapshot } from "./lib/snapshot";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
@@ -69,6 +70,8 @@ watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
 // P7-1 (#1632): with a stored session that needs no two-factor code, the shell's first questions (runs, and the overview,
 // book, pot line and health of the run shown last) go out now, beside the ownership check, not one after another.
 rememberSeen(qc);
+// P7-2 (#1633): the owner's last figures are kept, dated, for the next start (lib/snapshot.ts)
+keepSnapshot(qc);
 void supa.auth.getSession().then(({ data }) => {
   if (data.session && !needsCode(aalOf(data.session))) {
     prefetchStart(qc);
@@ -102,7 +105,12 @@ function Gate() {
   // through as before, so turning MFA on can't lock the owner out.
   const code = !!session && needsCode(aalOf(session));
   // Server decides ownership: the first account to sign in claims the dashboard; everyone else is refused.
-  const owner = useQuery({ queryKey: ["owner", session?.user.id], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity });
+  // P7-2 (#1633): this account's last figures, at most 24 h old (lib/snapshot.ts). Written only for the owner, so while the
+  // check is on its way it lets the shell open on them, labelled with their time; the server's answer still decides.
+  const uid = session && !code ? session.user.id : null;
+  const snap = useMemo(() => readSnapshot(uid), [uid]);
+  const owner = useQuery({ queryKey: ["owner", session?.user.id], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity,
+    placeholderData: snap ? true : undefined });
   // Not the owner: an invited member (0045's kb_me) gets their own page; anyone else, or before 0045, "Not your dashboard".
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
   const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
@@ -134,7 +142,7 @@ function Gate() {
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>
-      <Route element={<Shell />}>
+      <Route element={<Shell snapshot={snap} />}>
         <Route index element={<PageBoundary key="Home" name="Home"><Live /></PageBoundary>} />
         <Route path="positions" element={page("Positions", <Positions />)} />
         <Route path="positions/:id" element={page("Position detail", <TradeDetailPage />, "detail")} />

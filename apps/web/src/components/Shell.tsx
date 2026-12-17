@@ -10,6 +10,7 @@ import { Skeleton } from "./Skeleton";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
+import type { Snapshot } from "../lib/snapshot";
 import { engineClock } from "../lib/engineclock";
 import { exitKinds } from "../lib/engineevents";
 import { experimentsFrom, multiDayFrom } from "../lib/experiment";
@@ -58,6 +59,9 @@ export interface RunCtx {
   /** W-2: what the holdings have at the broker, from the book's own stop state (lib/stopfacts.ts). Absent or not
    *  `known`: the book has not been read, and no page says anything about stop orders. */
   stops?: StopFacts;
+  /** P7-2 (#1633): the figures are the last visit's (lib/snapshot.ts), read at this time (ms); Home shows them with their
+   *  time and an updating mark. Only Home is ever given such figures, and never the safety state (risk, red, meters). */
+  asOf?: { at: number; book?: Book | null; series?: SeriesPoint[] | null } | null;
   /** Set when the overview failed and has no data to show; pages show an error with a retry instead of a skeleton. */
   overviewError?: unknown; retryOverview?: () => void;
 }
@@ -352,15 +356,17 @@ export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists
 /** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */
 export const navKind = (path: string) => (!TAB_PAGES.includes(path) && path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
-export function Shell() {
-  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, ...poll(60_000) });
+export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
+  // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
+  // answers land; see `stored` below for what may use them.
+  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
   const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
   // 5 s only while the engine is live in a session; slower when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
-    refetchInterval: (q) => overviewPollMs(run, q.state.data), refetchIntervalInBackground: false });
+    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: !!run && run.kind === "paper",
@@ -394,7 +400,11 @@ export function Shell() {
   );
 
   const lv = run.level ? LEVELS[run.level] : null;
-  const o = overview.data;
+  // P7-2: stored figures. While any of them is on screen: only Home gets them (with their time); the chip, the halt bar,
+  // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
+  // other page, Safety's Pause and Sell everything among them, waits for the live answers.
+  const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
+  const o = stored ? undefined : overview.data;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
@@ -412,7 +422,7 @@ export function Shell() {
   const peak = Math.max(run.amount_usd, run.peak_equity ?? 0, ...c.map((p) => p.pot));
   const dd = ((peak - nowPot) / peak) * 100;
   const dayPct = live ? (live.today ? live.dayPct : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
-  const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
+  const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
   const engineBeat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const oRisk = o && { ...o, halts_today: (o.halts_today ?? []).filter((h) => !endedByRestart(h, events, engineBeat)) };
@@ -426,7 +436,7 @@ export function Shell() {
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
   const stops = stopFacts(run.kind === "paper" ? bookQ.data : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
     experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null);
-  const red = [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
+  const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
     ...(chip.journal ? [chip.note] : [])];
@@ -471,7 +481,7 @@ export function Shell() {
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
       {!online && (
         <div className="riskstrip warn offline-strip" role="status">
-          <b>This device is offline:</b> the figures below are from {overview.dataUpdatedAt ? hm(overview.dataUpdatedAt) : "the last answer"} and
+          <b>This device is offline:</b> the figures below are from {stored ? hm(snapshot.at) : overview.dataUpdatedAt ? hm(overview.dataUpdatedAt) : "the last answer"} and
           do not update until the connection is back. The engine does not depend on this device.
         </div>
       )}
@@ -491,14 +501,20 @@ export function Shell() {
       {/* v4 PR 1 (audit #9): the halt strip above depends on the overview. Until its first answer the page shows a
           placeholder block of its own (one screen tall, so the footer stays below the fold); the real page is then
           inserted once, with the strip, instead of being pushed down by it. */}
-      {overview.isPending ? (
-        <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><Skeleton variant="dashboard" /></main></div>
+      {overview.isPending || (stored && pathname !== "/") ? (
+        <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
+          {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
+            <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
+            : <Skeleton variant="dashboard" />}
+        </main></div>
       ) : (
         <div className="body" key="ready">
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
             <RouteVisit>
-              <Outlet context={{ run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined,
-                retryOverview: () => { void overview.refetch(); }, link, meters: { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits }, pickRun, risk, red, stops } satisfies RunCtx} />
+              <Outlet context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+                retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
+                pickRun, risk, red, stops: stored ? undefined : stops,
+                asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </RouteVisit>
           </main>
         </div>

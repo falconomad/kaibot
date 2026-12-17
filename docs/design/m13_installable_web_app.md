@@ -22,8 +22,12 @@ home screen needs no store: it has kaibo's icon, opens full screen without the b
   opens in Safari, and the installed app never sees that sign-in. So after "Email me a link", the installed app also
   shows a field: "Type the 6-digit code from the same email here." In a browser tab the field is not shown; the link
   works there as before.
-- **Without a connection** the app still opens and each page says "You seem to be offline." It never shows a stored
-  price, pot or position.
+- **Without a connection** the app still opens. Home shows the owner's figures from the last visit, labelled
+  "offline · as of HH:MM"; every other page says it needs a connection. A stored figure is never shown without its time,
+  never as live, and never for another account (owner's decision on #1633, 17 Dec 2026, which amended "never shows a
+  stored price, pot or position"). At every start Home shows the last visit's figures as "as of HH:MM · updating" until
+  the live answers replace them; the halt bar, the trading chip, the limits and the Safety page's Pause and Sell
+  everything wait for live answers (`apps/web/src/lib/snapshot.ts`).
 
 ## What was built
 

@@ -3,7 +3,8 @@ import { serverNow } from "../lib/serverclock";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { engineChip, useRunCtx } from "../components/Shell";
+import { engineChip, useOnline, useRunCtx } from "../components/Shell";
+import { asOfLine } from "../lib/snapshot";
 import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
@@ -114,7 +115,8 @@ const RANGE_WORDS: Record<Exclude<RangeKey, "ALL">, string> = { "1W": "past week
 const pctPrecise = (p: number) => changePct(100 + p, 100) || "0.0%";
 
 export function Live() {
-  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
+  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link, asOf } = useRunCtx();
+  const online = useOnline();
   // P7-1 / S7-5 (#1632, #1645): the pot, the chart and the holdings come from the overview, the book and the pot line;
   // the 500 trade rows are only for a replay's "Trades on <last day>" card, so a paper run never asks for them and
   // nothing on Home waits for them (the card has its own skeleton).
@@ -123,10 +125,14 @@ export function Live() {
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, retry: false });
   // #130: the pot line marked to market (kb_equity_series) once the ledger has closes; before that, realised results.
   const { series, book: bookQ } = useBook(run);
-  const useBookData = bookQ.data;
+  // P7-2 (#1633): while the shell shows the last visit's figures, the book and the line are the stored ones (with their
+  // time on screen) until the live answers land; never mixed with live prices.
+  const useBookData = bookQ.data ?? asOf?.book ?? undefined;
+  const seriesData = series.data ?? asOf?.series ?? undefined;
   // Stakeholder, 19 Nov 2026: between two closes the book is marked at the paper account's prices (lib/marks.ts),
   // asked for every 10 s while the market is open. The book itself keeps its 5-minute cache.
   const mk = useMarks(run, overview);
+  const marksNow = asOf ? null : mk.marks;
   // #1070: outside the regular session, the latest extended-hours prices, on their own line (never the pot itself)
   const ext = useExtended(run, useBookData);
   const lv = run.level ? LEVELS[run.level] : null;
@@ -142,8 +148,8 @@ export function Live() {
   if (!overview) return <Skeleton variant="dashboard" />;
 
   const daily = overview.daily;
-  const marked = (series.data ?? []).filter((p) => p.marked);
-  const closes = marked.length ? mtmCurve(run.amount_usd, series.data!, daily) : curve(run.amount_usd, daily);
+  const marked = (seriesData ?? []).filter((p) => p.marked);
+  const closes = marked.length ? mtmCurve(run.amount_usd, seriesData!, daily) : curve(run.amount_usd, daily);
   // Product, 16 Nov 2026: the line ends at the hero figure. Stakeholder, 18 Nov 2026: the hero and the line are the
   // marked book (kb_book close_equity, the same series), never the sum of closed trades. 19 Nov 2026: live prices when
   // the account holds exactly the book, else the engine's minute ledger (potLive); the earlier points stay the booked
@@ -151,8 +157,8 @@ export function Live() {
   // (lib/marks.homeLine). While the pot is live it is today's point, and its S&P 500 value moves with SPY now (the
   // last close's SPY value x SPY now / SPY's previous close, from the same /api/marks answer, at most 30 s old). With no
   // fresh SPY price it holds the last close, as before, and the text says "at last close": never a silent mix.
-  const liveNow = run.kind === "paper" ? potLive(run, overview, useBookData, series.data, mk.marks) : null;
-  const { curve: c, end, spyAt } = homeLine(closes, liveNow, mk.marks?.spy, etToday(), run.amount_usd);
+  const liveNow = run.kind === "paper" ? potLive(run, overview, useBookData, seriesData, marksNow) : null;
+  const { curve: c, end, spyAt } = homeLine(closes, liveNow, marksNow?.spy, etToday(), run.amount_usd);
   // Stakeholder, 19 Nov 2026: with few sessions every range drew the same line; only ranges that show less than All
   const ranges = rangesFor(c.length);
   const range = ranges.includes(rangePick) ? rangePick : "ALL";
@@ -196,8 +202,8 @@ export function Live() {
   const allTime = pot - run.amount_usd;
   const src = live?.fresh?.kind ?? "none";
   // #604: one freshness rule for the pot, the holdings and the headlines (lib/freshness.ts); words only when not live
-  const potFresh = run.kind === "paper" && !ended ? bookFreshness(live?.fresh, mk.watching, mk.pricesAt) : null;
-  const rowsFresh = run.kind === "paper" && !ended ? holdingsFreshness(live, book?.session, mk.watching, mk.pricesAt) : null;
+  const potFresh = run.kind === "paper" && !ended && !asOf ? bookFreshness(live?.fresh, mk.watching, mk.pricesAt) : null;
+  const rowsFresh = run.kind === "paper" && !ended && !asOf ? holdingsFreshness(live, book?.session, mk.watching, mk.pricesAt) : null;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
   const newsFresh = newsFreshness(beat?.detail, !chip.asleep);
   const next = nextAction({ run, detail: beat?.detail, engine: chip, held: book?.positions.length ?? 0,
@@ -236,7 +242,9 @@ export function Live() {
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt, true, end?.spyGap)}</span>}
           </div>
           <FreshNote f={potFresh} what="Pot" />
-          {run.kind === "paper" && !ended && <ExtendedPot v={ext} />}
+          {/* P7-2 (#1633): stored figures always carry their time, and say they are being replaced */}
+          {asOf && <p className="muted num home-asof" role="status">{asOfLine(asOf.at, online)}</p>}
+          {run.kind === "paper" && !ended && !asOf && <ExtendedPot v={ext} />}
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <p className="muted home-next">{next}</p>}

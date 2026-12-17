@@ -5,6 +5,7 @@
 // Wired once in main.tsx; unit-tested in session.test.ts.
 import type { QueryClient } from "@tanstack/react-query";
 import { dropLogoBucket } from "../pwa/logobucket";
+import { clearSnapshot } from "./snapshot";
 
 type AuthLike = {
   onAuthStateChange: (cb: (event: string, session: { user?: { id?: string } | null } | null) => void) =>
@@ -24,11 +25,14 @@ export function watchUser(auth: AuthLike, reset: () => void): () => void {
 }
 
 /** Drop every cached answer (queries and mutations) and stop the realtime subscriptions. The service worker's logo
- *  bucket goes too: logos are public, but a signed-out device keeps nothing of the account's lists. */
+ *  bucket goes too: logos are public, but a signed-out device keeps nothing of the account's lists. The stored
+ *  last-visit snapshot (lib/snapshot.ts) is deleted with them. */
 export function resetUserData(qc: QueryClient, stopRealtime: () => void, storage: Pick<Storage, "length" | "key" | "removeItem"> | null = safeStorage()): void {
   void qc.cancelQueries();
   qc.clear();
   stopRealtime();
+  // P7-2 (#1633): the last visit's figures are this account's only
+  clearSnapshot();
   void dropLogoBucket();
   dropAccountKeys(storage);
 }
