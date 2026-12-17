@@ -111,8 +111,13 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-stepbar { position: sticky; bottom: calc(var(--tab-item) + 15px + env(safe-area-inset-bottom)); z-index: 5; margin: 0 -16px;
   padding: 10px 16px 12px; background: var(--surface);
   border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
-.rules-stepsentence { margin: 0; font-size: var(--t-cap); line-height: 1.4; color: var(--slate); display: -webkit-box; -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical; overflow: hidden; }
+/* C7-3 (#1612): the rule's sentence under the step dots; each phrase is a button that opens its step */
+.rules-stepsentence { margin: 0 0 12px; padding: 10px 12px; font-size: var(--t-sm); line-height: 1.75; color: var(--slate);
+  background: var(--surface-2); border-radius: var(--r-input); }
+.rules-phrase { color: var(--ink); text-decoration: underline; text-decoration-color: var(--control); text-decoration-thickness: 1px;
+  text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: 4px 0; }
+.rules-phrase:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rules-phrase.on { font-weight: 600; text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 
 /* R5 */
 .rules-quote { margin: 4px 0 0; padding: 12px 14px; border-left: 2px solid var(--control); background: var(--surface-2); border-radius: 0 var(--r-input) var(--r-input) 0; font-size: var(--t-sm); line-height: 1.5; }

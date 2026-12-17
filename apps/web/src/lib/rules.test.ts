@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
-  experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, stateLine, tiles, toggleSignal,
+  experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
   toWire, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
@@ -87,6 +87,15 @@ describe("your rule in words", () => {
   it("has no number about the future (no return, no trade count)", () => {
     const all = readBack(f()).map((l) => l.text).join(" ") + sentence(f());
     expect(all).not.toMatch(/return|a year|trades a|per month|%/);
+  });
+  it("C7-3 (#1612): the sentence comes in parts, each phrase tied to its builder step", () => {
+    const two = f({ signals: ["mom_12_1", "calm"], filter: "index_trend", weekday: 5 });
+    expect(sentence(two)).toBe("Each week after Friday's close, from the S&P 500, hold the 30 stocks with the strongest 12-month trend (skipping the last month)"
+      + " that are also the calmest (the smallest daily swings); keep each until it falls below rank 54. It buys nothing new while the S&P 500 is below its 200-day average.");
+    const steps = sentenceParts(two).filter((p) => p.step !== null).map((p) => [p.step, p.text.slice(0, 12)]);
+    expect(steps).toEqual([[3, "Each week af"], [0, "from the S&P"], [2, "the 30 stock"], [1, "with the str"], [2, "keep each un"], [4, "It buys noth"]]);
+    expect(sentenceParts(f({ signals: [] })).some((p) => p.step === 1)).toBe(false);
+    expect(sentence(f({ signals: [], cadence: "monthly" }))).toBe("Each month after its first session, from the S&P 500, hold the 30 stocks; keep each until it falls below rank 54. No market filter.");
   });
   it("names a rule nobody named", () => {
     expect(autoName(f())).toBe("12-month trend, weekly");

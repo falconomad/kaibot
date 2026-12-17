@@ -127,8 +127,26 @@ describe("B7-3 (#1620): the phone builder", () => {
     expect(dots.map((d) => d.getAttribute("aria-label"))[1]).toBe("Step 2 of 6: Looks for");
     expect(dots[0].getAttribute("aria-current")).toBe("step");
     const bar = document.querySelector(".rules-stepbar")!;
-    expect(bar.textContent).toContain("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks");
     expect([...bar.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Next: Looks for"]);
+  });
+  it("C7-3 (#1612): keeps the rule's sentence on every step; each phrase opens its step", async () => {
+    phoneOn();
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    const said = () => document.querySelector(".rules-stepsentence")!;
+    const phrase = (t: string) => [...said().querySelectorAll<HTMLElement>(".rules-phrase[role=button]")].find((b) => b.textContent!.startsWith(t))!;
+    expect(said().textContent).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the calmest (the smallest daily swings); keep each until it falls below rank 54. No market filter.");
+    expect(phrase("from the S&P 500").getAttribute("aria-current")).toBe("step");
+    await act(async () => { phrase("the 30 stocks").click(); });
+    expect(page()).toContain("Step 3 of 6: Holds");
+    await act(async () => { phrase("No market filter").click(); });
+    expect(page()).toContain("Step 5 of 6: Stays out when");
+    expect(said().textContent).toContain("Each week after Tuesday's close");  // still in view
+    await act(async () => { phrase("Each week").click(); });
+    expect(page()).toContain("Step 4 of 6: Decides");
+    await act(async () => { document.querySelectorAll<HTMLButtonElement>(".rules-dots button")[5].click(); });
+    expect(said()).not.toBeNull();
   });
   it("opens each step at its top and lets a dot jump straight to a step", async () => {
     phoneOn();
