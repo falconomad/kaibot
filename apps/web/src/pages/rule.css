@@ -59,4 +59,4 @@
 .rule-tag .tag { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; display: inline-block; }
 /* page map v6 (#1600): the way back to the Rules tab's first page */
 .rule-back { margin: 0 0 4px; font-size: var(--t-sm); }
-.rule-back a { color: var(--sea-text); text-decoration: none; }
+.rule-back a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sea-text); text-decoration: none; }
