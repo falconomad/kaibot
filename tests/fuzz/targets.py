@@ -50,7 +50,10 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-KNOWN: dict[int, str] = {}  # #543 fixed (pragma integrity_check at open): journal_file compares reads by kind again
+# #543 fixed (pragma integrity_check at open): journal_file compares reads by kind again
+KNOWN: dict[int, str] = {
+    1787: "halt_feed: an XML declaration with an unknown encoding raises LookupError out of HaltFeed.read",
+}
 GOOD_NUMBERS = ["1", "2", "10", "0.5", "3", 3, 2.5, "100.25"]
 
 
@@ -474,11 +477,20 @@ def halt_feed(raw: bytes) -> None:
             else:  # spliced: some input bytes in the middle
                 body = body[:at] + bytes(d.byte() for _ in range(d.byte() % 32)) + body[at:]
         body = bytes(body)
-    st = th.HaltFeed(fetch=lambda: body).read(HALT_NOW)  # never raises (it would stop the send loop)
+    try:
+        st = th.HaltFeed(fetch=lambda: body).read(HALT_NOW)  # never raises (it would stop the send loop)
+    except LookupError:
+        if 1787 in KNOWN:  # #1787: an unknown declared encoding escapes safexml (held by a strict xfail)
+            return
+        raise
     try:
         th.parse_feed(body)
         readable = True
     except th.FeedError:
+        readable = False
+    except LookupError:
+        if 1787 not in KNOWN:
+            raise
         readable = False
     if not readable and st.known:
         raise Violation(f"an unreadable feed read as known: {sorted(st.symbols)[:5]}")

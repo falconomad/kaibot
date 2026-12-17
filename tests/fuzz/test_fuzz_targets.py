@@ -196,6 +196,17 @@ def test_a_non_finite_dividend_is_not_booked_545():
     assert acts == [] or all(a.amount == a.amount for a in acts)  # NaN != NaN
 
 
+@pytest.mark.xfail(strict=True, raises=LookupError,
+                   reason="#1787: an XML declaration with an unknown encoding raises LookupError out of HaltFeed.read")
+def test_an_unknown_declared_encoding_reads_as_unknown_1787():
+    """#1787 (halt_feed fuzz finding, T6-12): `encoding="utf-3"` must read as an unknown status, never raise."""
+    from kaibot.ingest import trade_halts as th
+
+    body = (CORPUS / "halt_feed" / "unknown-encoding-1787").read_bytes()[1:]  # byte 0: the target's "raw" mode
+    st = th.HaltFeed(fetch=lambda: body).read(targets.HALT_NOW)
+    assert not st.known and st.halted("FMND") is None
+
+
 # ---------------------------------------------------------------- #1154: the release gate trusts KNOWN
 def _strict_xfails(src: str) -> list[str]:
     """The reasons of every `pytest.mark.xfail(..., strict=True, reason=...)` decorator in `src`."""
