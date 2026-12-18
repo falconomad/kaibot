@@ -1,9 +1,11 @@
-// #1363 / #1291 "Against the test" and #1290 "Download" on Results (lane bff2): each state from seeded answers.
+// #1363 / #1291 "Against the test" and #1290 "Download" (lane bff2): each state from seeded answers. S7-23 (#1679): Results
+// no longer shows "Against the test" (Rule › Evidence has it), and the downloads are a row that opens a sheet.
 import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { Results } from "./Results";
-import { AgainstTestCard } from "../components/AgainstTest";
+import { AgainstTest, AgainstTestCard } from "../components/AgainstTest";
+import { DownloadBlock } from "../components/Download";
 import { parseTracking } from "../lib/tracking";
 import { ctxFor, emptyOverview, paperRun, render, replayRun, text } from "./testkit";
 
@@ -26,14 +28,18 @@ const STATEMENT = { month: "2026-12", from: "2026-12-01", to: "2026-12-31", clos
 const base = [{ key: ["equity_series", run.id], data: series }, { key: ["md-sold", run.id, 200], data: [] }];
 
 describe("Against the test (#1363, #1291)", () => {
+  it("S7-23: not on Results, even with a report (it is on Rule › Evidence)", () => {
+    const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["tracking", run.id], data: TRACK }] }));
+    expect(t).not.toContain("Against the test");
+  });
   it("hidden while there is no report (function not applied, or no_data)", () => {
     for (const data of [null, { verdict: "no_data", sessions: [] }]) {
-      const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["tracking", run.id], data }] }));
+      const t = text(render(<AgainstTest run={run} />, { ctx, seeds: [{ key: ["tracking", run.id], data }] }));
       expect(t).not.toContain("Against the test");
     }
   });
   it("shown with a report: verdict, gap, the chart with the replay, the page's date", () => {
-    const html = render(<Results />, { ctx, seeds: [...base, { key: ["tracking", run.id], data: TRACK }] });
+    const html = render(<AgainstTest run={run} />, { ctx, seeds: [{ key: ["tracking", run.id], data: TRACK }] });
     const t = text(html);
     expect(t).toContain("Against the test");
     expect(t).toContain("Not judged yet. 3 of 20 sessions so far.");
@@ -44,7 +50,7 @@ describe("Against the test (#1363, #1291)", () => {
   });
   it("never on a replay", () => {
     const r = replayRun();
-    const t = text(render(<Results />, { ctx: ctxFor(r, { overview: { ...overview, run: r } as Overview }), seeds: [{ key: ["equity_series", r.id], data: series }, { key: ["tracking", r.id], data: TRACK }] }));
+    const t = text(render(<AgainstTest run={r} />, { ctx: ctxFor(r), seeds: [{ key: ["tracking", r.id], data: TRACK }] }));
     expect(t).not.toContain("Against the test");
   });
   it("an old report says so", () => {
@@ -53,22 +59,29 @@ describe("Against the test (#1363, #1291)", () => {
   });
 });
 
+const dl = (seeds: { key: unknown[]; data: unknown }[]) => render(<DownloadBlock run={run} series={series} />, { ctx, seeds });
 describe("Download (#1290)", () => {
+  it("S7-23: Results has one row for it, which opens a sheet; nothing of the statement is asked for before", () => {
+    const html = render(<Results />, { ctx, seeds: base });
+    expect(text(html)).toContain("Statement and downloads");
+    expect(html).toMatch(/<button type="button" class="more-row" aria-haspopup="dialog">/);
+    expect(text(html)).not.toContain("Statement (CSV)");
+  });
   it("the month's statement, its check, and the three files", () => {
-    const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: STATEMENT }] }));
+    const t = text(dl([{ key: ["statement", run.id, null], data: STATEMENT }]));
     expect(t).toContain("Download");
     expect(t).toContain("December 2026 so far · 4 sessions");
     expect(t).toContain("Adds up to the ledger to the cent.");
     for (const b of ["Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)"]) expect(t).toContain(b);
   });
   it("before the migration: says the statement is not available, the pot by day still downloads", () => {
-    const html = render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: null }] });
+    const html = dl([{ key: ["statement", run.id, null], data: null }]);
     expect(text(html)).toContain("The monthly statement is not available yet.");
     expect(html).toMatch(/<button type="button">Pot by day \(CSV\)<\/button>/);
   });
   it("a month that does not add up names the session", () => {
-    const t = text(render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null],
-      data: { ...STATEMENT, check: { reconciles: false, diff_usd: 20 }, breaks: [{ session: "2026-12-03", diff_usd: 20 }] } }] }));
+    const t = text(dl([{ key: ["statement", run.id, null],
+      data: { ...STATEMENT, check: { reconciles: false, diff_usd: 20 }, breaks: [{ session: "2026-12-03", diff_usd: 20 }] } }]));
     expect(t).toContain("Does not add up to the ledger: $20.00 differs (the start value of 2026-12-03 is not the close before).");
   });
 });

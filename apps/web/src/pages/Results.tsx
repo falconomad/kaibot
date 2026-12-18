@@ -12,7 +12,6 @@ import { engineDetail } from "../components/Experiment";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
-import { AgainstTest } from "../components/AgainstTest";
 import { DownloadBlock } from "../components/Download";
 import { api, type Run } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
@@ -57,6 +56,7 @@ export function Results() {
     queryFn: () => tapeSince((before) => api.tape(run.id, 500, before), runStart!) });
   const [pick, setPick] = useState<PeriodKey | null>(null);
   const [week, setWeek] = useState<Week | null>(null);
+  const [dl, setDl] = useState(false);
 
   const title = <h1 className="page-title">Results</h1>;
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions. Never back to the
@@ -142,10 +142,17 @@ export function Results() {
 
       {paper && <HelpedHurt runId={run.id} period={period} orders={orders} endBook={book} potUsd={fig.potUsd} />}
 
-      {/* #1363 / #1291: only with a tracking report in the database, and only for the live paper run */}
-      <AgainstTest run={run} />
-      {/* #1290: the month's statement and the CSV files */}
-      <DownloadBlock run={run} series={series.data} />
+      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence (it was shown on both pages); the month's statement and the
+          CSV files (#1290) are one row here, opening a sheet, so the page ends after what helped and what hurt */}
+      <nav className="card more-list res-more" aria-label="More results">
+        <button type="button" className="more-row" aria-haspopup="dialog" onClick={() => setDl(true)}>
+          <span><b>Statement and downloads</b><span className="muted">The month's statement, fills and the pot by day as CSV files</span></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
+        </button>
+      </nav>
+      <Sheet open={dl} onClose={() => setDl(false)} title="Statement and downloads">
+        {dl && <DownloadBlock run={run} series={series.data} />}
+      </Sheet>
 
 
       <Sheet open={!!week} onClose={() => setWeek(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>

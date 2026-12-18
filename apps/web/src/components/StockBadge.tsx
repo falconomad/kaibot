@@ -80,9 +80,9 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
   const [loaded, setLoaded] = useState(false);
   const [, resampled] = useState(0);
   const box = { width: size, height: size, flex: "none" as const };
-  // Still looking the domain up: the soft white tile, laid out at its size, and no image yet (no flash of another logo).
-  if (!found)
-    return <span className="badge logo" style={{ ...box, "--tile-bg": PENDING.bg, "--tile-pad": `${PENDING.pad}%` } as CSSProperties} {...sr} />;
+  // Still looking the domain up: S7-14 (#1679) the stock's tinted initials, laid out at its size, never a blank white tile,
+  // and no image yet (no flash of another logo).
+  if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} />;
   const domain = found.domain;
   const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
   const cdn = !!src && !!domain && src.startsWith(TICKERLOGOS);
@@ -107,8 +107,14 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
           onError={() => { markBroken(src); setLoaded(false); setFailed((f) => [...f, src]); }} />
       </span>
     );
-  // The initials fit inside the tile's curve (about 84% of its width, a bold capital about 0.72 of the size wide), at the
-  // 12 px minimum: four letters where they fit, else three.
+  // The initials fit inside the tile's curve (Initials, below), when no logo loads
+  return <Initials symbol={symbol} size={size} label={label} sr={sr} />;
+}
+
+/** The initials fit inside the tile's curve (about 84% of its width, a bold capital about 0.72 of the size wide), at the
+ *  12 px minimum: four letters where they fit, else three. */
+function Initials({ symbol, size, label, sr }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown> }) {
+  const box = { width: size, height: size, flex: "none" as const };
   const letters = symbol.replace(/\W/g, "");
   const fit = (n: number) => Math.min(Math.round(size * 0.3), Math.floor((size * 0.84) / (n * 0.72)));
   const n = Math.min(letters.length, fit(4) >= 12 ? 4 : 3);

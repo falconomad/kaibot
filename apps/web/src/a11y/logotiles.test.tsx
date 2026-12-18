@@ -30,7 +30,8 @@ describe("a tile beside its ticker is decoration", () => {
     expect(dom(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).querySelector("img")).not.toBeNull();
     expect(dom(renderToStaticMarkup(<StockBadge symbol="1234" />)).textContent).toBe("1234");
     const pending = dom(renderToStaticMarkup(<StockBadge symbol="QQZZ" />));
-    expect([pending.querySelector("img"), pending.textContent]).toEqual([null, ""]);
+    // S7-14 (#1679): while its logo is looked up a tile shows the stock's tinted initials (aria-hidden like any tile)
+    expect([pending.querySelector("img"), pending.textContent]).toEqual([null, "QQZZ"]);
   });
   it("the icon tile of a row with no company is hidden too", () => {
     expect(dom(renderToStaticMarkup(<SystemTile><i /></SystemTile>)).getAttribute("aria-hidden")).toBe("true");

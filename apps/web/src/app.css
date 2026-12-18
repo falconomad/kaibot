@@ -401,6 +401,9 @@ table.list tr.expand td { background: var(--paper); white-space: normal; }
 .chapter-tag { font-size: var(--t-cap); font-weight: 700; padding: 3px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--slate); white-space: nowrap; }
 /* Shared states (components/States.tsx) */
 .state { display: flex; flex-direction: column; gap: 8px; font-size: var(--t-sm); line-height: 1.5; }
+/* S7-13 (#1679): an empty state's mark and its "what happens next" line */
+.state-empty .empty-mark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); }
+.state-empty .empty-next { color: var(--text); }
 .state-error b { color: var(--loss); }
 .state-detail { font-size: var(--t-cap); word-break: break-word; }
 .tag.retired { color: var(--warn-text); background: var(--warn-tint); }
@@ -488,6 +491,7 @@ main > * { min-width: 0; max-width: 100%; }
 .set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row); padding: 10px 20px; color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
+button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font: inherit; } /* S7-23: a row that opens a sheet */
 .more-row:first-child { border-top: 0; } @media (hover: hover) { .more-row:hover { background: var(--surface-2); color: var(--text); } }
 .more-row > span { display: flex; flex-direction: column; min-width: 0; } .more-row .muted { font-size: var(--t-sm); }
 .more-signout { align-self: flex-start; }
