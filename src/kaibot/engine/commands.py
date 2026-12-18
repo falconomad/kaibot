@@ -71,16 +71,26 @@ class Commands:
             if why is not None:  # M9 1.15: refused before anything is done (a bad new_run sells nothing)
                 self._reject_command(c, why)
                 continue
+            if held and kind != ACCEPT_COMMAND:
+                # audit 6, E26-7 (#1591): the commands are applied in the owner's order. Behind one that waits (a
+                # new run waiting for the old book to be sold, a flatten still selling), a later pause, resume,
+                # level change or flatten waits too: applied now it would act on the run the waiting command is
+                # about to end, and be lost with it. Accepting a reconcile difference is about the account, not
+                # the run, and may be what lets the waiting command finish: it is not held.
+                if kind == "new_run":
+                    self._cmd_wait(str(c.get("id")), kind, "new run pending: an earlier flatten waits")
+                continue
             try:
                 if kind == "new_run":
                     # close the old run's positions first (multi-day sleeves too, S80); the command waits until
                     # flat, by the checks of "Flatten and stop" (audit 6, E26-1), and behind an older flatten
                     # command that still waits (else that command, applied later, would stop the new run)
-                    if held or not self._flat_for_command(c, kind):
-                        if held:
-                            self._cmd_wait(str(c.get("id")), kind, "new run pending: an earlier flatten waits")
+                    if self._done_before_restart(c, kind):  # E26-6: the run was made, the mark was not (asked
+                        continue  # first: the new run's own book is never sold for its own command)
+                    if not self._flat_for_command(c, kind):
                         held = True
                         continue
+                    self._cmd_started(c, kind)
                     self._new_run(float(pl["amount_usd"]), pl["level"])
                 elif kind == "pause" and self.run:
                     self._set_run_status("paused")
@@ -104,6 +114,9 @@ class Commands:
                             log.warning("command set_level (id %s) stays pending: %s: %s", c["id"], note,
                                         str(e)[:160])
                         continue
+                    if self._done_before_restart(c, kind, nxt):  # E26-6: the segment was written, not the mark
+                        continue
+                    self._cmd_started(c, kind)
                     self.store.insert(
                         "segment",
                         {
@@ -161,6 +174,40 @@ class Commands:
                                                   "failed": True, "payload": _brief(c.get("payload"))}, self._rid())
         except Exception:
             log.exception("command %r: its failure could not be recorded", c.get("kind"))
+
+    # Audit 6, E26-6 (#1591): a command's action and its "applied" mark are two journal entries. A crash between
+    # them left the command pending, and the restart ran it again: a second new run (the first one ended as
+    # "replaced by a new run"), a second segment row. `command_started` is journalled just before the action; a
+    # pending command that has one, and whose action is found done, is only marked applied.
+    def _cmd_started(self, c: dict, kind: str) -> None:
+        self.journal.append("command_started", {"id": str(c.get("id")), "kind": kind, "run_id": self._rid(),
+                                                "ts": self.now().isoformat()})
+
+    def _done_before_restart(self, c: dict, kind: str, nxt=None) -> bool:
+        """E26-6: was this pending command's action already done? Asked only when it has a `command_started`:
+        - `new_run`: the ledger's `run` entry journalled after it names the run that is running now;
+        - `set_level`: the run's latest segment from that session (`nxt`) has the command's level.
+        Then it is marked applied (with its event) and not run again. A `command_started` without that: the action
+        did not get through, so it runs (it was not applied)."""
+        cid = str(c.get("id"))
+        seqs = [seq for seq, _t, _k, b in self.journal.entries(kinds=("command_started",)) if str(b.get("id")) == cid]
+        if not seqs or self.run is None:
+            return False
+        if kind == "new_run":
+            made = [b for seq, _t, _k, b in self.journal.entries(kinds=("run",)) if seq > seqs[-1]]
+            done = bool(made) and made[-1].get("run_id") == self.run.get("id")
+        else:
+            last = self.store.select("segment", {"run_id": f"eq.{self.run['id']}", "from_session": f"eq.{nxt}",
+                                                 "order": "id.desc", "limit": "1"})
+            done = bool(last) and last[0].get("level") == (c.get("payload") or {}).get("level")
+        if not done:
+            return False
+        log.warning("command %s (id %s) was carried out before a restart: marked applied, not run again", kind, cid)
+        self._journal_intact()
+        self.store.mark_applied(c["id"])
+        self._cmd_done(cid)
+        self.store.event(f"command_{kind}", c.get("payload") or {}, self._rid())
+        return True
 
     def _cmd_wait(self, cid: str, kind: str, why: str) -> None:
         """QA-Ops second key on #525: the entry block of a waiting flatten command is journalled when it starts
