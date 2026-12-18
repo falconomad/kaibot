@@ -213,6 +213,8 @@ if (!primeGlowFromUrl()) primeGlowArrival();
 // D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before
 // React draws the new page. Between two kept tab pages it is a tab change.
 watchNavDirection((p) => KEPT.includes(p));
+// its keyframes: a stylesheet of its own, fetched once the first screen is up (first-load CSS budget)
+setTimeout(() => { void import("./navtransitions.css"); }, 500);
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={qc}>
