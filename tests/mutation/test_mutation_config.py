@@ -32,16 +32,21 @@ _spec.loader.exec_module(mr)
 def test_the_targets_are_the_tickets_modules_and_their_tests_exist():
     t = mr.load_targets()
     assert set(t) == {"ledger", "orders", "journal", "risk_caps", "reconcile", "lease", "watchdog",
-                      "decision", "sizing", "targets", "flatten"}  # the last four: #866
+                      "decision", "sizing", "targets", "flatten",  # these four: #866
+                      "execution", "fence", "order_path", "failsafe"}  # audit 6, T-4 (#1685)
     assert t["decision"]["source"] == "src/kaibot/engine/daily.py"
     assert t["sizing"]["source"] == "src/kaibot/risk/portfolio.py"
     assert t["targets"]["source"] == "src/kaibot/engine/targets.py"
     assert t["flatten"]["source"] == "src/kaibot/engine/flatten.py"
+    for name in ("execution", "fence", "order_path", "failsafe"):
+        assert t[name]["source"] == f"src/kaibot/engine/{name}.py"
     for name, spec in t.items():
         assert (ROOT / spec["source"]).is_file(), name
         assert spec["tests"], name
-        for p in spec["tests"]:
-            assert (ROOT / p).exists(), f"{name}: {p}"
+        for p in spec["tests"]:  # a file, a folder or one test (`file::test`)
+            path, _, test = p.partition("::")
+            assert (ROOT / path).exists(), f"{name}: {p}"
+            assert not test or f"def {test}(" in (ROOT / path).read_text(), f"{name}: {p}"
 
 
 def test_the_written_config_mutates_only_the_target():

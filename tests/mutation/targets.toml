@@ -99,3 +99,33 @@ tests = ["tests/test_m9_flatten_unbooked.py", "tests/test_flatten_via_om.py", "t
          "tests/unit/test_flatten_survivors.py"]
 shards = 6
 
+
+# ---- audit 6, T-4 (#1685): the live send's small modules (every real survivor of audit 6 was outside the targets)
+
+[execution]
+# the pre-send gate (PreSendGate: quote age, collar, value cap, halt) and the cash budget (CashBudget)
+source = "src/kaibot/engine/execution.py"
+tests = ["tests/unit/test_execution.py", "tests/unit/test_s1_cash_budget.py", "tests/unit/test_a6_cash_certain.py",
+         "tests/unit/test_unbooked_wait_bound.py", "tests/unit/test_targets_loop_survivors.py", "tests/stateful"]
+shards = 2
+
+[fence]
+# the lease's fence around every order call (FencedBroker)
+source = "src/kaibot/engine/fence.py"
+tests = ["tests/test_lease_fencing.py", "tests/test_send_beat_fence_1196.py", "tests/unit/test_trading_holds.py"]
+
+[order_path]
+# the order path's trading gate (what may be sent while trading is paused, stopped or held)
+source = "src/kaibot/engine/order_path.py"
+# (not test_one_call_site_per_broker_write: it reads order_path.py's source, which mutmut rewrites with one copy of
+# each function per mutant, so the clean run fails and nothing is tried; it kills no mutant either)
+tests = ["tests/unit/test_order_path.py::test_the_path_passes_every_call_through_unchanged",
+         "tests/unit/test_trading_gate.py", "tests/unit/test_trading_holds.py"]
+
+[failsafe]
+# the plan the watchdog and the SQL dead-man follow when the engine is gone (not test_failsafe_planned_row.py:
+# 100 s a run)
+source = "src/kaibot/engine/failsafe.py"
+tests = ["tests/unit/test_failsafe.py", "tests/unit/test_failsafe_exdate.py", "tests/test_failsafe_split_ghost.py",
+         "tests/unit/test_adopt_failsafe_stops.py", "tests/unit/test_watchdog_close_booking.py"]
+shards = 2
