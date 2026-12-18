@@ -1006,3 +1006,8 @@ html { -webkit-tap-highlight-color: transparent; }
 /* the type steps: size only (the design system names no line height per step; text keeps the line height it inherits) */
 .t-cap { font-size: var(--t-cap); } .t-sm { font-size: var(--t-sm); } .t-md { font-size: var(--t-md); } .t-lg { font-size: var(--t-lg); } .t-xl { font-size: var(--t-xl); }
 .t-2 { color: var(--text-2); } .t-3 { color: var(--text-3); }
+
+/* S7-7 (#1647): pull to refresh, a band under the header that grows with the pull, then says what happened */
+.ptr { position: relative; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; min-height: 28px;
+  font-size: var(--t-sm); color: var(--text-2); padding-bottom: 6px; }
+.ptr-ready, .ptr-busy { color: var(--text); }
