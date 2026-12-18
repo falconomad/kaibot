@@ -9,7 +9,7 @@ import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 
@@ -144,6 +144,18 @@ export function PushCard() {
     } catch (e) { setMsg({ text: `Couldn't turn them off: ${(e as Error).message}`, ok: false }); }
     finally { setBusy(false); }
   }
+  // X7-3 (#1673): any device can be removed here, not only this one: a device the owner does not know of (a borrowed
+  // phone, a stolen session) must not keep getting every plan, order and safety notification.
+  async function remove(endpoint: string) {
+    if (endpoint === mine) { await turnOff(); return; }
+    setBusy(true); setMsg(null);
+    try {
+      await api.notifyUnsubscribe(endpoint);
+      setMsg({ text: "That device no longer gets notifications.", ok: true });
+      refresh();
+    } catch (e) { setMsg({ text: `Couldn't remove it: ${(e as Error).message}`, ok: false }); }
+    finally { setBusy(false); }
+  }
   const flip = (k: string) => setCats((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
   const on = !!(mine && row);
   // W6-23 (#1585): notifications were turned on here and have stopped (the phone dropped the subscription, or the
@@ -185,9 +197,19 @@ export function PushCard() {
     {msg && <p className={msg.ok ? "gain" : "loss"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
     {!!status.data.devices.length && (
       <ul aria-label="Devices with notifications" style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 4, fontSize: "var(--t-sm)" }}>
-        {status.data.devices.map((d) => <li key={d.endpoint}><b>{d.device ?? "A device"}</b>{d.endpoint === mine ? " (this one)" : ""}{d.channel === "expo" ? " · app" : ""}
-          <span className="muted">{!d.active ? " · off (the phone no longer accepts them)" : d.last_ok ? ` · last delivered ${when(d.last_ok)}` : " · nothing delivered yet"}
-            {d.last_error && d.last_error_at && (!d.last_ok || d.last_error_at > d.last_ok) ? ` · last error: ${d.last_error}` : ""}</span></li>)}
+        {status.data.devices.map((d) => {
+          const svc = pushService(d.endpoint, d.channel);
+          return <li key={d.endpoint} style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+            <span><b>{d.device ?? "A device"}</b>{d.endpoint === mine ? " (this one)" : ""}{d.channel === "expo" ? " · app" : ""}
+              <span className="muted">{` · added ${when(d.created_at)}`}{!d.active ? " · off (the phone no longer accepts them)" : d.last_ok ? ` · last delivered ${when(d.last_ok)}` : " · nothing delivered yet"}
+                {d.last_error && d.last_error_at && (!d.last_ok || d.last_error_at > d.last_ok) ? ` · last error: ${d.last_error}` : ""}</span>
+              {svc.known ? <span className="muted">{` · via ${svc.name}`}</span>
+                : <span className="loss" role="note">{` · via ${svc.name}: not a browser's push service. If you did not add this device, remove it.`}</span>}
+            </span>
+            {d.active && <button type="button" disabled={busy} onClick={() => void remove(d.endpoint)}
+              aria-label={`Remove ${d.device ?? "this device"}${d.endpoint === mine ? " (this one)" : ""}, via ${svc.name}`}>Remove</button>}
+          </li>;
+        })}
       </ul>
     )}
     {on && !!status.data.recent.length && (
