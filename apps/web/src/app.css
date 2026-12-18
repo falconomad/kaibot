@@ -466,6 +466,11 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
+/* S7-20 (#1656): previous and next in the stock sheet's title bar */
+.sheet-nav { display: inline-flex; gap: 6px; flex: none; }
+.sheet-step { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
+  color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
+.sheet-step:disabled { opacity: .35; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
@@ -601,6 +606,8 @@ li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover {
 @media (max-width: 420px) { .card .rows .row { padding: 12px; gap: 10px; } }
 /* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
 @media (max-width: 360px) { .row { padding: 12px; gap: 10px; } }
+/* S7-19 (#1655): the phone rows' sort, above them */
+.pos-sort { margin: 4px 0 8px; }
 .day-head { margin: 0; padding: 14px 16px 6px; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
 .sheet-bar { margin: 0 0 16px; } .pbar.wide { max-width: none; height: 6px; }

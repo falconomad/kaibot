@@ -32,7 +32,11 @@ describe("Positions (v4, Holdings folded in)", () => {
     const t = text(html);
     expect(t).toContain("Portfolio 5 open · $5,121.70 invested · 51% of the pot");
     expect(t).toContain("NVDA 10 shares · in at $200.00 $2,070.00 +$70.00");
-    expect(t).toContain("AAPL Trend momentum · 4 shares · 51 days");
+    // S7-19 (#1655): the company's name leads the grey line
+    expect(t).toContain("AAPL Apple · Trend momentum · 4 shares · 51 days");
+    // S7-19 / S7-21: the rows and the table come before the book's checks and the sector weights
+    expect(html.indexOf('class="rows pos-rows"')).toBeLessThan(html.indexOf("Safety stops"));
+    expect(html.indexOf('class="list pos-table"')).toBeLessThan(html.indexOf("By sector"));
     expect(t).toContain("Trend momentum is an experiment: it failed the ten-year test");
     expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
     // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
