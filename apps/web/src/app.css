@@ -996,3 +996,8 @@ html { -webkit-tap-highlight-color: transparent; }
 /* a status card keeps its tint (red, amber, blue carry meaning): it only gives */
 .status-row:active:not(:disabled) { transform: scale(.98); transition-duration: 0s; }
 
+
+/* S7-7 (#1647): pull to refresh, a band under the header that grows with the pull, then says what happened */
+.ptr { position: relative; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; min-height: 28px;
+  font-size: var(--t-sm); color: var(--text-2); padding-bottom: 6px; }
+.ptr-ready, .ptr-busy { color: var(--text); }
