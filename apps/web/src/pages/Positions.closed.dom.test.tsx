@@ -2,7 +2,6 @@
 // W6-24 (#1586): Closed showed only the newest 50 sold holdings, with no sign and no way to see older ones; and three
 // pages shared one cache entry with different limits.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
 import { activate, all, mount, reducedMotionOn, settle, unmount } from "../a11y/dom";
 import { Positions, SOLD_PAGE } from "./Positions";
 import { ctxFor, emptyOverview, paperRun } from "./testkit";
@@ -26,8 +25,8 @@ afterEach(async () => { await unmount(); });
 
 describe("W6-24: Closed pages through every sold holding", () => {
   it("shows the newest 50, says so, and Show more asks for 50 more until all are there", async () => {
-    await mount(<Positions />, { path: "/positions", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }) });
-    await act(async () => { button(/^Closed$/)!.click(); });
+    // page map v6 (#1600): Closed is Portfolio's segment with its own address
+    await mount(<Positions />, { path: "/positions?show=closed", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }) });
     await settle();
     expect(rows()).toBe(SOLD_PAGE);
     expect(document.body.textContent).toContain("The newest 50; older ones with");
