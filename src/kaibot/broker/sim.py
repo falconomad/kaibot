@@ -18,7 +18,10 @@ Fill rules. One `advance(t)` trades the bar that starts at `t`:
   closing-print order too: it fills at the session's last print exactly as a `cls` order (same price, same cost
   model, same cash check). Daily bars have no price between 15:50 and the close but the close;
 - a minute without trades is the session's last close carried forward with zero volume (as
-  replay.data.from_frame); before a symbol's first print of the session nothing fills.
+  replay.data.from_frame); before a symbol's first print of the session nothing fills. #1687 (T6-6): a plain market
+  order does not fill on such a carried minute (no print, no trade); it fills at the next minute that trades;
+- `near_close` applies only to an order submitted inside its own session: a DAY market order sent after the close
+  is queued for the next open, as Alpaca does (#1687, T6-6 item 1).
 
 Alpaca's rules, checked when an order is submitted (docs/research/engine_v3/notes_engine_architecture.md):
 - `opg` orders are accepted only from 19:00 to 09:28 ET, `cls` orders are rejected from 15:50 to 19:00 ET;
@@ -665,9 +668,14 @@ class SimBroker(BrokerBase):
         return None
 
     def _near(self, kind: str, tif: str | None, submitted: datetime) -> bool:
-        """A DAY market order the daily venue works at the closing print (`near_close`, issue #333)."""
-        return (self.near_close is not None and kind == "market" and tif == "day"
-                and submitted.astimezone(NY).time() >= self.near_close)
+        """A DAY market order the daily venue works at the closing print (`near_close`, issue #333). #1687 (T6-6,
+        item 1): only an order submitted inside its own session; one sent after the close is a plain DAY market
+        order, which Alpaca queues for the next open."""
+        if self.near_close is None or kind != "market" or tif != "day" \
+                or submitted.astimezone(NY).time() < self.near_close:
+            return False
+        sess = self.session(str(submitted.astimezone(NY).date()))
+        return sess is not None and sess[0] <= submitted < sess[1]
 
     def _free_shares(self, symbol: str) -> float:
         """Shares of the position that no working sell order or leg holds."""
@@ -827,10 +835,12 @@ class SimBroker(BrokerBase):
         sess = self.session(day)
         open_utc = sess[0] if sess else datetime.combine(t.astimezone(NY).date(), time(9, 30), NY).astimezone(UTC)
         for o in self._live_orders():
-            bar = self.bars.bar_or_carried(o["symbol"], t, open_utc)
+            real = self.bars.bar(o["symbol"], t)
+            bar = real if real is not None else self.bars.bar_or_carried(o["symbol"], t, open_utc)
             if bar is None:
                 continue
             if o["status"] in WORKING and (not self.strict_time or _minute(o.get("submitted_at"), t) <= t):
+                self._carried = real is None  # #1687 (T6-6): read by `_work` (subclasses keep its signature)
                 self._work(o, bar, t, sess)
             if o["status"] == "filled":
                 self._work_legs(o, bar, t)
@@ -844,7 +854,11 @@ class SimBroker(BrokerBase):
             self._live = {k: o for k, o in self._live.items() if _alive(o)}
         return list(self._live.values())
 
+    _carried = False  # the bar `_work` is given is the last close carried forward (no print in the minute)
+
     def _work(self, o: dict, bar: Bar, t: datetime, sess) -> None:
+        """#1687 (T6-6 item 2): on a carried minute (`_carried`: no print of the symbol, the last close carried
+        forward) a plain market order waits for a real print (a stock that is not trading does not fill)."""
         plan = self._plans.get(o["id"])
         if plan is not None and plan.kind == "hold":
             if plan.bars is None:
@@ -888,6 +902,8 @@ class SimBroker(BrokerBase):
                 if o["status"] == "partially_filled" and (part is None or cut):
                     self._end(o, "canceled")  # the rest of a cut auction order does not trade
         elif o["type"] == "market":
+            if self._carried:
+                return
             qty = left
             if plan is not None:  # scripted partial fills: one part per bar, the rest never
                 qty = min(plan.parts.pop(0), left) if plan.parts else 0.0

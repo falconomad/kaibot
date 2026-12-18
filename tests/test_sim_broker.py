@@ -220,7 +220,11 @@ def test_a_minute_without_trades_carries_the_last_close_and_nothing_fills_before
     b, clock = venue(frames, costs=COSTS_V1)
     o = buy(b)
     b.advance(bar(30))
-    assert o["status"] == "filled" and float(o["filled_avg_price"]) == buy_px(100.3, 100, 0.0, 0.0)  # volume 0 -> 1
+    b.advance(bar(31))
+    # #1687 (T6-6 item 2): no print at 10:00 and 10:01 (the last close carried): a market order does not trade there
+    assert o["status"] == "new"
+    b.advance(bar(32))
+    assert o["status"] == "filled" and float(o["filled_avg_price"]) == buy_px(100.0, 100, 0.0, 10_000.0)
     ob = b.submit(OrderRequest("B", "buy", 10, "market", "gtc"))
     run(b, clock, 31, 44)
     assert ob["status"] == "new", "no print yet today: no price to fill at"
