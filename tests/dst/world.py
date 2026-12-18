@@ -167,9 +167,10 @@ DIVIDEND_SHARE = 0.3
 RESIZE_SHARE = 0.25
 RESIZE_SPIKES = (1.3, 1.45, 1.6)
 DIVIDEND_P = (0.35, 0.6, 0.9)
-# The engine defects the dividend venue found, each held by a switch until Backend-quant's fix is on main (engine
-# hold to the 16 Dec release); each has a strict xfail in test_dst_dividends.py that fails the day the fix lands,
-# and the seeds that draw it are listed on its issue (`run_seed.py <seed> --dividends` runs one with them on):
+# The engine defects the dividend venue found, each held by a switch until Backend-quant's fix was on main. All
+# three below are fixed (test_dst_dividends.py runs each as a plain test). Audit 6, T-3 (#1684) turned the switches
+# on and the per-PR seeds found a fourth: #1779, a dividend and a spin-off of one stock on the same ex-date leave the
+# ledger above the venue (seed 130, a strict xfail in test_dst_dividends.py). The switches stay off until it is fixed:
 #   #1395  a dividend accrued on shares bought in the ex-date session: almost every dividend seed reaches it, so
 #          until it is fixed the seeds draw dividends (`dividend_draw`) and the venue pays none (DIVIDEND_IN_SEEDS)
 #   #1307  a payment at a different net amount leaves the ledger at the accrued cash for good
@@ -186,6 +187,23 @@ def dividend_draw(seed: int) -> tuple[float, bool, bool]:
     if rv.random() >= DIVIDEND_SHARE:
         return 0.0, False, False
     return rv.choice(DIVIDEND_P), rv.random() < 0.5, rv.random() < 0.5
+# audit 6, T-3 (#1684): kinds of event that existed only as hand-written single cases, now drawn by a share of the
+# seeds (live process's engine, three stocks, the new weeks), from their own stream (`seed_events`): nothing else a
+# seed draws moves. Each drawn seed gets one or two of them, on top of everything else it draws (kills, pauses, the
+# venue's faults), so they meet the combinations no hand-written case has:
+#   halt              ("halt", symbol, from, until) in `host`, with the trade-halt feed on (`halt_feed`)
+#   refused_buy       Forced("submit_refused", "|<symbol>|buy", n): the venue refuses the buy n times (403)
+#   auth_burst        Forced("auth_burst", "|<minute>"): every call of one to three minutes is refused 401
+#   duplicate_answer  Forced("duplicate_answer", "|<symbol>|buy", status): the buy is taken, answered as a duplicate
+#   ca_rename         Forced("ca_rename", "<symbol>|<session>"): a held stock changes its ticker before the open
+#   ca_stock_merger   Forced("ca_stock_merger", "<symbol>|<session>"): a held stock is bought for the acquirer's shares
+#   journal_fail      ("journal_fail", from, until) in `host`: the journal's disk fails for minutes
+#   clock_back        ("clock_back", at, seconds, since) in `host`: the Mac's clock runs fast and steps back
+SEED_EVENTS_SHARE = 0.3
+SEED_EVENTS = ("halt", "refused_buy", "auth_burst", "duplicate_answer", "ca_rename", "ca_stock_merger",
+               "journal_fail", "clock_back")
+
+
 # the band table of a band-mode run (trend_momentum at balanced): a 95% line of 0.01%, so the alert (a record, nothing
 # sold) is met about once a session, and a 99% line far beyond the simulation's gentle walks, so the band is read and
 # judged at every check and never ends the book (the book's end is its own tests' business: test_m11_book_band)
@@ -319,7 +337,7 @@ SAID = {  # the journal entries the trace shows, with the fields that tell the s
     "md_decision_lost": ("session", "fill_session", "why"),
     "md_cancel": ("day", "sides", "reason"), "md_withheld": ("session", "symbol", "why"),
     "md_book_end": ("drawdown_pct",), "reconcile": ("when", "ok"),
-    "stock_merger": ("symbol", "new_symbol", "qty", "cash"),  # #856: never in a seed (the merger is never drawn)
+    "stock_merger": ("symbol", "new_symbol", "qty", "cash"),  # #856; in seeds since audit 6 T-3 (`seed_events`)
 }
 
 
@@ -421,8 +439,8 @@ class Scenario:
     # decided by the real trend_momentum rule (`rule`, #862) or a scripted plan of 20-30 of them in rank order, the
     # run's cash binding, and the independent size check (invariant 15)
     book: int = 0
-    # audit 3, T-11 (#867): faults of the engine's own host, only when a hand-written scenario names them (never drawn:
-    # no seed's run changes). Each a tuple:
+    # audit 3, T-11 (#867): faults of the engine's own host, named by a hand-written scenario or, since audit 6 T-3
+    # (#1684), by a share of the seeds (`seed_events`). Each a tuple:
     #   ("journal_fail", from, until)    every journal append in [from, until) fails: sqlite's "disk I/O error"
     #                                    (a full or failing disk), nothing written
     #   ("clock_back", at, seconds[, since])  the Mac's wall clock runs `seconds` fast from `since` (default: an
@@ -502,6 +520,9 @@ class Scenario:
         among them, `wide_week`), with the cash binding and invariants 15 and 16. `rule` (#862): who decides the big
         book (None: the real rule, except on the full index, whose plan stays scripted). `dividends` (#1215): the
         seed's dividend draw at the venue (None: as the DIVIDEND_*_IN_SEEDS switches say; True: all of it)."""
+        # audit 6, T-3 (#1684): the drawn events only where the seed's own week is drawn too (the per-PR seeds, the
+        # soak); a test or regression line that names its week replays the scenario it was written for
+        own_week = week is None
         if wide:
             week = wide_week(seed) if week is None else week
             book = book or BOOK_NAMES
@@ -643,7 +664,13 @@ class Scenario:
             if dividends is None:  # (`dividends=True`: every kind, the switches of the open issues aside)
                 dividend_net &= DIVIDEND_NET_IN_SEEDS
                 dividend_twice &= DIVIDEND_TWICE_IN_SEEDS
+        host: tuple = ()
+        halt_feed = False
+        if own_week and book_loop and not book and not liveness and week is not SUMMER:  # T-3 (#1684): own stream
+            extra, host, halt_feed = seed_events(seed, week, plan)
+            forced = (*forced, *extra)
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
+                   host=host, halt_feed=halt_feed,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
                    split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
@@ -658,6 +685,55 @@ class Scenario:
             if self.plan[day] is not None and (decidable is None or day in decidable):
                 last = self.plan[day]
         return () if self.flatten is not None else tuple(last or ())
+
+
+def seed_events(seed: int, week: Week, plan: dict) -> tuple[tuple, tuple, bool]:
+    """Audit 6, T-3 (#1684): a seed's draw of SEED_EVENTS, from its own stream: (forced venue faults, host faults,
+    halt feed on). Most seeds draw none. The events aim at the stocks and sessions where they matter: a buy the plan
+    sends, a stock the book holds, the send window of a fill session."""
+    rv = random.Random(f"kaibot-dst-t63-{seed}")
+    if rv.random() >= SEED_EVENTS_SHARE:
+        return (), (), False
+    _, d1, d2, d3 = week.evenings
+    kinds = rv.sample(SEED_EVENTS, rv.choice((1, 1, 2)))
+    buys = [(day, sym) for day in (d1, d2, d3) for sym in (plan.get(day) or ())]
+    held = [(day, sym) for day, sym in buys if day != d3]  # bought before the last session: held at a later open
+    forced: list = []
+    host: list = []
+    feed = False
+
+    def window(day: str) -> datetime:  # the start of the session's send window
+        return session_open(day) + timedelta(minutes=week.minutes(day) - 10)
+
+    for kind in kinds:
+        day = rv.choice((d1, d2, d3))
+        if kind == "halt":
+            sym = rv.choice(buys)[1] if buys else rv.choice(STOCKS)
+            a = window(day) + timedelta(minutes=rv.choice((-40, -5, 0, 2, 6)))
+            b = a + timedelta(minutes=rv.choice((3, 12, 60, 18 * 60)))
+            host.append(("halt", sym, a, b))
+            feed = True
+        elif kind == "refused_buy" and buys:
+            forced.append(Forced("submit_refused", f"|{rv.choice(buys)[1]}|buy", rv.choice((1, 1, 2))))
+        elif kind == "auth_burst":
+            start = window(day) + timedelta(minutes=rv.choice((-1, 0, 1, 3)))
+            for m in range(rv.choice((1, 2, 3))):
+                forced.append(Forced("auth_burst", "|" + (start + timedelta(minutes=m)).astimezone(UTC).strftime(
+                    "%Y%m%dT%H%M")))
+        elif kind == "duplicate_answer" and buys:
+            forced.append(Forced("duplicate_answer", f"|{rv.choice(buys)[1]}|buy", rv.choice((422, 429, 403))))
+        elif kind in ("ca_rename", "ca_stock_merger") and held:
+            bought, sym = rv.choice(held)
+            later = [x for x in (d2, d3) if x > bought]
+            forced.append(Forced(kind, f"{sym}|{rv.choice(later)}"))
+        elif kind == "journal_fail":
+            a = rv.choice((window(day) + timedelta(minutes=rv.choice((-2, 0, 1, 4))),
+                           et(day, week.close(day)) + timedelta(minutes=rv.choice((5, 40)))))
+            host.append(("journal_fail", a, a + timedelta(minutes=rv.choice((1, 3, 10)))))
+        elif kind == "clock_back":
+            at = window(day) + timedelta(minutes=rv.choice((-3, 1, 3, 30)))
+            host.append(("clock_back", at, rv.choice((30, 150, 600)), at - timedelta(minutes=rv.choice((20, 60)))))
+    return tuple(forced), tuple(host), feed
 
 
 # ---------------------------------------------------------------- the rule, the bars, the venue, the replica
@@ -2048,6 +2124,9 @@ class World:
         self.stats["close_checks"] = sorted({c for got in self.check.close_judged.values() for c in got})
         self.stats["band_alerts"] = self.check.kinds.get("md_book_band_alert", 0)
         self.stats["corporate_actions"] = sorted({a["kind"] for a in self.broker.actions})
+        # audit 6, T-3 (#1684): the host's faults the scenario named (tests/dst/reach.py)
+        self.stats["dividends"] = self.check.kinds.get("dividend", 0)
+        self.stats["host"] = sorted({f[0] for f in self.s.host} | ({"halt_feed"} if self.s.halt_feed else set()))
         return Result(self.s, self.violations, self.trace, self.stats)
 
 
@@ -2973,7 +3052,8 @@ class Checker:
                 continue
             at = datetime.strptime(m, "%Y%m%dT%H%M").replace(tzinfo=UTC)
             sym = parts[-4]
-            if parts[-2] == "buy" or not start <= at < end:
+            # audit 6, T-3 (#1684): a carried BUY has the purpose "carry" too: judged by its side, not its purpose
+            if parts[-2] == "buy" or self._side_of(coid) == "buy" or not start <= at < end:
                 continue
             later = [t for t, waiting in chances if t >= at + timedelta(minutes=1) and sym not in waiting]
             again = [t for s, t in sold if s == sym and t >= at + timedelta(minutes=1)]
@@ -3124,6 +3204,8 @@ class Checker:
             return
         if w.broker._skew is not None and w.broker.armed:
             return  # the host's clock and the venue's disagree: no order is sent (M9 1.10), the send waits
+        if w.host_clock() != now:
+            return  # audit 6, T-3 (#1684, seed 179): the Mac's own clock is off (`clock_back`): the same, by the host
         with contextlib.suppress(Exception):
             if self.eng.daily is not None and self.eng.daily.account.book_ended():
                 return
@@ -3207,9 +3289,44 @@ class Checker:
         w = self.w
         if held == tuple(sorted(s for s in wanted if s not in flat)):
             return
+        # audit 6, T-3 (#1684): a buy the venue REFUSED (403) is not sent again that session, nor carried
+        # (live_daily.send: "the venue said no to a BUY"); the rule's next decision may ask again. A name of `wanted`
+        # whose buy the venue refused may therefore be missing, by design; the rest must still match
+        refused = self.refused_buys()
+        if refused and set(held) - refused == {s for s in wanted if s not in flat} - refused:
+            return
         w.bad(f"at the end the book holds {held}; the latest decision wanted {tuple(sorted(wanted))}"
               + (" (the owner flattened)" if w.s.flatten is not None else "")
               + (f" (sold by a fail-safe, not bought back: {sorted(flat)})" if flat else ""))
+
+    def held_by_action(self, kept: set[str]) -> list[str]:
+        """Audit 6, T-3 (#1684): the new tickers of the latest decision's names that a ticker change or a stock merger
+        replaced on or after that decision's fill session: no decision has judged them yet, so the book keeps them."""
+        w = self.w
+        last = None
+        for day in w.week.sessions:
+            if w.s.plan[day] is not None and day in w.decidable:
+                last = day
+        names = set(w.s.wanted(w.decidable))
+        return sorted({str(a["new_symbol"]) for a in w.broker.actions
+                       if a.get("kind") in ("symbol_change", "stock_merger") and a.get("symbol") in names
+                       and a.get("new_symbol") and str(a["new_symbol"]) not in kept
+                       and (last is None or str(a.get("on")) >= last)})
+
+    def _side_of(self, coid: str) -> str | None:
+        """The side of one of the engine's orders by its client order id (the order manager's record), or None."""
+        om = getattr(getattr(self.eng, "daily", None), "om", None)
+        r = om.orders.get(coid) if om is not None else None
+        return r.side if r is not None else None
+
+    def refused_buys(self) -> set[str]:
+        """Audit 6, T-3 (#1684): the stocks whose buy (or carried buy) the venue refused (`submit_refused`)."""
+        out = set()
+        for _m, fault, what in self.w.broker.log:
+            coid = what.split(" ")[0]
+            if fault == "submit_refused" and self._side_of(coid) == "buy":
+                out.add(coid.split("-")[-4])
+        return out
 
     def failsafe_sold(self, wanted) -> dict[str, datetime]:
         """Audit 3 (#822): the names of `wanted` that a fail-safe sold at the venue on or after the latest
@@ -3324,6 +3441,10 @@ class Checker:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
         wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed
                        and s not in kept)
+        # audit 6, T-3 (#1684, seed 195): a ticker change or a stock merger of a wanted name AFTER the latest
+        # decision leaves the new ticker held by design: the next decision sells it (`not_in_daily_view`); with no
+        # decision since, the book holds it at the end
+        wanted = (*wanted, *(n for n in self.held_by_action(kept) if n not in wanted))
         if no_buys:
             wanted = tuple(s for s in wanted if s in held)
             if w.s.flatten is not None or len(self.chances.get(w.s.heal_day, [])) < 2:

@@ -9,11 +9,12 @@ things go wrong on the Mac itself, or at the exchange, that none of them is:
                               minutes again; the venue's clock and the monotonic clock do not step
     a halted symbol           the exchange halts one stock: no print for a spell, so no fill and a stale quote
 
-`Scenario.host` names them (tests/dst/world.py; only hand-written scenarios do, never the dice: no seed's run
-changes). Each scenario below runs the live process's loop (book loop, lease, fence) in the March week, a regular
-week of four sessions, and must hold every invariant the world checks after every pass (`Checker`): one working
-order per decision (3), no buy beyond the target (5), every venue order journalled first (8), no order outside its
-window (9), due sales and buys in their window (12), and at the end the book the latest decision wanted.
+`Scenario.host` names them (tests/dst/world.py; hand-written scenarios here, and since audit 6 T-3 (#1684) a share of
+the seeds too, `world.seed_events`). Each scenario below runs the live process's loop (book loop, lease, fence) in
+the March week, a regular week of four sessions, and must hold every invariant the world checks after every pass
+(`Checker`): one working order per decision (3), no buy beyond the target (5), every venue order journalled first (8),
+no order outside its window (9), due sales and buys in their window (12), and at the end the book the latest decision
+wanted.
 """
 
 from __future__ import annotations
