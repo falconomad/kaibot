@@ -78,6 +78,20 @@
 --   select count(*) from information_schema.columns where table_schema = 'kaibot' and table_name = 'rule_draft'
 --      and column_name ~ '(size|stop|exit|price|qty|weight)';                                                    -- 0
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 85 then
+      raise exception '0085 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- ---------- the drafter's log ----------
 create table if not exists kaibot.rule_draft (
   id              bigint generated always as identity primary key,

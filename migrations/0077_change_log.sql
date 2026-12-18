@@ -41,6 +41,20 @@
 --   select has_function_privilege('anon', 'public.kb_change_log(integer)', 'execute');  -- false
 --   select has_function_privilege('service_role', 'kaibot.change_log_add(text, text, text, jsonb)', 'execute'); -- false
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 77 then
+      raise exception '0077 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.change_log (
   id     bigint generated always as identity primary key,
   at     timestamptz not null default clock_timestamp(),

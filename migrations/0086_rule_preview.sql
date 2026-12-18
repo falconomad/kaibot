@@ -52,6 +52,20 @@
 --      and table_name = 'rule_signal_snapshot' and column_name ~ '(price|close|return|score|value|ret)';     -- 0
 --   after the first evening's job: select max(as_of), count(*) from kaibot.rule_signal_snapshot;  -- the last close
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 86 then
+      raise exception '0086 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- ---------- tables ----------
 create table if not exists kaibot.rule_signal_snapshot_run (
   as_of          date primary key,

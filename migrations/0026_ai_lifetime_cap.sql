@@ -20,6 +20,20 @@
 --   select public.kb_summary_spend();            -- as the owner: also "lifetime_usd" and "lifetime_cap": 150
 --   select has_function_privilege('authenticated', 'kaibot.llm_reserve_lifetime(text, text, numeric, numeric, numeric, numeric, integer)', 'execute');  -- false
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 26 then
+      raise exception '0026 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- Every AI dollar so far: the LLM ledger, the summaries, and the engine's reservations still open (TTL p_ttl_s).
 create or replace function kaibot.ai_lifetime_spent(p_ttl_s integer default 300) returns numeric
 language sql stable security definer set search_path = '' as $$

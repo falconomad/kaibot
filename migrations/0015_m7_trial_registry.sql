@@ -16,6 +16,20 @@
 -- Append-only, like the gate tables of 0010: nobody (engine, owner, dashboard) can update, delete or truncate.
 -- A trial that was run stays counted. The older kaibot.trial table (0001) is left as it is and is still read.
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 15 then
+      raise exception '0015 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.trial_registry (
   id         bigint generated always as identity primary key,
   logged_at  timestamptz not null default now(),                 -- when the row reached the database

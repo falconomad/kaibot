@@ -30,6 +30,20 @@
 --   select defaclrole::regrole, defaclnamespace::regnamespace, defaclacl from pg_default_acl
 --    where defaclobjtype = 'f';  -- anon and authenticated in no row; service_role in the public and kaibot rows
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 59 then
+      raise exception '0059 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 alter default privileges for role postgres in schema public revoke execute on functions from anon, authenticated;
 alter default privileges for role postgres revoke execute on functions from public;
 alter default privileges for role postgres in schema public grant execute on functions to service_role;

@@ -1,6 +1,20 @@
 -- 0007: M2 dashboard reads (stories S26-S31). All read-only, owner-checked, security definer, no direct table access.
 -- Sessions are US/Eastern trading dates: (ts at time zone 'America/New_York')::date.
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 7 then
+      raise exception '0007 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- Overview: + level segments (S23: what applies from which session), today's halts (S28 risk strip).
 create or replace function public.kb_overview(p_run bigint) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$

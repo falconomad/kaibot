@@ -39,6 +39,20 @@
 --   select count(*) from kaibot.helper;                                              -- 0 until the setup's step 2
 --   select tgname from pg_trigger where tgrelid = 'kaibot.owner'::regclass and not tgisinternal;   -- owner_not_helper
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 38 then
+      raise exception '0038 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.helper (
   user_id  uuid primary key references auth.users (id) on delete cascade,
   name     text not null check (length(name) between 1 and 60),

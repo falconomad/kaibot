@@ -41,6 +41,20 @@
 --          'execute');                                                                                     -- true
 --   select has_table_privilege('authenticated', 'kaibot.rule_experiment', 'select');                        -- false
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 83 then
+      raise exception '0083 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.rule_experiment (
   id              bigint generated always as identity primary key,
   rule_id         bigint not null unique references kaibot.user_rule (id),

@@ -46,6 +46,20 @@
 --   select has_function_privilege('anon', 'public.kb_planned_stop(text, timestamptz, text)', 'execute'); -- false
 --   select has_table_privilege('anon', 'kaibot.monitor_key', 'select');                               -- false
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 57 then
+      raise exception '0057 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 -- the dead-man's marks get a time (0055's table): the row `engine_error` says since when the state is `error`
 alter table kaibot.deadman_mark add column if not exists since timestamptz;
 insert into kaibot.deadman_mark (name, last_id) values ('engine_error', 0) on conflict (name) do nothing;

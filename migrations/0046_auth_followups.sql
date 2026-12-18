@@ -50,6 +50,20 @@
 
 begin;
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 46 then
+      raise exception '0046 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 alter table kaibot.invite add column if not exists revoked_at timestamptz;
 alter table kaibot.invite add column if not exists revoked_by uuid references auth.users (id) on delete set null;
 

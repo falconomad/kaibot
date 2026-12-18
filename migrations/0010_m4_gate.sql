@@ -3,6 +3,20 @@
 -- gate_report: every computed report, append-only. Nobody (engine, owner, dashboard) can update or delete either:
 -- the verdict "can't be bent". The dashboard reads only through kb_gate_report (owner-checked).
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 10 then
+      raise exception '0010 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create table if not exists kaibot.gate_random (
   run_id      bigint not null references kaibot.run(id),
   session     date not null,

@@ -30,6 +30,20 @@
 --     -- one row: kaibot_deadman | * 13-21 * * 1-5 | select kaibot.deadman_tick()
 --   select kaibot.deadman_tick();   -- outside market hours: 'market closed' (or 'weekend', 'market holiday')
 
+-- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
+-- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 51 then
+      raise exception '0051 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
 create or replace function kaibot.deadman_ping(p_kind text, p_msg text)
 returns bigint
 language plpgsql
