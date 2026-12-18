@@ -70,7 +70,7 @@ from zoneinfo import ZoneInfo
 
 from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
-from kaibot.broker.protocol import Broker, BrokerError, OrderRequest, names_client_order_id
+from kaibot.broker.protocol import Broker, BrokerError, NotSent, OrderRequest, names_client_order_id
 from kaibot.engine import order_path
 
 log = logging.getLogger(__name__)
@@ -107,6 +107,9 @@ LOST_UNANSWERED = f"{LOST} (its submit had no answer)"
 # new attempt (a new client id) at its next pass. Never `unknown`: that record's shares count as working, and a send
 # that found nothing else to do closed on it
 NOT_TAKEN = "not taken (rate limit)"
+# #1561 (audit 6, R6-3): the submit never left this process (no slot of the local request budget before its deadline,
+# broker/protocol.NotSent): rejected as not taken, like the venue's 429 (`fence.unproved`), never `unknown`
+NOT_SENT = "not taken (not sent: no request slot)"
 # #944 and the double-buy fix (soak seed 797035261): why a buy whose submit got no answer, then called lost, is not
 # sent again in its session
 LOST_BUY = "a buy called lost after its submit had no answer is not sent again on its day: the venue may have it"
@@ -464,6 +467,29 @@ class OrderManager:
             return last
         return None
 
+    def _fills_from(self) -> datetime | None:
+        """#1564 (audit 6, R6-6): where a journal that has booked no fill yet starts its read of the account's
+        fills: its first order, or the reconciliation's first look (`recon_fills_since`, engine/live_daily), or now;
+        the earliest of them, less FILL_LOOKBACK. Never the account's first fill: on a fresh journal (a move to
+        another machine) over a long history, that read was 50 pages of old fills that never reached today's.
+        None (from the start, as before) only when an order's time is not known."""
+        starts: list[datetime] = []
+        for r in self.orders.values():
+            if not r.created:
+                return None
+            t = _ts_or_none(r.created)
+            if t is None:
+                return None
+            starts.append(t)
+        for e in self.journal.entries(kinds=("recon_fills_since",)):
+            t = _ts_or_none((e[3] or {}).get("ts"))
+            if t is not None:
+                starts.append(t)
+        now = self.now()
+        if isinstance(now, datetime):
+            starts.append(now)
+        return min(starts) - FILL_LOOKBACK if starts else None
+
     # ---------------------------------------------------------------- writes
     def submit(self, req: OrderRequest, *, strategy: str, purpose: str, session: str, meta: dict | None = None,
                override_block: bool = False) -> OrderRecord:
@@ -501,6 +527,8 @@ class OrderManager:
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
                 if kind == "final":
                     self.refusals[coid] = str(r.reason)
+            elif kind == "not_taken" and isinstance(e, NotSent):  # #1561: nothing left this process
+                self._state(r, St.REJECTED, reason=f"{e.status}: {NOT_SENT}: {_reason(e)}")
             elif kind == "not_taken" and e.status == 429:  # (the kind first: a 429 naming the id is unknown)
                 self._state(r, St.REJECTED, reason=f"429: {NOT_TAKEN}: {_reason(e)}")
             elif kind == "not_taken":  # audit 4, E-4: 401 (or the front end's 403): the venue made no order
@@ -543,6 +571,8 @@ class OrderManager:
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
                 if kind == "final":
                     self.refusals[r.coid] = str(r.reason)
+            elif kind == "not_taken" and isinstance(e, NotSent):  # #1561: nothing left this process
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_SENT} on the resend")
             elif kind == "not_taken" and e.status == 429:  # the rate limit took nothing: the venue's word that it
                 # is not there (the kind first: a 429 whose body names the client order id says it IS there)
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN} on the resend")
@@ -996,7 +1026,7 @@ class OrderManager:
         return int(tag) if tag.isdigit() and len(tag) < 12 else self.run_id  # an id not cut: the run itself
 
     def read_fills(self) -> list[Fill]:
-        after = None if self.last_fill is None else self.last_fill - FILL_LOOKBACK
+        after = self._fills_from() if self.last_fill is None else self.last_fill - FILL_LOOKBACK
         # QA-Ops on #545: a refused fill (kept in `foreign`) may carry a time that cannot be read: it is left out of
         # the window instead of raising on every read (which froze the booking of every later fill)
         pending = [t for a in self.foreign.values() if a.get("transaction_time")
@@ -1231,13 +1261,16 @@ def refusal(e: BrokerError) -> str:
     - "not_taken": the venue answered and made no order, for a reason that passes: 401 (credentials refused; the
       12 Dec 08:57 UTC burst from Alpaca's front end), a 403 whose body is an HTML page (the front end's, not
       the venue's JSON refusal of the order) and 429 (the rate limit, soak of 30 Nov). A new attempt may go at
-      the next pass;
+      the next pass. So is #1561's `NotSent` (status 0, but no request left this process: the local budget had
+      no slot before the deadline);
     - "refused": any other 403 (buying power, a wash trade, the lease's fence): rejected, as before;
     - "final": 400, 404, 405, 422: the order itself is wrong (an asset not found or not active, a bad quantity):
       rejected, and an alarm (`OrderManager.refusals`)."""
     body = str(e.body or "")
     if names_client_order_id(body):  # fuzz 49018996752: body first, under ANY status (a 429, a 401, a 403 too)
         return "unknown"
+    if isinstance(e, NotSent):  # #1561 (audit 6, R6-3): the call never left this process: the venue has nothing
+        return "not_taken"
     if e.status in (401, 429):
         return "not_taken"
     if e.status == 403:

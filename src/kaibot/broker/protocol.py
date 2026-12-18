@@ -75,6 +75,12 @@ class BrokerError(RuntimeError):
         self.body = body
 
 
+class NotSent(BrokerError):
+    """#1561 (audit 6, R6-3): the call never left this process: the local request budget (config/sources.yaml) had no
+    slot before the call's deadline, so nothing was sent. Status 0 like "no answer", but definite: the venue cannot
+    have the order (engine/orders.refusal: "not_taken", a new attempt at the next pass)."""
+
+
 # Fuzz run 49018996752 (crash-3e874f29..., after audit 4 E-4): the venue's answer that it already HAS an order under
 # the client order id. Alpaca's only such body is the duplicate refusal, "client_order_id must be unique" (code
 # 40010001, which alone proves nothing: it is the code of any invalid request). It is recognised from the body under
