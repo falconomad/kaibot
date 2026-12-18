@@ -62,7 +62,24 @@ export interface Answer { available: boolean; as_of: string | null; positions: M
 /** One instance's memory: when upstream was last called, the last good answer, the last good SPY, and the call under way. */
 export interface Cache { called: number; good: { at: number; positions: Mark[] } | null; spy: Spy | null; flight: Promise<Answer> | null }
 export const newCache = (): Cache => ({ called: -Infinity, good: null, spy: null, flight: null });
-const CACHE = newCache();
+// X7-7 (#1681): one cache per caller (the `sub` of the session token), as api/extended.ts: inside the 10 s window an
+// answer is only ever given back to the account it was read for. Copied, not imported (one file per function).
+export const MAX_CALLERS = 16;
+const CACHES = new Map<string, Cache>();
+export function cacheFor(auth: string, caches: Map<string, Cache> = CACHES): Cache {
+  let id = auth;
+  try {
+    const sub = (JSON.parse(atob(auth.replace(/^Bearer /, "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>).sub;
+    if (typeof sub === "string" && sub) id = `sub:${sub}`;
+  } catch { /* not a readable token: the token itself is the key */ }
+  let c = caches.get(id);
+  if (!c) {
+    if (caches.size >= MAX_CALLERS) caches.delete(caches.keys().next().value as string);
+    c = newCache();
+    caches.set(id, c);
+  }
+  return c;
+}
 
 const NONE: Answer = { available: false, as_of: null, positions: [] };
 const SYMBOL = /^[A-Z0-9][A-Z0-9./]{0,11}$/;
@@ -200,7 +217,7 @@ async function ownerCheck(db: Db, f: Fetch): Promise<void> {
   if (obj(me)?.owner !== true) throw new RpcError(403, "42501");
 }
 
-export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clock: () => number = Date.now, cache: Cache = CACHE): Promise<Response> {
+export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clock: () => number = Date.now, cache?: Cache): Promise<Response> {
   if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
   const auth = req.headers.get("authorization") ?? "";
   if (!/^Bearer [\w.-]+$/.test(auth)) return json({ error: "sign in first" }, 401);
@@ -221,7 +238,7 @@ export async function handle(req: Request, env: Env, fetchFn: Fetch = fetch, clo
   if (!keyId || !secret) return json(NONE);
 
   // 3. and 4. the book and one GET, at most once in 10 seconds
-  return json(await marks(cache, db, fetchFn, keyId, secret, clock));
+  return json(await marks(cache ?? cacheFor(auth), db, fetchFn, keyId, secret, clock));
 }
 
 export async function GET(request: Request): Promise<Response> {

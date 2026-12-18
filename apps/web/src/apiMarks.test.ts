@@ -11,7 +11,7 @@
 // 5. SPY (stakeholder, 24 Nov 2026): its last trade and the close of the session before it, in the same snapshots
 //    call; a SPY it cannot read never fails the positions.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DATA_URL, KEEP_MS, MAX_HELD, MIN_GAP_MS, SNAPSHOTS_URL, TIMEOUT_MS, handle, newCache, snapshotsUrl, spyOf } from "../api/marks";
+import { DATA_URL, KEEP_MS, MAX_CALLERS, MAX_HELD, MIN_GAP_MS, SNAPSHOTS_URL, TIMEOUT_MS, cacheFor, handle, newCache, snapshotsUrl, spyOf } from "../api/marks";
 
 import SOURCE from "../api/marks.ts?raw";
 import VERCEL from "../vercel.json";
@@ -511,5 +511,23 @@ describe("vercel.json", () => {
   it("lists the function, with a short limit, and the SPA rewrite does not catch it", () => {
     expect(cfg.functions["api/marks.ts"].maxDuration).toBeLessThanOrEqual(10);
     expect(new RegExp(`^${cfg.rewrites[0].source}$`).test("/api/marks")).toBe(false);
+  });
+});
+
+// X7-7 (#1681): inside the 10 s window an answer goes back only to the account it was read for (as api/extended.ts).
+describe("one cache per caller", () => {
+  it("by the session's user id; an unreadable token has its own; at most MAX_CALLERS kept", () => {
+    const tok = (sub: string) => `Bearer h.${btoa(JSON.stringify({ sub })).replace(/=+$/, "")}.s`;
+    const m = new Map();
+    const a = cacheFor(tok("u1"), m), b = cacheFor(tok("u2"), m);
+    expect(a).not.toBe(b);
+    expect(cacheFor(tok("u1"), m)).toBe(a);
+    expect(cacheFor("Bearer abc.def.ghi", m)).not.toBe(a);
+    for (let i = 0; i < MAX_CALLERS + 3; i++) cacheFor(tok(`x${i}`), m);
+    expect(m.size).toBe(MAX_CALLERS);
+  });
+  it("the route uses the caller's cache when none is given", () => {
+    expect(SOURCE).toContain("cache ?? cacheFor(auth)");
+    expect(SOURCE).not.toMatch(/const CACHE = newCache\(\)/);
   });
 });
