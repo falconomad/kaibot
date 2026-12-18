@@ -22,6 +22,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
+ORIGIN_OK = "import sys\nprint(f\"'{sys.argv[-1]}' was made by the release workflow from a green soak\")\n"
 
 
 def load_hc():
@@ -416,6 +417,10 @@ def repo(tmp_path):
     (r / "scripts").mkdir(parents=True)
     for n in ("release.sh", "run_engine.sh", "engine_guard.sh"):
         shutil.copy(SCRIPTS / n, r / "scripts" / n)
+    # audit 6 O6-5 (#1553): --latest, an unpinned start and build_image.sh ask GitHub (release.sh --verify-origin ->
+    # scripts/auto_release.py). These tests are about the local rules: a stand-in verifier that confirms every tag
+    # (tests/unit/test_latest_verifies_origin_o6_5.py runs the real one against a stand-in GitHub)
+    (r / "scripts" / "auto_release.py").write_text(ORIGIN_OK)
     (r / ".gitignore").write_text("data/\nlogs/\n")
     g = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
     for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "one"]):
@@ -1859,7 +1864,7 @@ def test_a_long_release_record_is_still_a_release(repo, tmp_path):
     assert f"Release: rel-20261208-1@{rev(r, 'main')}" in x.stdout
 
 
-PIPE_INTO_QUIET_GREP = re.compile(r"\|\s*grep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*q")
+PIPE_INTO_QUIET_GREP = re.compile(r"(?<!\|)\|(?!\|)\s*grep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*q")  # a pipe, not `||`
 
 
 def test_no_pipefail_script_pipes_into_a_quiet_grep():
@@ -1870,6 +1875,13 @@ def test_no_pipefail_script_pipes_into_a_quiet_grep():
            for n, ln in enumerate(text.splitlines(), 1)
            if not ln.lstrip().startswith("#") and PIPE_INTO_QUIET_GREP.search(ln)]
     assert bad == []
+
+
+def test_the_quiet_grep_check_reads_a_pipe_not_an_or():
+    """O6-5 (#1553): `[ ... ] || grep -q pat <<<"$text"` is an or-list, not a pipe: no SIGPIPE to fear."""
+    assert PIPE_INTO_QUIET_GREP.search('git tag -l | grep -q "^rel-"')
+    assert PIPE_INTO_QUIET_GREP.search("cmd |grep -Eq x")
+    assert not PIPE_INTO_QUIET_GREP.search('[ "$rc" != 1 ] || grep -q "could not read" <<<"$text"')
 
 
 def test_the_hand_release_that_last_traded_stays_valid_by_name_and_commit_only():
