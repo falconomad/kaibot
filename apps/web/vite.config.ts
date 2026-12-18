@@ -84,7 +84,7 @@ export default defineConfig({
   // Tests read app.css as text (`?raw`) to check the focus and reduced-motion rules; by default vitest blanks CSS.
   // #1328: clock times are written in the viewer's zone first ("21:50 (15:50 ET)"); the tests run as the owner's
   // browser does, in Berlin, on every machine (CI's default is UTC).
-  test: { css: { include: /(app|v4tokens|tokens|notices|lists|since|haltchip|rules|headlines|potchart)\.css/ }, env: { TZ: "Europe/Berlin" },
+  test: { css: { include: /\.css/ }, env: { TZ: "Europe/Berlin" },
     setupFiles: ["src/test-setup.ts"] },
   build: {
     rollupOptions: {

@@ -16,6 +16,6 @@
 .rt-step { margin: 10px 0 0; font-size: var(--t-sm); }
 .rule-track-sm { margin: 4px 0 0; }
 .rule-track-sm ol { gap: 4px; }
-.rule-track-sm .rt-dot { width: 16px; height: 16px; font-size: 10px; }
+.rule-track-sm .rt-dot { width: 16px; height: 16px; font-size: 10px /* token-exempt: the step number inside a 16 px dot of the compact track (C7-4) */; }
 .rule-track-sm li::before { top: 8px; left: 18px; }
 .rule-track-sm .rt-words b { font-weight: 500; }
