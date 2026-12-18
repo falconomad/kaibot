@@ -37,28 +37,45 @@ export function yearMarks(s: Pt[]): { i: number; label: string }[] {
   return all.filter((_, j) => j % k === 0);
 }
 
-export function ResultChart({ series: s }: { series: Pt[] }) {
+/** C7-6 (#1614): the first point on or after a date (YYYY-MM-DD...), or null when the date is outside the series. */
+export function indexFrom(s: Pt[], date: string | null | undefined): number | null {
+  if (!date || s.length < 2) return null;
+  const d = date.slice(0, 10);
+  if (d <= s[0].d.slice(0, 10) || d > s[s.length - 1].d.slice(0, 10)) return null;
+  const i = s.findIndex((p) => p.d.slice(0, 10) >= d);
+  return i > 0 ? i : null;
+}
+
+/** `unseenFrom`: the test's "kept unseen from" date (C7-6): the part after it is shaded and labelled. `frozenOn`: the day
+ *  the rule was frozen, marked with a line when it falls inside the series (the test's prices usually end before it). */
+export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: { series: Pt[]; unseenFrom?: string | null; frozenOn?: string | null }) {
   const [boxRef, bw] = useChartWidth<HTMLElement>(640);
   const W = Math.max(280, bw);
   const [hover, setHover] = useState<number | null>(null);
+  // C7-6: when the unseen prices start after the series (the usual case: the test does not look at them), a band at the
+  // right end stands for them. No line is drawn in it: there is nothing to draw, and its width is not to scale.
+  const after = !!unseenFrom && s.length > 1 && unseenFrom.slice(0, 10) > s[s.length - 1].d.slice(0, 10);
+  const band = after ? Math.max(64, Math.round((W - M.l - M.r) * 0.16)) : 0;
+  const R = M.r + band;
   const g = useMemo(() => {
     const rule = s.map((x) => (x.rule / s[0].rule) * 100), spy = s.map((x) => (x.spy / s[0].spy) * 100);
     const lo = Math.min(...rule, ...spy), hi = Math.max(...rule, ...spy);
-    const xs = (i: number) => M.l + (i / (s.length - 1)) * (W - M.l - M.r);
+    const xs = (i: number) => M.l + (i / (s.length - 1)) * (W - M.l - R);
     const ys = (v: number) => M.t + (1 - (v - lo) / (hi - lo || 1)) * (H - M.t - M.b);
     const path = (vs: number[]) => vs.map((v, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
     let peak = -Infinity;
     const dd = rule.map((v) => { peak = Math.max(peak, v); return ((peak - v) / peak) * 100; });
     const ddMax = Math.max(...dd, 0.0001);
     const top = H + 6, depth = S - 28;
-    const strip = `M${M.l},${top} ` + dd.map((d, i) => `L${xs(i).toFixed(1)},${(top + (d / ddMax) * depth).toFixed(1)}`).join(" ") + ` L${W - M.r},${top} Z`;
+    const strip = `M${M.l},${top} ` + dd.map((d, i) => `L${xs(i).toFixed(1)},${(top + (d / ddMax) * depth).toFixed(1)}`).join(" ") + ` L${W - R},${top} Z`;
     const deepest = dd.indexOf(Math.max(...dd));
     return { rule, spy, lo, hi, xs, ys, path, dd, ddMax, strip, deepest, top, depth };
-  }, [s, W]);
+  }, [s, W, R]);
   const years = useMemo(() => yearRows(s), [s]);
   const marks = useMemo(() => yearMarks(s), [s]);
-  const scrub = scrubHandlers((i) => setHover(i), (e) => pointAt(e.clientX, (e.currentTarget as Element).getBoundingClientRect(), W, M.l, M.r, s.length));
+  const scrub = scrubHandlers((i) => setHover(i), (e) => pointAt(e.clientX, (e.currentTarget as Element).getBoundingClientRect(), W, M.l, R, s.length));
   const n = s.length - 1, at = hover ?? n;
+  const ui = indexFrom(s, unseenFrom), fi = indexFrom(s, frozenOn);
   const last = g.rule[n], lastSpy = g.spy[n];
   return (
     <figure className="rules-chart result-chart" style={{ margin: 0 }} ref={boxRef}>
@@ -68,9 +85,27 @@ export function ResultChart({ series: s }: { series: Pt[] }) {
         <span><span className="rules-key pot" aria-hidden="true" /> rule <b>{g.rule[at].toFixed(0)}</b></span>{" "}
         <span><span className="rules-key spy" aria-hidden="true" /> same in SPY <b>{g.spy[at].toFixed(0)}</b></span>{" "}
         <span>{g.dd[at] < 0.05 ? "at its peak" : `${g.dd[at].toFixed(1)}% below peak`}</span>
+        {ui !== null && hover !== null && hover >= ui && <span className="result-unseen-tag">kept unseen</span>}
       </p>
       <svg viewBox={`0 0 ${W} ${H + S}`} role="img" {...scrub}
-        aria-label={`From 100 at the start: the rule ends at ${last.toFixed(0)}, the same amount in SPY at ${lastSpy.toFixed(0)}. Below: how far the rule was below its peak, deepest ${g.ddMax.toFixed(1)}%.`}>
+        aria-label={`From 100 at the start: the rule ends at ${last.toFixed(0)}, the same amount in SPY at ${lastSpy.toFixed(0)}.${ui !== null ? ` Shaded from ${dateWord(s[ui].d)}: the prices this test kept unseen.` : after ? ` Prices from ${dateWord(unseenFrom!)} on were kept unseen by this test and are not drawn.` : ""} Below: how far the rule was below its peak, deepest ${g.ddMax.toFixed(1)}%.`}>
+        {/* C7-6: the part kept unseen, shaded behind the lines, with its start marked and named */}
+        {ui !== null && <g className="result-unseen">
+          <rect x={g.xs(ui)} y={M.t} width={Math.max(0, W - M.r - g.xs(ui))} height={H - M.t - M.b} fill="var(--surface-2)" />
+          <line x1={g.xs(ui)} x2={g.xs(ui)} y1={M.t} y2={H - M.b} stroke="var(--ink)" strokeWidth="1" />
+          <text className="axis" x={g.xs(ui) + (g.xs(ui) > W - M.r - 96 ? -4 : 4)} y={M.t + 12} textAnchor={g.xs(ui) > W - M.r - 96 ? "end" : "start"} fill="var(--ink)">
+            kept unseen →</text>
+        </g>}
+        {band > 0 && <g className="result-unseen">
+          <rect x={W - R + 6} y={M.t} width={band - 6} height={H - M.t - M.b} fill="var(--surface-2)" stroke="var(--rule-strong)" strokeDasharray="3 3" />
+          <text className="axis" x={W - R + 6 + (band - 6) / 2} y={M.t + 16} textAnchor="middle" fill="var(--ink)">kept</text>
+          <text className="axis" x={W - R + 6 + (band - 6) / 2} y={M.t + 30} textAnchor="middle" fill="var(--ink)">unseen</text>
+          <text className="axis num" x={W - R + 6 + (band - 6) / 2} y={H - 6} textAnchor="middle" fill="var(--slate)">from {unseenFrom!.slice(0, 4)}</text>
+        </g>}
+        {fi !== null && <g className="result-frozen">
+          <line x1={g.xs(fi)} x2={g.xs(fi)} y1={M.t} y2={H - M.b} stroke="var(--ink)" strokeWidth="1" strokeDasharray="4 3" />
+          <text className="axis" x={g.xs(fi) - 4} y={M.t + 26} textAnchor="end" fill="var(--ink)">frozen</text>
+        </g>}
         {[g.hi, g.lo].map((v, k) => (
           <g key={k}>
             <line x1={M.l} x2={W - M.r} y1={g.ys(v)} y2={g.ys(v)} stroke="var(--rule)" strokeWidth="0.5" strokeDasharray="2 3" />
@@ -87,7 +122,7 @@ export function ResultChart({ series: s }: { series: Pt[] }) {
         <path d={g.path(g.spy)} fill="none" stroke="var(--s-spy)" strokeWidth="2" strokeDasharray="2 4" strokeLinecap="round" />
         <path d={g.path(g.rule)} fill="none" stroke="var(--s-pot)" strokeWidth="2" strokeLinejoin="round" />
         <path d={g.strip} fill="var(--surface-2)" stroke="var(--rule-strong)" strokeWidth="1" />
-        <text className="axis num" x={Math.min(Math.max(g.xs(g.deepest), M.l + 44), W - M.r - 44)} y={g.top + g.depth + 16} textAnchor="middle" fill="var(--slate)">
+        <text className="axis num" x={Math.min(Math.max(g.xs(g.deepest), M.l + 44), W - R - 44)} y={g.top + g.depth + 16} textAnchor="middle" fill="var(--slate)">
           deepest fall</text>
         {hover !== null && <g aria-hidden="true">
           <line x1={g.xs(hover)} x2={g.xs(hover)} y1={M.t} y2={g.top + g.depth} stroke="var(--stale)" strokeWidth="1" strokeDasharray="3 3" />
@@ -98,6 +133,9 @@ export function ResultChart({ series: s }: { series: Pt[] }) {
       <figcaption className="muted rules-note">
         From 100 at the start · <span className="rules-key pot" aria-hidden="true" /> the rule · <span className="rules-key spy" aria-hidden="true" /> the same amount in SPY · grey: below its peak
         {s.length > 1 && <> · {dateWord(s[0].d)} to {dateWord(s[n].d)}</>}
+        {ui !== null && <> · <b>shaded: kept unseen from {dateWord(s[ui].d)}</b> by this test</>}
+        {after && <> · <b>right: kept unseen from {dateWord(unseenFrom!)}</b>, prices this test did not look at (not drawn)</>}
+        {frozenOn && <> · frozen on {dateWord(frozenOn)}{fi === null && s.length > 1 && frozenOn.slice(0, 10) > s[n].d.slice(0, 10) ? ", after the last price in this test" : ""}</>}
       </figcaption>
       {years.length > 1 && (
         <table className="list result-years" aria-label="Year by year">
