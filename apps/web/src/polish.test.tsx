@@ -38,10 +38,10 @@ describe("type and the font swap", () => {
       for (const ch of "éü€") expect(r.has(ch.codePointAt(0)!)).toBe(true);
     }
   });
-  it("no other host holds up the first paint: no stylesheet from another host (X7-4, #1674), and the data API and the logo host are connected early (#297)", () => {
+  it("no other host holds up the first paint: no stylesheet from another host (X7-4, #1674), and the data API is connected early (#297)", () => {
     expect(indexHtml.match(/<link[^>]*rel="stylesheet"[^>]*>/g)).toBeNull();
     expect(indexHtml.match(/<link rel="preconnect"[^>]*>/g)).toEqual([
-      '<link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />', '<link rel="preconnect" href="https://cdn.tickerlogos.com" crossorigin />']);
+      '<link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />']);   // logos come from this site (P7-9, #1640)
   });
   it("letter spacing per type step: hero -0.035em, title -0.03em, heading -0.01em, caps +0.08em", () => {
     expect(css).toMatch(/\.home-hero \.hero \{[^}]*letter-spacing: -0\.035em/);

@@ -3,8 +3,8 @@ import meta from "virtual:kb-logo-meta";
 import tiles from "virtual:kb-logo-tiles";
 import type { TileColours } from "../data/logodata";
 import {
-  TICKER, TICKERLOGOS, cachedTile, firstSample, hasImage, isBroken, keepImage, lookupDomain, markBroken, peekDomain, sampleAndStore,
-  tickerLogo,
+  TICKER, TICKERLOGOS, cachedTile, firstSample, hasImage, isBroken, keepImage, lookupDomain, markBroken, ownLogoUrl, peekDomain,
+  sampleAndStore, tickerLogo,
 } from "../lib/logos";
 
 /** Logo and domain per stock (the build's cut of symbols.json, data/logodata.ts): the names are not in the first load,
@@ -95,8 +95,9 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
   if (src)
     return (
       <span className="badge logo" style={{ ...box, "--tile-bg": tile.bg, "--tile-pad": `${tile.pad}%` } as CSSProperties} {...sr}>
-        <img key={src} src={src} alt="" width={size} height={size} loading={kept ? "eager" : "lazy"} decoding={kept ? "sync" : "async"}
-          referrerPolicy="no-referrer" crossOrigin={cdn ? "anonymous" : undefined} className={loaded || kept ? "loaded" : undefined}
+        {/* P7-9 / X7-6: loaded from kaibo's own address (lib/logos.ts ownLogoUrl), so no CORS is needed for the colour */}
+        <img key={src} src={ownLogoUrl(src)} alt="" width={size} height={size} loading={kept ? "eager" : "lazy"} decoding={kept ? "sync" : "async"}
+          referrerPolicy="no-referrer" className={loaded || kept ? "loaded" : undefined}
           onLoad={(e: SyntheticEvent<HTMLImageElement>) => {
             const img = e.currentTarget;
             keepImage(src, img);
