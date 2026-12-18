@@ -8,11 +8,12 @@ import { emptyOverview, paperRun } from "./testkit";
 import { Controls } from "./Controls";
 import { intentKeys } from "../lib/intentkey";
 
-const sent = vi.hoisted(() => ({ calls: [] as { kind: string; payload: unknown; idem: string }[], fail: 0 }));
+const sent = vi.hoisted(() => ({ calls: [] as { kind: string; payload: unknown; idem: string }[], fail: 0, hold: null as Promise<void> | null }));
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
   return { ...kit, api: { command: async (kind: string, payload: unknown, idem: string) => {
     sent.calls.push({ kind, payload, idem });
+    if (sent.hold) await sent.hold;
     if (sent.fail > 0) { sent.fail--; throw new Error("network down"); }
     return { queued: true };
   } } };
@@ -22,7 +23,7 @@ const run = paperRun({ level: "balanced" });
 const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-beforeEach(() => { sent.calls = []; sent.fail = 0; });
+beforeEach(() => { sent.calls = []; sent.fail = 0; sent.hold = null; });
 afterEach(async () => { await unmount(); });
 
 describe("Controls: level change and command keys", () => {
@@ -36,10 +37,13 @@ describe("Controls: level change and command keys", () => {
     await mount(<Controls run={run} overview={emptyOverview(run)} />);
     await act(async () => { button("Pause buying").click(); });
     await settle();
+    // S7-25: while the pause waits for the engine the button takes it back (a resume); then a pause again
+    await act(async () => { button("Keep buying (take back the pause)").click(); });
+    await settle();
     await act(async () => { button("Pause buying").click(); });
     await settle();
-    expect(sent.calls).toHaveLength(2);
-    expect(sent.calls[0].idem).not.toBe(sent.calls[1].idem);
+    expect(sent.calls.map((c) => c.kind)).toEqual(["pause", "resume", "pause"]);
+    expect(sent.calls[0].idem).not.toBe(sent.calls[2].idem);
   });
 });
 
@@ -53,6 +57,25 @@ describe("W6-1 (#1575): a queued resume can be taken back", () => {
     await settle();
     expect(sent.calls.map((c) => c.kind)).toEqual(["pause"]);
     expect(document.querySelector(".pause-line")?.textContent).toContain("until then you can take it back");
+  });
+});
+
+describe("S7-25 (#1658): Pause buying shows the tap at once", () => {
+  it("Sending… until answered; then the receipt from the answer, and the button offers to take it back", async () => {
+    let release = () => {};
+    sent.hold = new Promise<void>((r) => { release = r; });
+    await mount(<Controls run={run} overview={emptyOverview(run)} />);
+    await act(async () => { button("Pause buying").click(); });
+    await settle();
+    const b = button("Sending…");
+    expect(b).toBeTruthy();
+    expect(b.disabled).toBe(true);
+    expect(b.getAttribute("aria-busy")).toBe("true");
+    await act(async () => { release(); });
+    await settle();
+    // the overview does not list the command yet: the page's own answer stands for it
+    expect(document.querySelector(".pause-line")?.textContent).toMatch(/^Pause sent .* · waiting for the engine to apply it · until then you can take it back/);
+    expect(button("Keep buying (take back the pause)")).toBeTruthy();
   });
 });
 
