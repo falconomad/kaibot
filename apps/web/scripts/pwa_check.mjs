@@ -26,6 +26,11 @@ export function check(dist) {
   need(existsSync(join(dist, "apple-touch-icon.png")), "apple-touch-icon.png is missing");
   need(/<meta name="apple-mobile-web-app-capable" content="yes"/.test(html), "index.html lacks apple-mobile-web-app-capable");
   need(/<meta name="viewport" content="[^"]*width=device-width/.test(html), "index.html lacks a phone viewport");
+  // D7-8 (#1667): every iOS launch image a tag names is in the build; none is in the service worker's shell
+  const launch = [...html.matchAll(/<link rel="apple-touch-startup-image" media="[^"]+" href="\/([^"]+)"/g)].map((x) => x[1]);
+  need(launch.length > 0, "index.html links no iOS launch image (apple-touch-startup-image)");
+  for (const f of launch) need(existsSync(join(dist, f)), `launch image ${f} is missing`);
+  need(!/\/launch\//.test(read("sw.js") ?? ""), "the service worker precaches a launch image");
 
   let m = null;
   try { m = link ? JSON.parse(read(link) ?? "") : null; } catch { m = null; }
