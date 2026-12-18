@@ -1132,6 +1132,12 @@ class CorporateActions:
             # late booking) and Alpaca paid no cash in lieu: its flat count says nothing about the fraction. The
             # fraction stays in the ledger, so the venue's sale of it (34.5, not 34) is booked against it
             kept = True
+        if not cil > 0 and frac > 1e-9 and venue is not None and abs(r - 1.0) > 1e-9 \
+                and abs(float(venue) - sum(s.qty for s in holders)) <= 1e-6:
+            # #1593 E46-6: the venue still holds the pre-split count (the paper account does not apply splits,
+            # #1179): it paid no cash in lieu, so none is booked at a guessed price. The fraction stays in the
+            # ledger (not sold: the venue's count is whole) and the share check shows the split it has not applied
+            kept = True
         if cil > 0 and frac > 1e-9 and not kept:
             px = cil / frac
         if px is None:
