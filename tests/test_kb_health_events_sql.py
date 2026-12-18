@@ -25,9 +25,14 @@ needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Po
 OWNER, OTHER = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
 
 
+LEVEL_GUARD = re.compile(r"do \$kb_level\$.*?\$kb_level\$;\n", re.S)
+
+
 def _sql(path: Path) -> str:
-    """The statements of a migration file, without its comment lines."""
-    return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("--")).strip()
+    """The statements of a migration file, without its comment lines and without #1519's schema-level guard (each
+    file's own number; tests/test_migration_level_guard_sql.py checks it), so two files' bodies compare as before."""
+    text = LEVEL_GUARD.sub("", path.read_text(), count=1)
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("--")).strip()
 
 
 def _types(sql: str) -> list[str]:
