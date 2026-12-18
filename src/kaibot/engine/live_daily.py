@@ -2954,7 +2954,7 @@ class LiveDaily:
         if self.shadow is None:
             return
         try:
-            from kaibot.agents.preopen_shadow import EVENT, KIND, event_body
+            from kaibot.agents.preopen_shadow import ALARM_EVENT, EVENT, KIND, alarm_event, event_body
 
             for rule, session in self.shadow.finished():
                 rec = self.shadow.collect(rule, date.fromisoformat(session))
@@ -2962,6 +2962,9 @@ class LiveDaily:
                     continue
                 self.journal.append(KIND, rec)
                 self.event(EVENT, event_body(rec))
+                alarm = alarm_event(rec)  # A6-4 (#1704): failed ALARM_AFTER sessions in a row: a health event
+                if alarm is not None:
+                    self.event(ALARM_EVENT, alarm)
         except Exception:
             log.exception("shadow pre-open record not journalled (no effect on the plan or the orders)")
 

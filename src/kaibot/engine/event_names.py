@@ -195,6 +195,13 @@ HEALTH: tuple[Event, ...] = (
     Event("buy_skipped_halted", "warn", "A planned buy was not sent: the stock is halted at its exchange"),
     Event("sale_held_halted", "warn",
           "A due sale is held: the stock is halted at its exchange (it goes out once trading resumes)"),
+    # 0088: #1525 (audit 6, D6-4) the trade-halt feed's health, written by the engine's main loop
+    Event("halt_feed_unknown", "warn",
+          "Trade-halt feed unknown for 10+ minutes: the halt check before buys and sales is off"),
+    Event("halt_feed_ok", "info", "Trade-halt feed back"),
+    # 0088: A6-4 (#1704) the shadow pre-open review failed 3+ sessions in a row (live_daily._shadow_collect)
+    Event("preopen_shadow_failing", "warn",
+          "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)"),
 )
 
 PENDING: tuple[Event, ...] = ()

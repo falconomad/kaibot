@@ -37,9 +37,9 @@ def test_0084_is_0055s_kb_health_with_only_the_new_types_added():
 
 
 def test_0084_lists_exactly_the_registry_with_the_halt_events():
-    assert _types(_kb_health(M84)) == list(en.HEALTH_NAMES)
-    assert list(en.HEALTH_NAMES)[-2:] == ["buy_skipped_halted", "sale_held_halted"]
-    assert en.PENDING == ()
+    listed = _types(_kb_health(M84))
+    assert listed == list(en.HEALTH_NAMES)[:len(listed)]  # later kb_health migrations (0088) only add at the end
+    assert listed[-2:] == ["buy_skipped_halted", "sale_held_halted"]
     assert {en.severity(n) for n in ("buy_skipped_halted", "sale_held_halted")} == {"warn"}
 
 
