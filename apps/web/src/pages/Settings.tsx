@@ -152,7 +152,7 @@ export function Settings() {
       <section className="card" aria-labelledby="acct-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
         <div style={{ flex: "1 1 300px" }}>
           <h2 id="acct-h" style={{ marginBottom: 4 }}>Account</h2>
-          <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Signed in as the owner · Alpaca paper account · data on Supabase</span>
+          <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Signed in as the owner · paper money only, never real money</span>
           <span className="muted" style={{ display: "block", fontSize: "var(--t-cap)", marginTop: 4 }}>Signing out also turns off notifications on this device.</span>
         </div>
         {/* W6-31 (#1599): signing out also stops this device's notifications (lib/pushcheck.pushSignOut) */}

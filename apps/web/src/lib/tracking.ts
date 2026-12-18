@@ -74,10 +74,12 @@ export function ageText(t: Tracking, now: Date): { text: string; stale: boolean 
   return { stale, text: `${date ? `From the report of ${date}` : "From the latest report"}${stale ? `, ${days} days old` : ""}.${newer}` };
 }
 
-/** "Average gap 48.3 bp a session (allowed: 10 bp)." */
+/** S7-11 (#1651): a gap in basis points as a per cent a non-engineer reads: 52.4 bp -> "0.52%". */
+export const bpPct = (bp: number) => `${(bp / 100).toFixed(2)}%`;
+/** "Average gap 0.48% a day over 12 days (allowed: 0.10%)." */
 export function gapText(t: Tracking): string | null {
   if (t.meanAbsBp === null) return null;
-  return `Average gap ${t.meanAbsBp.toFixed(1)} bp a session over ${t.compared} session${t.compared === 1 ? "" : "s"} (allowed: ${t.toleranceBp} bp).`;
+  return `Average gap ${bpPct(t.meanAbsBp)} a day over ${t.compared} trading day${t.compared === 1 ? "" : "s"} (allowed: ${bpPct(t.toleranceBp)}).`;
 }
 
 /** The two lines for the pot chart (#1291): the pot as the live sessions compound from `start`, and the same rule
