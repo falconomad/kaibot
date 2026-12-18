@@ -35,7 +35,8 @@ WRITES: dict[str, set[str]] = {
     "news_cluster": IU | {"delete"},
     **{t: {"insert"} for t in ("event", "gate_random", "gate_report", "trial_registry")},
 }
-NO_SELECT = {"change_log"}  # 0077: the change log is for the owner's functions only
+NO_SELECT = {"change_log",  # 0077: the change log is for the owner's functions only
+             "deadman_key_probe"}  # 0093: the dead-man's key probe is the database's own (revoke all)
 # the audit's examples: each must be closed to writes with the key
 CLOSED = ("level_limit", "config", "config_draft", "config_theme", "config_universe", "strategy_registry",
           "market_calendar_exception", "deadman_pass", "deadman_mark", "invite", "profile", "monitor_key", "user_rule",
