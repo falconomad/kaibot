@@ -20,7 +20,7 @@ import { primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
 import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
-import { prefetchStart, rememberSeen } from "./lib/startup";
+import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
@@ -73,7 +73,10 @@ watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
 // book, pot line and health of the run shown last) go out now, beside the ownership check, not one after another.
 rememberSeen(qc);
 void supa.auth.getSession().then(({ data }) => {
-  if (data.session && !needsCode(aalOf(data.session))) prefetchStart(qc);
+  if (data.session && !needsCode(aalOf(data.session))) {
+    prefetchStart(qc);
+    preloadPath(window.location.pathname); // P7-6 (#1637): a deep link's page code, beside the data
+  }
 }).catch(() => { /* the gate asks again and shows its own state */ });
 
 /** An old address to a new one, keeping the query string (and a hash of its own, else the old one's). */

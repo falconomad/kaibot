@@ -9,7 +9,7 @@ vi.mock("./api", () => ({ api: new Proxy({}, { get: (_t, k) => (...a: unknown[])
 const store = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
 
-import { SEEN_KEY, prefetchStart, rememberSeen, startRun } from "./startup";
+import { SEEN_KEY, prefetchStart, rememberSeen, routeFor, startRun } from "./startup";
 
 beforeEach(() => { calls.length = 0; store.clear(); });
 
@@ -49,5 +49,17 @@ describe("lib/startup", () => {
     await qc.fetchQuery({ queryKey: ["runs"], queryFn: async () => [{ id: 5, kind: "replay" }] });
     await qc.fetchQuery({ queryKey: ["overview", 5], queryFn: async () => ({}) });
     expect(JSON.parse(store.get(SEEN_KEY)!)).toEqual({ id: 5, paper: false });
+  });
+});
+
+describe("P7-6: the lazy route an address opens", () => {
+  it("maps addresses to their route, exact first, and nothing for Home or an unknown address", () => {
+    expect(routeFor("/positions")).toBe("/positions");
+    expect(routeFor("/positions/")).toBe("/positions");
+    expect(routeFor("/positions/12")).toBe("/positions/:id");
+    expect(routeFor("/rule/rules")).toBe("/rule/rules");
+    expect(routeFor("/rule/rules/new")).toBe("/rule/rules/:id");
+    expect(routeFor("/safety")).toBe("/safety");
+    for (const p of ["/", "/nope", "/positions/12/x", "/register", ""]) expect(routeFor(p), p).toBeNull();
   });
 });
