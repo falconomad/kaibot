@@ -12,6 +12,8 @@ import { experimentView, findExperiment } from "../lib/experiment";
 import { library } from "../lib/rulesApi";
 import { BUDGET_WHY, GROUPS, budgetLine, groupOf, stateLine, type Group, type StoredRule } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
+import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
+import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
 import "./rule.css";
 import "./rules.css";
@@ -67,6 +69,15 @@ export function Rules() {
             <span className="row-end" aria-hidden="true">›</span>
           </Link></li>
         </ul>
+        {/* C7-2 (#1611): the rule that trades today, copied into a draft (the closest the rule card can write it) */}
+        <p className="rules-live-acts"><button type="button" className="rules-btn" onClick={() => nav(`${RULES}/new`, { state: { template: LIVE_TEMPLATE.id } })}>
+          Copy into a draft</button></p>
+      </section>
+
+      <section aria-labelledby="start-h" className="rules-group">
+        <h2 id="start-h" className="section-h">Start from</h2>
+        <p className="muted rules-starters-note">{TEMPLATES_NOTE}</p>
+        <TemplateCards onPick={(t) => nav(`${RULES}/new`, { state: { template: t.id } })} />
       </section>
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {

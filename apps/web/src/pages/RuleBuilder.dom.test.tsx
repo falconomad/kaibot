@@ -10,6 +10,8 @@ import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
 import { RuleScreen } from "./RuleResult";
+import { RuleBuilder } from "./RuleBuilder";
+import { TEMPLATES } from "../lib/ruleTemplates";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],
   lists: [] as { name: string; symbols: string[]; updated_at: string }[] }));
@@ -203,5 +205,37 @@ describe("B7-4 (#1621): the list-size rule, said where the list is chosen", () =
     await act(async () => { (document.querySelector('button[aria-label="10 stocks"]') as HTMLButtonElement).click(); });
     expect(document.querySelector(".rules-stepper output")?.textContent).toBe("10 stocks");
     expect(page()).not.toMatch(/at least 20/);
+  });
+});
+
+describe("C7-2 (#1611): Start from", () => {
+  it("R3 shows the examples in words with no figure, and 'Copy into a draft' for the live rule", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    const cards = [...document.querySelectorAll(".rules-starter")];
+    expect(cards.length).toBe(TEMPLATES.length);
+    expect(cards[0].getAttribute("aria-label")).toBe("Start from: Like the rule that trades today");
+    expect(document.querySelector(".rules-starters")!.textContent).not.toMatch(/a year|return|beat|backtest/i);
+    expect(page()).toContain("no example has been tested for you, and testing one uses one of your tests");
+    expect(button("Copy into a draft")).toBeDefined();
+  });
+  it("a new rule from an example has its fields, each marked suggested, and no reason written for her", async () => {
+    await mount(<RuleBuilder rule={null} template={TEMPLATES[1]} />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle(1000);
+    expect(page()).toContain("Started from the example “12-month leaders, monthly”");
+    expect(document.querySelectorAll(".rules-suggested").length).toBeGreaterThanOrEqual(5);
+    expect((document.querySelector("#rule-why") as HTMLTextAreaElement).value).toBe("");
+    expect(db.saves).toHaveLength(1);
+    expect((db.saves[0] as { rule: { signals: string[]; cadence: unknown } }).rule).toMatchObject({ signals: ["mom_12_1"], cadence: { every: "month" } });
+  });
+  it("the builder's sheet replaces the card with an example", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await act(async () => { button("Start from an example…")!.click(); });
+    await act(async () => { (document.querySelector('button[aria-label="Start from: Near their highs"]') as HTMLButtonElement).click(); });
+    await settle();
+    expect(page()).toContain("Started from the example “Near their highs”");
+    expect((document.querySelector("#rule-name") as HTMLInputElement).value).toBe("Near their highs");
+    expect((document.querySelector("#rule-why") as HTMLTextAreaElement).value).toBe("Calm leaders keep leading.");
   });
 });
