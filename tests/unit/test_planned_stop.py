@@ -62,7 +62,7 @@ def test_stop_records_until_the_next_start_and_hold_until_cleared(world, capsys)
     assert ps.main(["clear", "--env-file", str(env)]) == 0
     (p1, a1, key, auth), (_, a2, _, _), (_, a3, _, _) = calls
     assert p1 == "/rest/v1/rpc/kb_planned_stop" and key == "sb_secret_x" and auth is None
-    assert a1["p_action"] == "stop" and a1["p_until"] == "2026-12-07T15:30:00+01:00"
+    assert a1["p_action"] == "stop" and a1["p_until"] == "2026-12-07T13:30:00+01:00"  # O6-11: 13:00 Berlin + 30 min
     assert a2["p_until"] is None and a3 == {"p_action": "clear"}
     out = capsys.readouterr()
     assert "sb_secret_x" not in out.out + out.err and "planned stops cleared: 2" in out.out

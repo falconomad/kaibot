@@ -49,7 +49,7 @@ engine by itself, restart it after a crash, raise an alarm when something is wro
 
 | Agent (`~/Library/LaunchAgents`) | When | What |
 |---|---|---|
-| `com.kaibot.engine` | at login, every weekday at 15:00 Mac time, and about a minute after a crash | `scripts/service_run.sh engine` → `scripts/run_engine.sh` (Docker or Python, chosen at install). The engine itself waits for the broker's session (holidays and early closes come from Alpaca's calendar), so starting early is harmless. It keeps running overnight and over the weekend; `caffeinate -i -s -w <engine pid>` keeps the Mac awake while it runs (next section). |
+| `com.kaibot.engine` | at login, every weekday at 13:00 Mac time (07:00 or 08:00 New York; audit 6 O6-11), and about a minute after a crash | `scripts/service_run.sh engine` → `scripts/run_engine.sh` (Docker or Python, chosen at install). The engine itself waits for the broker's session (holidays and early closes come from Alpaca's calendar), so starting early is harmless. It keeps running overnight and over the weekend; `caffeinate -i -s -w <engine pid>` keeps the Mac awake while it runs (next section). |
 | `com.kaibot.daily` | 03:15 Tuesday-Saturday (after each US session is complete) | rotate logs, back up local files, refresh the daily bar store (`scripts/fetch_daily.sh`; skip with `KAIBOT_DAILY_FETCH=0` in the `.env` or the plist; only 0 or 1 counts); the Alpha Vantage batch once a day (#891, `KAIBOT_AV_EARNINGS=0` leaves it out; [alphavantage.md](alphavantage.md)); last, it installs or updates `com.kaibot.collect-alt` when that agent is missing or differs (#376) |
 | `com.kaibot.collect-alt` | 00:45 and 08:15 every day, Mac time, and at login (once per day) | the new-listing watch (#376): `scripts/service_run.sh collect-alt` → `scripts/collect_alt.py --source listings` (log `logs/collect_alt.log`; a Healthchecks `/log` ping, never `/fail`; `KAIBOT_COLLECT_ALT=0` turns it off). A shadow collector: the engine never reads it ([alt_data.md](alt_data.md)) |
 
@@ -96,7 +96,7 @@ Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (Python mode; Do
 | see what is going on | `./scripts/service.sh status` / `./scripts/service.sh logs` |
 | test keys, connections and the Mac's sleep setting | `./scripts/run_engine.sh --check` (read-only: at any time, also beside the running engine) |
 | run newer code | `./scripts/release.sh --latest` (when you pin), then `./scripts/service.sh restart`, outside 09:30-16:00 New York. Never `git pull` in this folder |
-| stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released, broker-held stops stay). It starts again next weekday at 15:00 or at the next login. |
+| stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released, broker-held stops stay). It starts again next weekday at 13:00 or at the next login. |
 | stop until I say so | `./scripts/service.sh hold` (survives reboots), later `./scripts/service.sh unhold` |
 | start now | `./scripts/service.sh start` |
 | go back to starting by hand | `./scripts/uninstall_service.sh`, then `./scripts/run_engine.sh` as before |
