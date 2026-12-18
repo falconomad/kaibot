@@ -548,6 +548,33 @@ def halt_feed_step(eng, status):
     return {**status, "halts": block} if isinstance(status, dict) else status
 
 
+DAILY_SAFETY_PARTS = ("ca", "entry_checks", "quotes", "halts")  # of the daily path (LiveDaily)
+ENGINE_SAFETY_PARTS = ("ex_dividends", "recent_actions", "store_actions")  # of the engine, used by the daily path
+
+
+def safety_parts(eng) -> dict[str, bool]:
+    """T6-1 (#1682, its "better" option): which safety parts the BUILT engine holds, read from the object itself
+    (each is optional in its constructor, None meaning off). `fence`: the broker is behind the lease's fence. With
+    the multi-day daily path built: the corporate-action guard (`ca`), the daily-data entry checks
+    (`entry_checks`; off only with KAIBOT_DAILY_CHECKS_BLOCK=off), the pre-send quote source (`quotes`), the
+    trade-halt feed (`halts`), and the engine's ex-date dividends, recent corporate actions and the daily store's
+    action table. Without the daily path those have nothing to guard and are not listed."""
+    parts = {"fence": isinstance(getattr(eng, "broker", None), FencedBroker)}
+    daily = getattr(eng, "daily", None)
+    if daily is not None:
+        for name in DAILY_SAFETY_PARTS:
+            parts[name] = getattr(daily, name, None) is not None
+        for name in ENGINE_SAFETY_PARTS:
+            parts[name] = getattr(eng, name, None) is not None
+    return parts
+
+
+def safety_line(parts: dict[str, bool]) -> str:
+    """`--check`'s line: "safety parts: all on", or "safety parts: OFF: <names>"."""
+    off = [k for k, on in parts.items() if not on]
+    return "safety parts: all on" if not off else f"safety parts: OFF: {', '.join(off)}"
+
+
 def fence_orders(eng, lease: EngineLease) -> None:
     """#477: give the engine's order fence (engine/fence.FencedBroker) this lease. Called at a normal start, at a
     degraded start (before its start-up's first order call) and again when `confirm_lease` succeeds. The fence
@@ -558,6 +585,17 @@ def fence_orders(eng, lease: EngineLease) -> None:
     broker = getattr(eng, "broker", None)
     if isinstance(broker, FencedBroker):
         broker.lease = lease
+        return
+    # T6-13 (#1688): an unfenced broker used to be skipped without a word. A broker of this package (the paper
+    # account's adapter, or anything wrapping it) that is not behind the fence stops the start; only the paper
+    # simulator and test doubles (classes outside the package) are let through, with a warning
+    from kaibot.broker.sim import SimBroker
+
+    if type(broker).__module__.startswith("kaibot.") and not isinstance(broker, SimBroker):
+        raise TypeError(f"the engine's broker ({type(broker).__name__}) is not behind the lease's fence "
+                        "(engine/fence.FencedBroker): not starting")
+    log.warning("fence_orders: the engine's broker (%s) is not fenced (a simulator or test double)",
+                type(broker).__name__)
 
 
 def start_with_lease(eng: Engine, lease: EngineLease, adopt_journal: bool = False) -> str:
@@ -902,7 +940,11 @@ def main() -> None:
         if eng.intraday:  # the VIX is read by the intraday regime filter only (M10 1.19)
             step("fred_vix", lambda: round(float(eng.market.vix_loader().dropna().iloc[-1]), 2))
         report["intraday_path"] = "on" if eng.intraday else "off"
+        parts = safety_parts(eng)  # T6-1 (#1682): from the built object; an unfenced broker is a FAILED line
+        report["safety_parts"] = (safety_line(parts) if parts["fence"]
+                                  else f"FAILED: {safety_line(parts)} (the broker is not behind the lease's fence)")
         print(json.dumps(report, indent=1, default=str))
+        print(safety_line(parts))
         ok = not any(isinstance(v, str) and v.startswith("FAILED") for v in report.values())
         print("ALL GOOD" if ok else "Fix the FAILED lines above, then run --check again.")
         raise SystemExit(0 if ok else 1)
