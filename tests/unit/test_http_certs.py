@@ -84,12 +84,11 @@ def test_an_explicit_ssl_cert_file_keeps_the_default_context(monkeypatch, tmp_pa
 def test_default_opener_passes_the_verifying_context(monkeypatch):
     seen = {}
 
-    def fake_urlopen(req, timeout, context):
-        seen["context"] = context
+    def fake_https_open(self, req):  # E36-11 (#1592): the default opener is https_opener(), not urlopen
+        seen["context"] = self._context
         raise urllib.error.URLError(ConnectionRefusedError("refused"))
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setattr(http, "_URLOPEN", fake_urlopen)  # stands in for the real urlopen
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", fake_https_open)
     with pytest.raises(http.HttpError):
         http.get("https://e/x", source="x", attempts=1, budget=Budget("x", BudgetSpec(), FakeClock()))
     assert seen["context"] is http.ssl_context()

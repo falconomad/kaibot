@@ -10,6 +10,10 @@ request with CERTIFICATE_VERIFY_FAILED. The default opener therefore verifies ag
 is installed and SSL_CERT_FILE / SSL_CERT_DIR are not set (an explicit setting, as scripts/run_engine.sh exports, is
 left to the default context exactly as before). Verification is never turned off. A failed verification is
 permanent, so it raises `CertificateError` at once instead of being retried.
+
+Audit 6, E36-11 (#1592): a redirect that leaves HTTPS is refused before it is followed (`HttpsOnlyRedirect`, in
+the default opener), and a response whose final URL is not HTTPS is refused (any opener). T6-11 (#1688): with
+KAIBOT_NO_NETWORK set (the test suite marks its child processes so) no request is made (`NetworkRefused`).
 """
 
 from __future__ import annotations
@@ -51,6 +55,34 @@ class ResponseTooLarge(HttpError):
     pass
 
 
+class NetworkRefused(RuntimeError):
+    """T6-11 (#1688): KAIBOT_NO_NETWORK is set (a test process): no connection is made. Not an HttpError and not a
+    broker error, so no caller can take it for an outage of the source."""
+
+
+def refuse_if_no_network(url: str) -> None:
+    """T6-11: raise `NetworkRefused` when KAIBOT_NO_NETWORK is on (common/switches.py), before any connection."""
+    from kaibot.common import switches
+
+    if switches.get("KAIBOT_NO_NETWORK"):
+        raise NetworkRefused(f"KAIBOT_NO_NETWORK is set: no connection to {_redact(url)}")
+
+
+class HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """E36-11 (#1592): follows a redirect only to another https:// URL; any other is refused (HttpError), never
+    followed, so no header or byte goes out in clear text."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise HttpError(code, req.full_url, f"refused redirect to non-HTTPS {_redact(newurl)}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def https_opener() -> urllib.request.OpenerDirector:
+    """The default opener: certificate verification (`ssl_context`) and HTTPS-only redirects."""
+    return urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_context()), HttpsOnlyRedirect())
+
+
 class CertificateError(HttpError):
     """TLS certificate verification failed: permanent for this machine, never retried (status 0)."""
 
@@ -76,7 +108,7 @@ def _default_open(req, timeout):
     """urllib's urlopen with the verifying context. A urlopen replaced at runtime (test fakes) is called as before."""
     fn = urllib.request.urlopen
     if fn is _URLOPEN:
-        return fn(req, timeout=timeout, context=ssl_context())
+        return https_opener().open(req, timeout=timeout)
     return fn(req, timeout=timeout)
 
 
@@ -153,6 +185,7 @@ def get(
         url = f"{url}?{urllib.parse.urlencode(params)}"
     if urllib.parse.urlsplit(url).scheme != "https":
         raise ValueError(f"refusing non-HTTPS URL {_redact(url)}")
+    refuse_if_no_network(url)
     b = budget or get_budget(source)
     open_ = opener or _default_open
     last = "no attempt"
@@ -162,6 +195,9 @@ def get(
         try:
             req = urllib.request.Request(url, headers=headers or {}, method="GET")
             with open_(req, timeout=timeout) as r:
+                final = r.geturl() if callable(getattr(r, "geturl", None)) else None
+                if isinstance(final, str) and urllib.parse.urlsplit(final).scheme != "https":  # E36-11
+                    raise HttpError(0, url, f"refused: the answer came from non-HTTPS {_redact(final)}")
                 body = _read_bounded(r, max_bytes, url)
                 return Response(r.status, {k.lower(): v for k, v in r.headers.items()}, body)
         except urllib.error.HTTPError as e:
@@ -178,7 +214,7 @@ def get(
                 b.clock.sleep(delay)
                 continue
             raise HttpError(e.code, url, e.reason if isinstance(e.reason, str) else "") from None
-        except ResponseTooLarge:
+        except (ResponseTooLarge, HttpError):
             raise
         except (urllib.error.URLError, ssl.SSLCertVerificationError, TimeoutError, ConnectionError) as e:
             if _is_cert_error(e):

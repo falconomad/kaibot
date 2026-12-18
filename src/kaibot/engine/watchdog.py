@@ -752,7 +752,8 @@ def main() -> None:
     from kaibot.engine.store import Store
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s watchdog %(message)s")
-    settings = Settings.from_env(strict_switches=False)  # #588: a bad behaviour switch must not stop the watchdog
+    # #588: a bad behaviour switch must not stop the watchdog; E36-12 (#1592): nor a missing FRED key it never reads
+    settings = Settings.from_env(strict_switches=False, need_fred=False)
     lock = WatchdogLock(settings.data_dir)
     other = lock.claim()
     if other is not None:  # #613: never two watchdogs for one data folder
