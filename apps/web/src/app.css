@@ -454,6 +454,12 @@ table.list:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 p a, li a, .foot a, .muted a, .state a { text-decoration: underline; text-underline-offset: 2px; }
 .foot a { display: inline-flex; align-items: center; min-height: 44px; }
 main > * { min-width: 0; max-width: 100%; }
+/* P7-4 (#1635): each page sits in one wrapper (components/KeptPages.tsx), laid out as main lays out its children. A tab
+   page shown again gets .back for 3 s: its animations run at zero length, so display:none and back replays no fade,
+   no rise and no chart draw. */
+.page-keep { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+.page-keep > * { min-width: 0; max-width: 100%; }
+.page-keep.back, .page-keep.back * { animation-duration: 0s !important; animation-delay: 0s !important; }
 /* #1663: a page is as tall as its content (.body is flex: 1 in the .shell column, so the footer still sits at the bottom of
    a short page); only while a page loads does the footer stay below the fold (no jump) */
 .body-pending { min-height: 100vh; min-height: 100dvh; }

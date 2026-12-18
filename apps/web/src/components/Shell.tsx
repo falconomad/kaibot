@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { memo, useEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation, useOutletContext } from "react-router-dom";
+import { Suspense, memo, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, supa, type Overview, type Run } from "../lib/api";
 import { LEVELS, curve } from "../lib/model";
 import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
@@ -23,7 +23,8 @@ import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { Logo } from "./Logo";
 import { CREDIT_URL } from "../lib/logos";
-import { VisitContext, useDrawOnView } from "../lib/motion";
+import { useDrawOnView } from "../lib/motion";
+import { KeptPages, slotOf } from "./KeptPages";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
@@ -115,13 +116,6 @@ export const pageTitle = (path: string) => {
 /** The Safety tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
 export type EngineDot = "breach" | "offline" | null;
-
-/** Every navigation is a new visit for the page's charts (lib/motion.ts VisitContext): Home → Positions → Home through
- *  the tab bar or the top nav draws Home's chart again, also if the page was not remounted (owner, 4 Dec 2026). */
-export function RouteVisit({ children }: { children: React.ReactNode }) {
-  const { key } = useLocation();
-  return <VisitContext.Provider value={key}>{children}</VisitContext.Provider>;
-}
 
 /** The last address seen under each tab, so a tab opens where its owner left it; a tap on the tab that is already
  *  open goes back to its first page (as on iOS). Kept for this page load only. */
@@ -385,9 +379,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    window.scrollTo?.(0, 0); // v4: a new tab or page starts at its top
+    // the page's scroll place is KeptPages' (P7-4: a tab page comes back where it was left; a new page at its top)
     mainRef.current?.focus({ preventScroll: true });
-  }, [pathname]);
+  }, [slotOf(pathname)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (runs.isPending) return <div className="shell"><main><Skeleton variant="dashboard" /></main></div>;
   if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
@@ -510,12 +504,15 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
       ) : (
         <div className="body" key="ready">
           <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
-            <RouteVisit>
-              <Outlet context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+            {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
+                page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
+                mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
+            <Suspense fallback={<Skeleton variant="list" />}>
+              <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
-            </RouteVisit>
+            </Suspense>
           </main>
         </div>
       )}

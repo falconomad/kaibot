@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { Session } from "./lib/supa";
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazyPage } from "./components/lazyPage";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import "./tokens.css";
@@ -25,34 +26,47 @@ import { afterFirstData } from "./pwa/after";
 import { keepSnapshot, readSnapshot } from "./lib/snapshot";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
-const Settings = lazy(() => load["/settings"]().then((m) => ({ default: m.Settings })));
+// P7-3 (#1634): each page is a lazyPage (components/lazyPage.ts): it renders at once when its chunk is loaded, and the
+// tab pages' chunks are loaded at the first idle moment after the first screen (TAB_PAGES below).
+const Settings = lazyPage(() => load["/settings"](), (m) => m.Settings);
 // #1443: Safety holds Pause and Sell everything. Its chunk is warmed after the first screen (lib/prefetch.ts), its import
 // tries twice, and if it still cannot load the route shows an inline "Pause buying" (components/SafetyFallback.tsx).
-const Health = lazy(() => importWithRetry(() => load["/safety"]()).then((m) => ({ default: m.Health })));
-const Tape = lazy(() => load["/activity"]().then((m) => ({ default: m.Tape })));
-const Results = lazy(() => load["/results"]().then((m) => ({ default: m.Results })));
-const Onboarding = lazy(() => load["/start"]().then((m) => ({ default: m.Onboarding })));
-const TradeDetailPage = lazy(() => load["/positions/:id"]().then((m) => ({ default: m.TradeDetailPage })));
-const Rule = lazy(() => load["/rule"]().then((m) => ({ default: m.Rule })));
-const StockLists = lazy(() => load["/rule/lists"]().then((m) => ({ default: m.StockLists })));
+const Health = lazyPage(() => importWithRetry(() => load["/safety"]()), (m) => m.Health);
+const Tape = lazyPage(() => load["/activity"](), (m) => m.Tape);
+const Results = lazyPage(() => load["/results"](), (m) => m.Results);
+const Onboarding = lazyPage(() => load["/start"](), (m) => m.Onboarding);
+const TradeDetailPage = lazyPage(() => load["/positions/:id"](), (m) => m.TradeDetailPage);
+const Rule = lazyPage(() => load["/rule"](), (m) => m.Rule);
+const StockLists = lazyPage(() => load["/rule/lists"](), (m) => m.StockLists);
 // Decision 25 (#1341 #1342): the rule-card builder under /rule
-const Rules = lazy(() => load["/rule/rules"]().then((m) => ({ default: m.Rules })));
-const RuleScreen = lazy(() => load["/rule/rules/:id"]().then((m) => ({ default: m.RuleScreen })));
-const RuleExperiment = lazy(() => load["/rule/rules/:id/later"]().then((m) => ({ default: m.RuleExperiment })));
-const RuleConfirm = lazy(() => load["/rule/rules/:id/later"]().then((m) => ({ default: m.RuleConfirm })));
-const More = lazy(() => load["/more"]().then((m) => ({ default: m.More })));
-const Positions = lazy(() => load["/positions"]().then((m) => ({ default: m.Positions })));
-const HowItDecides = lazy(() => load["/how"]().then((m) => ({ default: m.HowItDecides })));
+const Rules = lazyPage(() => load["/rule/rules"](), (m) => m.Rules);
+const RuleScreen = lazyPage(() => load["/rule/rules/:id"](), (m) => m.RuleScreen);
+const RuleExperiment = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.RuleExperiment);
+const RuleConfirm = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.RuleConfirm);
+const More = lazyPage(() => load["/more"](), (m) => m.More);
+const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
+const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
 const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Member })));
 
-/** A lazy page inside the shell: while its chunk loads, the header and nav stay put and only the page area shows a skeleton.
- *  Each page has its own error boundary (#738): a page that throws (or whose chunk fails) shows a short message with
- *  Retry in the page area, and the header, the navigation and the halt bar keep working. */
-const page = (name: string, el: ReactNode, variant: "list" | "detail" = "list", fallback?: (retry: () => void) => ReactNode) => (
-  <PageBoundary key={name} name={name} fallback={fallback}><Suspense fallback={<Skeleton variant={variant} />}>{el}</Suspense></PageBoundary>
+/** A lazy page inside the shell. Each page has its own error boundary (#738): a page that throws (or whose chunk fails)
+ *  shows a short message with Retry in the page area, and the header, the navigation and the halt bar keep working.
+ *  P7-3 (#1634): no Suspense of its own. The shell has one above the page area, and a navigation is a transition, so
+ *  while a chunk loads the page on screen stays (a skeleton shows only when nothing is on screen yet: a cold start on
+ *  that address). */
+const page = (name: string, el: ReactNode, _variant: "list" | "detail" = "list", fallback?: (retry: () => void) => ReactNode) => (
+  <PageBoundary key={name} name={name} fallback={fallback}>{el}</PageBoundary>
 );
+
+/** P7-3 (#1634): the pages a tab or a segment opens, loaded at the first idle moment after the owner's first screen
+ *  (Safety's chunk is warmed first, lib/prefetch.ts), one after another. The service worker stores them anyway. */
+const TAB_PAGES = [Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings];
+function preloadTabsWhenIdle() {
+  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  const go = () => { void TAB_PAGES.reduce<Promise<void>>((p, pg) => p.then(() => pg.preload()), Promise.resolve()); };
+  if (idle) idle(go, { timeout: 4_000 }); else setTimeout(go, 1_000);
+}
 
 // Polls pause in hidden tabs; a refocus refetches only data older than 30 s (lib/poll.ts), so switching back to the tab
 // doesn't fire every query at once.
@@ -118,7 +132,7 @@ function Gate() {
   const { pathname, search } = useLocation();
   // #1443: once the owner's dashboard is on the screen, warm the Safety page's chunk at the next idle moment
   const isOwner = !!session && !code && owner.data === true;
-  useEffect(() => { if (isOwner) prefetchSafetyWhenIdle(); }, [isOwner]);
+  useEffect(() => { if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(); } }, [isOwner]);
   // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
   useEffect(() => {
     if (!isOwner) return;

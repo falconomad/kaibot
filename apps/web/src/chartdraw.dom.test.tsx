@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import tokens from "./tokens.css?raw";
 import { PotChart } from "./components/PotChart";
-import { Meter, RouteVisit, TabBar } from "./components/Shell";
-import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { Meter, TabBar } from "./components/Shell";
+import { KeptPages } from "./components/KeptPages";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Ladder } from "./pages/TradeDetail";
 import { DRAW_DWELL_MS, DRAW_STEPS, drawVisible, resetMotionMemo } from "./lib/motion";
 
@@ -205,15 +206,15 @@ describe("the motion itself (CSS)", () => {
   });
 });
 
-describe("switching tabs draws the chart again (owner, 4 Dec 2026: Positions → Home did not replay on her phone)", () => {
-  // The Shell's own pieces: RouteVisit gives each navigation a new visit and the real tab bar navigates. Two charts:
-  // one on the Home route (remounted by the router) and one kept mounted above the routes (never remounted).
+describe("the chart draws once per app start (P7-4, #1635; Product for the owner, 17 Dec 2026)", () => {
+  // The Shell's own pieces: KeptPages keeps the tab pages mounted, and the real tab bar navigates. Two charts: one on
+  // the Home page (kept mounted while Positions shows) and one above the pages (never remounted).
   const Layout = () => (
-    <RouteVisit>
+    <>
       <div id="kept"><PotChart data={series(10080)} start={10000} /></div>
-      <Outlet />
+      <KeptPages context={{}} />
       <TabBar dot={null} />
-    </RouteVisit>
+    </>
   );
   const app = (
     <MemoryRouter initialEntries={["/"]}>
@@ -233,22 +234,25 @@ describe("switching tabs draws the chart again (owner, 4 Dec 2026: Positions →
     await act(async () => { for (const r of document.querySelectorAll("clipPath rect")) for (const type of ["animationend", "webkitAnimationEnd"]) r.dispatchEvent(new Event(type, { bubbles: true })); });
   };
 
-  it("Home → Positions → Home through the tab bar: waits, then draws again in view, remounted or not", async () => {
+  it("Home → Portfolio → Home through the tab bar: drawn once; the same chart comes back, drawn, with no entrance replayed", async () => {
     await mount(app);
     expect([kept(), home()]).toEqual(["wait", "wait"]);
     await view(0.6);
     expect([kept(), home()]).toEqual(["go", "go"]);
     await finish();
     expect([kept(), home()]).toEqual(["done", "done"]);
+    const node = document.querySelector("#home .potchart");
 
     await tab("Portfolio");
-    expect(home()).toBe("gone");
-    expect(kept()).toBe("wait"); // a new visit, though this chart was never unmounted
+    expect(document.querySelector("#home")?.closest(".page-keep")?.parentElement).toBeTruthy(); // still mounted, hidden
+    expect(kept()).toBe("done");
 
     await tab("Home");
-    expect([kept(), home()]).toEqual(["wait", "wait"]);
+    expect([kept(), home()]).toEqual(["done", "done"]);
+    expect(document.querySelector("#home .potchart")).toBe(node); // not rebuilt
+    expect(document.querySelector("#home")!.closest(".page-keep")!.classList.contains("back")).toBe(true);
     await view(0.6);
-    expect([kept(), home()]).toEqual(["go", "go"]);
+    expect([kept(), home()]).toEqual(["done", "done"]);
   });
   it("within one visit: scrolling away and back does not replay it", async () => {
     await mount(app);
