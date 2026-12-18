@@ -40,6 +40,9 @@ def _trade_day(body: Mapping) -> str:
     return fill_trade_day(body)
 
 
+NOT_BOOKED_KINDS = ("stock_and_cash_merger", "unit_split")  # #1593 E46-9: read from Alpaca's record, said, not booked
+
+
 class CorporateActions:
     def _corporate_actions(self, today: date) -> None:
         """S77: dividends and splits of the symbols held at the open, booked to every rule that holds them. Research
@@ -475,6 +478,19 @@ class CorporateActions:
             if self._book_stock_merger(b, x, today, bpos, mine):
                 gone.discard(x.symbol)
                 foreign.pop(x.new_symbol, None)
+        # #1593 (audit 6, E46-9): a stock-and-cash merger or a unit split the venue applied is not booked (no rule for
+        # its cash or its second symbol): said, and the old sleeve waits for the owner. A held symbol gone from the
+        # venue with no record at all is said too (it used to be silent: no link, no event)
+        for x in [y for y in links if y.kind in NOT_BOOKED_KINDS and y.symbol in gone]:
+            self._say_not_adopted(today, x.kind, x.symbol, x.new_symbol, x.ref,
+                                  f"Alpaca applied a {x.kind.replace('_', ' ')} to {x.symbol}: the engine does not "
+                                  "book this kind")
+            gone.discard(x.symbol)
+            foreign.pop(x.new_symbol, None)
+        for sym in sorted(gone - {y.symbol for y in links}):
+            self._say_not_adopted(today, "unknown", sym, "", f"gone:{sym}",
+                                  f"{sym} is in the ledger and gone from the broker, and Alpaca's record of the last "
+                                  f"{getattr(self.recent_actions, 'LOOKBACK_DAYS', 10)} days names no action of it")
         for x in links:
             p = foreign.get(x.new_symbol)
             why = None
@@ -509,13 +525,18 @@ class CorporateActions:
                     foreign.pop(x.new_symbol)
                     gone.discard(x.symbol)
                     continue
-            said = getattr(self, "_not_adopted_said", set())
-            if why and (str(today), x.ref, why) not in said:  # #285: the late retry says it once a session
-                self._not_adopted_said = said | {(str(today), x.ref, why)}
-                self.store.event("corporate_action_not_adopted", {"kind": x.kind, "symbol": x.symbol,
-                                                                  "new_symbol": x.new_symbol, "why": why,
-                                                                  "action": "entries stay blocked: check the "
-                                                                            "paper account"}, self._rid())
+            if why:
+                self._say_not_adopted(today, x.kind, x.symbol, x.new_symbol, x.ref, why)
+
+    def _say_not_adopted(self, today: date, kind: str, symbol: str, new_symbol: str, ref: str, why: str) -> None:
+        """`corporate_action_not_adopted`, once a session per (ref, why) (#285: the late retry runs again)."""
+        said = getattr(self, "_not_adopted_said", set())
+        if (str(today), ref, why) in said:
+            return
+        self._not_adopted_said = said | {(str(today), ref, why)}
+        self.store.event("corporate_action_not_adopted", {"kind": kind, "symbol": symbol, "new_symbol": new_symbol,
+                                                          "why": why, "action": "entries stay blocked: check the "
+                                                                                "paper account"}, self._rid())
 
     UNAPPLIED_AFTER_SESSIONS = 2  # #1204: weekdays after its date before an action the venue ignores is raised
 
