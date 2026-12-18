@@ -52,6 +52,8 @@ function usePhone(): boolean {
 const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
 // C7-9 (#1617): after a draft, "Change something…" sends the card and the change to the same drafter (same chunk)
 const ChangeIdea = lazy(() => import("../components/DescribeIdea").then((m) => ({ default: m.ChangeIdea })));
+// B7-2 (#1619): "What it would pick today" loads on demand, beside the rule in words
+const RulePreview = lazy(() => import("../components/RulePreview"));
 
 /** Whether the drafter's use is in the saved rule's test plan yet (R9). */
 type Link_ = { kind: "none" } | { kind: "pending"; loggedId: string } | { kind: "linked" } | { kind: "off"; loggedId: string } | { kind: "error"; loggedId: string };
@@ -297,6 +299,11 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
       <div className="rules-freeze">{phone ? null : freezeCta}{freezeNote}</div>
     </section>
   );
+  const preview = (
+    <Suspense fallback={<span className="sk sk-card rules-preview-sk" role="status" aria-label="Loading the picks" />}>
+      <RulePreview fields={fields} />
+    </Suspense>
+  );
   const locked = (
     <section className="card" aria-labelledby="lk-h">
       <h2 id="lk-h">{NAME} sets these</h2>
@@ -391,7 +398,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
             {sentenceParts(fields).map((p, i) => (p.step === null ? <span key={i}>{p.text}</span>
               : <Phrase key={i} on={p.step === step} label={STEPS[p.step]} go={() => setStep(p.step!)}>{p.text}</Phrase>))}
           </p>
-          {step < 5 ? cards[step] : <>{nameField}{whyCard}{readCard}{locked}</>}
+          {step < 5 ? cards[step] : <>{nameField}{whyCard}{readCard}{preview}{locked}</>}
           <div className="rules-stepbar">
             <div className="rules-stepnav">
               <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
@@ -402,7 +409,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
       ) : (
         <div className="rules-cols">
           <div className="rules-col">{cards}{whyCard}</div>
-          <div className="rules-col rules-side">{readCard}{locked}</div>
+          <div className="rules-col rules-side">{readCard}{preview}{locked}</div>
         </div>
       )}
       <Sheet open={starters} onClose={() => setStarters(false)} title="Start from an example">
