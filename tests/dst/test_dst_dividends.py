@@ -212,11 +212,9 @@ def test_shares_bought_in_the_ex_date_session_earn_nothing():
     assert res.ok, res.report()
 
 
-@pytest.mark.xfail(strict=True, reason="#1779: a dividend and a spin-off of C on one ex-date: the ledger 4.75 "
-                                       "above the venue (7b); found when audit 6 T-3 (#1684) turned the switches on")
 def test_seed_130_with_dividends_keeps_the_books_equal_1779():
-    """`run_seed.py 130 --dividends`: the seed's own draw with every dividend kind on. When #1779 is fixed this
-    passes (the xfail is strict, so it fails): then turn world.DIVIDEND_*_IN_SEEDS on and make `dividend` a required
-    row of reach.py again."""
+    """`run_seed.py 130 --dividends`: the seed's own draw with every dividend kind on. #1779 is fixed (a dividend and a
+    spin-off of C on one ex-date no longer leave the ledger above the venue), so this is a plain regression test now.
+    Still to do (#1841): turn world.DIVIDEND_*_IN_SEEDS on and make `dividend` a required row of reach.py again."""
     res = run_scenario(Scenario.from_seed(130, dividends=True))
     assert res.ok, res.report()
