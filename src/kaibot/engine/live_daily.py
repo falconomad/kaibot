@@ -1037,7 +1037,8 @@ class LiveDaily:
         self._shorting_day: date | None = None  # the session whose read SUCCEEDED (#929: a failed one is tried again)
         self._shorting_tries: tuple[date | None, int, datetime | None] = (None, 0, None)  # (session, failed, last)
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
-        self._presend: set[tuple[str, str]] = set()  # (rule, session) whose planned buys the fail-safes were given
+        # (rule, session) -> the planned buys the fail-safes were given (#1590 E16-7: a larger plan writes again)
+        self._presend: dict[tuple[str, str], dict[str, int]] = {}
         self.gate = _Gate(account)
         # M12 3.11 (#473): kaibot.ingest.entry_checks.DailyEntryChecks, or None (KAIBOT_DAILY_CHECKS_BLOCK off: then
         # nothing is read and nothing is blocked). Buys only: sales, stops and cancels never ask
@@ -1498,17 +1499,21 @@ class LiveDaily:
         """Follow-up of #333: just before the first orders of (rule, session) go out, the account (the engine) is
         given each planned buy at its target shares, so today's ledger_position rows carry them before the venue
         can fill anything: a fill that lands after the engine died is then multi-day shares to the dead-man, not
-        intraday shares it sells. Once per (rule, session) per process (a restart writes them again: idempotent).
+        intraday shares it sells. Written again only when a pass plans a buy, or more shares of one, that the
+        fail-safes were not given yet in (rule, session) (#1590 E16-7: a buy left out of the first pass was never
+        given); a restart writes them again (idempotent).
         A failure is an event, and the orders still go out (the fail-safes then sell such a fill: a round trip,
         never an unprotected position)."""
         planned = {t.symbol: int(t.shares) for t in targets
                    if t.shares > float(held.get((rule, t.symbol), 0.0)) + 1e-9}
         hook = getattr(self.account, "before_send", None)
-        if not planned or hook is None or (rule, str(session)) in self._presend:
+        given = self._presend.get((rule, str(session)), {})
+        if not planned or hook is None or all(q <= given.get(s, 0) for s, q in planned.items()):
             return
         try:
             hook(rule, session, planned)
-            self._presend.add((rule, str(session)))
+            self._presend[(rule, str(session))] = {s: max(q, given.get(s, 0))
+                                                   for s, q in {**given, **planned}.items()}
         except Exception as e:
             log.exception("planned buys not written for the fail-safes")
             self.event("multi_day_error", {"step": "before_send", "strategy": rule,
