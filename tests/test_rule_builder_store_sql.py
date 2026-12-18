@@ -248,3 +248,41 @@ def test_only_ones_own_rules():
     assert "no such rule" in error(f"public.kb_rule_result({rid})")
     assert "no such rule" in error(f"public.kb_rule_save({lit(RULE)}, {rid})")
     assert call("public.kb_rules()")["rules"] == []
+
+
+# ---------------------------------------------------------------- audit 6 S6-36, S6-37 (#1597): migration 0089
+
+
+def test_s6_36_the_50_rule_limit_counts_rules_that_are_not_retired():
+    """Every row ever saved counted, retired ones too, and a frozen rule is never deleted: after 50 a user could
+    save nothing again. Retired rules no longer count."""
+    psql(f"select public.kb_rule_save({lit(RULE)}, null) from generate_series(1, 50);")
+    assert "at most 50 rules that are not retired" in error(f"public.kb_rule_save({lit(RULE)}, null)")
+    psql("update kaibot.user_rule set state = 'retired', retired_at = now() "
+         "where id = (select min(id) from kaibot.user_rule);", None)
+    assert save(RULE)["state"] == "draft"
+    assert "at most 50 rules" in error(f"public.kb_rule_save({lit(RULE)}, null)")
+
+
+def test_s6_37_a_freeze_holds_the_list_so_the_plan_and_the_symbols_read_the_same_list():
+    """kb_rule_freeze read the list for the plan text, for the blockers and for universe_symbols, each at its own
+    moment. It now reads it once, `for share`: a change to the list made during a freeze waits for it."""
+    import time
+
+    ok = save({**RULE, "universe": {"kind": "list", "list_id": list_id("Five")}, "holds": {"top": 5,
+                                                                                       "keep_until_rank": 5}})
+    a = subprocess.Popen(["psql", *shlex.split(PG), "-tA", "-q", "-v", "ON_ERROR_STOP=1"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    a.stdin.write(f"set test.uid = '{OWNER}';\nbegin;\n"
+                  f"select public.kb_rule_freeze({ok['id']}, '{ok['plan_sha256']}') is not null;\n"
+                  "select pg_sleep(3);\ncommit;\n")
+    a.stdin.close()
+    time.sleep(1.2)  # the freeze has run; its transaction is still open
+    r = psql("set lock_timeout = '500ms';\nupdate kaibot.ticker_list set symbols = array['AAA'] where name = 'Five';",
+             None, check=False)
+    a.wait(30)
+    assert a.returncode == 0, a.stderr.read()
+    assert r.returncode and "lock timeout" in r.stderr, "the list changed under an open freeze"
+    res = call(f"public.kb_rule_result({ok['id']})")
+    assert res["rule"]["fields"]["universe"]["symbols"] == ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    assert "AAA BBB CCC DDD EEE" in res["prereg_text"]
