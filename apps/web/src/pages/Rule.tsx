@@ -33,6 +33,7 @@ import {
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
+import { runEnd } from "../lib/endline";
 
 const RULE = "trend_momentum";
 /** The rule's written test plan (its pre-registration) in the public repository. */
@@ -85,7 +86,7 @@ export function Rule() {
           {paper && !ended && (
             <section className="card" aria-labelledby="lv-h">
               <h2 id="lv-h">What you can change</h2>
-              {overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={line?.endPct ?? null}
+              {overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={runEnd(overview, run)?.pct ?? null}
                 halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
                 : <span className="sk sk-card" role="status" aria-label="Loading the level" />}
             </section>

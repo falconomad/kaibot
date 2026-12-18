@@ -1,0 +1,47 @@
+// S7-10 (#1650): one answer to "at how far below its peak does this run end?", used by Home's "Below peak" meter, Home's
+// chart, Results, Rule and Settings. Before, the meter fell back to the retired day rules' intraday line (8% at Balanced),
+// the chart and Results to the experiment's line and Rule to the level's book line, so one run could show three numbers.
+// The order: the engine's own book line (heartbeat multi_day.book_line, the figure that acts), then the experiment row
+// the engine sends for the run's level (retire_drawdown_pct), then the level's mirror of config/profiles.yaml
+// (lib/model BOOK_LEVELS). Never the retired day rules' run drawdown (LEVELS[...].runDd).
+import { type Experiment, experimentsFrom, multiDayFrom } from "./experiment";
+import type { Level, Run } from "./api";
+import { type Limits, levelPlan, runLimits } from "./derive";
+import { BOOK_LEVELS, LEVELS } from "./model";
+import { type BookLine, bookLine } from "./multiday";
+
+export interface EndLine {
+  pct: number;
+  /** book: the engine's figure for this run; experiment: the engine's rule line at the level; level: the app's copy */
+  source: "book" | "experiment" | "level";
+  /** the engine's book line when it sent one (its drawdown and whether the run ended) */
+  line: BookLine | null;
+}
+
+/** `detail`: the engine heartbeat's detail. `level`: the level the run is at now (defaults to the run's own). */
+export function runEndLine(detail: unknown, run: { id: number; level?: Level | null; kind?: string }, level?: Level | null,
+  exps?: Experiment[]): EndLine | null {
+  const line = run.kind === undefined || run.kind === "paper" ? bookLine(multiDayFrom(detail)?.raw, run.id) : null;
+  if (line && Number.isFinite(line.endPct) && line.endPct > 0) return { pct: line.endPct, source: "book", line };
+  const lv = level ?? run.level ?? null;
+  const list = exps ?? experimentsFrom(detail);
+  const e = (lv ? list.find((x) => x.level === lv) : null) ?? (lv ? null : list[0]) ?? null;
+  if (e?.retirePct != null && Number.isFinite(e.retirePct) && e.retirePct > 0) return { pct: e.retirePct, source: "experiment", line };
+  if (lv && BOOK_LEVELS[lv]) return { pct: BOOK_LEVELS[lv].endPct, source: "level", line };
+  return null;
+}
+
+/** The same from the overview: the engine heartbeat's detail and the level the run is at today (its level segments). */
+export function runEnd(overview: { heartbeat?: { process: string; detail?: unknown }[]; segments?: { level: Level; from_session: string }[] } | null | undefined,
+  run: Run): EndLine | null {
+  const detail = overview?.heartbeat?.find((h) => h.process === "engine")?.detail ?? null;
+  return runEndLine(detail, run, levelPlan(run, overview?.segments).current ?? run.level);
+}
+
+/** Home's "Below peak" meter and the risk strip: the engine's book line when it sent one, else the pot's fall from its
+ *  peak (`dd`, from the dashboard's own curve) against the same end line. Null without a level or an end line. */
+export function meterLimits(overview: Parameters<typeof runEnd>[0], run: Run, dd: number): Limits | null {
+  const lv = run.level ? LEVELS[run.level] : null;
+  const end = runEnd(overview, run);
+  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct } : null), dd);
+}

@@ -3,8 +3,8 @@ import { Suspense, memo, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, supa, type Overview, type Run } from "../lib/api";
 import { LEVELS, curve } from "../lib/model";
-import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
-import { bookLine } from "../lib/multiday";
+import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { Skeleton } from "./Skeleton";
 import { ErrorState } from "./States";
@@ -423,7 +423,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const md = multiDayFrom(engineDetail(o?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits
-  const limits = runLimits(lv, run.kind === "paper" ? bookLine(md?.raw, run.id) : null, dd);
+  // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
+  // and Rule (lib/endline), never the retired day rules' run drawdown
+  const limits = meterLimits(o, run, dd);
   const risk = active ? riskStatus(run, oRisk, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
