@@ -291,6 +291,9 @@ export interface Result {
   ideaProgramme: number | null; passMark: string | null;
   missing: string | null;
   series: { d: string; rule: number; spy: number }[];
+  /** #1702 (verdict rules 2): a hand-picked list is exploratory only; why the rule cannot pass, each in words */
+  exploratoryOnly: boolean | null;
+  cannotPassBecause: string[];
 }
 export interface StoredRule {
   id: string; name: string; state: RuleState; fields: RuleFields; why: string;
@@ -307,6 +310,43 @@ export interface StoredRule {
   planText: string | null; preregText: string | null; resultNote: string | null;
   /** true when the rule lives only on this device (the storage was not there when it was saved) */
   local?: boolean;
+  /** 0087 (#1583): the day of the verdict when the list carries it without the whole result */
+  testedOn?: string | null;
+  /** 0087: the test's result has more to show (kb_rules says so without sending it) */
+  hasResult?: boolean;
+  /** 0087 (#1702): a hand-picked list is exploratory only and can never pass; the reasons it cannot pass, in words */
+  exploratoryOnly?: boolean;
+  cannotPassBecause?: string[];
+  /** 0087: whether the server would start it as a paper experiment, and its reason when not */
+  mayExperiment?: boolean | null;
+  whyNotExperiment?: string | null;
+  /** 0087 (#1582): the paper-experiment request, if any. Nothing in the engine runs one yet (runs_on_paper false). */
+  experiment?: ExperimentRequest | null;
+}
+
+export interface ExperimentRequest {
+  state: "requested" | "running" | "ended" | "stopped";
+  endsOn: string | null; confirmFirst: number | null; requestedAt: string | null;
+  /** the server's word on whether anything runs it: false until the engine side exists */
+  runsOnPaper: boolean;
+}
+/** The experiment request as 0087's rule_experiment_view sends it (null for anything else). */
+export function experimentFrom(raw: unknown): ExperimentRequest | null {
+  const o = obj(raw);
+  if (!o) return null;
+  const st = String(o.state ?? "");
+  if (!["requested", "running", "ended", "stopped"].includes(st)) return null;
+  return { state: st as ExperimentRequest["state"], endsOn: str(o.ends_on), confirmFirst: numOr(o.confirm_first), requestedAt: str(o.requested_at),
+    runsOnPaper: o.runs_on_paper === true };
+}
+/** "each reason in words" (#1702): strings, or objects with a text; anything else is dropped. */
+function reasonsFrom(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((x) => {
+    if (typeof x === "string" && x.trim()) return [x.trim()];
+    const q = obj(x);
+    const t = q ? str(q.text) ?? str(q.message) ?? str(q.reason) : null;
+    return t ? [t] : [];
+  });
 }
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
@@ -363,6 +403,8 @@ export function resultFrom(raw: unknown): Result | null {
     finalCheckUsed: (hold?.final_check_used ?? o.final_check_used) === true,
     ideaProgramme: numOr(o.idea_no_programme), passMark: o.pass_mark_now === null || o.pass_mark_now === undefined ? null : String(o.pass_mark_now),
     missing: str(o.missing), series,
+    exploratoryOnly: typeof o.exploratory_only === "boolean" ? o.exploratory_only : null,
+    cannotPassBecause: reasonsFrom(o.cannot_pass_because),
   };
 }
 
@@ -396,9 +438,11 @@ export function ruleFrom(raw: unknown): StoredRule | null {
   const result = parsed && !parsed.testedOn ? { ...parsed, testedOn: str(test?.finished_at) } : parsed;
   const t = String(test?.state ?? "");
   const st = String(o.state ?? "");
+  // 0087 (#1583): kb_rules carries the verdict in `test` without the whole result
+  const listVerdict = test?.verdict === "passed" || test?.verdict === "did_not_pass" ? test.verdict : null;
   const state: RuleState = st === "frozen" ? (t === "running" ? "testing" : t === "could_not_run" ? "could_not_run" : "queued")
     : st === "testing" ? "testing"
-    : st === "tested" ? (result?.verdict ?? (t === "could_not_run" ? "could_not_run" : "tested"))
+    : st === "tested" ? (result?.verdict ?? listVerdict ?? (t === "could_not_run" ? "could_not_run" : "tested"))
     : STATES.includes(st as RuleState) ? (st as RuleState) : "draft";
   const rb = Array.isArray(o.readback) ? o.readback.flatMap((l) => {
     const q = obj(l); return q && str(q.label) && str(q.text) ? [{ label: String(q.label), text: String(q.text) }] : [];
@@ -412,6 +456,13 @@ export function ruleFrom(raw: unknown): StoredRule | null {
     canFreeze: typeof o.can_freeze === "boolean" ? o.can_freeze : null,
     planText: str(top.plan_text) ?? str(o.plan_text), preregText: str(top.prereg_text), resultNote: str(top.result_note),
     local: o.local === true,
+    testedOn: result?.testedOn ?? str(test?.tested_on) ?? (listVerdict ? str(test?.finished_at) : null),
+    hasResult: test?.has_result === true || result !== null,
+    exploratoryOnly: (result?.exploratoryOnly ?? (typeof test?.exploratory_only === "boolean" ? test.exploratory_only : null)) ?? fields.universe === "list",
+    cannotPassBecause: result?.cannotPassBecause.length ? result.cannotPassBecause : reasonsFrom(test?.cannot_pass_because),
+    mayExperiment: typeof test?.may_experiment === "boolean" ? test.may_experiment : null,
+    whyNotExperiment: str(test?.why_not_experiment),
+    experiment: experimentFrom(o.experiment ?? top.experiment),
   };
 }
 
@@ -439,17 +490,37 @@ export function groupOf(s: RuleState): Group {
   }
 }
 
+/** The library's group of a rule: one with a paper-experiment request (requested or running) is listed under Paper
+ *  experiments, whatever its test state (0087, #1582). */
+export function groupOfRule(r: StoredRule): Group {
+  if (r.state !== "retired" && (r.experiment?.state === "requested" || r.experiment?.state === "running")) return "experiments";
+  return groupOf(r.state);
+}
+
+/** The words for a paper-experiment request (#1582): until the engine side exists, nothing runs it. */
+export function experimentLine(e: ExperimentRequest): string {
+  switch (e.state) {
+    case "requested": return e.runsOnPaper ? "Paper experiment requested" : "Paper experiment requested · nothing runs it yet";
+    case "running": return `Paper experiment${e.endsOn ? ` until ${dateWord(e.endsOn)}` : ""}`;
+    case "stopped": return "Paper experiment cancelled · nothing ran";
+    case "ended": return "Paper experiment ended";
+  }
+}
+
 /** The one line under a rule's name in the library, in words. */
 export function stateLine(r: StoredRule): string {
   const idea = r.ideaNo ? ` · idea ${r.ideaNo} of yours` : "";
+  if (r.experiment && r.state !== "retired" && (r.experiment.state === "requested" || r.experiment.state === "running")) return `${experimentLine(r.experiment)}${idea}`;
+  const on = r.result?.testedOn ?? r.testedOn ?? null;
+  const explo = r.exploratoryOnly && r.fields.universe === "list" ? " · exploratory only" : "";
   switch (r.state) {
     case "draft": return r.local ? "Draft · saved on this device only · costs nothing until tested" : "Draft · not frozen yet · costs nothing until tested";
     case "queued": return `Frozen · ${queuedWords()}${idea}`;
     case "testing": return `Frozen · being tested now${idea}`;
-    case "tested": return `Tested · the result is ${NOT_YET}${idea}`;
+    case "tested": return r.hasResult ? `Tested · open to see the result${idea}` : `Tested · the result is ${NOT_YET}${idea}`;
     case "could_not_run": return `Frozen · the test could not run${idea}`;
-    case "did_not_pass": return `Did not pass${r.result?.testedOn ? ` (${dateWord(r.result.testedOn)})` : ""}${idea}`;
-    case "passed": return `Passed on its own${r.result?.testedOn ? ` (${dateWord(r.result.testedOn)})` : ""}${idea}`;
+    case "did_not_pass": return `Did not pass${on ? ` (${dateWord(on)})` : ""}${explo}${idea}`;
+    case "passed": return `Passed on its own${on ? ` (${dateWord(on)})` : ""}${idea}`;
     case "experiment": return `Paper experiment${r.experimentEnds ? ` until ${dateWord(r.experimentEnds)}` : ""}${idea}`;
     case "retired": return `Retired${idea}`;
   }
@@ -513,7 +584,17 @@ export function factsLine(res: Result | null): string | null {
 
 /** Only a rule that passed its own test may start as a paper experiment (decision 25 status line, 12 Dec 2026: the
  *  stricter wording holds until the owner says otherwise). */
-export const mayExperiment = (r: StoredRule) => r.state === "passed";
+export const mayExperiment = (r: StoredRule) => r.state === "passed" && r.mayExperiment !== false && !r.experiment;
+/** 0087's reasons a passed rule cannot start (kaibot.rule_passed_refusal), in words. */
+export function whyNoExperiment(r: StoredRule): string {
+  if (r.experiment) return r.experiment.state === "stopped" ? "Its paper experiment was cancelled; a rule has one request only. Copy it as a new rule to try again."
+    : "It already has a paper-experiment request.";
+  switch (r.whyNotExperiment) {
+    case "hand_picked": return "A rule on a hand-picked list is exploratory only: it cannot run as a paper experiment.";
+    case "earlier_rules": return "It passed under the earlier, looser test, so it cannot run as a paper experiment. Copy it as a new rule to test it again.";
+    default: return "Only a rule that passed its own test can run as a paper experiment.";
+  }
+}
 /** A frozen rule cannot be edited: a changed rule is a new rule and a new test. */
 export const editable = (r: StoredRule) => r.state === "draft";
 
@@ -533,6 +614,8 @@ const NOT_PASSED: Record<string, string> = {
   could_not_run: "This rule's test couldn't run, so it can't run as a paper experiment.",
   no_result: "This rule's test has no result yet, so it can't run as a paper experiment.",
   did_not_pass: "This rule didn't pass its test, so it can't run as a paper experiment.",
+  hand_picked: "A rule on a hand-picked list is exploratory only, so it can't run as a paper experiment.",
+  earlier_rules: "This rule passed under the earlier, looser test, so it can't run as a paper experiment. Copy it as a new rule to test it again.",
   retired: "This rule is retired, so it can't run as a paper experiment.",
 };
 export function experimentRefusal(e: unknown): string {
