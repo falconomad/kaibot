@@ -8,10 +8,11 @@
 import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BookChecks } from "../components/Book";
 import { ExperimentSheetBody, engineDetail, experimentsOf } from "../components/Experiment";
 import { StatusRow } from "../components/Home";
+import { PortfolioSeg } from "../components/SegLinks";
 import { Tick } from "../components/Tick";
 import { Sheet } from "../components/Sheet";
 import { PRICE_SOURCE } from "../lib/ownernotes";
@@ -24,7 +25,6 @@ import { StockSummary } from "../components/StockSummary";
 import { SectorWeights } from "../components/SectorWeights";
 import { PriceChartBlock } from "../components/PriceChart";
 import { useBook } from "../components/useBook";
-import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
 import { exitText, ruleName } from "../lib/explain";
@@ -64,7 +64,9 @@ export const dayListHidden = (rows: number, total: number, page: number, sold: n
 
 export function Positions() {
   const { run, overview } = useRunCtx();
-  const [tab, setTab] = useState<"open" | "closed">("open");
+  // page map v6 (#1600): Open and Closed are segments of Portfolio with their own address (/positions?show=closed)
+  const [params] = useSearchParams();
+  const tab: "open" | "closed" = params.get("show") === "closed" ? "closed" : "open";
   const [page, setPage] = useState(0);
   const [sheet, setSheet] = useState<Open | Trade | null>(null);
   const { book } = useBook(run);
@@ -147,19 +149,14 @@ export function Positions() {
   return (
     <>
       <section aria-labelledby="pos-h" className="pos-head">
-        <h1 id="pos-h" className="page-title">Positions</h1>
+        <h1 id="pos-h" className="page-title">Portfolio</h1>
         {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
         <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{open.length} open{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
           {open.length && pot ? ` · ${Math.round((invested / pot) * 100)}% of the pot` : ""}</> : "\u00a0"}</p>
         {open.some((o) => o.kind === "book") && <FreshNote f={paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null} what="Holdings" />}
         {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
         {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
-        {run.kind === "paper" && (
-          <div className="seg" role="tablist" aria-label="Show" onKeyDown={onTabKeys}>
-            <button {...tabProps(tab === "open")} onClick={() => setTab("open")}>Open</button>
-            <button {...tabProps(tab === "closed")} onClick={() => setTab("closed")}>Closed</button>
-          </div>
-        )}
+        <PortfolioSeg at={showClosed ? "closed" : "open"} />
       </section>
 
       {!showClosed && (

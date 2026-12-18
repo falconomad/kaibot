@@ -1,9 +1,7 @@
 // v4 PR 6: the phone halt bar (Product, 16 Nov 2026), Run & settings, New run, and the stakeholder's iPhone fixes.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter, Route } from "react-router-dom";
-import type { ConfigResp } from "./lib/config";
-import { Strategy, StrategyHome } from "./pages/Strategy";
+import { MemoryRouter } from "react-router-dom";
 import type { Overview, Run } from "./lib/api";
 import { defaultRun, riskStatus, runEndedRed } from "./lib/derive";
 import { Shell } from "./components/Shell";
@@ -73,7 +71,7 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
   it("the old cards and tables, the inline Flatten-and-stop confirm, and the run picker in the Run line", () => {
     const other = paperRun({ id: 2, label: "Paper · Steady · $5,000" });
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
-    expect(html.match(/<table class="list"/g)).toHaveLength(3); // W4-05 (#1188): the levels, the retired day rules (accordion), all runs
+    expect(html.match(/<table class="list"/g)).toHaveLength(2); // W4-05 (#1188): the levels and all runs (the retired day rules went in #1602)
     expect(html).not.toContain("level-card");
     expect(html).not.toContain("Flatten and stop"); // page map v5 (#1322): the controls are on Safety
     expect(html).not.toContain('role="dialog"');
@@ -128,22 +126,5 @@ describe("the stakeholder's iPhone fixes", () => {
   it("no history: a short empty state instead of an empty chart", () => {
     const t = text(renderToStaticMarkup(<PotChart data={[]} start={5000} compact />));
     expect(t).toBe("No history yet The line starts at the first close and runs next to the S&P 500 from the same start.");
-  });
-});
-
-describe("Strategy on phones", () => {
-  const fresh = { level: "balanced", bounds: {}, themes: {}, universe: [], applied: null, pending: null, draft: null, versions: [] } as unknown as ConfigResp;
-  const at = () => render(<Strategy />, { path: "/strategy", route: "/strategy", seeds: [{ key: ["config", 1], data: fresh }],
-    children: <Route index element={<StrategyHome />} /> });
-  it("trading hours and extra caution sit behind a tap on a phone, and show as before on a wide screen", () => {
-    const wide = at();
-    expect(wide).not.toContain('class="kb-fold"');
-    expect(text(wide)).toContain("Trading hours");
-    vi.stubGlobal("window", { matchMedia: (q: string) => ({ matches: q === "(max-width: 760px)", addEventListener() {}, removeEventListener() {} }) });
-    try {
-      const phone = at();
-      expect(phone.match(/<div class="kb-fold"><details class="acc">/g)).toHaveLength(2);
-      expect(text(phone)).toMatch(/Trading hours New trades \d\d:\d\d–\d\d:\d\d ET/);
-    } finally { vi.unstubAllGlobals(); vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} }); }
   });
 });

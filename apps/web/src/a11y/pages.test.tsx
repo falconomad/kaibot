@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 // #327: axe-core on every page and on the stock summary card, in the loading, error, empty and loaded states, and on
-// the new parts on their own (My lists chips in every state, an opened focus group, the shell).
+// the new parts on their own (My lists chips in every state, the shell).
 // No serious or critical finding is allowed; what is left out is listed in ./axe.ts (EXCLUDED) with the reason.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "../components/Shell";
 import { StockSummary } from "../components/StockSummary";
 import { MyListsCard, type ListEditor } from "../pages/MyLists";
-import { ThemeSheet } from "../pages/Strategy";
 import type { Item } from "../lib/tickers";
 import { boom, ctxFor, emptyOverview, render, type Seed } from "../pages/testkit";
 import type { RunCtx } from "../components/Shell";
-import { EXCLUDED, audit, auditNode, lines } from "./axe";
-import { mount, unmount } from "./dom";
+import { EXCLUDED, audit, lines } from "./axe";
+import { unmount } from "./dom";
 import { PAGES, loadedCtx, run, summary, type Page } from "./fixtures";
 
 vi.mock("../lib/api", () => import("../pages/testkit-api"));
@@ -111,23 +110,15 @@ const MIXED: Item[] = [ok("NBIS"), { symbol: "FSLY", state: "checking" }, { symb
   { symbol: "PLTR", state: "slow" }, { symbol: "SNOW", state: "error", reason: "We could not check SNOW right now. Try again later." }];
 
 describe("axe: the My lists card", () => {
-  const card = (ed: ListEditor, mode: "all" | "prefer" | "only" = "only") => renderToStaticMarkup(<MyListsCard ed={ed} mode={mode} />);
+  const card = (ed: ListEditor) => renderToStaticMarkup(<MyListsCard ed={ed} />);
   it("tickers being checked, accepted, refused, waiting and not checked", async () => { await clean(card(fakeEd(MIXED))); });
   it("empty", async () => { await clean(card(fakeEd([]))); });
   it("the saved lists still loading, and not readable", async () => {
     await clean(card(fakeEd([ok("NBIS")], { lists: { isPending: true, isError: false } } as unknown as Partial<ListEditor>)));
     await clean(card(fakeEd([ok("NBIS")], { lists: { isPending: false, isError: true, error: boom() } } as unknown as Partial<ListEditor>)));
   });
-  it("a saved list being deleted, and the Prefer note", async () => {
+  it("a saved list being deleted", async () => {
     const cur = { name: "Cloud", updated_at: null, symbols: [] };
-    await clean(card(fakeEd([ok("NBIS")], { cur, sel: "Cloud", isNew: false, del: { kind: "confirm" } } as Partial<ListEditor>), "prefer"));
-  });
-});
-
-describe("axe: an opened focus group (the sheet is a portal, so it is mounted)", () => {
-  it("its stocks, one of them never traded, and the add button", async () => {
-    await mount(<ThemeSheet card={{ key: "chips", name: "Chips", syms: ["NVDA", "AMD", "AVGO"], on: false }} exclude={["AMD"]} onClose={() => {}} onToggle={() => {}} />);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(lines(await auditNode(document.body))).toEqual([]);
+    await clean(card(fakeEd([ok("NBIS")], { cur, sel: "Cloud", isNew: false, del: { kind: "confirm" } } as Partial<ListEditor>)));
   });
 });

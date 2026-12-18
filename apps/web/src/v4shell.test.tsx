@@ -38,9 +38,9 @@ describe("v4 shell", () => {
     expect(t).not.toMatch(/Engine offline|never connected|Checking…/);
     expect(tabbar(html)).not.toContain("tab-dot");
   });
-  it("five tabs: Home, Positions, Activity, Safety, More (page map v5, #1322)", () => {
+  it("five tabs: Home, Portfolio, Rules, Safety, More (page map v6, the owner's decision of 17 Dec 2026, #1600)", () => {
     const t = text(tabbar(shell(paperRun(), {})));
-    expect(t).toBe("Home Positions Activity Safety More");
+    expect(t).toBe("Home Portfolio Rules Safety More");
   });
   it("the Safety tab carries a red dot while a halt is in force, amber while the engine is offline, none otherwise", () => {
     const halt = tabbar(shell(paperRun(), { halts_today: [{ kind: "drift", reason: "x", ts: fresh() }] }));
@@ -60,11 +60,11 @@ describe("v4 shell", () => {
     const two = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun(), paperRun({ id: 9, label: "Replay" })] }] });
     expect(two).toMatch(/<select aria-label="Run" class="chip hide-sm"/);
   });
-  it("More lists every destination that is not a tab (Results, Rule, Settings, Help) and sign out (page map v5)", () => {
+  it("More lists every destination that is not a tab (Results, Settings, Help) and sign out (page map v6)", () => {
     const run = paperRun();
     const t = text(render(<More />, { ctx: { ...ctxFor(run, { runs: [run, paperRun({ id: 9, label: "Replay A" })] }),
       meters: { dayPct: -0.4, dd: 1.2, replay: false, limits: runLimits({ stop: 3, runDd: 12 }, null, 1.2) }, pickRun: () => {} } }));
-    for (const w of ["Results", "Rule", "Settings", "Help", "Sign out"]) expect(t, w).toContain(w);
+    for (const w of ["Results", "Settings", "Help", "Sign out"]) expect(t, w).toContain(w);
     for (const w of ["Run & settings", "New run", "Day vs stop", "Replay A"]) expect(t, w).not.toContain(w);
   });
   it("old routes redirect: /trades -> /positions (with the id), /tape -> /activity", () => {

@@ -12,9 +12,6 @@ import type { RunCtx } from "./components/Shell";
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 
-/** The retired day-rule pages: behind the Rule page's "Retired day-rule settings" row and the Results page's
- *  "Retired day-rule pages" fold. They keep their own words while they exist. */
-const RETIRED = new Set(["Report", "Strategy (themes)", "Strategy (My lists)", "Fine-tune"]);
 /** Joined, so a failure prints every hit in full. */
 const none = (html: string) => expect(bannedWords(html).join("\n")).toBe("");
 const at = (p: Page, seeds: Seed[] = [], ctx?: RunCtx) => render(p.el, { path: p.path, route: p.route, children: p.children, seeds, ctx });
@@ -40,7 +37,6 @@ describe("the check itself", () => {
 });
 
 for (const p of PAGES) {
-  if (RETIRED.has(p.name)) continue;
   describe(`${p.name}: no word of the list on screen`, () => {
     it("while it loads", () => none(at(p)));
     it("when its data could not be read", () => none(at(p, p.keys.map((key) => ({ key, error: boom() })))));

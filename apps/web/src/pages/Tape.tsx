@@ -5,6 +5,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { PortfolioSeg } from "../components/SegLinks";
 import { useRunCtx } from "../components/Shell";
 import { poll } from "../lib/poll";
 import { api, type Halt, type TapeItem } from "../lib/api";
@@ -182,7 +183,9 @@ export function Tape() {
   return (
     <>
       <section aria-labelledby="act-h" className="pos-head">
-        <h1 id="act-h" className="page-title">Activity</h1>
+        <h1 id="act-h" className="page-title">Portfolio</h1>
+        {/* page map v6 (#1600): Activity is Portfolio's third segment */}
+        <PortfolioSeg at="activity" />
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>
         <div className="chips chips-scroll" role="group" aria-label="Show">
           {shownFilters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}

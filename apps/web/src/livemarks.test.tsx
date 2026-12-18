@@ -194,7 +194,7 @@ describe("Positions", () => {
   it("live: every open row at the price now, with today's change, and no line about the prices' age", () => {
     at(NOW);
     const html = positions(marks()), t = text(html);
-    expect(t).toMatch(/Positions 7 open · \$15,101\.5\d invested · 16% of the pot/);
+    expect(t).toMatch(/Portfolio 7 open · \$15,101\.5\d invested · 16% of the pot/);
     expect(t).not.toMatch(AGE);
     expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,173.60 −$38.20 −1.21% today");
     expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.24% today$/);
@@ -205,7 +205,7 @@ describe("Positions", () => {
     for (const m of [null, marks({}, NOW - 31_000), marks({ XOM: [19, 158.68, 160.58] })]) {
       at(NOW);
       const html = positions(m), t = text(html);
-      expect(t).toMatch(/Positions 7 open · \$15,325\.4\d invested · 16% of the pot/);
+      expect(t).toMatch(/Portfolio 7 open · \$15,325\.4\d invested · 16% of the pot/);
       expect(t).not.toMatch(AGE);
       expect(html).not.toMatch(/class="fresh/);
       expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,212.40 +$0.60");

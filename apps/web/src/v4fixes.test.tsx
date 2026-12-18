@@ -2,9 +2,9 @@
 // (overflow, tap targets, layout shift at 375/390/430 and 1280/1440) are in scripts/mobile_check.py.
 import { describe, expect, it, vi } from "vitest";
 import appCss from "./app.css?raw";
-import strategyCss from "./pages/strategy.css?raw";
-// #723: the Strategy pages' rules come with their chunk (pages/strategy.css); together they are what those pages get
-const css = `${appCss}\n${strategyCss}`;
+import listsCss from "./pages/lists.css?raw";
+// #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
+const css = `${appCss}\n${listsCss}`;
 import { Shell } from "./components/Shell";
 import { ExperimentBadge } from "./components/Experiment";
 import { paperRun, render, text } from "./pages/testkit";
@@ -18,9 +18,9 @@ describe("v4 PR 1 fixes", () => {
     expect(sizes.filter((s) => s < 12)).toEqual([]);
   });
   it("carousel cards contain their absolutely positioned text, so the page never widens (audit #1)", () =>
-    expect(css).toMatch(/\.kb-presets > \*, \.kb-tgrid > \*, \.kb-lgrid > \* \{ position: relative; \}/));
-  it("shell and Strategy controls are at least 44 px tall (audit #7)", () => {
-    for (const sel of [".brand", ".chip", ".range button", ".kb-pill", ".kb-seg-opt", ".kb-ghost", ".kb-tog", ".kb-x", ".kb-chip-x"])
+    expect(css).toMatch(/\.kb-lgrid > \* \{ position: relative; \}/));
+  it("shell and list controls are at least 44 px tall (audit #7)", () => {
+    for (const sel of [".brand", ".chip", ".range button", ".kb-tog", ".kb-chip-x"])
       expect(css, sel).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*min-height: 44px`));
     expect(css).toMatch(/nav\.topnav a \{[^}]*min-height: 44px/);
   });

@@ -1,8 +1,7 @@
-// M5 S69 (#97): 'My lists' in the Strategy page's Focus card, built to the approved board 10 / 10m (design canvas,
-// docs/design/v3/gen/mylists.py). The owner types or pastes any US tickers; each one is checked by kb_check_ticker and
-// shows accepted or refused with the server's reason. Only accepted tickers are written into the draft
-// (lib/tickers.withList); refused, unchecked and still-checking ones never are, so they can never be applied.
-// Server text (reasons, names) is always rendered as plain text.
+// M5 S69 (#97): 'My lists', built to the approved board 10 / 10m (design canvas, docs/design/v3/gen/mylists.py), now the
+// one copy in Rules › Lists (#1601, #1602: the retired Strategy page's copy is gone). The owner types or pastes any US
+// tickers; each one is checked by kb_check_ticker and shows accepted or refused with the server's reason. Only accepted
+// tickers are saved. Server text (reasons, names) is always rendered as plain text.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useAnnounce } from "../lib/a11y";
@@ -13,16 +12,15 @@ import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { api } from "../lib/api";
 import type { ConfigBody } from "../lib/config";
-import { estShort, type Estimate } from "../lib/estimator";
 import {
-  DB_UPDATE, MAX_NAME, MAX_TICKERS, MIN_ONLY, NOT_A_TICKER, POLL_LIMIT_MS, POLL_MS, addable, isMissingFunction, itemFromCheck, checkGate,
-  itemFromSaved, itemsFromBody, listWords, looksLikeTicker, needsCheck, onlyShort, parseTickers, rpcErrorText, saveBlocker, savedSymbols, tally, withList,
+  DB_UPDATE, MAX_NAME, MAX_TICKERS, NOT_A_TICKER, POLL_LIMIT_MS, POLL_MS, addable, isMissingFunction, itemFromCheck, checkGate,
+  itemFromSaved, itemsFromBody, listWords, looksLikeTicker, needsCheck, parseTickers, rpcErrorText, saveBlocker, savedSymbols, tally, withList,
   type Item, type SavedList,
 } from "../lib/tickers";
-import { DAY_RULES_ON, LockIcon, OffNote } from "./StrategyShared";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
 import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
+import "./lists.css";
 
 const NEW = "\u0000new";
 /** Set once kb_delete_ticker_list answered "does not exist" (database update not applied yet); kept for the session. */
@@ -177,20 +175,14 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
 const XIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" strokeLinecap="round" /></svg>
 );
-const WarnIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn-text)" strokeWidth="2" aria-hidden="true" style={{ flex: "none", marginTop: 2 }}><path d="M12 4 L21 20 H3 Z" strokeLinejoin="round" /><path d="M12 10 V14 M12 17 V17.5" strokeLinecap="round" /></svg>
-);
 /** #1015: a saved list's tickers that need their own history download (catalogue stocks come with the index). */
 export const historySymbols = (l: SavedList) =>
   l.symbols.filter((s) => typeof s === "string" || !s.in_catalogue).map((s) => String(typeof s === "string" ? s : s.symbol).toUpperCase());
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** The 'My lists' card (board 10, inside Focus). `place: "rule"` is the same editor on Stock lists (/rule/lists, owner
- *  14 Dec 2026), where a list picks which stocks a rule may buy: the retired day rules' notes are left out there. */
-export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; mode: ConfigBody["focus"]["mode"]; place?: "retired" | "rule" }) {
-  const rule = place === "rule";
+/** The 'My lists' card (board 10) in Rules › Lists (owner, 14 and 17 Dec 2026): a list picks which stocks a rule may buy. */
+export function MyListsCard({ ed }: { ed: ListEditor }) {
   const { t } = ed;
-  const short = onlyShort(ed.items, mode);
   const blocker = saveBlocker(ed.name, ed.items);
   const canSave = !blocker && !ed.same && ed.save.kind !== "saving";
   const listsMissing = ed.lists.isError && isMissingFunction(ed.lists.error);
@@ -198,7 +190,6 @@ export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; m
     : ed.save.kind === "saved" ? (ed.same ? "Saved. Refused tickers were left out." : "Saved.")
     : ed.same ? "Saved lists stay here for next time."
     : blocker ?? (t.refused.length ? `Saves the ${t.accepted.length} accepted. Refused tickers are left out.` : `Saves ${plural(t.accepted.length, "ticker")}.`);
-  const outside = mode === "prefer" && t.fresh.length > 0;
   const [about, setAbout] = useState<string | null>(null);
   const said = useAnnounce(ed.items, checkWords);
   return (
@@ -206,12 +197,8 @@ export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; m
       <div className="kb-ml-head">
         <h3 id="ml-h" className="kb-ml-title">My lists</h3>
         <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-sm)", fontWeight: 600 }}>{t.total} of {MAX_TICKERS}</span>
-        <span className="muted kb-ml-sub">{rule ? `Your own tickers. A rule may buy only from the list it picks. Type any US stock and ${NAME} checks it.`
-          : DAY_RULES_ON ? `Your own tickers. Type any US stock and ${NAME} checks it before it can be traded.`
-          : `Your own tickers for the day rules. Type any US stock and ${NAME} checks it.`}</span>
+        <span className="muted kb-ml-sub">Your own tickers. A rule may buy only from the list it picks. Type any US stock and {NAME} checks it.</span>
       </div>
-      {/* #1320 (UI-02): the note inside the panel too, so a saved list is never read as a change to current trading */}
-      {!DAY_RULES_ON && !rule && <OffNote />}
 
       {ed.lists.isPending ? (
         <div className="kb-lgrid" role="status" aria-busy="true" aria-label="Loading your lists">
@@ -255,18 +242,12 @@ export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; m
         <ul className="kb-chips" aria-label="Tickers in this list">
           {ed.items.map((i) => <Chip key={i.symbol} item={i} onDrop={() => ed.drop(i.symbol)} onRetry={() => ed.retry(i.symbol)} onInfo={() => setAbout(i.symbol)} open={about === i.symbol} />)}
         </ul>
-      ) : <span className="muted kb-ml-empty">{rule ? `No tickers yet. A rule's list needs at least as many stocks as the rule holds (${RULE_LIST_MIN} to 30).` : `No tickers yet. Add at least ${MIN_ONLY} to trade only this list.`}</span>}
+      ) : <span className="muted kb-ml-empty">{`No tickers yet. A rule's list needs at least as many stocks as the rule holds (${RULE_LIST_MIN} to 30).`}</span>}
       {/* Each check and its answer is said once, politely (#327); the tally below is for the eye. */}
       <span id="ml-said" className="sr-only" role="status">{said}</span>
       <span className="num muted" style={{ fontSize: "var(--t-sm)" }}>
-        {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}${rule && !t.checking.length ? ` · ${listFit(t.accepted.length)}` : ""}`}
+        {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}${!t.checking.length ? ` · ${listFit(t.accepted.length)}` : ""}`}
       </span>
-      {short > 0 && (
-        <div className="kb-ml-warn swap" role="alert"><WarnIcon /><span>“Only these” needs at least {MIN_ONLY} accepted tickers. This list has {t.accepted.length}. Add {short} more.</span></div>
-      )}
-      {outside && (
-        <div className="kb-ml-warn swap" role="status"><WarnIcon /><span>“Prefer these” keeps all 59 catalogue stocks, so {listWords(t.fresh.map((i) => i.symbol))} {t.fresh.length === 1 ? "is" : "are"} left out. Tickers new to {NAME} are traded only with “Only these”.</span></div>
-      )}
 
       <div className="kb-row">
         <button type="button" className={canSave ? "primary" : undefined} disabled={!canSave} onClick={() => void ed.saveList()}>
@@ -278,7 +259,7 @@ export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; m
         )}
         {ed.cur && (ed.del.kind === "confirm" || ed.del.kind === "busy") && (
           <span className="kb-row" style={{ gap: 8, fontSize: "var(--t-sm)" }}>
-            <span>Delete “{ed.cur.name}”? {rule ? "A rule already frozen for its test keeps its own copy." : "Applied settings keep their copy."}</span>
+            <span>Delete “{ed.cur.name}”? A rule already frozen for its test keeps its own copy.</span>
             <button type="button" onClick={() => void ed.deleteList()} disabled={ed.del.kind === "busy"}>{ed.del.kind === "busy" ? "Deleting…" : "Delete"}</button>
             <button type="button" className="linkbtn" onClick={ed.cancelDelete}>Keep it</button>
           </span>
@@ -377,60 +358,7 @@ function Chip({ item: i, onDrop, onRetry, onInfo, open = false }: { item: Item; 
   );
 }
 
-/** #1320 (UI-02) stop-gap: while the day rules are off, 'This list' shows only what the list is (counts), says that it
- *  does not change current trading, and makes no claim about applying, trial rows or overnight holds. */
-function ThisListOff({ ed }: { ed: ListEditor }) {
-  const { t } = ed;
-  const fresh = t.fresh.map((i) => i.symbol);
-  return (
-    <section className="card kb-card" aria-labelledby="rs-h">
-      <h2 id="rs-h" className="kb-h2">This list</h2>
-      <dl className="num kb-ml-dl">
-        <dt>Accepted</dt><dd className="swap">{t.accepted.length}</dd>
-        <dt>Refused, never traded</dt><dd className="swap">{t.refused.length}</dd>
-        <dt>New to {NAME}</dt><dd className="swap">{t.accepted.length ? fresh.length : "—"}</dd>
-        <dt>Room left</dt><dd className="swap">{MAX_TICKERS - t.total} of {MAX_TICKERS}</dd>
-      </dl>
-      <span className="muted" style={{ fontSize: "var(--t-sm)", lineHeight: 1.5 }}>A saved list is kept as it is. The rule that trades now holds stocks overnight and for weeks,
-        and picks from the S&amp;P 500 by its own list.</span>
-    </section>
-  );
-}
-
-/** The side card 'This list' (board 10): trades a month, accepted / refused / new / room left, and what apply does. */
-export function ThisListCard({ ed, est, nextOpen }: { ed: ListEditor; est: Estimate; nextOpen: string }) {
-  if (!DAY_RULES_ON) return <ThisListOff ed={ed} />;
-  const { t } = ed;
-  const fresh = t.fresh.map((i) => i.symbol);
-  const measured = t.accepted.length > 0 && !est.unmeasured.length && !fresh.length;
-  const big = !t.accepted.length ? "No tickers yet" : measured ? estShort(est) : "not measured yet";
-  const note = !t.accepted.length ? "Add tickers to see what this list would do."
-    : measured ? "From the replay of these catalogue stocks."
-    : `${listWords(fresh.length ? fresh : est.unmeasured)} ${(fresh.length || est.unmeasured.length) === 1 ? "is" : "are"} new to ${NAME}, so there is no measured trade rate. The figure appears after this list’s first replay.`;
-  return (<>
-    <section className="card kb-card" aria-labelledby="rs-h">
-      <h2 id="rs-h" className="kb-h2">This list</h2>
-      <div className="kb-impact">
-        <span className="muted" style={{ fontSize: "var(--t-cap)" }}>Trades a month</span>
-        <span className={`num swap ${measured ? "" : "muted"}`} style={{ fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{big}</span>
-        <span className="swap muted" style={{ fontSize: "var(--t-sm)", lineHeight: 1.5 }}>{note}</span>
-      </div>
-      <dl className="num kb-ml-dl">
-        <dt>Accepted</dt><dd className="swap">{t.accepted.length}</dd>
-        <dt>Refused, never traded</dt><dd className="swap">{t.refused.length}</dd>
-        <dt>New to {NAME}</dt><dd className="swap">{t.accepted.length ? fresh.length : "—"}</dd>
-        <dt>Room left</dt><dd className="swap">{MAX_TICKERS - t.total} of {MAX_TICKERS}</dd>
-      </dl>
-    </section>
-    <section className="card kb-card" aria-labelledby="ap-h">
-      <h2 id="ap-h" className="kb-h2">When you apply</h2>
-      <ul className="muted" style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8, fontSize: "var(--t-sm)", lineHeight: 1.5 }}>
-        <li>Starts at the next open, likely {nextOpen}. Open trades keep their rules.</li>
-        <li>The list is stored as it is now. Later edits to a saved list do not change what is running.</li>
-        <li>Your report starts a new chapter and the change is logged as a trial.</li>
-        <li>No shorts, no leverage, nothing held overnight. Same as every other focus.</li>
-        <li>{NAME} checks every ticker again at each open; one that no longer passes is not traded that day.</li>
-      </ul>
-    </section>
-  </>);
-}
+/** The padlock beside the safety-filter note. */
+const LockIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--gain)" strokeWidth="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11 V8 a4 4 0 0 1 8 0 V11" /></svg>
+);

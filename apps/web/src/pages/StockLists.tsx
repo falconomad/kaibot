@@ -2,17 +2,16 @@
 // section be back? those were really good"). The same list editor as the retired Strategy page's My lists (create,
 // rename, add or remove tickers, the ticker check, the 10-year history download #1015) and the themes, which are saved
 // as lists. A list or a theme only picks which stocks a rule may buy: nothing trades until a rule passes its test and
-// the owner confirms it. The retired page's My lists (/rule/retired?lists=1) keeps working and still carries its
-// "do not affect trading" note.
+// the owner confirms it. This is the one copy: the retired Strategy page's My lists was removed (#1602, owner 17 Dec 2026).
 // Addresses: /rule/lists, /rule/lists?list=<name> (opens that list), /rule/lists?themes=1 (opens the themes).
+// Page map v6 (#1601): the Lists segment of the Rules tab, the one place for My lists and Themes.
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { RadioGroup } from "../components/ConfigControls";
 import { ThemeLists } from "../components/ThemePick";
 import type { ConfigBody } from "../lib/config";
 import { MyListsCard, useListEditor } from "./MyLists";
-import { UNIVERSE } from "./StrategyShared";
-import { RULES } from "./Rules";
+import { RulesHead } from "../components/RulesHead";
 import { NAME } from "../brand/brand";
 import "./rule.css";
 import "./rules.css";
@@ -26,7 +25,7 @@ export function StockLists() {
   const [params, setParams] = useSearchParams();
   const want = params.get("list");
   const [tab, setTab] = useState<"lists" | "themes">(params.get("themes") === "1" && !want ? "themes" : "lists");
-  const ed = useListEditor(NO_DRAFT, ignore, UNIVERSE, ignore);
+  const ed = useListEditor(NO_DRAFT, ignore, [], ignore);
   // open the list the address names (or the one a theme was just saved as) once the saved lists have it
   const [open, setOpen] = useState<string | null>(want);
   const opened = useRef<string | null>(null);
@@ -45,18 +44,14 @@ export function StockLists() {
 
   return (
     <>
-      <p className="rules-back"><Link to="/rule">‹ Rule</Link></p>
-      <div className="rules-head">
-        <h1 className="page-title">Stock lists</h1>
-        <Link to={`${RULES}/new`} className="btn rules-btn">New rule</Link>
-      </div>
+      <RulesHead at="lists" />
       <p className="muted lists-intro">A list or a theme picks which stocks a rule may buy. Nothing trades from a list: a rule
         that picks from it must first pass its test, and {NAME} buys only after you confirm.</p>
       <RadioGroup label="Show" className="seg lists-tabs" value={tab} onChange={show}
         options={[{ value: "lists" as const, label: "My lists" }, { value: "themes" as const, label: "Themes" }]} />
       {tab === "lists" ? (
         <section className="lists-card" aria-label="My lists">
-          <MyListsCard ed={ed} mode="all" place="rule" />
+          <MyListsCard ed={ed} />
         </section>
       ) : (
         <section className="card lists-card" aria-labelledby="th-h">

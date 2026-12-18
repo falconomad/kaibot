@@ -48,7 +48,7 @@ describe("Settings' runs table", () => {
 });
 
 // Found in the 375 / 414 px pass of the mobile audit.
-import strategyCss from "./pages/strategy.css?raw";
+import listsCss from "./pages/lists.css?raw";
 import { shortHost } from "./pages/Health";
 
 describe("375 / 414 px pass", () => {
@@ -58,9 +58,9 @@ describe("375 / 414 px pass", () => {
     expect(shortHost(undefined)).toBe("");
   });
   it("a search field and its button: the button goes under the field before the placeholder is cut", () => {
-    expect(strategyCss).toMatch(/\n\.kb-search \{ flex: 1 1 260px;/);
-    expect(strategyCss).toMatch(/\.kb-search input \{ text-overflow: ellipsis;/);
-    expect(strategyCss).toMatch(/\.kb-ml-addrow > \.kb-search \{ flex: 1 1 220px; \}/);
+    expect(listsCss).toMatch(/\n\.kb-search \{ flex: 1 1 260px;/);
+    expect(listsCss).toMatch(/\.kb-search input \{ text-overflow: ellipsis;/);
+    expect(listsCss).toMatch(/\.kb-ml-addrow > \.kb-search \{ flex: 1 1 220px; \}/);
   });
   it("Settings' runs table keeps a run's status whole too (\"ended · read-only\")", () => {
     expect(css).toMatch(/table\.list td\.run-name, table\.list td\.run-status \{ white-space: nowrap; \}/);

@@ -5,9 +5,6 @@ against the design audit's mock (no production data, account or key):
 
 - every page: no uncaught error and at least mobile_check.MIN_WORDS words (a blank page passes axe); axe-core, all its WCAG A/AA and best-practice rules with text contrast as drawn; no serious or critical
   finding;
-- focus groups (Strategy): reached with the Tab key alone, a 2 px focus ring that nothing clips, Enter opens the sheet
-  with focus inside, Tab stays inside, Escape closes it and focus returns; the card says open or closed
-  (aria-expanded); Space on the round button adds the group (aria-pressed); a stock you never trade keeps its contrast;
 - My lists: a ticker typed by keyboard is said as "Checking ..." and then its answer in the polite live region; a
   refused ticker and one no checker answered are chips with Retry and Remove of at least 44 px;
 - the stock summary card behind an accepted ticker: Enter opens it, "Loading ..." then the answer is said, Escape
@@ -222,41 +219,9 @@ def run(a, theme: str) -> list[str]:
             axe_ok(pg, name, fails)
             ctx.close()
 
-        # 2. Focus groups, by keyboard alone.
-        ctx, pg = open_page("/strategy")
-        if not tab_to(pg, ".kb-tcard-open"):
-            fails.append("focus groups: the Tab key never reaches a group's card")
-        ring_ok(pg, "a focus group's card", fails)
-        never = pg.evaluate("() => null")
-
-        def never_traded():
-            nonlocal never
-            never = pg.evaluate("() => [...document.querySelectorAll('.kb-peek li.off')].map((li) => li.innerText.replace(/\\s+/g, ' ').trim())")
-        sheet_by_keyboard(pg, ".kb-tcard-open", "the All stocks group", fails, during=never_traded)
-        # The mock's never-traded stock is in the first theme; open that one too, so the dimmed row is on screen for axe.
-        pg.keyboard.press("Tab")
-        if not pg.evaluate(FOCUS, ".kb-tcheck"):
-            fails.append("focus groups: the round add button does not follow its card in the Tab order")
-        ring_ok(pg, "the round add button", fails)
-        if not tab_to(pg, ".kb-tcard-open", 3):
-            fails.append("focus groups: the next group's card is not next in the Tab order")
-        sheet_by_keyboard(pg, ".kb-tcard-open", "the first theme", fails, during=never_traded)
-        print(f"never-traded rows in the opened group: {never}")
-        if not never or "never traded" not in never[0]:
-            fails.append(f"focus groups: the never-traded stock is not shown in its group: {never}")
-        pg.keyboard.press("Tab")
-        pressed = [pg.evaluate("() => document.activeElement.getAttribute('aria-pressed')")]
-        pg.keyboard.press("Space")
-        pg.wait_for_timeout(300)
-        pressed.append(pg.evaluate("() => document.activeElement.getAttribute('aria-pressed')"))
-        print(f"Space on the round add button: aria-pressed {pressed}")
-        if pressed != ["false", "true"]:
-            fails.append(f"focus groups: Space on the round button does not add the group: {pressed}")
-        targets_ok(pg, "main", "Strategy", fails)
-        ctx.close()
-
-        # 3. My lists: the checking state and its answers, by keyboard.
-        ctx, pg = open_page("/strategy")
+        # 2. My lists (Rules › Lists; #1602 removed the Strategy page's copy and its focus groups): the checking state and
+        # its answers, by keyboard.
+        ctx, pg = open_page("/rule/lists")
         pg.get_by_role("radio", name="My lists").focus()
         pg.keyboard.press("Space")
         pg.wait_for_timeout(700)
@@ -302,7 +267,7 @@ def run(a, theme: str) -> list[str]:
         if again != "Checking SLOW.":
             fails.append(f"My lists: Retry by keyboard did not start the check again: {again!r}")
 
-        # 4. The stock summary card behind an accepted ticker.
+        # 3. The stock summary card behind an accepted ticker.
         pg.evaluate("() => document.querySelector('#ml-add').focus()")
         if not tab_to(pg, ".kb-chip-info", 20):
             fails.append("stock summary: the Tab key never reaches an accepted ticker")

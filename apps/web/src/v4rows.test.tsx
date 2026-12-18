@@ -30,7 +30,7 @@ describe("Positions (v4, Holdings folded in)", () => {
     // the pot is the marked book's close_equity (equity_reported), here set to the run's 10,070
     const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov() }), seeds: [book({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity_reported: 10070 } })] });
     const t = text(html);
-    expect(t).toContain("Positions 5 open · $5,121.70 invested · 51% of the pot");
+    expect(t).toContain("Portfolio 5 open · $5,121.70 invested · 51% of the pot");
     expect(t).toContain("NVDA 10 shares · in at $200.00 $2,070.00 +$70.00");
     expect(t).toContain("AAPL Trend momentum · 4 shares · 51 days");
     expect(t).toContain("Trend momentum is an experiment: it failed the ten-year test");
@@ -43,7 +43,7 @@ describe("Positions (v4, Holdings folded in)", () => {
   });
   it("empty: nothing held, in words", () => {
     const t = text(render(<Positions />, { ctx: ctxFor(run, { overview: ov({ ledger: null }) }), seeds: [book(RAW_EMPTY_BOOK)] }));
-    expect(t).toContain("Positions 0 open");
+    expect(t).toContain("Portfolio 0 open");
     expect(t).toContain("Nothing held right now.");
   });
   it("/holdings and /trades lead to Positions", () => {

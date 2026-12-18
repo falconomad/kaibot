@@ -4,8 +4,8 @@
 // idempotency key per intent (lib/intentkey.ts, W4-09). Nothing here can loosen a hard limit: the three levels are
 // the profiles' own, which only tighten HARD_CEILINGS. Paper only: there is no live-trading control anywhere.
 // Go / no-go's content lives here now (UI-15): the ten-year verdict in Evidence, the other rules and the closed-trade
-// report under "Other rules tested". Strategy, Fine-tune and My lists (the retired day rules, #1320) sit behind one
-// closed row at the end; nothing of them is deleted.
+// report under "Other rules tested". The retired day rules' pages (Strategy, Fine-tune, their My lists) were removed
+// (#1602, owner 17 Dec 2026).
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -40,10 +40,6 @@ const PREREG_URL = `https://github.com/falconomad/${REPO_DIR}/blob/main/docs/pre
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const ACTIVE = ["scheduled", "running", "paused"];
 
-/** The retired day rules' pages (#1320): reachable from one closed row only, out of the navigation. */
-export const RETIRED = "/rule/retired";
-export const RETIRED_FINE_TUNE = "/rule/retired/fine-tune";
-
 export function Rule() {
   const { run, overview, red, link } = useRunCtx();
   const now = serverNow();
@@ -63,6 +59,8 @@ export function Rule() {
 
   return (
     <>
+      {/* page map v6 (#1600): the current rule's page, under the Rules tab */}
+      <p className="rule-back"><Link to="/rule/rules">‹ Rules</Link></p>
       <h1 className="page-title">Rule</h1>
       {halted && (
         <p className="banner rule-halt" role="alert"><b>{halted}.</b> The level cannot be changed until this is cleared.{" "}
@@ -71,12 +69,6 @@ export function Rule() {
       <div className="rule-cols">
         <div className="rule-col">
           <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
-          {/* Product, 14 Dec 2026: the owner could not find "Your rules" below Evidence. Both builder rows sit right under
-              the rule card, on phones and desktop: decision 25's library (#1341) and Stock lists (lists and themes). */}
-          <nav aria-label="Build a rule" className="rule-rows rule-build">
-            <Link to="/rule/rules" className="card rule-link"><span>Your rules<span className="muted rule-link-sub"> · drafts, tests and new rules</span></span><span aria-hidden="true">›</span></Link>
-            <Link to="/rule/lists" className="card rule-link"><span>Stock lists<span className="muted rule-link-sub"> · your lists and themes: which stocks a rule may buy</span></span><span aria-hidden="true">›</span></Link>
-          </nav>
           <section className="card" aria-labelledby="ev-h" id="evidence">
             <h2 id="ev-h">Evidence</h2>
             <Evidence run={run} overview={overview} exp={exp} />
@@ -87,14 +79,6 @@ export function Rule() {
               <OtherRulesReport embedded />
             </Accordion>
             <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
-            <Accordion title="Retired day-rule settings (do not affect trading)" id="retired">
-              <p className="muted" style={{ marginTop: 0 }}>These pages set up the two day rules, which are switched off. Nothing on them reaches the rule above.</p>
-              <ul className="rule-retired">
-                <li><Link to={RETIRED}>Strategy: starting point and focus</Link></li>
-                <li><Link to={RETIRED_FINE_TUNE}>Fine-tune</Link></li>
-                <li><Link to={`${RETIRED}?lists=1`}>My lists</Link></li>
-              </ul>
-            </Accordion>
           </section>
         </div>
         <div className="rule-col">

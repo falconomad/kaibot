@@ -1,27 +1,23 @@
 // #327: every page of main.tsx with its query keys and its data for the empty and the loaded state. Invented numbers.
 // Not a test file itself.
 import type { ReactElement, ReactNode } from "react";
-import { Route } from "react-router-dom";
 import type { RunCtx } from "../components/Shell";
-import type { Evidence, GateResp, Health as HealthResp, Heartbeat, LlmBudget, Overview, Report as ReportResp, TapeItem, Trade } from "../lib/api";
+import type { Evidence, GateResp, Health as HealthResp, Heartbeat, LlmBudget, Overview, TapeItem, Trade } from "../lib/api";
 import { parseBook } from "../lib/book";
-import { levelDefaults, normalizeBounds, type ConfigResp } from "../lib/config";
 import { parseSummary } from "../lib/summary";
-import { FineTune } from "../pages/FineTune";
-import { Gate } from "../pages/Gate";
 import { Health } from "../pages/Health";
 import { HowItDecides } from "../pages/HowItDecides";
+import { Gate } from "../pages/Gate";
 import { Live } from "../pages/Live";
 import { More } from "../pages/More";
 import { Onboarding } from "../pages/Onboarding";
 import { Positions } from "../pages/Positions";
-import { Report } from "../pages/Report";
 import { Rule } from "../pages/Rule";
 import { Settings } from "../pages/Settings";
 import { NotOwner, SignIn } from "../pages/SignIn";
 import { Register } from "../pages/Register";
 import { Member } from "../pages/Member";
-import { Strategy, StrategyHome } from "../pages/Strategy";
+import { StockLists } from "../pages/StockLists";
 import { Tape } from "../pages/Tape";
 import { TradeDetailPage } from "../pages/TradeDetail";
 import { ctxFor, emptyOverview, paperRun, type Seed } from "../pages/testkit";
@@ -64,20 +60,6 @@ const tape: TapeItem[] = [
     reasons: [], veto: "company news in 24 h", approved: null, qty: null, binding: null, trade_id: null, counterfactual: null },
 ];
 
-const report0: ReportResp = { session: null, sessions: [] };
-const report1: ReportResp = { session: "2026-11-13", sessions: ["2026-11-12", "2026-11-13"], start_equity: 10000,
-  day: { pnl: 25, pnl_venue: 26, pnl_shadow: 25, spy_ret: 0.003, cash_ret: 0.00016, trades: 1 },
-  trades: [{ id: 7, strategy: "dip_reversal", symbol: "AMD", entry_ts: "2026-11-13T15:00:00Z", exit_ts: "2026-11-13T19:00:00Z", qty: 2, entry_px: 150,
-    exit_px: 162.5, pnl_usd: 25, risk_usd: 10, exit_reason: "target" }],
-  signals: { live: 3, approved: 1, shadow: 2 }, vetoes: [{ reason: "spread", n: 2 }],
-  shadow: [{ strategy: "orb_stocks_in_play", symbol: "TSLA", ts: "2026-11-13T14:00:00Z", veto: null, pnl_usd: 12, r: 0.4 }],
-  halts: [{ kind: "losses", reason: "3 in a row", ts: "2026-11-13T15:03:00Z" }] };
-const attribution0 = { since: "2026-10-15T00:00:00Z", weeks: 4, n: 0, groups: [], weekly: [] };
-const attribution1 = { since: "2026-10-15T00:00:00Z", weeks: 4, n: 12,
-  groups: [{ dim: "strategy", key: "trend_momentum", n: 12, pnl: 84, mean_r: 0.21, win: 0.5, t: 0.66, flag: null }],
-  weekly: [{ week: "2026-11-09", strategy: "trend_momentum", n: 6, pnl: 40 }] };
-const roomAb0 = { since: "2026-08-13T00:00:00Z", weeks: 13, n: 0, by_verdict: {}, by_status: {} };
-
 const health0: HealthResp = { now: "2026-11-12T22:00:00Z", heartbeat: [], halts: [], events: [], pending_commands: [], deadman: { armed: false, jobs: [], runs: [] } };
 const health1 = (): HealthResp => ({ now: now(), heartbeat: beat(), halts: [{ kind: "losses", reason: "3 in a row", ts: now(), run_id: 1, session: "2026-11-17" }],
   events: [{ type: "engine_start", ts: now(), run_id: 1, payload: { host: "mac" } }], pending_commands: [{ kind: "pause", ts: now() }],
@@ -99,23 +81,6 @@ const gate1: GateResp = {
   random_days: 3,
 };
 
-const B = normalizeBounds(null, "balanced");
-const UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMD", "AVGO", "XOM", "CVX", "JPM"];
-const THEMES = { chips: { label: "Chips", symbols: ["NVDA", "AMD", "AVGO"] }, energy: { label: "Energy", symbols: ["XOM", "CVX"] } };
-const config0 = { level: "balanced", bounds: {}, themes: {}, universe: [], applied: null, pending: null, draft: null, versions: [] } as unknown as ConfigResp;
-/** A draft on themes, with one theme picked and one stock the owner never trades. */
-export function configThemes(): ConfigResp {
-  const d = levelDefaults(B);
-  const body = { ...d, focus: { ...d.focus, mode: "prefer" as const, themes: ["chips"], exclude: ["AMD"] } };
-  return { level: "balanced", bounds: {}, themes: THEMES, universe: UNIVERSE, applied: null, pending: null,
-    draft: { body, updated_at: "2026-11-12T20:00:00Z" }, versions: [] } as unknown as ConfigResp;
-}
-/** A draft that carries a custom list, so the Focus card opens on My lists. */
-export function configLists(): ConfigResp {
-  const d = levelDefaults(B);
-  const custom = { name: "AI infrastructure", tickers: ["NBIS", "CRWV", "FSLY", "PLTR", "SNOW"].map((symbol) => ({ symbol, etf: "XLK" })) };
-  return { ...configThemes(), draft: { body: { ...d, focus: { ...d.focus, mode: "only" as const, custom } }, updated_at: "2026-11-12T20:00:00Z" } } as unknown as ConfigResp;
-}
 const savedLists = { lists: [{ name: "AI infrastructure", updated_at: "2026-11-12T20:00:00Z", symbols: ["NBIS", "CRWV", "FSLY", "PLTR", "SNOW"] }] };
 
 export const summary = parseSummary({
@@ -135,7 +100,6 @@ export interface Page {
   /** the page with data in every part */
   loaded: Seed[];
 }
-const strategyKids = <><Route index element={<StrategyHome />} /><Route path="fine-tune" element={<FineTune />} /></>;
 const tapeSeed = (data: TapeItem[]): Seed => ({ key: ["tape", 1], data, infinite: true });
 
 /** Every page of main.tsx. A page with no query of its own (More, Settings, sign-in) has no seeds: its states come
@@ -155,11 +119,6 @@ export const PAGES: Page[] = [
     loaded: [tapeSeed(tape), { key: ["health"], data: health1() }] },
   { name: "More", el: <More />, keys: [], empty: [], loaded: [] },
   { name: "How it decides", el: <HowItDecides />, path: "/how", route: "/how", keys: [], empty: [], loaded: [] },
-  { name: "Report", el: <Report />, keys: [["evidence", 1], ["chapters", 1], ["report", 1, undefined], ["room_ab", 1, 13], ["attribution", 1, 4]],
-    empty: [{ key: ["evidence", 1], data: evidence0 }, { key: ["chapters", 1], data: [] }, { key: ["report", 1, undefined], data: report0 },
-      { key: ["room_ab", 1, 13], data: roomAb0 }, { key: ["attribution", 1, 4], data: attribution0 }],
-    loaded: [{ key: ["evidence", 1], data: evidence1 }, { key: ["chapters", 1], data: chapters }, { key: ["report", 1, undefined], data: report1 },
-      { key: ["room_ab", 1, 13], data: roomAb0 }, { key: ["attribution", 1, 4], data: attribution1 }] },
   { name: "Engine", el: <Health />, keys: [["health"], ["llm_budget"], ["summary_spend"]],
     empty: [{ key: ["health"], data: health0 }, { key: ["llm_budget"], data: budget0 }, { key: ["summary_spend"], data: null }],
     loaded: [{ key: ["health"], data: health1() }, { key: ["llm_budget"], data: budget1 }, { key: ["summary_spend"], data: null }] },
@@ -168,15 +127,9 @@ export const PAGES: Page[] = [
     empty: [{ key: ["gate", 1], data: gate0 }, book(RAW_EMPTY_BOOK), { key: ["equity_series", 1], data: [] }],
     loaded: [{ key: ["gate", 1], data: gate1 }, book(RAW_BOOK), { key: ["equity_series", 1], data: [{ session: "2026-11-16", closeEquity: 10040, marked: true },
       { session: "2026-11-17", closeEquity: 10065, marked: true }] }] },
-  { name: "Strategy (themes)", el: <Strategy />, path: "/rule/retired", route: "/rule/retired", children: strategyKids, keys: [["config", 1], ["chapters", 1], ["tickerLists"]],
-    empty: [{ key: ["config", 1], data: config0 }, { key: ["chapters", 1], data: [] }],
-    loaded: [{ key: ["config", 1], data: configThemes() }, { key: ["chapters", 1], data: chapters }] },
-  { name: "Strategy (My lists)", el: <Strategy />, path: "/rule/retired", route: "/rule/retired", children: strategyKids, keys: [["config", 1], ["chapters", 1], ["tickerLists"]],
-    empty: [{ key: ["config", 1], data: configLists() }, { key: ["tickerLists"], data: { lists: [] } }],
-    loaded: [{ key: ["config", 1], data: configLists() }, { key: ["chapters", 1], data: chapters }, { key: ["tickerLists"], data: savedLists }] },
-  { name: "Fine-tune", el: <Strategy />, path: "/rule/retired/fine-tune", route: "/rule/retired", children: strategyKids, keys: [["config", 1], ["chapters", 1]],
-    empty: [{ key: ["config", 1], data: config0 }, { key: ["chapters", 1], data: [] }],
-    loaded: [{ key: ["config", 1], data: configThemes() }, { key: ["chapters", 1], data: chapters }] },
+  { name: "Stock lists", el: <StockLists />, path: "/rule/lists", route: "/rule/lists", keys: [["tickerLists"]],
+    empty: [{ key: ["tickerLists"], data: { lists: [] } }],
+    loaded: [{ key: ["tickerLists"], data: savedLists }] },
   { name: "Settings", el: <Settings />, keys: [], empty: [], loaded: [] },
   // #1319: empty is the first run (no run yet: the four steps); loaded is a run in progress (step 0, what it holds)
   { name: "New run", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"], ["runs"]],

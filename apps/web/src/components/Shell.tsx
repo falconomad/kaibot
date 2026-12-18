@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { memo, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router-dom";
+import { Link, Outlet, useLocation, useOutletContext } from "react-router-dom";
 import { api, supa, type Overview, type Run } from "../lib/api";
 import { LEVELS, curve } from "../lib/model";
 import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
@@ -63,31 +63,46 @@ export interface RunCtx {
 }
 export const useRunCtx = () => useOutletContext<RunCtx>();
 
-// Page map v5 (docs/design/page_map_v5.md, #1322; the owner's choices 1A, 2A, 3A). Seven destinations named for what
-// the owner wants to know or do: Home, Positions, Activity, Results, Rule, Safety, Settings. Desktop: the first six as
-// links, Settings, Help and Sign out under the account menu (⚙). Tablets (761-1099 px): the first four, Rule and Safety
-// under More ▾. Phones: Home, Positions, Activity, Safety and More (Results, Rule, Settings, Help, Sign out).
-// Results and Rule point at the pages they replace until lanes web4 (#1321) and web5 (#1338) put theirs on main (DEST).
+// Page map v6 (docs/design/page_map_v6.md; #1600, the owner's decision of 17 Dec 2026). Five places: Home, Portfolio
+// (open and closed positions, and Activity), Rules (the current rule, the rules library, stock lists and themes),
+// Safety, and More (Results, Settings, Help, Sign out). Desktop: Home, Portfolio, Rules, Safety and Results as links,
+// Settings, Help and Sign out under the account menu (⚙). Tablets (761-1099 px): the first four, Results under More ▾.
+// Phones: the tab bar Home · Portfolio · Rules · Safety · More.
 const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/", label: "Home", icon: "M3 11 L12 4 L21 11 V20 H14 V14 H10 V20 H3 Z" },
-  { to: "/positions", label: "Positions", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
-  { to: "/activity", label: "Activity", icon: "M4 6 H20 M4 10 H16 M4 14 H20 M4 18 H12" },
-  { to: DEST.results, label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
-  { to: DEST.rule, label: "Rule", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
+  { to: "/positions", label: "Portfolio", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
+  { to: DEST.rules, label: "Rules", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
   { to: "/safety", label: "Safety", icon: "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" },
+  { to: DEST.results, label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
 ];
-/** Tablets (page_map_v5.md section 4): the first four links show; the rest fold into More ▾. */
+/** Tablets (page_map_v6.md section 3): the first four links show; Results folds into More ▾. */
 const SHOWN = 4;
 const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
 const GEAR_ICON = "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 Z M19.4 15 a1.65 1.65 0 0 0 .33 1.82 l.06 .06 a2 2 0 1 1 -2.83 2.83 l-.06 -.06 a1.65 1.65 0 0 0 -1.82 -.33 a1.65 1.65 0 0 0 -1 1.51 V21 a2 2 0 1 1 -4 0 v-.09 A1.65 1.65 0 0 0 9 19.4 a1.65 1.65 0 0 0 -1.82 .33 l-.06 .06 a2 2 0 1 1 -2.83 -2.83 l.06 -.06 A1.65 1.65 0 0 0 4.68 15 a1.65 1.65 0 0 0 -1.51 -1 H3 a2 2 0 1 1 0 -4 h.09 A1.65 1.65 0 0 0 4.6 9 a1.65 1.65 0 0 0 -.33 -1.82 l-.06 -.06 a2 2 0 1 1 2.83 -2.83 l.06 .06 A1.65 1.65 0 0 0 9 4.68 a1.65 1.65 0 0 0 1 -1.51 V3 a2 2 0 1 1 4 0 v.09 a1.65 1.65 0 0 0 1 1.51 a1.65 1.65 0 0 0 1.82 -.33 l.06 -.06 a2 2 0 1 1 2.83 2.83 l-.06 .06 A1.65 1.65 0 0 0 19.4 9 a1.65 1.65 0 0 0 1.51 1 H21 a2 2 0 1 1 0 4 h-.09 a1.65 1.65 0 0 0 -1.51 1 Z";
-export const TABS = ["/", "/positions", "/activity", "/safety", "/more"] as const;
-/** Pages reached from More: the More tab is the active one on them (Results, Rule and the pages they replace,
- *  Settings, Help). */
-export const UNDER_MORE = ["/more", "/results", "/rule", "/report", "/gate", "/strategy", "/settings", "/how"];
+/** The phone's tabs, by the address each one opens first. */
+export const TABS = ["/", "/positions", DEST.rules, "/safety", "/more"] as const;
+export type Tab = (typeof TABS)[number];
+/** The addresses under each tab other than Home: the tab is the active one on all of them. Anything else is under More
+ *  (Results, Settings, Help and the old addresses that redirect there). */
+export const UNDER: Record<Exclude<Tab, "/" | "/more">, string[]> = {
+  "/positions": ["/positions", "/activity", "/portfolio", "/trades", "/tape", "/holdings"],
+  [DEST.rules]: ["/rule", "/rules", "/strategy", "/gate"],
+  "/safety": ["/safety", "/health"],
+};
+const under = (path: string, p: string) => path === p || path.startsWith(p + "/");
+/** Which tab a page belongs to. */
+export function tabOf(path: string): Tab {
+  if (path === "/") return "/";
+  for (const [tab, ps] of Object.entries(UNDER)) if (ps.some((p) => under(path, p))) return tab as Tab;
+  return "/more";
+}
+/** Pages reached from More: the More tab is the active one on them (Results, Settings, Help). */
+export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
 
-/** Page titles (document.title) follow the page names (page_map_v5.md section 8). Home keeps the app's own title. */
-const TITLES: [string, string][] = [["/positions", "Positions"], ["/activity", "Activity"], ["/results", "Results"], ["/report", "Results"],
-  ["/rule", "Rule"], ["/strategy", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"], ["/more", "More"]];
+/** Page titles (document.title) follow the page names (page_map_v6.md section 6). Home keeps the app's own title. */
+const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Portfolio"], ["/results", "Results"], ["/report", "Results"],
+  ["/rule/rules", "Rules"], ["/rule/lists", "Rules"], ["/rule", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
+  ["/more", "More"]];
 export const pageTitle = (path: string) => {
   const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
@@ -104,25 +119,35 @@ export function RouteVisit({ children }: { children: React.ReactNode }) {
   return <VisitContext.Provider value={key}>{children}</VisitContext.Provider>;
 }
 
+/** The last address seen under each tab, so a tab opens where its owner left it; a tap on the tab that is already
+ *  open goes back to its first page (as on iOS). Kept for this page load only. */
+const lastIn = new Map<Tab, string>();
+/** Where a tab's link leads from `path` (with its query): its last page, or its first one when it is already open. */
+export function tabHref(tab: Tab, path: string): string {
+  if (tabOf(path) === tab) return tab;
+  return lastIn.get(tab) ?? tab;
+}
+
 export function TabBar({ dot }: { dot: EngineDot }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   useGlow(anchorFor(pathname));
-  const moreActive = UNDER_MORE.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const here = tabOf(pathname);
+  if (here !== "/") lastIn.set(here, pathname + search);
   return (
     <nav className="tabbar" aria-label="Main">
       {TABS.map((to) => {
         const n = NAV.find((x) => x.to === to);
         const label = n?.label ?? "More";
-        const more = to === "/more";
+        const active = here === to;
         return (
-          <NavLink key={to} to={to} end={to === "/"} {...warm(to)} className={({ isActive }) => (isActive || (more && moreActive) ? "active" : "")}
+          <Link key={to} to={tabHref(to, pathname)} {...warm(to)} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
             aria-label={to === "/safety" && dot ? `${label}, ${dotName(dot)}` : undefined}>
             <span className="tab-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n?.icon ?? MORE_ICON} /></svg>
               {to === "/safety" && dot && <i className={`tab-dot ${dot}`} aria-hidden="true" />}
             </span>
             {label}
-          </NavLink>
+          </Link>
         );
       })}
     </nav>
@@ -137,19 +162,22 @@ const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offl
 export function TopNav({ dot }: { dot: EngineDot }) {
   const { pathname } = useLocation();
   const folded = NAV.slice(SHOWN);
-  const here = folded.find((n) => pathname === n.to || pathname.startsWith(n.to + "/"));
+  const here = folded.find((n) => under(pathname, n.to) || (n.to === DEST.results && under(pathname, "/report")));
+  const tab = tabOf(pathname);
+  const isOn = (to: string) => (to === DEST.results ? !!here && here.to === to : tab === to);
   return (
     <nav className="topnav" aria-label="Main">
       {NAV.map((n, i) => (
-        <NavLink key={n.to} to={n.to} end={n.to === "/"} {...warm(n.to)} className={({ isActive }) => `${isActive ? "active" : ""}${i >= SHOWN ? " nav-fold" : ""}`}
+        <Link key={n.to} to={n.to} {...warm(n.to)} className={[isOn(n.to) && "active", i >= SHOWN && "nav-fold"].filter(Boolean).join(" ") || undefined}
+          aria-current={isOn(n.to) ? "page" : undefined}
           aria-label={n.to === "/safety" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
           {n.label}{n.to === "/safety" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
-        </NavLink>
+        </Link>
       ))}
+      {/* Safety is no longer folded (page map v6), so More ▾ carries no dot */}
       <NavMenu className="nav-more" label={<>{here ? here.label : "More"} <span aria-hidden="true">▾</span></>} active={!!here}
-        buttonLabel={`${here ? here.label : "More"}${dot ? `, ${dotName(dot)}` : ""}`} dot={dot}
-        items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: n.to === "/safety" ? dot : null,
-          ariaLabel: n.to === "/safety" && dot ? `${n.label}, ${dotName(dot)}` : undefined }))} />
+        buttonLabel={here ? here.label : "More"} dot={null}
+        items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: null }))} />
     </nav>
   );
 }
@@ -319,8 +347,10 @@ export function useOnline(): boolean {
 /** "14:05" on this device's clock, for "the figures are from 14:05". */
 const hm = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
 
-/** v4 PR 7: a detail page (two path segments: /positions/12, /strategy/fine-tune) is a push; a tab is a fade. */
-export const navKind = (path: string) => (path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
+/** The pages a tab or a segment opens: a fade, never a push, whatever their depth (page map v6). */
+export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists, "/rule", "/safety", "/more", "/results", "/settings", "/how"];
+/** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */
+export const navKind = (path: string) => (!TAB_PAGES.includes(path) && path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
 export function Shell() {
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, ...poll(60_000) });

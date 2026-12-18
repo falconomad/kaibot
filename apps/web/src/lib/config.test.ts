@@ -3,10 +3,6 @@ import estimatorJson from "../data/estimator.json";
 import themesJson from "../data/themes.json";
 import seedYaml from "../../../../config/universe_seed.yaml?raw";
 import presetsJson from "../data/presets.json";
-import strategyPageSrc from "../pages/Strategy.tsx?raw";
-import fineTuneSrc from "../pages/FineTune.tsx?raw";
-import sharedSrc from "../pages/StrategyShared.tsx?raw";
-import mainSrc from "../main.tsx?raw";
 import type { Level } from "./api";
 import {
   ADV_KEYS, BOLD_STEPS, CAUTION, HOURS, MAX_EXCLUDED, NUM_KEYS, PRESETS, canExclude, excludeStock, includeStock, RISK_KEYS, TIMING_KEYS, boldnessRisk, boldnessSteps, cautionOn, clampBody, diffConfig, diffSentence,
@@ -15,7 +11,6 @@ import {
 } from "./config";
 import { estimateTrades, paceText, windowShare, type EstimatorData } from "./estimator";
 
-const strategySrc = strategyPageSrc + fineTuneSrc + sharedSrc;
 const EST = estimatorJson as unknown as EstimatorData;
 const THEMES = themesJson as Themes;
 const UNI = Object.keys(EST.dip_per_month);
@@ -280,17 +275,7 @@ describe("dollars and dates", () => {
   });
 });
 
-describe("the Strategy page has no live-trading control", () => {
-  it("never calls the command or new-run RPCs and offers no go-live", () => {
-    expect(strategySrc).not.toMatch(/api\.(command|newRun)\b/);
-    expect(strategySrc).not.toMatch(/go[- ]?live\s*(button|switch)|live trading (on|switch)|live (keys|base url)/i);
-    expect(strategySrc).not.toMatch(/dangerouslySetInnerHTML/);
-    const rpcs = [...strategySrc.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]);
-    // checkTicker: the pre-apply re-check of custom tickers (S69); it only reads a ticker's check. runTickerCheck: the
-    // same check answered on Vercel (api/check-ticker.ts: paper, GET-only reads of Alpaca; never an order).
-    // book: kb_book, read only, for the marked pot that sizes the estimates (stakeholder, 18 Nov 2026).
-    for (const r of rpcs) expect(["getConfig", "saveConfig", "applyConfig", "resetConfig", "checkTicker", "runTickerCheck", "book"]).toContain(r);
-  });
+describe("the config body", () => {
   it("the config body has no field outside the contract", () => {
     expect(Object.keys(levelDefaults(B())).sort()).toEqual(["advanced", "boldness", "focus", "preset", "risk", "schema", "strategies", "timing"]);
   });
@@ -402,17 +387,3 @@ describe("S53: exclusions, in every mode", () => {
   }
 });
 
-describe("S52: Fine-tune is a real route that shares the Strategy draft", () => {
-  it("/rule/retired/fine-tune is a lazy child route of /rule/retired (#1320: the retired pages behind the Rule page)", () => {
-    expect(mainSrc).toMatch(/<Route path="rule\/retired" element={page\("Strategy", <Strategy \/>\)}>[\s\S]*<Route path="fine-tune" element={<FineTune \/>} \/>/);
-    expect(mainSrc).toMatch(/const FineTune = lazy\(/);
-  });
-  it("Fine-tune reads the shared draft and calls no RPC itself", () => {
-    expect(fineTuneSrc).toMatch(/useStrategy\(\)/);
-    expect(fineTuneSrc).not.toMatch(/api\./);
-    expect(fineTuneSrc).toMatch(/to="\/rule\/retired"/);
-  });
-  it("the accordion rows are buttons with aria-expanded and aria-controls", () => {
-    expect(fineTuneSrc).toMatch(/aria-expanded={open} aria-controls={panel}/);
-  });
-});

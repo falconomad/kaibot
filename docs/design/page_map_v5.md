@@ -1,5 +1,7 @@
 # Page map and navigation v5
 
+> **Replaced by [`page_map_v6.md`](page_map_v6.md)** (the owner's decision of 17 Dec 2026, #1600).
+
 Issue #1322 (UI-04, audit 5). Status: **Proposal, waits for the owner's approval through Product.** Frontend builds
 the full map only after approval. One interim step needs no approval and is a separate Frontend issue, #1347.
 

@@ -1,28 +1,17 @@
-// S69 (#97): the 'My lists' card in the Strategy page's Focus card: states, the database-update notes and the rules.
+// S69 (#97): the 'My lists' card, now only in Rules › Lists (#1601, #1602): states, the database-update notes and the rules.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Route } from "react-router-dom";
-import { levelDefaults, normalizeBounds, type ConfigBody, type ConfigResp } from "../lib/config";
-import { estimateTrades } from "../lib/estimator";
 import type { Item } from "../lib/tickers";
-import { MyListsCard, ThisListCard, type ListEditor } from "./MyLists";
-import { Strategy, StrategyHome } from "./Strategy";
-import { EST } from "./StrategyShared";
+import { MyListsCard, type ListEditor } from "./MyLists";
+import { StockLists } from "./StockLists";
 import { glitches, hasAlert, render, text, type Seed } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
-const B = normalizeBounds(null, "balanced");
 const ok = (symbol: string, etf = "XLK", inCatalogue = false): Item => ({ symbol, state: "accepted", etf, inCatalogue });
-const custom = { name: "AI infrastructure", tickers: ["NBIS", "CRWV", "FSLY", "PLTR", "SNOW"].map((symbol) => ({ symbol, etf: "XLK" })) };
-const draftBody = () => { const d = levelDefaults(B); return { ...d, focus: { ...d.focus, mode: "only" as const, custom } }; };
-const resp = (body: ConfigBody = draftBody()) => ({ level: "balanced", bounds: {}, themes: {}, universe: [], applied: null, pending: null,
-  draft: { body, updated_at: "2026-11-12T20:00:00Z" }, versions: [] } as unknown as ConfigResp);
 const missing = Object.assign(new Error("Could not find the function public.kb_ticker_lists without parameters in the schema cache"), { code: "PGRST202" });
 
-const page = (seeds: Seed[]) => render(<Strategy />, {
-  path: "/strategy", route: "/strategy", seeds, children: <Route index element={<StrategyHome />} />,
-});
+const page = (seeds: Seed[]) => render(<StockLists />, { path: "/rule/lists", route: "/rule/lists", seeds });
 
 /** A list editor with fixed state, for rendering the card on its own. */
 function fakeEd(items: Item[], over: Partial<ListEditor> = {}): ListEditor {
@@ -36,26 +25,21 @@ function fakeEd(items: Item[], over: Partial<ListEditor> = {}): ListEditor {
     ...over,
   } as unknown as ListEditor;
 }
-const card = (ed: ListEditor, mode: "all" | "prefer" | "only" = "only") => renderToStaticMarkup(<MyListsCard ed={ed} mode={mode} />);
+const card = (ed: ListEditor) => renderToStaticMarkup(<MyListsCard ed={ed} />);
 
-describe("My lists on the Strategy page", () => {
-  it("a draft with a custom list opens on My lists with its tickers accepted and trades a month not measured yet", () => {
-    const html = page([{ key: ["config", 1], data: resp() }]);
+describe("My lists in Rules › Lists", () => {
+  it("one copy, for rules: no day-rule note, no 'Prefer / Only' modes; the saved lists load as skeleton cards", () => {
+    const html = page([]);
     const t = text(html);
     expect(t).toContain("My lists");
-    expect(t).toContain("5 of 40");
-    expect(html).toContain('aria-label="NBIS, accepted"');
-    expect(t).toContain("This list");
-    // #1320: no estimate, no apply flow and nothing false for the pot while the day rules are off; the note is in the panel
-    expect(t).not.toMatch(/trades\/mo|Trades a month|When you apply|Starts at the next open|logged as a trial|nothing held overnight/);
-    const panel = t.slice(t.indexOf("My lists 5 of 40"));
-    expect(panel).toContain("Your own tickers for the day rules. Type any US stock and kaibo checks it. These settings do not change current trading.");
-    expect(html).toContain('aria-label="Loading your lists"'); // the saved lists are still loading: skeleton cards
+    expect(t).toContain("Your own tickers. A rule may buy only from the list it picks.");
+    expect(t).not.toMatch(/day rules|do not change current trading|Only these|Prefer these/);
+    expect(html).toContain('aria-label="Loading your lists"');
     expect(glitches(html)).toEqual([]);
   });
 
   it("before the database update: saved lists say so in plain words, the editor still works", () => {
-    const html = page([{ key: ["config", 1], data: resp() }, { key: ["tickerLists"], error: missing }]);
+    const html = page([{ key: ["tickerLists"], error: missing }]);
     const t = text(html);
     expect(t).toContain("Saved lists need a database update that isn't applied yet.");
     expect(t).not.toContain("schema cache");
@@ -63,15 +47,9 @@ describe("My lists on the Strategy page", () => {
   });
 
   it("another error loading the lists is an alert with the message", () => {
-    const html = page([{ key: ["config", 1], data: resp() }, { key: ["tickerLists"], error: Object.assign(new Error("permission denied"), { code: "42501" }) }]);
+    const html = page([{ key: ["tickerLists"], error: Object.assign(new Error("permission denied"), { code: "42501" }) }]);
     expect(hasAlert(html)).toBe(true);
     expect(text(html)).toContain("Couldn't load your saved lists");
-  });
-
-  it("a draft without a custom list opens on Themes", () => {
-    const html = page([{ key: ["config", 1], data: resp(levelDefaults(B)) }]);
-    expect(html).toContain('aria-label="Themes"');
-    expect(html).not.toContain('id="ml-add"');
   });
 });
 
@@ -86,14 +64,10 @@ describe("the My lists card", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save list<\/button>/);
   });
 
-  it("Only these with fewer than 5 accepted warns how many to add", () => {
+  it("no retired 'Only these' or 'Prefer these' warnings: a rule needs its own minimum", () => {
     const t = text(card(fakeEd([ok("NBIS"), ok("CRWV")])));
-    expect(t).toContain("“Only these” needs at least 5 accepted tickers. This list has 2. Add 3 more.");
-  });
-
-  it("Prefer mode says new tickers are left out", () => {
-    const t = text(card(fakeEd([ok("NBIS"), ok("MSFT", "XLK", true)]), "prefer"));
-    expect(t).toMatch(/“Prefer these” keeps all 59 catalogue stocks, so NBIS is left out/);
+    expect(t).not.toMatch(/Only these|Prefer these/);
+    expect(text(card(fakeEd([])))).toContain("No tickers yet. A rule's list needs at least as many stocks as the rule holds");
   });
 
   it("a full list disables the input and says why", () => {
@@ -120,16 +94,6 @@ describe("the My lists card", () => {
     expect(html).toContain('aria-label="Retry the check of PLTR"');   // the name holds the word on the button (#327)
     expect(html).toContain('aria-label="Retry the check of SNOW"');
     expect(text(html)).toContain("Not checked · We could not check SNOW right now.");
-  });
-
-  it("the side card counts and keeps the estimate honest", () => {
-    const ed = fakeEd([ok("NBIS"), ok("MSFT", "XLK", true), { symbol: "ZZZT", state: "refused", reason: "x" }]);
-    const d = levelDefaults(B);
-    const est = estimateTrades({ ...d, focus: { ...d.focus, mode: "only", symbols: ["MSFT"], custom: { name: "x", tickers: [{ symbol: "NBIS", etf: "XLK" }] } } }, EST, {});
-    const t = text(renderToStaticMarkup(<ThisListCard ed={ed} est={est} nextOpen="Mon 16 Nov 09:30 ET" />));
-    expect(t).not.toMatch(/Trades a month|When you apply|next open|trial|nothing held overnight/);
-    expect(t).toContain("The rule that trades now holds stocks overnight and for weeks");
-    expect(t).toMatch(/Accepted 2 Refused, never traded 1 New to kaibo 1 Room left 37 of 40/);
   });
 });
 

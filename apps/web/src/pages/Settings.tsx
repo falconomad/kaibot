@@ -8,7 +8,6 @@ import { BOOK_LEVELS, LEVELS } from "../lib/model";
 import { bookLine } from "../lib/multiday";
 import { experimentsFrom } from "../lib/experiment";
 import { engineDetail } from "../components/Experiment";
-import { Accordion } from "../components/Accordion";
 import { day, money } from "../lib/fmt";
 import { InstallApp } from "../components/InstallApp";
 import { InviteCard } from "../components/InviteCard";
@@ -147,25 +146,6 @@ export function Settings() {
         <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>{NAME} enforces these itself; the dashboard only shows them.
           The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at
           least {BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, {NAME} sells everything and the run buys nothing more.</p>
-        <Accordion title="Retired day rules" hint="switched off; not trading">
-          <table className="list" tabIndex={0} aria-label="Retired day rules">
-            <thead><tr><th>Level</th><th className="r">Risk per trade</th><th className="r">Most in one stock</th>
-              <th className="r">Positions</th><th className="r">Ends at (below peak)</th><th>Rules</th></tr></thead>
-            <tbody>{(Object.keys(LEVELS) as Level[]).map((k) => {
-              const l = LEVELS[k];
-              return (
-                <tr key={k}>
-                  <td><b>{l.name}</b></td>
-                  <td className="r num">{l.risk}% ({money((run.amount_usd * l.risk) / 100)})</td>
-                  <td className="r num">{l.pos}%</td><td className="r num">{l.maxPositions}</td>
-                  <td className="r num">{l.runDd}%</td><td className="muted lv-strat">{l.strategies}</td>
-                </tr>
-              );
-            })}</tbody>
-          </table>
-          <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>These applied to the intraday rules, which bought and sold within the day and are
-            switched off. They do not limit the rule above.</p>
-        </Accordion>
       </section>
 
       <h2 className="section-h" id="set-account">Account</h2>
