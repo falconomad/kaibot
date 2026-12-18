@@ -2,7 +2,7 @@
 // every destination that is not a tab: Results, Settings and Help, then Sign out. Rule is in the Rules tab now. The run picker lives in Settings › Runs, Start over in Settings ›
 // Runs (#1319), the two limit meters on Home's chart and on Safety.
 import { Link } from "react-router-dom";
-import { supa } from "../lib/api";
+import { signOutHere } from "../lib/signout";
 import { NAME } from "../brand/brand";
 import { DEST } from "../routes";
 
@@ -25,7 +25,9 @@ export function More() {
         ))}
       </nav>
       <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Paper trading only · simulated money</p>
-      <button type="button" className="more-signout" onClick={() => { void supa.auth.signOut(); }}>Sign out</button>
+      {/* W6-31 (#1599): also turns off this device's notifications */}
+      <button type="button" className="more-signout" onClick={() => { void signOutHere(); }}>Sign out</button>
+      <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0 }}>Signing out also turns off notifications on this device.</p>
     </>
   );
 }

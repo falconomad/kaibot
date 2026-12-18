@@ -1,35 +1,61 @@
 import { describe, expect, it, vi } from "vitest";
 import { Settings, runSentence } from "./Settings";
 import { boom, ctxFor, emptyOverview, glitches, hasStatus, paperRun, render, replayRun, text } from "./testkit";
+import type { RunCtx } from "../components/Shell";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
 // Settings has no query of its own: the run list comes from the shell, and the run controls need the shell's overview.
 const run = paperRun();
+/** S7-26 (#1659): Settings is a list; each section is its own short page at /settings?s=<id>. */
+const at = (s: string | null, ctx: RunCtx = ctxFor(run)) => render(<Settings />, { ctx, path: s ? `/settings?s=${s}` : "/settings", route: "/settings" });
 
-describe("#1319 start over on Settings", () => {
+describe("S7-26 (#1659): Settings is a short list of sections", () => {
+  it("the list: Appearance, This device, People, Sign-in, Runs, Levels, each a row to its own page; no table, no Sign out", () => {
+    const html = at(null);
+    expect(html).toContain('<h1 class="page-title">Settings</h1>');
+    const rows = [...html.matchAll(/<a class="more-row" href="\/settings\?s=(\w+)"[^>]*><span><b>([^<]+)<\/b>/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(rows).toEqual(["appearance:Appearance", "device:This device", "people:People", "signin:Sign-in", "runs:Runs", "levels:Levels"]);
+    expect(html).not.toContain("<table");
+    expect(text(html)).not.toContain("Sign out"); // one Sign out: More's on phones, the account menu's from 761 px
+    expect(text(html)).toContain("Signed in as the owner");
+  });
+  it("a section has a way back, its own title and only its cards", () => {
+    const html = at("runs");
+    expect(html).toMatch(/<a href="\/settings"[^>]*>‹ Settings<\/a>/);
+    expect(html).toContain('<h1 class="page-title">Runs</h1>');
+    expect(text(html)).toContain("This run");
+    expect(text(html)).not.toContain("The levels");
+    expect(html).not.toContain("<table");
+  });
+  it("an unknown section shows the list", () => {
+    expect(at("nope")).toContain('<h1 class="page-title">Settings</h1>');
+  });
+});
+
+describe("#1319 start over on Settings › Runs", () => {
   it("a plain row, not the page's primary button; with a run in progress it says it sells and ends it", () => {
-    const html = render(<Settings />, { ctx: ctxFor(run) });
+    const html = at("runs");
     expect(html).not.toMatch(/<button class="primary">New run<\/button>/);
     expect(html).toMatch(/<a class="more-row startover-row" href="\/start"/);
     expect(text(html)).toContain("Start over… Sells every stock of the run in progress and ends it, then starts a new run");
   });
   it("with no run in progress it is a plain way to start a new run", () => {
     const ended = paperRun({ status: "ended" });
-    expect(text(render(<Settings />, { ctx: ctxFor(ended) }))).toContain("Start over… A new amount and level");
+    expect(text(at("runs", ctxFor(ended)))).toContain("Start over… A new amount and level");
   });
 });
 
-describe("Run & settings page states", () => {
+describe("Settings › Runs states", () => {
   it("loading: the run is shown; the controls are on Safety now (page map v5), so nothing waits here", () => {
-    const html = render(<Settings />, { ctx: ctxFor(run, { overview: undefined }) });
+    const html = at("runs", ctxFor(run, { overview: undefined }));
     expect(text(html)).toContain("This run");
     expect(text(html)).not.toContain("Pause entries");
     expect(html).toContain('href="/safety"');
   });
 
   it("empty: a fresh run with no level change and no other runs", () => {
-    const html = render(<Settings />, { ctx: ctxFor(paperRun({ level: null, started_on: null })) });
+    const html = at("runs", ctxFor(paperRun({ level: null, started_on: null })));
     const t = text(html);
     // #1335 a: two sentences, not a record card
     expect(t).toContain("This run starts at the next open with $10,000.00. It waits for the next open; no level change is scheduled.");
@@ -40,48 +66,49 @@ describe("Run & settings page states", () => {
   });
 
   it("empty: a replay has no controls and says it is read-only", () => {
-    const r = replayRun();
-    const html = render(<Settings />, { ctx: ctxFor(r) });
+    const html = at("runs", ctxFor(replayRun()));
     expect(text(html)).toContain("read-only");
     expect(text(html)).not.toContain("Pause entries");
     expect(hasStatus(html)).toBe(false);
   });
 
   it("error: the overview failed; Settings still shows its sections (the controls' error is on Safety)", () => {
-    const html = render(<Settings />, { ctx: ctxFor(run, { overview: undefined, overviewError: boom() }) });
+    const html = at("runs", ctxFor(run, { overview: undefined, overviewError: boom() }));
     expect(text(html)).toContain("All runs");
     expect(text(html)).not.toContain("The run controls couldn't load.");
   });
 
+  it("S7-26: all runs are stacked rows (name, kind and status, dates, amount), the run shown marked", () => {
+    const a = paperRun({ id: 1, label: "Paper · Hunter", started_on: "2026-11-16" }), b = paperRun({ id: 2, label: "Old", status: "ended", started_on: "2026-11-02", ended_on: "2026-11-13" });
+    const html = at("runs", { ...ctxFor(a, { runs: [a, b] }), pickRun: () => {} });
+    expect(html).toMatch(/<ul class="set-rows" aria-label="All runs">/);
+    const t = text(html);
+    expect(t).toMatch(/Old paper · ended · read-only Mon 2 Nov to Fri 13 Nov \$10,000\.00/);
+    expect(html).toMatch(/<li class="on" aria-current="true">/);
+    expect(html).toMatch(/<select aria-label="Run shown"/);
+  });
+});
+
+describe("Settings › Levels", () => {
   it("W4-05 (#1188): the levels are the live book's limits; the engine's figures win for this run; no 'no overnight holds'", () => {
     const r = paperRun({ level: "aggressive" });
     const beat = { process: "engine", ts: new Date().toISOString(), detail: { multi_day: { book: "open", rules: {},
       book_line: { run_id: r.id, equity: 93184.17, peak: 96299.46, drawdown_pct: 3.23, end_pct: 27, ended: false } } } } as never;
-    const t = text(render(<Settings />, { ctx: ctxFor(r, { overview: { ...emptyOverview(r), heartbeat: [beat] } }) }));
+    const html = at("levels", ctxFor(r, { overview: { ...emptyOverview(r), heartbeat: [beat] } }));
+    const t = text(html);
     expect(t).not.toContain("No level uses shorts, leverage or overnight holds");
     expect(t).toContain("holds them overnight, for weeks");
-    expect(t).toMatch(/Hunter · current 100% 20% 30 40% 27% below peak/);
-    expect(t).toMatch(/Steady 30% 10% 30 40% 13% below peak/);
+    expect(t).toMatch(/Hunter · current Most invested 100% Most in one stock 20% Stocks 30 One sector 40% Ends at 27% below peak/);
+    expect(t).toMatch(/Steady Most invested 30% Most in one stock 10% Stocks 30 One sector 40% Ends at 13% below peak/);
     expect(t).toContain("This run now: 3.2% below its peak, ends at 27%");
-    expect(t).not.toContain("Retired day rules"); // #1602: removed (owner, 17 Dec 2026)
+    // #1602 (owner, 17 Dec 2026): the retired day rules' table is gone
+    expect(t).not.toContain("Retired day rules");
+    expect(html).not.toContain("<table");
   });
 });
 
-describe("page map v5 (#1322): Settings in short sections", () => {
-  it("an h1, then Appearance, This device, People, Sign-in, Runs, Account in that order; Start over is a plain row under Runs", () => {
-    const a = paperRun();
-    const html = render(<Settings />, { ctx: ctxFor(a, { runs: [a] }) });
-    expect(html).toContain('<h1 class="page-title">Settings</h1>');
-    const heads = [...html.matchAll(/<h2 class="section-h"[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(heads).toEqual(["Appearance", "This device", "People", "Sign-in", "Runs", "Account"]);
-    const runs = html.slice(html.indexOf(">Runs</h2>"), html.indexOf(">Account</h2>"));
-    expect(runs).toMatch(/<a class="more-row startover-row" href="\/start"[^>]*><span><b>Start over…<\/b>/);
-    expect(html).not.toMatch(/<button class="primary">New run/);
-  });
-  it("this run as a sentence; no run in progress: 'Start over…'", () => {
+describe("runSentence", () => {
+  it("this run as a sentence", () => {
     expect(runSentence(paperRun({ started_on: "2026-11-16", amount_usd: 95000 }), "aggressive")).toMatch(/^This run started on .*16.* with \$95,000(\.00)? at Hunter\.$/);
-    const ended = paperRun({ status: "stopped" });
-    const html = render(<Settings />, { ctx: ctxFor(ended, { runs: [ended] }) });
-    expect(text(html)).toContain("Start over…");
   });
 });

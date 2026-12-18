@@ -474,6 +474,18 @@ main > * { min-width: 0; max-width: 100%; }
    (320 px) it moves under the label whole, instead of breaking after the slash */
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: 4px 0; }
+/* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
+.settings-back { margin: 0 0 4px; font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.set-rows, .set-levels { list-style: none; margin: 0 0 8px; padding: 0; }
+.set-rows li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.set-rows li:first-child { border-top: 0; }
+.set-rows li.on, .set-levels li.on { background: var(--paper); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--r-tag); }
+.set-row-main { display: flex; flex-direction: column; min-width: 0; gap: 2px; } .set-row-main .muted { font-size: var(--t-sm); }
+.set-row-end { flex: none; font-weight: 600; }
+.set-levels li { padding: 10px 0; border-top: 1px solid var(--line); } .set-levels li:first-child { border-top: 0; }
+.set-levels dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; margin: 6px 0 0; font-size: var(--t-sm); }
+.set-levels dl div { display: flex; justify-content: space-between; gap: 8px; } .set-levels dl div:last-child { grid-column: 1 / -1; }
+.set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row); padding: 10px 20px; color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
 .more-row:first-child { border-top: 0; } @media (hover: hover) { .more-row:hover { background: var(--surface-2); color: var(--text); } }

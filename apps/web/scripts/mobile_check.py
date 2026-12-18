@@ -369,7 +369,7 @@ def theme_choice(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         ctx.add_init_script(f"try {{ if (!sessionStorage.getItem('kb-check')) {{ localStorage.setItem('kb-theme', '{saved}'); sessionStorage.setItem('kb-check', '1'); }} }} catch (e) {{}}")
         ctx.route("**/*", serve(mock_data.Mock("running", now), dist, now))
         pg = ctx.new_page()
-        pg.goto(audit.APP + "/settings", wait_until="load")
+        pg.goto(audit.APP + "/settings?s=appearance", wait_until="load")  # S7-26: Theme is under Appearance
         pg.wait_for_selector("#theme-h", timeout=8000)
         pg.wait_for_timeout(800)
         theme_ok(pg, f"settings, saved {saved} on a {device} device", saved, fails)
