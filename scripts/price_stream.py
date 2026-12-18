@@ -121,21 +121,29 @@ def pick_symbols(rows: Iterable[dict], cap: int = MAX_SYMBOLS) -> tuple[list[str
     return sorted(ranked[:cap]), max(0, len(ranked) - cap)
 
 
+_ISO = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)")  # a trade's RFC 3339 time
+
+
 class Coalescer:
     """Trades in, at most one snapshot per `gap` seconds out, and only when a price changed since the last one."""
 
     def __init__(self, gap: float = PUBLISH_GAP_S):
         self.gap = gap
         self.prices: dict[str, float] = {}
+        self.times: dict[str, str] = {}  # #1592 E36-10: each price's own trade time (Alpaca's trade `t`)
         self.dirty = False
         self.sent_at = float("-inf")
 
-    def trade(self, symbol: str, price: Any) -> None:
+    def trade(self, symbol: str, price: Any, at: Any = None) -> None:
         if not isinstance(price, int | float) or isinstance(price, bool) or not price > 0 or price != price:
             return
         p = float(price)
         if self.prices.get(symbol) != p:
             self.prices[symbol] = p
+            self.times.pop(symbol, None)  # a new price never goes out under an earlier trade's time
+            self.dirty = True
+        if isinstance(at, str) and _ISO.fullmatch(at) and self.times.get(symbol) != at:
+            self.times[symbol] = at  # a later trade at the same price makes the stock fresher: sent again
             self.dirty = True
 
     def keep(self, symbols: Iterable[str]) -> None:
@@ -143,12 +151,25 @@ class Coalescer:
         keep = set(symbols)
         for s in [s for s in self.prices if s not in keep]:
             del self.prices[s]
+        for s in [s for s in self.times if s not in keep]:
+            del self.times[s]
 
     def reset(self) -> None:
         """Forget every price (the stream went down or the session ended): a snapshot after the next connection
         carries only prices traded on it, never one from before the gap or from an earlier session."""
         self.prices.clear()
+        self.times.clear()
         self.dirty = False
+
+    def times_of(self, symbols: Iterable[str]) -> dict[str, str]:
+        """#1592 E36-10: the trade times of these stocks (those that have one)."""
+        return {s: self.times[s] for s in sorted(set(symbols)) if s in self.times}
+
+    def resend(self) -> None:
+        """#1592 E36-10: the last snapshot was not delivered: send the prices again at the next turn (still at
+        most one a `gap`)."""
+        if self.prices:
+            self.dirty = True
 
     def take(self, now: float) -> dict[str, float] | None:
         if not self.dirty or not self.prices or now - self.sent_at < self.gap:
@@ -556,7 +577,7 @@ class Relay:
         if kind == "t":
             sym = m.get("S")
             if isinstance(sym, str) and sym in self.sent:
-                self.coalescer.trade(sym, m.get("p"))
+                self.coalescer.trade(sym, m.get("p"), m.get("t"))
         elif kind == "subscription":
             trades = m.get("trades") or []
             log.info("subscribed to trades of %d stocks", len(trades))
@@ -594,11 +615,16 @@ class Relay:
         if prices is None:
             return
         as_of = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        payload: dict[str, Any] = {"as_of": as_of, "feed": FEED, "prices": prices}
+        times = self.coalescer.times_of(prices)
+        if times:  # #1592 E36-10: each price's own trade time (the page never shows it younger than that)
+            payload["times"] = times
         try:
-            self.http.broadcast({"as_of": as_of, "feed": FEED, "prices": prices})
+            self.http.broadcast(payload)
             self.published += 1
             self.last_publish = as_of
-        except Exception as e:  # dropped: the next second sends the prices again
+        except Exception as e:  # #1592 E36-10: marked to resend: the next second sends the prices again
+            self.coalescer.resend()
             self.last_error = f"broadcast {_why(e)}"
             if t - self.broadcast_fail_logged >= 60:
                 log.warning("broadcast failed (%s): the dashboard stays on the 10 s poll", _why(e))
