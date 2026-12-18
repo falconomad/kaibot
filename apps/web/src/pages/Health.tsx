@@ -33,6 +33,7 @@ import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { safetyLine } from "../lib/safetyline";
 import { CHECK_DOT, CHECK_WORD, accountCheck, guardCheck, type CheckState } from "../lib/safetychecks";
 import { nextAction } from "../lib/nextaction";
+import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "../lib/haltfeed";
 import { Controls } from "./Controls";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
@@ -229,6 +230,10 @@ export function Health() {
     line: nextLine ? nextLine.replace(/^Next: /, "Next: ") : liveRule.lastDecision ? `Last: after the close of ${day(liveRule.lastDecision)}` : "No decision yet" } : null;
   const recon = reconcileFrom(engine?.detail);
   const shadow = shadowReviews(md, h.events.filter((e) => e.run_id === null || e.run_id === run.id));
+  // #1525 (D6-4, A6-4): the trade-halt list's health (heartbeat `halts`) and a news check that keeps failing
+  const feed = haltFeedFrom(engine?.detail);
+  const feedView = feed ? haltFeedView(feed, chip.live) : null;
+  const failing = shadowFailing(h.events.filter((e) => e.run_id === null || e.run_id === run.id));
   // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
   const line = safetyLine({ run, chip, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [],
     warn: risk?.severity === "warn" ? risk.items : [] });
@@ -298,6 +303,11 @@ export function Health() {
             : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
             : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.`}</p>
         </CheckRow>
+        {feedView && (
+          <CheckRow ok={feedView.state === "ok" || feedView.state === "asleep"} dot={FEED_DOT[feedView.state]} word={FEED_WORD[feedView.state]} name="Trade-halt list" line={feedView.line}>
+            {feedView.body.map((t) => <p key={t}>{t}</p>)}
+          </CheckRow>
+        )}
         {recon ? (
           <CheckRow id="books" ok={recon.ok} name="Records and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
             <ReconcileAccept state={recon} engineLive={chip.live} waiting={h.pending_commands.some((c) => c.kind === "accept_reconcile")} />
@@ -321,7 +331,7 @@ export function Health() {
             {decision.next && <><span>Next</span><span /><span className="v">{decision.next.replace(/^Next: /, "")}</span></>}
           </div>
         </SheetRow>}
-        {shadow.length > 0 && <ShadowRow reviews={shadow} />}
+        {(shadow.length > 0 || failing.length > 0) && <ShadowRow reviews={shadow} failing={failing} />}
         {exps.length > 0 && (
           <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
         )}
@@ -369,8 +379,13 @@ export function Health() {
   );
 }
 
+/** #1525: the trade-halt list's row: green working, red after the alarm's time, amber unknown, grey when not in use. */
+const FEED_DOT: Record<RowState, string> = { ok: "var(--up)", problem: "var(--down)", unknown: "var(--warn-text)", asleep: "var(--stale)" };
+const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Not in use" };
+
 /** One safety check: a dot, the name, one line; the detail opens in a sheet. */
-function CheckRow({ ok, name, line, children, id, ...ctl }: { ok: boolean | CheckState; name: string; line: string; children: ReactNode; id?: string;
+function CheckRow({ ok, name, line, children, id, dot, word, ...ctl }: { ok: boolean | CheckState; name: string; line: string; children: ReactNode; id?: string;
+  /** #1525: a dot colour and its word for a row with more than two states (the trade-halt list) */ dot?: string; word?: string;
   open?: boolean; setOpen?: (v: boolean) => void }) {
   const [own, setOwn] = useState(false);
   const open = ctl.open ?? own, setOpen = ctl.setOpen ?? setOwn;
@@ -378,9 +393,9 @@ function CheckRow({ ok, name, line, children, id, ...ctl }: { ok: boolean | Chec
   return (
     <li id={id}>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <i className="ok-dot" data-state={st} style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: CHECK_DOT[st] }} aria-hidden="true" />
+        <i className="ok-dot" data-state={st} style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: dot ?? CHECK_DOT[st] }} aria-hidden="true" />
         <span className="row-mid"><b>{name}</b><span className="muted">{line}</span></span>
-        <span className="sr-only">{CHECK_WORD[st]}</span>
+        <span className="sr-only">{word ?? CHECK_WORD[st]}</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={name}>{children}</Sheet>
     </li>
@@ -400,21 +415,27 @@ function SheetRow({ head, line, children }: { head: string; line: string; childr
 }
 
 /** #310: the shadow pre-open reviewer. An observer only: what it would have said, never what happened. */
-function ShadowRow({ reviews }: { reviews: ShadowReview[] }) {
+function ShadowRow({ reviews, failing = [] }: { reviews: ShadowReview[]; failing?: ShadowFailing[] }) {
   const [open, setOpen] = useState(false);
-  const first = reviews[0];
+  const first = reviews[0] as ShadowReview | undefined;
+  // A6-4 (#1525): the reviewer failed several sessions in a row and has not worked since
+  const fail = failing[0];
+  const failLine = fail ? `Failing: ${fail.inARow !== null && fail.inARow > 1 ? `${fail.inARow} sessions in a row` : `since ${fail.session ? day(fail.session) : "its last run"}`}` : null;
   const when = (r: ShadowReview) => (r.session ? ` · ${day(r.session)}` : "");
   return (
     <li>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <span className="row-mid"><b>News check</b>
-          <span className="muted">{shadowLine(first)}{reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}</span>
+          <span className="muted">{failLine ?? (first ? `${shadowLine(first)}${reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}` : "")}</span>
           <span className="observer-tag">watching only · no effect on trades</span></span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="News check (watching only)">
         <p><span className="observer-tag">watching only · no effect on trades</span></p>
         <p>Before the open an AI reviewer reads each multi-day plan and says what it would allow, halve or veto. It only
           watches: the plan, the orders and the fills are the same with it on or off. Its record is kept to judge it later.</p>
+        {failing.map((f) => (
+          <p key={f.rule} style={{ color: "var(--warn-text)" }}>{ruleName(f.rule)}: {shadowFailingText({ failures_in_a_row: f.inARow })}{f.session ? `, last on ${day(f.session)}` : ""}.
+            {f.error ? ` Error: ${f.error}.` : ""} Nothing changes in the trades; it is worth a look at the AI key and budget.</p>))}
         <ul className="shadow-list">{reviews.map((r) => (
           <li key={r.rule}><b>{ruleName(r.rule)}</b><span className="muted">{when(r)}</span><br />{shadowLine(r)}
             {r.reasons.length > 0 && <ul className="sheet-list">{r.reasons.map((x) => (
@@ -432,6 +453,7 @@ function eventText(e: HealthData["events"][number]): string {
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
   if (e.type === "clock_skew") return clockSkewText(e.payload);
+  if (e.type === "preopen_shadow_failing") return shadowFailingText(e.payload);
   const cmd = commandEventText(e.type, e.payload);
   if (cmd) return cmd;
   if (e.type.startsWith("command_")) return `You asked to ${commandText(e.type.slice("command_".length))}`;
