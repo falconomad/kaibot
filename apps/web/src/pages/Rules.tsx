@@ -6,7 +6,7 @@
 // and says so; no budget figure is invented.
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
@@ -36,6 +36,7 @@ export function Rules() {
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
   const [why, setWhy] = useState(false);
+  const nav = useNavigate();
   const budget = lib.data?.budget ?? null;
   return (
     <>
