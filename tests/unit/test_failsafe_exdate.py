@@ -9,9 +9,16 @@
 
 from __future__ import annotations
 
+import pytest
+
 from kaibot.engine import failsafe as fs
 
 MD = "trend_momentum"
+
+# #1713 (audit 6, E36-2 #1539): a rule pre-registered without a stop gets no fail-safe stop. These are the ex-date
+# rules (#291) of the stop machinery, which still runs for a rule WITH a stop: trend_momentum is treated as one here
+# (tests/conftest.py). The no-stop default is tested in tests/test_audit6_e36_2_e36_7_failsafe_rule.py.
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop")
 
 
 def book(*sleeves):

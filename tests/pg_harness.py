@@ -118,6 +118,16 @@ class DeadmanDb:
         self.sql("insert into vault.decrypted_secrets values ('kaibot_alpaca_paper_key_id', 'k'), "
                  "('kaibot_alpaca_paper_secret', 's')")
 
+    def rule_has_stop_and_intraday_on(self) -> None:
+        """Audit 6 (#1713: E36-2 #1539, E36-7 #1544, B6-5 #1521): 0094's own `deadman_act`, in the world where the
+        rule is pre-registered with a stop and the intraday path is on. Only its two switches are replaced here
+        (scratch database only), so the stop, intraday-sale, idempotency (#585) and split-ghost (#1450) machinery is
+        tested on the body that ships, not on 0080's. The conftest twins are `md_rule_has_stop` and `intraday_on`."""
+        self.sql("create or replace function kaibot.deadman_wants_stop(strategy text) returns boolean "
+                 "language sql immutable set search_path = '' as $$ select true $$; "
+                 "create or replace function kaibot.deadman_intraday_on() returns boolean "
+                 "language sql immutable set search_path = '' as $$ select true $$;")
+
     def _run(self, cmd: list[str]) -> None:
         subprocess.run([*self.as_pg, *cmd], check=True, capture_output=True, text=True)
 
