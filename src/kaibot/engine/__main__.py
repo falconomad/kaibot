@@ -429,6 +429,17 @@ def daily_path_state(eng: Engine, remote) -> dict | str:
             "start": "allowed"}
 
 
+def takeover_preview(remote, broker) -> dict:
+    """`--check` (E26-2): docs/ops/ledger.md 'Taking over'. A difference is a WARNING line, never a FAILED one: the
+    running engine's own book is the journal's, and the start blocks buys on a difference anyway."""
+    from kaibot.engine.takeover import preview
+
+    out = preview(remote, broker)
+    if out.get("matches_broker") is False:
+        out["verdict"] = "WARNING: " + str(out.get("verdict"))
+    return out
+
+
 def daily_store_state() -> dict:
     """#206: where the daily path reads its daily view, and the last session the store holds (SPY)."""
 
@@ -931,6 +942,8 @@ def main() -> None:
         step("multi_day", lambda: multi_day_state(remote))
         step("daily_path", lambda: daily_path_state(eng, remote))
         step("pit_store", pit_store_state)  # #812: a WARNING line only, never FAILED (exit code unchanged)
+        # E26-2 (#1534): what a takeover with a fresh journal would import, against the broker (read-only)
+        step("takeover", lambda: takeover_preview(remote, eng.broker))
         def news_state():  # read-only: one request, nothing stored
             now = datetime.now(UTC)
             n = len(eng.market.data.news(["SPY"], now - pd.Timedelta(hours=72), now, max_pages=1))

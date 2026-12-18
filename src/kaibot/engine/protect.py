@@ -67,8 +67,16 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from kaibot.broker.protocol import BrokerError, OrderRequest
-from kaibot.engine.failsafe import FAILSAFE_COID, clean
+from kaibot.engine.failsafe import COID, FAILSAFE_COID, clean
 from kaibot.engine.orders import TERMINAL, UNCONFIRMED, OrderManager, St
+
+
+def _rule_has_stop(strategy: str) -> bool:
+    """A rule whose pre-registration has a protective stop (an unknown rule counts as one: fail closed)."""
+    from kaibot.engine.live_daily import exit_kind  # late: live_daily imports this module
+
+    return exit_kind(strategy) == "broker_stop"
+
 
 REARM_DAYS = 10  # re-arm a GTC stop this many days before its expiry
 GTC_DAYS = 90  # Alpaca cancels GTC orders 90 days after creation
@@ -119,7 +127,7 @@ class ProtectiveStops:
         done = []
         for o in orders:
             coid = str(o.get("client_order_id") or "")
-            m = FAILSAFE_COID.match(coid)
+            m = FAILSAFE_COID.match(coid) or self._own_unknown(coid)
             if m is None or o.get("side") != "sell" or o.get("type") not in ("stop", "stop_limit"):
                 continue
             sym = str(o.get("symbol") or "")
@@ -137,7 +145,8 @@ class ProtectiveStops:
             key = match[0]
             # #585: since 0044 both fail-safes send the same kbdm-...-dmstop.g<n>, so that id names neither; older
             # ids (kbwd-/kbdm- with a timestamp) still say who sent them
-            by = "watchdog" if m.group(1) == "wd" else "failsafe" if ".g" in m.group(5) else "deadman"
+            by = "watchdog" if m.group(1) == "wd" else "failsafe" if ".g" in m.group(5) else \
+                "takeover" if m.re is COID else "deadman"
             r = self.om.adopt_order(o, strategy=key[0], purpose="stop",
                                     session=session or str(o.get("created_at") or "")[:10], meta={"by": by})
             self._track(key, r.coid)
@@ -146,6 +155,17 @@ class ProtectiveStops:
                                                     "state": r.state.value})
             done.append(f"adopt {r.coid}")
         return done
+
+    def _own_unknown(self, coid: str):
+        """E26-2 (audit 6, #1534): a stop this run's order manager placed (`kb<run>-...-stop-<n>`) that its journal
+        does not know: the journal is new (a takeover, docs/ops/ledger.md). Adopted like a fail-safe's stop, so it
+        with the sleeve). A known one is the manager's own and is skipped by the caller as before.
+        Only for a rule pre-registered WITH a stop (#1713: a rule without one gets no fail-safe stop): adopting it
+        for a no-stop rule handed it to the daily path's fail-safe sweep, which cancelled it."""
+        m = COID.match(coid)
+        if m is None or m.group(5) != "stop" or str(m.group(1)) != str(self.om.run_id):
+            return None
+        return m if _rule_has_stop(m.group(2)) else None
 
     def stops_of(self, key: Key):
         return self.om.working(symbol=key[1], strategy=key[0], purposes=("stop",))

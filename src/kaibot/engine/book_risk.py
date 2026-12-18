@@ -317,7 +317,10 @@ class BookRisk:
             t = self._peak_try if self._peak_try is not None and self._peak_try[0] == rid else None
             new = None
             if at_close:
-                new = equity
+                # E26-4 (audit 6, #1536): only from the official closes. The close's first marks are the last
+                # minute bar, unchecked; the peak never comes down, so one bad print there would move the line for
+                # good. The official close (`_official_step`) marks the session again and calls here once more
+                new = equity if b.closes and b.closes[-1].official else None
             elif t is None:
                 self._peak_try = (rid, now, equity)
             elif (now - t[1]).total_seconds() >= BREACH_CONFIRM_S:

@@ -87,6 +87,8 @@ class Bookkeeping:
         closed trades left and its open positions at their fills."""
         if not self.run or self.ledger.book(self.run["id"]) is not None:
             return
+        if self._import_book(self.run["id"]):  # E26-2: a takeover with a fresh journal imports the multi-day book
+            return
         rid, amount = self.run["id"], float(self.run["amount_usd"])
         days = self.store.select("daily_result", {"run_id": f"eq.{rid}"})
         last = max((str(r["session"]) for r in days), default="")
@@ -100,6 +102,65 @@ class Bookkeeping:
             if p.status == "open" and p.fill is not None:
                 self._book("position", {"run_id": rid, "strategy": p.strategy, "symbol": p.symbol, "qty": p.qty,
                                         "px": p.fill, "session": str(_et_date(p.entry_ts)) if p.entry_ts else None})
+
+    def _import_book(self, rid) -> bool:
+        """E26-2 (audit 6, #1534): a run whose closes Supabase holds (`ledger_day`) and this journal does not (a
+        takeover with a fresh journal, docs/ops/ledger.md) is imported as of its last closed session: the closes,
+        the cash, the sleeves at their marks (`ledger_position`), the book's peak and its end (engine/takeover.py).
+        The imported shares are compared with the broker's; the start-up reconciliation then blocks buys until they
+        match or the owner accepts the difference. Exits, the book's stop and "Flatten and stop" act on the sleeves
+        at once. The cash baseline is the broker's now only when every share matches (nothing traded since the
+        close); else the cash check waits for a new run. Returns False when Supabase has no close of the run."""
+        from kaibot.engine import takeover
+
+        q = {"run_id": f"eq.{rid}"}
+        imp = takeover.plan(self.run, self.store.select("ledger_day", dict(q)),
+                            self.store.select("ledger_position", dict(q)), self.store.select("halt", dict(q)),
+                            self._takeover_book_line(), skip=set(self.pos))
+        if imp is None:
+            return False
+        try:
+            bpos, cash = self.broker.positions(), self.broker.account().get("cash")
+            intraday: dict[str, float] = {}
+            for p in self.pos.values():
+                intraday[p.symbol] = intraday.get(p.symbol, 0.0) + p.qty
+            diff = takeover.differences(imp, bpos, intraday)
+        except Exception as e:  # the start-up reconciliation reads again and blocks buys on a failed read
+            cash, diff = None, {"broker": {"error": f"{type(e).__name__}: {e}"[:160]}}
+        body = dict(imp.run)
+        if not diff and cash is not None:
+            body["broker_cash0"] = float(cash) - (body["prior_cash"] - sum(p["qty"] * p["px"] for p in imp.positions)
+                                                  - body["amount"])
+        self._book("run", body)
+        for p in imp.positions:
+            self._book("position", p)
+        for e in imp.peaks:
+            self.journal.append("md_book_peak", e)
+        if imp.end is not None:
+            self.journal.append("md_book_end", imp.end)
+        rec = {**imp.summary(), "matches_broker": not diff, "differences": diff,
+               "action": "buys resume once the start-up check finds the book equal to the broker" if not diff else
+               "buys stay blocked until the book matches the broker or the owner accepts the difference; exits, "
+               "the book's stop and Flatten and stop act on the imported sleeves (docs/ops/ledger.md 'Taking over')"}
+        self.journal.append("takeover_import", rec)
+        (log.info if not diff else log.error)("takeover: run %s imported as of %s (%d sleeves); broker %s", rid,
+                                              imp.session, len(imp.positions), diff or "matches")
+        return True
+
+    def _takeover_book_line(self) -> dict | None:
+        """The old engine's last `book_line` (its journalled peak): as the bootstrap recorded it, else the heartbeat
+        in the store when it is not this journal's own."""
+        from kaibot.engine import takeover
+
+        for *_, b in self.journal.entries(kinds=("bootstrap",)):
+            if isinstance(b.get("book_line"), dict):
+                return dict(b["book_line"])
+        try:
+            rows = self.store.select("heartbeat", {"process": f"eq.{getattr(self, 'process', 'engine')}"})
+        except Exception:
+            log.exception("takeover: the last heartbeat could not be read (the peak comes from the closes)")
+            return None
+        return takeover.book_line_of(rows, getattr(self.journal, "journal_id", None))
 
     def _order(self, action: str, call, **body):
         """Every order the engine sends, changes or cancels: an `intent` in the journal BEFORE the broker call

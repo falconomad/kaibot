@@ -155,11 +155,22 @@ def test_a_rise_seen_on_two_checks_a_minute_apart_raises_the_peak_to_the_lower_r
     assert a.eng.book_line["peak"] == pytest.approx(second, abs=0.01)
 
 
-def test_the_close_marks_raise_the_peak_at_once(tmp_path, monkeypatch):
+def test_E26_4_provisional_close_marks_never_raise_the_peak_the_official_close_does(tmp_path, monkeypatch):
+    """E26-4 (audit 6, #1536): the close's first marks are the last minute bar, unchecked, and the peak never comes
+    down: they raise nothing. The official close (the session marked again at its daily bar) raises it at once."""
+    from kaibot.engine.ledger import Close
+
     a, _ = _held(tmp_path, monkeypatch)
-    pot = float(a.eng.ledger.book(a.rid).amount)
-    assert a.eng._book_peak(a.rid) < pot + 700.0
-    a.eng._book_pnl = lambda live=True: 700.0  # at the close marks the book is 700 up
+    b = a.eng.ledger.book(a.rid)
+    pot = float(b.amount)
+    peak0 = a.eng._book_peak(a.rid)
+    assert peak0 < pot + 700.0
+    a.eng._book_pnl = lambda live=True: 700.0  # at the close marks the book is 700 up (one high last print)
+    b.closes.append(Close("2026-08-03", pot, pot + 700.0, pot + 700.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+    a.eng._book_line_marked()
+    assert a.eng._book_peak(a.rid) == peak0, "a provisional close raised the peak"
+    assert a.eng.book_line["equity"] == pytest.approx(pot + 700.0)  # the line itself is shown at the marks
+    b.closes[-1].official = True
     a.eng._book_line_marked()
     assert a.eng._book_peak(a.rid) == pytest.approx(pot + 700.0)
 

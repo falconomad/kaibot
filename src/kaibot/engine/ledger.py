@@ -6,6 +6,9 @@ Entries (kind, body), every body carries `run_id`:
 
     run       {amount, prior_days?, prior_cash?, broker_cash0?}  a run starts (or, for a run that began before the
               ledger existed, is imported: its realised daily results so far and the cash they leave)
+              E26-2 (takeover, engine/takeover.py): an import from Supabase's ledger rows also carries `closes` (the
+              run's closed sessions, `ledger_day`), `carry` (reported equity in neither the daily results nor the
+              open sleeves: dividends, fees) and `book_carry` (the multi-day book's realised P&L and dividends)
     position  {strategy, symbol, qty, px, session}               an open position imported with its run
     fill      {strategy, symbol, side, qty, px, fees, pnl_venue?, pnl_shadow?}
     dividend  {symbol, ex_date, per_share | amount, ref, by?}   cash to every sleeve holding the symbol; #1307: with
@@ -133,6 +136,12 @@ class Book:
     # signed shares as booked). A split folded after a trade on or after its ex-date splits only the shares held over
     # the ex-date (`split_exact`); the trade is already in the venue's post-split terms. Cleared when the sleeve closes
     traded: dict[tuple[str, str], list[tuple[str, float]]] = field(default_factory=dict)
+    # E26-2 (audit 6): a book imported at a takeover (engine/takeover.py) does not have the fills that made it. What
+    # they left beyond the open sleeves is carried as two figures: `carried` in the reported equity (dividends, fees
+    # and rounding: `equity` then equals the imported close to the cent) and `book_carried` in the multi-day book's
+    # P&L (`strategy_pnl`: its realised P&L and dividends since the run began). 0.0 for every book the ledger made
+    carried: float = 0.0
+    book_carried: float = 0.0
 
     def split_exact(self, s: Sleeve, on: str, ratio: float) -> float:
         """#1446: the exact shares of sleeve `s` after a split of `ratio` with ex-date `on`: the shares it held over
@@ -144,7 +153,9 @@ class Book:
         """P&L since the run began of these strategies' sleeves: realised, dividends, and the open sleeves at
         `prices` (missing: the last mark, else the cost). The multi-day book's equity is the pot plus this."""
         names = set(strategies)
-        out = sum(v for k, v in self.realized_by.items() if k in names)
+        # E26-2: an imported book's P&L before the import (the book's own: `strategy_pnl`'s only caller is the book)
+        out = self.book_carried if names else 0.0
+        out += sum(v for k, v in self.realized_by.items() if k in names)
         out += sum(v for k, v in self.dividends_by.items() if k in names)
         for k, sl in self.sleeves.items():
             if k[0] in names:
@@ -170,7 +181,7 @@ class Book:
             px = prices.get(k)
             px = px if px is not None else (s.mark if s.mark is not None else s.avg_cost)
             open_term += s.qty * px - s.cost
-        return reported + open_term + self.dividends_total + self.fees_total
+        return reported + open_term + self.dividends_total + self.fees_total + self.carried
 
 
 def _realize(b: Book, strategy: str, pnl: float, vs_mark: float | None = None) -> None:
@@ -212,8 +223,11 @@ class Ledger:
         if kind == "run":
             prior = [float(x) for x in body.get("prior_days") or []]
             amount = float(body["amount"])
-            self.books[rid] = Book(rid, amount, float(body.get("prior_cash", amount)), prior_days=prior,
-                                   broker_cash0=body.get("broker_cash0"))
+            b = Book(rid, amount, float(body.get("prior_cash", amount)), prior_days=prior,
+                     broker_cash0=body.get("broker_cash0"))
+            b.carried, b.book_carried = float(body.get("carry") or 0.0), float(body.get("book_carry") or 0.0)
+            b.closes = [_imported_close(c) for c in body.get("closes") or ()]  # E26-2: a takeover's import
+            self.books[rid] = b
             return
         b = self.books.get(rid)
         if b is None:  # an entry for a run this ledger never opened: nothing to fold it into
@@ -228,6 +242,8 @@ class Ledger:
         b.cash -= qty * px
         if e.get("mark") is not None:
             s.mark = float(e["mark"])
+        if e.get("dividends"):
+            s.dividends += float(e["dividends"])
 
     def _fill(self, b: Book, e: dict) -> None:
         qty, px, fees = float(e["qty"]), float(e["px"]), float(e.get("fees") or 0.0)
@@ -671,6 +687,15 @@ class Ledger:
 
 
 _NY = ZoneInfo("America/New_York")
+
+
+def _imported_close(c: Mapping) -> Close:
+    """E26-2: one closed session of an imported run, as Supabase's `ledger_day` row holds it (engine/takeover.py)."""
+    f = {k: float(c.get(k) or 0.0) for k in ("start_equity", "close_equity", "close_equity_venue", "cash", "invested",
+                                             "realized_venue", "pnl_venue", "pnl_shadow", "dividends")}
+    return Close(str(c["session"]), f["start_equity"], f["close_equity"], f["close_equity_venue"], f["cash"],
+                 f["invested"], f["realized_venue"], f["pnl_venue"], f["pnl_shadow"], f["dividends"],
+                 [dict(p) for p in c.get("positions") or ()], c.get("ts"), bool(c.get("official", True)))
 
 
 def fill_trade_day(body: Mapping) -> str:

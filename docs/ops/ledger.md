@@ -104,8 +104,21 @@ yet; a position is only held over a close when the engine was off at 15:55.
   the engine folds the ledger from the ledger entries. Kill the engine at any point and the next start is where
   the last durable entry left it.
 - The first start of a new journal copies the active run from Supabase (run, segments, trades, daily results,
-  halts, the random baseline, the last 200 live signals with their gate runs and orders). If Supabase cannot be
+  halts, the random baseline, the last 200 live signals with their gate runs and orders, and, E26-2 (#1534), the
+  run's `ledger_day` and `ledger_position` rows with the old engine's last book line). If Supabase cannot be
   read then, the engine exits with **code 4** and trades nothing: it would not know its own open positions.
+- **The multi-day book at a takeover** (E26-2, `engine/takeover.py`). The book lives in the journal; a new journal
+  rebuilds it at its start from what Supabase holds, as of the run's **last closed session**: the closes
+  (`ledger_day`), the cash, every sleeve at its shares, average cost and close mark (`ledger_position` of that
+  session), the book's peak (the old engine's heartbeat `multi_day.book_line`, else the highest close) and the book
+  end (a `book_drawdown` halt). The journal records it as `takeover_import` (with `matches_broker` and the
+  `differences`). From the first tick the rule exits, the book's drawdown stop and "Flatten and stop" act on those
+  sleeves. The imported shares are compared with the broker's: any difference keeps **buys blocked** (the start-up
+  reconciliation, `reconcile_difference`) until it is resolved or accepted; nothing that sells waits for it.
+  Not imported: fills after the last close (a takeover during a session the old engine traded in shows them as a
+  difference), the order manager's records (the decision is taken again from the daily bars; the venue's orders on
+  held stocks are the engine's own), accepted reconcile differences (accept again), an unconfirmed book breach
+  (two new checks), a dividend accrued and not yet paid.
 - **Identity.** Each journal file gets a uuid and an epoch (1 .. 2^21-1, from the uuid) when it is created, stored
   in its `meta` table. Its ids (run, signal, order, trade) and its `jseq` values are `epoch * 2^32 + n`: far above
   the database sequences, never shared by two journals (a standby, a new machine, a recreated volume), and below
@@ -124,11 +137,25 @@ yet; a position is only held over a close when the engine was off at 15:55.
 1. Stop the old engine (or make sure it is dead) and let its replica drain: on the old machine
    `.venv/bin/python -m kaibot.engine.journal --status` shows `pending 0`. If the old machine is gone, its
    unsent rows are lost to Supabase (its file still holds them).
-2. On the new machine, start with **no** `journal.sqlite` (move an old one aside, never delete it): the new
-   journal copies the active run from Supabase, records the journal it takes over from, and starts.
-3. Never bring the old file back into service: it refuses (stale standby). To return to the old machine, move its
+2. Before the start, on the new machine: `.venv/bin/python -m kaibot.engine.takeover` (read-only; also the
+   `takeover` line of `python -m kaibot.engine --check`). It prints what a fresh journal would import: the last
+   closed `session`, the `sleeves` (rule|symbol: shares), `cash`, `peak` and `peak_source`, `book_ended`, and
+   `matches_broker` with the `differences` (exit code 0 when they match, 1 when not). Check:
+   - `session` is the last session the old engine closed (the Mac died later: today's fills are not in it);
+   - `matches_broker: true`. Best taken over with the market closed, after the old engine booked its last close.
+     With differences, find their cause first (a fill after the last close, a fail-safe stop that filled): after
+     the start buys stay blocked until the book matches or you accept the difference (`accept_reconcile`), while
+     exits, the book's stop and "Flatten and stop" sell what the imported book holds;
+   - `peak_source: heartbeat` (the old engine's own peak). `closes` means the heartbeat had no book line: the
+     peak is the highest close, which may be below the true one; `book_ended: true` if the book had ended.
+3. On the new machine, start with **no** `journal.sqlite` (move an old one aside, never delete it): the new
+   journal copies the active run from Supabase, records the journal it takes over from, imports the book and
+   starts. In its log: `takeover: run <id> imported as of <session> (<n> sleeves); broker matches`; in the journal
+   a `takeover_import` entry. Then `--status` / the Engine page: the book line shows the imported peak, and the
+   reconciliation shows no difference (buys allowed again) or the differences named above.
+4. Never bring the old file back into service: it refuses (stale standby). To return to the old machine, move its
    file aside too and let it start a fresh journal.
-4. `--adopt-journal` (`python -m kaibot.engine --adopt-journal`, once) is only for when *this file* is the true
+5. `--adopt-journal` (`python -m kaibot.engine --adopt-journal`, once) is only for when *this file* is the true
    state and Supabase is the one that is wrong (e.g. rows written by a test against the production project, or a
    restore you have checked against the broker). The journal then records what it saw as known, skips its
    numbering past every key of its own found in Supabase, writes a `journal_adopted` event, and starts. Run
