@@ -406,6 +406,15 @@ class Reconciler:
                 return f"unresolved {d.kind} difference" + (f" in {d.symbol}" if d.symbol else "")
         return None
 
+    def sale_cap(self, symbol: str, purpose: str = "target") -> float | None:
+        """#1590 E16-4: the most shares of `symbol` a sale may take while a share difference is open
+        (min(ledger, broker) over its share differences); None: no share difference caps it."""
+        if purpose in NEVER_BLOCKED or not self.checked:
+            return None
+        caps = [min(float(d.detail["ledger"]), float(d.detail["broker"])) for d in self.last.diffs
+                if d.symbol == symbol and d.kind in SHARE_KINDS]
+        return max(min(caps), 0.0) if caps else None
+
     def status(self, limit: int = 20) -> dict:
         """The last check for the heartbeat (the dashboard shows it before the owner accepts, #439). Each difference
         carries `offset` (broker minus ledger; None: it cannot be accepted and heals only when the books agree)."""
