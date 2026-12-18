@@ -27,6 +27,8 @@
 .kb-lcard-top { display: flex; align-items: center; gap: 8px; }
 .kb-lcard-name { flex: 1; min-width: 0; font-size: var(--t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-lcard-meta { font-size: var(--t-cap); color: var(--slate); }
+/* C7-13 (#1676): which rules pick from the list */
+.kb-lcard-used { font-size: var(--t-cap); color: var(--ink); line-height: 1.3; }
 .kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--sea-ink); }
 .kb-lcard[aria-checked=true] .kb-radio { border-color: var(--sea); background: var(--sea); box-shadow: inset 0 0 0 3px var(--sea-tint); }
 /* A saved list's logos, stacked (25 Nov): StockBadge tiles as circles, each ringed 2 px in the card's colour; "+N" last. */

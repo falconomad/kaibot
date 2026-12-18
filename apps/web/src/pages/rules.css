@@ -230,3 +230,9 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-pick-rank { flex: none; width: 24px; text-align: right; color: var(--slate); font-size: var(--t-cap); }
 .rules-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rules-preview-about { font-size: var(--t-cap); }
+
+/* C7-11 (#1676): a draft's row has a "…" button for Duplicate / Delete */
+li.rules-rowwrap { display: flex; align-items: stretch; gap: 4px; }
+li.rules-rowwrap > .row { flex: 1 1 auto; min-width: 0; }
+button.rules-rowmore { flex: none; min-width: 44px; padding: 0 10px; border: 0; background: transparent; font-size: var(--t-lg); color: var(--slate); }
+.rules-menu { display: flex; flex-direction: column; gap: 10px; }
