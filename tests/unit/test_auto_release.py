@@ -184,8 +184,13 @@ def ci_message(name: str, sha: str, run: int | None = None, seeds: int = 1302) -
     day = f"{name[4:8]}-{name[8:10]}-{name[10:12]}"
     RUNS[f"actions/runs/{made}"] = {"path": ".github/workflows/release.yml", "head_branch": "main",
                                     "event": "schedule", "status": "completed", "conclusion": "success",
-                                    "created_at": f"{day}T13:47:00Z"}
-    RUNS[f"actions/runs/{made}/jobs"] = {"jobs": [{"name": "tag", "status": "completed", "conclusion": "success"}]}
+                                    "created_at": f"{day}T13:47:00Z", "head_sha": "f" * 40}
+    RUNS[f"actions/runs/{made}/jobs"] = {"jobs": [{"name": "tag", "id": made, "status": "completed",
+                                                   "conclusion": "success"}]}
+    # audit 6 O6-6 (#1554): a run from before the `release-tag` note, and the one rel-<day>-* tag of its day
+    RUNS[f"contents/.github/workflows/release.yml?ref={'f' * 40}"] = {
+        "content": base64.b64encode(b"name: release\n").decode()}
+    RUNS[f"git/matching-refs/tags/rel-{name[4:12]}-"] = [{"ref": f"refs/tags/{name}"}]
     RUNS[f"actions/runs/{soak}"] = {"path": ".github/workflows/dst.yml", "head_branch": "main", "event": "schedule",
                                     "status": "completed", "conclusion": "success", "head_sha": sha,
                                     "created_at": f"{day}T02:41:00Z"}

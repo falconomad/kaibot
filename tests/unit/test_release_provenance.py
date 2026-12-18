@@ -5,6 +5,7 @@ GitHub is stood in for by a dict here and by a local HTTP server for the script 
 
 from __future__ import annotations
 
+import base64
 import http.server
 import importlib.util
 import json
@@ -34,19 +35,28 @@ def msg(sha=SHA, soak=500, made=600, seeds=1302):
             f"made-by: release workflow run {made} (u)\n")
 
 
+OLD_YML = {"content": base64.b64encode(b"name: release\n# before #1554: no release-tag note\n").decode()}
+
+
 def github(sha=SHA, **over):
+    """A release run from before #1554 (its release.yml writes no `release-tag` note): the one tag of its day."""
     runs = {
         "actions/runs/600": {"path": ".github/workflows/release.yml", "head_branch": "main", "event": "schedule",
-                             "status": "completed", "conclusion": "success", "created_at": "2026-12-13T13:47:00Z"},
+                             "status": "completed", "conclusion": "success", "created_at": "2026-12-13T13:47:00Z",
+                             "head_sha": "f" * 40},
+        f"contents/.github/workflows/release.yml?ref={'f' * 40}": OLD_YML,
+        "git/matching-refs/tags/rel-20261213-": [{"ref": "refs/tags/rel-20261213-1"}],
+        "git/matching-refs/tags/rel-20261214-": [{"ref": "refs/tags/rel-20261214-1"}],
         "actions/runs/600/jobs": {"jobs": [{"name": "candidate", "status": "completed", "conclusion": "success"},
-                                           {"name": "tag", "status": "completed", "conclusion": "success"}]},
+                                           {"name": "tag", "id": 9600, "status": "completed",
+                                            "conclusion": "success"}]},
         "actions/runs/500": {"path": ".github/workflows/dst.yml", "head_branch": "main", "event": "workflow_dispatch",
                              "status": "completed", "conclusion": "success", "head_sha": sha,
                              "created_at": "2026-12-13T02:41:00Z"},
     }
     for k, v in over.items():
-        path = {"release": "actions/runs/600", "jobs": "actions/runs/600/jobs", "soak": "actions/runs/500"}[k]
-        runs[path] = None if v is None else {**runs[path], **v}
+        path = {"release": "actions/runs/600", "jobs": "actions/runs/600/jobs", "soak": "actions/runs/500"}.get(k, k)
+        runs[path] = v if v is None or isinstance(v, list) or path not in runs else {**runs[path], **v}
     return runs
 
 
