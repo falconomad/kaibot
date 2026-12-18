@@ -14,7 +14,7 @@
 /* The input's own outline is off (it would cut through the pill), so the pill shows the focus instead. */
 .kb-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* S69 My lists (board 10 / 10m) */
-.kb-ml { display: flex; flex-direction: column; gap: 16px; padding: 18px; border-radius: var(--r-row); background: var(--surface-2); border: 1px solid var(--rule); }
+.kb-ml { display: flex; flex-direction: column; gap: var(--sp-4); padding: 18px; border-radius: var(--r-row); background: var(--surface-2); border: 1px solid var(--rule); }
 .kb-ml-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .kb-ml-title { margin: 0; flex: 1 1 200px; font-size: var(--t-md); font-weight: 600; }
 .kb-ml-sub { flex: 1 1 100%; font-size: var(--t-sm); line-height: 1.5; }
@@ -24,7 +24,7 @@
   transition: border-color .2s var(--ease), background-color .2s var(--ease), transform .15s var(--ease); }
 .kb-lcard:active { transform: scale(.98); }
 .kb-lcard[aria-checked=true] { border-color: var(--sea); background: var(--sea-tint); }
-.kb-lcard-top { display: flex; align-items: center; gap: 8px; }
+.kb-lcard-top { display: flex; align-items: center; gap: var(--sp-2); }
 .kb-lcard-name { flex: 1; min-width: 0; font-size: var(--t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-lcard-meta { font-size: var(--t-cap); color: var(--slate); }
 .kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--sea-ink); }
@@ -39,9 +39,9 @@
 .kb-ml-field { display: flex; flex-direction: column; gap: 6px; }
 .kb-ml-field > .kb-search { flex: none; } /* in a column, 220px basis became 220px of height (18 Nov) */
 .kb-ml-label { font-size: var(--t-cap); font-weight: 600; color: var(--slate); }
-.kb-ml-addrow { flex-wrap: nowrap; gap: 8px; }
+.kb-ml-addrow { flex-wrap: nowrap; gap: var(--sp-2); }
 .kb-ml-addrow > .kb-search { flex: 1 1 220px; }
-.kb-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.kb-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .kb-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 0 4px 0 8px; border-radius: var(--r-pill);
   border: 1px solid var(--rule); background: var(--surface); animation: kb-rise .3s var(--ease) both; }
 .kb-chip.checking { padding-right: 14px; border-style: dashed; border-color: var(--rule-strong); }
