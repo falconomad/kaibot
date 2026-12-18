@@ -28,6 +28,7 @@ import { HaltChip } from "../components/HaltChip";
 import { lagFreshness } from "../lib/ownernotes";
 import { reconLine, reconcileFrom } from "../lib/reconcile";
 import { ReconcileAccept } from "../components/ReconcileAccept";
+import { deadmanCheck } from "../lib/deadman";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { safetyLine } from "../lib/safetyline";
@@ -186,6 +187,8 @@ export const shortHost = (h: unknown) => { const s = String(h ?? ""); return s.l
 
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
+  // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
+  const dm = useQuery({ queryKey: ["deadman_state"], queryFn: api.deadmanState, retry: false, ...poll(60_000) });
   const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
   // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
   const [books, setBooks] = useState(false);
@@ -207,7 +210,8 @@ export function Health() {
   );
   const h = q.data;
   const procs = h.heartbeat.filter((b) => b.process in PROC);
-  const lastDead = h.deadman.runs[0];
+  const dead = deadmanCheck(h.deadman, dm.data, clock);
+  const lastDead = dead.last;
   const engine = h.heartbeat.find((b) => b.process === "engine");
   const watchdog = h.heartbeat.find((b) => b.process === "watchdog");
   const beatTs = engine?.ts;
@@ -290,11 +294,12 @@ export function Health() {
           <p>{WATCHDOG_TEXT}</p>
           {guard.state === "asleep" && <p className="muted">It runs on the same Mac as {NAME} and sleeps with it outside market hours. That is expected.</p>}
         </CheckRow>
-        <CheckRow ok={h.deadman.armed} name="Last-resort stop" line={h.deadman.armed ? `Ready · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not ready"}>
+        <CheckRow ok={dead.ok} name="Last-resort stop" line={dead.line}>
           <p>{SAFETY_NET_TEXT}</p>
+          {dead.problems.length > 0 && <p>Not ready: {dead.problems.join("; ")}. See docs/ops/failsafe.md.</p>}
           <div className="kv">
-            <span>Ready (paper keys in Vault)</span><span /><span className={`v ${h.deadman.armed ? "gain" : "loss"}`}>{h.deadman.armed ? "yes" : "no: see docs/ops/failsafe.md"}</span>
-            <span>Schedules</span><span /><span className="v">{h.deadman.jobs.filter((j) => j.active).length} active</span>
+            <span>Paper keys</span><span /><span className={`v ${dm.data?.keys.verdict === "ok" ? "gain" : "loss"}`}>{dead.keys}</span>
+            <span>Schedules</span><span /><span className="v">{(dm.data?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active</span>
             <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
         </CheckRow>

@@ -226,6 +226,8 @@ gone from Vault. Since 0051 the one pg_cron job `kaibot_deadman` runs `kaibot.de
 | fail, `kaibot dead-man halt: ...` | the run wrote a dead-man halt row (`engine silent ...`, or `... no paper keys in Vault ...`) |
 | fail, `kaibot dead-man acting, ...` | every run while it acts on a silent engine (reading the account, waiting for the broker's answers, acting). The check stays red until the engine beats again |
 | fail, `... no Alpaca paper keys in Vault ...` | on **every** run while a key is missing or empty, the engine alive or not. Before, a missing key was found only after the engine had gone silent |
+| fail, `kaibot dead-man cannot act: the broker refused the dead-man's paper keys ...` | since 0093 (audit 6 B6-1, #1517): on **every** run while the newest read of the account with the Vault pair (`GET /v2/account`, once a day, every 30 minutes while not answered 200) was answered 401 or 403, the engine alive or not; one `deadman` halt row per session says the same. `... has not confirmed ...`: no 200 for 2 hours. Store the current paper pair in Vault (`vault.update_secret`); the next probe, within 30 minutes, turns the check green |
+| fail, `kaibot dead-man CANNOT ACT, the engine heartbeat is stale and the broker did not answer ...` | since 0093: the engine is silent and the broker gave no 200 to the dead-man's reads, so its pass expired and nothing was cancelled, checked or sold (before 0093 this was pinged as "acting"); one `deadman` halt row per session |
 | fail, `kaibot dead-man FAILED: ...` | `kaibot.deadman_check` raised. Its work of that minute is rolled back, as a failed cron run's was before |
 | none | the job does not run or fails before the tick starts: the job is deleted or inactive, pg_cron or pg_net's worker is down, Supabase is down, or the tick itself is missing. The check turns red after its grace time. That is the dead-man's own failure, caught off the box |
 
@@ -244,6 +246,21 @@ and nothing more.
    ```
 3. Within two minutes, during 13:00-21:59 UTC on a weekday, the check turns green. Outside those hours,
    `select kaibot.deadman_tick();` in the SQL editor sends one ping by hand.
+
+**Drill: a wrong Vault key produces an alert (0093, #1517).** Weekday after the close, 16:05-16:55 ET (cron still runs until 21:59 UTC), engine running; never in market hours. In the SQL editor (keep the right secret at hand, never in chat or the repo):
+```sql
+select vault.update_secret(id, new_secret => 'wrong-for-the-drill') from vault.secrets
+ where name = 'kaibot_alpaca_paper_secret';
+-- make a probe due now (a row that reads as an unanswered probe an hour ago); cron queues it within a minute
+insert into kaibot.deadman_key_probe (ts, state, settled_at) values (now() - interval '1 hour', 'unanswered', now());
+-- two minutes later
+select kaibot.deadman_key_state()->>'verdict';   -- refused; the phone gets "kaibot dead-man" down
+select vault.update_secret(id, new_secret => '<the right paper secret>') from vault.secrets
+ where name = 'kaibot_alpaca_paper_secret';
+insert into kaibot.deadman_key_probe (ts, state, settled_at) values (now() - interval '1 hour', 'unanswered', now());
+-- two minutes later: ok, the check turns green
+```
+The Health page's "Last-resort stop" reads `public.kb_deadman_state()` (W6-3, #1577): ready only with proven keys, both `kaibot_deadman*` jobs active and a successful run in the last 10 minutes; otherwise it names the part that is wrong.
 
 **Drill: a disabled Vault key produces an alert.** Do it on a weekday after the close, 16:05-16:55 ET (cron still
 runs until 21:59 UTC), with the engine running. Never do it in market hours: there the dead-man could not act

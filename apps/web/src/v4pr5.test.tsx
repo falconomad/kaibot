@@ -17,12 +17,17 @@ const hb: Heartbeat[] = [{ process: "engine", ts: now, detail: { state: "trading
   { process: "watchdog", ts: now, detail: { state: "watching" } }];
 const ctx = ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: hb }, risk: { severity: "breach", items: ["Engine halted entries for today"] } });
 const health: HealthResp = { now, heartbeat: hb, halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } };
+// W6-3 (#1577): "Ready" needs kb_deadman_state's proven keys, both schedules and a recent good run
+const deadmanReady = { ready: true, problems: [], keys: { verdict: "ok" }, active_jobs: 2, expected_jobs: 2,
+  jobs: [{ job: "kaibot_deadman", schedule: "* 13-21 * * 1-5", active: true }, { job: "kaibot_deadman_watch", schedule: "* * * * *", active: true }],
+  runs: [{ job: "kaibot_deadman_watch", status: "succeeded", message: "1 row", start: now }] };
 const budget: LlmBudget = { day: "2026-11-16", day_usd: 0, month_usd: 0, state: "ok", alert: false,
   caps: { daily_soft: 1, monthly_alert: 15, monthly_hard: 20 }, calls_today: 0, open_reserved_usd: 0, by_purpose: {} };
 
 describe("Engine: status first", () => {
   it("the status, the halt row, four safety checks, today, and Technical details behind one row", () => {
-    const html = render(<Health />, { ctx, seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] });
+    const html = render(<Health />, { ctx, seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget },
+      { key: ["deadman_state"], data: deadmanReady }] });
     const t = text(html);
     // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
     expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
