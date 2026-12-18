@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> dict:
         # correction), and a crash cannot leave a seen result unlogged
         for label, (_, row) in runs.items():
             name = SLEEVE if row["part"] == "sleeve" else BOOK
-            trials_mod.append(trials_path, {
+            trials_mod.append_verified(trials_path, {
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": name,
                 "variant": "engine_simbroker",
                 "label": f"engine {label}", "level": row["level"], "cost_model": core_run.COST_MODEL,

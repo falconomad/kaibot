@@ -57,7 +57,9 @@ def test_s6_6_rows_are_appended_before_the_report_is_written(name):
     src = (SCRIPTS / f"{name}.py").read_text()
     main = src[src.index("def main("):]
     assert "trials_mod.script_registry(" in main
-    assert main.index("trials_mod.append(") < main.index(".write_text(")
+    # S6-11 (#1596): the append that checks the row's pre-registration hash counts as the append
+    appends = [i for i in (main.find("trials_mod.append("), main.find("trials_mod.append_verified(")) if i >= 0]
+    assert appends and min(appends) < main.index(".write_text(")
     assert 'a.trials == ""' not in src
 
 

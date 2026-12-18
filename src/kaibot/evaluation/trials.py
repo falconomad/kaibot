@@ -24,6 +24,7 @@ Standard library only: the engine imports this module through `gate_report`.
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import json
 import logging
@@ -365,6 +366,20 @@ def append_many(path: Path | str, rows: Iterable[Mapping[str, Any]], **kw) -> li
     return [append(path, r, **kw) for r in rows]
 
 
+@functools.lru_cache(maxsize=256)
+def _accepted(rule: str, sha: str, root: str) -> bool:
+    """Whether `sha` is a committed version of `rule`'s pre-registration (asks git once per rule and hash)."""
+    from kaibot.evaluation import prereg as prereg_mod
+
+    return prereg_mod.load(rule, root or None).accepts(sha)
+
+
+def append_verified(path: Path | str, row: Mapping[str, Any], *, root: Path | str | None = None) -> dict:
+    """S6-11 (#1596): `append` with the pre-registration hash checked against the committed file, for the research
+    scripts (they already need git). The engine's own appends stay on `append` (standard library only)."""
+    return append(path, row, verify_prereg=True, root=root)
+
+
 def append(path: Path | str, row: Mapping[str, Any], *, verify_prereg: bool = False,
            root: Path | str | None = None) -> dict:
     """Append one run to the registry file and return the row as written. Never rewrites the file.
@@ -382,13 +397,10 @@ def append(path: Path | str, row: Mapping[str, Any], *, verify_prereg: bool = Fa
     if registration(row) is None:
         raise ValueError(f"unregistered run of {row['strategy']!r}: a trial row needs its pre-registration's "
                          "`prereg_sha256`, a screen `batch`, a `proposal_id` or `variant: config_replay` (#472)")
-    if verify_prereg and registration(row) == "prereg":
-        from kaibot.evaluation import prereg as prereg_mod
-
-        p = prereg_mod.load(row["strategy"], root)
-        if not p.accepts(str(row["prereg_sha256"])):
-            raise ValueError(f"{row['strategy']}: prereg_sha256 {row['prereg_sha256']!r} is not a committed "
-                             "version of its pre-registration")
+    if verify_prereg and registration(row) == "prereg" and not _accepted(row["strategy"], str(row["prereg_sha256"]),
+                                                                          str(root or "")):
+        raise ValueError(f"{row['strategy']}: prereg_sha256 {row['prereg_sha256']!r} is not a committed "
+                         "version of its pre-registration")
     n = row.get("n_trials", 1)
     if isinstance(n, bool) or not isinstance(n, int) or n < 0:
         raise ValueError(f"n_trials must be a whole number >= 0 (configurations searched), got {n!r}")

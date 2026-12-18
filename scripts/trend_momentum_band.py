@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> dict:
         # S6-3 (#1567), S6-6 (#1570): the run's rows go into the registry BEFORE it is judged and before any number
         # is written, so S4 counts this run's own configurations and a crash cannot leave a seen result unlogged
         for label, (_, row) in runs.items():
-            trials_mod.append(trials_path, {
+            trials_mod.append_verified(trials_path, {
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}",
                 "strategy": RULE if not label.startswith("reference") else "trend_momentum",
                 "variant": "engine_simbroker", "label": f"engine {label}", "level": LEVEL, "cost_model": COST_MODEL,

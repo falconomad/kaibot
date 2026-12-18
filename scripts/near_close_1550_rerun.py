@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> dict:
     if trials_path is not None:
         # S6-6 (#1570): the rows go into the registry before any number is written
         for label, (_, row) in runs.items():
-            trials_mod.append(trials_path, {
+            trials_mod.append_verified(trials_path, {
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": RULE,
                 "variant": "engine_simbroker_near_close_1550", "label": f"engine {label}", "level": LEVEL,
                 "cost_model": COST_MODEL, "universe_mode": universe, "code_sha": code_sha, "status": "engine",
