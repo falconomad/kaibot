@@ -196,7 +196,7 @@ describe("Positions", () => {
     const html = positions(marks()), t = text(html);
     expect(t).toMatch(/Portfolio 7 open · \$15,101\.5\d invested · 16% of the pot/);
     expect(t).not.toMatch(AGE);
-    expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,173.60 −$38.20 −1.21% today");
+    expect(rowOf(html, "XOM", "row")).toBe("XOM Exxonmobil · 20 shares · 0 days $3,173.60 −$38.20 −1.21% today");
     expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.24% today$/);
     expect([...html.matchAll(/class="row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB", "BBY", "PFE", "ABBV", "APA"]);
     expect(glitches(html)).toEqual([]);
@@ -208,7 +208,7 @@ describe("Positions", () => {
       expect(t).toMatch(/Portfolio 7 open · \$15,325\.4\d invested · 16% of the pot/);
       expect(t).not.toMatch(AGE);
       expect(html).not.toMatch(/class="fresh/);
-      expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,212.40 +$0.60");
+      expect(rowOf(html, "XOM", "row")).toBe("XOM Exxonmobil · 20 shares · 0 days $3,212.40 +$0.60");
       expect(t).not.toMatch(/% today|3,173\.60/);
     }
     at(NOW);

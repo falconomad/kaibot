@@ -31,6 +31,11 @@ describe("StockSummary", () => {
     expect(t).toContain("No summary for AAPL yet");
     expect(t).not.toContain("Written by AI");
   });
+  it("S7-20: the stock sheets leave the block out when there is no card", () => {
+    const h = render(<StockSummary symbol="AAPL" hideEmpty />, { seeds: [{ key: ["stockSummary", "AAPL"], data: null }] });
+    expect(h).not.toContain("In plain words");
+    expect(text(render(<StockSummary symbol="AAPL" hideEmpty />, { seeds: [{ key: ["stockSummary", "AAPL"], data: card }] }))).toContain("Apple Inc");
+  });
   it("loads with the skeleton and says so", () => {
     const h = at(undefined);
     expect(h).toContain('aria-busy="true"');
