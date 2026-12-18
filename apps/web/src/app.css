@@ -889,28 +889,3 @@ html { -webkit-tap-highlight-color: transparent; }
 .ptr { position: relative; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; min-height: 28px;
   font-size: var(--t-sm); color: var(--text-2); padding-bottom: var(--sp-2); }
 .ptr-ready, .ptr-busy { color: var(--text); }
-/* ---------- D7-1 page transitions (#1660, motion_loading_v5.md section 1) ----------
-   Only the page area moves (view-transition-class kb-nav, Shell's <ViewTransition>); the header, the halt bar, the tab
-   bar and any sheet stay put (the root's own cross-fade is off). The direction is <html data-nav> (lib/navDirection.ts).
-   A tap is never held up: the transition's overlay lets every pointer through to the live page (Pause buying, Sell
-   everything answer the first tap, also mid-transition). Transform and opacity only; the group itself does not morph. */
-::view-transition { pointer-events: none; }
-::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(.kb-nav) { animation: none; }
-@keyframes kb-vt-out { to { opacity: 0; } }
-@keyframes kb-vt-rise { from { opacity: 0; transform: translateY(4px); } }
-@keyframes kb-vt-fwd-out { to { opacity: 0; transform: translateX(-8px); } }
-@keyframes kb-vt-fwd-in { from { opacity: 0; transform: translateX(24px); } }
-@keyframes kb-vt-back-out { to { opacity: 0; transform: translateX(24px); } }
-@keyframes kb-vt-back-in { from { opacity: 0; transform: translateX(-8px); } }
-:root[data-nav=tab]::view-transition-old(.kb-nav) { animation: kb-vt-out var(--d-fast) var(--ease-out) both; }
-:root[data-nav=tab]::view-transition-new(.kb-nav) { animation: kb-vt-rise var(--d-base) var(--ease) both; }
-:root[data-nav=forward]::view-transition-old(.kb-nav) { animation: kb-vt-fwd-out var(--d-fast) var(--ease-out) both; }
-:root[data-nav=forward]::view-transition-new(.kb-nav) { animation: kb-vt-fwd-in var(--d-move) var(--ease) both; }
-:root[data-nav=back]::view-transition-old(.kb-nav) { animation: kb-vt-back-out var(--d-base) var(--ease-out) both; }
-:root[data-nav=back]::view-transition-new(.kb-nav) { animation: kb-vt-back-in var(--d-base) var(--ease) both; }
-:root[data-nav=none]::view-transition-old(.kb-nav), :root[data-nav=none]::view-transition-new(.kb-nav) { animation: none; }
-/* the shared tile and ticker, row to position page and back (named only while the navigation runs) */
-::view-transition-group(.kb-tile) { animation-duration: var(--d-slow); animation-timing-function: var(--ease); }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
-}

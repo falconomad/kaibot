@@ -1,0 +1,31 @@
+/* D7-10 (#1669, motion_loading_v5.md section 2): the per-page skeletons (PageSkeleton.tsx). Cards are drawn as themselves
+   (surface, hairline, corner); a text line is a bar 0.72 x its size, centred in the line (--h, set per bar). */
+.psk { min-width: 0; }
+.psk-col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.psk-line2 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.psk-wrap { flex-wrap: wrap; } .psk-between { justify-content: space-between; } .psk-grow { flex: 1; } .psk-end { align-items: flex-end; }
+.psk-pair > * { flex: 1 1 0; }
+.sk.psk-l { flex: none; height: var(--h); margin-block: calc(var(--h) * .19); max-width: 100%; }
+.sk.psk-b { flex: none; max-width: 100%; }
+.sk.psk-tile { border-radius: var(--r-input); }
+.psk-card { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-card); }
+.psk-card.psk-rows { gap: 0; padding: 0; overflow: hidden; }
+.psk-cap { padding: var(--sp-3) var(--sp-4) 0; }
+.psk-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.psk-row + .psk-row { border-top: 1px solid var(--line); }
+.psk-row .psk-col, .psk-pairs { gap: var(--sp-1); }
+.psk-seg { display: inline-flex; align-self: flex-start; max-width: 100%; height: 54px; padding: var(--sp-1); gap: var(--sp-1);
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
+.psk-segpart { flex: 1 1 0; height: 100%; }
+.psk-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); align-content: start; }
+.psk-controls > .psk-b { width: 100%; }
+.psk-state { gap: var(--sp-1); }
+.psk-home { display: flex; flex-direction: column; gap: var(--sp-4); }
+.psk-peak { display: none; }
+/* desktop: the chart left (about two thirds), the holdings card right, the below-peak card top right */
+@media (min-width: 1100px) {
+  .psk-home { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 380px); column-gap: var(--sp-6); row-gap: var(--sp-5); }
+  .psk-home-top { grid-column: 1; } .psk-peak { display: flex; grid-column: 2; justify-self: end; width: min(332px, 100%); }
+  .psk-home-chart { grid-column: 1; } .psk-home-hold { grid-column: 2; align-self: start; }
+}
