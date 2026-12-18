@@ -6,6 +6,7 @@
 // - R5: two ticks before "Freeze and run the test"; freezing sends one key; the budget line names 1 of 3.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLocation, useNavigate } from "react-router-dom";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
@@ -189,6 +190,32 @@ describe("B7-3 (#1620): the phone builder", () => {
     // on the last step the bar holds "Freeze and test…"; the card keeps the line that says what blocks it
     expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Freeze and test…"]);
     expect(document.querySelectorAll("button.rules-cta")).toHaveLength(1);
+  });
+  it("N7-10 (#1609): the step is in the address; back goes one step back; a reload keeps the place", async () => {
+    phoneOn();
+    const at = { search: "", back: (() => {}) as () => void };
+    function Probe() { const l = useLocation(); const n = useNavigate(); at.search = l.search; at.back = () => n(-1); return null; }
+    await mount(<><RuleScreen /><Probe /></>, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(at.search).toBe("");
+    await act(async () => { button("Next: Looks for")!.click(); });
+    expect(at.search).toBe("?step=2");
+    await act(async () => { button("Next: Holds")!.click(); });
+    expect(at.search).toBe("?step=3");
+    expect(page()).toContain("Step 3 of 6: Holds");
+    await act(async () => { at.back(); });
+    expect(page()).toContain("Step 2 of 6: Looks for");
+    await act(async () => { button("Back")!.click(); });
+    expect(at.search).toBe("");
+    expect(page()).toContain("Step 1 of 6");
+    await unmount();
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5?step=4", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(page()).toContain("Step 4 of 6: Decides");
+    await unmount();
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5?step=99", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(page()).toContain("Step 1 of 6");
   });
 });
 
