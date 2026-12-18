@@ -10,7 +10,7 @@ import { bindingText, checkText, exitText, ruleName } from "../lib/explain";
 import { ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
 import { STALE } from "../lib/poll";
-import { Skeleton } from "../components/Skeleton";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { StockBadge } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
@@ -123,7 +123,7 @@ export function TradeDetailPage() {
     staleTime: (qq) => (qq.state.data?.trade.exit_ts ? STALE.daily : STALE.default) });
   const sym = q.data?.trade.symbol;
   usePageName(useLocation().pathname, sym ? `${sym} · Portfolio` : null); // the tab's title, and what a screen reader says
-  if (q.isPending) return <Skeleton variant="detail" />;
+  if (q.isPending) return <PageSkeleton page="position" />; // D7-10 (#1669)
   if (q.isError) return <ErrorState what="This trade" error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <section className="card"><p style={{ marginTop: 0 }}>Trade not found. It may belong to a run you can't see.</p><Link to="/positions">Portfolio</Link></section>;
   const d = q.data, t = d.trade;
