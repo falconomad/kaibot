@@ -230,3 +230,20 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-pick-rank { flex: none; width: 24px; text-align: right; color: var(--slate); font-size: var(--t-cap); }
 .rules-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rules-preview-about { font-size: var(--t-cap); }
+/* #1582 / #1702: the experiment request and the exploratory-only label */
+.rules-explo { margin: 10px 0 0; font-size: var(--t-sm); line-height: 1.45; }
+.rules-cannot { margin-top: 10px; font-size: var(--t-sm); }
+.rules-cannot ul { margin: 4px 0 0; padding-left: 20px; line-height: 1.45; }
+.rules-xp .rule-lines { margin-bottom: 12px; }
+
+/* M37 (#1623 #1624 #1626 #1630): a full menu's other tiles, the rank picture, the idea card first, the summary's Change */
+.rules-tile.full { opacity: .5; }
+.rules-rank { display: flex; gap: 14px; align-items: flex-start; margin-top: 12px; }
+.rules-rankpic { flex: none; color: var(--slate); }
+.rules-rank .rules-note { margin: 0; }
+@media (max-width: 420px) { .rules-rank { flex-direction: column; } }
+.rules-idea h2 { margin-bottom: 4px; }
+.rules-idea-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+button.rules-change { min-height: 44px; font-size: var(--t-sm); }
+.rules-read dt .rules-suggested { margin-left: 6px; }
+.rules-rankpic-t { font-size: var(--t-cap); }

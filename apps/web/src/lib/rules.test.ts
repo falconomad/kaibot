@@ -2,8 +2,8 @@
 // nothing blocks or unblocks a freeze by accident, and a result screen never shows a figure the server did not send.
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
-  experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
+  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, groupOfRule, whyNoExperiment, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
+  addMonths, experimentRefusal, expectedBy, noteLine, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
   toWire, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
@@ -23,8 +23,9 @@ describe("the grammar (decision 25 section 2 point 1)", () => {
     expect(withEnter(f({ enterN: 20, stayM: 22 }), 25).stayM).toBe(25);
     expect(withStay(f({ enterN: 30 }), 10).stayM).toBe(30);
   });
-  it("allows one or two signals from the menu; a third replaces the second; unknown ones are dropped", () => {
-    expect(toggleSignal(["mom_12_1", "calm"], "near_high")).toEqual(["mom_12_1", "near_high"]);
+  it("allows one or two signals from the menu; a third changes nothing (B7-7); unknown ones are dropped", () => {
+    expect(toggleSignal(["mom_12_1", "calm"], "near_high")).toEqual(["mom_12_1", "calm"]);
+    expect(toggleSignal(["mom_12_1", "calm"], "calm")).toEqual(["mom_12_1"]);
     expect(toggleSignal(["mom_12_1"], "mom_12_1")).toEqual([]);
     expect(normalise({ signals: ["calm", "calm", "rsi" as never, "mom_12_1", "above_avg_100"] }).signals).toEqual(["calm", "mom_12_1"]);
   });
@@ -78,8 +79,10 @@ describe("your rule in words", () => {
   it("uses the Rule page's five labels and says what each field does", () => {
     const w = readBack(f({ signals: ["mom_12_1", "calm"], filter: "index_trend", weekday: 5 }));
     expect(w.map((l) => l.label)).toEqual(["Picks from", "Looks for", "Holds", "Decides", "Stays out when"]);
-    expect(w[1].text).toContain("keeps only stocks that are also the calmest");
-    expect(w[2].text).toBe("up to 30 stocks, bought from the top 30 of the list. It keeps a stock until it falls below rank 54");
+    // B7-7: two signals count equally (strategies/user_rule.py; 0073's read-back says the same), never "also pass"
+    expect(w[1].text).toContain("and the calmest (the smallest daily swings) (each stock gets one rank per signal; the two ranks count equally)");
+    expect(w[1].text).not.toMatch(/also/);
+    expect(w[2].text).toBe("up to 30 stocks: it buys from the 30 best-ranked. It keeps a stock it holds while the stock stays in the top 60, and sells it once it drops below");
     expect(w[3].text).toContain("after Friday's close");
     expect(w[3].text).toContain("(Monday)");
     expect(w[4].text).toContain("below its 200-day average");
@@ -91,11 +94,11 @@ describe("your rule in words", () => {
   it("C7-3 (#1612): the sentence comes in parts, each phrase tied to its builder step", () => {
     const two = f({ signals: ["mom_12_1", "calm"], filter: "index_trend", weekday: 5 });
     expect(sentence(two)).toBe("Each week after Friday's close, from the S&P 500, hold the 30 stocks with the strongest 12-month trend (skipping the last month)"
-      + " that are also the calmest (the smallest daily swings); keep each until it falls below rank 54. It buys nothing new while the S&P 500 is below its 200-day average.");
+      + " and the calmest (the smallest daily swings), the two counted equally; keep each while it stays in the top 60. It buys nothing new while the S&P 500 is below its 200-day average.");
     const steps = sentenceParts(two).filter((p) => p.step !== null).map((p) => [p.step, p.text.slice(0, 12)]);
-    expect(steps).toEqual([[3, "Each week af"], [0, "from the S&P"], [2, "the 30 stock"], [1, "with the str"], [2, "keep each un"], [4, "It buys noth"]]);
+    expect(steps).toEqual([[3, "Each week af"], [0, "from the S&P"], [2, "the 30 stock"], [1, "with the str"], [2, "keep each wh"], [4, "It buys noth"]]);
     expect(sentenceParts(f({ signals: [] })).some((p) => p.step === 1)).toBe(false);
-    expect(sentence(f({ signals: [], cadence: "monthly" }))).toBe("Each month after its first session, from the S&P 500, hold the 30 stocks; keep each until it falls below rank 54. No market filter.");
+    expect(sentence(f({ signals: [], cadence: "monthly" }))).toBe("Each month after its first session, from the S&P 500, hold the 30 stocks; keep each while it stays in the top 60. No market filter.");
   });
   it("names a rule nobody named", () => {
     expect(autoName(f())).toBe("12-month trend, weekly");
@@ -157,8 +160,24 @@ describe("results (R6): words first, four tiles, nothing invented", () => {
     expect(tiles(null)).toHaveLength(4);
   });
   it("queued says when tests start; could not run says what is missing", () => {
-    expect(verdict(ruleFrom({ ...raw, state: "queued", result: null })!).head).toBe("Queued: tests start after Wed 16 Dec.");
-    expect(verdict(ruleFrom({ ...raw, state: "could_not_run", result: { missing: "prices for CRWV" } })!).body).toMatch(/^Missing: prices for CRWV\./);
+    // B7-5 / W6-28: no fixed date; the next weekday after the lock (New York date); no promise of a notification
+    const q = ruleFrom({ ...raw, state: "queued", frozen_at: "2026-12-17T21:30:00Z", result: null })!;
+    expect(verdict(q).head).toBe("Waiting for its test: expected by Fri 18 Dec.");
+    expect(verdict(q).body).toContain("once each weekday, up to 3 a day");
+    expect(verdict(q).body).not.toMatch(/tells you|will tell|16 Dec|switched on/);
+    expect(stateLine(q)).toMatch(/^Locked · waiting for its test, expected by Fri 18 Dec/);
+    expect(verdict(ruleFrom({ ...raw, state: "queued", result: null })!).head).toBe("Waiting for its test.");
+    const cnr = verdict(ruleFrom({ ...raw, state: "could_not_run", result: { missing: "prices for CRWV" } })!).body;
+    expect(cnr).toMatch(/^Missing: prices for CRWV\./);
+    expect(cnr).toContain("This used one of your tests for the month; it is not given back."); // W6-26
+  });
+  it("B7-5: expected by skips the weekend; a draft is not 'locked' (W6-35); the server's note is a sentence (W6-28)", () => {
+    expect(expectedBy("2026-12-18T22:00:00Z")).toBe("2026-12-21"); // Fri evening New York -> Mon
+    expect(expectedBy("2026-12-19T03:00:00Z")).toBe("2026-12-21"); // still Fri 22:00 in New York
+    expect(expectedBy(null)).toBeNull();
+    expect(verdict(ruleFrom({ ...raw, state: "draft" })!).head).toBe("Draft.");
+    expect(noteLine("not run yet: the request waits in the queue for the test runner's next run")).toBe("Not run yet: the request waits in the queue for the test runner's next run.");
+    expect(noteLine("  ")).toBeNull();
   });
   it("only a rule that passed may start a paper experiment", () => {
     expect(mayExperiment(ruleFrom({ ...raw, state: "passed" })!)).toBe(true);
@@ -200,7 +219,7 @@ describe("R7 refusals (#1474): every server error is one plain sentence", () => 
   const err = (code: string, message = "x", hint?: string) => Object.assign(new Error(message), { code, hint });
   const kb412 = (hint: string) => err("KB412", `only a rule that passed its own test can run as a paper experiment (this rule: ${hint})`, hint);
   it.each([
-    ["draft", "This rule is still a draft. Freeze it and let its test run first."],
+    ["draft", "This rule is still a draft. Lock it and let its test run first."],
     ["queued", "This rule's test hasn't run yet, so it can't run as a paper experiment."],
     ["testing", "This rule's test is still running, so it can't run as a paper experiment yet."],
     ["could_not_run", "This rule's test couldn't run, so it can't run as a paper experiment."],
@@ -247,5 +266,59 @@ describe("B7-4 (#1621): one list-size rule, the server's", () => {
     expect(fitToList(f({ enterN: 10, stayM: 20 }), 24)).toMatchObject({ enterN: 10, stayM: 20 });
     expect(fitToList(f({ enterN: 30 }), 3).enterN).toBe(30); // too small for any rule: left to the blocker
     expect(fitToList(f({ enterN: 30 }), null).enterN).toBe(30);
+  });
+});
+
+describe("0087 (#1583 #1582): the list's verdict and the experiment request", () => {
+  const base = { id: 3, name: "Calm leaders", state: "tested", fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 20, keep_until_rank: 40 }, cadence: { every: "month" }, filter: "none" } };
+  it("kb_rules' test.verdict says passed / did not pass without the whole result (#1583)", () => {
+    const passed = ruleFrom({ ...base, test: { state: "done", has_result: true, verdict: "passed", tested_on: "2026-12-18", idea_no: 3 } })!;
+    expect(passed.state).toBe("passed");
+    expect(stateLine(passed)).toBe("Passed on its own (Fri 18 Dec) · idea 3 of yours");
+    const failed = ruleFrom({ ...base, fields: { ...base.fields, universe: { kind: "list", list_id: 3, list_name: "AI" } },
+      test: { state: "done", has_result: true, verdict: "did_not_pass", tested_on: "2026-12-18", exploratory_only: true } })!;
+    expect(stateLine(failed)).toBe("Did not pass (Fri 18 Dec) · exploratory only");
+    // an older server: no verdict in the list, but it says a result exists
+    expect(stateLine(ruleFrom({ ...base, test: { state: "done", has_result: true } })!)).toBe("Tested · open to see the result");
+    expect(stateLine(ruleFrom({ ...base, test: { state: "done", has_result: false } })!)).toBe("Tested · the result is not available yet");
+  });
+  it("reads the cannot-pass reasons, in words, from the result or the test", () => {
+    const r = ruleFrom({ rule: { ...base, test: { state: "done", verdict: "did_not_pass" } },
+      result: { verdict: "did_not_pass", exploratory_only: false, cannot_pass_because: ["The random control was not run.", { text: "Fills at the closing print." }, 3] } })!;
+    expect(r.cannotPassBecause).toEqual(["The random control was not run.", "Fills at the closing print."]);
+    expect(r.exploratoryOnly).toBe(false);
+  });
+  it("a requested experiment is listed under Paper experiments, says nothing runs it, and blocks a second start (#1582)", () => {
+    const r = ruleFrom({ ...base, test: { state: "done", verdict: "passed", may_experiment: false, why_not_experiment: null },
+      experiment: { id: 1, rule_id: 3, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false } })!;
+    expect(groupOfRule(r)).toBe("experiments");
+    expect(stateLine(r)).toBe("Paper experiment requested · nothing runs it yet");
+    expect(mayExperiment(r)).toBe(false);
+    const stopped = ruleFrom({ ...base, test: { state: "done", verdict: "passed" }, experiment: { state: "stopped", runs_on_paper: false } })!;
+    expect(groupOfRule(stopped)).toBe("tested");
+    expect(mayExperiment(stopped)).toBe(false);
+    expect(whyNoExperiment(stopped)).toMatch(/cancelled; a rule has one request only/);
+    const handPicked = ruleFrom({ ...base, test: { state: "done", verdict: "passed", may_experiment: false, why_not_experiment: "hand_picked" } })!;
+    expect(mayExperiment(handPicked)).toBe(false);
+    expect(whyNoExperiment(handPicked)).toMatch(/exploratory only/);
+    expect(experimentRefusal(Object.assign(new Error("x"), { code: "KB412", hint: "earlier_rules" }))).toMatch(/earlier, looser test/);
+  });
+});
+
+describe("W6-35 (#1599): small leftovers", () => {
+  it("an order side that is not plainly buy or sell hides the whole list; SELL in capitals is a sale", () => {
+    expect(ordersFrom({ week: "2027-01-11", orders: [{ side: "SELL", symbol: "A", shares: 1 }] })!.orders[0].side).toBe("sell");
+    expect(ordersFrom({ week: "2027-01-11", orders: [{ side: "buy", symbol: "A", shares: 1 }, { side: "short", symbol: "B", shares: 1 }] })).toBeNull();
+    expect(ordersFrom({ week: "2027-01-11", orders: [{ symbol: "A", shares: 1 }] })).toBeNull();
+  });
+  it("addMonths stays inside the target month", () => {
+    expect(addMonths("2026-08-31", 6)).toBe("2027-02-28");
+    expect(addMonths("2026-12-21", 3)).toBe("2027-03-21");
+    expect(addMonths("2027-01-31", 1)).toBe("2027-02-28");
+  });
+  it("B7-12: a draft retired before it was ever locked is a discarded draft and leaves the library", async () => {
+    const { discarded } = await import("./rules");
+    expect(discarded(ruleFrom({ id: 1, name: "x", state: "retired", fields: {} })!)).toBe(true);
+    expect(discarded(ruleFrom({ id: 1, name: "x", state: "retired", frozen_at: "2026-12-10T10:00:00Z", fields: {} })!)).toBe(false);
   });
 });
