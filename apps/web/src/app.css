@@ -554,6 +554,9 @@ main > * { min-width: 0; max-width: 100%; }
 .home-label { margin: 0; font-size: var(--t-md); font-weight: 500; color: var(--text-2); }
 .home-hero .hero { font-size: var(--t-hero); line-height: 1.05; letter-spacing: -0.035em; }
 .home-change { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--t-md); font-weight: 600; }
+/* S7-16 (#1653): the per cent beside each change, lighter than the dollars */
+.home-change .home-pct { font-weight: 500; }
+.range .range-result { align-self: center; margin-left: 8px; font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
 .home-meters { gap: 10px; }
 .home-chart { display: flex; flex-direction: column; gap: 12px; }
 .home-section-link { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); color: var(--text); }

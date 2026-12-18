@@ -5,7 +5,7 @@ import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { LimitMeters } from "../components/LimitMeters";
-import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
+import { PotChart, RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
 import { BOOK_LEVELS, LEVELS, curve, stats } from "../lib/model";
 import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
@@ -108,6 +108,11 @@ const Chevron = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
 );
 
+/** S7-16 (#1653): the words after a range's change ("+$412.10 (+0.43%) past week"). */
+const RANGE_WORDS: Record<Exclude<RangeKey, "ALL">, string> = { "1W": "past week", "1M": "past month", "3M": "past 3 months" };
+/** A day's change in per cent as `changePct` writes it: a tiny move is not "0.00%". */
+const pctPrecise = (p: number) => changePct(100 + p, 100) || "0.0%";
+
 export function Live() {
   const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
   // P7-1 / S7-5 (#1632, #1645): the pot, the chart and the holdings come from the overview, the book and the pot line;
@@ -198,6 +203,8 @@ export function Live() {
   const next = nextAction({ run, detail: beat?.detail, engine: chip, held: book?.positions.length ?? 0,
     events: (healthCache.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id), calendar: calendar.data?.sessions });
   const chartStart = range === "ALL" ? run.amount_usd : shown[0]?.pot ?? run.amount_usd;
+  // S7-16: the chosen range's change, from the first point the chart shows to the pot now
+  const rangeChange = range !== "ALL" && shown.length ? { usd: pot - chartStart, pct: changePct(pot, chartStart) || "0.0%", words: RANGE_WORDS[range] } : null;
   // W-4 (third audit): under the legend at every width, how much of the pot is in stocks and how much is cash (the SPY
   // line beside it is fully invested). The share of the pot on screen, from the same source as the pot (lib/marks.ts);
   // "at the last close" only when the pot is today's and the share could only be read from the last booked close.
@@ -216,8 +223,11 @@ export function Live() {
           {/* `from`: a change of source (live prices, the engine's row, a close) is not a move of the market: no tint */}
           <div className="hero num"><Tick value={pot} from={src}>{money(pot)}</Tick></div>
           <div className="num home-change">
-            <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
-            {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
+            {/* S7-16 (#1653): each change in dollars and per cent; with a range chosen on the chart, the second figure is
+                that range's change, so the buttons show a result and not only another line */}
+            <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time <span className="home-pct">({changePct(pot, run.amount_usd) || "0.0%"})</span></Tick>
+            {rangeChange ? <span className={`home-range ${tone(rangeChange.usd)}`} role="status">{signedMoney(rangeChange.usd)} {rangeChange.words} <span className="home-pct">({rangeChange.pct})</span></span>
+              : live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel} <span className="home-pct">({pctPrecise(live.dayPct)})</span></Tick>}
             {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
                 Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
             {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt, true, end?.spyGap)}</span>}
@@ -250,6 +260,8 @@ export function Live() {
           markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
         {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
+          {/* S7-16: beside the buttons too, where the finger is (on a phone the pot's lines are above the screen by now) */}
+          {rangeChange && <span className={`range-result num ${tone(rangeChange.usd)}`} aria-hidden="true">{signedMoney(rangeChange.usd)} ({rangeChange.pct})</span>}
         </div>}
       </section>
       </ErrorBoundary>
