@@ -232,6 +232,8 @@ export interface HoldingRowData { key: string; symbol: string; value: number; ga
   bar: { stop: number; now: number; target: number } | null; sub: string | null;
   /** Today's change against the previous close, in percent: only while the prices are live (lib/marks.ts). */
   day?: number | null;
+  /** W6-5 (#1579): the price is not live ("as of 10:02 ET", "no trade yet today": lib/book.markNote) */
+  note?: string | null;
   /** A multi-day holding (its figures can be live); a day position's come from the engine's ledger. */
   book?: boolean }
 
@@ -250,7 +252,7 @@ export function holdingRows(positions: Record<string, IntradayPos>, book: Book |
   for (const p of book?.positions ?? []) {
     const v = holdingView(p, book!, markOf(live, p.symbol));
     rows.push([p.qty * p.mark, { key: `m-${p.rule}-${p.symbol}`, symbol: p.symbol, value: v.value, gain: v.gain, to: "/positions", bar: null,
-      sub: `${ruleName(p.rule)}${v.days !== null ? ` · ${v.days} d` : ""}`, day: v.dayPct, book: true }]);
+      sub: `${ruleName(p.rule)}${v.days !== null ? ` · ${v.days} d` : ""}`, day: v.dayPct, note: v.note, book: true }]);
   }
   return rows.sort((a, b) => b[0] - a[0]).map((r) => r[1]);
 }
@@ -306,7 +308,7 @@ const HoldRow = memo(function HoldRow({ r, waiting, from }: { r: HoldingRowData;
           {r.bar ? <PriceBar {...r.bar} /> : r.sub ? <span className="muted">{r.sub}</span> : null}</span>
         <span className="hold-end num"><b><Tick value={r.value} from={from}>{money(r.value)}</Tick></b>
           {r.gain !== null && <Tick value={r.gain} from={from} className={r.gain > 0 ? "gain" : r.gain < 0 ? "loss" : "flat"}>{signedMoney(r.gain)}</Tick>}
-          <DayChange pct={r.day} waiting={waiting} /></span>
+          <DayChange pct={r.day} waiting={waiting} note={r.note} /></span>
       </button>
     </li>
   );
