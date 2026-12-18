@@ -10,7 +10,7 @@ import { bindingText, checkText, exitText, ruleName } from "../lib/explain";
 import { ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
 import { STALE } from "../lib/poll";
-import { Skeleton } from "../components/Skeleton";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { StockBadge } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
@@ -121,7 +121,7 @@ export function TradeDetailPage() {
   // A closed trade no longer changes: keep it for minutes instead of refetching on every focus.
   const q = useQuery({ queryKey: ["trade", id], queryFn: () => api.trade(Number(id)),
     staleTime: (qq) => (qq.state.data?.trade.exit_ts ? STALE.daily : STALE.default) });
-  if (q.isPending) return <Skeleton variant="detail" />;
+  if (q.isPending) return <PageSkeleton page="position" />; // D7-10 (#1669)
   if (q.isError) return <ErrorState what="This trade" error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <section className="card"><p style={{ marginTop: 0 }}>Trade not found. It may belong to a run you can't see.</p><Link to="/positions">All trades</Link></section>;
   const d = q.data, t = d.trade;

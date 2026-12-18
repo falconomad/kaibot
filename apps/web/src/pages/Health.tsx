@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { SkLines } from "../components/PageSkeleton";
 import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -99,7 +100,7 @@ function LlmBudgetCard() {
   const q = useQuery({ queryKey: ["llm_budget"], queryFn: api.llmBudget, ...poll(30_000) });
   // Stock summaries (0023): their own caps, spent by the dashboard's /api/summary. Null until 0023 is applied.
   const sq = useQuery({ queryKey: ["summary_spend"], queryFn: api.summarySpend, retry: false, ...poll(60_000) });
-  if (q.isPending) return <section className="card"><h2>LLM budget</h2><p className="skeleton" role="status">Loading…</p></section>;
+  if (q.isPending) return <section className="card"><h2>LLM budget</h2>{/* D7-10 (#1669): two .sk lines, never the word */}<SkLines label="Loading the LLM budget" /></section>;
   if (q.isError) return <section className="card"><h2>LLM budget</h2><ErrorState compact what="The LLM budget" error={q.error} retry={() => q.refetch()} /></section>;
   const b = q.data, t = budgetText(b), [cls, label] = STATE_TAG[b.state] ?? STATE_TAG.ok;
   const bar = (frac: number) => <div className="prog bar-row" aria-hidden="true"><i style={{ width: `${Math.min(100, frac * 100)}%`,
@@ -196,7 +197,7 @@ export function Health() {
   const live = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   const controls = live && (overview ? <Controls run={run} overview={overview} />
     : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
-    : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><p className="skeleton" role="status">Loading…</p></section>);
+    : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><SkLines label="Loading the controls" /></section>);
   if (q.isPending || q.isError) return (
     <>
       <h1 className="page-title">Safety</h1>

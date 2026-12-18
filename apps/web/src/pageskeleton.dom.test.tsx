@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+// D7-10 (#1669, docs/design/motion_loading_v5.md section 2): a skeleton per page, chosen by address, after 300 ms.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PageSkeleton, SKELETON_DELAY_MS, skeletonFor, type SkeletonPage } from "./components/PageSkeleton";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root | null = null;
+beforeEach(() => { vi.useFakeTimers(); document.body.innerHTML = '<div id="r"></div>'; root = createRoot(document.getElementById("r")!); });
+afterEach(async () => { await act(async () => root?.unmount()); root = null; vi.useRealTimers(); });
+const render = async (ui: React.ReactElement) => { await act(async () => root!.render(ui)); };
+
+describe("the skeleton for an address (page map v6)", () => {
+  it.each([
+    ["/", "home"], ["/positions", "portfolio"], ["/positions?view=closed", "closed"], ["/positions/137", "position"],
+    ["/activity", "activity"], ["/rule/rules", "rules"], ["/rule/lists", "lists"], ["/rule", "rule"], ["/rule/rules/abc", "rule"],
+    ["/safety", "safety"], ["/more", "more"], ["/results", "results"], ["/settings", "settings"], ["/how", "page"],
+  ])("%s → %s", (url, page) => {
+    const [p, q = ""] = url.split("?");
+    expect(skeletonFor(p, q ? `?${q}` : "")).toBe(page);
+  });
+});
+
+describe("PageSkeleton", () => {
+  it("says what is loading at once, but draws nothing for the first 300 ms", async () => {
+    await render(<PageSkeleton page="safety" />);
+    const s = document.querySelector(".psk")!;
+    expect(s.getAttribute("role")).toBe("status");
+    expect(s.getAttribute("aria-label")).toBe("Loading Safety");
+    expect(s.querySelector(".sk")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(SKELETON_DELAY_MS - 1); });
+    expect(s.querySelector(".sk")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(s.querySelectorAll(".sk").length).toBeGreaterThan(5);
+  });
+
+  it("every bar is hidden from screen readers, and there is one status per page", async () => {
+    await render(<PageSkeleton page="home" delay={0} />);
+    expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
+    for (const b of document.querySelectorAll(".sk")) expect(b.closest("[aria-hidden=true]")).not.toBeNull();
+  });
+
+  it("Safety draws its two control bars (where Pause buying and Sell everything will be), each 52 px, pills", async () => {
+    await render(<PageSkeleton page="safety" delay={0} />);
+    const bars = [...document.querySelectorAll<HTMLElement>(".psk-controls > .psk-b")];
+    expect(bars).toHaveLength(2);
+    for (const b of bars) { expect(b.style.height).toBe("52px"); expect(b.classList.contains("sk-chip")).toBe(true); }
+  });
+
+  it("Home: three holding rows of 74 px; no notice is guessed", async () => {
+    await render(<PageSkeleton page="home" delay={0} />);
+    const rows = [...document.querySelectorAll<HTMLElement>(".psk-home-hold .psk-row")];
+    expect(rows.map((r) => r.style.minHeight)).toEqual(["74px", "74px", "74px"]);
+    expect(document.querySelector(".notice, .banner, .halt-chip")).toBeNull();
+  });
+
+  it("every page has a shape", async () => {
+    for (const page of ["home", "portfolio", "closed", "activity", "rules", "lists", "rule", "safety", "more", "results", "settings", "position", "page"] as SkeletonPage[]) {
+      await render(<PageSkeleton key={page} page={page} delay={0} />);
+      expect(document.querySelectorAll(".sk").length, page).toBeGreaterThan(3);
+    }
+  });
+});

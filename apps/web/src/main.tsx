@@ -24,6 +24,8 @@ import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
 import { keepSnapshot, readSnapshot } from "./lib/snapshot";
+import { watchNavDirection } from "./lib/navDirection";
+import { KEPT } from "./components/KeptPages";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 // P7-3 (#1634): each page is a lazyPage (components/lazyPage.ts): it renders at once when its chunk is loaded, and the
@@ -207,6 +209,10 @@ if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start");
 // Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
 // first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.
 if (!primeGlowFromUrl()) primeGlowArrival();
+
+// D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before
+// React draws the new page. Between two kept tab pages it is a tab change.
+watchNavDirection((p) => KEPT.includes(p));
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={qc}>

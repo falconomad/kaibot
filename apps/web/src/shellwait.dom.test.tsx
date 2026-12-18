@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "./pages/testkit";
-import { Shell, skeletonFor } from "./components/Shell";
+import { Shell } from "./components/Shell";
 import { PULL_PX, PullToRefresh } from "./components/PullRefresh";
 import { useTabTapTop } from "./components/tabtop";
 
@@ -23,8 +23,9 @@ describe("S7-6: the shell is drawn while the runs load", () => {
     expect(html).toContain('class="tabbar"');
     expect(html).toContain("Checking…");
     expect(html).toContain('aria-busy="true"');
-    expect(skeletonFor("/")).toBe("dashboard");
-    expect(skeletonFor("/positions")).toBe("list");
+    // D7-10 (#1669): Portfolio's own skeleton (components/PageSkeleton.tsx), named for screen readers
+    expect(html).toContain('aria-label="Loading Portfolio"');
+    expect(html).toContain('data-page="portfolio"');
   });
 });
 
