@@ -20,6 +20,8 @@ import {
 } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
+import { TOAST_ACTION_MS, toast } from "../components/Toast";
+import { sendAfterUndo } from "../lib/optimistic";
 import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
 import "./lists.css";
 
@@ -27,8 +29,8 @@ const NEW = "\u0000new";
 /** Set once kb_delete_ticker_list answered "does not exist" (database update not applied yet); kept for the session. */
 let deleteMissing = false;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** B7-12 (#1629): how long "Removed AAPL · Undo" stays. */
-export const UNDO_MS = 5000;
+/** B7-12 (#1629), D7-19 (#1680): how long "AAPL removed · Undo" stays: the toast's time with an action (6 s). */
+export const UNDO_MS = TOAST_ACTION_MS;
 
 /** B7-10 (#1627): a company typed by name ("Nvidia", "general motors") becomes its ticker when the shipped names know it
  *  and the words are not already a known ticker; anything else is kept as typed, for the ticker check. */
@@ -60,13 +62,6 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
   const [del, setDel] = useState<{ kind: "idle" | "confirm" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
   // #1015: the tickers of the last save, so the history question is put once for that save
   const [asked, setAsked] = useState<{ at: number; symbols: string[] } | null>(null);
-  // B7-12: the last ticker removed, for Undo
-  const [removed, setRemoved] = useState<{ item: Item; at: number } | null>(null);
-  useEffect(() => {
-    if (!removed) return;
-    const t = setTimeout(() => setRemoved(null), UNDO_MS);
-    return () => clearTimeout(t);
-  }, [removed]);
   const [, force] = useState(0);
   const touched = useRef(false);
   const alive = useRef(true);
@@ -139,7 +134,7 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     && savedSymbols(cur).sort().join() === [...okSyms].sort().join();
 
   return {
-    lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW, asked, removed,
+    lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW, asked,
     deleteMissing: () => deleteMissing,
     pick(l: SavedList | null) {
       change(() => {
@@ -167,17 +162,16 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     },
     /** B7-10: a suggestion tapped */
     addSymbol(symbol: string) { add(symbol); setDraft(""); },
+    // B7-12, D7-19 (#1680): a removed ticker goes at once; the toast offers Undo for 6 s, which puts it back in its
+    // place (an edit of the list on screen: nothing is sent until Save)
     drop: (symbol: string) => change(() => {
       const item = items.find((x) => x.symbol === symbol);
-      if (item) setRemoved({ item, at: items.indexOf(item) });
       setItems((xs) => xs.filter((x) => x.symbol !== symbol));
+      if (!item) return;
+      const at = items.indexOf(item);
+      toast(`${symbol} removed${name.trim() ? ` from ${name.trim()}` : ""}`, { label: "Undo", run: () =>
+        change(() => setItems((xs) => (xs.some((x) => x.symbol === item.symbol) ? xs : [...xs.slice(0, at), item, ...xs.slice(at)]))) });
     }),
-    undo() {
-      if (!removed) return;
-      const { item, at } = removed;
-      setRemoved(null);
-      change(() => setItems((xs) => (xs.some((x) => x.symbol === item.symbol) ? xs : [...xs.slice(0, at), item, ...xs.slice(at)])));
-    },
     retry: (symbol: string) => change(() => setItems((xs) => xs.map((x) => (x.symbol === symbol ? { symbol, state: "checking" } : x)))),
     async saveList() {
       if (saveBlocker(name, items)) return;
@@ -190,6 +184,7 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
         setSel(nm); setName(nm);
         setItems((xs) => xs.filter((x) => x.state === "accepted"));
         setSave({ kind: "saved" });
+        toast("List saved"); // D7-19: after the server answered, never before
         setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
         await qc.invalidateQueries({ queryKey: ["tickerLists"] });
       } catch (e) { if (alive.current) setSave({ kind: "error", text: rpcErrorText(e) }); }
@@ -198,17 +193,24 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     cancelDelete: () => setDel({ kind: "idle" }),
     async deleteList() {
       if (!cur) return;
-      setDel({ kind: "busy" });
-      try {
-        await api.deleteTickerList(cur.name);
-        if (!alive.current) return;
-        setDel({ kind: "idle" });
-        await qc.invalidateQueries({ queryKey: ["tickerLists"] });
-        setSel(NEW);
-      } catch (e) {
-        if (isMissingFunction(e)) { deleteMissing = true; setDel({ kind: "idle" }); force((n) => n + 1); }
-        else if (alive.current) setDel({ kind: "error", text: rpcErrorText(e) });
-      }
+      // D7-19 (#1680, polish_p3_v5.md): a list deleted goes from the page at once; the toast offers Undo for 6 s, and
+      // only then is the delete sent. Undo (or a refused delete) puts it back.
+      const gone = cur.name, key = ["tickerLists"];
+      const before = qc.getQueryData<{ lists: SavedList[] }>(key);
+      setDel({ kind: "idle" });
+      if (before) qc.setQueryData(key, { ...before, lists: before.lists.filter((l) => l.name !== gone) });
+      setSel(NEW); setName(""); setItems([]); wrote.current = false;
+      const back = () => { if (before) qc.setQueryData(key, before); };
+      sendAfterUndo(`${gone} deleted`, async () => {
+        try {
+          await api.deleteTickerList(gone);
+          await qc.invalidateQueries({ queryKey: key });
+        } catch (e) {
+          if (isMissingFunction(e)) { deleteMissing = true; force((n) => n + 1); }
+          else if (alive.current) setDel({ kind: "error", text: rpcErrorText(e) });
+          throw e;
+        }
+      }, back);
     },
   };
 }
@@ -308,12 +310,6 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
           {ed.items.map((i) => <Chip key={i.symbol} item={i} onDrop={() => ed.drop(i.symbol)} onRetry={() => ed.retry(i.symbol)} onInfo={() => setAbout(i.symbol)} open={about === i.symbol} />)}
         </ul>
       ) : <span className="muted kb-ml-empty">{`No tickers yet. A rule's list needs at least as many stocks as the rule holds (${RULE_LIST_MIN} to 30).`}</span>}
-      {ed.removed && (
-        <div className="kb-undo" role="status">
-          <span>Removed {ed.removed.item.symbol}</span>
-          <button type="button" className="linkbtn" onClick={ed.undo}>Undo</button>
-        </div>
-      )}
       {/* Each check and its answer is said once, politely (#327); the tally below is for the eye. */}
       <span id="ml-said" className="sr-only" role="status">{said}</span>
       <span className="num muted" style={{ fontSize: "var(--t-sm)" }}>

@@ -2,6 +2,7 @@
 // M37 (audit 7 area B): Stock lists. B7-10 / C7-8 a stock is added by its company's name (the shipped names), with
 // suggestions to tap; B7-11 lists as rows with their fit for a rule, the editor says which list it edits, and a saved
 // list offers "Use in a new rule"; B7-12 a removed ticker can be put back for 5 seconds.
+import { Toaster } from "./components/Toast";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
@@ -103,22 +104,24 @@ describe("B7-10 / C7-8: a company by its name", () => {
   });
 });
 
-describe("B7-12: Undo for a removed ticker", () => {
-  it("says Removed X with Undo, which puts it back in its place; it goes after 5 s", async () => {
-    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
+describe("B7-12, D7-19 (#1680): Undo for a removed ticker, in the toast", () => {
+  it("says 'X removed' with Undo, which puts it back in its place; it goes after 6 s", async () => {
+    await mount(<><StockLists /><Toaster /></>, { ctx, path: "/rule/lists", route: "/rule/lists" });
     await settle();
     await typeIn(box(), "AAPL MSFT AMZN ");
     await settle();
     expect(chips()).toEqual(["AAPL", "MSFT", "AMZN"]);
     await click(document.querySelector<HTMLButtonElement>('button[aria-label="Remove MSFT"]')!);
-    expect(page()).toContain("Removed MSFT");
+    expect(document.querySelector(".toast-region")?.textContent).toContain("MSFT removed");
     await click(button("Undo"));
     expect(chips()).toEqual(["AAPL", "MSFT", "AMZN"]);
     vi.useFakeTimers();
     await click(document.querySelector<HTMLButtonElement>('button[aria-label="Remove AAPL"]')!);
-    expect(page()).toContain("Removed AAPL");
-    await act(async () => { vi.advanceTimersByTime(5100); });
-    expect(page()).not.toContain("Removed AAPL");
+    expect(document.querySelector(".toast-region")?.textContent).toContain("AAPL removed");
+    await act(async () => { vi.advanceTimersByTime(6000 + 10); });
+    await act(async () => { vi.advanceTimersByTime(200); }); // its 120 ms fade
+    expect(document.querySelector(".toast-region")?.textContent).not.toContain("AAPL removed");
+    expect(chips()).toEqual(["MSFT", "AMZN"]);
   });
 });
 

@@ -113,7 +113,7 @@ describe("the stock summary card by keyboard", () => {
     expect(info.getAttribute("aria-expanded")).toBe("true");
     const d = dialog()!;
     expect(d.contains(focused())).toBe(true);
-    expect(d.querySelector("h3")!.textContent).toBe("In plain words");
+    expect(d.querySelector(".ss-h")!.textContent).toBe("In plain words");
     await press("Escape");
     await settle();
     expect(dialog()).toBeNull();

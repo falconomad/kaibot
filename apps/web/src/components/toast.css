@@ -1,0 +1,17 @@
+/* D7-19 (#1680, polish_p3_v5.md): the toast. One line, at most 48 px; 12 px above the tab bar on phones, bottom left with
+   24 px margins on desktop; above an open sheet. Rises 8 px and fades in over --d-base, fades out over --d-fast; with
+   reduced motion it just appears and goes (the shared rule in app.css stops every animation). */
+.toast-region { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: var(--z-toast);
+  pointer-events: none; max-width: min(480px, calc(100% - 48px)); }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; min-height: 44px; max-height: 48px; padding: 0 8px 0 16px;
+  background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-row); box-shadow: var(--elev-sheet);
+  font-size: var(--t-sm); color: var(--text); animation: kb-toast-in var(--d-base) var(--ease) both; touch-action: none; }
+.toast-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 12px 0; }
+.toast .toast-act { flex: none; min-height: 44px; padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: var(--t-sm); }
+@keyframes kb-toast-out { to { opacity: 0; } }
+.toast.leaving { pointer-events: none; animation: kb-toast-out var(--d-fast) var(--ease-out) both; }
+@keyframes kb-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px) {
+  .toast-region { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); max-width: none;
+    bottom: calc(var(--tab-item) + 26px + env(safe-area-inset-bottom)); }
+}

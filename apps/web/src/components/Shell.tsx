@@ -25,6 +25,7 @@ import { Logo } from "./Logo";
 import { CREDIT_URL } from "../lib/logos";
 import { useDrawOnView } from "../lib/motion";
 import { KeptPages, slotOf } from "./KeptPages";
+import { Toaster } from "./Toast";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
@@ -105,7 +106,7 @@ export function tabOf(path: string): Tab {
 export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
 
 /** Page titles (document.title) follow the page names (page_map_v6.md section 6). Home keeps the app's own title. */
-const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Portfolio"], ["/results", "Results"], ["/report", "Results"],
+const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Activity"], ["/results", "Results"], ["/report", "Results"],
   ["/rule/rules", "Rules"], ["/rule/lists", "Rules"], ["/rule", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
   ["/more", "More"]];
 export const pageTitle = (path: string) => {
@@ -517,6 +518,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         </div>
       )}
       <TabBar dot={red.length ? "breach" : dot} />
+      {/* D7-19 (#1680): the one toast region, a polite live region in the page from the start */}
+      <Toaster />
       {/* W4-15 (#1267): the credit and the footer line sit in one footer landmark, so no content is outside a landmark.
           page_map_v5.md section 3: New run (now Settings › Runs › Start over…) and Sign out (the account menu) leave it */}
       <footer className="site-foot">

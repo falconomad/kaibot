@@ -52,7 +52,7 @@ export function SignIn() {
   }
 
   return (
-    <div className="center">
+    <div className="center" role="main">
       <form className="card" onSubmit={send} noValidate>
         <div className="brand-row"><Logo animate idle large />
           <span className="pill">PAPER</span></div>
@@ -118,7 +118,7 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
     : unreachable ? `${DB_DOWN_WHY} Nothing in the engine changed.`
     : failed ? "The server didn't answer. Try again in a moment." : `This ${NAME} belongs to another account. Nothing here is visible to you. Invited? Sign in with the e-mail the invite was sent to.`; // #1335 f
   return (
-    <div className="center"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
+    <div className="center" role="main"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
       <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>{title}</h1>
       <p className="muted">{why}</p>
       {failed && <button onClick={retry}>Try again</button>}
@@ -152,7 +152,7 @@ export function MfaCode({ session }: { session: Session }) {
   }
 
   return (
-    <div className="center">
+    <div className="center" role="main">
       <form className="card" onSubmit={check}>
         <div className="brand-row"><Logo large /><span className="pill">PAPER</span></div>
         <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter your code</h1>
