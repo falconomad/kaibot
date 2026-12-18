@@ -39,11 +39,11 @@ describe("the experiment tag", () => {
   });
 });
 
-describe("Settings' runs table", () => {
-  it("a run's name stays whole on phones", () => {
-    const html = render(<Settings />, { ctx: ctxFor(paperRun()) });
-    expect(html).toMatch(/<td class="run-name"><b>/);
-    expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*table\.list td\.run-name, table\.list td\.run-status \{ white-space: nowrap; \}/);
+describe("Settings' runs", () => {
+  it("S7-26 (#1659): a run's name and status are rows of their own, never a table cut at 390 px", () => {
+    const html = render(<Settings />, { ctx: ctxFor(paperRun()), path: "/settings?s=runs", route: "/settings" });
+    expect(html).toMatch(/<b class="run-name">/);
+    expect(html).not.toContain("<table");
   });
 });
 
@@ -61,8 +61,5 @@ describe("375 / 414 px pass", () => {
     expect(listsCss).toMatch(/\n\.kb-search \{ flex: 1 1 260px;/);
     expect(listsCss).toMatch(/\.kb-search input \{ text-overflow: ellipsis;/);
     expect(listsCss).toMatch(/\.kb-ml-addrow > \.kb-search \{ flex: 1 1 220px; \}/);
-  });
-  it("Settings' runs table keeps a run's status whole too (\"ended · read-only\")", () => {
-    expect(css).toMatch(/table\.list td\.run-name, table\.list td\.run-status \{ white-space: nowrap; \}/);
   });
 });

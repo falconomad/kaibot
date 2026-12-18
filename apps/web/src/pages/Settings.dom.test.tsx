@@ -23,14 +23,15 @@ vi.stubGlobal("localStorage", { getItem: (k: string) => mem.get(k) ?? null, setI
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
 const glitches = () => page().match(/\b(?:NaN|undefined|null|Infinity|\[object Object\])\b/g) ?? [];
 
-async function show(answer: unknown, ctx = ctxFor(paperRun())) {
+/** S7-26 (#1659): each section is its own page (/settings?s=<id>); the invites are under People. */
+async function show(answer: unknown, ctx = ctxFor(paperRun()), section = "people") {
   rec.list.mockResolvedValue(answer);
   const errors: unknown[] = [];
   const onError = (e: ErrorEvent) => { errors.push(e.error); e.preventDefault(); };
   window.addEventListener("error", onError);
   const spy = vi.spyOn(console, "error").mockImplementation((...a) => { errors.push(a[0]); });
   try {
-    await mount(<Settings />, { ctx });
+    await mount(<Settings />, { ctx, path: `/settings?s=${section}`, route: "/settings" });
     await settle(20);
   } finally {
     window.removeEventListener("error", onError);
@@ -57,7 +58,7 @@ describe("Settings with minimal or missing data", () => {
     const errors = await show(answer);
     expect(errors).toEqual([]);
     const t = page();
-    for (const h of ["This run", "The levels", "All runs", "Reduce motion", "Invite someone", "Two-factor sign-in", "Account"]) expect(t).toContain(h);
+    expect(t).toContain("Invite someone");
     if (left) expect(t).toContain(left); else expect(t).not.toContain("places left");
     expect(document.querySelector('table[aria-label="Invites"]')).toBeNull();
     expect(glitches()).toEqual([]);
@@ -67,7 +68,6 @@ describe("Settings with minimal or missing data", () => {
     const errors = await show(null);
     expect(errors).toEqual([]);
     expect(page()).toContain("Invites need the database update");
-    expect(page()).toContain("Account");
   });
 
   it("the live shape (0046): the places left and the invites table", async () => {
@@ -80,7 +80,7 @@ describe("Settings with minimal or missing data", () => {
 
   it("a replay run with no overview and a single run: still renders", async () => {
     const r = replayRun({ label: null, started_on: null, ended_on: null });
-    const errors = await show({}, ctxFor(r, { overview: undefined, runs: [r] }));
+    const errors = await show({}, ctxFor(r, { overview: undefined, runs: [r] }), "runs");
     expect(errors).toEqual([]);
     expect(page()).toContain("All runs");
     expect(glitches()).toEqual([]);
@@ -88,10 +88,20 @@ describe("Settings with minimal or missing data", () => {
 
   it("a paper run whose overview is empty", async () => {
     const r = paperRun({ level: null });
-    const errors = await show({ ok: true }, ctxFor(r, { overview: emptyOverview(r) }));
+    const errors = await show({ ok: true }, ctxFor(r, { overview: emptyOverview(r) }), "runs");
     expect(errors).toEqual([]);
     expect(page()).toContain("This run");
   });
+});
+
+describe("S7-26: every section renders on its own", () => {
+  it.each([["appearance", "Reduce motion"], ["signin", "Two-factor sign-in"], ["runs", "All runs"], ["levels", "The levels"], ["people", "Invite someone"]])(
+    "%s shows %s", async (section, words) => {
+      const errors = await show({}, ctxFor(paperRun()), section);
+      expect(errors).toEqual([]);
+      expect(page()).toContain(words);
+      expect(glitches()).toEqual([]);
+    });
 });
 
 describe("fixInviteList", () => {

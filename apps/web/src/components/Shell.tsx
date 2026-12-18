@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, memo, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
-import { api, supa, type Overview, type Run } from "../lib/api";
+import { api, type Overview, type Run } from "../lib/api";
+import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
 import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
 import { bookLine } from "../lib/multiday";
@@ -188,7 +189,7 @@ export function AccountMenu() {
       icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={GEAR_ICON} /></svg>}
       label={null}
       items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: `Help: how ${NAME} decides`, warm: warm("/how") },
-        { label: "Sign out", onSelect: () => { void supa.auth.signOut(); } }]} />
+        { label: "Sign out", onSelect: () => { void signOutHere(); } }]} />
   );
 }
 

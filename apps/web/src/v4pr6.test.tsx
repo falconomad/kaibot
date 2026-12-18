@@ -70,18 +70,18 @@ describe("the phone halt bar", () => {
 describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old design was better)", () => {
   it("the old cards and tables, the inline Flatten-and-stop confirm, and the run picker in the Run line", () => {
     const other = paperRun({ id: 2, label: "Paper · Steady · $5,000" });
-    const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} } });
-    expect(html.match(/<table class="list"/g)).toHaveLength(2); // W4-05 (#1188): the levels and all runs (the retired day rules went in #1602)
+    const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov(), runs: [run, other] }), pickRun: () => {} }, path: "/settings?s=runs", route: "/settings" });
+    expect(html).not.toContain("<table"); // S7-26 (#1659): stacked rows, no table cut on a phone
     expect(html).not.toContain("level-card");
     expect(html).not.toContain("Flatten and stop"); // page map v5 (#1322): the controls are on Safety
     expect(html).not.toContain('role="dialog"');
     expect(html).toMatch(/<select aria-label="Run shown"/);
     const t = text(html);
-    for (const h of ["This run", "The levels", "All runs", "Account"]) expect(t).toContain(h);
+    for (const h of ["This run", "All runs"]) expect(t).toContain(h);
     expect(t).toContain("Pick one under \"Run shown\" above to look at it.");
   });
   it("one run: no picker, the run's name as before", () => {
-    const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov() }), pickRun: () => {} } });
+    const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov() }), pickRun: () => {} }, path: "/settings?s=runs", route: "/settings" });
     expect(html).not.toContain("<select aria-label=\"Run shown\"");
   });
 });
