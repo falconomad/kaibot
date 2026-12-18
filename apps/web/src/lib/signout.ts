@@ -4,5 +4,5 @@
 import { supa } from "./api";
 
 export function signOutHere(): Promise<unknown> {
-  return import("./pushcheck").then((m) => m.pushSignOut(), () => null).finally(() => supa.auth.signOut());
+  return import("./pushcheck").then((m) => m.pushSignOut()).catch(() => null).finally(() => supa.auth.signOut());
 }
