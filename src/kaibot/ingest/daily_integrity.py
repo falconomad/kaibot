@@ -21,7 +21,8 @@ warnings (worth a look, often real)
                      that key landing on the bar (a missing corporate action, or a bad print)
     zero_volume      a bar with no shares traded
     volume_bound     #851 (D-21): volume above daily_store.VOLUME_BOUND (50) times the median of the bars before
-                     it, on one share basis: the readers drop that bar (`DailyStore.bars`, `panel`) with a warning
+                     it, on one share basis: the readers keep the bar and its prices and read its volume as unknown
+                     (`DailyStore.bars`, `panel`; D6-3 #1524: before, they dropped the bar, a real crash's included)
     off_stamp        `available_ts` is not the store's own stamp for that session (see below), but not early
                      enough to be an error: a bar written by another tool, or a stamp rule that has drifted
 
@@ -151,7 +152,8 @@ def check_bars(key: str, bars: pd.DataFrame, actions: pd.DataFrame | None = None
     over, mult = volume_outliers(dates, v, share)
     for i in np.flatnonzero(over):
         out.append(_finding(key, dates[i], "volume_bound",
-                            f"v={v[i]:.0f}, {mult[i]:.0f}x the median of the bars before it: dropped by the readers"))
+                            f"v={v[i]:.0f}, {mult[i]:.0f}x the median of the bars before it: the readers keep the bar, "
+                            "its volume read as unknown"))
 
     # --- the NYSE calendar
     first, last = dates[0].astype(object), dates[-1].astype(object)
@@ -286,11 +288,12 @@ def window_errors(store: DailyStore, start, end, keys: Sequence[str], market: st
     must be stamped no earlier than the store's own `available_ts` (COMPLETE_AT ET of its date), which is the time
     the live path relies on. No rule-based calendar (nyse_sessions is research-only). Raises when a file is
     unreadable."""
-    spy = store.bars(market, start=start, end=end)
+    spy = store.bars(market, start=start, end=end, bound=False)
     cal = np.unique(np.asarray(spy["date"]).astype("datetime64[D]"))
     found = []
     for key in keys:
-        bars = store.bars(key, start=start, end=end)
+        # D6-3 (#1524): the stored volume (the readers read a flagged bar's volume as unknown, not as bad_volume)
+        bars = store.bars(key, start=start, end=end, bound=False)
         fs = check_bars(key, bars, calendar=(np.asarray(bars["date"]).astype("datetime64[D]") if key == market
                                              else cal), due=_stamp)
         found += [f for f in fs if f["severity"] == "error"]
@@ -398,7 +401,7 @@ def split_holds(store: DailyStore, start, end, stocks: Sequence[str],
         actions = None
     out: dict[str, str] = {}
     for key in stocks:
-        bars = store.bars(key, start=start, end=end)
+        bars = store.bars(key, start=start, end=end, bound=False)  # D6-3: every stored bar, with its volume
         if len(bars) < 2:
             continue
         acts = actions[actions["key"] == key] if actions is not None and len(actions) else None

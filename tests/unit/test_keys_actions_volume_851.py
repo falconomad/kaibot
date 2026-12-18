@@ -181,7 +181,7 @@ def test_a_split_is_not_a_volume_jump():
     assert not ds.volume_outliers(days, v, [(days[60], 100.0, np.nan)])[0].any()
 
 
-def test_the_readers_drop_the_bar_with_a_warning_and_the_check_lists_it(tmp_path, caplog):
+def test_the_readers_keep_the_bar_flag_its_volume_and_the_check_lists_it(tmp_path, caplog):
     store = h.build_store(tmp_path, ["AAPL", "SPY"], last=h.LAST)
     p = db.bars_path(store, "AAPL")
     t = db.read_meta(p)
@@ -194,13 +194,14 @@ def test_the_readers_drop_the_bar_with_a_warning_and_the_check_lists_it(tmp_path
     s = ds.DailyStore(store)
     with caplog.at_level(logging.WARNING, logger="kaibot.ingest.daily_store"):
         b = s.bars("AAPL")
-    assert bad_day not in set(b["date"]) and len(b) == tab.num_rows - 1
-    assert "bar dropped, volume above the bound of 50x: AAPL " + str(bad_day) in caplog.text
-    assert len(s.bars("AAPL", bound=False)) == tab.num_rows
+    # D6-3 (#1524): the bar and its prices are kept, its volume is read as unknown
+    assert len(b) == tab.num_rows and np.isnan(b.loc[b["date"] == bad_day, "v"]).all()
+    assert "volume above the bound of 50x is read as unknown: AAPL " + str(bad_day) in caplog.text
+    assert np.isfinite(s.bars("AAPL", bound=False)["v"]).all()
     panel = s.panel(["AAPL", "SPY"])
     i = int(np.searchsorted(panel.dates, np.datetime64(bad_day, "D")))
-    assert np.isnan(panel.c[i, 0]) and np.isfinite(panel.c[i, 1])
-    assert panel.notes["volume_dropped"] == [f"AAPL {bad_day} (50x the median volume)"]
+    assert np.isfinite(panel.c[i, 0]) and np.isnan(panel.v[i, 0]) and np.isfinite(panel.c[i, 1])
+    assert panel.notes["volume_flagged"] == [f"AAPL {bad_day} (50x the median volume)"]
     findings, summary = di.check_store(s, ["AAPL"])
     row = findings[findings["kind"] == "volume_bound"]
     assert list(row["date"]) == [str(bad_day)] and set(row["severity"]) == {"warn"}
