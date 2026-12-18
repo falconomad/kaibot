@@ -251,10 +251,23 @@ def test_the_job_is_allowed_with_strict_flags_and_queued():
     assert job.issue == 454 and job.args == ("--end", "2024-12-31")
 
 
+# research-only modules that may run the 15:50 execution: evaluation/rule_tests.py runs a rule's test through
+# run_daily with SimBroker, and its full gate's `final_requires` fills at 15:50 as the paper account trades
+# (#1565, decision 25 verdict rules 2). The engine never imports it (checked below).
+RESEARCH_1550 = ("rule_tests.py",)
+
+
 def test_live_code_never_asks_for_the_1550_execution():
     hits = [p for p in (ROOT / "src" / "kaibot").rglob("*.py")
-            if p.name not in ("daily.py", "minute_1550.py") and ("at_1550" in p.read_text()
-                                                                  or "minute_1550" in p.read_text())]
+            if p.name not in ("daily.py", "minute_1550.py", *RESEARCH_1550)
+            and ("at_1550" in p.read_text() or "minute_1550" in p.read_text())]
+    assert hits == []
+
+
+def test_the_research_modules_that_use_1550_are_not_imported_by_the_engine():
+    names = [n.removesuffix(".py") for n in RESEARCH_1550]
+    hits = [(p.name, n) for p in (ROOT / "src" / "kaibot" / "engine").rglob("*.py") for n in names
+            if f"import {n}" in p.read_text() or f".{n} import" in p.read_text()]
     assert hits == []
 
 

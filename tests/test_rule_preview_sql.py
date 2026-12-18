@@ -257,13 +257,13 @@ def test_sixty_a_day_then_kb429(db):
 @needs_pg
 def test_publish_takes_places_only_and_once(db):
     assert "not a field of the snapshot" in error(
-        f"public.kb_helper_rule_preview_publish(current_date, {lit({'market_on': True})}, "
+        f"public.kb_helper_rule_preview_publish('{today()}', {lit({'market_on': True})}, "
         f"{lit([{**ROWS[0], 'mom_12_1_value': 0.31}])})", HELPER)
     assert "place or null" in error(
-        f"public.kb_helper_rule_preview_publish(current_date, {lit({'market_on': True})}, "
+        f"public.kb_helper_rule_preview_publish('{today()}', {lit({'market_on': True})}, "
         f"{lit([{**ROWS[0], 'o_calm': 0.5}])})", HELPER)
     assert "p_meta: unknown key" in error(
-        f"public.kb_helper_rule_preview_publish(current_date, {lit({'market_on': True, 'spy_close': 600})}, "
+        f"public.kb_helper_rule_preview_publish('{today()}', {lit({'market_on': True, 'spy_close': 600})}, "
         f"{lit(ROWS)})", HELPER)
     assert "not in the future" in error(
         f"public.kb_helper_rule_preview_publish(current_date + 3, {lit({'market_on': True})}, {lit(ROWS)})", HELPER)

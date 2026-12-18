@@ -45,7 +45,8 @@ def frozen(name: str = "r") -> dict:
 
 def finish(rid: int, state: str, verdict: str | None) -> None:
     """What the test runner (0082) leaves behind, written as the database owner (guards allow these moves)."""
-    result = {"verdict": verdict} if verdict else {"missing": "no prices"}
+    # 0087 (#1565): a "passed" counts only under verdict rules 2
+    result = ({"verdict": verdict, "verdict_rules": 2} if verdict else {"missing": "no prices"})
     psql(f"""update kaibot.rule_test_request set state = 'running', started_at = now() where rule_id = {rid};
              update kaibot.user_rule set state = 'testing' where id = {rid};
              update kaibot.rule_test_request set state = '{state}', finished_at = now(), trial_id = 't{rid}',
