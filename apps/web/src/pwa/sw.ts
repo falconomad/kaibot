@@ -46,6 +46,44 @@ export function shellFiles(outputs: string[]): string[] {
   return ["/", ...assets, ...SHELL_FONTS];
 }
 
+/** P7-5 (#1636): what the build made, as Rollup describes it (the part the plan reads). */
+export type Output = { fileName: string; type: "chunk" | "asset"; isEntry?: boolean; imports?: string[]; facadeModuleId?: string | null;
+  viteMetadata?: { importedCss?: Set<string> } };
+
+/** The pages a tab or the first screens lead to: their code is fetched when the browser is idle after the first screen.
+ *  Every other page (the retired day-rule pages among them) is stored the first time it is opened. */
+export const TAB_PAGES = ["Positions", "Tape", "Health", "More", "Results", "Rule", "Rules", "Settings"];
+
+/** P7-5 (#1636): the worker's two lists.
+ *  - `first`: what the first screen needs (the page, the entry script and everything it imports statically, their
+ *    stylesheets, the preloaded fonts); stored at install, which now starts once the first screen is idle (install.ts).
+ *  - `later`: the tab pages' code (and what it imports), not in `first`; fetched one file at a time when the page says
+ *    it is idle (a "warm" message), never at install, so they never compete with the first screen.
+ *  Anything else is stored on first use, as before. */
+export function shellPlan(outputs: Output[]): { first: string[]; later: string[] } {
+  const by = new Map(outputs.map((o) => [o.fileName, o]));
+  const closure = (start: string[], into: Set<string>) => {
+    const todo = [...start];
+    while (todo.length) {
+      const f = todo.pop()!;
+      const o = by.get(f);
+      if (!o || into.has(f)) continue;
+      into.add(f);
+      for (const c of o.viteMetadata?.importedCss ?? []) into.add(c);
+      todo.push(...(o.imports ?? []));
+    }
+    return into;
+  };
+  const entry = outputs.filter((o) => o.type === "chunk" && o.isEntry).map((o) => o.fileName);
+  const first = closure(entry, new Set());
+  for (const o of outputs) if (o.type === "asset" && /^assets\/index-[^/]+\.css$/.test(o.fileName)) first.add(o.fileName);
+  const tab = new RegExp(`/pages/(?:${TAB_PAGES.join("|")})\\.tsx$`);
+  const pages = outputs.filter((o) => o.type === "chunk" && !o.isEntry && o.facadeModuleId && tab.test(o.facadeModuleId)).map((o) => o.fileName);
+  const later = [...closure(pages, new Set())].filter((f) => !first.has(f));
+  const code = (f: string) => /^assets\/[^/]+\.(?:js|css)$/.test(f);
+  return { first: ["/", ...[...first].filter(code).sort().map((f) => `/${f}`), ...SHELL_FONTS], later: later.filter(code).sort().map((f) => `/${f}`) };
+}
+
 /** A short name for a list of files (their names carry their content's hash): a new build gets a new store. */
 export function shellVersion(files: string[]): string {
   let h = 0x811c9dc5;
@@ -53,13 +91,15 @@ export function shellVersion(files: string[]): string {
   return h.toString(16).padStart(8, "0");
 }
 
-export function swSource(files: string[]): string {
+export function swSource(files: string[], later: string[] = []): string {
   return `// The app shell only. Written by the build (apps/web/src/pwa/sw.ts); do not edit.
 // Never stored: anything from another host (the data API, sign-in, prices), /api/*, anything that is not a GET.
 // The one exception: company logos from the logo CDN, in their own bucket (cache-first, 30 days, at most 600).
-const CACHE = ${JSON.stringify(CACHE_PREFIX + shellVersion(files))};
+const CACHE = ${JSON.stringify(CACHE_PREFIX + shellVersion([...files, ...later]))};
 const SHELL = ${JSON.stringify(files)};
-const KEEP = new Set(SHELL);
+// the tab pages' code: fetched when the page says it is idle ("warm"), one file at a time, never at install
+const LATER = ${JSON.stringify(later)};
+const KEEP = new Set([...SHELL, ...LATER]);
 const ASSET = /^\\/assets\\/[^/]+\\.(?:js|css)$/;
 const CODE = /javascript|text\\/css/;
 const LOGOS = ${JSON.stringify(LOGO_CACHE)};
@@ -76,6 +116,25 @@ self.addEventListener("install", (event) => {
     await cache.addAll(SHELL.map((u) => (u === "/" ? new Request(u, { cache: "reload" }) : u)));
     await self.skipWaiting();
   })());
+});
+
+// P7-5 (#1636): the page posts "warm" once its first screen is idle (pwa/install.ts). A file already stored, or one
+// that fails, is skipped; only real JavaScript or CSS is stored (the host answers a missing file with the page).
+let warming = null;
+async function warm() {
+  const cache = await caches.open(CACHE);
+  for (const u of LATER) {
+    if (await cache.match(u)) continue;
+    try {
+      const res = await fetch(u);
+      if (res.ok && CODE.test(res.headers.get("content-type") || "")) await cache.put(u, res.clone());
+    } catch (e) { return; }   // offline: the rest waits for the next start
+  }
+}
+self.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "warm") return;
+  warming = warming || warm().finally(() => { warming = null; });
+  if (event.waitUntil) event.waitUntil(warming);
 });
 
 self.addEventListener("activate", (event) => {

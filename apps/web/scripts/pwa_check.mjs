@@ -58,6 +58,16 @@ export function check(dist) {
       need(/^\/(assets\/[^/]+\.(js|css)|fonts\/[^/]+\.woff2)$/.test(f), `sw.js: ${f} is not a file of the app shell`);
       need(existsSync(join(dist, f.replace(/^\//, ""))), `sw.js: ${f} is not in the build`);
     }
+    // P7-5 (#1636): the tab pages' code, fetched when the page is idle; files of the app that exist, none twice
+    let later = [];
+    try { later = JSON.parse(/^const LATER = (\[.*\]);$/m.exec(sw)?.[1] ?? "null"); } catch { later = null; }
+    need(Array.isArray(later), "sw.js: no LATER list");
+    for (const f of later ?? []) {
+      need(/^\/assets\/[^/]+\.(js|css)$/.test(f), `sw.js: ${f} (LATER) is not a script or stylesheet of the app`);
+      need(existsSync(join(dist, f.replace(/^\//, ""))), `sw.js: ${f} (LATER) is not in the build`);
+      need(!shell.includes(f), `sw.js: ${f} is in both lists`);
+    }
+    need(!(later ?? []).concat(shell).some((f) => /\/(Strategy|FineTune)-/.test(f)), "sw.js: a retired page is pre-cached");
     const entry = /<script type="module"[^>]* src="(\/assets\/[^"]+)"/.exec(html)?.[1];
     need(entry && shell.includes(entry), "sw.js: the page's entry script is not in the shell list");
     need(!/https?:\/\//.test(sw), "sw.js names another host");

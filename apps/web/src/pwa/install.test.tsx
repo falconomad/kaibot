@@ -19,10 +19,16 @@ const type = (el: HTMLInputElement, value: string) => doing(() => {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 });
 /** A window that records what startPwa listens to and registers. */
-function fakeWindow(sw = true) {
+function fakeWindow(sw = true, state = "complete") {
   const on: Record<string, (e: Event) => void> = {};
   const register = vi.fn(async () => ({}));
-  return { on, register, w: { addEventListener: ((t: string, f: (e: Event) => void) => { on[t] = f; }) as Window["addEventListener"], navigator: sw ? { serviceWorker: { register } } : {} } };
+  const idle: (() => void)[] = [];
+  const postMessage = vi.fn();
+  const doc = { readyState: state };
+  return { on, register, idle, postMessage, doc, runIdle: () => { for (const f of idle.splice(0)) f(); },
+    w: { addEventListener: ((t: string, f: (e: Event) => void) => { on[t] = f; }) as Window["addEventListener"], document: doc,
+      requestIdleCallback: (cb: () => void) => { idle.push(cb); },
+      navigator: sw ? { serviceWorker: { register, ready: Promise.resolve({ active: { postMessage } }) } } : {} } };
 }
 const offer = (outcome: "accepted" | "dismissed" = "accepted") => {
   const e = new Event("beforeinstallprompt", { cancelable: true }) as InstallPrompt;
@@ -36,8 +42,9 @@ afterEach(async () => { await unmount(); });
 
 describe("starting the installable app", () => {
   it("registers the worker at the site's root and keeps the browser's install offer (its own banner is held back)", () => {
-    const { w, on, register } = fakeWindow();
+    const { w, on, register, runIdle } = fakeWindow();
     startPwa(w);
+    runIdle();
     expect(register).toHaveBeenCalledWith("/sw.js");
     expect(installOffer()).toBeNull();
     const e = offer();
@@ -48,11 +55,27 @@ describe("starting the installable app", () => {
     expect(installOffer()).toBeNull();
   });
 
+  // P7-5 (#1636): the worker and its downloads never compete with the first screen
+  it("registers only after the page has loaded and the browser is idle, then asks the worker to warm the tab pages when idle again", async () => {
+    const f = fakeWindow(true, "loading");
+    startPwa(f.w);
+    expect(f.idle.length).toBe(0);
+    expect(f.register).not.toHaveBeenCalled();
+    f.doc.readyState = "complete"; f.on.load(new Event("load"));
+    expect(f.register).not.toHaveBeenCalled();
+    f.runIdle();
+    expect(f.register).toHaveBeenCalledWith("/sw.js");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(f.postMessage).not.toHaveBeenCalled();
+    f.runIdle();
+    expect(f.postMessage).toHaveBeenCalledWith({ type: "warm" });
+  });
+
   it("a browser without service workers, or a registration that fails, changes nothing", async () => {
     expect(() => startPwa(fakeWindow(false).w)).not.toThrow();
     const f = fakeWindow();
     f.register.mockRejectedValue(new Error("blocked"));
-    expect(() => startPwa(f.w)).not.toThrow();
+    expect(() => { startPwa(f.w); f.runIdle(); }).not.toThrow();
     await Promise.resolve();
   });
 

@@ -18,16 +18,38 @@ export const subscribe = (f: () => void) => { subs.add(f); return () => { subs.d
 /** Tests only. */
 export const resetInstall = () => { offer = null; subs.clear(); };
 
-type Win = Pick<Window, "addEventListener"> & { navigator: { serviceWorker?: { register(url: string): Promise<unknown> } } };
+type Reg = { active?: { postMessage(m: unknown): void } | null };
+type Win = Pick<Window, "addEventListener"> & { navigator: { serviceWorker?: { register(url: string): Promise<unknown>; ready?: Promise<unknown> } };
+  document?: { readyState: string }; requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => unknown; setTimeout?: (cb: () => void, ms: number) => unknown };
+
+/** P7-5 (#1636): `cb` once the page has loaded and the browser is idle (at most 4 s after load), so the worker's
+ *  downloads never compete with the first screen's code and data. */
+export function whenIdle(w: Win, cb: () => void, timeout = 4_000): void {
+  const idle = () => {
+    if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(cb, { timeout });
+    else (w.setTimeout ?? setTimeout)(cb, 1_000);
+  };
+  if (!w.document || w.document.readyState === "complete") idle();
+  else w.addEventListener("load", idle, { once: true } as never);
+}
 
 /** Keep the browser's install offer for the Settings page, and register the service worker (the app shell only,
- *  pwa/sw.ts). A browser without service workers, or a failed registration, changes nothing: the site works as before. */
+ *  pwa/sw.ts). A browser without service workers, or a failed registration, changes nothing: the site works as before.
+ *  P7-5 (#1636): the registration waits until the first screen is idle; once the worker is active it is asked to fetch
+ *  the tab pages' code ("warm"), again only when the browser is idle. */
 export function startPwa(w: Win = window, swUrl = "/sw.js"): void {
   w.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e as InstallPrompt; tell(); });
   w.addEventListener("appinstalled", () => { offer = null; tell(); });
-  const reg = w.navigator.serviceWorker?.register(swUrl).catch(() => null);
+  const sw = w.navigator.serviceWorker;
+  if (!sw) { void keepStorage(w as never); return; }
+  let resolve: (r: unknown) => void = () => {};
+  const reg = new Promise<unknown>((r) => { resolve = r; });
+  whenIdle(w, () => {
+    resolve(sw.register(swUrl).catch(() => null));
+    void sw.ready?.then((r) => whenIdle(w, () => { (r as Reg | null)?.active?.postMessage({ type: "warm" }); })).catch(() => {});
+  });
   void keepStorage(w as never);
-  if (reg) watchUpdates(w as never, reg);
+  watchUpdates(w as never, reg);
 }
 
 type UpdWin = { addEventListener: Window["addEventListener"]; location: { reload(): void };
