@@ -507,14 +507,12 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
             {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
                 page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
-            <RouteVisit>
-              <Suspense fallback={<Skeleton variant="list" />}>
-                <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+            <Suspense fallback={<Skeleton variant="list" />}>
+              <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
-              </Suspense>
-            </RouteVisit>
+            </Suspense>
           </main>
         </div>
       )}
