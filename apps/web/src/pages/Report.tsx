@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { onTabKeys, tabProps } from "../lib/a11y";
 import { api, type AttributionGroup } from "../lib/api";
-import { DIM_LABEL, FLAG_TEXT, dayVsBenchmarks, etToday, evidenceVerdict, flagged, fmtR, haltResolved, haltText } from "../lib/derive";
+import { DIM_LABEL, FLAG_TEXT, dayVerdict, dayVsBenchmarks, etToday, evidenceVerdict, flagged, fmtR, haltResolved, haltText } from "../lib/derive";
 import { MIN_VETOES, roomAbVerdict } from "../lib/roomview";
 import { clock, day, money, pct, R, signedMoney, tone } from "../lib/fmt";
 import { exitText, ruleLabel, ruleName, vetoText } from "../lib/explain";
@@ -54,8 +54,7 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
   const closed = trades.filter((t) => t.pnl_usd !== null);
   const best = [...closed].sort((a, c) => (c.pnl_usd ?? 0) - (a.pnl_usd ?? 0))[0];
   const worst = [...closed].sort((a, c) => (a.pnl_usd ?? 0) - (c.pnl_usd ?? 0))[0];
-  const verdict = b.beatSpy && b.beatCash ? "ahead of the S&P 500 and cash" : b.beatCash ? "ahead of cash, behind the S&P 500"
-    : b.beatSpy ? "ahead of the S&P 500, behind cash" : "behind the S&P 500 and cash";
+  const verdict = dayVerdict(b);
   return (
     <section className="card" aria-labelledby="day-h">
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -68,10 +67,10 @@ function DayCard({ runId, beat }: { runId: number; beat: Heartbeat | undefined }
         </label>
       </div>
       {series.isPending ? <p className="skeleton" role="status">Loading the day's result…</p> : (<>
-      <p className="verdict" style={{ marginTop: 8 }}><span className={tone(res.pnl)}>{signedMoney(res.pnl)} · {pct(b.potPct)}</span>, {verdict}.</p>
+      <p className="verdict" style={{ marginTop: 8 }}><span className={tone(res.pnl)}>{signedMoney(res.pnl)} · {pct(b.potPct)}</span>{verdict ? `, ${verdict}` : ""}.</p>
       <p className="muted" style={{ fontSize: "var(--t-sm)", margin: "4px 0 0" }}>
         {res.marked ? "The pot at this close against the close before, holdings at their closing prices" : series.isError ? "Realised from sales only: the pot's closes could not be read" : "Realised from sales only: the ledger has no close for this day"}
-        {" · "}S&amp;P 500 {pct(b.spyPct)} · cash {pct(b.cashPct, 3)}</p>
+        {" · "}S&amp;P 500 {b.spyPct === null ? "—" : pct(b.spyPct)} · cash {b.cashPct === null ? "—" : pct(b.cashPct, 3)}</p>
       {res.marked && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: "2px 0 0" }}>Realised from sales that day: <span className={tone(res.realised)}>{signedMoney(res.realised)}</span></p>}
       </>)}
       {fills.length > 0 && (<>

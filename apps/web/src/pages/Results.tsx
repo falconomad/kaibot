@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import "./results.css";
+import { spyGapText } from "../lib/marks";
 import { useRunCtx } from "../components/Shell";
 import { engineDetail } from "../components/Experiment";
 import { ErrorState } from "../components/States";
@@ -22,7 +23,7 @@ import { experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { bookLine, parseSold, reasonText } from "../lib/multiday";
 import { px, tone } from "../lib/fmt";
 import { SAME_NOTE, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersFrom, periods,
-  points, span, tapeSince, wdm, weeks, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
+  points, span, spyGapIn, tapeSince, wdm, weeks, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
 import { RetiredReport } from "./Report";
 
 const pct1 = (v: number) => `${Number(Math.abs(v).toFixed(1))}%`;
@@ -51,7 +52,7 @@ export function Results() {
   const paper = run.kind === "paper";
   const series = useQuery({ queryKey: ["equity_series", run.id], queryFn: () => api.equitySeries(run.id), staleTime: STALE.daily, retry: false });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily });
-  const soldQ = useQuery({ queryKey: ["md-sold", run.id], queryFn: () => api.bookClosed(run.id, 200), enabled: paper, staleTime: STALE.daily, retry: false });
+  const soldQ = useQuery({ queryKey: ["md-sold", run.id, 200], queryFn: () => api.bookClosed(run.id, 200), enabled: paper, staleTime: STALE.daily, retry: false });
   const daily = overview?.daily ?? [];
   const runStart = run.started_on ?? daily[0]?.session ?? null;
   const tape = useQuery({ queryKey: ["results-tape", run.id, runStart], enabled: !!runStart, staleTime: STALE.daily,
@@ -97,6 +98,9 @@ export function Results() {
   const ws = weeks(all, run.amount_usd, orders ?? []);
   const shownWeeks = ws.filter((w) => w.fig.to >= period.pts[0].session);
   const cmp = comparison(fig.potUsd, fig.sameUsd);
+  // W6-6 (#1580): sessions of the period with no SPY return count as unchanged; say so beside the comparison
+  const gap = spyGapIn(period.pts, period.prev);
+  const gapText = spyGapText(gap);
   const ordered = new Map<string, { sold: number; bought: number }>();
   for (const o of orders ?? []) {
     const d = ordered.get(o.session) ?? { sold: 0, bought: 0 };
@@ -119,15 +123,16 @@ export function Results() {
         <Tile label="Pot" value={sp(fig.potPct)} sub={arrowMoney(fig.potUsd)} t={tp(fig.potPct)} />
         <Tile label="Same amount in SPY" value={fig.samePct === null ? "—" : sp(fig.samePct)} sub={fig.sameUsd === null ? "not known for this run" : arrowMoney(fig.sameUsd)}
           t={tp(fig.samePct)} info={SAME_NOTE} />
-        <Tile label="SPY" value={sp(fig.spyPct)} sub="fully invested" t={tp(fig.spyPct)} />
+        <Tile label="SPY" value={sp(fig.spyPct)} sub={gap ? `fully invested · ${gap === 1 ? "1 day" : `${gap} days`} not known` : "fully invested"} t={tp(fig.spyPct)} />
         <Tile label="Below peak" value={fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most`}
           sub={line === null ? "end line not known yet" : `ends at ${pct1(line)}`} t="flat" />
       </section>
       {cmp && <p className="res-cmp" title={SAME_NOTE}>{cmp}</p>}
+      {gapText && <p className="muted res-note" role="note">{gapText}: the SPY figures above and the line in the chart are off by that day's move.</p>}
 
       <section className="card res-chart" aria-label="Pot over the period">
         {period.pts.length < 2 ? <p className="muted">The chart starts after the second close.</p> : (
-          <PotChart data={period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}) }))}
+          <PotChart data={period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) }))}
             start={period.prev?.pot ?? run.amount_usd} benchmark="same"
             base={period.prev ? { pot: period.prev.pot, spy: period.prev.spy, ...(period.prev.same !== null ? { same: period.prev.same } : {}) }
               : { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }}
@@ -173,7 +178,7 @@ function ResultsSkeleton() {
 /** The period switch: a radio group (results_page.md section 7), arrows move and select. */
 function PeriodSwitch({ ps, value, runStart, onPick }: { ps: Period[]; value: PeriodKey; runStart: string; onPick: (k: PeriodKey) => void }) {
   const on = ps.filter((p) => p.enabled);
-  const label: Record<PeriodKey, string> = { week: "This week", month: "Month", run: `Since ${dm(runStart)}` };
+  const label: Record<PeriodKey, string> = { week: ps.find((p) => p.key === "week")?.name ?? "This week", month: "Month", run: `Since ${dm(runStart)}` };
   const key = (e: React.KeyboardEvent) => {
     const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!d) return;

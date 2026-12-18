@@ -17,8 +17,8 @@ signed in to the mock. It fails on:
    to /api/csp-report while the check runs;
 3. a page (every route of the audit's list) that shows fewer than MIN_WORDS words or throws;
 4. the service worker not taking control of the page;
-5. a company logo from cdn.tickerlogos.com not drawn while the worker controls the page: the worker fetches it under
-   its own copy of the policy (sw.js is served with the same header), which is connect-src, not img-src;
+5. a company logo from this site's /api/logo (P7-9, #1640) not drawn while the worker controls the page (the worker
+   keeps logos in its own bucket, under its own copy of the policy), or any request to an outside logo host;
 6. the Supabase price stream (wss) not opened, or a call to a Vercel function (/api/*) refused.
 
 Exit code 1 and one line per failure.
@@ -53,6 +53,7 @@ MIN_WORDS = 20
 # the clock of every page and of the mock (mobile_check.py's OPEN): a Thursday, 12:40 in New York, the market open, so
 # the price stream is opened; the check never reads the wall clock
 OPEN = dt.datetime(2026, 11, 19, 17, 40, tzinfo=dt.UTC)
+logo_hits: list[str] = []  # P7-9: the /api/logo requests the check's site answered
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQ"
                        "AAAABJRU5ErkJggg==")
 WATCH = """
@@ -97,6 +98,9 @@ def site(dist: pathlib.Path, headers: dict[str, str], domains: dict[str, str], r
             if path == "/api/marks":
                 marks = getattr(mock, "marks", None)
                 return self._send(200, json.dumps(marks() if marks else {}).encode(), "application/json")
+            if path == "/api/logo":
+                logo_hits.append(self.path)
+                return self._send(200, PNG, "image/png")
             if path.startswith("/api/"):
                 return self._send(404, b"{}", "application/json")
             f = dist / path.lstrip("/")
@@ -231,12 +235,15 @@ def main(argv: list[str] | None = None) -> int:
         page.goto(app + "/", wait_until="networkidle")
         probe = page.evaluate("""(u) => new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous';
             i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); i.src = u; })""",
-                              "https://cdn.tickerlogos.com/csp-check.example")
+                              "/api/logo?t=csp-check.example")
         if controlled and not probe:
-            fails.append("a logo from cdn.tickerlogos.com is not drawn with the worker in control: the worker fetches "
-                         "it under sw.js's own policy (connect-src)")
-        elif controlled and not seen_sw.get("cdn.tickerlogos.com"):
-            fails.append("the logo probe was not answered through the worker (the check did not test its fetch)")
+            fails.append("a logo from /api/logo is not drawn with the worker in control")
+        elif controlled and not any("csp-check.example" in p for p in logo_hits):
+            fails.append("the logo probe never reached /api/logo (the check did not test it)")
+        logo_hosts = ("cdn.tickerlogos.com", "static2.finnhub.io", "static9.finnhub.io", "financialmodelingprep.com")
+        outside_logos = {h: n for h, n in seen.items() if h in logo_hosts}
+        if outside_logos:
+            fails.append(f"the browser asked an outside logo host itself (P7-9: /api/logo only): {outside_logos}")
         if not any(u.startswith("wss://" + supa.split("//")[1]) for u in sockets):
             fails.append(f"the price stream (wss to {supa}) was never opened: {sockets[:3]}")
         page.wait_for_timeout(1000)

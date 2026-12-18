@@ -732,20 +732,33 @@ def retry_rules(eng: Engine, force: bool = False) -> str | None:
 def before_tick(eng: Engine, lease: EngineLease, adopt_journal: bool = False) -> bool:
     """The start of every loop pass. True on the pass a degraded engine became fully active (the caller then
     starts what waits for that: replication, the news poller). While degraded no command is applied: a command
-    marked applied here would be taken from the engine that holds the lease."""
+    marked applied here would be taken from the engine that holds the lease. Audit 6, E26-10 (#1591): nor while
+    the lease is not proved (a renewal failed while the tables still answer). In both cases the sales of a waiting
+    "Flatten and stop" go on from the journal (E26-3, #1535: `sell_waiting_flattens`; they only reduce)."""
     became = False
     if lease.degraded:
         if not confirm_lease(eng, lease, adopt_journal):
             if lease.held:  # taken, identity not verified yet: keep it alive
                 lease.renew()
+            sell_waiting_flattens(eng)
             return False
         became = True
     if not lease.ok:  # a slow or failed step may have let it lapse: prove it is ours before acting
         lease.renew(force=True)
     if lease.ok and not became:  # #536: a config unreadable at the session's start is asked again (once a minute)
         retry_rules(eng)
-    eng.apply_commands()
+    if lease.ok:
+        eng.apply_commands()
+    else:
+        sell_waiting_flattens(eng)
     return became
+
+
+def sell_waiting_flattens(eng: Engine) -> None:
+    """`Engine.sell_waiting_flattens` where the engine has it (the start-up tests' stand-in does not)."""
+    sell = getattr(eng, "sell_waiting_flattens", None)
+    if sell is not None:
+        sell()
 
 
 def write_pid_file(data_dir, host: str) -> None:
@@ -890,6 +903,7 @@ def main() -> None:
         fetch.wake("start")
     write_pid_file(settings.data_dir, host)
     replicator = Replicator(eng.journal, eng.store.remote)  # S77: Supabase catches up in the background
+    replicator.lease = lease  # audit 6, E26-9: rows only while the lease is proved; inserts only once it is lost
     news = getattr(eng, "news_poller", None)
     feed = getattr(eng, "headline_feed", None)
 
@@ -988,7 +1002,7 @@ def main() -> None:
         # here would fork the hash-chained event log it is now appending to. Its `engine_lease_takeover` event
         # is the record; this side has the log line.
         log.error("engine stopped: lease lost (positions it was managing: %s)", sorted(eng.pos))
-        replicator.stop(flush_s=5.0)  # our own rows only (engine-assigned ids): safe to finish sending
+        replicator.stop(flush_s=5.0)  # our own rows only (inserts, engine-assigned ids: E26-9): safe to finish
         raise SystemExit(EXIT_LEASE)
     # #311: the daily note, if the engine stops after the close before its 16:10 ET tick wrote it (off: a no-op)
     note_final = getattr(getattr(eng, "daily", None), "note_final", None)

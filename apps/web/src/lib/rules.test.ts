@@ -2,8 +2,8 @@
 // nothing blocks or unblocks a freeze by accident, and a result screen never shows a figure the server did not send.
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
-  experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, stateLine, tiles, toggleSignal,
+  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
+  experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
   toWire, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
@@ -88,6 +88,15 @@ describe("your rule in words", () => {
     const all = readBack(f()).map((l) => l.text).join(" ") + sentence(f());
     expect(all).not.toMatch(/return|a year|trades a|per month|%/);
   });
+  it("C7-3 (#1612): the sentence comes in parts, each phrase tied to its builder step", () => {
+    const two = f({ signals: ["mom_12_1", "calm"], filter: "index_trend", weekday: 5 });
+    expect(sentence(two)).toBe("Each week after Friday's close, from the S&P 500, hold the 30 stocks with the strongest 12-month trend (skipping the last month)"
+      + " that are also the calmest (the smallest daily swings); keep each until it falls below rank 54. It buys nothing new while the S&P 500 is below its 200-day average.");
+    const steps = sentenceParts(two).filter((p) => p.step !== null).map((p) => [p.step, p.text.slice(0, 12)]);
+    expect(steps).toEqual([[3, "Each week af"], [0, "from the S&P"], [2, "the 30 stock"], [1, "with the str"], [2, "keep each un"], [4, "It buys noth"]]);
+    expect(sentenceParts(f({ signals: [] })).some((p) => p.step === 1)).toBe(false);
+    expect(sentence(f({ signals: [], cadence: "monthly" }))).toBe("Each month after its first session, from the S&P 500, hold the 30 stocks; keep each until it falls below rank 54. No market filter.");
+  });
   it("names a rule nobody named", () => {
     expect(autoName(f())).toBe("12-month trend, weekly");
     expect(autoName(f({ signals: [], cadence: "monthly" }))).toBe("New rule, monthly");
@@ -106,12 +115,19 @@ describe("what blocks Freeze and test", () => {
     expect(freezeBlocker(f(), "x", null, budget, false)).toMatch(/not ready yet/);
     expect(freezeBlocker(f(), "x", null, { ...budget, left: 0 }, true)).toBe("No tests left this month. Next test available on Fri 1 Jan 2027.");
     expect(freezeBlocker(f(), "x", null, budget, true)).toBeNull();
+    // X7-1 (#1671): a why or name the frozen plan would misread is refused before a test is spent
+    expect(freezeBlocker(f(), "Momentum >> value", null, budget, true)).toBe("“Why should this work?” must be without << or >>.");
+    expect(freezeBlocker(f(), "ok", null, budget, true, "## Forged")).toMatch(/^The name must be not starting with #/);
   });
   it("a list with a refused ticker, one still checking, or fewer than 20 accepted", () => {
-    const L = f({ universe: "list", list: "AI" });
+    const L = f({ universe: "list", list: "AI", enterN: 20, stayM: 40 });
     expect(freezeBlocker(L, "x", { ...okList, refused: ["FSLY"] }, budget, true)).toMatch(/refused ticker \(FSLY\)/);
     expect(freezeBlocker(L, "x", { ...okList, checking: 2 }, budget, true)).toMatch(/Checking 2 tickers/);
-    expect(freezeBlocker(L, "x", { ...okList, accepted: LIST_MIN - 1 }, budget, true)).toMatch(/at least 20/);
+    expect(freezeBlocker(L, "x", { ...okList, accepted: LIST_MIN - 1 }, budget, true)).toMatch(/A rule holds at least 5, so its list needs at least 5/);
+    // B7-4 (#1621): the server's rule, said before the end: a list needs at least as many stocks as the rule holds
+    expect(freezeBlocker({ ...L, enterN: 30 }, "x", okList, budget, true))
+      .toBe("“AI” has 24 accepted stocks and the rule holds 30. A list needs at least as many stocks as the rule holds: hold 24 or fewer, or add stocks.");
+    expect(freezeBlocker({ ...L, enterN: 24 }, "x", okList, budget, true)).toBeNull();
     expect(freezeBlocker(L, "x", okList, budget, true)).toBeNull();
     expect(freezeBlocker(f({ universe: "list", list: null }), "x", null, budget, true)).toMatch(/Choose one of your lists/);
   });
@@ -213,5 +229,23 @@ describe("R7 refusals (#1474): every server error is one plain sentence", () => 
       const s = experimentRefusal(e);
       expect(s).toBe("Nothing was started. Check your connection and try again.");
     }
+  });
+});
+
+describe("B7-4 (#1621): one list-size rule, the server's", () => {
+  it("is 'at least as many stocks as the rule holds', never the old floor of 20", () => {
+    expect(LIST_MIN).toBe(ENTER_MIN);
+    expect(holdsMax(null)).toBe(30);
+    expect(holdsMax(24)).toBe(24);
+    expect(holdsMax(40)).toBe(30);
+    expect(holdsMax(3)).toBe(5);
+    expect(listFit(24)).toBe("a rule from it can hold up to 24");
+    expect(listFit(3)).toMatch(/^too small for a rule: a rule holds at least 5/);
+  });
+  it("brings 'Buys from the top' down to the list's size, and the keep line stays at or below it", () => {
+    expect(fitToList(f({ enterN: 30, stayM: 54 }), 24)).toMatchObject({ enterN: 24, stayM: 54 });
+    expect(fitToList(f({ enterN: 10, stayM: 20 }), 24)).toMatchObject({ enterN: 10, stayM: 20 });
+    expect(fitToList(f({ enterN: 30 }), 3).enterN).toBe(30); // too small for any rule: left to the blocker
+    expect(fitToList(f({ enterN: 30 }), null).enterN).toBe(30);
   });
 });

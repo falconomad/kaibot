@@ -128,14 +128,41 @@ def record_dates(text: str) -> dict[str, set[str]]:
     return out
 
 
+# O6-9 (#1557): from this migration on, an applied entry must carry the body check's clean result, written by whoever
+# applied it after running scripts/migration_body_check.py: "body check: 0 differences".
+BODY_CHECK_FROM = "0090"
+BODY_OK_RE = re.compile(r"body check: 0 differences", re.I)
+
+
+def record_bodies(text: str) -> set[str]:
+    """migrations_pending.md's applied entries that name a clean body check."""
+    out: set[str] = set()
+    lines = text.splitlines()
+    try:
+        start = lines.index("## What production has now") + 1
+    except ValueError:
+        return out
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        m = ENTRY_RE.match(line)
+        if m and m[3].lower() == "applied" and BODY_OK_RE.search(line):
+            out.update(f"{n:04d}" for n in range(int(m[1]), int(m[2] or m[1]) + 1))
+    return out
+
+
 def number_of(name: str) -> str | None:
     m = NUMBERED_RE.match(name)
     return m[1] if m else ALIASES.get(name)
 
 
 def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, str],
-            dates: dict[str, set[str]] | None = None, notes: list[str] | None = None) -> list[str]:
+            dates: dict[str, set[str]] | None = None, notes: list[str] | None = None,
+            bodies: set[str] | None = None) -> list[str]:
     """Every difference between the files, the history rows (version, name) and the record.
+
+    `bodies` (record_bodies): the numbers whose applied entry names a clean body check; from BODY_CHECK_FROM on an
+    applied entry without one is a difference (O6-9, #1557).
 
     `dates` (record_dates) lets a row recorded out of order pass when the record calls its number applied and the
     entry names the row's date; each such row is appended to `notes` (informational, not a difference)."""
@@ -176,6 +203,9 @@ def compare(files: list[str], history: list[tuple[str, str]], record: dict[str, 
             out.append(f"record: {num} is applied in migrations_pending.md but has no history row")
         elif status == "pending" and num in placed:
             out.append(f"record: {num} is pending in migrations_pending.md but the history has it")
+        if status == "applied" and num >= BODY_CHECK_FROM and num not in (bodies or {}):
+            out.append(f"record: {num} is applied but its entry carries no body-check result (`body check: 0 "
+                       "differences`, scripts/migration_body_check.py; O6-9 #1557)")
     return out
 
 
@@ -248,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     text = RECORD.read_text()
     notes: list[str] = []
-    diffs = compare(repo_numbers(), history, record_status(text), record_dates(text), notes)
+    diffs = compare(repo_numbers(), history, record_status(text), record_dates(text), notes, record_bodies(text))
     for d in diffs:
         print(d)
     for n in notes:
@@ -263,7 +293,29 @@ def main(argv: list[str] | None = None) -> int:
           f"{GAP_FLOOR:04d}; highest row {max(placed_numbers(history), default=0):04d})")
     print(f"migration record: {len(diffs)} differences ({len(files)} files, {len(history)} history rows, "
           f"last file {files[-1] if files else 'none'})")
+    if a.service:
+        body_report(a.service)
     return 1 if diffs else 0
+
+
+def body_report(service: str) -> None:
+    """#1520: the live function bodies against the files (scripts/migration_body_check.py), printed after the record.
+    A report only: it never changes this check's exit code (the record's own gate is the entry's body-check line)."""
+    import importlib.util
+
+    try:
+        path = ROOT / "scripts" / "migration_body_check.py"
+        spec = importlib.util.spec_from_file_location("migration_body_check", path)
+        bc = importlib.util.module_from_spec(spec)
+        sys.modules["migration_body_check"] = bc
+        spec.loader.exec_module(bc)
+        diffs, n = bc.check(bc.rows_from_psql([f"service={service}"]))
+    except Exception as e:  # noqa: BLE001 - a report: any failure is printed, never raised
+        print(f"body check (report only): could not run: {str(e)[:300]}")
+        return
+    for d in diffs:
+        print(f"body check (report only): {d}")
+    print(f"body check (report only): {len(diffs)} differences ({n} functions compared)")
 
 
 if __name__ == "__main__":

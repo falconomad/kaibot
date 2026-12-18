@@ -174,6 +174,7 @@ from kaibot.engine.execution import (
 )
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import JournalCorrupt
+from kaibot.engine.ledger import split_ex_date
 from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, OrderRecord, St
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
@@ -1036,7 +1037,8 @@ class LiveDaily:
         self._shorting_day: date | None = None  # the session whose read SUCCEEDED (#929: a failed one is tried again)
         self._shorting_tries: tuple[date | None, int, datetime | None] = (None, 0, None)  # (session, failed, last)
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
-        self._presend: set[tuple[str, str]] = set()  # (rule, session) whose planned buys the fail-safes were given
+        # (rule, session) -> the planned buys the fail-safes were given (#1590 E16-7: a larger plan writes again)
+        self._presend: dict[tuple[str, str], dict[str, int]] = {}
         self.gate = _Gate(account)
         # M12 3.11 (#473): kaibot.ingest.entry_checks.DailyEntryChecks, or None (KAIBOT_DAILY_CHECKS_BLOCK off: then
         # nothing is read and nothing is blocked). Buys only: sales, stops and cancels never ask
@@ -1497,17 +1499,21 @@ class LiveDaily:
         """Follow-up of #333: just before the first orders of (rule, session) go out, the account (the engine) is
         given each planned buy at its target shares, so today's ledger_position rows carry them before the venue
         can fill anything: a fill that lands after the engine died is then multi-day shares to the dead-man, not
-        intraday shares it sells. Once per (rule, session) per process (a restart writes them again: idempotent).
+        intraday shares it sells. Written again only when a pass plans a buy, or more shares of one, that the
+        fail-safes were not given yet in (rule, session) (#1590 E16-7: a buy left out of the first pass was never
+        given); a restart writes them again (idempotent).
         A failure is an event, and the orders still go out (the fail-safes then sell such a fill: a round trip,
         never an unprotected position)."""
         planned = {t.symbol: int(t.shares) for t in targets
                    if t.shares > float(held.get((rule, t.symbol), 0.0)) + 1e-9}
         hook = getattr(self.account, "before_send", None)
-        if not planned or hook is None or (rule, str(session)) in self._presend:
+        given = self._presend.get((rule, str(session)), {})
+        if not planned or hook is None or all(q <= given.get(s, 0) for s, q in planned.items()):
             return
         try:
             hook(rule, session, planned)
-            self._presend.add((rule, str(session)))
+            self._presend[(rule, str(session))] = {s: max(q, given.get(s, 0))
+                                                   for s, q in {**given, **planned}.items()}
         except Exception as e:
             log.exception("planned buys not written for the fail-safes")
             self.event("multi_day_error", {"step": "before_send", "strategy": rule,
@@ -3154,7 +3160,7 @@ class LiveDaily:
         if not cuts:
             return []
         split = {str(b.get("symbol")) for b in self._entries("split") if b.get("run_id") == rid
-                 and last["session"] < str(b.get("ex_date"))[:10] <= str(session)}
+                 and last["session"] < split_ex_date(b) <= str(session)}
         out = [Target(rule, s, q, "resize", {"why": w}) for s, q, w in cuts if s not in split]
         if out or split:
             log.warning("audit 2 5.9: unfilled reductions of %s sent again on %s: %s%s", last["session"], session,
@@ -3419,7 +3425,7 @@ class LiveDaily:
         `session` (its ex-dates), multiplied; a symbol without one is absent."""
         out: dict[str, float] = {}
         for b in self._entries("split"):
-            ex = str(b.get("ex_date"))[:10]
+            ex = split_ex_date(b)
             if b.get("run_id") != rid or not (sent_on < ex <= str(session)):
                 continue
             try:
@@ -3923,7 +3929,7 @@ class EngineAccount:
     def splits(self, day: date) -> dict[str, float]:
         out: dict[str, float] = {}
         for _, _, _, b in self.e.journal.entries(kinds=("split",)):
-            if str(b.get("ex_date"))[:10] == str(day) and b.get("run_id") == self.run_id() and b.get("ratio"):
+            if split_ex_date(b) == str(day) and b.get("run_id") == self.run_id() and b.get("ratio"):
                 out[str(b["symbol"])] = float(b["ratio"])
         return out
 

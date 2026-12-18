@@ -102,15 +102,19 @@ export function parseSeries(raw: unknown): SeriesPoint[] {
  *  same amount in the market, with no stock picking, would have made." Only when the series carries an exposure; a
  *  close without one (sessions before the ledger: the retired intraday rule was flat at every close) counts as 0. */
 export function mtmCurve(start: number, series: SeriesPoint[], daily: Pick<Daily, "session" | "spy_ret">[]): Curve[] {
-  const spyRet = new Map(daily.map((d) => [d.session, d.spy_ret ?? 0]));
+  const spyRet = new Map<string, number>();
+  for (const d of daily) if (typeof d.spy_ret === "number" && Number.isFinite(d.spy_ret)) spyRet.set(d.session, d.spy_ret);
   const matched = series.some((p) => p.exposure !== undefined);
-  let spy = start, same = start, held = 0;
+  let spy = start, same = start, held = 0, gap = 0;
   return series.map((p) => {
-    const r = spyRet.get(p.session) ?? 0;
-    spy *= 1 + r;
-    same *= 1 + held * r;
+    // W6-6 (#1580): a session with no SPY return (no daily_result row, or spy_ret null) still counts as 0%, but it is
+    // counted, so the page can say the comparison is missing days instead of shifting it silently
+    const r = spyRet.get(p.session);
+    if (r === undefined) gap++;
+    spy *= 1 + (r ?? 0);
+    same *= 1 + held * (r ?? 0);
     held = p.exposure ?? 0;
-    return { session: p.session, pot: p.closeEquity, spy, ...(matched ? { spyMatched: same, exposure: held } : {}) };
+    return { session: p.session, pot: p.closeEquity, spy, ...(matched ? { spyMatched: same, exposure: held } : {}), ...(gap ? { spyGap: gap } : {}), ...(r === undefined ? { spyMissing: true } : {}) };
   });
 }
 
@@ -125,7 +129,9 @@ export const daysHeld = (opened: string | null, session: string | null) => {
 };
 
 /** The paper account's price of a holding now (lib/marks.ts), with the live pot it is a share of. */
-export interface LiveMark { price: number; prevClose: number | null; pot: number }
+/** W6-5 (#1579): `asOf`, the stock's own last trade when it is older than lib/marks QUIET_MS; `closeOnly`, no trade
+ *  yet today (the price is the close mark, and there is no change today). */
+export interface LiveMark { price: number; prevClose: number | null; pot: number; asOf?: number | null; closeOnly?: boolean }
 
 /** One holding's figures. With `live` (the account holds exactly what the book says, lib/marks.liveBook) every figure
  *  is at the price now: value, gain against the average cost, share of the live pot, and today's change against the
@@ -136,14 +142,26 @@ export function holdingView(p: BookPosition, b: Pick<Book, "equity" | "session">
   const cost = p.qty * p.avgCost;
   const gain = value - cost + p.dividends;
   const pot = live ? live.pot : b.equity;
-  const prev = live?.prevClose ?? null;
+  const prev = live?.closeOnly ? null : live?.prevClose ?? null;
   return {
     price, value, gain, gainPct: cost > 0 ? (gain / cost) * 100 : null,
     day: live && prev ? p.qty * (price - prev) : null, dayPct: live && prev ? (price / prev - 1) * 100 : null,
     share: pot && pot > 0 ? value / pot : null,
     days: daysHeld(p.opened, b.session),
     stopBelowPct: p.stop && price > 0 ? ((price - p.stop.price) / price) * 100 : null,
+    /** W6-5: what the row says about its price's age ("as of 10:02 ET", "no trade yet today"), null when it is live */
+    note: live ? markNote(live) : null,
   };
+}
+
+const etClock = (t: number) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
+
+/** W6-5 (#1579): a live price that is not live in words: "no trade yet today" (shown at the last close) or "as of 10:02
+ *  ET" (its last trade); null for a live price. */
+export function markNote(m: Pick<LiveMark, "asOf" | "closeOnly"> | null | undefined): string | null {
+  if (!m) return null;
+  if (m.closeOnly) return "no trade yet today";
+  return typeof m.asOf === "number" && Number.isFinite(m.asOf) ? `as of ${etClock(m.asOf)} ET` : null;
 }
 
 // ---------------------------------------------------------------- the book's checks (board 11 status strip)

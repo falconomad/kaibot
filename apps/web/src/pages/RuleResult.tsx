@@ -17,6 +17,7 @@ import { RuleBuilder } from "./RuleBuilder";
 import { isDraft, type Draft } from "../lib/ruleDraft";
 import { RULES, ruleHref } from "./Rules";
 import { ResultChart } from "../components/ResultChart";
+import { RuleTrack } from "../components/RuleTrack";
 import "./rule.css";
 import "./rules.css";
 
@@ -69,6 +70,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
         <h1 className="page-title">{r.name}</h1>
         <p className="muted num" style={{ margin: 0 }}>{head}</p>
       </div>
+      <RuleTrack state={r.state} />
       <div className="rules-result">
       <section className={`card rules-verdict ${r.state}`} aria-labelledby="vd-h">
         <h2 id="vd-h">{v.head}</h2>
@@ -86,7 +88,7 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
         </ul>
         <section className="card" aria-labelledby="ch-h">
           <h2 id="ch-h">The rule against the same amount in SPY</h2>
-          {res && res.series.length > 1 ? <ResultChart series={res.series} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
+          {res && res.series.length > 1 ? <ResultChart series={res.series} unseenFrom={res.keptUnseenFrom} frozenOn={r.frozenAt} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
           {facts && <p className="muted num" style={{ marginBottom: 0 }}>{facts}</p>}
         </section>
         <section className="card" aria-labelledby="ku-h">

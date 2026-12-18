@@ -56,7 +56,7 @@ const pctOf = (a: number, b: number) => (b ? `${a >= 0 ? "+" : "−"}${Math.abs(
 /** `rank`: the value at the booked close, so rows keep their order while prices move. */
 type Open =
   | { kind: "day"; symbol: string; p: IntradayPos; value: number; gain: number | null; rank: number }
-  | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null };
+  | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null; note?: string | null };
 
 /** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
  *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
@@ -80,8 +80,12 @@ export function Positions() {
   const paper = run.kind === "paper";
   const planQ = useQuery({ queryKey: ["md-plan", run.id], queryFn: () => api.multidayPlan(run.id), enabled: paper, retry: false, ...poll(60_000) });
   const plans: Plan[] = parsePlan(planQ.data);
-  const soldQ = useQuery({ queryKey: ["md-sold", run.id], queryFn: () => api.bookClosed(run.id), enabled: paper && tab === "closed", retry: false });
-  const sold: Sold[] = parseSold(soldQ.data);
+  // W6-24 (#1586): the newest SOLD_PAGE sold holdings, and "Show more" asks for SOLD_PAGE more; the limit is part of the
+  // query key, so Activity and Results (other limits) never fill this list's cache
+  const [soldLimit, setSoldLimit] = useState(SOLD_PAGE);
+  const soldQ = useQuery({ queryKey: ["md-sold", run.id, soldLimit], queryFn: () => api.bookClosed(run.id, soldLimit), enabled: paper && tab === "closed",
+    retry: false, placeholderData: keepPreviousData });
+  const sold: Sold[] = parseSold(soldQ.data, soldLimit);
   // #333: orders the venue let expire at the close (kb_health's events; the same query as Activity's and Engine's)
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
   const line = bookLine((engineDetail(overview?.heartbeat) as { multi_day?: unknown } | null)?.multi_day, run.id);
@@ -117,7 +121,7 @@ export function Positions() {
     }),
     ...(b?.positions ?? []).map((p): Open => {
       const v = holdingView(p, b!, markOf(live?.live ?? live?.engine, p.symbol));
-      return { kind: "book", symbol: p.symbol, p, value: v.value, gain: v.gain, day: v.dayPct, rank: p.qty * p.mark };
+      return { kind: "book", symbol: p.symbol, p, value: v.value, gain: v.gain, day: v.dayPct, note: v.note, rank: p.qty * p.mark };
     }),
   ].sort((x, y) => y.rank - x.rank);
   // for Tick: a change of source (live prices, the engine's row, close marks) replaces a figure without the tint of a move
@@ -184,7 +188,7 @@ export function Positions() {
                 const xr = o.kind === "book" ? extRow(ext, o.symbol, o.p.mark) : null;
                 // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
                 return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={multiRule ? x : null} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
-                  day={o.kind === "book" ? o.day : undefined} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
+                  day={o.kind === "book" ? o.day : undefined} note={o.kind === "book" ? o.note : null} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}
             </ul>
             </>
@@ -205,7 +209,8 @@ export function Positions() {
 
       {showClosed && (closed.isPending ? <Skeleton /> : closed.isError ? <ErrorState compact what="Trades" error={closed.error} retry={() => closed.refetch()} /> : (
         <>
-          {sold.length > 0 && <SoldList sold={sold} />}
+          {sold.length > 0 && <SoldList sold={sold} more={sold.length >= soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData}
+            failed={soldQ.isError} onMore={() => setSoldLimit((n) => n + SOLD_PAGE)} />}
           {/* W4-07 (#1221): the multi-day rule books no trade rows; with closed positions above and no trade rows, the
               empty day-trade list and its "0 total" pager are not shown under them */}
           {dayListHidden(closed.data.rows.length, closed.data.total, page, sold.length) ? null : <>
@@ -304,9 +309,10 @@ const openKey = (o: Open) => `${o.kind}-${o.symbol}-${o.kind === "book" ? o.p.ru
 
 /** One open row. Memoised on its figures and words (all primitives, and a stable `onOpen`): a streamed price
  *  re-renders only the rows whose figures moved, never the whole list. */
-const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen, ext = null }: { rowKey: string; symbol: string;
+const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, gain, day, book, waiting, from, onOpen, ext = null, note = null }: { rowKey: string; symbol: string;
   /** #1070: the extended-hours line ("After hours · 18:42 ET: $161.20 (+0.36%)"), apart from the booked figures */ ext?: string | null;
   sub: string; exp: string | null; tag: string | null; value: number; gain: number | null; day?: number | null; book: boolean; waiting: boolean; from: string;
+  /** W6-5 (#1579): the price's age when it is not live */ note?: string | null;
   onOpen: (key: string) => void }) {
   return (
     <li>
@@ -320,7 +326,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
         </span>
         <span className="row-end num"><b><Tick value={value} from={from}>{money(value)}</Tick></b>
           {gain !== null && <Tick value={gain} from={from} className={tone(gain)}>{signedMoney(gain)}</Tick>}
-          {book && <DayChange pct={day} waiting={waiting} />}</span>
+          {book && <DayChange pct={day} waiting={waiting} note={note} />}</span>
       </button>
     </li>
   );
@@ -452,11 +458,17 @@ function NextClose({ orders, extra = [], today }: { orders: (ReturnType<typeof p
   );
 }
 
-/** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). */
-export function SoldList({ sold }: { sold: Sold[] }) {
+/** W6-24 (#1586): how many sold holdings the Closed list asks for at a time. */
+export const SOLD_PAGE = 50;
+
+/** #229 item 4: the multi-day book's sold holdings, newest first (the Sold tab of the boards, under Closed). W6-24:
+ *  with `more`, the list may hold older ones: it says it shows the newest and offers "Show more". */
+export function SoldList({ sold, more = false, loading = false, failed = false, onMore }: { sold: Sold[]; more?: boolean; loading?: boolean;
+  failed?: boolean; onMore?: () => void }) {
   return (
     <ul className="rows" aria-label="Sold from the pot">
-      <li><h2 className="day-head">Sold from the pot</h2></li>
+      <li><h2 className="day-head">Sold from the pot</h2>
+        {more && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0, padding: "0 16px 8px" }}>The newest {sold.length}; older ones with “Show {SOLD_PAGE} more” at the end.</p>}</li>
       {sold.map((x) => (
         <li key={`${x.rule}-${x.symbol}-${x.closed}`}><div className="row">
           <StockBadge symbol={x.symbol} size={44} />
@@ -466,6 +478,9 @@ export function SoldList({ sold }: { sold: Sold[] }) {
           <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b>{soldPct(x) !== null && <span className={tone(x.pnl)}>{pct(soldPct(x)!, 1)}</span>}</span>
         </div></li>
       ))}
+      {more && onMore && <li style={{ padding: "12px 16px" }}>
+        <button type="button" className="full-sm" disabled={loading} onClick={onMore}>{loading ? "Loading…" : `Show ${SOLD_PAGE} more`}</button>
+        {failed && <span className="loss" role="alert" style={{ marginLeft: 8, fontSize: "var(--t-sm)" }}>Couldn't load more. Try again.</span>}</li>}
     </ul>
   );
 }

@@ -66,9 +66,13 @@ class Flatten:
                             type(e).__name__)
                 have = None
         for sym, keys in by_sym.items():
-            if have is not None and have.get(sym, 0.0) <= 0:  # nothing to sell (as close_position answered before)
-                log.warning("flatten (%s): %s is in the ledger but not held at the broker: not sold", reason, sym)
-                continue
+            if have is not None and have.get(sym, 0.0) <= 0:
+                # #1593 E46-8: one empty or partial answer must not make "sell everything" report done: a second
+                # read decides. Listed there: sold as usual; absent again: nothing to sell, and said (an event)
+                again = self._flatten_absent(reason, sym, keys, failed)
+                if again is None:
+                    continue
+                have[sym] = again
             if have is not None and self.pos.on(sym):
                 left = have[sym] - sum(float(p.qty) for p in self.pos.on(sym))
                 capped = []
@@ -112,8 +116,9 @@ class Flatten:
                     # its own name, so the next symbol still finds the whole map
                     venue_qty = (have.get(sym, 0.0) if have is not None
                                  else float((self.broker.positions().get(sym) or {}).get("qty") or 0))
+                    if venue_qty <= 0 and have is None:  # #1593 E46-8: a second read decides (above)
+                        venue_qty = self._flatten_absent(reason, sym, keys, failed) or 0.0
                     if venue_qty <= 0:  # nothing at the venue to sell (as close_position answered before)
-                        log.warning("flatten (%s): %s is in the ledger but not held at the broker", reason, sym)
                         continue
                     if sum(q for _, q in keys) > venue_qty:  # never more than the venue holds
                         left_q, capped = venue_qty, []
@@ -367,6 +372,29 @@ class Flatten:
             log.error("flatten (%s) incomplete after %.1f s, still open: %s", reason, self.monotonic() - t0, left)
             cause = next((e for e in failed.values() if isinstance(e, Exception)), None)
             raise FlattenIncomplete(reason, left) from cause
+
+    def _flatten_absent(self, reason: str, sym: str, keys, failed: dict) -> float | None:
+        """#1593 E46-8: the ledger holds `sym` and the broker's positions did not list it. The positions are read
+        again: listed there, its shares (the sale goes out); absent again, None and a `ledger_mismatch` event (the
+        books say held, the broker says nothing to sell: the owner checks the account); unreadable, None and the
+        symbol stays in `failed` (the flatten is not complete)."""
+        try:
+            again = float((self.broker.positions().get(sym) or {}).get("qty") or 0)
+        except Exception as e:
+            failed[sym] = f"{sym}: in the ledger, not in the broker's positions, and the second read failed: {e}"
+            return None
+        if again > 0:
+            log.warning("flatten (%s): %s missing from the first positions read, held in the second", reason, sym)
+            return again
+        failed.pop(sym, None)
+        ledger = round(sum(float(q) for _, q in keys), 6)
+        log.warning("flatten (%s): %s is in the ledger (%g) but not held at the broker (read twice): not sold",
+                    reason, sym, ledger)
+        self.store.event("ledger_mismatch", {"ok": False, "positions": {sym: {"ledger": ledger, "broker": 0.0}},
+                                             "during": f"flatten ({reason})",
+                                             "action": "nothing to sell at the broker: check the paper account"},
+                         self._rid())
+        return None
 
     def _flatten_beat(self, reason: str, symbol: str, left: int) -> None:
         """S74: the heartbeat between the closes of a flatten (the main loop writes it only after the tick)."""

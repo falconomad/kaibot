@@ -12,6 +12,7 @@ import type { Daily, TapeItem } from "./api";
 import type { Book, SeriesPoint } from "./book";
 import { mtmCurve } from "./book";
 import { signedMoney } from "./fmt";
+import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
 import type { Sold } from "./multiday";
 
@@ -25,14 +26,19 @@ export interface Point {
   same: number | null;
   /** the highest close so far (the run's start amount counts) */ peak: number;
   /** how far the close is under that peak, in per cent (0 at a new high) */ belowPct: number;
+  /** W6-6 (#1580): sessions up to this one with no SPY return (counted as 0%) */ spyGap: number;
+  /** W6-6: this session's SPY return is missing */ spyMissing?: boolean;
 }
+
+/** W6-6 (#1580): how many sessions of `pts` (after `prev`) had no SPY return. */
+export const spyGapIn = (pts: Point[], prev: Point | null) => (pts.at(-1)?.spyGap ?? 0) - (prev?.spyGap ?? 0);
 
 export function points(start: number, series: SeriesPoint[], daily: Pick<Daily, "session" | "spy_ret">[]): Point[] {
   let peak = start;
   return mtmCurve(start, series, daily).map((c) => {
     peak = Math.max(peak, c.pot);
     return { session: c.session, pot: c.pot, spy: c.spy, same: c.spyMatched ?? null, peak,
-      belowPct: peak > 0 ? Math.max(0, ((peak - c.pot) / peak) * 100) : 0 };
+      belowPct: peak > 0 ? Math.max(0, ((peak - c.pot) / peak) * 100) : 0, spyGap: c.spyGap ?? 0, ...(c.spyMissing ? { spyMissing: true } : {}) };
   });
 }
 
@@ -100,10 +106,20 @@ export function figures(pts: Point[], prev: Point | null, start: number): Figure
 // ---------------------------------------------------------------- periods
 
 export type PeriodKey = "week" | "month" | "run";
-export interface Period { key: PeriodKey; pts: Point[]; prev: Point | null; label: string; enabled: boolean }
+export interface Period { key: PeriodKey; pts: Point[]; prev: Point | null; label: string; enabled: boolean;
+  /** the switch's word: "This week", or "Last week" while today's week has no close yet (W6-30) */ name?: string }
+
+/** W6-30 (#1599): the week's last trading day (lib/nyse: a Thursday before Christmas or Good Friday). */
+export function weekEnd(session: string): string {
+  const fri = addDays(mondayOf(session), 4);
+  for (let d = fri, i = 0; i < 5; d = addDays(d, -1), i++) if (isTradingDay(d)) return d;
+  return fri;
+}
+/** Today in New York (YYYY-MM-DD). */
+export const nyToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
 
 /** The three periods, each ending at the latest close. `runStart`: the run's first day (kb_runs started_on). */
-export function periods(all: Point[], runStart: string | null): Period[] {
+export function periods(all: Point[], runStart: string | null, today = nyToday()): Period[] {
   if (!all.length) return [];
   const last = all[all.length - 1].session;
   const cut = (from: string) => {
@@ -113,14 +129,15 @@ export function periods(all: Point[], runStart: string | null): Period[] {
   const mon = mondayOf(last);
   const week = cut(mon);
   const month = cut(last.slice(0, 7) + "-01");
-  const lastDow = utc(last).getUTCDay();
-  const weekLabel = lastDow === 5 ? `This week · ${wdm(week.pts[0]?.session ?? mon)}–${wdm(last)}` : `This week · ${span(week.pts[0]?.session ?? mon, last)} · so far`;
+  // W6-30: a week is done at its last trading day (not only on a Friday); it is "Last week" once today is in a later week
+  const name = mondayOf(today) > mon ? "Last week" : "This week";
+  const weekLabel = last >= weekEnd(last) ? `${name} · ${wdm(week.pts[0]?.session ?? mon)}–${wdm(last)}` : `${name} · ${span(week.pts[0]?.session ?? mon, last)} · so far`;
   const m = utc(last);
   const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"} so far`;
   const first = runStart ?? all[0].session;
   const early = all.length < 5;
   return [
-    { key: "week", ...week, label: weekLabel, enabled: true },
+    { key: "week", ...week, label: weekLabel, enabled: true, name },
     { key: "month", ...month, label: monthLabel, enabled: !early },
     { key: "run", pts: all, prev: null, label: `Since ${dm(first)} · ${all.length} session${all.length === 1 ? "" : "s"}`, enabled: !early },
   ];
@@ -228,7 +245,7 @@ export function weeks(all: Point[], start: number, orders: Order[]): Week[] {
     const fig = figures(days, prev, start)!;
     const os = orders.filter((o) => mondayOf(o.session) === monday);
     const sold = os.filter((o) => o.side === "sell").length, bought = os.filter((o) => o.side === "buy").length;
-    const soFar = monday === mondayOf(all[all.length - 1].session) && utc(fig.to).getUTCDay() !== 5;
+    const soFar = monday === mondayOf(all[all.length - 1].session) && fig.to < weekEnd(fig.to); // W6-30: a short week ends early
     const sellNames = [...new Set(os.filter((o) => o.side === "sell").map((o) => o.symbol))];
     const orderSaid = !os.length ? "no orders" : [sold ? `sold ${sellNames.length <= 3 ? sellNames.join(" and ") : `${sold} stocks`}` : "",
       bought ? `bought ${bought} stock${bought === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
@@ -293,14 +310,35 @@ export const SAME_NOTE = `The same amount in SPY: what the pot would show if the
 export async function tapeSince(page: (before?: string) => Promise<TapeItem[]>, from: string, maxPages = 20):
   Promise<{ items: TapeItem[]; complete: boolean }> {
   const items: TapeItem[] = [];
+  const seen = new Set<string>();
   let before: string | undefined;
   for (let i = 0; i < maxPages; i++) {
     const rows = await page(before);
-    items.push(...rows);
+    let fresh = 0;
+    for (const r of rows) { const k = tapeKey(r); if (!seen.has(k)) { seen.add(k); items.push(r); fresh++; } }
     const oldest = rows[rows.length - 1]?.ts;
     if (rows.length < 500 || !oldest || sessionOf(oldest) < from) return { items, complete: true };
-    if (before === oldest) return { items, complete: true };
-    before = oldest;
+    const next = nextTapeBefore(oldest, before, fresh > 0);
+    if (next === undefined) return { items, complete: true };
+    before = next;
   }
   return { items, complete: false };
+}
+
+/** W6-9 (#1598): one tape row's identity (rows have no common id): its whole content. */
+export const tapeKey = (it: TapeItem) => JSON.stringify(it);
+/** The rows once each, in their order (pages that overlap at their boundary give some rows twice). */
+export function dedupeTape(items: TapeItem[]): TapeItem[] {
+  const seen = new Set<string>();
+  return items.filter((it) => { const k = tapeKey(it); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+/** W6-9 (#1598): the next page's `p_before`. kb_tape pages with a strict `ts < p_before`, so rows that share the last
+ *  row's time and fell outside the page were never fetched. The next page therefore starts 1 ms after that time (the
+ *  rows of that instant come again and are dropped as duplicates); when that brings nothing new, it steps past the
+ *  instant (the strict cursor, as before). Undefined: no further page. */
+export function nextTapeBefore(oldest: string, before: string | undefined, progressed = true): string | undefined {
+  const t = Date.parse(oldest);
+  const overlap = Number.isFinite(t) ? new Date(t + 1).toISOString() : oldest;
+  const next = overlap !== before && progressed ? overlap : oldest;
+  return next === before ? undefined : next;
 }

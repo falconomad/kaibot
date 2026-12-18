@@ -344,6 +344,18 @@ def guard(rule: str, root: Path | str | None = None) -> str:
         raise SystemExit(f"no run: {e} (#472: every research run is registered before it reads data)") from None
 
 
+def script_registry(value: str | None, data_dir: Path | str, *, fixture: bool) -> Path | None:
+    """S6-6 (#1570): a research script's `--trials` as a path (default `<data>/trials.jsonl`). `''` means "no
+    registry" and is for the committed fixture only: a run on the store with no trial rows would leave seen numbers
+    that no count holds. Call it before any data is read (SystemExit, so a refused run is a failed command)."""
+    if value == "":
+        if not fixture:
+            raise SystemExit("no run: --trials '' (no trial registry) is for the committed fixture only (--fixture); "
+                             "a run on the store logs its trial rows (S6-6, #1570)")
+        return None
+    return Path(value or Path(data_dir) / "trials.jsonl")
+
+
 def append_many(path: Path | str, rows: Iterable[Mapping[str, Any]], **kw) -> list[dict]:
     """`append` for each row, in order; every row is checked before any is written."""
     rows = [dict(r) for r in rows]

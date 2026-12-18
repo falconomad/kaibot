@@ -48,6 +48,21 @@ def load_symbol(data_dir: Path, symbol: str, start: np.datetime64 | None = None,
     return SymbolDays(symbol, sd.dates[keep], *(getattr(sd, k)[keep] for k in ("o", "h", "l", "c", "v", "vw")))
 
 
+EARLY_CLOSE_MINUTES = 210  # 09:30 to 13:00 ET
+
+
+def session_minutes(days: pd.Series) -> np.ndarray:
+    """S6-34 (audit 6, #1597): the number of regular-session minutes of each row's session date (naive midnight
+    timestamps): 210 on an early-close day of the exchange calendar (`ingest.nyse_sessions.early_close`: 13:00 ET),
+    else N_MIN. The minute history is filtered by clock time (09:30-15:59), so on an early-close day its bars from
+    13:00 on are after-hours prints, never session minutes. The calendar is known in advance: not look-ahead."""
+    from kaibot.ingest.nyse_sessions import early_close
+
+    d = pd.to_datetime(pd.Series(days)).dt.normalize()
+    early = {x: early_close(x.date()) for x in d.unique()}
+    return np.where(d.map(early).to_numpy(dtype=bool), EARLY_CLOSE_MINUTES, N_MIN).astype(np.int64)
+
+
 def from_frame(symbol: str, df: pd.DataFrame, upto: dict | None = None) -> SymbolDays | None:
     """Bars frame (ts UTC, o, h, l, c, v, vw) -> SymbolDays. `upto` {date: last_minute} stops the forward-fill
     at the last completed minute of a session still in progress, so no future minute is ever filled."""
@@ -60,6 +75,7 @@ def from_frame(symbol: str, df: pd.DataFrame, upto: dict | None = None) -> Symbo
     df = df[(mins >= 0) & (mins < N_MIN)].copy()
     df["m"] = mins[(mins >= 0) & (mins < N_MIN)]
     df["d"] = df["et"].dt.tz_localize(None).dt.normalize()
+    df = df[df["m"] < session_minutes(df["d"])]  # S6-34: an early close ends at 13:00; later bars are after hours
     dates = np.array(sorted(df["d"].unique()), dtype="datetime64[D]")
     idx = {d: i for i, d in enumerate(dates)}
     shape = (len(dates), N_MIN)

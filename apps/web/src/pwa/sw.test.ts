@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import indexHtml from "../../index.html?raw";
 import { afterEach, vi } from "vitest";
-import { CACHE_PREFIX, LOGO_CACHE, LOGO_DAYS, LOGO_HOST, LOGO_MAX, SHELL_FONTS, SW_PATH, shellFiles, shellVersion, swSource } from "./sw";
+import { CACHE_PREFIX, LOGO_CACHE, LOGO_DAYS, LOGO_MAX, LOGO_PATH, SHELL_FONTS, SW_PATH, shellFiles, shellVersion, swSource } from "./sw";
 
 const ORIGIN = "https://kaibo.example";
 const OUTPUTS = ["index.html", "manifest.webmanifest", "assets/index-AbC12345.js", "assets/index-ZyX98765.css", "assets/Health-Qq11Ww22.js",
@@ -27,7 +27,9 @@ function boot(src: string, net: (url: string) => Res, stores = new Map<string, M
   // this site's files by path; another host's (the logo bucket) by full URL, query included, as Cache Storage keys them
   const path = (k: unknown) => {
     const u = typeof k === "string" ? k : (k as { url: string }).url;
-    return u.startsWith("/") ? u : new URL(u).origin === ORIGIN ? new URL(u).pathname : u;
+    if (u.startsWith("/")) return u;
+    const x = new URL(u);
+    return x.origin === ORIGIN ? x.pathname + x.search : u;
   };
   const fresh: string[] = [];
   const fetch = async (req: unknown) => {
@@ -120,6 +122,8 @@ describe("the service worker", () => {
       ["/api/summary?symbol=AAPL", {}],
       ["/api/check-ticker", { method: "POST" }],
       ["/api/logo-domain?symbol=AAPL", {}],
+      ["/api/logo?t=apple.com", { method: "POST" }],
+      ["https://cdn.tickerlogos.com/apple.com", {}],
       ["/assets/index-AbC12345.js", { method: "POST" }],
       ["/manifest.webmanifest?v=k2", {}],
       ["/icons/icon-192.png", {}],
@@ -141,6 +145,19 @@ describe("the service worker", () => {
     expect((await w.get("/positions", { mode: "navigate" }))!.body).toBe("<html>shell</html>");
     expect((await w.get("/health", { mode: "navigate" }))!.body).toBe("<html>shell</html>");
     expect(await w.get("/api/marks")).toBeNull(); // the page's own request then fails: "You seem to be offline"
+  });
+
+  it("W6-12 (#1598): a very slow navigation gets the stored page after 4 s instead of a blank screen", async () => {
+    vi.useFakeTimers();
+    try {
+      let net: (u: string) => Res = online;
+      const w = boot(swSource(FILES), (u) => net(u));
+      await w.lifecycle("install");
+      net = () => new Promise<never>(() => {}) as never;
+      const p = w.get("/positions", { mode: "navigate" });
+      await vi.advanceTimersByTimeAsync(4001);
+      expect((await p)!.body).toBe("<html>shell</html>");
+    } finally { vi.useRealTimers(); }
   });
 
   it("the app's files answer from the store; a page chunk of an older build is stored on first use", async () => {
@@ -172,28 +189,30 @@ describe("the service worker", () => {
     expect(vercel.headers.find((h) => h.source === `/${SW_PATH}`)?.headers).toContainEqual({ key: "Cache-Control", value: "no-cache" });
   });
 
-  it("the worker's text names no host and no key: it knows only this site's paths, and the logo CDN by name", () => {
+  it("the worker's text names no host and no key: it knows only this site's paths", () => {
     const src = swSource(FILES);
     expect(src).not.toMatch(/supabase|https?:\/\/|apikey|token/i);
-    expect(src.match(/[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|co|io|net|org|app)\b/g)).toEqual([LOGO_HOST]);
+    expect(src.match(/[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|co|io|net|org|app)\b/g)).toBeNull(); // P7-9: not even the logo CDN
     expect(src).toContain('url.pathname.startsWith("/api/")');
   });
 });
 
-// Logos (owner, 14 Dec 2026): the logo CDN's images are kept in their own bucket, cache-first, across app restarts.
-describe("the logo bucket (cdn.tickerlogos.com only)", () => {
+// Logos (owner, 14 Dec 2026): the logo images are kept in their own bucket, cache-first, across app restarts. P7-9 (#1640):
+// they come from this site's own /api/logo now; the browser asks no logo host itself.
+describe("the logo bucket (this site's /api/logo only)", () => {
   const DAY = 864e5;
-  const LOGO = (d: string) => `https://${LOGO_HOST}/${d}`;
+  const LOGO = (d: string) => `${LOGO_PATH}?t=${d}`;
+  const nameOf = (u: string) => new URL(u, ORIGIN).searchParams.get("t") ?? "";
   const png = (d: string, status = 200, kind = "cors") => res(status === 200 ? `png of ${d}` : "", "image/png", status, kind);
   /** A worker whose network answers logos from `answer`, counting each request. */
-  async function logoWorker(answer: (url: string) => Res = (u) => png(new URL(u).pathname.slice(1))) {
+  async function logoWorker(answer: (url: string) => Res = (u) => png(nameOf(u))) {
     let net: (u: string) => Res = online;
     const w = boot(swSource(FILES), (u) => net(u));
     await w.lifecycle("install");
-    net = (u) => (new URL(u).hostname === LOGO_HOST ? answer(u) : online(u));
-    const logoAsks = () => w.asked.filter((u) => u.includes(LOGO_HOST)).length;
+    net = (u) => (u.includes(`${LOGO_PATH}?`) ? answer(u) : online(u));
+    const logoAsks = () => w.asked.filter((u) => u.includes(`${LOGO_PATH}?`)).length;
     const bucket = () => w.stores.get(LOGO_CACHE) ?? new Map<string, Res>();
-    const logos = () => [...bucket().keys()].filter((k) => !k.includes("?"));
+    const logos = () => [...bucket().keys()].filter((k) => !k.includes("kb-stored"));
     return { w, logoAsks, bucket, logos, setNet: (f: (u: string) => Res) => { net = f; } };
   }
   afterEach(() => { vi.useRealTimers(); });
@@ -203,7 +222,7 @@ describe("the logo bucket (cdn.tickerlogos.com only)", () => {
     expect((await w.get(LOGO("apple.com")))!.body).toBe("png of apple.com");
     expect(logoAsks()).toBe(1);
     expect(logos()).toEqual([LOGO("apple.com")]);
-    expect(bucket().get(`${LOGO("apple.com")}?kb-stored=`)!.body).toMatch(new RegExp(`^\\d+ ${LOGO_DAYS * DAY}$`));
+    expect(bucket().get(`${LOGO("apple.com")}&kb-stored=`)!.body).toMatch(new RegExp(`^\\d+ ${LOGO_DAYS * DAY}$`));
     expect((await w.get(LOGO("apple.com")))!.body).toBe("png of apple.com");
     expect(logoAsks()).toBe(1);                                               // cache-first: no second request
     expect([...w.stores.get(NAME)!.keys()]).toEqual(FILES);                   // the shell store is untouched
@@ -220,7 +239,7 @@ describe("the logo bucket (cdn.tickerlogos.com only)", () => {
     vi.setSystemTime(Date.now() + 2 * DAY);                                    // 31 days old
     setNet(offline);
     expect((await w.get(LOGO("apple.com")))!.body).toBe("png of apple.com");  // stale beats nothing when offline
-    setNet((u) => png("new " + new URL(u).pathname.slice(1)));
+    setNet((u) => png("new " + nameOf(u)));
     expect((await w.get(LOGO("apple.com")))!.body).toBe("png of new apple.com");
     expect((await w.get(LOGO("apple.com")))!.body).toBe("png of new apple.com");
     expect(logoAsks()).toBe(3);                                                // the offline try, the refresh; then the bucket
@@ -233,7 +252,7 @@ describe("the logo bucket (cdn.tickerlogos.com only)", () => {
     expect(logos()[0]).toBe(LOGO("co5.com"));
     expect(logos().at(-1)).toBe(LOGO(`co${LOGO_MAX + 4}.com`));
     expect(bucket().size).toBe(2 * LOGO_MAX);                                 // one stamp per logo, none orphaned
-    expect(bucket().has(`${LOGO("co0.com")}?kb-stored=`)).toBe(false);
+    expect(bucket().has(`${LOGO("co0.com")}&kb-stored=`)).toBe(false);
   });
 
   it("a 404 is kept one day only, then asked again; an error is never stored", async () => {
@@ -241,12 +260,12 @@ describe("the logo bucket (cdn.tickerlogos.com only)", () => {
     vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
     const { w, logoAsks, bucket, logos, setNet } = await logoWorker((u) => png(u, 404));
     expect((await w.get(LOGO("nologo.com")))!.status).toBe(404);
-    expect(bucket().get(`${LOGO("nologo.com")}?kb-stored=`)!.body).toMatch(new RegExp(`^\\d+ ${DAY}$`));
+    expect(bucket().get(`${LOGO("nologo.com")}&kb-stored=`)!.body).toMatch(new RegExp(`^\\d+ ${DAY}$`));
     vi.setSystemTime(Date.now() + DAY - 1000);
     expect((await w.get(LOGO("nologo.com")))!.status).toBe(404);
     expect(logoAsks()).toBe(1);
     vi.setSystemTime(Date.now() + 2000);                                       // more than a day
-    setNet((u) => png(new URL(u).pathname.slice(1)));
+    setNet((u) => png(nameOf(u)));
     expect((await w.get(LOGO("nologo.com")))!.status).toBe(200);              // the CDN has it now
     expect(logoAsks()).toBe(2);
     setNet(() => res("busy", "text/plain", 503));
@@ -257,12 +276,12 @@ describe("the logo bucket (cdn.tickerlogos.com only)", () => {
   });
 
   it("an opaque answer is stored only for a no-cors request (one day), and never answers a CORS request", async () => {
-    const { w, logoAsks, logos, bucket } = await logoWorker((u) => png(new URL(u).pathname.slice(1), 0, "opaque"));
+    const { w, logoAsks, logos, bucket } = await logoWorker((u) => png(nameOf(u), 0, "opaque"));
     await w.get(LOGO("a.com"));                                              // a CORS request answered opaque: not stored
     expect(logos()).toEqual([]);
     await w.get(LOGO("b.com"), { mode: "no-cors" });
     expect(logos()).toEqual([LOGO("b.com")]);
-    expect(bucket().get(`${LOGO("b.com")}?kb-stored=`)!.body).toMatch(new RegExp(`^\\d+ ${DAY}$`));
+    expect(bucket().get(`${LOGO("b.com")}&kb-stored=`)!.body).toMatch(new RegExp(`^\\d+ ${DAY}$`));
     await w.get(LOGO("b.com"), { mode: "no-cors" });
     expect(logoAsks()).toBe(2);
     await w.get(LOGO("b.com"));                                               // CORS: the opaque copy cannot serve it
@@ -276,7 +295,9 @@ describe("the logo bucket (cdn.tickerlogos.com only)", () => {
     await next.lifecycle("install"); await next.lifecycle("activate");
     expect(w.stores.has(LOGO_CACHE)).toBe(true);
     expect(logos()).toEqual([LOGO("apple.com")]);
-    expect(await w.get(`${LOGO("apple.com")}?kb-stored=`)).toBeNull();       // a query string: passes straight through
+    expect(await w.get(`${LOGO("apple.com")}&kb-stored=`)).toBeNull();       // a stamp key: passes straight through
+    expect(await w.get(LOGO_PATH)).toBeNull();                                // no source: passes through (api/logo.ts says 400)
+    expect(await w.get("https://cdn.tickerlogos.com/apple.com")).toBeNull();  // the old host is not looked at any more
   });
 });
 
@@ -294,7 +315,7 @@ describe("push and notificationclick", () => {
     const caches = { open: async () => ({}), keys: async () => [], delete: async () => true };
     new Function("self", "caches", "fetch", "Request", "Response", "URL", swSource(FILES))(self, caches, () => { throw new Error("no network"); }, class {}, {}, URL);
     const fire = async (t: string, e: Record<string, unknown>) => { let p: Promise<unknown> = Promise.resolve(); handlers[t]({ ...e, waitUntil: (x: Promise<unknown>) => { p = x; } }); await p; };
-    return { fire, shown, opened, clientsList };
+    return { fire, shown, opened, clientsList, self };
   }
   it("shows the message's title and body, and keeps only a path on this site", async () => {
     const w = pushScope();
@@ -318,6 +339,24 @@ describe("push and notificationclick", () => {
     await w.fire("notificationclick", { notification: { close() {}, data: { url: "https://evil.example/" } } });
     expect(went.slice(2)).toEqual(["/", "focus"]);
     expect(w.opened).toEqual(["/activity"]);
+  });
+  it("W6-32: an address that browsers read as another host ('/\\host') is never opened", async () => {
+    const w = pushScope();
+    await w.fire("push", { data: { json: () => ({ title: "z", url: "/\\evil.example/x" }) } });
+    await w.fire("push", { data: { json: () => ({ title: "q", url: "/activity?x=1#top" }) } });
+    expect(w.shown.map((s) => s.o.data.url)).toEqual(["/", "/activity?x=1#top"]);
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/\\evil.example/x" } } });
+    expect(w.opened).toEqual(["/"]);
+  });
+  it("W6-23: a changed subscription: subscribe again with the same key and tell the open pages", async () => {
+    const w = pushScope();
+    const told: unknown[] = [];
+    w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => {}, navigate: async () => null, postMessage: (m: unknown) => { told.push(m); } } as never);
+    const made: unknown[] = [];
+    (w.self.registration as Record<string, unknown>).pushManager = { subscribe: async (o: unknown) => { made.push(o); return { endpoint: "https://push.example/new" }; } };
+    await w.fire("pushsubscriptionchange", { oldSubscription: { options: { applicationServerKey: "KEY" } }, newSubscription: null });
+    expect(made).toEqual([{ userVisibleOnly: true, applicationServerKey: "KEY" }]);
+    expect(told).toEqual([{ type: "kb-push-changed" }]);
   });
   it("an open page that cannot be navigated: a new window", async () => {
     const w = pushScope();

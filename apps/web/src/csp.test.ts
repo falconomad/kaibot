@@ -4,27 +4,42 @@
 // - scripts: our own files and the one inline script (the theme before the first paint, #720) by its hash; no inline
 //   handler at all (X7-4, #1674: the Google Fonts sheet and its onload are gone, so no 'unsafe-hashes');
 // - styles and fonts: our own files only (no Google Fonts);
-// - images: the logo sources of components/StockBadge.tsx (tickerlogos, our list's Finnhub URLs, FMP), data: and blob:;
-// - connect: our /api/* functions ('self') and the Supabase project, over https and wss (the price stream); and the
-//   logo CDN, because the service worker (src/pwa/sw.ts) fetches its logos itself, under sw.js's own copy of this
-//   policy, where a fetch is connect-src (enforcing it without that host broke every logo; no report showed it);
+// - images: this site only (P7-9 #1640, X7-6 #1681: logos come from our own /api/logo) and data: (no blob:: the one Blob URL, the CSV download, is a link, X7-5 #1681);
+// - connect: our /api/* functions ('self') and the Supabase project, over https and wss (the price stream); no logo
+//   host any more (the service worker's logo bucket holds /api/logo answers, which are 'self');
 // - Alpaca is not there on purpose: only the server functions in api/ call it, never the browser.
 import { describe, expect, it } from "vitest";
 import VERCEL from "../vercel.json";
 import META from "./data/symbols.json";
 import html from "../index.html?raw";
 import py from "../../../src/kaibot/engine/config.py?raw";
-import { TICKERLOGOS } from "./lib/logos";
+import { ownLogoUrl, tickerLogo } from "./lib/logos";
 import { fmpLogo } from "./components/StockBadge";
 import { PREPAINT } from "./lib/theme";
-import { LOGO_HOST } from "./pwa/sw";
 
 type Header = { key: string; value: string };
 const all = (VERCEL as { headers: { source: string; headers: Header[] }[] }).headers.find((h) => h.source === "/(.*)")!;
 const csp = all.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
 const directive = (name: string) =>
   (csp.split(";").map((d) => d.trim().split(/\s+/)).find(([n]) => n === name) ?? []).slice(1);
-const origin = (u: string) => new URL(u).origin;
+
+const header = (k: string) => all.headers.find((h) => h.key === k)?.value;
+const ruleFor = (source: string) => (VERCEL as { headers: { source: string; headers: Header[] }[] }).headers.find((h) => h.source === source)?.headers;
+
+describe("the other security headers (X7-5, #1681) and the cache of hashed files (P7-11, #1678)", () => {
+  it("denies every device feature the app does not use, isolates the window, and pins HTTPS", () => {
+    expect(header("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
+    expect(header("Cross-Origin-Opener-Policy")).toBe("same-origin");
+    expect(header("Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains; preload");
+    expect(directive("upgrade-insecure-requests")).toEqual([]);
+    expect(csp).toMatch(/(^|; )upgrade-insecure-requests(;|$)/);
+  });
+  it("hashed scripts and styles, and the fonts, are kept a year; the page and sw.js are not", () => {
+    for (const s of ["/assets/(.*)", "/fonts/(.*)"]) expect(ruleFor(s)).toEqual([{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]);
+    expect(ruleFor("/sw.js")).toEqual([{ key: "Cache-Control", value: "no-cache" }]);
+    expect(all.headers.some((h) => h.key === "Cache-Control")).toBe(false);
+  });
+});
 
 describe("Content-Security-Policy (enforced)", () => {
   it("is sent on every path, enforcing, with a safe default", () => {
@@ -48,13 +63,12 @@ describe("Content-Security-Policy (enforced)", () => {
     expect(directive("script-src")).toEqual(["'self'", ...inline]);
   });
 
-  it("allows every logo source the badges use", () => {
-    const img = directive("img-src");
-    const used = new Set([origin(TICKERLOGOS), origin(fmpLogo("AAPL"))]);
-    for (const m of Object.values(META as Record<string, { logo?: string | null }>)) if (m.logo) used.add(origin(m.logo));
-    for (const o of used) expect(img).toContain(o);
-    expect(img).toEqual(expect.arrayContaining(["'self'", "data:", "blob:"]));
-    expect(`https://${LOGO_HOST}`).toBe(origin(TICKERLOGOS)); // the worker's logo host is the badges' tickerlogos
+  it("images come from this site only: every logo source the badges use is served through /api/logo (P7-9, X7-6)", () => {
+    expect(directive("img-src")).toEqual(["'self'", "data:"]);  // no blob: (X7-5 #1681)
+    const used = [tickerLogo("apple.com"), fmpLogo("AAPL"), ...Object.values(META as Record<string, { logo?: string | null }>).map((m) => m.logo).filter((u): u is string => !!u)];
+    for (const u of used) expect(ownLogoUrl(u), u).toMatch(/^\/api\/logo\?(t|f|m)=/);
+    expect((VERCEL as { functions: Record<string, unknown> }).functions["api/logo.ts"]).toBeTruthy();
+    expect(html).not.toMatch(/tickerlogos|finnhub|financialmodelingprep/);   // no preconnect to a logo host either
   });
 
   it("styles and fonts come from this site only: no stylesheet or font from another host (X7-4, #1674)", () => {
@@ -76,9 +90,8 @@ describe("Content-Security-Policy (enforced)", () => {
     const url = /DEFAULT_SUPABASE_URL = "([^"]+)"/.exec(py)![1];
     const host = new URL(url).host;
     // #1255: plus GitHub's public REST API (Safety's "main is N commits ahead of the running release"; no token)
-    // O-11 (#1271): the logo CDN, for the service worker's own fetch of each logo (src/pwa/sw.ts LOGO_HOST)
-    expect(directive("connect-src")).toEqual(["'self'", `https://${host}`, `wss://${host}`, "https://api.github.com",
-      `https://${LOGO_HOST}`]);
+    // P7-9 (#1640): no logo host (O-11's tickerlogos entry went with the worker's own fetch of it)
+    expect(directive("connect-src")).toEqual(["'self'", `https://${host}`, `wss://${host}`, "https://api.github.com"]);
     expect(csp).not.toMatch(/alpaca/);
   });
 });

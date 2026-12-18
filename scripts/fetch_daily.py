@@ -42,7 +42,10 @@ history >= 15 min old under the shared `alpaca` budget (config/sources.yaml). Ne
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
+import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -63,6 +66,66 @@ from kaibot.ingest.certs import CERT_HINT, ensure_ca_bundle  # noqa: E402
 
 LOCK = "fetch_daily.lock"  # the lock scripts/fetch_daily.sh runs under (scripts/fetch_lock.py, #692)
 REFUSED_IN_A_ROW = 3  # this many refusals before anything was stored means the request is wrong, not the ticker
+# D6-10 (#1589): Alpaca allows 200 requests a minute per account, the engine's own budget is 150 (sources.yaml).
+# fetch_daily.sh picks 40/min when the engine runs at its start, 120 otherwise; an engine that starts later is seen
+# here, every ENGINE_RECHECK_S, and the run slows to ENGINE_PER_MIN for the rest of it (150 + 40 < 200).
+ENGINE_PER_MIN = 40
+ENGINE_RECHECK_S = 30.0
+
+
+def engine_running() -> bool:
+    """Is a Kaibot engine process running on this machine (the check fetch_daily.sh makes at its start)?"""
+    try:
+        return subprocess.run(["pgrep", "-f", "kaibot.engine"], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+class EngineWatch:
+    """D6-10: slows a run's Alpaca budget to ENGINE_PER_MIN once an engine is seen running, checking at most every
+    ENGINE_RECHECK_S. Never speeds a run up again. `probe` and `clock` are for tests."""
+
+    def __init__(self, api, per_min: int | None, probe: Callable[[], bool] = engine_running,
+                 clock: Callable[[], float] = time.monotonic, every_s: float = ENGINE_RECHECK_S) -> None:
+        self.api, self.per_min, self.probe, self.clock, self.every_s = api, per_min, probe, clock, every_s
+        self.slowed = per_min is not None and per_min <= ENGINE_PER_MIN
+        self._next = -float("inf")
+
+    def check(self) -> bool:
+        """Probe when due; True when this call slowed the run down."""
+        if self.slowed or not hasattr(self.api, "budget"):
+            return False
+        now = self.clock()
+        if now < self._next:
+            return False
+        self._next = now + self.every_s
+        if not self.probe():
+            return False
+        from kaibot.common.ratelimit import REGISTRY, BudgetSpec
+
+        old = self.api.budget
+        new = REGISTRY.tighten("alpaca", BudgetSpec(((ENGINE_PER_MIN, 60.0),)))
+        last = getattr(old, "_last", None)  # the new window starts empty: first let the old minute run out
+        if isinstance(last, int | float) and last > -float("inf"):
+            new.backoff(last + 60.0 - new.clock.monotonic())
+        self.api.budget = new
+        self.slowed = True
+        return True
+
+
+def member_keys(root: Path, today: date) -> set[str]:
+    """D6-9 (#1589): the SYMBOL@ASOF keys of today's index members (the store's own key for each, else the key a
+    first fetch writes). Such a key is never an ended series: a long suspension is asked again each night. Empty
+    (the old rule: 10 days without a bar ends a dated key) when the membership cannot be read."""
+    try:
+        from kaibot.ingest.sp500_pit import Membership
+
+        m = Membership.load(today=today, store=root if Path(root).is_dir() else None)
+        return {k for c in m.current() for k in m.keys(c) if "@" in k}
+    except (OSError, ValueError, KeyError) as e:
+        print(f"Index members not read ({type(e).__name__}): a dated key 10 days without a bar counts as ended",
+              flush=True)
+        return set()
 
 
 def build_requests(a: argparse.Namespace, today: date) -> list[db.Request]:
@@ -364,6 +427,7 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
             return 2
         ensure_ca_bundle()
         api = Alpaca(key, secret, per_min=a.per_min)
+        a.watch_engine = True  # D6-10: this run's own Alpaca client slows down if an engine starts (EngineWatch)
 
     if not a.key:
         # audit 3 D-14 (#848): one lock for every writer. fetch_daily.sh and the engine's fetch take it before they
@@ -446,11 +510,16 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
     revised: dict[str, int] = {}  # #1236: key -> stored values the vendor changed in this run (revisions.csv)
+    members = member_keys(root, now.astimezone(ET).date()) if any(r.asof for r in reqs) else set()
+    watch = EngineWatch(api, getattr(a, "per_min", None)) if getattr(a, "watch_engine", False) else None
     for i, r in enumerate(reqs, 1):
+        if watch is not None and watch.check():
+            print(f"The engine started during this fetch: the rest is downloaded slowly ({ENGINE_PER_MIN} requests/"
+                  "min) to leave it room.", flush=True)
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
                                retry_holes=a.retry_holes, allow_shorter=a.allow_shorter,
-                               incremental=getattr(a, "incremental", False))
+                               incremental=getattr(a, "incremental", False), member=r.key in members)
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)
@@ -537,7 +606,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     print_status(root, reqs)
     # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
     # is recorded (asked MAX_ASKS times for k, few of them) with a reason
-    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now)
+    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now, members)
     if cov["lagging"]:
         print(f"{len(cov['lagging'])} live key(s) lack session {cov['session']}: "
               + ", ".join(f"{k} (asked {cov['asks'][k]}x)" for k in cov["lagging"][:20])

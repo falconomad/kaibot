@@ -68,7 +68,7 @@ SET = "near_close_1550"
 CONTROL_SEED = 127  # daily_report.report's seed
 EQUITY0 = 100_000.0  # run_daily's default pot, the control's too
 CONTROL_KEYS = ("kind", "runs", "sharpe_percentile", "cagr_percentile", "median", "matched",
-                "committed_exposure_gap_pts", "cost_model")  # as daily_report.report stores a base row's control
+                "committed_exposure_gap_pts", "cost_model", "sharpe_p_value")  # as daily_report.report stores it (S6-4)
 NOT_VENUE = ("cash_in_lieu", "delisted", "end_of_data", "protective_stop")  # ledger entries and stops, not orders
 
 
@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> dict:
     a = ap.parse_args(argv)
     data_dir = Path(a.data)
     trials_mod.guard(RULE)  # #472: registered before any data is read
+    trials_path = trials_mod.script_registry(a.trials, data_dir, fixture=a.fixture)  # S6-6 (#1570)
     holdout.enforce(script=__file__, end=a.end, rule=RULE, opening=a.open_holdout, data=data_dir)
     pre = prereg_mod.load(RULE)
     t0 = time.time()
@@ -217,12 +218,26 @@ def main(argv: list[str] | None = None) -> dict:
                               cwd=ROOT).stdout.strip()
     run_at = datetime.now(UTC)
     tag = f"{SET}_{RULE}_{LEVEL}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
+    window = [str(data.dates[i0]), str(data.dates[i1])]
+    if trials_path is not None:
+        # S6-6 (#1570): the rows go into the registry before any number is written
+        for label, (_, row) in runs.items():
+            trials_mod.append(trials_path, {
+                "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": RULE,
+                "variant": "engine_simbroker_near_close_1550", "label": f"engine {label}", "level": LEVEL,
+                "cost_model": COST_MODEL, "universe_mode": universe, "code_sha": code_sha, "status": "engine",
+                "prereg_sha256": pre.sha256, "n_trials": row["n_trials"],
+                "params": {"spec": row["spec"], "execution": row["execution"], "cost_multiple": row["cost"],
+                           "exposure_pct": CAP},
+                "window": window,
+                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
+                            "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
     out = {"set": SET, "run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
            "prereg_sha256": pre.sha256, "holdout": holdout.stamp(None),
            "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "universe": universe,
            "universe_mode": "point_in_time" if universe == "pit" else universe, "data": info, "costs": COST_MODEL,
-           "window": [str(data.dates[i0]), str(data.dates[i1])], "sessions": int(i1 - i0 + 1), "level": LEVEL,
+           "window": window, "sessions": int(i1 - i0 + 1), "level": LEVEL,
            "exposure_pct": CAP, "minutes": minutes, "at_1550": stats, "control_runs": n_control,
            "rows": [row for _, row in runs.values()],
            "verdict": None, "runtime_s": round(time.time() - t0, 1)}
@@ -234,19 +249,6 @@ def main(argv: list[str] | None = None) -> dict:
     (out_dir / f"{tag}.json").write_text(json.dumps(out, indent=1, default=str))
     text = render(out)
     (out_dir / f"{tag}.md").write_text(text)
-    trials_path = None if a.trials == "" else Path(a.trials or data_dir / "trials.jsonl")
-    if trials_path is not None:
-        for label, (_, row) in runs.items():
-            trials_mod.append(trials_path, {
-                "ts": out["run_at"], "trial_id": f"{tag}_{label}", "strategy": RULE,
-                "variant": "engine_simbroker_near_close_1550", "label": f"engine {label}", "level": LEVEL,
-                "cost_model": COST_MODEL, "universe_mode": universe, "code_sha": code_sha, "status": "engine",
-                "prereg_sha256": pre.sha256, "n_trials": row["n_trials"],
-                "params": {"spec": row["spec"], "execution": row["execution"], "cost_multiple": row["cost"],
-                           "exposure_pct": CAP},
-                "window": out["window"],
-                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
     print(text, flush=True)
     print(f"report {out_dir / tag}.json ({out['runtime_s']}s); not a verdict", flush=True)
     out["file"] = str(out_dir / f"{tag}.json")

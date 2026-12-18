@@ -9,11 +9,11 @@ import pytest
 from kaibot.strategies import registry
 from kaibot.strategies import rule_experiment as rx
 
-PASSED = {"state": "done", "kind": "test", "result": {"verdict": "passed"}}
+PASSED = {"state": "done", "kind": "test", "result": {"verdict": "passed", "verdict_rules": 2}}
 
 
-def rule(state: str = "tested") -> dict:
-    return {"id": 7, "state": state}
+def rule(state: str = "tested", universe_kind: str = "sp500") -> dict:
+    return {"id": 7, "state": state, "universe_kind": universe_kind}
 
 
 def test_a_passed_rule_may_start():
@@ -32,6 +32,12 @@ def test_a_passed_rule_may_start():
     (rule(), {"state": "done", "kind": "test", "result": {}}, "no_result"),
     (rule(), {"state": "done", "kind": "test", "result": "passed"}, "no_result"),
     (rule(), {"state": "done", "kind": "final_check", "result": {"verdict": "passed"}}, "queued"),
+    # #1565 (audit 6 S6-1): a list picked with hindsight, and a "passed" of the earlier verdict rules
+    (rule(universe_kind="list"), PASSED, "hand_picked"),
+    (rule(), {"state": "done", "kind": "test", "result": {"verdict": "passed"}}, "earlier_rules"),
+    (rule(), {"state": "done", "kind": "test", "result": {"verdict": "passed", "verdict_rules": 1}}, "earlier_rules"),
+    (rule(), {"state": "done", "kind": "test", "result": {"verdict": "passed", "verdict_rules": True}},
+     "earlier_rules"),
     (rule("retired"), PASSED, "retired"),
     (None, PASSED, "no_rule"),
 ])

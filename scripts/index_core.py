@@ -117,6 +117,7 @@ def main(argv: list[str] | None = None) -> dict:
     a = ap.parse_args(argv)
     data_dir = Path(a.data)
     trials_mod.guard(RULE)  # #472: registered before any data is read
+    trials_path = trials_mod.script_registry(a.trials, data_dir, fixture=a.fixture)  # S6-6 (#1570)
     holdout.enforce(script=__file__, end=a.end, rule=RULE, opening=a.open_holdout, data=data_dir)
     pre = prereg_mod.load(RULE)  # refuses to run while the pre-registration is missing or not committed
     gate = g3.GateV3.load()
@@ -172,29 +173,41 @@ def main(argv: list[str] | None = None) -> dict:
     acc = g3.Account(s["net"], spy, s["exposure"], s["costs"],
                      universe="point_in_time" if universe == "pit" else universe)
     nb = {k.split("|")[1]: series(r, data)["net"] for k, (r, _) in runs.items() if k.startswith("neighbour|")}
-    trials_path = None if a.trials == "" else Path(a.trials or data_dir / "trials.jsonl")
-    reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     bills = tbill_mod.find(data_dir)
     source = {"engine": "simbroker", "cost_model": COST_MODEL, "data_repairs": universe == "pit",
               "benchmark": "spy_total_return" if have_tr else "spy_price_only",
               "fill": "close"}  # #876: run_daily's near-close orders fill at the closing print (not at_1550)
     run_at = datetime.now(UTC)
-    rep = g3.evaluate_book(gate, book=RULE, account=acc, neighbours=nb, sleeves={}, prereg=pre, source=source,
-                           registry=reg, first_run_at=run_at, tbill=bills, as_of=run_at,
-                           # #701: this run's own configurations count in B2's N, before its rows are appended
-                           unlogged_configurations=sum(row["n_trials"] for _, row in runs.values())
-                           if trials_path is not None else 0) \
-        if len(s["net"]) >= 30 else None
     code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                               cwd=ROOT).stdout.strip()
     cap_tag = "" if override is None else f"_cap{override:g}"
     tag = f"{RULE}_{JUDGED}_{universe}{cap_tag}_{run_at.strftime('%Y%m%dT%H%M%S')}"
+    window = [str(data.dates[i0]), str(data.dates[i1])]
+    if trials_path is not None:
+        # S6-6 (#1570): the rows go into the registry before the book is judged and before any number is written,
+        # so B2 counts this run from the registry itself and a crash cannot leave a seen result unlogged
+        for label, (_, row) in runs.items():
+            trials_mod.append(trials_path, {
+                "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": RULE,
+                "variant": "engine_simbroker",
+                "label": f"engine {label}", "level": row["level"], "cost_model": COST_MODEL,
+                "universe_mode": universe, "code_sha": code_sha, "status": "engine", "prereg_sha256": pre.sha256,
+                "gate_sha": gate.sha, "n_trials": row["n_trials"],
+                "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"],
+                           "index_cap_pct": index_cap, "max_index_pct": row["max_index_pct"]},
+                "window": window,
+                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
+                            "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
+    reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
+    rep = g3.evaluate_book(gate, book=RULE, account=acc, neighbours=nb, sleeves={}, prereg=pre, source=source,
+                           registry=reg, first_run_at=run_at, tbill=bills, as_of=run_at) \
+        if len(s["net"]) >= 30 else None
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
            "index_cap_pct": index_cap, "prereg_sha256": pre.sha256, "gate_sha": gate.sha,
            "holdout": holdout.stamp(None),
            "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "index_core_config": str(cfg.path.relative_to(ROOT)) if cfg.path.is_relative_to(ROOT) else str(cfg.path),
-           "universe": universe, "data": info, "window": [str(data.dates[i0]), str(data.dates[i1])],
+           "universe": universe, "data": info, "window": window,
            "sessions": int(i1 - i0 + 1), "source": source, "rows": [row for _, row in runs.values()],
            "gate_v3_book": rep, "runtime_s": round(time.time() - t0, 1)}
     out_dir = Path(a.out or data_dir / "reports")
@@ -207,18 +220,6 @@ def main(argv: list[str] | None = None) -> dict:
     (out_dir / f"{tag}.json").write_text(json.dumps(out, indent=1, default=str))
     if rep is not None:
         (out_dir / f"{tag}.md").write_text(g3.render_book(rep))
-    if trials_path is not None:
-        for label, (_, row) in runs.items():
-            trials_mod.append(trials_path, {
-                "ts": out["run_at"], "trial_id": f"{tag}_{label}", "strategy": RULE, "variant": "engine_simbroker",
-                "label": f"engine {label}", "level": row["level"], "cost_model": COST_MODEL,
-                "universe_mode": universe, "code_sha": code_sha, "status": "engine", "prereg_sha256": pre.sha256,
-                "gate_sha": gate.sha, "n_trials": row["n_trials"],
-                "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"],
-                           "index_cap_pct": index_cap, "max_index_pct": row["max_index_pct"]},
-                "window": out["window"],
-                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
     print(f"verdict: {rep['verdict'] if rep else 'not judged (fewer than 30 sessions)'}; report "
           f"{out_dir / tag}.json ({out['runtime_s']}s)", flush=True)
     out["file"] = str(out_dir / f"{tag}.json")

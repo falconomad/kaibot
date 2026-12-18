@@ -65,7 +65,7 @@ describe("Report: the day in one line", () => {
       // W4-01 (#1184): the ledger's closes; this retired day-rule session ended flat, so its close is the start plus the trade
       { key: ["equity_series", 1], data: [{ session: "2026-11-13", closeEquity: 10025, marked: true }] }, { key: ["report-fills", 1, "2026-11-13"], data: [] }] });
     const t = text(html);
-    expect(t).toContain("+$25.00 · +0.25% , ahead of cash, behind the S&P 500.");
+    expect(t).toContain("+$25.00 · +0.25% , behind the S&P 500, ahead of cash.");
     expect(t).toContain("S&P 500 +0.30% · cash +0.016%");
     expect(t).toContain("AMD Dip rule · target reached");
     for (const a of ["More about this day", "Day-trade evidence counter", "What worked, and what did not", "Agent room", "Chapters", "How to read this"])

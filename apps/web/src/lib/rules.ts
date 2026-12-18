@@ -10,6 +10,7 @@ import { NAME } from "../brand/brand";
 import type { Level } from "./api";
 import { levelLimits, pct1 } from "./rule";
 import { dateWord } from "./fmt";
+import { plainLineWords } from "./plainLine";
 
 export const NOT_YET = "not available yet";
 /** The owner's budget (decision 25 section 6, 12 Dec 2026): three frozen-and-submitted tests a calendar month. The
@@ -85,8 +86,22 @@ export const signalOf = (id: SignalId): SignalOpt => menu.find((s) => s.id === i
 export const ENTER_MIN = 5;
 export const ENTER_MAX = 30;
 export const STAY_MAX = 100;
-/** A list needs at least this many accepted names to be a rule's universe (audit5 6.7, R4 field 1). */
-export const LIST_MIN = 20;
+/** B7-4 (#1621): the one rule for a list, the server's (0073 rule_blockers: `cardinality(syms) < hold_top` gives
+ *  list_too_small): a list needs at least as many stocks as the rule holds. A rule holds at least ENTER_MIN, so this is
+ *  the smallest list any rule can use. (The old on-screen floor of 20 was not the server's rule and is gone.) */
+export const LIST_MIN = 5;
+/** The most stocks a rule can hold from a list of `size` (null: no list, the menu's maximum). */
+export const holdsMax = (size: number | null): number => (size === null ? ENTER_MAX : Math.max(ENTER_MIN, Math.min(ENTER_MAX, size)));
+/** A list's fit for a rule, said where the list is chosen and in Stock lists. */
+export function listFit(size: number): string {
+  if (size < LIST_MIN) return `too small for a rule: a rule holds at least ${LIST_MIN} stocks, so its list needs ${LIST_MIN} or more`;
+  return `a rule from it can hold up to ${Math.min(size, ENTER_MAX)}`;
+}
+/** The rule as it may be with this list: "Buys from the top" brought down to the list's size (never below ENTER_MIN). */
+export function fitToList(f: RuleFields, size: number | null): RuleFields {
+  if (size === null || size < ENTER_MIN || f.enterN <= size) return f;
+  return withEnter(f, size);
+}
 export const WHY_MAX = 280;
 /** 0073: `name text check (length(name) between 1 and 40)`; a longer name was refused by the server on save. */
 export const NAME_MAX = 40;
@@ -157,15 +172,28 @@ export function readBack(f: RuleFields, list?: ListInfo | null): { label: string
   ];
 }
 
-/** One sentence for the freeze sheet (R5): "Each week after Tuesday's close, from the S&P 500, hold ...". */
-export function sentence(f: RuleFields): string {
+/** C7-3 (#1612): the freeze sheet's sentence in parts; `step` is the builder's step (0 Picks from ... 4 Stays out when)
+ *  a phrase belongs to, null for the words between. Joined, the parts are exactly `sentence(f)`. */
+export interface SentencePart { text: string; step: 0 | 1 | 2 | 3 | 4 | null }
+export function sentenceParts(f: RuleFields): SentencePart[] {
   const when = f.cadence === "weekly" ? `Each week after ${WEEKDAYS[f.weekday - 1].long}'s close` : "Each month after its first session";
   const from = f.universe === "sp500" ? "from the S&P 500" : f.list ? `from your list “${f.list}”` : "from one of your lists";
   const [a, b] = f.signals.map(signalOf);
-  const what = a ? ` with ${a.short.replace(/^the /, "the ")}` : "";
-  const also = b ? ` that are also ${b.short}` : "";
+  const what = a ? `with ${a.short}${b ? ` that are also ${b.short}` : ""}` : "";
   const filter = f.filter === "none" ? "No market filter." : "It buys nothing new while the S&P 500 is below its 200-day average.";
-  return `${when}, ${from}, hold the ${f.enterN} stocks${what}${also}; keep each until it falls below rank ${f.stayM}. ${filter}`;
+  const parts: SentencePart[] = [
+    { text: when, step: 3 }, { text: ", ", step: null }, { text: from, step: 0 }, { text: ", hold ", step: null },
+    { text: `the ${f.enterN} stocks`, step: 2 },
+  ];
+  if (what) parts.push({ text: " ", step: null }, { text: what, step: 1 });
+  parts.push({ text: "; ", step: null }, { text: `keep each until it falls below rank ${f.stayM}`, step: 2 }, { text: ". ", step: null },
+    { text: filter, step: 4 });
+  return parts;
+}
+
+/** One sentence for the freeze sheet (R5): "Each week after Tuesday's close, from the S&P 500, hold ...". */
+export function sentence(f: RuleFields): string {
+  return sentenceParts(f).map((p) => p.text).join("");
 }
 
 /** A name for a rule nobody named: "12-month trend, weekly". The owner can type her own. */
@@ -207,16 +235,20 @@ export interface Budget { limit: number; used: number; left: number; resetsOn: s
 
 /** Why "Freeze and test" cannot be used now, in words, or null. Order: the rule itself, then the list, then the budget,
  *  then the storage. */
-export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null, budget: Budget | null, storage: boolean): string | null {
+export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null, budget: Budget | null, storage: boolean, name = ""): string | null {
   if (!f.signals.length) return "Choose what the rule looks for first.";
   if (f.universe === "list") {
     if (!f.list) return "Choose one of your lists first.";
     if (!list) return "Checking your list…";
     if (list.checking) return `Checking ${list.checking} ticker${list.checking === 1 ? "" : "s"} of “${list.name}”…`;
     if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in Stock lists first.`;
-    if (list.accepted < LIST_MIN) return `A list needs at least ${LIST_MIN} accepted stocks; “${list.name}” has ${list.accepted}.`;
+    if (list.accepted < LIST_MIN) return `“${list.name}” has ${list.accepted} accepted stock${list.accepted === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so its list needs at least ${LIST_MIN}. Add stocks in Stock lists.`;
+    if (list.accepted < f.enterN) return `“${list.name}” has ${list.accepted} accepted stocks and the rule holds ${f.enterN}. A list needs at least as many stocks as the rule holds: hold ${list.accepted} or fewer, or add stocks.`;
   }
   if (!why.trim()) return "Write one line on why this should work.";
+  // X7-1 (#1671): said before a test is spent; the server (0096) refuses the same
+  const plain = plainLineWords("“Why should this work?”", why) ?? plainLineWords("The name", name);
+  if (plain) return plain;
   if (!storage) return "Freezing needs the rule storage, which is not ready yet. Your draft is kept.";
   if (budget && budget.left <= 0) return `No tests left this month. Next test available on ${budget.resetsOn ? dateWord(budget.resetsOn) : "the 1st"}.`;
   return null;
@@ -307,7 +339,7 @@ export function toWire(name: string, f: RuleFields, why: string): Record<string,
     name: fitName(name, f), universe: f.universe === "list" ? { kind: "list", list_id: f.listId } : { kind: "sp500" },
     signals: f.signals, holds: { top: f.enterN, keep_until_rank: f.stayM },
     cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday - 1] } : { every: "month" },
-    filter: f.filter, why: why.trim() || null,
+    filter: f.filter, why: why.replace(/\s+/g, " ").trim() || null,
   };
 }
 

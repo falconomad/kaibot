@@ -283,9 +283,12 @@ def request_of(model: str, cfg=None) -> dict:
 def fingerprint(model: str, cfg=None) -> str:
     """sha256 of everything that fixes the review apart from the day's data: model id, system prompt, tool schema,
     prompt version and (A6-3, #1513) how the request is sent: provider, tool mode, strict, max_tokens, effort and
-    the line that asks for the tool (`request_of`)."""
+    the line that asks for the tool (`request_of`), and (A6-6, #1516) the masked arm's mask version: the
+    pre-registration reads both arms of a record, so a change of the masking is a new fingerprint."""
+    from kaibot.agents.preopen_mask import MASK_VERSION  # preopen_mask imports this module
+
     return sha256(json.dumps({"model": model, "system": SYSTEM, "tool": PREOPEN_TOOL, "version": PROMPT_VERSION,
-                              "request": request_of(model, cfg)}, sort_keys=True))
+                              "request": request_of(model, cfg), "mask": MASK_VERSION}, sort_keys=True))
 
 
 def review_model(cfg) -> str:

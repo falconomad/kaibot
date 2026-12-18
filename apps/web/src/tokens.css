@@ -7,7 +7,8 @@
 @source not "../scripts";
 @source not "../size-budget.json";
 /* Outfit (brand system v1, #265): SIL Open Font License 1.1, (c) 2021 The Outfit Project Authors; licence in public/
-   fonts/OFL.txt. Self-hosted, latin subset, four weights; the system font is the fallback (no font from another host, #1674). */
+   fonts/OFL.txt. Self-hosted, latin subset, four weights; the system font is the fallback (no font from another host, #1674). The
+   font files are cached for a year (vercel.json, P7-11 #1678): a changed font needs a new file name. */
 /* While Outfit loads (a slow connection), text is set in Arial resized to Outfit's measures, so the swap moves nothing.
    Outfit, measured in Chromium per 1000 units: average letter 447.7 (English letter frequencies, as capsize weighs
    them), ascent 1000, descent 260, no line gap. Arial (capsize): average 904 of 2048 = 441.4. So size-adjust is

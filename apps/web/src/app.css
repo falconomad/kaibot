@@ -147,7 +147,10 @@ select.chip { appearance: none; padding-right: 28px; font: inherit; font-size: v
 .tabbar { display: none; }
 
 .body { flex: 1 1 auto; display: flex; flex-direction: column; }
-main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; min-width: 0; overflow-x: clip; }
+/* overflow-x: clip: a push slides the page in from 24 px to the right (kb-push); without it the slide (the loading
+   skeleton first) made a 390 px phone's page 398 px wide for a moment, which can leave it zoomed out. Clip, not hidden:
+   main does not become a scroll box, so sticky parts inside keep working. */
 
 /* ---------- surfaces ---------- */
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 22px; min-width: 0;
@@ -221,6 +224,10 @@ h1[tabindex="-1"]:focus { outline: none; }
 input[type=email], input[type=text], input:not([type]), select { font: inherit; min-height: 48px; padding: 0 16px; border: 1px solid var(--control); border-radius: var(--r-input);
   background: var(--surface); color: var(--ink); width: 100%; }
 select { width: auto; border-radius: var(--r-pill); }
+/* W6-34 (#1599): the quiet-hours times (Settings › Notifications) like the other inputs: 17 px text (no zoom on
+   focus on an iPhone) and a 48 px target */
+input[type=time] { font: inherit; font-size: var(--t-md); min-height: 48px; padding: 0 12px; border: 1px solid var(--control);
+  border-radius: var(--r-input); background: var(--surface); color: var(--ink); }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); overflow-x: auto; }
@@ -238,6 +245,13 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 /* S7-3 (#1643): a finger on a chart reads it (press and drag); a vertical swipe still scrolls the page */
 .chart svg, .pricechart svg, .result-chart svg { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .chart-at { color: var(--text); font-weight: 600; }
+.chart-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.chart-foot .chart-views { margin-top: 0; }
+.chart-notes { margin: 0 0 6px; font-size: var(--t-cap); color: var(--text-2); }
+.chart-notes > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; }
+.chart-notes > summary::-webkit-details-marker { display: none; }
+.chart-i { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--rule-strong); border-radius: var(--r-pill);
+  font-size: var(--t-cap); font-style: italic; font-weight: 600; line-height: 1; }
 .chart-mark { display: none; position: absolute; top: 2px; margin-left: 4px; font-size: var(--t-cap); color: var(--ai); pointer-events: none; }
 .price-readout { margin: 0; gap: 4px 14px; min-height: 1.5em; }
 .chart path.morph { transition: d .45s var(--ease); }
@@ -465,20 +479,26 @@ main > * { min-width: 0; max-width: 100%; }
 .more-signout { align-self: flex-start; }
 
 /* bottom sheet: transform and opacity only; height never animates */
-/* v4 PR 7: the sheet arrives on a spring: a 1.5% overshoot settling back, in the same 320 ms. A strip under the sheet
-   (::after, same colour) covers the overshoot, so no gap shows at the bottom edge. */
-@keyframes kb-sheet-in { 0% { transform: translateY(100%); } 70% { transform: translateY(-1.5%); } 100% { transform: none; } }
+/* v4 PR 7, #1662: the sheet arrives on a real spring (--ease-spring, v4tokens.css: about 2.8% overshoot, settled in
+   --d-spring). A strip under the sheet (::after, same colour) covers the overshoot, so no gap shows at the bottom edge. */
+@keyframes kb-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes kb-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
 @keyframes kb-fade-out { from { opacity: 1; } to { opacity: 0; } }
 .sheet-root { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); animation: kb-fade var(--d-base) var(--ease) both; }
 .sheet { position: relative; width: min(560px, 100%); max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-card) var(--r-card) 0 0;
-  box-shadow: var(--elev-sheet); padding-bottom: env(safe-area-inset-bottom); animation: kb-sheet-in var(--d-sheet) var(--ease) both; outline: none; }
+  box-shadow: var(--elev-sheet); padding-bottom: env(safe-area-inset-bottom); animation: kb-sheet-in var(--d-spring) var(--ease-spring) both; outline: none; }
 .sheet::after { content: ""; position: absolute; left: -1px; right: -1px; top: 100%; height: 24px; background: var(--surface); pointer-events: none; }
 @media (min-width: 761px) { .sheet::after { display: none; } }
 .sheet-root.leaving .sheet { animation: kb-sheet-out var(--d-sheet-out) var(--ease-out) both; }
 .sheet-root.leaving .sheet-scrim { animation: kb-fade-out var(--d-sheet-out) var(--ease-out) both; }
+/* #1662: while a finger moves the sheet, script sets its transform and the scrim's opacity. Once moved, the open
+   animation stays off (taking it off and on would replay it); a drag that closes finishes its own slide, so the
+   leave animation does not start again from the top. */
+.sheet-root[data-moved]:not(.leaving) .sheet, .sheet-root[data-moved]:not(.leaving) .sheet-scrim { animation: none; }
+.sheet-root.leaving[data-drag=out] .sheet, .sheet-root.leaving[data-drag=out] .sheet-scrim { animation: none; }
+.sheet-root[data-dragging] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .sheet-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px 12px 8px 20px; touch-action: none; cursor: grab; }
 .sheet-grab { position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: var(--r-pill); background: var(--line-strong); }
 .sheet-title { flex: 1; margin: 0; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
@@ -494,7 +514,7 @@ main > * { min-width: 0; max-width: 100%; }
   .sheet-root.side { align-items: stretch; justify-content: flex-end; }
   .sheet-root.side .sheet-scrim { background: transparent; }
   .sheet-root.side .sheet { width: 440px; max-height: none; height: 100%; border-radius: 0; border: 0; border-left: 1px solid var(--line-strong);
-    animation-name: kb-side-in; }
+    animation: kb-side-in var(--d-sheet) var(--ease) both; } /* no spring: an overshoot would open a gap at the right edge */
   .sheet-root.side.leaving .sheet { animation-name: kb-side-out; }
   .sheet-root.side .sheet-grab { display: none; }
   .sheet-root.side .sheet-head { cursor: auto; touch-action: auto; padding-top: 14px; }
@@ -534,6 +554,9 @@ main > * { min-width: 0; max-width: 100%; }
 .home-label { margin: 0; font-size: var(--t-md); font-weight: 500; color: var(--text-2); }
 .home-hero .hero { font-size: var(--t-hero); line-height: 1.05; letter-spacing: -0.035em; }
 .home-change { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--t-md); font-weight: 600; }
+/* S7-16 (#1653): the per cent beside each change, lighter than the dollars */
+.home-change .home-pct { font-weight: 500; }
+.range .range-result { align-self: center; margin-left: 8px; font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
 .home-meters { gap: 10px; }
 .home-chart { display: flex; flex-direction: column; gap: 12px; }
 .home-section-link { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); color: var(--text); }
@@ -568,6 +591,8 @@ main > * { min-width: 0; max-width: 100%; }
   .potchart.compact .chart-table-btn, .potchart.compact .axis, .potchart.compact circle.fade-late { display: none; }
   .potchart.compact .chart-scale, .potchart.compact .chart-days { display: flex; }
   .potchart.compact svg text.ct { display: none; } .potchart.compact .chart-mark { display: block; }
+  /* S7-15 (#1652): on Home's phone chart SPY fully invested is a figure in Details, not a third legend line */
+  .potchart.compact .spy-full { display: none; }
   .potchart.compact .chart svg { height: 170px; }
   .home-chart .range { justify-content: space-between; } .home-chart .range button { flex: 1; }
   .home-band { gap: 12px; }

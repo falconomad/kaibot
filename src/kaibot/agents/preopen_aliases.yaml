@@ -1,0 +1,134 @@
+# Hand-kept aliases for the masked arm of the shadow pre-open review (A6-6, #1516; agents/preopen_mask.py).
+#
+# Per ticker: the words that name the company in a headline without its issuer name or ticker: brands and
+# products, subsidiaries, former names, and chief executives and founders (current and recent: masking a former
+# chief too much is harmless, missing a current one is a leak). The issuer names come from
+# ingest/sp500/ivv_names.csv and former tickers from ingest/sp500/ticker_map.csv; they are not repeated here.
+# Coverage: the largest S&P 500 names by weight (the ones a model knows best: Lopez-Lira, Tang and Zhu) plus
+# well-known consumer brands. A ticker that is not listed is masked by issuer name and ticker only, as before.
+#
+# Matching (preopen_mask._alias_pattern): whole words, a possessive 's allowed; case-insensitive, except that a
+# one-word alias that is also a common English word (preopen_mask.COMMON_WORDS: "Target", "Visa", "Cook") is matched
+# only as written or in capitals. Another ticker of the same company (GOOG for GOOGL) is listed under `tickers:`.
+# Changing this file changes the mask: bump preopen_mask.MASK_VERSION and add an amendment to
+# docs/prereg/preopen_negative_news_veto.md. Last reviewed 2026-12-17 (agents-ai).
+
+AAPL: {aliases: [iPhone, iPhones, iPad, MacBook, Mac, iMac, Apple Watch, AirPods, Vision Pro, App Store, iOS, macOS,
+                 Apple Intelligence, Siri, iCloud, Apple Pay, Apple TV, Cupertino, Tim Cook, Cook, John Ternus,
+                 Steve Jobs]}
+MSFT: {aliases: [Windows, Azure, Xbox, Copilot, Bing, LinkedIn, Activision, Blizzard, Office 365, Microsoft 365,
+                 Teams, GitHub, Redmond, Satya Nadella, Nadella, Bill Gates, Brad Smith, Amy Hood]}
+NVDA: {aliases: [GeForce, CUDA, Blackwell, Rubin, Hopper, H100, H200, B200, GB200, DGX, Jensen Huang, Huang]}
+AMZN: {aliases: [AWS, Amazon Web Services, Alexa, Prime Video, Whole Foods, Kindle, Zoox, Kuiper, Twitch, Ring,
+                 MGM Studios, Andy Jassy, Jassy, Jeff Bezos, Bezos, Matt Garman]}
+GOOGL: {tickers: [GOOG], aliases: [Google, YouTube, Android, Gemini, Waymo, DeepMind, Chrome, Gmail, Pixel, Fitbit,
+                                   Verily, Wiz, Sundar Pichai, Pichai, Larry Page, Sergey Brin, Ruth Porat]}
+GOOG: {tickers: [GOOGL], aliases: [Google, YouTube, Android, Gemini, Waymo, DeepMind, Chrome, Gmail, Pixel, Fitbit,
+                                   Verily, Wiz, Sundar Pichai, Pichai, Larry Page, Sergey Brin, Ruth Porat]}
+META: {aliases: [Facebook, Instagram, WhatsApp, Messenger, Threads, Oculus, Quest, Reality Labs, Llama,
+                 Ray-Ban Meta, Mark Zuckerberg, Zuckerberg, Sheryl Sandberg, Susan Li]}
+AVGO: {aliases: [VMware, Tomahawk, Jericho, Hock Tan]}
+TSLA: {aliases: [Model 3, Model Y, Model S, Model X, Cybertruck, Cybercab, Optimus, Autopilot, Full Self-Driving,
+                 FSD, Gigafactory, Powerwall, Megapack, Elon Musk, Musk, Robyn Denholm]}
+BRK.B: {aliases: [Berkshire, GEICO, BNSF, Dairy Queen, Duracell, See's Candies, Precision Castparts,
+                  Warren Buffett, Buffett, Greg Abel, Charlie Munger, Ajit Jain, Omaha]}
+JPM: {aliases: [JPMorgan, J.P. Morgan, Chase, Jamie Dimon, Dimon, Marianne Lake]}
+LLY: {aliases: [Lilly, Mounjaro, Zepbound, Orforglipron, Kisunla, Verzenio, Trulicity, David Ricks, Ricks]}
+V: {aliases: [Visa, Ryan McInerney, McInerney]}
+MA: {aliases: [Mastercard, Michael Miebach, Miebach]}
+ORCL: {aliases: [Oracle, OCI, Cerner, Stargate, Larry Ellison, Ellison, Safra Catz, Clay Magouyrk, Mike Sicilia]}
+WMT: {aliases: [Walmart, Sam's Club, Flipkart, Walmart+, Doug McMillon, McMillon, John Furner, Furner, Bentonville]}
+NFLX: {aliases: [Netflix, Ted Sarandos, Sarandos, Greg Peters, Reed Hastings, Hastings]}
+COST: {aliases: [Costco, Kirkland Signature, Ron Vachris, Vachris]}
+XOM: {aliases: [Exxon, ExxonMobil, Mobil, Esso, Pioneer Natural, Darren Woods]}
+CVX: {aliases: [Chevron, Texaco, Hess, Mike Wirth, Wirth]}
+JNJ: {aliases: [Johnson & Johnson, J&J, Janssen, Stelara, Darzalex, Tremfya, Joaquin Duato, Duato]}
+PG: {aliases: [Procter & Gamble, P&G, Tide, Pampers, Gillette, Crest, Charmin, Bounty, Oral-B, Jon Moeller,
+               Shailesh Jejurikar, Jejurikar]}
+HD: {aliases: [Home Depot, SRS Distribution, Ted Decker]}
+LOW: {aliases: [Lowe's, Lowes, Marvin Ellison]}
+ABBV: {aliases: [AbbVie, Humira, Skyrizi, Rinvoq, Botox, Allergan, Rob Michael]}
+UNH: {aliases: [UnitedHealth, UnitedHealthcare, Optum, Change Healthcare, Stephen Hemsley, Hemsley, Andrew Witty]}
+BAC: {aliases: [Bank of America, BofA, Merrill, Merrill Lynch, Brian Moynihan, Moynihan]}
+WFC: {aliases: [Wells Fargo, Charlie Scharf, Scharf]}
+C: {aliases: [Citigroup, Citi, Citibank, Banamex, Jane Fraser]}
+GS: {aliases: [Goldman, Goldman Sachs, Marcus, David Solomon]}
+MS: {aliases: [Morgan Stanley, E*Trade, E-Trade, Ted Pick]}
+AXP: {aliases: [American Express, Amex, Stephen Squeri, Squeri]}
+KO: {aliases: [Coke, Coca-Cola, Sprite, Fanta, Dasani, Costa Coffee, James Quincey, Quincey, Henrique Braun]}
+PEP: {aliases: [PepsiCo, Pepsi, Frito-Lay, Doritos, Gatorade, Quaker, Lay's, Ramon Laguarta, Laguarta]}
+MCD: {aliases: [McDonald's, McDonalds, Big Mac, McCafe, Chris Kempczinski, Kempczinski]}
+SBUX: {aliases: [Starbucks, Brian Niccol, Niccol, Howard Schultz, Schultz]}
+NKE: {aliases: [Nike, Jordan Brand, Air Jordan, Converse, Elliott Hill, John Donahoe]}
+DIS: {aliases: [Disney, Walt Disney, ESPN, Pixar, Marvel, Lucasfilm, Hulu, Disney+, ABC, Bob Iger, Iger,
+                Josh D'Amaro, D'Amaro]}
+CMCSA: {aliases: [Comcast, NBCUniversal, NBC, Peacock, Xfinity, Universal Pictures, Sky, Brian Roberts]}
+T: {aliases: [AT&T, John Stankey, Stankey]}
+VZ: {aliases: [Verizon, Fios, Hans Vestberg, Vestberg, Dan Schulman]}
+TMUS: {aliases: [T-Mobile, Sprint, Mike Sievert, Srini Gopalan]}
+INTC: {aliases: [Intel, Xeon, Core Ultra, Intel Foundry, Mobileye, Altera, Lip-Bu Tan, Pat Gelsinger, Gelsinger]}
+AMD: {aliases: [Advanced Micro Devices, Ryzen, Radeon, EPYC, Instinct, Xilinx, Lisa Su]}
+QCOM: {aliases: [Qualcomm, Snapdragon, Cristiano Amon, Amon]}
+MU: {aliases: [Micron, Crucial, Sanjay Mehrotra, Mehrotra]}
+CSCO: {aliases: [Cisco, Webex, Splunk, Chuck Robbins]}
+IBM: {aliases: [Red Hat, watsonx, Watson, Arvind Krishna, Big Blue]}
+CRM: {aliases: [Salesforce, Slack, Tableau, MuleSoft, Agentforce, Marc Benioff, Benioff]}
+ADBE: {aliases: [Adobe, Photoshop, Acrobat, Firefly, Creative Cloud, Shantanu Narayen, Narayen]}
+NOW: {aliases: [ServiceNow, Bill McDermott, McDermott]}
+PLTR: {aliases: [Palantir, Foundry, Gotham, Alex Karp, Karp, Peter Thiel]}
+UBER: {aliases: [Uber Eats, Dara Khosrowshahi, Khosrowshahi]}
+ABNB: {aliases: [Airbnb, Brian Chesky, Chesky]}
+BKNG: {aliases: [Booking.com, Priceline, Kayak, OpenTable, Agoda, Glenn Fogel, Fogel]}
+PYPL: {aliases: [PayPal, Venmo, Braintree, Alex Chriss, Chriss, Enrique Lores]}
+PFE: {aliases: [Pfizer, Comirnaty, Paxlovid, Seagen, Metsera, Albert Bourla, Bourla]}
+MRK: {aliases: [Merck, Keytruda, Gardasil, Winrevair, MSD, Rob Davis]}
+BMY: {aliases: [Bristol Myers, Bristol-Myers, Opdivo, Eliquis, Cobenfy, Celgene, Chris Boerner]}
+AMGN: {aliases: [Amgen, Repatha, Prolia, MariTide, Horizon Therapeutics, Robert Bradway, Bradway]}
+GILD: {aliases: [Gilead, Biktarvy, Veklury, lenacapavir, Yeztugo, Daniel O'Day]}
+MRNA: {aliases: [Moderna, Spikevax, Stephane Bancel, Bancel]}
+TMO: {aliases: [Thermo Fisher, Marc Casper]}
+ISRG: {aliases: [Intuitive Surgical, da Vinci, Gary Guthart]}
+BA: {aliases: [Boeing, 737 MAX, 787 Dreamliner, Dreamliner, Starliner, Spirit AeroSystems, Kelly Ortberg, Ortberg,
+               Dave Calhoun]}
+LMT: {aliases: [Lockheed, Lockheed Martin, F-35, Sikorsky, Jim Taiclet, Taiclet]}
+RTX: {aliases: [Raytheon, Pratt & Whitney, Collins Aerospace, Chris Calio]}
+GE: {aliases: [GE Aerospace, Larry Culp, Culp]}
+CAT: {aliases: [Caterpillar, Jim Umpleby, Joe Creed]}
+DE: {aliases: [Deere, John Deere, John May]}
+UPS: {aliases: [United Parcel, Carol Tome]}
+FDX: {aliases: [FedEx, Raj Subramaniam]}
+F: {aliases: [Ford Motor, Ford, F-150, Mustang Mach-E, Lincoln, Bronco, Jim Farley, Farley, Bill Ford]}
+GM: {aliases: [Chevrolet, Chevy, Cadillac, GMC, Buick, Cruise, Mary Barra, Barra]}
+TGT: {aliases: [Target, Brian Cornell, Michael Fiddelke, Fiddelke]}
+HSY: {aliases: [Hershey, Reese's, Kit Kat, Kirk Tanner]}
+MDLZ: {aliases: [Mondelez, Oreo, Cadbury, Ritz, Toblerone, Dirk Van de Put]}
+KHC: {aliases: [Kraft Heinz, Kraft, Heinz, Oscar Mayer, Carlos Abrams-Rivera]}
+CMG: {aliases: [Chipotle, Scott Boatwright]}
+YUM: {aliases: [Yum! Brands, KFC, Taco Bell, Pizza Hut, Chris Turner]}
+LULU: {aliases: [Lululemon, Calvin McDonald]}
+PM: {aliases: [Philip Morris, Marlboro, IQOS, Zyn, Jacek Olczak]}
+MO: {aliases: [Altria, Marlboro, Juul, NJOY]}
+CVS: {aliases: [CVS Health, Aetna, Caremark, Omnicare, David Joyner]}
+WBA: {aliases: [Walgreens, Boots]}
+SCHW: {aliases: [Charles Schwab, Schwab, TD Ameritrade, Rick Wurster]}
+BLK: {aliases: [BlackRock, iShares, Aladdin, Larry Fink, Fink]}
+COIN: {aliases: [Coinbase, Brian Armstrong]}
+HOOD: {aliases: [Robinhood, Vlad Tenev, Tenev]}
+DELL: {aliases: [Michael Dell, Alienware]}
+HPQ: {aliases: [HP Inc, Enrique Lores]}
+SMCI: {aliases: [Supermicro, Super Micro, Charles Liang]}
+ANET: {aliases: [Arista, Jayshree Ullal]}
+CRWD: {aliases: [CrowdStrike, Falcon, George Kurtz, Kurtz]}
+PANW: {aliases: [Palo Alto Networks, CyberArk, Nikesh Arora]}
+DASH: {aliases: [DoorDash, Tony Xu]}
+EBAY: {aliases: [eBay, Jamie Iannone]}
+EXPE: {aliases: [Expedia, Vrbo, Hotels.com, Ariane Gorin]}
+MAR: {aliases: [Marriott, Ritz-Carlton, Sheraton, Westin, Anthony Capuano]}
+HLT: {aliases: [Hilton, Hampton Inn, Waldorf Astoria, Chris Nassetta]}
+DAL: {aliases: [Delta Air Lines, Delta, Ed Bastian, Bastian]}
+UAL: {aliases: [United Airlines, Scott Kirby]}
+LUV: {aliases: [Southwest Airlines, Southwest, Bob Jordan]}
+CCL: {aliases: [Carnival, Princess Cruises, Josh Weinstein]}
+WBD: {aliases: [Warner Bros, HBO, Max, CNN, David Zaslav, Zaslav]}
+EA: {aliases: [Electronic Arts, EA Sports, Battlefield, Andrew Wilson]}
+TTWO: {aliases: [Take-Two, Rockstar, Grand Theft Auto, GTA, Strauss Zelnick, Zelnick]}

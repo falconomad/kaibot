@@ -151,6 +151,8 @@ describe("saving a named list", () => {
     expect(saveBlocker("  ", [ok("NBIS")])).toMatch(/Name the list/);
     expect(saveBlocker("x".repeat(41), [ok("NBIS")])).toMatch(/40 characters/);
     expect(saveBlocker("Mine", [ok("NBIS"), no("ZZZT")])).toBeNull();
+    // X7-1 (#1671): a list name goes into a rule's frozen test plan; the server (0096) refuses the same
+    expect(saveBlocker("Tech <<core>>", [ok("NBIS")])).toBe("The name must be without << or >>.");
   });
 });
 

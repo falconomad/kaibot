@@ -4,6 +4,7 @@ import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { SPY_PRICE_ONLY, lastSpyExDividend, spyDividendNote } from "../lib/spydividend";
 import { missingNote, missingSessions } from "../lib/sessions";
+import { spyGapText } from "../lib/marks";
 import { useDrawOnView } from "../lib/motion";
 import { pointAt, scrubHandlers, useChartWidth } from "./useChartWidth";
 import "./potchart.css";
@@ -163,7 +164,25 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
     : { legend: "SPY, same start", short: "SPY", table: "SPY price, same start" });
   const exDiv = benchLabel ? null : lastSpyExDividend(data.slice(1).map((d) => d.session));
   const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day);
+  // W6-6 (#1580): sessions in view whose SPY return is missing are drawn flat; say so
+  const spyGap = benchLabel ? null : spyGapText(data.filter((d) => d.spyMissing).length);
 
+  // S7-17 (#1652): on Home the table button sits beside the view switch under the chart; in the legend row it wrapped to
+  // a row of its own once the legend grew (the same amount in SPY arriving), and moved the chart down 27 px
+  const viewsSeg = views ? (<div className="seg chart-views" role="radiogroup" aria-label="Chart view" onKeyDown={(e) => {
+          const on = VIEWS.filter(([k]) => k !== "peak" || hasPeaks);
+          const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+          if (!d) return;
+          e.preventDefault();
+          const next = on[(on.findIndex(([k]) => k === view) + d + on.length) % on.length][0];
+          setView(next); setHover(null);
+          (e.currentTarget.querySelector(`[data-v="${next}"]`) as HTMLElement | null)?.focus();
+        }}>
+          {VIEWS.filter(([k]) => k !== "peak" || hasPeaks).map(([k, label]) => (
+            <button key={k} type="button" role="radio" data-v={k} aria-checked={view === k} tabIndex={view === k ? 0 : -1}
+              onClick={() => { setView(k); setHover(null); }}>{label}</button>))}
+        </div>) : null;
+  const tableBtn = <button className="chart-table-btn" style={{ minHeight: 44, fontSize: "var(--t-sm)", padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>;
   const scrub = scrubHandlers((i, t) => { setHover(i); setTouch(t); },
     (e) => pointAt(e.clientX, ref.current!.getBoundingClientRect(), W, M.l, M.r, data.length));
   // the legend reads the point under the pointer while there is one, the last point otherwise
@@ -182,17 +201,23 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
             {endLine ? <span className="muted"> · ends the rule at {Number(endLine.toFixed(1))}%</span> : null}</span>
         ) : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(at.pot)}</b> <span className="num">{changePct(at.pot, from.pot)}</span></span>}
         {view !== "peak" && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <b className="num">{whole(at.spy)}</b> <span className="num">{changePct(at.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
-        {same && view !== "peak" && <span className="muted" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(at.full)}</b> <span className="num">{changePct(at.full, from.full)}</span></span>}
+        {same && view !== "peak" && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(at.full)}</b> <span className="num">{changePct(at.full, from.full)}</span></span>}
         {/* the key's own slot says the day's orders under a finger, so the legend keeps its lines and the chart stays put */}
         {marks && <span><span className="chart-ordermark" aria-hidden="true">▲</span> {h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}</span>}
-        <span className="spacer" />
-        <button className="chart-table-btn" style={{ minHeight: 44, fontSize: "var(--t-sm)", padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
+        {!compact && <><span className="spacer" />{tableBtn}</>}
       </div>
-      {caption && <p className="chart-caption">{caption}</p>}
-      {/* W4-12 (#1226): the SPY line is price only; its ex-dividend day in view gets a footnote (lib/spydividend.ts) */}
-      {exDiv && <p className="chart-caption" data-note="spy-dividend">{spyDividendNote(exDiv, day)}</p>}
+      {/* S7-17 (#1652): "" holds the caption's line until the book has answered, so the chart does not move down then */}
+      {caption !== null && caption !== undefined && <p className="chart-caption">{caption || "\u00a0"}</p>}
+      {/* W4-12 (#1226): the SPY line is price only; its ex-dividend day in view gets a footnote (lib/spydividend.ts).
+          S7-15 (#1652): on Home it is one tap away behind an "i" (45 words above the line for a quarter); the invested and
+          cash line above stays in view (W-4) */}
+      {exDiv && (compact ? (
+        <details className="chart-notes" data-note="spy-dividend"><summary><span className="chart-i" aria-hidden="true">i</span> SPY paid a dividend in this view</summary>
+          <p className="chart-caption">{spyDividendNote(exDiv, day)}</p></details>
+      ) : <p className="chart-caption" data-note="spy-dividend">{spyDividendNote(exDiv, day)}</p>)}
       {/* W4-14 (#1267): a trading day in view with no close is said, not drawn through silently (lib/sessions.ts) */}
       {gap && <p className="chart-caption" data-note="missing-session">{gap}</p>}
+      {spyGap && <p className="chart-caption" data-note="spy-missing">{spyGap}.</p>}
       {table ? (
         <div style={{ maxHeight: 260, overflow: "auto" }}>
           <table className="list" tabIndex={0} aria-label="Pot and SPY by session"><thead><tr><th>Session</th><th className="r">Pot</th><th className="r">{bench.table}</th>{same && <th className="r">SPY fully invested</th>}
@@ -307,21 +332,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           )}
         </div>
       )}
-      {views && (
-        <div className="seg chart-views" role="radiogroup" aria-label="Chart view" onKeyDown={(e) => {
-          const on = VIEWS.filter(([k]) => k !== "peak" || hasPeaks);
-          const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-          if (!d) return;
-          e.preventDefault();
-          const next = on[(on.findIndex(([k]) => k === view) + d + on.length) % on.length][0];
-          setView(next); setHover(null);
-          (e.currentTarget.querySelector(`[data-v="${next}"]`) as HTMLElement | null)?.focus();
-        }}>
-          {VIEWS.filter(([k]) => k !== "peak" || hasPeaks).map(([k, label]) => (
-            <button key={k} type="button" role="radio" data-v={k} aria-checked={view === k} tabIndex={view === k ? 0 : -1}
-              onClick={() => { setView(k); setHover(null); }}>{label}</button>))}
-        </div>
-      )}
+      {compact ? <div className="chart-foot">{viewsSeg}{tableBtn}</div> : viewsSeg}
     </div>
   );
 }

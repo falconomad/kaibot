@@ -34,6 +34,8 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   // #1323: the pause's receipt: when it was sent, and when the page saw the engine apply it
   const [sentAt, setSentAt] = useState<string | null>(null);
   const [appliedAt, setAppliedAt] = useState<string | null>(null);
+  // S7-25 (#1658): the pause or resume this page sent and got an answer for, until the run shows it applied
+  const [sentKind, setSentKind] = useState<"pause" | "resume" | null>(null);
   const lastStatus = useRef(run.status);
   useEffect(() => {
     if (lastStatus.current !== run.status && (run.status === "paused" || lastStatus.current === "paused")) setAppliedAt(new Date(serverNow()).toISOString());
@@ -43,8 +45,8 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
   const cmd = useMutation({
     mutationFn: ({ kind, payload }: { kind: CommandKind; payload?: Record<string, unknown> }) => api.command(kind, payload, keys.key(kind, payload)),
-    onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setAppliedAt(null); }
-      setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); },
+    onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
+      setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["runs"] }); },
   });
   const send = (kind: CommandKind, payload?: Record<string, unknown>) => { if (!cmd.isPending) cmd.mutate({ kind, payload }); };
   const flat = flattenState(overview);
@@ -52,8 +54,22 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const pending = overview.pending_commands.filter((p) => p.kind !== "flatten_and_stop");
   const plan = levelPlan(run, overview.segments);
   const paused = run.status === "paused";
+  // S7-25 (#1658): the command's own answer stands for it until the overview lists it, so the tap shows at once: the
+  // line says "Pause sent HH:MM · waiting…" and the button already offers to take it back. The run's status is asked
+  // again every 5 s until the engine has applied it.
+  const waiting = !!sentKind && !!sentAt && !appliedAt && (sentKind === "pause") !== paused;
+  const listed = overview.pending_commands.some((p) => p.kind === "pause" || p.kind === "resume");
+  const pendingNow: Overview["pending_commands"] = waiting && !listed
+    ? [...overview.pending_commands, { kind: sentKind!, ts: sentAt!, payload: {} } as Overview["pending_commands"][number]] : overview.pending_commands;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }, 5_000);
+    return () => clearInterval(id);
+  }, [waiting, qc]);
   // W6-1 (#1575): the button follows the newest waiting pause or resume, so a queued resume can be taken back
-  const pc = pauseControl({ paused, pending: overview.pending_commands });
+  const pc = pauseControl({ paused, pending: pendingNow });
+  // S7-25: from the tap until the answer the button says "Sending…"
+  const toggling = cmd.isPending && (cmd.variables?.kind === "pause" || cmd.variables?.kind === "resume");
   const ended = !["scheduled", "running", "paused"].includes(run.status);
   return (
     <section className="card" aria-labelledby="ctl-h">
@@ -62,13 +78,13 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
         {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-          <button className="full-sm" disabled={cmd.isPending} onClick={() => send(pc.kind)}>{pc.label}</button>
+          <button className="full-sm" disabled={cmd.isPending} aria-busy={toggling || undefined} onClick={() => send(pc.kind)}>{toggling ? "Sending…" : pc.label}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>Change level on the Rule page ›</Link>
         </div>
       )}
-      {(() => { const l = pauseLine({ paused, pending: overview.pending_commands, sentAt, appliedAt });
+      {(() => { const l = pauseLine({ paused, pending: pendingNow, sentAt, appliedAt });
         return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "8px 0 0" }}>{l.text}</p> : null; })()}
       <FlattenSheet open={confirm && flat === "none" && !ended} onClose={() => setConfirm(false)} run={run} overview={overview}
         stocks={book.data ? book.data.positions.filter((p) => p.qty > 0).length : null}

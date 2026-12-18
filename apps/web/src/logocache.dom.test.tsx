@@ -10,6 +10,7 @@ import { StockBadge } from "./components/StockBadge";
 import { MAX_IMAGES, _resetLogoCaches, firstSample, hasImage, isBroken, keepImage, markBroken } from "./lib/logos";
 
 const APPLE = "https://cdn.tickerlogos.com/apple.com";
+const APPLE_SRC = "/api/logo?t=apple.com"; // what the browser loads (P7-9, #1640); APPLE stays the logo's name
 function storage() {
   const m = new Map<string, string>();
   return { m, api: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } };
@@ -30,7 +31,7 @@ const fire = (type: "load" | "error") => act(async () => { img().dispatchEvent(n
 describe("the logo memory cache: a tile that mounts again draws at once", () => {
   it("first mount: lazy, faded out, on the stored colour; after the load the image is kept", async () => {
     await mount(<StockBadge symbol="AAPL" />);
-    expect(img().getAttribute("src")).toBe(APPLE);
+    expect(img().getAttribute("src")).toBe(APPLE_SRC);
     expect(img().getAttribute("loading")).toBe("lazy");
     expect(img().className).toBe("");                               // not drawn until it has loaded
     expect(tile().style.getPropertyValue("--tile-bg")).toBe("#1B1E23"); // the colour is read at once, not after a sample
@@ -45,7 +46,7 @@ describe("the logo memory cache: a tile that mounts again draws at once", () => 
     await fire("load");
     await unmount();                                                // switching to another tab
     await mount(<StockBadge symbol="AAPL" />);                      // and back: no load event fired this time
-    expect(img().getAttribute("src")).toBe(APPLE);
+    expect(img().getAttribute("src")).toBe(APPLE_SRC);
     expect(img().className).toBe("loaded");
     expect(img().getAttribute("loading")).toBe("eager");
     expect(tile().style.getPropertyValue("--tile-bg")).toBe("#1B1E23");

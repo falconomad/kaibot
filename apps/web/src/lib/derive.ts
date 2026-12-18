@@ -142,13 +142,24 @@ export function levelPlan(run: Run, segments: { level: Level; from_session: stri
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
 /** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the
  *  realised P&L over the start, as before. */
+/** W6-29 (#1599, with #1580): a missing SPY or cash figure is null, never 0%: its comparison is left out. */
 export function dayVsBenchmarks(r: Report, potPctMarked?: number) {
   const start = r.start_equity ?? null;
   const pnl = r.day?.pnl ?? 0;
   const potPct = potPctMarked ?? (start ? (pnl / start) * 100 : 0);
-  const spyPct = (r.day?.spy_ret ?? 0) * 100;
-  const cashPct = (r.day?.cash_ret ?? 0) * 100;
-  return { potPct, spyPct, cashPct, beatSpy: potPct > spyPct, beatCash: potPct > cashPct };
+  const known = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v * 100 : null);
+  const spyPct = known(r.day?.spy_ret), cashPct = known(r.day?.cash_ret);
+  return { potPct, spyPct, cashPct, beatSpy: spyPct === null ? null : potPct > spyPct, beatCash: cashPct === null ? null : potPct > cashPct };
+}
+
+/** The day card's verdict: "ahead of the S&P 500 and cash", with a side whose figure is missing left out ("" when
+ *  both are). */
+export function dayVerdict(b: { beatSpy: boolean | null; beatCash: boolean | null }): string {
+  const side = (beat: boolean | null, what: string) => (beat === null ? null : { beat, what });
+  const parts = [side(b.beatSpy, "the S&P 500"), side(b.beatCash, "cash")].filter((x): x is { beat: boolean; what: string } => x !== null);
+  if (!parts.length) return "";
+  if (parts.length === 2 && parts[0].beat === parts[1].beat) return `${parts[0].beat ? "ahead of" : "behind"} the S&P 500 and cash`;
+  return parts.map((p) => `${p.beat ? "ahead of" : "behind"} ${p.what}`).join(", ");
 }
 
 /** S31: losers first; flags explained in plain words. */

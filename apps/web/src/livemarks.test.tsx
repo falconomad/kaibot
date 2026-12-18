@@ -92,6 +92,7 @@ describe("Home while the market is open and the account holds exactly the book",
     expect(text(home(marks({}, NOW - 11 * 60_000 - 1)))).toContain("Holdings: Stale · 11 min old");
     expect(t).toContain("Paper pot $94,796.94");               // the engine's minute row, as with any stale prices
     expect(t).not.toMatch(AGE);
+    // W6-8 (#1598): a row's "today" is measured from the book's close mark, as the pot's day change is
   });
 
   it("each holding: shares times the price now, its gain against the average cost, today against the previous close", () => {
@@ -99,11 +100,11 @@ describe("Home while the market is open and the account holds exactly the book",
     const html = home(marks());
     // #1332 b: with live prices, the day's biggest moves (every stock fell here: the three largest falls), up to down
     expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["PFE", "BIIB", "APA"]);
-    expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.76% today");
-    expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.91% today$/);
+    expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.78% today");
+    expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.93% today$/);
     expect(text(html)).toMatch(/Today's biggest moves .* See all \d+ ›/);
     // gains and losses keep their colours (and so their arrows, which the stylesheet adds to .gain and .loss in .num)
-    expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.76%<\/span> today<\/span>/s);
+    expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.78%<\/span> today<\/span>/s);
   });
 
   it("the chart's last point follows the live pot; the earlier points stay the booked closes", () => {
@@ -118,8 +119,8 @@ describe("Home while the market is open and the account holds exactly the book",
   it("a holding that went up is green, with its sign", () => {
     at(NOW);
     const html = home(marks({ XOM: [20, 162.5, 160.58] }));
-    expect(rowOf(html, "XOM")).toBe("XOM Trend momentum · 0 d $3,250.00 +$38.20 +1.20% today");
-    expect(html).toMatch(/<span class="tk gain">\+\$38\.20<\/span><span class="day"><span class="tk gain">\+1\.20%<\/span> today<\/span>/);
+    expect(rowOf(html, "XOM")).toBe("XOM Trend momentum · 0 d $3,250.00 +$38.20 +1.17% today");
+    expect(html).toMatch(/<span class="tk gain">\+\$38\.20<\/span><span class="day"><span class="tk gain">\+1\.17%<\/span> today<\/span>/);
   });
 });
 
@@ -195,8 +196,8 @@ describe("Positions", () => {
     const html = positions(marks()), t = text(html);
     expect(t).toMatch(/Positions 7 open · \$15,101\.5\d invested · 16% of the pot/);
     expect(t).not.toMatch(AGE);
-    expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,173.60 −$38.20 −1.18% today");
-    expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.27% today$/);
+    expect(rowOf(html, "XOM", "row")).toBe("XOM 20 shares · 0 days $3,173.60 −$38.20 −1.21% today");
+    expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.24% today$/);
     expect([...html.matchAll(/class="row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB", "BBY", "PFE", "ABBV", "APA"]);
     expect(glitches(html)).toEqual([]);
   });
@@ -221,7 +222,7 @@ describe("Positions", () => {
     const t = text(html);
     expect(t).toContain("$3,173.60 −$38.20 · −1.2%");
     expect(t).toContain("Price now $158.68");
-    expect(t).toContain("Today −$38.00 · −1.18%");
+    expect(t).toContain("Today −$38.80 · −1.21%");
     expect(t).toContain("Weight 3.3% of the pot"); // 3,173.60 of the live pot
     expect(t).toContain("Prices are live, from the paper account.");
     expect(t).not.toMatch(/Price at the close|at the last close/);

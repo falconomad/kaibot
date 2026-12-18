@@ -29,14 +29,19 @@ export interface Curve { session: string; pot: number; spy: number; /** today's 
   /** #719: SPY held at the pot's own invested share (lib/book.mtmCurve), from the same start. Absent when the series
    *  carries no exposure (a replay, or kb_equity_series without invested/gross). */ spyMatched?: number;
   /** #719: the share of the pot invested at this close (0..1), what the next session's matched SPY move is scaled by */
-  exposure?: number }
+  exposure?: number;
+  /** W6-6 (#1580): how many sessions up to this one had no SPY return (counted as 0%); absent when none */
+  spyGap?: number;
+  /** W6-6: this session's SPY return is missing (counted as 0%) */ spyMissing?: boolean }
 
 export function curve(start: number, daily: Daily[]): Curve[] {
-  let pot = start, spy = start;
+  let pot = start, spy = start, gap = 0;
   return daily.map((d) => {
     pot += d.pnl;
-    spy *= 1 + (d.spy_ret ?? 0);
-    return { session: d.session, pot, spy };
+    const r = typeof d.spy_ret === "number" && Number.isFinite(d.spy_ret) ? d.spy_ret : null;
+    if (r === null) gap++; // W6-6 (#1580): counted as 0%, and said on the page
+    spy *= 1 + (r ?? 0);
+    return { session: d.session, pot, spy, ...(gap ? { spyGap: gap } : {}), ...(r === null ? { spyMissing: true } : {}) };
   });
 }
 

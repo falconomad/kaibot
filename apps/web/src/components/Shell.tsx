@@ -324,10 +324,10 @@ export const navKind = (path: string) => (path.split("/").filter(Boolean).length
 
 export function Shell() {
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, ...poll(60_000) });
-  const [picked, setPicked] = useState<number | null>(() => Number(localStorage.getItem("kb.run")) || null);
+  const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
-  const pickRun = (id: number) => { setPicked(id); localStorage.setItem("kb.run", String(id)); };
+  const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
   // 5 s only while the engine is live in a session; slower when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
     refetchInterval: (q) => overviewPollMs(run, q.state.data), refetchIntervalInBackground: false });

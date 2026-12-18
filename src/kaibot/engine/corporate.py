@@ -939,6 +939,19 @@ class CorporateActions:
             k = str(f.get("strategy"))
             q = float(f.get("qty") or 0)
             out[k] = out.get(k, 0.0) + (-q if f.get("side") == "buy" else q)
+        # #1779 (DST seed 130): shares a spin-off or a stock merger delivered on or after the ex-date were not held
+        # over the last close either (the venue entitles none of them). Their split among the rules: the entry's
+        # `sleeves` when it names them, else the rules' holdings now.
+        rid = int(b.run_id)
+        for *_, e in self.journal.entries(kinds=("spinoff", "stock_merger")):
+            if e.get("new_symbol") != symbol or int(e.get("run_id", -1)) != rid or str(e.get("ex_date"))[:10] < on:
+                continue
+            q = float(e.get("qty") or 0)
+            w = {str(k): float(v) for k, v in dict(e.get("sleeves") or {}).items() if float(v) > 0} \
+                or {k: v for k, v in out.items() if v > 1e-9}
+            tw = sum(w.values())
+            for k, v in w.items():
+                out[k] = out.get(k, 0.0) - q * v / tw if tw > 0 else out.get(k, 0.0)
         return {k: q for k, q in out.items() if q > 1e-9}
 
     def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str) -> None:
@@ -1131,6 +1144,12 @@ class CorporateActions:
             # triage 4 (seed 2797267813): the venue no longer holds the stock (a fail-safe sold it before this
             # late booking) and Alpaca paid no cash in lieu: its flat count says nothing about the fraction. The
             # fraction stays in the ledger, so the venue's sale of it (34.5, not 34) is booked against it
+            kept = True
+        if not cil > 0 and frac > 1e-9 and venue is not None and abs(r - 1.0) > 1e-9 \
+                and abs(float(venue) - sum(s.qty for s in holders)) <= 1e-6:
+            # #1593 E46-6: the venue still holds the pre-split count (the paper account does not apply splits,
+            # #1179): it paid no cash in lieu, so none is booked at a guessed price. The fraction stays in the
+            # ledger (not sold: the venue's count is whole) and the share check shows the split it has not applied
             kept = True
         if cil > 0 and frac > 1e-9 and not kept:
             px = cil / frac

@@ -57,6 +57,9 @@ def session_1550(data_dir: Path | str, symbol: str, start=None, end=None) -> pd.
     df["m"] = et.dt.hour * 60 + et.dt.minute - OPEN_MIN
     df["date"] = et.dt.tz_localize(None).dt.normalize()
     df = df[(df["m"] >= 0) & (df["m"] < N_MIN) & (df["date"] <= pd.Timestamp(np.datetime64(end, "D")))]
+    from kaibot.replay.data import session_minutes
+
+    df = df[df["m"] < session_minutes(df["date"])]  # S6-34: a 13:00 close has no 15:50 minute (as bars_1550)
     if start is not None:
         df = df[df["date"] >= pd.Timestamp(np.datetime64(start, "D"))]
     if not len(df):

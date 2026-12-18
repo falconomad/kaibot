@@ -3,8 +3,9 @@
 // dashboard between "signed in" and "asked for the code".
 //
 // Nothing here makes the code compulsory: an account with no verified factor signs in as before (aal1 -> aal1), so the
-// owner can't be locked out by turning this on. The database does not yet refuse an aal1 token either; how to make it
-// do so later is in docs/ops/mfa.md (a follow-up, not done here).
+// owner can't be locked out by turning this on. Once the account has a verified factor, the database refuses an aal1
+// token on every owner and helper path (migration 0061, `kaibot.mfa_ok()`; W6-12, #1598): this gate asks for the code
+// so the owner sees the prompt instead of "not authorised".
 import type { Session } from "./supa";
 
 type Level = "aal1" | "aal2" | null;

@@ -17,7 +17,7 @@ import { fmpLogo, logoSources, StockBadge, TILES } from "./components/StockBadge
 import { LogoCredit, Shell } from "./components/Shell";
 import {
   CREDIT_URL, MAX_LOOKUPS, TICKERLOGOS, _resetLogoCaches, cachedTile, lookupDomain, peekDomain, sampleAndStore, sampleImage,
-  tickerLogo, tileFromPixels, type CanvasLike,
+  ownLogoUrl, tickerLogo, tileFromPixels, type CanvasLike,
 } from "./lib/logos";
 import { paperRun, render } from "./pages/testkit";
 
@@ -61,16 +61,17 @@ describe("source order", () => {
     expect(logoSources("NBIS", null)).toEqual([fmpLogo("NBIS")]);
     expect(logoSources("1234", null)).toEqual([]);
   });
-  it("a known symbol renders its tickerlogos image at once: lazy, async, no referrer, CORS for sampling, faded in", () => {
+  it("a known symbol renders its tickerlogos image at once, from this site (P7-9): lazy, async, no referrer, faded in", () => {
     const html = renderToStaticMarkup(<StockBadge symbol="AAPL" size={36} />);
     const img = html.match(/<img [^>]*>/)![0];
-    expect(img).toContain('src="https://cdn.tickerlogos.com/apple.com"');
-    for (const a of ['loading="lazy"', 'decoding="async"', 'referrerPolicy="no-referrer"', 'crossorigin="anonymous"', 'alt=""', 'width="39"', 'height="39"'])
+    expect(img).toContain('src="/api/logo?t=apple.com"');
+    for (const a of ['loading="lazy"', 'decoding="async"', 'referrerPolicy="no-referrer"', 'alt=""', 'width="39"', 'height="39"'])
       expect(img, a).toContain(a);
+    expect(img).not.toContain("crossorigin");   // same origin: the canvas can read it without CORS
     expect(img).not.toContain('class="loaded"');
     expect(css).toMatch(/\.badge\.logo img \{[^}]*opacity: 0; transition: opacity/);
   });
-  it("only the tickerlogos image asks for CORS: Finnhub's and FMP's do not", () => {
+  it("no image asks for CORS (all come from this site); our Finnhub logo goes through /api/logo too", () => {
     const html = renderToStaticMarkup(<StockBadge symbol="DIS" />);  // no domain known yet: still looking it up
     expect(html).not.toContain("<img");
     expect(html).toMatch(/class="badge logo"[^>]*--tile-bg:var\(--grey-50\)/);   // the soft white tile while it looks
@@ -78,7 +79,8 @@ describe("source order", () => {
     localStorage.setItem("kb.logo-domains.v1", JSON.stringify({ DIS: [null, Date.now()] }));
     _resetLogoCaches({ keepStorage: true });
     const dis = renderToStaticMarkup(<StockBadge symbol="DIS" />);
-    expect(dis).toContain(`src="${META.DIS.logo}"`);
+    expect(dis).toContain(`src="${ownLogoUrl(META.DIS.logo!).replace(/&/g, "&amp;")}"`);
+    expect(dis).toContain('src="/api/logo?f=');
     expect(dis).not.toContain("crossorigin");
     expect(dis).toContain(`--tile-bg:${TILES.DIS.bg}`);
   });
@@ -121,7 +123,7 @@ describe("tile colours", () => {
     localStorage.setItem("kb.logo-domains.v1", JSON.stringify({ NBIS: [null, Date.now()] }));
     _resetLogoCaches({ keepStorage: true });
     const html = renderToStaticMarkup(<StockBadge symbol="NBIS" />);
-    expect(html).toContain(`src="${fmpLogo("NBIS")}"`);
+    expect(html).toContain(`src="${ownLogoUrl(fmpLogo("NBIS"))}"`);
     expect(html).toMatch(/--tile-bg:var\(--grey-50\)/);
   });
 });
@@ -304,10 +306,10 @@ describe("attribution: Logos by AllInvestView", () => {
     }
     expect(pageSources["./pages/Onboarding.tsx"]).not.toMatch(/StockBadge|StockCell/);
   });
-  it("the pages send no referrer (vercel.json), and the logo host is preconnected for CORS", async () => {
+  it("the pages send no referrer (vercel.json); no logo host is contacted, so none is preconnected (P7-9)", async () => {
     const vercel = (await import("../vercel.json")).default as { headers: { headers: { key: string; value: string }[] }[] };
     expect(vercel.headers[0].headers).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });
-    expect(indexHtml).toContain('<link rel="preconnect" href="https://cdn.tickerlogos.com" crossorigin />');
+    expect(indexHtml).not.toContain("tickerlogos");
   });
 });
 
@@ -322,5 +324,20 @@ describe("#887: names for the S&P 500", () => {
   });
   it("a new entry claims no logo or domain it has not checked: both null, so the runtime lookup decides", () => {
     expect(all.BBY).toEqual({ name: "Best Buy Co., Inc.", logo: null, industry: null, domain: null });
+  });
+});
+
+// P7-9 (#1640), X7-6 (#1681): the browser loads every logo from this site; the upstream URL stays the logo's name.
+describe("ownLogoUrl", () => {
+  it("maps each source to /api/logo and leaves anything else alone", () => {
+    expect(ownLogoUrl("https://cdn.tickerlogos.com/apple.com")).toBe("/api/logo?t=apple.com");
+    expect(ownLogoUrl("https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png")).toBe("/api/logo?f=AAPL");
+    expect(ownLogoUrl("https://static9.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959080056.png")).toBe("/api/logo?f=942959080056&h=9");
+    expect(ownLogoUrl("https://financialmodelingprep.com/image-stock/BRK.B.png")).toBe("/api/logo?m=BRK.B");
+    expect(ownLogoUrl("https://cdn.tickerlogos.com/not a host")).toBe("https://cdn.tickerlogos.com/not a host");
+    expect(ownLogoUrl("https://example.com/x.png")).toBe("https://example.com/x.png");
+  });
+  it("every logo of our list is served through /api/logo", () => {
+    for (const [s, m] of Object.entries(META)) if (m.logo) expect(ownLogoUrl(m.logo), s).toMatch(/^\/api\/logo\?f=/);
   });
 });

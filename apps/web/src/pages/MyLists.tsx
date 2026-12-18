@@ -22,7 +22,7 @@ import {
 import { DAY_RULES_ON, LockIcon, OffNote } from "./StrategyShared";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
-import { LIST_MIN as RULE_LIST_MIN } from "../lib/rules";
+import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
 
 const NEW = "\u0000new";
 /** Set once kb_delete_ticker_list answered "does not exist" (database update not applied yet); kept for the session. */
@@ -255,11 +255,11 @@ export function MyListsCard({ ed, mode, place = "retired" }: { ed: ListEditor; m
         <ul className="kb-chips" aria-label="Tickers in this list">
           {ed.items.map((i) => <Chip key={i.symbol} item={i} onDrop={() => ed.drop(i.symbol)} onRetry={() => ed.retry(i.symbol)} onInfo={() => setAbout(i.symbol)} open={about === i.symbol} />)}
         </ul>
-      ) : <span className="muted kb-ml-empty">{rule ? `No tickers yet. A rule needs at least ${RULE_LIST_MIN} stocks in its list.` : `No tickers yet. Add at least ${MIN_ONLY} to trade only this list.`}</span>}
+      ) : <span className="muted kb-ml-empty">{rule ? `No tickers yet. A rule's list needs at least as many stocks as the rule holds (${RULE_LIST_MIN} to 30).` : `No tickers yet. Add at least ${MIN_ONLY} to trade only this list.`}</span>}
       {/* Each check and its answer is said once, politely (#327); the tally below is for the eye. */}
       <span id="ml-said" className="sr-only" role="status">{said}</span>
       <span className="num muted" style={{ fontSize: "var(--t-sm)" }}>
-        {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}`}
+        {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}${rule && !t.checking.length ? ` · ${listFit(t.accepted.length)}` : ""}`}
       </span>
       {short > 0 && (
         <div className="kb-ml-warn swap" role="alert"><WarnIcon /><span>“Only these” needs at least {MIN_ONLY} accepted tickers. This list has {t.accepted.length}. Add {short} more.</span></div>

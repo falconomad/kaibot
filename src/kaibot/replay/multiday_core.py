@@ -952,6 +952,9 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
     expo = [x["avg_exposure_pct"] for x in per_run]
     used = min(d["percentile"], d["percentile_simulated"]) if d["percentile_simulated"] is not None else d[
         "percentile"]
+    # S6-4 (#1568): the exact p-value of the percentile used, from the unrounded share (the stored percentile is
+    # rounded to 0.1, which at 2,000 runs moves the count of random portfolios at or above the rule by one)
+    p_exact = rc.p_from_percentile(used, int(runs))
     out.update({
         # matched: every slot found a free eligible name in every run, and in every run the money committed per
         # session differs from the rule's by at most EXPOSURE_TOLERANCE_PTS of equity on average (a cut to
@@ -962,6 +965,7 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
         "rule_avg_committed_pct": round(float(want.mean()) * 100, 2),
         "unfilled_in_replay": int(sum(x["unfilled"] for x in per_run)),
         "sharpe_percentile": round(float(used), 1), "sharpe_percentile_rule_run": round(d["percentile"], 1),
+        "sharpe_at_or_above": int(round(p_exact * (int(runs) + 1))) - 1, "sharpe_p_value": p_exact,
         "sharpe_percentile_replayed_names": None if d["percentile_simulated"] is None else round(
             d["percentile_simulated"], 1),
         "cagr_percentile": percentile_of(mine["cagr_pct"], [x["cagr_pct"] for x in per_run]),
@@ -1175,6 +1179,13 @@ NOT_A_PASS = ("every result of this research harness stays provisional (the harn
 
 
 def mark1(s: Mapping) -> bool:
+    """Mark 1 of a stats row. S6-32 (audit 6, #1597): a row of the engine's own runs carries the pre-declared reading
+    (`mark_1_gate_v2`: `evaluation.gate_v2.mark_1`, 10 counted calendar years, a part-year only with 6 months, 6 of
+    10 positive), and that is the mark. A harness row (no such key) keeps the harness's looser reading: net return
+    positive and at least 6 positive calendar years; its results stay provisional (`NOT_A_PASS`)."""
+    pre = s.get("mark_1_gate_v2")
+    if pre is not None:
+        return bool(pre.get("met"))
     return bool(s["return_pct"] > 0 and s["positive_years"] >= MIN_POSITIVE_YEARS)
 
 
@@ -1203,7 +1214,9 @@ def gate_b(base: Mapping, at_2x: Mapping | None, at_3x: Mapping | None, spy: Map
     point-in-time run, for a run on today's list."""
     word = {True: "pass", False: "fail"}
     yrs = f"{base['positive_years']} of {base['n_years']} calendar years positive"
-    out = [{"mark": 1, "verdict": word[mark1(base)], "detail": f"net return {base['return_pct']}%, {yrs}"}]
+    why1 = (base.get("mark_1_gate_v2") or {}).get("why")  # S6-32: the pre-declared reading says why it fails
+    out = [{"mark": 1, "verdict": word[mark1(base)],
+            "detail": f"net return {base['return_pct']}%, {yrs}" + (f"; {why1}" if why1 else "")}]
     po = (f"against price-only SPY (CAGR {spy['cagr_pct']}%, max drawdown {spy['max_drawdown_pct']}%) it would "
           f"{word[mark2_price_only(base, spy)]}")
     if spy_tr is None:

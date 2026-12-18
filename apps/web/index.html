@@ -18,6 +18,29 @@
     <link rel="icon" href="/favicon.ico?v=k1" sizes="32x32" />
     <link rel="icon" href="/src/brand/logo/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=k1" />
+    <!-- D7-8 (#1667, docs/design/launch_v5.md): opened from the iPhone home screen, the first frame is a picture of the app's
+         own first frame (header, wordmark, PAPER, the empty tab bar) in the device's theme, not a white screen. One per
+         iPhone size; made from the build by scripts/launch_images.py; never precached (iOS keeps its own copy). -->
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-440x956-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-440x956-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-430x932-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-430x932-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-420x912-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-420x912-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-402x874-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-402x874-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-393x852-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-393x852-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-428x926-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-428x926-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-390x844-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-390x844-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-375x812-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-375x812-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-414x896-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-414x896-light.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/launch/launch-375x667-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/launch/launch-375x667-light.png" />
     <link rel="manifest" href="/manifest.webmanifest?v=k2" />
     <!-- Outfit, the interface font (self-hosted, SIL OFL 1.1): all four weights load first, so no text is laid out twice. These are the
          "core" cuts (42 kB, scripts/subset_fonts.py): the characters the dashboard writes. The full Latin files are fetched only for a
@@ -29,10 +52,13 @@
     <!-- X7-4 / P7-10 (#1674, #1641): no font from another host. Inter (Google Fonts) was a third fallback after Outfit and its
          measured Arial; it cost a request to Google on every cold start (and passed the visitor's address to Google) and
          needed an inline handler. Outfit is self-hosted (/fonts); what it lacks falls back to the system font. -->
-    <meta name="theme-color" content="#0A0B0D" />
-    <!-- The hosts the first screen talks to next: the data API (the build fills the address in from the env) and the logos (AllInvestView's ticker-logo CDN, fetched with CORS for the tile colour). -->
+    <!-- The browser's bar colour before any script, by the device's scheme (D7-8); lib/theme.ts then sets both to the page
+         colour of the theme chosen in Settings. -->
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0B0D" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7" />
+    <!-- The host the first screen talks to next: the data API (the build fills the address in from the env). Logos come from
+         this site's own /api/logo (P7-9, #1640). -->
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
-    <link rel="preconnect" href="https://cdn.tickerlogos.com" crossorigin />
   </head>
   <body>
     <div id="root"></div>

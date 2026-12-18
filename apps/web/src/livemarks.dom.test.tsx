@@ -76,7 +76,7 @@ describe("the market is open and the tab is visible", () => {
     expect(asked.marks).toHaveBeenCalledTimes(1);
     expect(page()).toContain("Paper pot$94,958.46");           // 94,997.26 + 20 x (158.68 - 160.62)
     expect(page()).toContain("−$38.80 today");
-    expect(page()).toContain("$3,173.60−$38.20−1.18% today");
+    expect(page()).toContain("$3,173.60−$38.20−1.21% today");
     expect(page()).not.toMatch(AGE);
     await pass(3_000);
     expect(page()).not.toMatch(AGE);
@@ -87,7 +87,7 @@ describe("the market is open and the tab is visible", () => {
     expect(asked.marks).toHaveBeenCalledTimes(2);
     expect(page()).toContain("Paper pot$94,978.46");
     expect(page()).toContain("−$18.80 today");
-    expect(page()).toContain("$3,193.60−$18.20−0.56% today");
+    expect(page()).toContain("$3,193.60−$18.20−0.59% today");
     await pass(60_000);
     expect(asked.marks).toHaveBeenCalledTimes(8);              // one a poll: 6 a minute, never more
   });
@@ -271,7 +271,7 @@ describe("the tab is hidden", () => {
     await pass(50);
     expect(page()).toContain("Paper pot$94,958.46");
     expect(paused()).toBeNull();
-    expect(document.querySelector(".hold-end .day")?.textContent).toBe("−1.18% today");
+    expect(document.querySelector(".hold-end .day")?.textContent).toBe("−1.21% today");
   });
 });
 
@@ -331,7 +331,9 @@ describe("the market is closed", () => {
       await pass(60_000);
       expect(asked.marks, when).not.toHaveBeenCalled();
       expect(page(), when).not.toMatch(AGE);
-      expect(paused(), when).toBeNull();
+      // W6-4 (#1578): on a weekday evening the pot is still the engine's 12:39 ET row (the close was not booked in this
+      // mock): it says its time. With no row from that day (the weekend, the holiday) nothing is said.
+      expect(paused(), when).toBe(when === "2026-11-19T21:00:00Z" ? "Pot: As of 12:39 ET · today's close not booked yet" : null);
       await unmount();
     }
   });
@@ -358,7 +360,8 @@ describe("the market is closed", () => {
     await pass(10 * 60_000);
     expect(asked.marks).toHaveBeenCalledTimes(n);
     expect(page()).not.toMatch(AGE);
-    expect(paused()).toBeNull();                               // closed: the figures are the close, never paused
+    // closed: never "paused"; but the pot is still the engine's 12:39 ET row, and its close is not booked (W6-4, #1578)
+    expect(paused()).toBe("Pot: As of 12:39 ET · today's close not booked yet");
   });
 });
 

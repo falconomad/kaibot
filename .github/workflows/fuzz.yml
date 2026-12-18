@@ -1,6 +1,6 @@
 # M12 ticket 3.5 (#467): nightly coverage-guided fuzzing (Atheris, Linux) of the decoders the engine trusts:
-# Alpaca's order and fill payloads, the news provider's articles, and the journal (its checksum chain of #515 and
-# its file). The targets and their properties are in tests/fuzz/targets.py; the ordinary `ci` run already runs each
+# Alpaca's order and fill payloads, the news provider's articles, the journal (its checksum chain of #515 and
+# its file), the submit answers and (audit 6 T-12) Nasdaq Trader's trade-halt feed. The targets and their properties are in tests/fuzz/targets.py; the ordinary `ci` run already runs each
 # on its corpus and on Hypothesis inputs (tests/fuzz/test_fuzz_targets.py). A finding is uploaded as an artifact
 # (the input that breaks the property) and opens an issue (or comments on the open one): the `report` job, which runs
 # no repository code (it reads the finding from its artifact); the job that fuzzes holds a read-only token. No secret.
@@ -27,13 +27,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [broker_payloads, news_payloads, journal_entries, journal_file, submit_answers]
+        target: [broker_payloads, news_payloads, journal_entries, journal_file, submit_answers, halt_feed]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: {version: "0.11.32", enable-cache: true}
       - run: uv sync --locked --group fuzz
+      # audit 6, T-12 (#1688): the corpus a night grows is kept for the next night (per target; a new entry each run,
+      # the newest restored), so the search goes deeper than one night's 8 minutes from the committed seeds
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: corpus
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
       - name: Atheris
         id: fuzz
         env:
@@ -41,9 +48,16 @@ jobs:
           SECONDS_EACH: ${{ inputs.seconds || '480' }}
         run: |
           set -o pipefail
-          cp -r "tests/fuzz/corpus/$TARGET" corpus
+          mkdir -p corpus
+          cp -rn "tests/fuzz/corpus/$TARGET/." corpus/  # the committed seeds join the kept corpus (never replaced)
+          echo "corpus at the start: $(ls corpus | wc -l) inputs"
           uv run python tests/fuzz/run_fuzz.py "$TARGET" -t "$SECONDS_EACH" --corpus corpus --crashes crashes \
             2>&1 | tail -200 | tee fuzz.log
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        if: always()
+        with:
+          path: corpus
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
       - name: summary
         if: always()
         env: {TARGET: "${{ matrix.target }}"}

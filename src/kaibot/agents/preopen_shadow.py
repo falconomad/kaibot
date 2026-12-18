@@ -194,7 +194,7 @@ class ShadowDesk:
         return {"mask_version": MASK_VERSION, "status": skipped(out.status), "review_status": out.status,
                 "error": out.error, "verdicts": dict(out.verdicts), "answer": out.answer,
                 "latency_ms": out.latency_ms, "cost_usd": round(out.cost_usd, 5), "call": out.call,
-                "aliases": dict(m.aliases), "name_masked": dict(m.by_name),
+                "aliases": dict(m.aliases), "name_masked": dict(m.by_name), "alias_hits": dict(m.alias_hits),
                 "would_have": {"vetoed": sm["vetoed"], "downgraded": sm["downgraded"], "allowed": sm["allowed"]}}
 
     def collect(self, rule: str, session: date) -> dict | None:

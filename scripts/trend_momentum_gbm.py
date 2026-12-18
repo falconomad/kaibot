@@ -125,6 +125,7 @@ def main(argv: list[str] | None = None) -> dict:
     data_dir = Path(a.data)
     pre_sha = trials_mod.guard(RULE)  # #472: registered before any data is read
     ref_sha = trials_mod.guard("trend_momentum")  # the vs_rule reference run is registered too
+    trials_path = trials_mod.script_registry(a.trials, data_dir, fixture=a.fixture)  # S6-6 (#1570)
     holdout.enforce(script=__file__, end=a.end, rule=RULE, opening=a.open_holdout, data=data_dir)
     if a.min_decision_days is not None and not a.fixture:
         raise SystemExit("--min-decision-days is for the committed fixture only: the pre-registration fixes 52")
@@ -174,9 +175,14 @@ def main(argv: list[str] | None = None) -> dict:
         from kaibot.replay import multiday_core as mc
 
         rule = SimpleNamespace(opened=rule_run.opened, resized=rule_run.resized)
+        from kaibot.replay.multiday import costs_for
+
+        # S6-13 (#1596): the random portfolios at the rule's own cost model (#578), like for like
         control = mc.exposure_matched_control(market, pol, mc.VERSIONS["trend_momentum"], rule_run.book, rule,
                                               rule_run.i0, rule_run.i1, runs=runs_ctl, seed=CONTROL_SEED,
-                                              equity0=100_000.0, pool=candidate_pool(data))
+                                              equity0=100_000.0, pool=candidate_pool(data),
+                                              costs=costs_for(a.cost_model))
+        control["cost_model"] = a.cost_model
     spy_tr = data.spy_tr[i0:i1 + 1] if data.spy_tr is not None else None
     have_tr = spy_tr is not None and np.isfinite(np.asarray(spy_tr, dtype=float)).all()
     spy_c = data.sig_unfilled_c[:, data.spy]
@@ -189,28 +195,47 @@ def main(argv: list[str] | None = None) -> dict:
         x = series(runs[label][0])
         return g3.Account(x["net"], spy, x["exposure"], x["costs"], universe=uni, **kw2)
 
-    trials_path = None if a.trials == "" else Path(a.trials or data_dir / "trials.jsonl")
-    reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     source = {"engine": "simbroker", "cost_model": a.cost_model, "data_repairs": universe == "pit",
               "benchmark": "spy_total_return" if have_tr else "spy_price_only",
               "fill": "close"}  # #876: run_daily's near-close orders fill at the closing print (not at_1550)
     run_at = datetime.now(UTC)
+    code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                              cwd=ROOT).stdout.strip()
+    tag = f"{RULE}_{LEVEL}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
+    window = [str(data.dates[i0]), str(data.dates[i1])]
+    bills = tbill_mod.find(data_dir)
+    if trials_path is not None:
+        # S6-3 (#1567), S6-6 (#1570): the run's rows go into the registry BEFORE it is judged and before any number
+        # is written, so S4 counts this run's own configurations and a crash cannot leave a seen result unlogged
+        for label, (_, row) in runs.items():
+            ref = label.startswith("reference")
+            trials_mod.append(trials_path, json.loads(json.dumps({
+                "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}",
+                "strategy": "trend_momentum" if ref else RULE,
+                "variant": "engine_simbroker", "label": f"engine {label}", "level": LEVEL,
+                "cost_model": a.cost_model, "universe_mode": universe, "code_sha": code_sha,
+                "prereg_sha256": ref_sha if ref else pre_sha, "gate_sha": gate.sha, "n_trials": row["n_trials"],
+                "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"]},
+                "window": window,
+                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
+                            # #702: the active-return Sharpe S4 takes its variance from
+                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(
+                                gate, "trend_momentum" if ref else RULE, account(label), bills),
+                            "max_drawdown_pct": row["max_drawdown_pct"]}}, default=str)))
+    reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     rep = g3.evaluate_sleeve(gate, rule=RULE, account=account("rule|1x", control=control),
                              neighbours={k.split("|")[1]: account(k) for k in runs if k.startswith("neighbour|")},
                              prereg=pre, source=source, registry=reg, first_run_at=run_at,
-                             tbill=(bills := tbill_mod.find(data_dir)), as_of=run_at)
+                             tbill=bills, as_of=run_at)
     diff = series(rule_run)["net"] - series(runs["reference|trend_momentum"][0])["net"]
     vs_rule = {"annualised": float(diff.mean() * 252), "met": bool(diff.mean() > 0)}
     sharpe = float(runs["rule|1x"][1]["sharpe"])
     leak, verdict = judge(rep["verdict"], vs_rule["met"], sharpe)
-    code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                              cwd=ROOT).stdout.strip()
-    tag = f"{RULE}_{LEVEL}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
            "prereg_sha256": pre.sha256, "gate_sha": gate.sha, "holdout": holdout.stamp(None),
            "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "universe": universe,
-           "data": info, "window": [str(data.dates[i0]), str(data.dates[i1])], "control_runs": runs_ctl,
+           "data": info, "window": window, "control_runs": runs_ctl,
            "cost_model": a.cost_model, "source": source, "rows": [row for _, row in runs.values()],
            "control": control, "vs_rule": vs_rule, "leak_check": {"sharpe": sharpe, "above": LEAK_SHARPE,
                                                                   "suspect": leak},
@@ -222,21 +247,6 @@ def main(argv: list[str] | None = None) -> dict:
     (out_dir / f"{tag}.json").write_text(json.dumps(out, indent=1, default=str))
     (out_dir / f"{tag}.md").write_text(g3.render_sleeve(rep) + f"\nAgainst trend_momentum: {vs_rule['annualised']:.2%}"
                                        f" a year ({'holds' if vs_rule['met'] else 'fails'}). Verdict: {verdict}.\n")
-    if trials_path is not None:
-        for label, (_, row) in runs.items():
-            ref = label.startswith("reference")
-            trials_mod.append(trials_path, json.loads(json.dumps({
-                "ts": out["run_at"], "trial_id": f"{tag}_{label}", "strategy": "trend_momentum" if ref else RULE,
-                "variant": "engine_simbroker", "label": f"engine {label}", "level": LEVEL,
-                "cost_model": a.cost_model, "universe_mode": universe, "code_sha": code_sha,
-                "prereg_sha256": ref_sha if ref else pre_sha, "gate_sha": gate.sha, "n_trials": row["n_trials"],
-                "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"]},
-                "window": out["window"],
-                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            # #702: the active-return Sharpe S4 takes its variance from
-                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(
-                                gate, "trend_momentum" if ref else RULE, account(label), bills),
-                            "max_drawdown_pct": row["max_drawdown_pct"]}}, default=str)))
     print(f"verdict: {verdict}; vs trend_momentum {vs_rule['annualised']:.2%} a year; report {out_dir / tag}.json")
     out["file"] = str(out_dir / f"{tag}.json")
     return out

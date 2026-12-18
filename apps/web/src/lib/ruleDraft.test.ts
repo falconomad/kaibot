@@ -1,7 +1,7 @@
 // R9 "Describe an idea" (#1457): the drafter's answer is used only when it is a rule card inside the grammar.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FIELDS } from "./rules";
-import { NOT_A_CARD, applyDraft, draftError, draftFrom, isDraft, keyOfEdit, refusalWords } from "./ruleDraft";
+import { IDEA_EXAMPLES, IDEA_MAX, NOT_A_CARD, applyDraft, changeText, draftError, draftFrom, isDraft, keyOfEdit, refusalWords } from "./ruleDraft";
 
 const card = {
   name: "Steady risers", universe: { kind: "sp500" }, signals: ["trend_90"], holds: { top: 20, keep_until_rank: 40 },
@@ -94,5 +94,25 @@ describe("draftError (the Edge Function's {code, message, hint})", () => {
   });
   it("anything else: its message", () => {
     expect(draftError({ code: "fetch", message: "the drafter could not be reached" })).toBe("the drafter could not be reached");
+  });
+});
+
+describe("C7-9 (#1617): examples to tap and the follow-up", () => {
+  it("has 4 to 5 examples, each short and with no price, size, stop, exit or figure", () => {
+    expect(IDEA_EXAMPLES.length).toBeGreaterThanOrEqual(4);
+    expect(IDEA_EXAMPLES.length).toBeLessThanOrEqual(5);
+    for (const e of IDEA_EXAMPLES) {
+      expect(e.length).toBeLessThan(80);
+      expect(e).not.toMatch(/%|\$|price|size|stop|exit|return|profit|loss/i);
+    }
+  });
+  it("sends the card in words, then the change; never longer than the box takes", () => {
+    const f = { ...DEFAULT_FIELDS, signals: ["mom_12_1", "calm"] };
+    const t = changeText(f, "  make it   monthly ");
+    expect(t).toMatch(/^The rule now: Each week after Tuesday's close, from the S&P 500, hold the 30 stocks/);
+    expect(t.endsWith(" Change: make it monthly")).toBe(true);
+    const long = changeText({ ...f, universe: "list", list: "x".repeat(40) }, "y".repeat(160));
+    expect(long.length).toBeLessThanOrEqual(IDEA_MAX);
+    expect(long.endsWith(`Change: ${"y".repeat(160)}`)).toBe(true);
   });
 });

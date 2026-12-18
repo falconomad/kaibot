@@ -152,17 +152,20 @@ describe("each fallback: the engine's minute ledger for the pot, the close marks
     expect(now.value).toBeCloseTo(20 * 158.68, 6);                  // shares times the price now
     expect(now.gain).toBeCloseTo(20 * (158.68 - 160.59), 6);        // against the average cost
     expect(now.gainPct).toBeCloseTo(((158.68 - 160.59) / 160.59) * 100, 9);
-    expect(now.day).toBeCloseTo(20 * (158.68 - 160.58), 6);         // today, against the previous close
-    expect(now.dayPct).toBeCloseTo(((158.68 - 160.58) / 160.58) * 100, 9);
+    // W6-8 (#1598): today, against the book's close mark (160.62, what the pot's day change starts from), not the
+    // IEX bar's close (160.58), so the rows add up to the pot's change
+    expect(now.day).toBeCloseTo(20 * (158.68 - 160.62), 6);
+    expect(now.dayPct).toBeCloseTo(((158.68 - 160.62) / 160.62) * 100, 9);
+    expect(now.day).toBeCloseTo(live!.dayPnl - BOOK.positions.filter((p) => p.symbol !== "XOM").reduce((a, p) => a + p.qty * (live!.by[p.symbol].price - p.mark), 0), 6);
     expect(now.share).toBeCloseTo((20 * 158.68) / 94773.29, 9);     // of the live pot, not of the close
     expect(markOf(live, "NVDA")).toBeNull();
   });
 
-  it("a holding with no previous close at the broker has a value and a gain, and no change today", () => {
+  it("a holding with no previous close at the broker has a value and a gain, and today's change from the book's close (W6-8)", () => {
     const live = liveBook(BOOK, marks({ XOM: [20, 158.68, null] }), ov(), NOW);
     const v = holdingView(BOOK.positions.find((p) => p.symbol === "XOM")!, BOOK, markOf(live, "XOM"));
     expect(v.value).toBeCloseTo(3173.6, 6);
-    expect(v).toMatchObject({ day: null, dayPct: null });
+    expect(v.day).toBeCloseTo(20 * (158.68 - 160.62), 6);
   });
 });
 

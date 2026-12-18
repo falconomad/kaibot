@@ -42,7 +42,10 @@ PINNED_MODEL = "claude-sonnet-5-5"
 # Amendment 1 (A6-3, #1513, 17 Dec 2026): the fingerprint of 22 Nov (1c5c8833...) never produced a record (every
 # call with it was refused by the API, A6-1); it is replaced by the review as now sent (preopen-v2, tool mode auto
 # with a strict tool, effort low, max_tokens 6000), which the fingerprint now covers.
-FROZEN_FINGERPRINT = "d1fd85c3f7eeb051c2a03ffa8fe8ec5e6d6291de21147370bad81803d063e4fa"
+# Amendment 2 (A6-6, #1516, 17 Dec 2026): the masked arm also masks brands, products, people, former names and
+# tickers in any case (mask-v2), and the fingerprint covers the mask version; d1fd85c3... (Amendment 1) produced no
+# record and had no live golden run, and is replaced.
+FROZEN_FINGERPRINT = "8594e73dae98c8f469b53a161468ee8548a1d38cb07cd1e1ebe559ae2abe6c3b"
 FREEZE_DATE = date(2026, 11, 22)
 HORIZON = 5
 LOOKS = (25, 50)

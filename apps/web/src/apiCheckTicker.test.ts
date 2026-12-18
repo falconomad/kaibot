@@ -198,6 +198,22 @@ describe("POST /api/check-ticker", () => {
     expect(young.body.check.reason).toBe("NBIS has only 30 trading days of price history; Kaibot needs at least 60.");
   });
 
+  it("W6-33 b (#1599): a broker that does not answer in time is a failed attempt inside the deadline, not a cut-off call", async () => {
+    const s = stub();
+    const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith(PAPER_URL)) return new Promise<Response>(() => {}); // never answers
+      return s.f(input, init);
+    }) as typeof fetch;
+    const t = Date.now();
+    const resp = await handle(req(), ENV, slow, NOW, 4200); // 4.2 s budget: 0.2 s for the reads, 4 s kept for the answer
+    all.push(...s.calls);
+    const body = JSON.parse(await resp.text());
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(body.status).toBe("failed");
+    const ans = s.calls.find((c) => c.url.endsWith("/kb_ticker_check_answer"))!.body;
+    expect(ans).toMatchObject({ p_status: "failed", p_detail: { error: "TimeoutError", checked_by: "vercel" } });
+  });
+
   it("an unreadable broker is a failed attempt (the RPC counts it and errors after 3), never a refusal", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const o of [{ assetStatus: 500 }, { barsStatus: 429 }]) {

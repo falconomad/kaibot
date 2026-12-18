@@ -147,6 +147,7 @@ def main(argv: list[str] | None = None) -> dict:
     data_dir = Path(a.data)
     trials_mod.guard(BOOK)  # #472: the book and its sleeve are registered before any data is read
     trials_mod.guard(SLEEVE)
+    trials_path = trials_mod.script_registry(a.trials, data_dir, fixture=a.fixture)  # S6-6 (#1570)
     holdout.enforce(script=__file__, end=a.end, rule=BOOK, opening=a.open_holdout, data=data_dir)
     pre_book, pre_sleeve = prereg_mod.load(BOOK), prereg_mod.load(SLEEVE)
     cfg, profiles = ic.load(), load_profiles()
@@ -228,14 +229,44 @@ def main(argv: list[str] | None = None) -> dict:
     source = {"engine": "simbroker", "cost_model": core_run.COST_MODEL, "data_repairs": universe == "pit",
               "benchmark": "spy_total_return" if have_tr else "spy_price_only",
               "fill": "close"}  # #876: run_daily's near-close orders fill at the closing print (not at_1550)
-    trials_path = None if a.trials == "" else Path(a.trials or data_dir / "trials.jsonl")
-    reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     bills = tbill_mod.find(data_dir)
     run_at = datetime.now(UTC)
 
     def account(label: str, **kw) -> g3.Account:
         s = core_run.series(runs[label][0], data)
         return g3.Account(s["net"], spy, s["exposure"], s["costs"], universe=uni, **kw)
+
+    code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                              cwd=ROOT).stdout.strip()
+    cap_tag = "" if override is None else f"_cap{override:g}"
+    tag = f"{BOOK}_{JUDGED}_{universe}{cap_tag}_{run_at.strftime('%Y%m%dT%H%M%S')}"
+    window = [str(data.dates[i0]), str(data.dates[i1])]
+    pre_sha = {BOOK: pre_book.sha256, SLEEVE: pre_sleeve.sha256}
+    if trials_path is not None:
+        # S6-3 (#1567), S6-6 (#1570): the run's rows go into the registry BEFORE the sleeve and the book are judged
+        # and before any number is written: S4 and B2 count this run from the registry itself (no unlogged
+        # correction), and a crash cannot leave a seen result unlogged
+        for label, (_, row) in runs.items():
+            name = SLEEVE if row["part"] == "sleeve" else BOOK
+            trials_mod.append(trials_path, {
+                "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": name,
+                "variant": "engine_simbroker",
+                "label": f"engine {label}", "level": row["level"], "cost_model": core_run.COST_MODEL,
+                "universe_mode": universe, "code_sha": code_sha,
+                "prereg_sha256": pre_sha[name], "gate_sha": gate.sha, "n_trials": row["n_trials"],
+                "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"],
+                           "budget_pct": BUDGET if name == BOOK else None, "part": row["part"],
+                           "start_offset_sessions": row["start_offset_sessions"],
+                           "index_cap_pct": index_cap if name == BOOK else None,
+                           "max_index_pct": row["max_index_pct"]},
+                "window": window,
+                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
+                            # #702: a sleeve row logs the active-return Sharpe S4 takes its variance from (a book
+                            # is in no family, so its rows have none)
+                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, SLEEVE, account(label), bills)
+                            if name == SLEEVE else None,
+                            "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
+    reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
 
     sleeve_rep = g3.evaluate_sleeve(
         gate, rule=SLEEVE, account=account("sleeve|1x", control=control),
@@ -248,21 +279,14 @@ def main(argv: list[str] | None = None) -> dict:
         sleeves={SLEEVE: sleeve_rep["verdict"]}, prereg=pre_book, source=source, registry=reg, first_run_at=run_at,
         control_books={k: (core_run.series(runs[b][0], data)["net"], core_run.series(runs[c][0], data)["net"])
                        for k, (b, c) in pairs.items()},  # #706: B7
-        tbill=bills, as_of=run_at, ran_budgets=check["engine"],  # #547: the budgets the engine ran
-        # #701: this run's own configurations count in B2's N, before its rows are appended below
-        unlogged_configurations=sum(row["n_trials"] for _, row in runs.values() if row["part"] != "sleeve")
-        if trials_path is not None else 0)
-    code_sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                              cwd=ROOT).stdout.strip()
-    cap_tag = "" if override is None else f"_cap{override:g}"
-    tag = f"{BOOK}_{JUDGED}_{universe}{cap_tag}_{run_at.strftime('%Y%m%dT%H%M%S')}"
+        tbill=bills, as_of=run_at, ran_budgets=check["engine"])  # #547: the budgets the engine ran
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "book": BOOK, "sleeve": SLEEVE,
-           "index_cap_pct": index_cap, "prereg_sha256": {BOOK: pre_book.sha256, SLEEVE: pre_sleeve.sha256},
+           "index_cap_pct": index_cap, "prereg_sha256": pre_sha,
            "gate_sha": gate.sha,
            "holdout": holdout.stamp(None),
            "data_snapshot": snapshot.store_snapshot(data_dir),  # #1245
            "budgets": check, "universe": universe, "data": info,
-           "window": [str(data.dates[i0]), str(data.dates[i1])], "control_runs": a.control_runs,
+           "window": window, "control_runs": a.control_runs,
            "source": source, "rows": [row for _, row in runs.values()], "control": control,
            # #706: the control book, and which rows the rescore pairs at each start offset
            "control_book": {"control": "sleeve_budget_in_spy", "core_cap_pct": index_cap, "budget_pct": BUDGET,
@@ -279,26 +303,6 @@ def main(argv: list[str] | None = None) -> dict:
         pd.DataFrame(r.book.daily).to_csv(out_dir / tag / f"daily_{label.replace('|', '_')}.csv", index=False)
     (out_dir / f"{tag}.json").write_text(json.dumps(out, indent=1, default=str))
     (out_dir / f"{tag}.md").write_text(g3.render_book(book_rep) + "\n" + g3.render_sleeve(sleeve_rep))
-    if trials_path is not None:
-        for label, (_, row) in runs.items():
-            name = SLEEVE if row["part"] == "sleeve" else BOOK
-            trials_mod.append(trials_path, {
-                "ts": out["run_at"], "trial_id": f"{tag}_{label}", "strategy": name, "variant": "engine_simbroker",
-                "label": f"engine {label}", "level": row["level"], "cost_model": core_run.COST_MODEL,
-                "universe_mode": universe, "code_sha": code_sha,
-                "prereg_sha256": out["prereg_sha256"][name], "gate_sha": gate.sha, "n_trials": row["n_trials"],
-                "params": {"spec": row["spec"], "fill": row["fill"], "cost_multiple": row["cost"],
-                           "budget_pct": BUDGET if name == BOOK else None, "part": row["part"],
-                           "start_offset_sessions": row["start_offset_sessions"],
-                           "index_cap_pct": index_cap if name == BOOK else None,
-                           "max_index_pct": row["max_index_pct"]},
-                "window": out["window"],
-                "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            # #702: a sleeve row logs the active-return Sharpe S4 takes its variance from (a book
-                            # is in no family, so its rows have none)
-                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, SLEEVE, account(label), bills)
-                            if name == SLEEVE else None,
-                            "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
     print(f"sleeve: {sleeve_rep['verdict']}; book: {book_rep['verdict']}; report {out_dir / tag}.json", flush=True)
     out["file"] = str(out_dir / f"{tag}.json")
     return out

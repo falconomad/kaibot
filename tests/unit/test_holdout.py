@@ -370,7 +370,7 @@ def test_the_momentum_band_run_refuses_the_hold_out(tmp_path: Path, monkeypatch)
     import trend_momentum_band
 
     with pytest.raises(SystemExit) as e:
-        trend_momentum_band.main(["--data", str(tmp_path), "--end", "2025-02-28", "--trials", ""])
+        trend_momentum_band.main(["--data", str(tmp_path), "--end", "2025-02-28"])
     assert str(e.value.code).startswith("hold-out: trend_momentum_band.py would read to 2025-02-28")
 
 
@@ -386,7 +386,7 @@ def test_the_screen_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     f.write_text(yaml.safe_dump({"id": "h", "date": "2026-11-22", "family": "cross_sectional_momentum",
                                  "candidates": [{"name": "screen_x", "signal": "momentum"}]}))
     with pytest.raises(SystemExit) as e:
-        screen_batch.main(["--batch", str(f), "--data", str(tmp_path / "d"), "--end", "2025-06-30", "--trials", ""])
+        screen_batch.main(["--batch", str(f), "--data", str(tmp_path / "d"), "--end", "2025-06-30"])
     assert str(e.value.code).startswith("hold-out: screen_batch.py would read to 2025-06-30")
 
 
@@ -398,7 +398,7 @@ def test_the_gbm_overlay_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     import trend_momentum_gbm
 
     with pytest.raises(SystemExit) as e:
-        trend_momentum_gbm.main(["--data", str(tmp_path), "--end", "2025-03-31", "--trials", ""])
+        trend_momentum_gbm.main(["--data", str(tmp_path), "--end", "2025-03-31"])
     assert str(e.value.code).startswith("hold-out: trend_momentum_gbm.py would read to 2025-03-31")
 
 def test_the_index_core_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
@@ -408,7 +408,7 @@ def test_the_index_core_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     import index_core
 
     with pytest.raises(SystemExit) as e:
-        index_core.main(["--data", str(tmp_path), "--end", "2025-06-30", "--trials", ""])
+        index_core.main(["--data", str(tmp_path), "--end", "2025-06-30"])
     assert str(e.value.code).startswith("hold-out: index_core.py would read to 2025-06-30, inside the hold-out")
     assert list(tmp_path.iterdir()) == []
 
@@ -420,6 +420,6 @@ def test_the_combined_book_run_refuses_the_hold_out(tmp_path: Path, monkeypatch)
     import index_core_book
 
     with pytest.raises(SystemExit) as e:
-        index_core_book.main(["--data", str(tmp_path), "--end", "2025-03-31", "--trials", ""])
+        index_core_book.main(["--data", str(tmp_path), "--end", "2025-03-31"])
     assert str(e.value.code).startswith("hold-out: index_core_book.py would read to 2025-03-31")
     assert list(tmp_path.iterdir()) == []

@@ -8,7 +8,7 @@
 //   and only delayed_sip for the next hour. Never anything but a GET to that one address.
 // - At most one upstream read a minute per instance; the answer is {available, as_of, window, feed, prints}.
 import { describe, expect, it } from "vitest";
-import { EXCLUDED_CONDITIONS, MAX_CALLERS, MIN_GAP_MS, SNAPSHOTS_URL, cacheFor, handle, newCache, printsOf, snapshotsUrl, windowStart } from "../api/extended";
+import { EXCLUDED_CONDITIONS, MAX_CALLERS, MIN_GAP_MS, SNAPSHOTS_URL, cacheFor, handle, newCache, printsOf, snapshotsUrl, windowNow, windowStart } from "../api/extended";
 import { extWindow } from "../api/_extsession";
 import SOURCE from "../api/extended.ts?raw";
 import VERCEL from "../vercel.json";
@@ -193,5 +193,17 @@ describe("D4-9: the latest trade belongs to the window it is shown in", () => {
     expect(cacheFor("Bearer abc.def.ghi", m)).not.toBe(a);   // unreadable token: its own cache
     for (let i = 0; i < MAX_CALLERS + 3; i++) cacheFor(tok(`x${i}`), m);
     expect(m.size).toBe(MAX_CALLERS);
+  });
+});
+
+describe("W6-35 (#1599): the server's window follows the NYSE calendar", () => {
+  it("an early close (24 Dec 2026, 13:00 ET): after hours from 13:00, not 16:00", () => {
+    expect(windowNow(Date.parse("2026-12-24T18:30:00Z"))).toBe("after"); // 13:30 ET
+    expect(windowNow(Date.parse("2026-12-24T17:30:00Z"))).toBeNull();    // 12:30 ET, the session
+  });
+  it("a weekday holiday (Christmas): no pre-market or after hours; the overnight session still counts", () => {
+    expect(windowNow(Date.parse("2026-12-25T12:00:00Z"))).toBeNull();    // 07:00 ET
+    expect(windowNow(Date.parse("2026-12-25T22:00:00Z"))).toBeNull();    // 17:00 ET
+    expect(windowNow(Date.parse("2026-11-27T02:00:00Z"))).toBe("overnight"); // Thanksgiving, 21:00 ET: the overnight session
   });
 });

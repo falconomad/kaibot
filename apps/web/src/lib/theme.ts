@@ -42,9 +42,9 @@ export function applyTheme(doc: Document | undefined = typeof document === "unde
   const html = doc?.documentElement;
   if (!html) return t;
   if (html.dataset.theme !== t) html.dataset.theme = t;
-  const meta = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  // index.html has one per device scheme (D7-8); the theme chosen here wins over the device's, so both get its colour
   const paper = doc.defaultView?.getComputedStyle(html).getPropertyValue("--paper").trim();
-  if (meta && paper) meta.content = paper;
+  if (paper) for (const meta of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) if (meta.content !== paper) meta.content = paper;
   return t;
 }
 

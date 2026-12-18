@@ -11,7 +11,7 @@
 // 5. SPY (stakeholder, 24 Nov 2026): its last trade and the close of the session before it, in the same snapshots
 //    call; a SPY it cannot read never fails the positions.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DATA_URL, KEEP_MS, MAX_HELD, MIN_GAP_MS, SNAPSHOTS_URL, TIMEOUT_MS, handle, newCache, snapshotsUrl, spyOf } from "../api/marks";
+import { DATA_URL, KEEP_MS, MAX_CALLERS, MAX_HELD, MIN_GAP_MS, SNAPSHOTS_URL, TIMEOUT_MS, cacheFor, handle, newCache, snapshotsUrl, spyOf } from "../api/marks";
 
 import SOURCE from "../api/marks.ts?raw";
 import VERCEL from "../vercel.json";
@@ -36,7 +36,9 @@ const snap = (p = 662.1, t = "2026-11-19T17:39:59.5Z", daily = bar("2026-11-19T0
   minuteBar: bar("2026-11-19T17:39:00Z", p), dailyBar: daily, prevDailyBar: prev });
 const SNAPS = { SPY: snap(), XOM: snap(158.68, "2026-11-19T17:39:58Z", bar("2026-11-19T05:00:00Z", 159), bar("2026-11-18T05:00:00Z", 160.58)),
   ABBV: snap(282.365, "2026-11-19T17:39:57Z", bar("2026-11-19T05:00:00Z", 283), bar("2026-11-18T05:00:00Z", 286.01)) };
-const MARKS = [{ symbol: "ABBV", qty: 5, price: 282.365, prev_close: 286.01 }, { symbol: "XOM", qty: 20, price: 158.68, prev_close: 160.58 }];
+// W6-5 (#1579): each stock carries its own last trade's time and the session its previous close closed
+const MARKS = [{ symbol: "ABBV", qty: 5, price: 282.365, prev_close: 286.01, as_of: "2026-11-19T17:39:57.000Z", prev_session: "2026-11-18" },
+  { symbol: "XOM", qty: 20, price: 158.68, prev_close: 160.58, as_of: "2026-11-19T17:39:58.000Z", prev_session: "2026-11-18" }];
 const SPY = { price: 662.1, as_of: "2026-11-19T17:39:59.500Z", prev_close: 659.3, prev_session: "2026-11-18" };
 
 type Call = { url: string; method: string; body: string | null; headers: Record<string, string>; signal: AbortSignal | null };
@@ -194,14 +196,14 @@ describe("GET /api/marks: who may ask", () => {
 });
 
 describe("GET /api/marks: the answer", () => {
-  it("is {available, as_of, positions:[{symbol, qty, price, prev_close}], spy} with numbers, and nothing else", async () => {
+  it("is {available, as_of, positions:[{symbol, qty, price, prev_close, as_of, prev_session}], spy} with numbers, and nothing else", async () => {
     const i = instance();
     const r = await i.get();
     expect(r.body).toEqual({ available: true, as_of: "2026-11-19T17:40:00.000Z", positions: MARKS, spy: SPY });
     expect(Object.keys(r.body)).toEqual(["available", "as_of", "positions", "spy"]);
     expect(Object.keys(r.body.spy)).toEqual(["price", "as_of", "prev_close", "prev_session"]);
     expect(r.text).not.toMatch(/latestQuote|minuteBar|"ap"|"bp"/);
-    for (const p of r.body.positions) expect(Object.keys(p)).toEqual(["symbol", "qty", "price", "prev_close"]);
+    for (const p of r.body.positions) expect(Object.keys(p)).toEqual(["symbol", "qty", "price", "prev_close", "as_of", "prev_session"]);
     // nothing else of the book: no cost, no rule, no run
     expect(r.text).not.toMatch(/avg_cost|rule|trend_momentum|run_id|opened_session/);
     expect(r.resp.headers.get("cache-control")).toBe("no-store"); // never kept by a CDN: it is the owner's alone
@@ -248,7 +250,8 @@ describe("GET /api/marks: the answer", () => {
     const snaps = { SPY: snap(), NBIS: { ...snap(101.5), dailyBar: null, prevDailyBar: null }, TSLA: snap(400, "2026-11-19T17:39:00Z", bar("2026-11-19T05:00:00Z", 401), bar("2026-11-18T05:00:00Z", 410)) };
     const i = instance({ book, snaps });
     const r = await i.get();
-    expect(r.body.positions).toEqual([{ symbol: "NBIS", qty: 3, price: 101.5, prev_close: null }, { symbol: "TSLA", qty: -2, price: 400, prev_close: 410 }]);
+    expect(r.body.positions).toEqual([{ symbol: "NBIS", qty: 3, price: 101.5, prev_close: null, as_of: "2026-11-19T17:39:59.500Z", prev_session: null },
+      { symbol: "TSLA", qty: -2, price: 400, prev_close: 410, as_of: "2026-11-19T17:39:00.000Z", prev_session: "2026-11-18" }]);
     expect(symbolsOf(anyAlpaca(i.calls)[0])).toEqual(["SPY", "NBIS", "TSLA"]);
   });
 
@@ -285,7 +288,7 @@ describe("GET /api/marks: the request budget", () => {
     i.at(10_000);
     i.set({ snaps: { ...SNAPS, XOM: snap(159.1, "2026-11-19T17:40:09Z", bar("2026-11-19T05:00:00Z", 159), bar("2026-11-18T05:00:00Z", 160.58)) } });
     const next = await i.get();
-    expect(next.body).toEqual({ available: true, as_of: "2026-11-19T17:40:10.000Z", positions: [MARKS[0], { symbol: "XOM", qty: 20, price: 159.1, prev_close: 160.58 }], spy: SPY });
+    expect(next.body).toEqual({ available: true, as_of: "2026-11-19T17:40:10.000Z", positions: [MARKS[0], { symbol: "XOM", qty: 20, price: 159.1, prev_close: 160.58, as_of: "2026-11-19T17:40:09.000Z", prev_session: "2026-11-18" }], spy: SPY });
     expect(anyAlpaca(i.calls)).toHaveLength(2); // SPY in the same call: one Alpaca call per 10 s, no more
     expect(rpcs(i.calls).filter((n) => n === "kb_me")).toHaveLength(6); // the owner check is not cached
     expect(rpcs(i.calls).filter((n) => n === "kb_book")).toHaveLength(2); // the book is read once per window
@@ -511,5 +514,33 @@ describe("vercel.json", () => {
   it("lists the function, with a short limit, and the SPA rewrite does not catch it", () => {
     expect(cfg.functions["api/marks.ts"].maxDuration).toBeLessThanOrEqual(10);
     expect(new RegExp(`^${cfg.rewrites[0].source}$`).test("/api/marks")).toBe(false);
+  });
+});
+
+// X7-7 (#1681): inside the 10 s window an answer goes back only to the account it was read for (as api/extended.ts).
+describe("one cache per caller", () => {
+  it("by the session's user id; an unreadable token has its own; at most MAX_CALLERS kept", () => {
+    const tok = (sub: string) => `Bearer h.${btoa(JSON.stringify({ sub })).replace(/=+$/, "")}.s`;
+    const m = new Map();
+    const a = cacheFor(tok("u1"), m), b = cacheFor(tok("u2"), m);
+    expect(a).not.toBe(b);
+    expect(cacheFor(tok("u1"), m)).toBe(a);
+    expect(cacheFor("Bearer abc.def.ghi", m)).not.toBe(a);
+    for (let i = 0; i < MAX_CALLERS + 3; i++) cacheFor(tok(`x${i}`), m);
+    expect(m.size).toBe(MAX_CALLERS);
+  });
+  it("the route uses the caller's cache when none is given", () => {
+    expect(SOURCE).toContain("cache ?? cacheFor(auth)");
+    expect(SOURCE).not.toMatch(/const CACHE = newCache\(\)/);
+  });
+});
+
+describe("W6-5 (#1579): each held stock's own trade time", () => {
+  it("a stock that last traded yesterday says so: its as_of is yesterday's trade and its previous close the day before", async () => {
+    const snaps = { ...SNAPS, ABBV: snap(282.365, "2026-11-18T20:59:00Z", bar("2026-11-18T05:00:00Z", 283), bar("2026-11-17T05:00:00Z", 280)) };
+    const r = await instance({ snaps }).get();
+    expect(r.body.positions[0]).toEqual({ symbol: "ABBV", qty: 5, price: 282.365, prev_close: 280, as_of: "2026-11-18T20:59:00.000Z", prev_session: "2026-11-17" });
+    // the answer's own as_of stays the time of the read: the page tests each price by the price's own time
+    expect(r.body.as_of).toBe("2026-11-19T17:40:00.000Z");
   });
 });

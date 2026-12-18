@@ -12,7 +12,8 @@ import { useId, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { cleanEmailCode, isEmailCode } from "../lib/emailcode";
 
-export default function CodeEntry({ email }: { email: string }) {
+/** `action`: the button's words ("Sign in"; "Finish registering" on the invite page, X7-2 #1672). */
+export default function CodeEntry({ email, action = "Sign in" }: { email: string; action?: string }) {
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const id = useId();
@@ -37,7 +38,7 @@ export default function CodeEntry({ email }: { email: string }) {
         onKeyDown={(e) => { if (e.key === "Enter") void check(e); }} />
       {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">That code didn't work. Check the digits, or ask for a new email: a code works once and expires in an hour.</p>}
       <button type="button" className="primary" disabled={!isEmailCode(code) || state === "checking"} onClick={(e) => void check(e)}>
-        {state === "checking" ? "Checking…" : "Sign in"}</button>
+        {state === "checking" ? "Checking…" : action}</button>
     </div>
   );
 }

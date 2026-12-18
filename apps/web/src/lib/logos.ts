@@ -11,6 +11,8 @@
 // has loaded is kept decoded in memory for the page's life (keepImage), so a tile that mounts again draws it at once,
 // on its stored colour, with no placeholder and no fade. Across restarts the service worker keeps the tickerlogos files
 // in its own Cache Storage bucket (pwa/sw.ts). Images never go to localStorage.
+// P7-9 (#1640), X7-6 (#1681): the browser loads every one of these images from kaibo's own /api/logo (ownLogoUrl,
+// api/logo.ts), never from the outside hosts named here; their URLs stay the logos' names (fallback order, colours).
 import KNOWN from "virtual:kb-logo-meta";
 
 export const TICKERLOGOS = "https://cdn.tickerlogos.com/";
@@ -24,6 +26,22 @@ const HOST = /^(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<
 
 export const isDomain = (d: unknown): d is string => typeof d === "string" && HOST.test(d);
 export const tickerLogo = (domain: string) => TICKERLOGOS + domain;
+
+/** P7-9 (#1640), X7-6 (#1681): the address the browser really loads a logo from: kaibo's own /api/logo (api/logo.ts),
+ *  which fetches the same upstream image server-side and lets the CDN keep it, so no tile tells an outside host which
+ *  stocks are on screen. The upstream URL stays the logo's name everywhere else (fallback order, tile colours, the
+ *  in-memory image cache). An address of no known source is returned as it is. */
+export function ownLogoUrl(upstream: string): string {
+  if (upstream.startsWith(TICKERLOGOS)) {
+    const d = upstream.slice(TICKERLOGOS.length);
+    return isDomain(d) ? `/api/logo?t=${d}` : upstream;
+  }
+  const fh = /^https:\/\/static(2|9)\.finnhub\.io\/file\/publicdatany\/finnhubimage\/stock_logo\/([A-Z0-9.]{1,16})\.png$/.exec(upstream);
+  if (fh) return `/api/logo?f=${fh[2]}${fh[1] === "9" ? "&h=9" : ""}`;
+  const fmp = /^https:\/\/financialmodelingprep\.com\/image-stock\/([A-Z]{1,5}(?:\.[A-Z])?)\.png$/.exec(upstream);
+  if (fmp) return `/api/logo?m=${fmp[1]}`;
+  return upstream;
+}
 
 // ------------------------------------------------------------------ storage (never throws)
 function readStore<T>(key: string): Record<string, T> {

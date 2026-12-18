@@ -5,7 +5,7 @@ import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { LimitMeters } from "../components/LimitMeters";
-import { PotChart, RANGES, type RangeKey, chartCaption, rangesFor } from "../components/PotChart";
+import { PotChart, RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
 import { BOOK_LEVELS, LEVELS, curve, stats } from "../lib/model";
 import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
@@ -108,6 +108,11 @@ const Chevron = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
 );
 
+/** S7-16 (#1653): the words after a range's change ("+$412.10 (+0.43%) past week"). */
+const RANGE_WORDS: Record<Exclude<RangeKey, "ALL">, string> = { "1W": "past week", "1M": "past month", "3M": "past 3 months" };
+/** A day's change in per cent as `changePct` writes it: a tiny move is not "0.00%". */
+const pctPrecise = (p: number) => changePct(100 + p, 100) || "0.0%";
+
 export function Live() {
   const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link } = useRunCtx();
   // P7-1 / S7-5 (#1632, #1645): the pot, the chart and the holdings come from the overview, the book and the pot line;
@@ -198,6 +203,8 @@ export function Live() {
   const next = nextAction({ run, detail: beat?.detail, engine: chip, held: book?.positions.length ?? 0,
     events: (healthCache.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id), calendar: calendar.data?.sessions });
   const chartStart = range === "ALL" ? run.amount_usd : shown[0]?.pot ?? run.amount_usd;
+  // S7-16: the chosen range's change, from the first point the chart shows to the pot now
+  const rangeChange = range !== "ALL" && shown.length ? { usd: pot - chartStart, pct: changePct(pot, chartStart) || "0.0%", words: RANGE_WORDS[range] } : null;
   // W-4 (third audit): under the legend at every width, how much of the pot is in stocks and how much is cash (the SPY
   // line beside it is fully invested). The share of the pot on screen, from the same source as the pot (lib/marks.ts);
   // "at the last close" only when the pot is today's and the share could only be read from the last booked close.
@@ -216,14 +223,17 @@ export function Live() {
           {/* `from`: a change of source (live prices, the engine's row, a close) is not a move of the market: no tint */}
           <div className="hero num"><Tick value={pot} from={src}>{money(pot)}</Tick></div>
           <div className="num home-change">
-            <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time</Tick>
-            {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
+            {/* S7-16 (#1653): each change in dollars and per cent; with a range chosen on the chart, the second figure is
+                that range's change, so the buttons show a result and not only another line */}
+            <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time <span className="home-pct">({changePct(pot, run.amount_usd) || "0.0%"})</span></Tick>
+            {rangeChange ? <span className={`home-range ${tone(rangeChange.usd)}`} role="status">{signedMoney(rangeChange.usd)} {rangeChange.words} <span className="home-pct">({rangeChange.pct})</span></span>
+              : live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel} <span className="home-pct">({pctPrecise(live.dayPct)})</span></Tick>}
             {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
                 Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
-            {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>}
+            {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt, true, end?.spyGap)}</span>}
             {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
-            {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
+            {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt, true, end?.spyGap)}</span>}
           </div>
           <FreshNote f={potFresh} what="Pot" />
           {run.kind === "paper" && !ended && <ExtendedPot v={ext} />}
@@ -239,7 +249,29 @@ export function Live() {
       </div>
       </ErrorBoundary>
 
-      {/* M-5 (audit 4, #1232): the pot and today's change come first, under the shell's red bar; the notices follow it,
+      {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
+      <div className="home-cols">
+      <ErrorBoundary name="Pot chart">
+      <section aria-label="Pot over time" className="home-chart">
+        <PotChart data={shown} start={chartStart} compact caption={run.kind === "paper" ? caption ?? "" : null} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
+          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
+          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
+            : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
+          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
+        {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
+          {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
+          {/* S7-16: beside the buttons too, where the finger is (on a phone the pot's lines are above the screen by now) */}
+          {rangeChange && <span className={`range-result num ${tone(rangeChange.usd)}`} aria-hidden="true">{signedMoney(rangeChange.usd)} ({rangeChange.pct})</span>}
+        </div>}
+      </section>
+      </ErrorBoundary>
+
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
+      </div>
+      {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
+          chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
+          A halt or a red limit still shows at once in the shell's red bar and the header chip.
+          M-5 (audit 4, #1232): the pot and today's change come first, under the shell's red bar; the notices follow it,
           one line each (their sheets say the rest), and the earnings card is never above the pot. At 320x568 with a
           halt, "No decision today", the experiment and the earnings card the pot had moved under the tab bar. */}
       <div className="home-notices">
@@ -254,23 +286,6 @@ export function Live() {
       {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
       </div>
 
-      {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
-      <div className="home-cols">
-      <ErrorBoundary name="Pot chart">
-      <section aria-label="Pot over time" className="home-chart">
-        <PotChart data={shown} start={chartStart} compact caption={caption} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
-          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
-          base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
-            : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
-          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
-        {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
-          {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
-        </div>}
-      </section>
-      </ErrorBoundary>
-
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
-      </div>
       {note && <DailyNoteCard note={note} />}
       {run.kind === "replay" && (
         <section className="card" aria-labelledby="last-h">
@@ -286,10 +301,10 @@ export function Live() {
         <div className="home-details-body">
           <div className="kv">
             <span title={SPY_PRICE_ONLY}>S&amp;P 500 (SPY) price, same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
-            <span>{vsSpyText(vsSpy, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSpy))}</span>
+            <span>{vsSpyText(vsSpy, spyAt, false, end?.spyGap)}</span><span /><span className="v num">{money(Math.abs(vsSpy))}</span>
             {vsSame !== null && samePct !== null && <>
               <span title={SAME_AMOUNT_NOTE}>The same amount in SPY (at the pot&apos;s invested share){spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{samePct >= 0 ? "+" : ""}{pct(samePct)}</span>
-              <span>{vsSameText(vsSame, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSame))}</span>
+              <span>{vsSameText(vsSame, spyAt, false, end?.spyGap)}</span><span /><span className="v num">{money(Math.abs(vsSame))}</span>
             </>}
           </div>
           {vsSame !== null && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}

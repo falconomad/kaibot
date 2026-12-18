@@ -193,6 +193,17 @@ scripts:
     flags:
       --max: '[1-3]'
 
+  # #1619 (audit 7 B7-2, PR #1694, migration 0086): the rule builder's "what this rule would pick today". Signs in as
+  # the HELPER (helper.env; refused if it holds a service key), reads the last finished session through the live
+  # engine's point-in-time loader (rows <= that close only) and publishes each stock's PLACE in each signal's order
+  # through kb_helper_rule_preview_publish (once per session; a value, return or price key is refused by the
+  # database). No result, no trial, no hold-out read, no --env, no writes, no lease, no engine. Safe to repeat: a
+  # second run of the same session changes nothing. --dry-run computes and sends nothing.
+  kaibot.evaluation.rule_preview:
+    timeout_min: 20
+    flags:
+      --dry-run: null
+
   # The golden set's stub run only: --live spends money (stakeholder decision) and --record writes a tracked file.
   kaibot.agents.evalset.golden:
     timeout_min: 20

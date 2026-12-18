@@ -31,6 +31,7 @@ import { ReconcileAccept } from "../components/ReconcileAccept";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { safetyLine } from "../lib/safetyline";
+import { CHECK_DOT, CHECK_WORD, accountCheck, guardCheck, type CheckState } from "../lib/safetychecks";
 import { nextAction } from "../lib/nextaction";
 import { Controls } from "./Controls";
 
@@ -236,8 +237,10 @@ export function Health() {
   const chip = engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events);
   const ts = run.kind === "paper" ? tradingState(run, { pending_commands: [], halts_today: [], ...(overview ?? {}), heartbeat: h.heartbeat }, h.events) : null;
   const d = (engine?.detail ?? {}) as Record<string, unknown>;
-  const wd = (watchdog?.detail ?? {}) as Record<string, unknown>;
-  const wdOk = !!watchdog && ageS(watchdog.ts) <= PROC.watchdog.staleS;
+  // W6-7 (#1581): ok / problem / not known / asleep, the engine's asleep rule for the backup guard too
+  const guard = guardCheck({ beat: watchdog, ageS: watchdog ? ageS(watchdog.ts) : null, asleep: chip.asleep && !chip.live,
+    ageText: watchdog ? ageText(ageS(watchdog.ts)) : null, stateWord: procState });
+  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: chip.asleep && !chip.live, at: beatTs ? clock(beatTs) : null });
   const exps = experimentsOf(h.heartbeat).filter((e) => e.experiment);
   const md = multiDayFrom(engineDetail(h.heartbeat));
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
@@ -293,15 +296,16 @@ export function Health() {
       <ul className="rows">
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
-        <CheckRow ok={chip.live || chip.asleep} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
+        <CheckRow ok={chip.live ? "ok" : chip.asleep ? "asleep" : "problem"} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
           : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
           <p>{PROC.engine.what}.</p>
           <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
             <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
             </div>
         </CheckRow>
-        <CheckRow ok={wdOk} name="Backup guard" line={watchdog ? `${procState(wd.state ?? "watching").toLowerCase()} · ${ageText(ageS(watchdog.ts))}` : "not reporting"}>
+        <CheckRow ok={guard.state} name="Backup guard" line={guard.line}>
           <p>{WATCHDOG_TEXT}</p>
+          {guard.state === "asleep" && <p className="muted">It runs on the same Mac as {NAME} and sleeps with it outside market hours. That is expected.</p>}
         </CheckRow>
         <CheckRow ok={h.deadman.armed} name="Last-resort stop" line={h.deadman.armed ? `Ready · ${lastDead ? `last check ${clock(lastDead.start)}` : "15:56 ET"}` : "Not ready"}>
           <p>{SAFETY_NET_TEXT}</p>
@@ -311,9 +315,10 @@ export function Health() {
             <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
         </CheckRow>
-        <CheckRow ok={d.account_clean !== false} name="Paper account" line={d.account_clean === false ? `Has positions or orders ${NAME} didn't place` : "Clean"}>
-          <p>{d.account_clean === false ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
-            : `The paper account holds only what ${NAME} placed.`}</p>
+        <CheckRow ok={account.state} name="Paper account" line={account.line}>
+          <p>{account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+            : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
+            : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.`}</p>
         </CheckRow>
         {recon ? (
           <CheckRow id="books" ok={recon.ok} name="Records and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
@@ -388,16 +393,17 @@ export function Health() {
 }
 
 /** One safety check: a dot, the name, one line; the detail opens in a sheet. */
-function CheckRow({ ok, name, line, children, id, ...ctl }: { ok: boolean; name: string; line: string; children: ReactNode; id?: string;
+function CheckRow({ ok, name, line, children, id, ...ctl }: { ok: boolean | CheckState; name: string; line: string; children: ReactNode; id?: string;
   open?: boolean; setOpen?: (v: boolean) => void }) {
   const [own, setOwn] = useState(false);
   const open = ctl.open ?? own, setOpen = ctl.setOpen ?? setOwn;
+  const st: CheckState = ok === true ? "ok" : ok === false ? "problem" : ok;
   return (
     <li id={id}>
       <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <i className="ok-dot" style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: ok ? "var(--up)" : "var(--down)" }} aria-hidden="true" />
+        <i className="ok-dot" data-state={st} style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: CHECK_DOT[st] }} aria-hidden="true" />
         <span className="row-mid"><b>{name}</b><span className="muted">{line}</span></span>
-        <span className="sr-only">{ok ? "OK" : "Problem"}</span>
+        <span className="sr-only">{CHECK_WORD[st]}</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={name}>{children}</Sheet>
     </li>
