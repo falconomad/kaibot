@@ -66,14 +66,15 @@ const TAPE: TapeItem[] = [
 ];
 
 describe("#1333 e: Activity for one stock (?symbol=)", () => {
-  it("shows only that stock's rows, with a chip that clears the choice", async () => {
+  it("shows only that stock's rows, in the search field (S7-22), whose × clears the choice", async () => {
     const seeds = [{ key: ["tape", run.id], data: TAPE, infinite: true }, { key: ["health"], data: { now: "2026-12-10T15:00:00Z", heartbeat: [], halts: [], events: [],
       deadman: { armed: true, jobs: [], runs: [] }, pending_commands: [] } }];
     await mount(<Tape />, { path: "/activity?symbol=biib", route: "/activity", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds });
     const heads = () => all(".act-rows .row-mid > b").map((b) => b.textContent);
     expect(heads()).toEqual(["Sold BIIB"]);
-    const chip = all<HTMLButtonElement>(".chip-btn").find((b) => b.textContent?.startsWith("BIIB"))!;
-    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(all<HTMLInputElement>('input[type="search"]')[0].value).toBe("BIIB");
+    const chip = all<HTMLButtonElement>("button.act-search-x")[0];
+    expect(chip.getAttribute("aria-label")).toBe("Only BIIB: show every stock");
     await activate(chip);
     expect(heads().sort()).toEqual(["Sold BIIB", "Sold PFE"]);
   });

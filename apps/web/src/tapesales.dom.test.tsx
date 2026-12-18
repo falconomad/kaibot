@@ -50,6 +50,18 @@ const start = (items: TapeItem[], events: Health["events"] = []) => mount(<Tape 
 const norm = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const rows = () => all<HTMLButtonElement>("ul.act-rows button.row")
   .map((b) => [norm(b.querySelector(".row-mid b")), norm(b.querySelector(".row-mid .muted")), norm(b.querySelector(".row-end"))].join(" | "));
+// S7-22 (#1657): a time most of a day's rows share is said once, in the day's header; this puts it back on each row
+const timedRows = () => {
+  let dayTime = "";
+  return all<HTMLLIElement>("ul.act-rows > li").map((li) => {
+    const h = li.querySelector(".day-head");
+    if (h) dayTime = norm(h.querySelector(".day-time")).match(/\d\d:\d\d \(\d\d:\d\d ET\)|\d\d:\d\d ET/)?.[0] ?? "";
+    const b = li.querySelector("button.row")!;
+    const line = norm(b.querySelector(".row-mid .muted"));
+    const own = /\d\d:\d\d (\(\d\d:\d\d ET\)|ET)$/.test(line);
+    return [norm(b.querySelector(".row-mid b")), own || !dayTime ? line : `${line} · ${dayTime}`, norm(b.querySelector(".row-end"))].join(" | ");
+  });
+};
 const row = (sym: string) => all<HTMLButtonElement>("ul.act-rows button.row").find((b) => (b.textContent ?? "").includes(sym))!;
 const chip = (label: string) => all<HTMLButtonElement>("button.chip-btn").find((b) => norm(b) === label)!;
 const sheet = () => norm(q('[role="dialog"]'));
@@ -96,7 +108,7 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("the audit's test: Orders equals Alpaca's FILL activities by symbol, side, shares, average price and minute (one row per order, #1325)", async () => {
     await start(TAPE);
     await activate(chip("Orders"));
-    const seen = rows().map((r) => {
+    const seen = timedRows().map((r) => {
       const m = r.match(/^(Bought|Sold) (\w+) \| (\d+) shares? at \$([\d.]+)(?: average)? · (?:.* · )?\d\d:\d\d \((\d\d:\d\d) ET\) \|/);
       expect(m, r).not.toBeNull();
       return `${m![2]} ${m![1] === "Sold" ? "sell" : "buy"} ${m![3]} ${m![4]} ${m![5]}`;
@@ -111,7 +123,7 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
     expect(seen).toEqual(want);
     expect(rows().find((r) => r.startsWith("Sold XOM"))).toContain("20 shares at $158.86 average · fell below its average · 2 fills");
     // the buys of 18 Nov filled at 15:59 ET, before the close: never "16:00", the minute the engine booked them
-    expect(rows().filter((r) => r.startsWith("Bought")).every((r) => r.includes("15:59"))).toBe(true);
+    expect(timedRows().filter((r) => r.startsWith("Bought")).every((r) => r.includes("15:59"))).toBe(true);
   });
 
   it("a sale the watchdog made is listed under Buys & sells from kb_health, before 0056, with its reason and time", async () => {

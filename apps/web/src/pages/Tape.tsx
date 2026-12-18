@@ -14,7 +14,7 @@ import { fmtR, haltText } from "../lib/derive";
 import { roomOutcome } from "../lib/roomview";
 import { causeText, exitText, explainSignal, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, haltTone } from "../lib/experiment";
-import { clock, dateEt, day, money, px, signedMoney, shares } from "../lib/fmt";
+import { clock, dateEt, day, money, px, signedMoney, shares, timeEt } from "../lib/fmt";
 import { ExperimentSheetBody, experimentsOf } from "../components/Experiment";
 import { StatusRow } from "../components/Home";
 import { HaltSheetBody } from "../components/HaltChip";
@@ -67,22 +67,48 @@ function fillWhy(it: Fill) {
 /** A tape item's time to show and sort by: a fill's broker time when it has one (#884), else the item's own. */
 const itemTs = (it: Item) => (it.kind === "fill" ? fillTime(it).ts : it.ts);
 
-/** #1325: one order, whatever the number of fills: "Sold BIIB" · "9 shares at $301.11 average · a big daily move",
- *  and its result (gain or loss, with arrow and sign) when known, else what it sold or bought for. */
-function orderView(o: Order) {
+/** #1325: one order, whatever the number of fills: "Sold BIIB" · "9 shares at $301.11 average · a big daily move".
+ *  S7-22 (#1657): the right column is always the order's value, so it can be scanned; a sale's result (gain or loss,
+ *  with its sign) is a second, smaller line under it. */
+function orderView(o: Order): View {
   const sold = o.side === "sell";
   const why = sold ? orderWhy(o) : null;
   const at = `${sharesText(o.qty)} at ${px(o.avgPx)}${o.fills.length > 1 ? " average" : ""}`;
   return { icon: sold ? "sold" : "bought", head: `${sold ? "Sold" : "Bought"} ${o.symbol}`,
     line: [at, why, o.fills.length > 1 ? `${o.fills.length} fills` : null].filter(Boolean).join(" · "),
-    value: o.pnl !== null ? signedMoney(o.pnl) : money(o.value), valueTone: o.pnl !== null ? tone(o.pnl) : "" };
+    value: money(o.value), valueTone: "",
+    sub: o.pnl !== null ? { text: signedMoney(o.pnl), tone: tone(o.pnl) } : undefined };
 }
+/** What one row shows. `sub`: a second, smaller figure under `value` (a sale's result). */
+interface View { icon: string; head: string; line: string; value: string; valueTone: string; sub?: { text: string; tone: string } }
+
+/** S7-22 (#1657): the clock time most of a day's timed rows share ("21:59 (15:59 ET)": every order of the weekly rule
+ *  fills at the close), said once in the day's header; a row keeps its own time only when it differs. Null when no
+ *  time is shared by two rows. */
+export function sharedTimes(rows: { ts: string; timed: boolean }[], zone?: string): Map<string, string> {
+  const by = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    if (!r.timed) continue;
+    const d = dateEt(r.ts), t = clock(r.ts, zone);
+    const m = by.get(d) ?? new Map<string, number>();
+    m.set(t, (m.get(t) ?? 0) + 1);
+    by.set(d, m);
+  }
+  const out = new Map<string, string>();
+  for (const [d, m] of by) {
+    const [t, n] = [...m].sort((a, b) => b[1] - a[1])[0];
+    if (n >= 2) out.set(d, t);
+  }
+  return out;
+}
+/** "at the close, 21:59 (15:59 ET)" for the last ten minutes of the session in New York, else "at 14:02 (08:02 ET)". */
+export const atWords = (ts: string, t: string) => { const et = timeEt(ts); return et >= "15:50" && et <= "16:00" ? `at the close, ${t}` : `at ${t}`; };
 function orderWhy(o: Order) {
   const f = o.fills.find((x) => x.exit_reason) ?? o.fills[0];
   return fillWhy(f);
 }
 /** #1325: the weekly decision as a row: what it sells and buys, and when the orders go out. */
-function planView(p: Plan) {
+function planView(p: Plan): View {
   const sells = p.orders.filter((o) => o.action === "sell" || o.sharesTarget < o.sharesNow).map((o) => o.symbol);
   const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
   const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
@@ -91,7 +117,7 @@ function planView(p: Plan) {
 }
 
 /** What one row says: the word for what happened, the stock, one plain sentence, one number. */
-function rowView(it: Signal) {
+function rowView(it: Signal): View {
   const ex = explainSignal(it, { taken: taken(it), roomWhy: roomWhy(it) });
   const cf = it.counterfactual ?? (!taken(it) ? it.room?.counterfactual ?? null : null);
   const word = it.mode === "shadow" ? "Test" : taken(it) ? "Took" : "Skipped";
@@ -113,7 +139,9 @@ export function Tape() {
   const [filter, setFilter] = useState<Filter>(() => showParam(params.get("show")));
   const [at, setAt] = useState(() => params.get("at"));
   // #1333 e: ?symbol=PG (the stock sheet's "Orders for PG") shows that stock's rows only, until cleared
-  const [symbol, setSymbol] = useState(() => params.get("symbol")?.trim().toUpperCase().slice(0, 12) || null);
+  // S7-22 (#1657): and a search field beside the chips: the rows of the stocks whose ticker starts with what is typed
+  const [symbol, setSymbolRaw] = useState(() => params.get("symbol")?.trim().toUpperCase().slice(0, 12) || null);
+  const setSymbol = (v: string | null) => setSymbolRaw(v?.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 12) || null);
   const [testOnly, setTestOnly] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
   const q = useInfiniteQuery({
@@ -179,6 +207,8 @@ export function Tape() {
   const expShown = exps.find((e) => e.experiment && rows.some((r) => (r.kind === "item" && findExperiment(r.it.strategy, [e]))
     || (r.kind === "order" && findExperiment(r.o.strategy, [e])))) ?? null;
   const shadowN = all.filter((it) => it.kind === "signal" && it.mode === "shadow").length;
+  const timedKind = (r: Row) => r.kind === "item" || r.kind === "order" || r.kind === "plan";
+  const shared = sharedTimes(rows.map((r) => ({ ts: r.ts, timed: timedKind(r) })));
   let lastDay = "";
   return (
     <>
@@ -189,7 +219,12 @@ export function Tape() {
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>
         <div className="chips chips-scroll" role="group" aria-label="Show">
           {shownFilters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
-          {symbol && <button type="button" className="chip-btn" aria-pressed="true" onClick={() => setSymbol(null)} aria-label={`Only ${symbol}: show every stock`}>{symbol} <span aria-hidden="true">×</span></button>}
+          <span className="act-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 Z M15.5 15.5 L20 20" /></svg>
+            <input type="search" value={symbol ?? ""} onChange={(e) => setSymbol(e.target.value)} placeholder="Stock" aria-label="Find a stock"
+              autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="search" maxLength={12} />
+            {symbol && <button type="button" className="act-search-x" onClick={() => setSymbol(null)} aria-label={`Only ${symbol}: show every stock`}><span aria-hidden="true">×</span></button>}
+          </span>
           {(shadowN > 0 || testOnly) && <button type="button" className="chip-btn" aria-pressed={testOnly} onClick={() => setTestOnly(!testOnly)}
             title="Rules that are only measured, never traded">Test only{shadowN ? ` · ${shadowN}` : ""}</button>}
         </div>
@@ -210,14 +245,16 @@ export function Tape() {
           {rows.map((r, i) => {
             const d = dateEt(r.ts), head = d !== lastDay;
             lastDay = d;
+            const dayTime = shared.get(d);
             const sum = head && !symbol ? daySummaries.get(sessionOf(r.ts)) : undefined; // a day's summary counts every stock
-            const v = r.kind === "halt"
+            const v: View = r.kind === "halt"
               ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${clock(r.ts)}`, value: "", valueTone: "" }
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
-            const timed = r.kind === "item" || r.kind === "order" || r.kind === "plan";
+            const own = timedKind(r) ? clock(r.ts) : null;
+            const timed = own !== null && own !== dayTime;
             return (
               <li key={`${r.kind}-${r.ts}-${i}`}>
-                {head && <h2 className="day-head">{d}{sum && <span className="day-sum"> · {sum}</span>}</h2>}
+                {head && <h2 className="day-head">{d}{dayTime && <span className="day-sum day-time"> · {atWords(r.ts, dayTime)}</span>}{sum && <span className="day-sum"> · {sum}</span>}</h2>}
                 <button type="button" className={`row ${(r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert") ? "alert" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(r)}>
                   {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
                   {(() => {
@@ -226,9 +263,10 @@ export function Tape() {
                       : <SystemTile size={36} tone={v.icon}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>;
                   })()}
                   {/* #1325: no "Experiment" tag on every row: one rule runs, and the row above the list says it once */}
-                  <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${clock(r.ts)}` : ""}</span></span>
+                  <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${own}` : ""}</span></span>
                   {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}
-                  {v.value && <span className="row-end num"><b className={v.valueTone || undefined}>{v.value}</b></span>}
+                  {v.value && <span className="row-end num"><b className={v.valueTone || undefined}>{v.value}</b>
+                    {v.sub && <span className={`row-sub ${v.sub.tone}`}><span className="sr-only"> result </span>{v.sub.text}</span>}</span>}
                 </button>
               </li>
             );
@@ -247,25 +285,27 @@ export function Tape() {
   );
 }
 
-/** #1333 e: whether a row is about the stock (a decision: when it buys or sells it). */
+/** #1333 e: whether a row is about the stock (a decision: when it buys or sells it). S7-22: a ticker that starts with
+ *  what is typed ("NV" finds NVDA). */
 function rowHas(r: Row, sym: string) {
+  const is = (s: string | null | undefined) => !!s && s.toUpperCase().startsWith(sym);
   switch (r.kind) {
-    case "item": return r.it.symbol === sym;
-    case "order": return r.o.symbol === sym;
-    case "ca": return r.c.symbol === sym;
-    case "unf": return r.u.symbol === sym;
-    case "plan": return r.p.orders.some((o) => o.symbol === sym) || r.p.sellSoon.includes(sym);
+    case "item": return is(r.it.symbol);
+    case "order": return is(r.o.symbol);
+    case "ca": return is(r.c.symbol);
+    case "unf": return is(r.u.symbol);
+    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is);
     default: return false;
   }
 }
 
 /** A corporate-action event as a row: its words come from lib/corpactions. */
-function caView(c: CaEvent) {
+function caView(c: CaEvent): View {
   return { icon: c.icon, head: c.head, line: `${c.line} · ${clock(c.ts)}`, value: "", valueTone: "" };
 }
 
 /** #333: not filled at the close. */
-function unfView(u: Unfilled) {
+function unfView(u: Unfilled): View {
   return { icon: "skipped", head: u.symbol, line: `${unfilledLine(u)} · ${clock(u.ts)}`, value: "", valueTone: "" };
 }
 
