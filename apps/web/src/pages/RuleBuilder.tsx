@@ -30,7 +30,6 @@ import {
   WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker, lockedRows, readBack, ruleFrom, sentence, sentenceParts, toggleSignal, withEnter, withStay,
   type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
-import { clock } from "../lib/fmt";
 import { oneLine, plainLineWords } from "../lib/plainLine";
 import { RankPic, SignalPic } from "../components/SignalPic";
 import { NAME } from "../brand/brand";
