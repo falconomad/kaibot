@@ -21,7 +21,7 @@ export function StockSummary({ symbol }: { symbol: string }) {
     : !s ? `No summary for ${symbol} yet.` : `The summary for ${symbol} is shown.`;
   return (
     <section className="ss" aria-labelledby={id} aria-busy={q.isPending}>
-      <h3 id={id} className="ss-h">In plain words</h3>
+      <h2 id={id} className="ss-h">In plain words</h2>
       <span className="sr-only" role="status">{said}</span>
       {q.isPending ? (
         <div className="ss-sk" aria-hidden="true">

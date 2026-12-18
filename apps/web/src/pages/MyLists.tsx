@@ -8,7 +8,8 @@ import { useAnnounce } from "../lib/a11y";
 import { RadioGroup } from "../components/ConfigControls";
 import { Sheet } from "../components/Sheet";
 import { StockBadge } from "../components/StockBadge";
-import { companyName } from "../lib/companies";
+import { companyName, searchCompanies } from "../lib/companies";
+import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
 import { api } from "../lib/api";
 import type { ConfigBody } from "../lib/config";
@@ -19,13 +20,30 @@ import {
 } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
-import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
+import { TOAST_ACTION_MS, toast } from "../components/Toast";
+import { sendAfterUndo } from "../lib/optimistic";
+import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
 import "./lists.css";
 
 const NEW = "\u0000new";
 /** Set once kb_delete_ticker_list answered "does not exist" (database update not applied yet); kept for the session. */
 let deleteMissing = false;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** B7-12 (#1629), D7-19 (#1680): how long "AAPL removed · Undo" stays: the toast's time with an action (6 s). */
+export const UNDO_MS = TOAST_ACTION_MS;
+
+/** B7-10 (#1627): a company typed by name ("Nvidia", "general motors") becomes its ticker when the shipped names know it
+ *  and the words are not already a known ticker; anything else is kept as typed, for the ticker check. */
+export function resolveTyped(raw: string): string | null {
+  const t = raw.trim().replace(/^\$/, "");
+  if (!t) return null;
+  if (companyName(t.toUpperCase()) !== t.toUpperCase()) return t.toUpperCase(); // a shipped ticker
+  if (t.length <= 4 && looksLikeTicker(t.toUpperCase())) return null; // short and ticker-shaped: a ticker, kept as typed
+  const hit = searchCompanies(t, 1)[0];
+  return hit && hit.name.toLowerCase().includes(t.toLowerCase()) ? hit.symbol : null;
+}
+/** B7-11 (#1628): a list's fit for a rule, in a few words for its row. */
+export const fitShort = (n: number) => (n < RULE_LIST_MIN ? `needs ${RULE_LIST_MIN - n} more for a rule` : `ready for a rule (up to ${Math.min(n, ENTER_MAX)})`);
 
 export interface ListInfo { checking: number; refused: string[] }
 export type ListEditor = ReturnType<typeof useListEditor>;
@@ -130,13 +148,30 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     setDraft(v: string) {
       // Typing a separator (or pasting a list) adds what came before it; the unfinished last word stays in the box.
       if (!/[\s,;|]/.test(v)) { setDraft(v); return; }
+      // B7-10: a company name with spaces ("general motors") stays in the box while the shipped names match it
+      if (!/[,;|]/.test(v) && v.trim().split(/\s+/).length <= 4 && nameHit(v) && !looksLikeList(v)) { setDraft(v); return; }
       const parts = v.split(/[\s,;|]+/);
       const tail = /[\s,;|]$/.test(v) ? "" : parts.pop() ?? "";
       add(parts.join(" "));
       setDraft(tail);
     },
-    commit() { add(draft); setDraft(""); },
-    drop: (symbol: string) => change(() => setItems((xs) => xs.filter((x) => x.symbol !== symbol))),
+    commit() {
+      // B7-10: one name or ticker typed: the company it names, when the shipped names know it
+      const one = !/[,;|]/.test(draft) ? resolveTyped(draft) : null;
+      add(one ?? draft); setDraft("");
+    },
+    /** B7-10: a suggestion tapped */
+    addSymbol(symbol: string) { add(symbol); setDraft(""); },
+    // B7-12, D7-19 (#1680): a removed ticker goes at once; the toast offers Undo for 6 s, which puts it back in its
+    // place (an edit of the list on screen: nothing is sent until Save)
+    drop: (symbol: string) => change(() => {
+      const item = items.find((x) => x.symbol === symbol);
+      setItems((xs) => xs.filter((x) => x.symbol !== symbol));
+      if (!item) return;
+      const at = items.indexOf(item);
+      toast(`${symbol} removed${name.trim() ? ` from ${name.trim()}` : ""}`, { label: "Undo", run: () =>
+        change(() => setItems((xs) => (xs.some((x) => x.symbol === item.symbol) ? xs : [...xs.slice(0, at), item, ...xs.slice(at)]))) });
+    }),
     retry: (symbol: string) => change(() => setItems((xs) => xs.map((x) => (x.symbol === symbol ? { symbol, state: "checking" } : x)))),
     async saveList() {
       if (saveBlocker(name, items)) return;
@@ -149,6 +184,7 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
         setSel(nm); setName(nm);
         setItems((xs) => xs.filter((x) => x.state === "accepted"));
         setSave({ kind: "saved" });
+        toast("List saved"); // D7-19: after the server answered, never before
         setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
         await qc.invalidateQueries({ queryKey: ["tickerLists"] });
       } catch (e) { if (alive.current) setSave({ kind: "error", text: rpcErrorText(e) }); }
@@ -157,20 +193,35 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     cancelDelete: () => setDel({ kind: "idle" }),
     async deleteList() {
       if (!cur) return;
-      setDel({ kind: "busy" });
-      try {
-        await api.deleteTickerList(cur.name);
-        if (!alive.current) return;
-        setDel({ kind: "idle" });
-        await qc.invalidateQueries({ queryKey: ["tickerLists"] });
-        setSel(NEW);
-      } catch (e) {
-        if (isMissingFunction(e)) { deleteMissing = true; setDel({ kind: "idle" }); force((n) => n + 1); }
-        else if (alive.current) setDel({ kind: "error", text: rpcErrorText(e) });
-      }
+      // D7-19 (#1680, polish_p3_v5.md): a list deleted goes from the page at once; the toast offers Undo for 6 s, and
+      // only then is the delete sent. Undo (or a refused delete) puts it back.
+      const gone = cur.name, key = ["tickerLists"];
+      const before = qc.getQueryData<{ lists: SavedList[] }>(key);
+      setDel({ kind: "idle" });
+      if (before) qc.setQueryData(key, { ...before, lists: before.lists.filter((l) => l.name !== gone) });
+      setSel(NEW); setName(""); setItems([]); wrote.current = false;
+      const back = () => { if (before) qc.setQueryData(key, before); };
+      sendAfterUndo(`${gone} deleted`, async () => {
+        try {
+          await api.deleteTickerList(gone);
+          await qc.invalidateQueries({ queryKey: key });
+        } catch (e) {
+          if (isMissingFunction(e)) { deleteMissing = true; force((n) => n + 1); }
+          else if (alive.current) setDel({ kind: "error", text: rpcErrorText(e) });
+          throw e;
+        }
+      }, back);
     },
   };
 }
+
+/** Whether the shipped names have a company whose name contains these words ("general mo"). */
+const nameHit = (v: string) => { const t = v.trim().toLowerCase(); return t.length >= 2 && searchCompanies(t, 3).some((h) => h.name.toLowerCase().includes(t)); };
+/** Several tickers pasted at once ("NBIS CRWV FSLY"): every word looks like a ticker and none is a company's name. */
+const looksLikeList = (v: string) => {
+  const ws = v.trim().split(/\s+/);
+  return ws.length > 1 && ws.every((w) => looksLikeTicker(w.toUpperCase()) && w.length <= 5) && !searchCompanies(v.trim(), 1).some((h) => h.name.toLowerCase().includes(v.trim().toLowerCase()));
+};
 
 const XIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" strokeLinecap="round" /></svg>
@@ -192,11 +243,14 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
     : blocker ?? (t.refused.length ? `Saves the ${t.accepted.length} accepted. Refused tickers are left out.` : `Saves ${plural(t.accepted.length, "ticker")}.`);
   const [about, setAbout] = useState<string | null>(null);
   const said = useAnnounce(ed.items, checkWords);
+  const have = new Set(ed.items.map((i) => i.symbol));
+  const q = ed.draft.trim();
+  const hits = q.length >= 2 && !t.full && !/[,;|]/.test(q) ? searchCompanies(q, 6).filter((h) => !have.has(h.symbol)) : [];
   return (
     <section aria-labelledby="ml-h" className="kb-ml">
       <div className="kb-ml-head">
         <h3 id="ml-h" className="kb-ml-title">My lists</h3>
-        <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-sm)", fontWeight: 600 }}>{t.total} of {MAX_TICKERS}</span>
+        <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-sm)", fontWeight: 600 }}>{t.total} of {MAX_TICKERS} tickers</span>
         <span className="muted kb-ml-sub">Your own tickers. A rule may buy only from the list it picks. Type any US stock and {NAME} checks it.</span>
       </div>
 
@@ -209,15 +263,18 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
           onChange={(v) => { if (v !== ed.sel) ed.pick(ed.saved.find((l) => l.name === v) ?? null); }}
           options={[...ed.saved.map((l) => {
             const syms = savedSymbols(l);
-            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: plural(syms.length, "ticker"),
-              content: <LCard name={l.name} meta={plural(syms.length, "ticker")} symbols={syms} /> };
+            const meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`;
+            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: meta,
+              content: <LCard name={l.name} meta={meta} symbols={syms} /> };
           }),
           { value: NEW, label: "New list", description: ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch",
-            content: <LCard name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
+            content: <LCard plus name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
       )}
       {listsMissing && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</span>}
       {ed.lists.isError && !listsMissing && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>Couldn't load your saved lists: {rpcErrorText(ed.lists.error)}</span>}
 
+      {/* B7-11 (#1628): the editor says which list it edits */}
+      <h4 className="kb-ml-editing" aria-live="polite">{ed.isNew ? "New list" : `Editing “${ed.cur?.name ?? ed.name}”`}</h4>
       <div className="kb-ml-field">
         <label htmlFor="ml-name" className="kb-ml-label">List name</label>
         <span className="kb-search"><input id="ml-name" type="text" value={ed.name} maxLength={MAX_NAME} placeholder="e.g. AI infrastructure" autoComplete="off"
@@ -225,16 +282,26 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
       </div>
 
       <div className="kb-ml-field">
-        <label htmlFor="ml-add" className="kb-ml-label">Add tickers</label>
+        <label htmlFor="ml-add" className="kb-ml-label">Add stocks</label>
         <div className="kb-row kb-ml-addrow">
-          <span className="kb-search"><input id="ml-add" type="text" value={ed.draft} disabled={t.full} autoCapitalize="characters" autoComplete="off" spellCheck={false}
-            aria-describedby="ml-help" placeholder={t.full ? `Full: ${MAX_TICKERS} tickers` : "Type or paste: NBIS, CRWV, FSLY"} style={{ textTransform: "uppercase" }}
+          <span className="kb-search"><input id="ml-add" type="text" value={ed.draft} disabled={t.full} autoCapitalize="none" autoComplete="off" spellCheck={false}
+            aria-describedby="ml-help" aria-controls={hits.length ? "ml-sugg" : undefined} placeholder={t.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NBIS, CRWV"}
             onChange={(e) => ed.setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ed.commit(); } }} /></span>
           <button type="button" onClick={ed.commit} disabled={t.full || !ed.draft.trim()}>Add</button>
         </div>
+        {/* B7-10 / C7-8 (#1627, #1616): names and tickers that match, to tap; anything else still goes to the check */}
+        {hits.length > 0 && (
+          <ul id="ml-sugg" className="kb-sugg" aria-label="Matching companies">
+            {hits.map((h) => (
+              <li key={h.symbol}><button type="button" className="kb-sugg-row" onClick={() => ed.addSymbol(h.symbol)} aria-label={`Add ${h.symbol}, ${h.name}`}>
+                <StockBadge symbol={h.symbol} size={28} /><span className="num kb-chip-sym">{h.symbol}</span><span className="muted kb-sugg-name">{h.name}</span>
+                <span aria-hidden="true" className="kb-sugg-add">+</span></button></li>
+            ))}
+          </ul>
+        )}
         <span id="ml-help" className={t.full || ed.msg ? "kb-warn" : "muted"} style={{ fontSize: "var(--t-cap)" }} role="status">
           {t.full ? `This list is full: ${MAX_TICKERS} tickers is the most ${NAME} can scan in time. Remove one to add another.`
-            : ed.msg ?? "Separate with commas or spaces, or paste a whole list. Each ticker is checked as you add it."}
+            : ed.msg ?? "Type a company's name or its ticker and tap it, or paste many tickers at once. Each one is checked as you add it."}
         </span>
       </div>
 
@@ -265,6 +332,10 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
           </span>
         )}
       </div>
+      {/* B7-11: after a save, the next step: a rule from this list (the builder opens with it chosen) */}
+      {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= RULE_LIST_MIN
+        ? <p className="kb-ml-next"><Link to={`/rule/rules/new?list=${encodeURIComponent(ed.cur.name)}`} className="btn rules-btn primary">Use in a new rule ›</Link></p>
+        : <p className="kb-ml-next muted" role="status">Too small for a rule yet: add {RULE_LIST_MIN - savedSymbols(ed.cur).length} more.</p>)}
       {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
       {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
       {ed.del.kind === "error" && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>{ed.del.text}</span>}
@@ -281,9 +352,9 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
   );
 }
 
-function LCard({ name, meta, symbols }: { name: string; meta: string; symbols?: string[] }) {
+function LCard({ name, meta, symbols, plus = false }: { name: string; meta: string; symbols?: string[]; plus?: boolean }) {
   return (<>
-    <span className="kb-lcard-top"><span className="kb-lcard-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
+    <span className="kb-lcard-top">{plus && <span aria-hidden="true" className="kb-lcard-plus">+</span>}<span className="kb-lcard-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
     {symbols && symbols.length > 0 && <LogoStack symbols={symbols} />}
     <span className="num kb-lcard-meta">{meta}</span>
   </>);

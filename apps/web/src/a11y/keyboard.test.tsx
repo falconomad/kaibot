@@ -113,7 +113,7 @@ describe("the stock summary card by keyboard", () => {
     expect(info.getAttribute("aria-expanded")).toBe("true");
     const d = dialog()!;
     expect(d.contains(focused())).toBe(true);
-    expect(d.querySelector("h3")!.textContent).toBe("In plain words");
+    expect(d.querySelector(".ss-h")!.textContent).toBe("In plain words");
     await press("Escape");
     await settle();
     expect(dialog()).toBeNull();
@@ -163,8 +163,9 @@ describe("the focus ring", () => {
     expect(off.sort()).toEqual([".kb-search input", ".sheet", 'h1[tabindex="-1"]:focus', "main:focus"]);
     expect(css).toMatch(/\.kb-search:focus-within \{[^}]*(?:outline|border-color|box-shadow)/);
   });
-  it("cards in a sideways scroller (saved lists on a phone) draw the ring inside, where it is not cut off", () => {
-    expect(css).toMatch(/\.kb-lgrid \{ display: flex; overflow-x: auto;/);
+  it("saved-list cards draw the ring inside; on a phone they are rows, not a sideways scroller (B7-11)", () => {
+    expect(css).toMatch(/\.kb-lgrid \{ display: flex; flex-direction: column; \}/);
+    expect(css).not.toMatch(/\.kb-lgrid \{[^}]*overflow-x: auto/);
     expect(css).toContain(".kb-lcard:focus-visible { outline-offset: -2px; }");
   });
 });

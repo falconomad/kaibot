@@ -79,7 +79,7 @@ describe("page map v6: navigation (the owner's decision of 17 Dec 2026, #1600)",
     expect(pageTitle(DEST.rules)).toBe("Rules · kaibo · paper");
     expect(pageTitle(DEST.lists)).toBe("Rules · kaibo · paper");
     expect(pageTitle("/positions")).toBe("Portfolio · kaibo · paper");
-    expect(pageTitle("/activity")).toBe("Portfolio · kaibo · paper");
+    expect(pageTitle("/activity")).toBe("Activity · kaibo · paper"); // D7-13 (#1680)
   });
 });
 
