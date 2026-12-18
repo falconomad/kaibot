@@ -12,6 +12,7 @@ import { ctxFor, paperRun } from "./pages/testkit";
 import { RuleScreen } from "./pages/RuleResult";
 import { StockLists } from "./pages/StockLists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "./lib/themelists";
+import { LIST_MIN } from "./lib/rules";
 
 const THEMES = {
   chips: { label: "AI chips", symbols: ["NVDA", "AMD", "AVGO", "QCOM", "TXN", "INTC", "MU", "ARM", "BADX"] },
@@ -165,6 +166,30 @@ function phoneMedia(initial: boolean) {
   })) as unknown as typeof window.matchMedia;
   return async (phone: boolean) => { state.phone = phone; await act(async () => { subs.forEach((f) => f()); }); };
 }
+
+describe("C7-7 (#1615): ready lists by sector", () => {
+  it("a sector that fits is enough for a rule on its own and saves as 'Sector: …'; a big sector says why it cannot", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    await click(byLabel("radio", "A theme"));
+    await settle();
+    expect(page()).toContain("Sectors of the S&P 500");
+    expect(page()).toContain(`Pick a sector, or one or more themes. A rule needs at least ${LIST_MIN} stocks`);
+    const tech = tile("Information Technology")!;
+    expect(tech.disabled).toBe(true);
+    expect(tech.textContent).toMatch(/\d+ stocks: more than a list holds \(40\)/);
+    const util = tile("Utilities")!;
+    expect(util.textContent).toMatch(/\d+ stocks · enough for a rule/);
+    await click(util);
+    await settle(20);
+    expect(page()).toContain("Stocks in Sector: Utilities");
+    await click(button("Save as a list"));
+    await settle(20);
+    expect(db.saves[0].name).toBe("Sector: Utilities");
+    expect(db.saves[0].symbols.length).toBeGreaterThanOrEqual(20);
+    expect(db.saves[0].symbols).toContain("NEE");
+  });
+});
 
 describe("picked themes survive a layout change", () => {
   async function pickTwo() {

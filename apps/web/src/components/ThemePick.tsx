@@ -10,9 +10,16 @@ import { ListCheck, Stack, useListCheck } from "./RuleListPick";
 import { api } from "../lib/api";
 import type { Themes } from "../lib/config";
 import { LIST_MIN } from "../lib/rules";
+import { dateWord } from "../lib/fmt";
 import { freeName, themeBlocker, themeListName, themeUnion } from "../lib/themelists";
 import { isMissingFunction, rpcErrorText, type SavedList } from "../lib/tickers";
 import themesJson from "../data/themes.json";
+import sectorFile from "../data/sector_lists.json";
+import { SECTOR_NAME_PREFIX, isSectorKey, pickHint, readySectors, sectorMeta, withSectors, type SectorFile } from "../lib/sectorlists";
+
+// C7-7 (#1615): the S&P 500's sectors as ready lists, beside the themes (a theme alone is too small for a rule)
+// those that fit a list first; the larger ones after, with the reason
+const SECTORS = readySectors(sectorFile as SectorFile).sort((a, b) => Number(b.fits) - Number(a.fits));
 
 /** The themes the server's config names, else the ones shipped with the dashboard. */
 export function useThemes(): Themes {
@@ -33,13 +40,16 @@ type Save = { kind: "idle" } | { kind: "saving" } | { kind: "error"; text: strin
 export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
   onSaved: (name: string) => void; idPrefix?: string; picked?: [string[], Dispatch<SetStateAction<string[]>>];
 }) {
-  const themes = useThemes();
+  const plain = useThemes();
+  const themes = useMemo(() => withSectors(plain, SECTORS), [plain]);
   const qc = useQueryClient();
   const own = useState<string[]>([]);
   const [keys, setKeys] = picked ?? own;
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const symbols = useMemo(() => themeUnion(themes, keys), [themes, keys]);
-  const name = themeListName(keys.map((k) => themes[k]?.label ?? k));
+  const labels = keys.map((k) => themes[k]?.label ?? k);
+  // one sector alone (or sectors only) is "Sector: Utilities"; anything with a theme keeps the theme name
+  const name = keys.length && keys.every(isSectorKey) ? themeListName(labels).replace(/^Theme: /, SECTOR_NAME_PREFIX) : themeListName(labels);
   // the check runs on a list that is not saved yet; its "name" is only the label the check reads out
   const pseudo: SavedList | null = useMemo(() => (symbols.length ? { name: name || "these themes", updated_at: symbols.join(","), symbols: symbols.map((symbol) => ({ symbol, status: "unchecked" as const })) } : null),
     [name, symbols]);
@@ -68,8 +78,24 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
   const refused = check.info?.refused.length ?? 0;
   return (
     <div className="themes-pick">
-      <div className="rules-tiles" role="group" aria-label="Themes">
-        {Object.entries(themes).map(([k, t]) => {
+      <p className="rules-label themes-h" id={`${idPrefix}-sec-h`}>Sectors of the S&amp;P 500 <span className="muted">· ready lists, stocks as of {dateWord((sectorFile as SectorFile).as_of)}</span></p>
+      <div className="rules-tiles" role="group" aria-labelledby={`${idPrefix}-sec-h`}>
+        {SECTORS.map((s) => {
+          const on = keys.includes(s.key);
+          return (
+            <button key={s.key} type="button" className="rules-tile" aria-pressed={on} id={`${idPrefix}-${s.key.replace(":", "-")}`} disabled={!s.fits}
+              onClick={() => { setSave({ kind: "idle" }); setKeys((xs) => (on ? xs.filter((x) => x !== s.key) : [...xs, s.key])); }}>
+              <span className="rules-tile-in">
+                <span className="rules-tile-top"><b>{s.label}</b><span className={`rules-mark${on ? " on" : ""}`} aria-hidden="true">{on ? "✓" : ""}</span></span>
+                <span className="muted rules-tile-meta">{sectorMeta(s, LIST_MIN)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="rules-label themes-h" id={`${idPrefix}-th-h`}>Themes <span className="muted">· small groups to combine</span></p>
+      <div className="rules-tiles" role="group" aria-labelledby={`${idPrefix}-th-h`}>
+        {Object.entries(plain).map(([k, t]) => {
           const on = keys.includes(k);
           return (
             <button key={k} type="button" className="rules-tile" aria-pressed={on} id={`${idPrefix}-${k}`}
@@ -95,7 +121,7 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
           {save.kind === "error" ? save.text
             : blocker && keys.length ? blocker
             : keys.length ? `Saves ${check.info?.accepted ?? 0} checked stocks as “${name}”${refused ? `; ${refused} refused ${refused === 1 ? "is" : "are"} left out` : ""}. You can edit it later like any list.`
-            : `Pick one or more themes. A list needs at least as many stocks as the rule holds (${LIST_MIN} to 30), so a rule that holds many needs two or more themes.`}
+            : pickHint(plain, LIST_MIN)}
         </span>
       </div>
     </div>

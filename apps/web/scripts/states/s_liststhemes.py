@@ -130,7 +130,7 @@ def _run(browser, dist, fails: list[str]) -> None:
                 fails.append(f"lists @{w} {tag}: Stock lists did not open the theme list ({pg.input_value('#ml-name')!r})")
             pg.get_by_role("radio", name="Themes").click()
             pg.wait_for_timeout(500)
-            look(pg, f"lt_lists_themes_{tag}", w, fails, must=("Themes", "Pick one or more themes"))
+            look(pg, f"lt_lists_themes_{tag}", w, fails, must=("Themes", "Sectors of the S&P 500", "Pick a sector, or one or more themes"))
             ctx.close()
 
         # the retired page's My lists still works and still says it does not affect trading
