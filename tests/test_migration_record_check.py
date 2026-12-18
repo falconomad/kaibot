@@ -82,7 +82,8 @@ APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time"),
                 ("20261216164946", "0084_kb_health_halt_events"), ("20261216174525", "0085_rule_drafter"),
                 ("20261217154720", "0086_rule_preview"),
                 ("20261218020852", "0087_rule_test_full_gate"), ("20261218025116", "0088_kb_health_new_events"),
-                ("20261218033400", "0089_rule_builder_count_and_freeze")]
+                ("20261218033400", "0089_rule_builder_count_and_freeze"),
+                ("20261218050516", "0090_service_role_narrow")]
 
 
 def test_every_production_row_has_a_number():
@@ -193,7 +194,7 @@ def test_the_repo_record_and_files_agree_with_a_backfilled_production():
     """The repository side of the ticket's done-when: with the backfill's rows, the comparison prints 0 differences."""
     text = mod.RECORD.read_text()
     diffs = mod.compare(mod.repo_numbers(), PRODUCTION_0047 + BACKFILL + APPLIED_0056, mod.record_status(text),
-                        mod.record_dates(text))
+                        mod.record_dates(text), bodies=mod.record_bodies(text))
     assert diffs == []
 
 
@@ -205,8 +206,8 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    # 34 as before, plus two each for 0060, 0065, 0067-0089 (applied in the record since 14-18 Dec 2026)
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 84 differences")
+    # 34 as before, plus two each for 0060, 0065, 0067-0090 (applied in the record since 14-18 Dec 2026)
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 86 differences")
     f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out
