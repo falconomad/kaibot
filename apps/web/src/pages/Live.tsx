@@ -220,10 +220,10 @@ export function Live() {
             {live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel}</Tick>}
             {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
                 Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
-            {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt)}</span>}
+            {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt, true, end?.spyGap)}</span>}
             {/* W-4 (third audit, #882): the honest comparison is shown at every width, phones included; the fully invested
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
-            {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt)}</span>}
+            {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt, true, end?.spyGap)}</span>}
           </div>
           <FreshNote f={potFresh} what="Pot" />
           {run.kind === "paper" && !ended && <ExtendedPot v={ext} />}
@@ -289,10 +289,10 @@ export function Live() {
         <div className="home-details-body">
           <div className="kv">
             <span title={SPY_PRICE_ONLY}>S&amp;P 500 (SPY) price, same start{spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{spyPct >= 0 ? "+" : ""}{pct(spyPct)}</span>
-            <span>{vsSpyText(vsSpy, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSpy))}</span>
+            <span>{vsSpyText(vsSpy, spyAt, false, end?.spyGap)}</span><span /><span className="v num">{money(Math.abs(vsSpy))}</span>
             {vsSame !== null && samePct !== null && <>
               <span title={SAME_AMOUNT_NOTE}>The same amount in SPY (at the pot&apos;s invested share){spyAt === "close" ? " (last close)" : ""}</span><span /><span className="v num">{samePct >= 0 ? "+" : ""}{pct(samePct)}</span>
-              <span>{vsSameText(vsSame, spyAt, false)}</span><span /><span className="v num">{money(Math.abs(vsSame))}</span>
+              <span>{vsSameText(vsSame, spyAt, false, end?.spyGap)}</span><span /><span className="v num">{money(Math.abs(vsSame))}</span>
             </>}
           </div>
           {vsSame !== null && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}

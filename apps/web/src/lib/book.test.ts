@@ -61,7 +61,7 @@ describe("the pot line and the next decision", () => {
     const s = parseSeries([{ session: "2027-01-04", close_equity: 5010, marked: true }, { session: "2027-01-05", close_equity: "4990.5", marked: true }, { bad: 1 }]);
     expect(s).toHaveLength(2);
     const c = mtmCurve(5000, s, [{ session: "2027-01-04", spy_ret: 0.01 }, { session: "2027-01-05", spy_ret: null }]);
-    expect(c).toEqual([{ session: "2027-01-04", pot: 5010, spy: 5050 }, { session: "2027-01-05", pot: 4990.5, spy: 5050 }]);
+    expect(c).toEqual([{ session: "2027-01-04", pot: 5010, spy: 5050 }, { session: "2027-01-05", pot: 4990.5, spy: 5050, spyGap: 1, spyMissing: true }]);
   });
   it("#719: SPY held at the pot's own exposure: each session's SPY move times the share invested at the close before", () => {
     // gross from the ledger; invested / close_equity when gross is absent; no exposure at all: 0 (flat at that close)
