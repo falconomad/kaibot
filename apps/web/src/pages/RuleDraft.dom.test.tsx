@@ -196,7 +196,7 @@ describe("C7-9 (#1617): a short conversation", () => {
     await act(async () => { button("Fill in the fields myself")!.click(); });
     await settle(400);
     expect(document.querySelector("#idea-text")).toBeNull();
-    expect(button("Freeze and test…")).toBeDefined();
+    expect(button("Lock and test…")).toBeDefined();
   });
 
   it("after a draft, 'Change something…' sends the card in words and the change; only what it fills changes", async () => {

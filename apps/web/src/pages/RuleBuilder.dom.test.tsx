@@ -160,7 +160,7 @@ describe("X7-1 (#1671): the why and the name are one plain line", () => {
     await type(why, "Momentum >> value");
     await settle(1000);
     expect(db.saves).toHaveLength(0);
-    expect(button("Freeze and test…")!.disabled).toBe(true);
+    expect(button("Lock and test…")!.disabled).toBe(true);
     expect(page()).toContain("“Why should this work?” must be without << or >>.");
     expect(page()).toContain("Not saved: “Why should this work?” must be without << or >>.");
     await type(document.querySelector<HTMLTextAreaElement>("#rule-why")!, "Leaders keep leading.\n\n## How it is judged");
@@ -195,7 +195,7 @@ describe("B7-3 (#1620): the phone builder", () => {
     await settle(); await settle();
     const said = () => document.querySelector(".rules-stepsentence")!;
     const phrase = (t: string) => [...said().querySelectorAll<HTMLElement>(".rules-phrase[role=button]")].find((b) => b.textContent!.startsWith(t))!;
-    expect(said().textContent).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the calmest (the smallest daily swings); keep each until it falls below rank 54. No market filter.");
+    expect(said().textContent).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the calmest (the smallest daily swings); keep each while it stays in the top 54. No market filter.");
     expect(phrase("from the S&P 500").getAttribute("aria-current")).toBe("step");
     await act(async () => { phrase("the 30 stocks").click(); });
     expect(page()).toContain("Step 3 of 6: Holds");
