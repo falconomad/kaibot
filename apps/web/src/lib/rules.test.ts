@@ -44,7 +44,7 @@ describe("migration 0073's shapes (#1341)", () => {
     const r = ruleFrom(rule)!;
     expect(r.fields).toEqual({ universe: "list", list: "Five", listId: 3, signals: ["mom_12_1", "calm"], enterN: 10, stayM: 20, cadence: "weekly", weekday: 3, filter: "index_trend" });
     expect([r.id, r.why, r.planSha?.length, r.canFreeze]).toEqual(["7", "Calm leaders.", 64, false]);
-    expect(r.blockedBy).toEqual(["Write one line on why this should work.", "Not accepted by the ticker check: ZZZ. Remove them in Stock lists first."]);
+    expect(r.blockedBy).toEqual(["Write one line on why this should work.", "Not accepted by the ticker check: ZZZ. Remove them in My lists first."]);
     expect(r.readback).toEqual([{ label: "Picks from", text: "the list Five" }]);
   });
   it("writes exactly the keys kb_rule_save takes, none about size, stops, exits or prices", () => {

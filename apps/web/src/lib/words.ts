@@ -23,6 +23,8 @@ export const NEVER: Banned[] = [
   { re: /\b\d+(?:\.\d+)? sh\b/, say: "shares" },
   // 2.2 testing and evidence
   { re: /\bgo \/ no-go\b/i, say: "is it good enough for real money" },
+  // N7-8 (#1607): the names of pages that were renamed or removed
+  { re: /\bReport ›|\bRun & settings\b|\bEngine page\b|\bAll trades\b|← Strategy/, say: "the page's name now: Results, Settings, Safety, Portfolio" },
   { re: /\bthe bar\b/i, say: "the pass mark" },
   { re: /\bcan only kill\b/i, say: "Too early to pass. It can only fail." },
   { re: /\bkeep collecting\b/i, say: "Still collecting: not enough weeks to judge yet." },

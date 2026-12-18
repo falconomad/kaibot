@@ -241,8 +241,8 @@ export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null,
     if (!f.list) return "Choose one of your lists first.";
     if (!list) return "Checking your list…";
     if (list.checking) return `Checking ${list.checking} ticker${list.checking === 1 ? "" : "s"} of “${list.name}”…`;
-    if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in Stock lists first.`;
-    if (list.accepted < LIST_MIN) return `“${list.name}” has ${list.accepted} accepted stock${list.accepted === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so its list needs at least ${LIST_MIN}. Add stocks in Stock lists.`;
+    if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in My lists first.`;
+    if (list.accepted < LIST_MIN) return `“${list.name}” has ${list.accepted} accepted stock${list.accepted === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so its list needs at least ${LIST_MIN}. Add stocks in My lists.`;
     if (list.accepted < f.enterN) return `“${list.name}” has ${list.accepted} accepted stocks and the rule holds ${f.enterN}. A list needs at least as many stocks as the rule holds: hold ${list.accepted} or fewer, or add stocks.`;
   }
   if (!why.trim()) return "Write one line on why this should work.";
@@ -373,7 +373,7 @@ export function blockWords(b: unknown): string | null {
     case "why_missing": return "Write one line on why this should work.";
     case "list_missing": return "Choose one of your lists first.";
     case "list_too_small": return `The list has ${numOr(o.size) ?? "too few"} stocks; it needs at least as many as the rule holds (${numOr(o.holds) ?? "top N"}).`;
-    case "tickers_not_accepted": return `Not accepted by the ticker check: ${(Array.isArray(o.symbols) ? o.symbols : []).join(", ")}. Remove them in Stock lists first.`;
+    case "tickers_not_accepted": return `Not accepted by the ticker check: ${(Array.isArray(o.symbols) ? o.symbols : []).join(", ")}. Remove them in My lists first.`;
     case "budget_used_up": return `No tests left this month. Next test available on ${str(o.resets_on) ? dateWord(String(o.resets_on)) : "the 1st"}.`;
     case "not_draft": return "This rule is frozen. A changed rule is a new rule and a new test.";
     default: return null;
