@@ -94,6 +94,26 @@ describe("the logo's idle motion", () => {
     off.mockRestore();
   });
 
+  // D7-17 (stakeholder, 17 Dec 2026): three hops after the app opens, then rest for the rest of the visit. The CSS plays
+  // three cycles (brand.test.tsx); when they have ended the layers go, and a logo mounted later in the visit stays still.
+  it("rests after its three cycles: the layers go, Design's mark is drawn whole, and a later logo does not hop again", async () => {
+    motion(false); resetLogoMotion();
+    await mount(<Logo idle />);
+    const hop = document.querySelector("svg.logo-hop")!;
+    await act(async () => {
+      // an animationend from the arm (its own layer) is not the end of the visit's hops; only the point's
+      for (const name of ["animationend", "webkitAnimationEnd"]) document.querySelector("svg.logo-arm")!.dispatchEvent(new Event(name, { bubbles: true }));
+    });
+    expect(document.querySelector("svg.logo-hop")).not.toBeNull();
+    await act(async () => { for (const name of ["animationend", "webkitAnimationEnd"]) hop.dispatchEvent(new Event(name, { bubbles: true })); });
+    expect(document.querySelector(".logo-hop, .logo-arm, .logo-leg, .logo-box")).toBeNull();
+    expect(document.querySelectorAll("svg.logo path")).toHaveLength(mark("word", "dark").parts.length);
+    await act(async () => root!.unmount());
+    await mount(<Logo idle />);
+    expect(document.querySelector(".logo-hop, .logo-arm, .logo-box")).toBeNull();
+    resetLogoMotion();
+  });
+
   it("with reduced motion: no intro, no hop, no arm, and Design's mark as it is", async () => {
     motion(true); resetLogoMotion();
     await mount(<Logo animate idle large />);

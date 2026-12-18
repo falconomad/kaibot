@@ -82,7 +82,7 @@ main[data-nav="push"] > * { animation: kb-push 240ms var(--ease) both; }
 
 /* ---------- top bar + nav ---------- */
 header.top { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
-  min-height: 80px; padding: 13px max(24px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(14px);
+  min-height: 80px; padding: 13px max(24px, env(safe-area-inset-right)) 13px max(24px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px); border-bottom: 1px solid var(--surface-2); }
 .brand { display: flex; align-items: center; min-height: 44px; color: var(--ink); }
 @media (hover: hover) { .brand:hover { color: var(--ink); } }
@@ -100,12 +100,13 @@ header.top { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wr
 .logo-pulse { transform-box: fill-box; transform-origin: center; opacity: 0; animation: kb-logo-pulse .3s var(--ease) forwards; }
 /* idle (Logo.tsx): 2 s after the intro, the point hops 60% of its height (4.6-6.8 px) and lands squashed, 600 ms; 2 s later
    the arm slides back into its lower end and draws out again (the intro's draw, 500 ms); one 4 s cycle, everywhere.
-   Each is its own <svg> on its own layer (.logo-box), so only their transforms move, on the compositor. */
+   Each is its own <svg> on its own layer (.logo-box), so only their transforms move, on the compositor. Three cycles after the
+   app opens, then the logo rests (D7-17, stakeholder, 17 Dec 2026; Logo.tsx drops the layers when the point's last hop ends). */
 @keyframes kb-logo-hop { 0%, 14.84% { transform: none; } 6.07% { transform: translateY(var(--up)) scale(.94, 1.06); } 10.81% { transform: scale(1.08, .92); } }
 @keyframes kb-logo-arm { 0%, 62.5% { transform: none; } 50% { transform: none; animation-timing-function: ease-in; } 55% { transform: translate(var(--fx), var(--fy)); } }
 .logo-box { position: relative; flex: none; }
 .logo-clip, .logo-leg, .logo-hop { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.logo-hop, .logo-arm { will-change: transform; animation: kb-logo-hop 4s var(--ease) 2s infinite; }
+.logo-hop, .logo-arm { will-change: transform; animation: kb-logo-hop 4s var(--ease) 2s 3; }
 .logo-hop { overflow: visible; }
 .logo-arm { display: block; width: 100%; height: 100%; animation-name: kb-logo-arm; }
 /* sign-in and /register: 55 px, and 50 px on phones below; PAPER on its top right, a little air before "Sign in" */
@@ -147,7 +148,7 @@ select.chip { appearance: none; padding-right: 28px; font: inherit; font-size: v
 .tabbar { display: none; }
 
 .body { flex: 1 1 auto; display: flex; flex-direction: column; }
-main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 32px 56px; display: flex; flex-direction: column; gap: 20px; min-width: 0; overflow-x: clip; }
+main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px max(32px, env(safe-area-inset-right)) 56px max(32px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 20px; min-width: 0; overflow-x: clip; }
 /* overflow-x: clip: a push slides the page in from 24 px to the right (kb-push); without it the slide (the loading
    skeleton first) made a 390 px phone's page 398 px wide for a moment, which can leave it zoomed out. Clip, not hidden:
    main does not become a scroll box, so sticky parts inside keep working. */
@@ -207,8 +208,10 @@ table.list td.r, table.list th.r { text-align: right; }
 /* ---------- controls ---------- */
 button, .btn { font: inherit; font-size: var(--t-md); font-weight: 600; min-height: 44px; padding: 0 20px; border-radius: var(--r-pill); border: 1px solid var(--control);
   background: var(--surface-2); color: var(--ink); cursor: pointer;
-  transition: transform .15s var(--ease), background-color .2s var(--ease), border-color .2s var(--ease), filter .2s var(--ease); }
-@media (hover: hover) { button:hover:not(:disabled), .btn:hover { filter: brightness(1.12); } }
+  transition: transform .15s var(--ease), background-color .2s var(--ease), border-color .2s var(--ease); }
+/* D7-16: a hover lays a light veil over the control's own colour (--hover-veil), not a filter, so every variant keeps its
+   colour and nothing but a small area repaints */
+@media (hover: hover) { button:hover:not(:disabled), .btn:hover { background-image: var(--hover-veil); } }
 button:active:not(:disabled), .btn:active { transform: scale(.97); }
 button.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
 a.btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
@@ -259,10 +262,6 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   font-size: var(--t-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .4); white-space: nowrap; animation: kb-fade .15s var(--ease) both; }
 .legend { display: flex; gap: 18px; font-size: var(--t-sm); color: var(--slate); align-items: center; flex-wrap: wrap; }
 .legend .sw { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 8px; border-radius: var(--r-pill); }
-.ladder-row { position: relative; height: 6px; border-radius: var(--r-tag); background: linear-gradient(90deg, var(--loss-tint) 0%, var(--surface-2) 35%, var(--surface-2) 65%, var(--gain-tint) 100%); }
-.ladder-row .entry { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--stale); }
-.ladder-row .now { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: var(--r-pill); background: var(--ink);
-  border: 3px solid var(--surface); transition: left .6s var(--ease); }
 
 /* ---------- full-screen pages (sign in, onboarding, empty states) ---------- */
 .center { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -296,7 +295,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
   /* v4: one-row top bar, 72 px (--topbar): mark, Paper, engine state. The run picker and the meters move to More and Home. */
-  header.top { flex-wrap: nowrap; min-height: var(--topbar); padding: 6px 16px; gap: 8px; }
+  header.top { flex-wrap: nowrap; min-height: var(--topbar); padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); gap: 8px; }
   .logo { height: 37.5px; }
   .logo-lg { height: 50px; }
   /* the chip never truncates (stakeholder, 27 Nov 2026): it keeps its width and one line; the trading line's compact
@@ -311,7 +310,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   header.top .ts-chip b { flex: none; }
   nav.topnav, .hide-sm { display: none !important; }
   .meters { width: 100%; } .meter { flex: 1; min-width: 0; }
-  main { padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); gap: 16px; }
+  main { padding: 16px max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 16px; }
   .card { padding: 16px; border-radius: var(--r-card); }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .hero { font-size: var(--t-hero); }
@@ -446,11 +445,11 @@ a.rowlink { display: inline-flex; align-items: center; min-height: 44px; color: 
 a.back { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
 /* the experiment label wraps inside its row and never overlaps the next column (audit #5); its button is 44 px tall */
 button.exp-btn { height: auto; min-height: 44px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: help; display: inline-flex; align-items: center; max-width: 100%; }
-@media (hover: hover) { button.exp-btn:hover:not(:disabled) { filter: none; } } button.exp-btn:active:not(:disabled) { transform: none; opacity: .7; transition-duration: 0s; }
+@media (hover: hover) { button.exp-btn:hover:not(:disabled) { background-image: none; } } button.exp-btn:active:not(:disabled) { transform: none; opacity: .7; transition-duration: 0s; }
 .exp-btn > .tag { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 /* The same label as words in an accordion's title (Go / no-go, #327): it wraps there too. */
 .acc-title .exp-tag { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
-@media (hover: hover) { .exp-btn:hover > .tag { filter: brightness(1.12); } }
+@media (hover: hover) { .exp-btn:hover > .tag { background-image: var(--hover-veil); } }
 table.list td .exp { display: flex; max-width: 100%; }
 /* a scrolling table can be reached and scrolled with the keyboard (audit #12): tables carry tabindex="0" */
 table.list:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -484,9 +483,9 @@ main > * { min-width: 0; max-width: 100%; }
 @keyframes kb-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes kb-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
 @keyframes kb-fade-out { from { opacity: 1; } to { opacity: 0; } }
-.sheet-root { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-root { position: fixed; inset: 0; top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100%); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); animation: kb-fade var(--d-base) var(--ease) both; }
-.sheet { position: relative; width: min(560px, 100%); max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column;
+.sheet { position: relative; width: min(560px, 100%); max-height: 88vh; max-height: 88dvh; max-height: calc(var(--vv-h, 100dvh) * .88); display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-card) var(--r-card) 0 0;
   box-shadow: var(--elev-sheet); padding-bottom: env(safe-area-inset-bottom); animation: kb-sheet-in var(--d-spring) var(--ease-spring) both; outline: none; }
 .sheet::after { content: ""; position: absolute; left: -1px; right: -1px; top: 100%; height: 24px; background: var(--surface); pointer-events: none; }
@@ -533,7 +532,7 @@ main > * { min-width: 0; max-width: 100%; }
 .status-rows { display: flex; flex-direction: column; gap: 10px; }
 .status-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; height: auto; padding: 12px 16px; border-radius: var(--r-row);
   border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: var(--t-md); font-weight: 500; text-align: left; }
-@media (hover: hover) { .status-row:hover:not(:disabled) { filter: brightness(1.08); } }
+@media (hover: hover) { .status-row:hover:not(:disabled) { background-image: var(--hover-veil); } }
 .status-row .status-text { flex: 1; min-width: 0; }
 /* #1289: the review-date line under the experiment's label (one short line; wraps on a phone, never pushes the pot far) */
 .status-row .status-review { display: block; margin-top: 2px; font-size: var(--t-sm); font-weight: 400; color: var(--text-2);
@@ -599,7 +598,7 @@ main > * { min-width: 0; max-width: 100%; }
 }
 /* v4 desktop item 2: one header row from 1280 px; the meters now live in Home's top band */
 @media (min-width: 761px) {
-  header.top { gap: 8px 12px; padding-left: 20px; padding-right: 20px; }
+  header.top { gap: 8px 12px; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
   header.top .brand-lockup { margin-right: 8px; } /* the logo and its PAPER tag get 20 px before Home */
   nav.topnav { font-size: var(--t-sm); } nav.topnav a { padding: 0 8px; }
   header.top .engine-chip .hide-sm { display: none; }
@@ -716,6 +715,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9'/%3E%3C/svg%3E") center / contain no-repeat; }
 .status-row.exp { color: var(--exp-text); border: 1px dashed var(--exp-line);
   background: repeating-linear-gradient(135deg, var(--exp-hatch) 0 2px, transparent 2px 6px) left / 8px 100% no-repeat, var(--exp-bg); padding-left: 22px; }
+@media (hover: hover) { .status-row.exp:hover:not(:disabled) { background-image: var(--hover-veil), repeating-linear-gradient(135deg, var(--exp-hatch) 0 2px, transparent 2px 6px); background-position: 0 0, left; background-size: auto, 8px 100%; background-repeat: no-repeat; } }
 .status-row.exp .status-text::before { width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; }
 /* A gain or a loss is never colour alone: the figure keeps its sign and gets its arrow (not read aloud: the sign is). */
 .num .gain::before, .num.gain::before { content: "▲\00a0"; content: "▲\00a0" / ""; font-size: .7em /* token-exempt: a glyph sized to the figure it marks */; vertical-align: .12em; }
@@ -840,7 +840,7 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
    = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged (359,
    not 360: the token lint's set has both, and 360 is the check's smallest phone with the 37.5 px logo). */
 @media (max-width: 359px) {
-  header.top { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  header.top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); gap: 6px; }
   header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; }
   header.top .ts-chip, header.top .engine-chip { padding: 0 6px; }
 }

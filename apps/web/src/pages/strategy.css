@@ -44,7 +44,7 @@
 .kb-tcard-open:focus-visible, .kb-tcheck:focus-visible, .kb-lcard:focus-visible { outline-offset: -2px; }
 .kb-tcheck { position: absolute; top: 2px; right: 2px; width: 44px; min-height: 44px; height: 44px; padding: 0; border: 0; background: transparent;
   display: flex; align-items: center; justify-content: center; }
-.kb-tcheck > span { width: 24px; height: 24px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center; font-size: var(--t-sm); font-weight: 800;
+.kb-tcheck > span { width: 24px; height: 24px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center; font-size: var(--t-sm); font-weight: 700;
   border: 1.5px solid var(--rule-strong); color: var(--slate); transition: background var(--d-base) var(--ease), transform var(--d-base) var(--ease); }
 .kb-tcheck[aria-pressed=true] > span { background: var(--sea); border-color: var(--sea); color: var(--on-sea); transform: scale(1.08); }
 .kb-peek-sub { margin: 0 0 12px !important; font-size: var(--t-sm); }
@@ -65,7 +65,7 @@
 .kb-tmeta { font-size: var(--t-cap); color: var(--stale); }
 .kb-tcard.on .kb-tmeta { color: var(--sea-ink); }
 .kb-check { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: var(--r-pill); background: var(--sea); color: var(--on-sea);
-  display: flex; align-items: center; justify-content: center; font-size: var(--t-cap); font-weight: 800; }
+  display: flex; align-items: center; justify-content: center; font-size: var(--t-cap); font-weight: 700; }
 .kb-bold { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .kb-bold-step { min-height: 44px; padding: 0 0 8px; border: 0; border-radius: var(--r-tag); background: var(--surface-2); display: flex; align-items: flex-end; justify-content: center; }
 .kb-bold-step:first-child { border-radius: var(--r-input) var(--r-tag) var(--r-tag) var(--r-input); } .kb-bold-step:last-child { border-radius: var(--r-tag) var(--r-input) var(--r-input) var(--r-tag); }
@@ -81,10 +81,9 @@
 .kb-pillsw { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 10px; border-radius: var(--r-pill); border: 1px solid var(--control);
   background: transparent; color: var(--slate); font-size: var(--t-sm); }
 .kb-pillsw .dot { width: 18px; height: 18px; border-radius: var(--r-pill); background: var(--rule-strong); color: var(--paper); display: flex; align-items: center;
-  justify-content: center; font-size: var(--t-cap); font-weight: 800; }
+  justify-content: center; font-size: var(--t-cap); font-weight: 700; }
 .kb-pillsw[aria-checked=true] { border-color: var(--gain); background: var(--gain-tint); color: var(--ink); }
 .kb-pillsw[aria-checked=true] .dot { background: var(--gain); }
-.kb-anim { transition: x .35s var(--ease), width .35s var(--ease); }
 .kb-locked summary { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--slate); cursor: pointer; list-style: none; }
 .kb-locked summary::-webkit-details-marker { display: none; }
 .kb-locked ul { margin: 8px 0 0; padding-left: 22px; font-size: var(--t-sm); color: var(--slate); }
