@@ -1,7 +1,8 @@
 // The service worker of the installable web app (M13 4.7, #481), written by the build (vite.config.ts `pwa`) as
-// /sw.js. It keeps the APP SHELL only: the page, the app's own JavaScript and CSS, and the four preloaded font files. Nothing
-// else is ever stored, and that is the point: a trading dashboard must never show a stored price, pot or position as
-// if it were now. So:
+// /sw.js. It keeps the APP SHELL only: the page, the app's own JavaScript and CSS, and the four preloaded font files. No
+// data is ever stored here, and that is the point: a trading dashboard must never show a stored price, pot or position as
+// if it were now. (The owner's last-visit figures are kept by the page itself, dated and labelled with their time:
+// lib/snapshot.ts, #1633.) So:
 // - only GET requests to this site are looked at; Supabase (the data API, sign-in, the price stream) and the logo CDN
 //   are other hosts and pass straight through;
 // - /api/* (live marks, stock summaries, the ticker check, the logo lookup) passes straight through;
