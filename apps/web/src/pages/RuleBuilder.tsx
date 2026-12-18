@@ -120,7 +120,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   }, [listSize, list?.name, fields.enterN]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxN = holdsMax(listSize);
   const listNote = listSize === null || !list ? null
-    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in Stock lists.`
+    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in My lists.`
     : `Your list “${list.name}” has ${listSize} stocks, so the rule can hold at most ${maxN}.`;
   const fittedNote = fitted && list && fitted.list === list.name ? ` “Buys from the top” went from ${fitted.from} to ${fitted.to} to fit it.` : "";
   const level = run.level ?? "balanced";
