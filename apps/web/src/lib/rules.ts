@@ -172,15 +172,28 @@ export function readBack(f: RuleFields, list?: ListInfo | null): { label: string
   ];
 }
 
-/** One sentence for the freeze sheet (R5): "Each week after Tuesday's close, from the S&P 500, hold ...". */
-export function sentence(f: RuleFields): string {
+/** C7-3 (#1612): the freeze sheet's sentence in parts; `step` is the builder's step (0 Picks from ... 4 Stays out when)
+ *  a phrase belongs to, null for the words between. Joined, the parts are exactly `sentence(f)`. */
+export interface SentencePart { text: string; step: 0 | 1 | 2 | 3 | 4 | null }
+export function sentenceParts(f: RuleFields): SentencePart[] {
   const when = f.cadence === "weekly" ? `Each week after ${WEEKDAYS[f.weekday - 1].long}'s close` : "Each month after its first session";
   const from = f.universe === "sp500" ? "from the S&P 500" : f.list ? `from your list “${f.list}”` : "from one of your lists";
   const [a, b] = f.signals.map(signalOf);
-  const what = a ? ` with ${a.short.replace(/^the /, "the ")}` : "";
-  const also = b ? ` that are also ${b.short}` : "";
+  const what = a ? `with ${a.short}${b ? ` that are also ${b.short}` : ""}` : "";
   const filter = f.filter === "none" ? "No market filter." : "It buys nothing new while the S&P 500 is below its 200-day average.";
-  return `${when}, ${from}, hold the ${f.enterN} stocks${what}${also}; keep each until it falls below rank ${f.stayM}. ${filter}`;
+  const parts: SentencePart[] = [
+    { text: when, step: 3 }, { text: ", ", step: null }, { text: from, step: 0 }, { text: ", hold ", step: null },
+    { text: `the ${f.enterN} stocks`, step: 2 },
+  ];
+  if (what) parts.push({ text: " ", step: null }, { text: what, step: 1 });
+  parts.push({ text: "; ", step: null }, { text: `keep each until it falls below rank ${f.stayM}`, step: 2 }, { text: ". ", step: null },
+    { text: filter, step: 4 });
+  return parts;
+}
+
+/** One sentence for the freeze sheet (R5): "Each week after Tuesday's close, from the S&P 500, hold ...". */
+export function sentence(f: RuleFields): string {
+  return sentenceParts(f).map((p) => p.text).join("");
 }
 
 /** A name for a rule nobody named: "12-month trend, weekly". The owner can type her own. */

@@ -25,7 +25,7 @@ import { rulesRpc } from "../lib/rulesRpc";
 import { applyDraft, keyOfEdit, type Draft, type DraftKey } from "../lib/ruleDraft";
 import {
   DEFAULT_FIELDS, ENTER_MIN, LIST_MIN, LOCKED_WHY, fitToList, holdsMax, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
-  lockedRows, readBack, ruleFrom, sentence, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
+  lockedRows, readBack, ruleFrom, sentence, sentenceParts, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
 import { clock } from "../lib/fmt";
 import { oneLine, plainLineWords } from "../lib/plainLine";
@@ -356,9 +356,13 @@ export function RuleBuilder({ rule, draft = null }: { rule: StoredRule | null; d
               ))}
             </ol>
           </div>
+          {/* C7-3 (#1612): the rule in one sentence on every step; each phrase opens its step */}
+          <p className="rules-stepsentence" aria-label="Your rule so far">
+            {sentenceParts(fields).map((p, i) => (p.step === null ? <span key={i}>{p.text}</span>
+              : <Phrase key={i} on={p.step === step} label={STEPS[p.step]} go={() => setStep(p.step!)}>{p.text}</Phrase>))}
+          </p>
           {step < 5 ? cards[step] : <>{nameField}{whyCard}{readCard}{locked}</>}
           <div className="rules-stepbar">
-            <p className="rules-stepsentence" aria-live="off">{sentence(fields)}</p>
             <div className="rules-stepnav">
               <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
               {step < 5 ? <button type="button" className="primary" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1].split(",")[0]}</button> : freezeCta}
@@ -402,6 +406,14 @@ function SaveDot({ save, local }: { save: Save; local: boolean }) {
     : save.kind === "error" ? ["error", "Not saved", "Not saved."]
     : local ? ["local", "On device", "Draft · saved on this device only."] : ["idle", "Draft", "A draft saves by itself and costs nothing until you test it."];
   return <span className={`rules-savedot ${cls}`} role="status"><i aria-hidden="true" /><span aria-hidden="true">{word}</span><span className="sr-only">{long}</span></span>;
+}
+/** C7-3: one phrase of the rule's sentence. A <button> cannot wrap across lines, so this is a span with the button role
+ *  (Enter and Space press it, as on a button); its name says which step it opens. */
+function Phrase({ on, label, go, children }: { on: boolean; label: string; go: () => void; children: ReactNode }) {
+  return (
+    <span role="button" tabIndex={0} className={`rules-phrase${on ? " on" : ""}`} aria-current={on ? "step" : undefined} title={`Change: ${label}`}
+      onClick={go} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }}>{children}</span>
+  );
 }
 /** R9: a field the drafter filled and the owner has not changed yet. */
 const Suggested = () => <span className="tag rules-suggested">suggested</span>;
