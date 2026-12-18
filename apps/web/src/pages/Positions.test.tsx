@@ -48,7 +48,7 @@ describe("Positions page states", () => {
       { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] });
     const t = text(html);
     expect(t).toContain("Portfolio 0 open");
-    expect(t).toContain("Nothing held right now. Day trades are sold by 15:55");
+    expect(t).toContain("Nothing held right now. Stocks show here once bought at a close."); // S7-13: no retired day rule
     expect(html).not.toMatch(/next-close|book-strip/);
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
@@ -110,5 +110,26 @@ describe("Positions page states", () => {
     expect(hasAlert(err)).toBe(true);
     expect(text(err)).toContain("Trades couldn't load.");
     expect(text(err)).toContain("Try again");
+  });
+});
+
+describe("S7-19 (#1655): the phone rows' sort", () => {
+  it("by value keeps the booked order; Today and Since bought put the largest first and a missing figure last", async () => {
+    const { phoneOrder } = await import("./Positions");
+    const rows = [{ s: "A", value: 300, gain: -5, day: 1 }, { s: "B", value: 200, gain: 20, day: null }, { s: "C", value: 100, gain: 3, day: 4 }];
+    expect(phoneOrder(rows, "value").map((r) => r.s)).toEqual(["A", "B", "C"]);
+    expect(phoneOrder(rows, "gain").map((r) => r.s)).toEqual(["B", "C", "A"]);
+    expect(phoneOrder(rows, "day").map((r) => r.s)).toEqual(["C", "A", "B"]);
+  });
+});
+
+describe("S7-19: the company's short name on a phone row", () => {
+  it("drops the legal form", async () => {
+    const { shortName } = await import("./Positions");
+    expect(shortName("NVDA")).toBe("NVIDIA");
+    expect(shortName("XOM")).toBe("Exxonmobil");
+    expect(shortName("JPM")).toBe("JPMorgan Chase");
+    expect(shortName("LLY")).toBe("Eli Lilly");
+    expect(shortName("ZZZQ")).toBeNull();
   });
 });

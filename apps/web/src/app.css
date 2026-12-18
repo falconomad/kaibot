@@ -508,6 +508,11 @@ main > * { min-width: 0; max-width: 100%; }
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
+/* S7-20 (#1656): previous and next in the stock sheet's title bar */
+.sheet-nav { display: inline-flex; gap: 6px; flex: none; }
+.sheet-step { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
+  color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
+.sheet-step:disabled { opacity: .35; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
@@ -646,6 +651,8 @@ li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover {
 .row-ico { flex: none; width: 40px; height: 40px; border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center;
   background: var(--surface-2); color: var(--text-2); }
 .row-ico.bought, .row-ico.took { color: var(--accent-text); } .row-ico.halt { color: var(--down); background: var(--down-tint); }
+/* S7-19 (#1655): the phone rows' sort, above them */
+.pos-sort { margin: 4px 0 8px; }
 .day-head { margin: 0; padding: 14px 16px 6px; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 /* #1325: a send day's summary beside its date, in sentence case */
 .day-head .day-sum { font-weight: 500; letter-spacing: 0; text-transform: none; }
