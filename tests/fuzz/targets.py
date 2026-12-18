@@ -26,6 +26,10 @@ The targets (the decoders the engine trusts):
                      transient one (401, the front end's 403 page, 429) is "not taken" (`fence.unproved`) and leaves
                      the symbol free for a new attempt; anything else (no answer, 5xx, a duplicate id under ANY
                      status: fuzz run 49018996752) stays unknown and blocks the symbol (never two orders)
+    halt_feed        audit 6, T-12 (#1688): Nasdaq Trader's trade-halt RSS (ingest/trade_halts) as the engine reads it
+                     (HaltFeed.read): never raises; a body `parse_feed` cannot read is "unknown", never "none halted";
+                     a known status names only clean symbols. The input is raw bytes or the committed feed with
+                     bytes changed, cut or spliced
     journal_file     one damaged byte anywhere in a journal file: opening it raises (JournalCorrupt or SQLite's own
                      DatabaseError: the engine does not start), or every read gives what was written (the
                      identity in `meta` is checked at start against Supabase by JournalStore.verify_identity)
@@ -46,7 +50,10 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-KNOWN: dict[int, str] = {}  # #543 fixed (pragma integrity_check at open): journal_file compares reads by kind again
+# #543 fixed (pragma integrity_check at open): journal_file compares reads by kind again
+KNOWN: dict[int, str] = {
+    1787: "halt_feed: an XML declaration with an unknown encoding raises LookupError out of HaltFeed.read",
+}
 GOOD_NUMBERS = ["1", "2", "10", "0.5", "3", 3, 2.5, "100.25"]
 
 
@@ -447,5 +454,55 @@ def submit_answers(raw: bytes) -> None:
     journal.close()
 
 
+HALT_FEED = Path(__file__).resolve().parents[1] / "fixtures" / "trade_halts" / "tradehalts.xml"
+HALT_NOW = datetime(2026, 12, 14, 20, 46, tzinfo=UTC)  # 15:46 ET, a minute after the committed feed's pubDate
+
+
+def halt_feed(raw: bytes) -> None:
+    from kaibot.ingest import trade_halts as th
+
+    d = Data(raw)
+    mode = d.byte() % 4
+    if mode == 0:
+        body = bytes(raw[1:])
+    else:
+        body = bytearray(HALT_FEED.read_bytes())
+        for _ in range(1 + d.byte() % 8):
+            at = d.int(len(body)) if body else 0
+            if mode == 1:  # bytes changed
+                if body:
+                    body[at % len(body)] = d.byte()
+            elif mode == 2:  # cut
+                body = body[:at] + body[at + 1 + d.byte():]
+            else:  # spliced: some input bytes in the middle
+                body = body[:at] + bytes(d.byte() for _ in range(d.byte() % 32)) + body[at:]
+        body = bytes(body)
+    try:
+        st = th.HaltFeed(fetch=lambda: body).read(HALT_NOW)  # never raises (it would stop the send loop)
+    except LookupError:
+        if 1787 in KNOWN:  # #1787: an unknown declared encoding escapes safexml (held by a strict xfail)
+            return
+        raise
+    try:
+        th.parse_feed(body)
+        readable = True
+    except th.FeedError:
+        readable = False
+    except LookupError:
+        if 1787 not in KNOWN:
+            raise
+        readable = False
+    if not readable and st.known:
+        raise Violation(f"an unreadable feed read as known: {sorted(st.symbols)[:5]}")
+    if st.known:
+        for sym in st.symbols:
+            if not isinstance(sym, str) or not sym or sym != sym.strip().upper():
+                raise Violation(f"a known status names {sym!r}")
+        if st.halted("ZZZZ_NOT_A_SYMBOL") is not False:
+            raise Violation("a known status does not answer False for a stock it does not name")
+    elif st.halted("FMND") is not None:
+        raise Violation("an unknown status answers for a stock")
+
+
 TARGETS = {"broker_payloads": broker_payloads, "news_payloads": news_payloads, "journal_entries": journal_entries,
-           "journal_file": journal_file, "submit_answers": submit_answers}
+           "journal_file": journal_file, "submit_answers": submit_answers, "halt_feed": halt_feed}
