@@ -525,8 +525,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 "om": om, "broker_positions": bpos, "ledger_cash": b.cash, "ledger_cash0": b.amount,
                 "broker_cash": float(cash) if cash is not None and b.broker_cash0 is not None else None,
                 "broker_cash0": b.broker_cash0,
-                "receivable": receivable(self.journal.entries(kinds=("div_accrual", "div_paid")),
-                                         as_of=self.now().astimezone(_et()).date()),  # #1593: overdue out
+                "receivable": receivable(self.journal.entries(kinds=("run", "div_accrual", "div_paid")),
+                                         as_of=self.now().astimezone(_et()).date(),  # #1593: overdue out
+                                         run_id=b.run_id),  # E46-2 (#1546): this run's
                 "equity": b.amount, "now": self.now(),
                 # #868 follow-up: a paper venue that kept the pre-split count is named as such (reconcile.py)
                 "splits": splits_booked(self.journal, b.run_id)}
