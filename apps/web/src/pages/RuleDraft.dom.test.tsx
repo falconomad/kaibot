@@ -164,4 +164,53 @@ describe("R9 Describe an idea", () => {
     expect(page()).toContain("Couldn't draft this: the drafter could not answer just now. Nothing was saved.");
     expect(db.saves).toHaveLength(0);
   });
+
+describe("C7-9 (#1617): a short conversation", () => {
+  it("example chips fill the box; an answer that is not a draft stays in the sheet with what was asked", async () => {
+    db.drafter = "refused";
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await act(async () => { button(/Describe an idea/)!.click(); });
+    for (let i = 0; i < 100 && !document.querySelector("#idea-text"); i++) await settle(20);
+    const chips = [...document.querySelectorAll<HTMLButtonElement>(".idea-chip")];
+    expect(chips.length).toBeGreaterThanOrEqual(4);
+    await act(async () => { chips[0].click(); });
+    expect(document.querySelector<HTMLTextAreaElement>("#idea-text")!.value).toBe(chips[0].textContent);
+    expect(db.asks).toHaveLength(0);  // a chip only fills the box
+    await act(async () => { button("Draft the rule")!.click(); });
+    await settle(); await settle();
+    const turns = [...document.querySelectorAll(".idea-turns li")].map((li) => li.textContent);
+    expect(turns).toEqual([`You: ${chips[0].textContent}kaibo: That needs something kaibo does not have: options prices.`]);
+    expect(page()).toContain("Try again, or say it another way");
+  });
+
+  it("while the drafter is off: said in the sheet, no example to tap, and the fields stay editable", async () => {
+    db.drafter = "missing";
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await describeIdea("steady risers");
+    expect(page()).toContain("The drafter is not switched on yet. You can fill in the five fields yourself.");
+    expect(document.querySelectorAll(".idea-chip")).toHaveLength(0);
+    expect(button("Draft the rule")!.disabled).toBe(true);
+    await act(async () => { button("Fill in the fields myself")!.click(); });
+    await settle(400);
+    expect(document.querySelector("#idea-text")).toBeNull();
+    expect(button("Freeze and test…")).toBeDefined();
+  });
+
+  it("after a draft, 'Change something…' sends the card in words and the change; only what it fills changes", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await describeIdea("steady risers");
+    for (let i = 0; i < 100 && !document.querySelector("#idea-change"); i++) await settle(20);
+    const box = document.querySelector<HTMLInputElement>("#idea-change")!;
+    await type(box as unknown as HTMLTextAreaElement, "make it weekly on Friday");
+    await act(async () => { box.form!.requestSubmit(); });
+    await settle(); await settle();
+    expect(db.asks).toHaveLength(2);
+    expect(db.asks[1]).toMatch(/^The rule now: Each month after its first session, from the S&P 500, hold the 20 stocks with .* Change: make it weekly on Friday$/);
+    expect(page()).toContain("Changed. Check the fields marked suggested.");
+    expect(page()).toContain("“steady risers · then: make it weekly on Friday”");
+  });
+});
 });
