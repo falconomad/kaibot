@@ -1,5 +1,6 @@
 // #130 / v4: the multi-day book's shared pieces (the Holdings page is folded into Positions): the book's safety strip
 // (stops in place, books against the broker) and the sector of a stock.
+import "./book.css";
 import { type Book, bookChecks } from "../lib/book";
 import { dateEt, money, timeBoth, shares } from "../lib/fmt";
 import sectors from "../data/symbols.json";

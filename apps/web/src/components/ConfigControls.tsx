@@ -1,4 +1,5 @@
 // M5 config controls: native inputs where possible, proper ARIA where not. All keyboard operable.
+import "./toggle.css";
 import { useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 /** `label` is the accessible name. With `content` the name replaces the visible text for screen readers, so anything else

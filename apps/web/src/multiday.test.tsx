@@ -1,6 +1,8 @@
 // #229 follow-ups on PR #247's shapes (migration 0020, heartbeat multi_day.book_line). Every field optional.
 import { describe, expect, it, vi } from "vitest";
-import css from "./app.css?raw";
+import appCss from "./app.css?raw";
+import posCss from "./pages/positions.css?raw";
+const css = appCss + "\n" + posCss; // Portfolio's own rules load with its chunk
 import { Positions } from "./pages/Positions";
 import { bookLine, lineText, parsePlan, parseSold, reasonText, readingsAsOf, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
