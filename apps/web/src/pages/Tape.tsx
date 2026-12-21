@@ -9,7 +9,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { PortfolioSeg } from "../components/SegLinks";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { nextAction } from "../lib/nextaction";
-import { poll } from "../lib/poll";
+import { poll, stackPoll } from "../lib/poll";
 import { api, type Halt, type TapeItem } from "../lib/api";
 import { RoomBySignal } from "../components/Room";
 import { fmtR, haltText } from "../lib/derive";
@@ -158,13 +158,17 @@ export function Tape() {
     initialPageParam: undefined as string | undefined,
     // W6-9 (#1598): the next page overlaps the last row's instant, so rows sharing it are not skipped (lib/results)
     getNextPageParam: (last, _all, lastParam) => (last.length === PAGE ? nextTapeBefore(last[last.length - 1].ts, lastParam) : undefined),
-    ...poll(run.kind === "paper" ? 15_000 : false),
+    ...stackPoll(run.kind === "paper" ? 15_000 : false),
   });
+  // P7-12 (#1678): with older pages shown, only the newest page is asked again (not every loaded page)
+  const stacked = (q.data?.pages.length ?? 0) > 1;
+  const head = useQuery({ queryKey: ["tape-head", run.id], queryFn: () => api.tape(run.id, PAGE), enabled: stacked,
+    ...poll(run.kind === "paper" ? 15_000 : false) });
   const exps = experimentsOf(overview?.heartbeat);
   // #266: buys the multi-day rule left out because of an announced corporate action (engine events, read through
   // kb_health; none until the engine and the RPC send them). The same query as Engine's, so it is shared.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: run.kind === "paper", retry: false, ...poll(60_000) });
-  const loaded = dedupeTape(q.data?.pages.flat() ?? []);
+  const loaded = dedupeTape([...(stacked ? head.data ?? [] : []), ...(q.data?.pages.flat() ?? [])]);
   // #884 (W-7): the tape's own events (0056) with kb_health's, once each; none of them is a tape row of its own
   const events = eventsFrom(loaded, health.data?.events);
   const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))

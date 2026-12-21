@@ -15,7 +15,16 @@ export const poll = (ms: number | false) => ({ refetchInterval: ms, refetchInter
 
 /** Overview poll for the shell: 5 s while the engine trades or manages positions, 30 s otherwise (so a returning
  *  engine shows within half a minute), never for a replay or an ended run. */
-export function overviewPollMs(run: Run | undefined, o: Overview | undefined, now = serverNow()): number | false {
+export function overviewPollMs(run: Run | undefined, o: Overview | undefined, now = serverNow(), path?: string): number | false {
+  const ms = overviewBaseMs(run, o, now);
+  // P7-12 (#1678): 5 s only where a live figure leads the page (Home, Safety); 15 s on every other page
+  return ms === 5_000 && path !== undefined && !FAST_PAGES.includes(path) ? 15_000 : ms;
+}
+
+/** P7-12 (#1678): the pages that ask for the overview every 5 s while the engine trades. */
+export const FAST_PAGES: readonly string[] = ["/", "/safety"];
+
+function overviewBaseMs(run: Run | undefined, o: Overview | undefined, now: number): number | false {
   if (!run || run.kind !== "paper") return false;
   if (!["scheduled", "running", "paused"].includes(run.status)) return 5 * MIN;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
@@ -26,6 +35,14 @@ export function overviewPollMs(run: Run | undefined, o: Overview | undefined, no
   if (state === "market_closed" || state === "idle") return 30_000;
   return 5_000;
 }
+
+/** P7-12 (#1678): an infinite list (Activity) polls itself only while one page is loaded. react-query asks again for
+ *  every loaded page on each poll, so once older pages are shown the list stops polling and the page asks for its
+ *  newest page alone (a plain poll() on a "head" query). */
+export const stackPoll = (ms: number | false) => ({
+  refetchInterval: (q: { state: { data?: { pages: readonly unknown[] } } }) => (ms !== false && (q.state.data?.pages.length ?? 1) <= 1 ? ms : false),
+  refetchIntervalInBackground: false,
+}) as const;
 
 /** Live marks (api/marks.ts): the function calls Alpaca at most once in 10 s, so asking more often gains nothing. */
 export const MARKS_MS = 10_000;
