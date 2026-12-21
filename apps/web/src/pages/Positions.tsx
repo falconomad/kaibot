@@ -5,6 +5,7 @@
 // Stakeholder, 19 Nov 2026: while the market is open and the paper account holds exactly the book, a multi-day holding's
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
+import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { StatusRow } from "../components/Home";
 import { PortfolioSeg } from "../components/SegLinks";
 import { Tick } from "../components/Tick";
 import { Sheet } from "../components/Sheet";
+import { Accordion } from "../components/Accordion";
 import { PRICE_SOURCE } from "../lib/ownernotes";
 import { useRunCtx } from "../components/Shell";
 import { Skeleton } from "../components/Skeleton";
@@ -69,6 +71,8 @@ export function Positions() {
   const tab: "open" | "closed" = params.get("show") === "closed" ? "closed" : "open";
   const [page, setPage] = useState(0);
   const [sheet, setSheet] = useState<Open | Trade | null>(null);
+  // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
+  const [order, setOrder] = useState<PhoneSort>("value");
   const { book } = useBook(run);
   const mk = useMarks(run, overview);
   // #1070: outside the regular session, each holding's latest extended-hours price on its own line
@@ -146,6 +150,12 @@ export function Positions() {
   const showClosed = tab === "closed" || run.kind === "replay";
   const countKnown = run.kind !== "paper" || book.isSuccess || open.length > 0;
 
+  // S7-20 (#1656): the stock sheet goes to the previous or next holding, in the order the rows are shown, without closing
+  const shownOpen = phoneOrder(open, order);
+  const at = sheet && !("id" in sheet) ? shownOpen.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
+  const sheetNav = at < 0 || shownOpen.length < 2 ? undefined : {
+    prev: at > 0 ? () => setSheet(shownOpen[at - 1]) : null, next: at < shownOpen.length - 1 ? () => setSheet(shownOpen[at + 1]) : null,
+    prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
   return (
     <>
       <section aria-labelledby="pos-h" className="pos-head">
@@ -166,22 +176,25 @@ export function Positions() {
               <ExperimentSheetBody e={expHeld} />
             </StatusRow>
           )}
-          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
-          {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
-          {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
           {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             <HoldingsTable rows={tableRows} pot={pot} multiRule={multiRule} onOpen={openSheet} />
+            {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
+            {open.length > 1 && (
+              <div className="chips pos-sort phone-only" role="group" aria-label="Sort by">
+                {PHONE_SORTS.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={order === k} onClick={() => setOrder(k)}>{l}</button>)}
+              </div>
+            )}
             <ul className="rows pos-rows" aria-label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
-              {open.map((o) => {
+              {shownOpen.map((o) => {
                 const key = openKey(o);
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
                 const fx = o.kind === "book" ? findExperiment(o.p.rule, exps) : null, x = fx ? experimentTag(fx) : null, t = o.kind === "book" ? rowTag(current, o.p.rule, o.symbol) : null;
                 const sub = o.kind === "day"
                   ? `${shares(o.p.qty)} · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`
-                  : `${multiRule ? `${ruleName(o.p.rule)} · ` : ""}${shares(o.p.qty)}${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
+                  : `${shortName(o.symbol) ? `${shortName(o.symbol)} · ` : ""}${multiRule ? `${ruleName(o.p.rule)} · ` : ""}${shares(o.p.qty)}${holdingView(o.p, b!).days !== null ? ` · ${holdingView(o.p, b!).days} days` : ""}`;
                 const xr = o.kind === "book" ? extRow(ext, o.symbol, o.p.mark) : null;
                 // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
                 return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={multiRule ? x : null} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
@@ -190,8 +203,13 @@ export function Positions() {
             </ul>
             </>
           ) : book.isPending && run.kind === "paper" ? <Skeleton /> : book.isError ? null : (
-            <Empty>Nothing held right now. Day trades are sold by 15:55; multi-day stocks show here once bought at a close.</Empty>
+            <Empty>Nothing held right now. Stocks show here once bought at a close.</Empty>
           )}
+          {/* S7-19 / S7-21 (#1655, #1679): the book's checks and the sector weights come after the holdings, so the rows
+              start on the first screen of a phone and the table near the top on a desktop */}
+          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
+          {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
+          {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
           {/* below the list: the plan arrives after the rows, and must not push them down */}
           {notes.map((n) => (
             <div key={n.key} className="banner" role="status"><b>{ruleName(n.rule)}: {n.title}.</b> {n.text}
@@ -235,13 +253,39 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet?.symbol ?? ""}>
+      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet?.symbol ?? ""} nav={sheetNav}>
         {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
           : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
           : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markOf(live?.live ?? live?.engine, sheet.symbol)} />)}
       </Sheet>
     </>
   );
+}
+
+/** S7-19 (#1655): the company's name for a phone row's grey line, without its legal form ("NVIDIA", "Exxonmobil",
+ *  "JPMorgan Chase"), so "NVIDIA · 38 shares · 4 days" stays one line at 390 px. Null when the list has no name. */
+export function shortName(symbol: string): string | null {
+  const n = companyName(symbol);
+  if (!n || n === symbol) return null;
+  let s = n.replace(/\s*\(.*\)$/, "");
+  for (let i = 0; i < 3; i++)
+    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Class [A-C])$/i, "").trim();
+  return s || n;
+}
+
+/** S7-19: the phone rows' sorts, largest first. A row without the figure (no price for today yet) goes last. */
+export type PhoneSort = "value" | "day" | "gain";
+const PHONE_SORTS: [PhoneSort, string][] = [["value", "Value"], ["day", "Today"], ["gain", "Since bought"]];
+export function phoneOrder<T extends { value: number; gain: number | null; day?: number | null }>(rows: readonly T[], by: PhoneSort): T[] {
+  // by value: the rows come sorted by their value at the booked close, so they keep their order while prices move
+  if (by === "value") return [...rows];
+  const f = (o: T) => (by === "gain" ? o.gain : o.day ?? null);
+  return [...rows].sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x === null || x === undefined) return y === null || y === undefined ? 0 : 1;
+    if (y === null || y === undefined) return -1;
+    return y - x;
+  });
 }
 
 const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
@@ -362,7 +406,7 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
         {p.fill !== null && <><span>If it hits the stop</span><span /><span className="v loss">{signedMoney((p.stop - p.fill) * p.qty)}</span></>}
       </div>
       <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} manages each trade itself; the stop and target rest at the broker.</p>
-      <StockSummary symbol={o.symbol} />
+      <StockSummary symbol={o.symbol} hideEmpty />
       <Link to={`/positions/${p.trade_id}`} className="btn sheet-cta">Full trade details</Link>
     </>
   );
@@ -377,27 +421,26 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
   // #359: a rule that sells by its target list has no stop by design (lib/exits.exitOf, as the book strip says), so a
   // missing stop there is not a problem and nothing is placed again.
   const byList = !p.stop && exitOf(p, exits) === "target_list";
+  const stopRow = <><span>Safety stop at the broker</span><span /><span className={`v ${p.stop || byList ? "" : "loss"}`}>{p.stop
+    ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${v.stopBelowPct !== null ? ` · ${v.stopBelowPct.toFixed(1)}% below` : ""}`
+    : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span></>;
   return (
     <>
       <p className="muted" style={{ marginTop: 0 }}>{companyName(o.symbol)} · {shares(p.qty)} · {ruleName(p.rule)}</p>
+      {/* S7-20 (#1656): first what the owner looks for (the value and its result, the chart, the price bought at and now,
+          today, when it sells); the rest one tap away under "More about the holding" */}
       <Figure value={v.value} gain={v.gain} base={p.qty * p.avgCost} from={live ? "live" : "close"} />
       {exp && <ExperimentInfo e={exp} />}
+      {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
+      <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
       <div className="kv">
-        <span>Held</span><span /><span className="v">{v.days !== null ? `${v.days} days` : "—"}{p.opened ? ` · since ${day(p.opened)}` : ""}</span>
         <span>Bought at</span><span /><span className="v">{px(p.avgCost)} a share</span>
         {live ? <><span>Price now</span><span /><span className="v num"><Tick value={v.price}>{px(v.price)}</Tick></span>
           {v.day !== null && v.dayPct !== null && <><span>Today</span><span /><span className={`v num ${tone(v.day)}`}><Tick value={v.day}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></span></>}</>
           : <><span>Price at the close</span><span /><span className="v">{px(p.mark)}{p.priced ? "" : " (last known)"}</span></>}
-        {/* #1333 b, c: the same words as the table ("Weight"), and a sector's name, not its fund's ticker */}
-        <span>Weight</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}% of the pot` : "—"}</span>
-        <span>Sector</span><span /><span className="v">{sectorName(sectorText(p.sector)) ?? sectorOf(p.symbol) ?? "not known"}</span>
-        <span>Safety stop at the broker</span><span /><span className={`v ${p.stop || byList ? "" : "loss"}`}>{p.stop
-          ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${v.stopBelowPct !== null ? ` · ${v.stopBelowPct.toFixed(1)}% below` : ""}`
-          : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again`}</span>
-        {p.dividends > 0 && <><span>Dividends</span><span /><span className="v">{money(p.dividends)}</span></>}
+        {/* a stop that is not in place is never folded away */}
+        {!(p.stop?.state === "resting" || byList) && stopRow}
       </div>
-      {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
-      <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
       {(() => {
         const rs = sellWhen(p.sellWhen);
         return rs.length > 0 && (
@@ -409,10 +452,20 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           </>
         );
       })()}
-      {RULE_WHAT[p.rule] && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The rule {RULE_WHAT[p.rule]}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
-      {/* N12 (#724): a tick is not the engine's view; the stop line reads confirmed closes */}
-      <p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>
-      <StockSummary symbol={o.symbol} />
+      <Accordion title="More about the holding">
+        <div className="kv">
+          <span>Held</span><span /><span className="v">{v.days !== null ? `${v.days} days` : "—"}{p.opened ? ` · since ${day(p.opened)}` : ""}</span>
+          {/* #1333 b, c: the same words as the table ("Weight"), and a sector's name, not its fund's ticker */}
+          <span>Weight</span><span /><span className="v">{v.share !== null ? `${(v.share * 100).toFixed(1)}% of the pot` : "—"}</span>
+          <span>Sector</span><span /><span className="v">{sectorName(sectorText(p.sector)) ?? sectorOf(p.symbol) ?? "not known"}</span>
+          {(p.stop?.state === "resting" || byList) && stopRow}
+          {p.dividends > 0 && <><span>Dividends</span><span /><span className="v">{money(p.dividends)}</span></>}
+        </div>
+        {RULE_WHAT[p.rule] && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>The rule {RULE_WHAT[p.rule]}. {live ? "Prices are live, from the paper account." : "Prices are at the last close."}</p>}
+        {/* N12 (#724): a tick is not the engine's view; the stop line reads confirmed closes */}
+        <p className="muted price-source" style={{ fontSize: "var(--t-sm)" }}>{PRICE_SOURCE}</p>
+        <StockSummary symbol={o.symbol} hideEmpty />
+      </Accordion>
       {/* #1333 e: the stock's own rows in Activity */}
       <Link to={`/activity?symbol=${encodeURIComponent(o.symbol)}`} className="btn sheet-cta">Orders for {o.symbol}</Link>
     </>
@@ -494,7 +547,7 @@ function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
         <span>Why it closed</span><span /><span className="v">{exitText(t.exit_reason)}</span>
         {t.verdict && <><span>News check</span><span /><span className="v">{t.verdict}</span></>}
       </div>
-      <StockSummary symbol={t.symbol} />
+      <StockSummary symbol={t.symbol} hideEmpty />
       <Link to={`/positions/${t.id}`} className="btn sheet-cta">Full trade details</Link>
     </>
   );

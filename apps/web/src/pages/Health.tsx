@@ -1,3 +1,4 @@
+import "./health.css";
 import { useQuery } from "@tanstack/react-query";
 import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
@@ -284,9 +285,10 @@ export function Health() {
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
         <CheckRow ok={chip.live ? "ok" : chip.asleep ? "asleep" : "problem"} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
-          : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
+          : chip.text}>
           <p>{PROC.engine.what}.</p>
           <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
+            {d.host ? <><span>Computer</span><span /><span className="v">{shortHost(d.host)}</span></> : null}
             <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
             </div>
         </CheckRow>
@@ -296,7 +298,7 @@ export function Health() {
         </CheckRow>
         <CheckRow ok={dead.ok} name="Last-resort stop" line={dead.line}>
           <p>{SAFETY_NET_TEXT}</p>
-          {dead.problems.length > 0 && <p>Not ready: {dead.problems.join("; ")}. See docs/ops/failsafe.md.</p>}
+          {dead.problems.length > 0 && <p>Not ready: {dead.problems.join("; ")}.</p>}
           <div className="kv">
             <span>Paper keys</span><span /><span className={`v ${dm.data?.keys.verdict === "ok" ? "gain" : "loss"}`}>{dead.keys}</span>
             <span>Schedules</span><span /><span className="v">{(dm.data?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active</span>

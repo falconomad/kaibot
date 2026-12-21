@@ -19,6 +19,11 @@ from kaibot.engine import failsafe
 from kaibot.engine import watchdog as wd
 from kaibot.engine.watchdog import LocalEngine, Watchdog, failsafe_coid
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): this module tests the fail-safes' stop and intraday-sale machinery, which runs for
+# a rule pre-registered with a stop and with the intraday path on (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+
+
 NOW = datetime(2026, 8, 4, 19, 30, tzinfo=UTC)  # 15:30 ET, Tue 4 Aug 2026
 CLOSE = datetime(2026, 8, 4, 20, 0, tzinfo=UTC)
 
@@ -89,6 +94,7 @@ class Broker:
 
 
 def dog(broker=None, store=None, clock=None, **kw):
+    kw.setdefault("book", lambda: failsafe.BookView([], "journal", 7))  # E36-7: readable (empty); None sells nothing
     return Watchdog(broker or Broker(), store or Store(), now=clock or Clock(), **kw)
 
 
@@ -479,7 +485,7 @@ def test_plan_does_not_send_again_a_stop_sent_a_moment_ago(monkeypatch):
 
 
 def test_read_book_failing_is_none(caplog):
-    assert dog()._read_book() is None
+    assert dog(book=None)._read_book() is None
     w = dog(book=lambda: 1 / 0)
     with caplog.at_level(logging.ERROR):
         assert w._read_book() is None

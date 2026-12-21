@@ -76,6 +76,9 @@ describe("the builder's first save inside the kept pages", () => {
       set.call(input, "My momentum");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // B7-12 (#1629): a new rule is stored only once it says what it looks for; a click() keeps the focus in the name
+    await act(async () => { [...document.querySelectorAll("button")].find((b) => /Calmest/.test(b.textContent ?? ""))!.click(); });
+    expect(document.activeElement).toBe(input);
     for (let i = 0; i < 20 && where !== "/rule/rules/9"; i++) await settle(200);
     expect(where).toBe("/rule/rules/9");
     await settle(50);
@@ -83,6 +86,6 @@ describe("the builder's first save inside the kept pages", () => {
     expect(after).toBe(input);                       // not remounted
     expect(after.value).toBe("My momentum");
     expect(document.activeElement).toBe(after);      // focus stays in the field
-    expect(document.body.textContent).toMatch(/Draft saved at/);  // the save state was not reset to a fresh draft
+    expect(document.body.textContent).toMatch(/✓ Saved \d\d:\d\d/);  // (B7-19 words) the save state was not reset to a fresh draft
   });
 });

@@ -22,10 +22,16 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
+import pytest
 from fakes import FakeStore
 
 from kaibot.engine import failsafe
 from kaibot.engine.watchdog import Watchdog
+
+# Audit 6 (E36-2 #1539, E36-7 #1544): this module tests the fail-safes' stop and intraday-sale machinery, which runs for
+# a rule pre-registered with a stop and with the intraday path on (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+
 
 MD = "trend_momentum"
 TODAY = date(2026, 11, 27)

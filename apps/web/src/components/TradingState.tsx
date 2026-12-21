@@ -1,5 +1,6 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): the trading-state line and the damaged-journal steps. A lazy chunk:
 // the shell loads it after the first screen (components/Shell.tsx, useTradingState), Engine imports it directly.
+import "./tradingstate.css";
 import { engineWords } from "../lib/enginewords";
 import { NAME } from "../brand/brand";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";

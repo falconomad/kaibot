@@ -236,3 +236,26 @@ li.rules-rowwrap { display: flex; align-items: stretch; gap: 4px; }
 li.rules-rowwrap > .row { flex: 1 1 auto; min-width: 0; }
 button.rules-rowmore { flex: none; min-width: 44px; padding: 0 10px; border: 0; background: transparent; font-size: var(--t-lg); color: var(--slate); }
 .rules-menu { display: flex; flex-direction: column; gap: 10px; }
+
+/* #1582 / #1702: the experiment request and the exploratory-only label */
+.rules-explo { margin: var(--sp-3) 0 0; font-size: var(--t-sm); line-height: 1.45; }
+.rules-cannot { margin-top: var(--sp-3); font-size: var(--t-sm); }
+.rules-cannot ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); line-height: 1.45; }
+.rules-xp .rule-lines { margin-bottom: var(--sp-3); }
+
+/* M37 (#1623 #1624 #1626 #1630): a full menu's other tiles, the rank picture, the idea card first, the summary's Change */
+.rules-tile.full { opacity: .5; }
+.rules-rank { display: flex; gap: var(--sp-3); align-items: flex-start; margin-top: var(--sp-3); }
+.rules-rankpic { flex: none; color: var(--slate); }
+.rules-rank .rules-note { margin: 0; }
+@media (max-width: 420px) { .rules-rank { flex-direction: column; } }
+.rules-idea h2 { margin-bottom: var(--sp-1); }
+.rules-idea-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
+button.rules-change { min-height: 44px; font-size: var(--t-sm); }
+.rules-read dt .rules-suggested { margin-left: var(--sp-2); }
+.rules-rankpic-t { font-size: var(--t-cap); }
+
+/* C7-4 (#1613): the road's stage in each library row, and the first-visit cards */
+.rules-stage { align-self: flex-start; margin-top: var(--sp-1); }
+.rules-road-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.rules-road-cards li { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-sm); line-height: 1.45; }

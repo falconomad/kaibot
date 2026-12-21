@@ -41,13 +41,16 @@ def test_the_shared_sale_id_is_recognised_and_nothing_else_is():
     assert not failsafe.is_failsafe_sale("8d1c6f0e-owner-order", "A") and not failsafe.is_failsafe_sale(None, "A")
 
 
-def test_the_watchdog_records_its_partial_sale_with_the_shared_id(tmp_path):
+def test_the_watchdog_records_its_partial_sale_with_the_shared_id(tmp_path, intraday_on):
+    # #1713 (audit 6, E36-7 #1544): the watchdog sells shares no sleeve explains only with the intraday path on;
+    # this test is about how such a sale is recorded, so it runs with the path on (tests/conftest.py). The stub plan
+    # carries the field failsafe.Plan gained in the same change (`unexplained`, empty: everything is explained)
     b, clock = venue()
     b.submit(OrderRequest("A", "buy", 100, "market", "day"))
     run(b, clock, 30, 32)
     dog = Watchdog(b, store=None, now=clock, cancel_log=tmp_path / failsafe.CANCELS_FILE)
     dog._plan = lambda flatten, orders=None: SimpleNamespace(multi_day={"A": 60.0}, close=[],
-                                                             sell=[("A", 40.0, [])])
+                                                             sell=[("A", 40.0, [])], unexplained={})
     out = {"closed": []}
     dog._flatten(et(DAY, "15:55").date(), 1, out)
     assert out["closed"] == ["A"] and out["flatten_failed"] == {}

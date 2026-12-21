@@ -43,7 +43,7 @@ describe("Against the test (#1363, #1291)", () => {
     const t = text(html);
     expect(t).toContain("Against the test");
     expect(t).toContain("Not judged yet. 3 of 20 sessions so far.");
-    expect(t).toContain("Average gap 48.3 bp a session over 3 sessions (allowed: 10 bp).");
+    expect(t).toContain("Average gap 0.48% a day over 3 trading days (allowed: 0.10%).");
     expect(t).toContain("Same rule replayed");
     expect(t).toMatch(/From the report of Fri 4 Dec/);
     expect(html).toContain("data-band");

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // Charts draw in when they come into view (owner, 4 Dec 2026): each chart waits, undrawn at its full size, until it
 // has been partly in view for 300 ms (15% of it, or 15% of the screen) (IntersectionObserver), then draws once: the pot line left to right in --d-draw (2500 ms, ease-out), the
-// ladder, day bar and meters grow in --d-grow (~1650 ms): the owner slowed both by 40% (4 Dec 2026), 1500 and 1000 ms ÷ 0.6. Every mount waits and draws again (first visit, reload,
-// leaving and coming back); within a mount it never replays (scrolling away and back, a poll, a live price). With reduced
+// ladder, day bar and meters grow in --d-grow (~1650 ms): the owner slowed both by 40% (4 Dec 2026), 1500 and 1000 ms ÷ 0.6. The pot chart draws once per app start (D7-11, #1670: a later
+// mount is drawn at once; a reload draws again); the grow-ins draw on every mount. Within a mount nothing replays (scrolling away and back, a poll, a live price). With reduced
 // motion, or without IntersectionObserver, it is drawn at once.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -130,16 +130,36 @@ describe("the pot chart draws when it comes into view", () => {
     expect(state()).toBe("done");
     expect(clipRect()).toBeNull();
   });
-  it("replays after a remount (leaving the page and coming back, a reload)", async () => {
+  it("draws once per app start (D7-11, #1670): a later mount (Results, a rule's test) is drawn at once, nothing watched", async () => {
     await mount(<PotChart data={series(10080)} start={10000} />);
     await view(0.5);
     expect(state()).toBe("go");
     await act(async () => root!.unmount());
     observers = [];
     await mount(<PotChart data={series(10080)} start={10000} />);
+    expect(state()).toBe("still");
+    expect(clipRect()).toBeNull();
+    expect(watched()).toBe(0);
+    // the end value is not held back: nothing in the drawn chart waits for a draw
+    expect(document.querySelector(".potchart [data-draw=go], .potchart [data-draw=wait]")).toBeNull();
+  });
+  it("a chart that never started its draw (left before it was in view) does not use up the app start's draw", async () => {
+    await mount(<PotChart data={series(10080)} start={10000} />);
+    await view(0.5, 100); // in view for less than the dwell
+    await act(async () => root!.unmount());
+    observers = [];
+    await mount(<PotChart data={series(10080)} start={10000} />);
     expect(state()).toBe("wait");
     await view(0.5);
     expect(state()).toBe("go");
+  });
+  it("a new app start (a reload) draws it again", async () => {
+    await mount(<PotChart data={series(10080)} start={10000} />);
+    await view(0.5);
+    await act(async () => root!.unmount());
+    resetMotionMemo(); observers = []; // what a reload does to module state
+    await mount(<PotChart data={series(10080)} start={10000} />);
+    expect(state()).toBe("wait");
   });
   it("when the data arrives after the mount, the chart is watched from then on", async () => {
     await mount(<PotChart data={[] as never} start={10000} />);

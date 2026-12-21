@@ -4,7 +4,7 @@
 // kb_tape (paged), kb_book_closed and kb_book; nothing is invented when one of them is missing.
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import "./results.css";
 import { spyGapText } from "../lib/marks";
 import { useRunCtx } from "../components/Shell";
@@ -54,7 +54,12 @@ export function Results() {
   const runStart = run.started_on ?? daily[0]?.session ?? null;
   const tape = useQuery({ queryKey: ["results-tape", run.id, runStart], enabled: !!runStart, staleTime: STALE.daily,
     queryFn: () => tapeSince((before) => api.tape(run.id, 500, before), runStart!) });
-  const [pick, setPick] = useState<PeriodKey | null>(null);
+  // N7-12 (#1675): the period is in the address (?period=month), replaced so it adds no history entry; a reload or a
+  // shared link keeps it
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("period");
+  const pick: PeriodKey | null = asked === "week" || asked === "month" || asked === "run" ? asked : null;
+  const setPick = (k: PeriodKey) => setParams((p) => { const q = new URLSearchParams(p); q.set("period", k); return q; }, { replace: true, preventScrollReset: true });
   const [week, setWeek] = useState<Week | null>(null);
   const [dl, setDl] = useState(false);
 
@@ -302,7 +307,7 @@ function HelpedHurt({ runId, period, orders, endBook, potUsd }: { runId: number;
     const potEnd = period.pts[period.pts.length - 1].pot;
     const off = Math.abs(sum - potUsd) > Math.max(100, 0.005 * potEnd);
     body = off ? <p className="muted">The stock figures for this period do not add up to the pot's change yet ({arrowMoney(sum)} against {arrowMoney(potUsd)}),
-      so they are not shown. They will come directly from the database (#1349).</p> : !cs.length ? <p className="muted">Nothing bought or held in this period.</p> : (
+      so they are not shown yet.</p> : !cs.length ? <p className="muted">Nothing bought or held in this period.</p> : (
       <>
         <div className="res-hh">
           <HHList title="What helped" rows={hh.helped} none="No stock gained in this period." />

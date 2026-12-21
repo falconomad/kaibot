@@ -3,7 +3,7 @@
 // answers, and with the storage missing (main today).
 // - R3: the live rule first, the budget always visible, groups in order; without the storage: said so, no count.
 // - R4: five fields, no Run button and no number about the future; a draft saves by itself (device when no storage).
-// - R5: two ticks before "Freeze and run the test"; freezing sends one key; the budget line names 1 of 3.
+// - R5: two ticks before "Lock and run the test"; freezing sends one key; the budget line names 1 of 3.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
@@ -14,7 +14,7 @@ import { RuleBuilder } from "./RuleBuilder";
 import { TEMPLATES } from "../lib/ruleTemplates";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],
-  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[] }));
+  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[], hold: null as Promise<void> | null }));
 // The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
@@ -28,6 +28,7 @@ vi.mock("../lib/rulesRpc", () => {
     rule: async (id: string) => (db.missing ? null : { rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
     saveRule: async (id: string | null, rule: Record<string, unknown>) => {
       db.saves.push({ id, rule });
+      if (db.hold) await db.hold;
       if (db.missing) return null;
       const r = { id: id ?? "9", name: rule.name, fields: rule, state: "draft", plan_sha256: "b".repeat(64), can_freeze: !!rule.why, plan_text: "# Plan" };
       db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
@@ -55,7 +56,7 @@ const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sh
   fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
     why: "Calm leaders keep leading." } };
 
-beforeEach(() => { db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.hold = null; db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("R3 Rules", () => {
@@ -66,7 +67,7 @@ describe("R3 Rules", () => {
     expect(t).toContain("Tests left this month: 2 of 3");
     expect(t.indexOf("Trend momentum")).toBeLessThan(t.indexOf("Quality dip"));
     expect(t.indexOf("Tested")).toBeLessThan(t.indexOf("Drafts"));
-    expect(t).toContain("Draft · not frozen yet · costs nothing until tested");
+    expect(t).toContain("Draft · not locked yet · costs nothing until tested");
     expect(button("i")?.getAttribute("aria-label")).toBe("Why tests are limited");
   });
   it("without the storage: says so and invents no count", async () => {
@@ -75,6 +76,28 @@ describe("R3 Rules", () => {
     await settle();
     expect(page()).toContain("Tests left this month: not available yet (3 a month)");
     expect(page()).toContain("Rule storage is not ready yet");
+  });
+});
+
+describe("C7-4 (#1613): the road in each row and on a first visit", () => {
+  it("each library row says its stage", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    const tags = [...document.querySelectorAll(".rules-stage")].map((e) => e.textContent);
+    expect(tags).toContain("1 of 4 · Draft");
+    expect(tags).toContain("2 of 4 · Frozen and tested");
+  });
+  it("shows three road cards on the first visit only, until Got it", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(document.querySelectorAll(".rules-road-cards li")).toHaveLength(3);
+    expect(page()).toContain("That uses 1 of 3 tests a month");
+    await act(async () => { button("Got it")!.click(); });
+    expect(document.querySelector(".rules-road")).toBeNull();
+    await unmount();
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(document.querySelector(".rules-road")).toBeNull();
   });
 });
 
@@ -114,7 +137,7 @@ describe("R4 New rule and R5 Freeze and test", () => {
     expect(button(/run/i)).toBeUndefined();
     expect(page()).not.toMatch(/a year|trades a month|estimated|expected return/i);
     for (const h of ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why should this work?", "Your rule in words", "kaibo sets these"]) expect(page()).toContain(h);
-    expect(button("Freeze and test…")?.disabled).toBe(true);
+    expect(button("Lock and test…")?.disabled).toBe(true);
     expect(page()).toContain("Choose what the rule looks for first.");
   });
   it("a draft saves by itself; on the device while the storage is missing", async () => {
@@ -124,25 +147,25 @@ describe("R4 New rule and R5 Freeze and test", () => {
     await act(async () => { button(/Strongest 12-month trend/)!.click(); });
     await settle(1000);
     expect(db.saves).toHaveLength(1);
-    expect(page()).toMatch(/Draft saved on this device at \d\d:\d\d \(\d\d:\d\d ET\)\. Rule storage is not ready yet\./);
+    expect(page()).toMatch(/Draft saved on this device at \d\d:\d\d\. Rule storage is not ready yet\./);
     expect(JSON.parse(localStorage.getItem("kb.rules.drafts.v1")!)[0].fields.signals).toEqual(["mom_12_1"]);
   });
   it("freezes only after both ticks, with one key, and opens the queued result", async () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
-    const go = button("Freeze and test…")!;
+    const go = button("Lock and test…")!;
     expect(go.disabled).toBe(false);
     await act(async () => { go.click(); });
     await settle();
-    expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is idea 5 of yours");
-    expect(page()).toContain("The written test plan, as it will be frozen");
-    const confirm = button("Freeze and run the test")!;
+    expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is your idea number 5");
+    expect(page()).toContain("The written test plan, as it will be locked");
+    const confirm = button("Lock and run the test")!;
     expect(confirm.disabled).toBe(true);
     const ticks = [...document.querySelectorAll<HTMLInputElement>(".rules-ticks input")];
     await act(async () => { ticks[0].click(); });
-    expect(button("Freeze and run the test")!.disabled).toBe(true);
+    expect(button("Lock and run the test")!.disabled).toBe(true);
     await act(async () => { ticks[1].click(); });
-    await act(async () => { button("Freeze and run the test")!.click(); });
+    await act(async () => { button("Lock and run the test")!.click(); });
     await settle(); await settle();
     expect(db.freezes).toEqual([{ id: "5", sha: "a".repeat(64) }]);
   });
@@ -160,7 +183,7 @@ describe("X7-1 (#1671): the why and the name are one plain line", () => {
     await type(why, "Momentum >> value");
     await settle(1000);
     expect(db.saves).toHaveLength(0);
-    expect(button("Freeze and test…")!.disabled).toBe(true);
+    expect(button("Lock and test…")!.disabled).toBe(true);
     expect(page()).toContain("“Why should this work?” must be without << or >>.");
     expect(page()).toContain("Not saved: “Why should this work?” must be without << or >>.");
     await type(document.querySelector<HTMLTextAreaElement>("#rule-why")!, "Leaders keep leading.\n\n## How it is judged");
@@ -195,7 +218,7 @@ describe("B7-3 (#1620): the phone builder", () => {
     await settle(); await settle();
     const said = () => document.querySelector(".rules-stepsentence")!;
     const phrase = (t: string) => [...said().querySelectorAll<HTMLElement>(".rules-phrase[role=button]")].find((b) => b.textContent!.startsWith(t))!;
-    expect(said().textContent).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the calmest (the smallest daily swings); keep each until it falls below rank 54. No market filter.");
+    expect(said().textContent).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the calmest (the smallest daily swings); keep each while it stays in the top 54. No market filter.");
     expect(phrase("from the S&P 500").getAttribute("aria-current")).toBe("step");
     await act(async () => { phrase("the 30 stocks").click(); });
     expect(page()).toContain("Step 3 of 6: Holds");
@@ -219,8 +242,8 @@ describe("B7-3 (#1620): the phone builder", () => {
     await act(async () => { document.querySelectorAll<HTMLButtonElement>(".rules-dots button")[5].click(); });
     expect(page()).toContain("Step 6 of 6");
     expect(document.querySelector("#rule-name")).not.toBeNull();
-    // on the last step the bar holds "Freeze and test…"; the card keeps the line that says what blocks it
-    expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Freeze and test…"]);
+    // on the last step the bar holds "Lock and test…"; the card keeps the line that says what blocks it
+    expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Lock and test…"]);
     expect(document.querySelectorAll("button.rules-cta")).toHaveLength(1);
   });
 });
@@ -294,5 +317,30 @@ describe("B7-2 (#1619): what it would pick today", () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle(800); await settle(); await settle();
     expect(document.querySelector(".rules-preview")!.textContent).toContain("Not switched on yet.");
+  });
+});
+
+describe("W6-22 (#1584): one save at a time", () => {
+  it("a change made while the first save is slow waits for it: one draft, the newest fields last", async () => {
+    let release = () => {};
+    db.hold = new Promise<void>((r) => { release = r; });
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    await act(async () => { button(/Strongest 12-month trend/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1); // the first save is in flight
+    await act(async () => { button(/Calmest/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1); // the second waits behind it: no second draft with no id
+    expect(page()).toContain("Saving…");
+    db.hold = null;
+    await act(async () => { release(); });
+    await settle(); await settle(); await settle();
+    expect(db.saves).toHaveLength(2);
+    const [a, b] = db.saves as { id: string | null; rule: { signals: string[] } }[];
+    expect(a.id).toBeNull();
+    expect(b.id).toBe("9"); // the same draft, updated
+    expect(b.rule.signals).toEqual(["mom_12_1", "calm"]);
+    expect(db.rules.filter((r) => r.id === "9")).toHaveLength(1);
   });
 });

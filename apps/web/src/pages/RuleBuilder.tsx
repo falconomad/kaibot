@@ -20,17 +20,18 @@ import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
 import { ThemeLists } from "../components/ThemePick";
 import { savedSymbols } from "../lib/tickers";
-import { freeze, freezeError, library, saveDraft } from "../lib/rulesApi";
+import { freeze, freezeError, getRule, library, retire, saveDraft, type Library } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import { applyDraft, keyOfEdit, type Draft, type DraftKey } from "../lib/ruleDraft";
 import { TEMPLATE_KEYS, type Template } from "../lib/ruleTemplates";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import {
-  DEFAULT_FIELDS, ENTER_MIN, LIST_MIN, LOCKED_WHY, fitToList, holdsMax, NAME_MAX, SIGNALS, STAY_MAX, WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker,
-  lockedRows, readBack, ruleFrom, sentence, sentenceParts, toggleSignal, withEnter, withStay, type Budget, type RuleFields, type StoredRule, type Weekday,
+  DEFAULT_FIELDS, ENTER_MIN, KEEP_FACTOR, LIST_MIN, LOCKED_WHY, SIGNALS_MAX, TWO_SIGNALS, copyName, editable, fitToList, holdsMax, holdsWords, NAME_MAX, SIGNALS, STAY_MAX,
+  WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker, lockedRows, readBack, ruleFrom, sentence, sentenceParts, toggleSignal, withEnter, withStay,
+  type Budget, type RuleFields, type StoredRule, type Weekday,
 } from "../lib/rules";
-import { clock } from "../lib/fmt";
 import { oneLine, plainLineWords } from "../lib/plainLine";
+import { RankPic, SignalPic } from "../components/SignalPic";
 import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
 
@@ -59,15 +60,39 @@ const RulePreview = lazy(() => import("../components/RulePreview"));
 type Link_ = { kind: "none" } | { kind: "pending"; loggedId: string } | { kind: "linked" } | { kind: "off"; loggedId: string } | { kind: "error"; loggedId: string };
 
 type Save = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: number; local: boolean } | { kind: "error"; text: string };
+/** B7-18 (#1677): a save's time in the viewer's own clock only (New York time has no use for a save). */
+export const saveClock = (at: number | Date) =>
+  new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at));
+
+/** W6-27 (#1599): the drafter's log id waiting to be written into a draft's test plan, kept with the draft on this
+ *  device (by rule id), so leaving and opening the draft again retries the link instead of forgetting it. */
+const PENDING = "kb.rules.drafterPending.v1";
+function pendingOf(ruleId: string | null): string | null {
+  if (!ruleId) return null;
+  try { const m = JSON.parse(localStorage.getItem(PENDING) ?? "{}") as Record<string, unknown>; const v = m[ruleId]; return typeof v === "string" && v ? v : null; }
+  catch { return null; }
+}
+function setPending(ruleId: string, loggedId: string | null) {
+  try {
+    const m = JSON.parse(localStorage.getItem(PENDING) ?? "{}") as Record<string, string>;
+    if (loggedId) m[ruleId] = loggedId; else delete m[ruleId];
+    localStorage.setItem(PENDING, JSON.stringify(m));
+  } catch { /* private mode: the page still blocks the lock while the link is pending */ }
+}
+export const drafterPending = { of: pendingOf, set: setPending };
+/** The read-back's five lines, in order, as the drafter's keys (for the "suggested" marks on the summary). */
+const KEYS: DraftKey[] = ["universe", "signals", "holds", "cadence", "filter"];
 const STEPS = ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why, and your rule in words"] as const;
 
-export function RuleBuilder({ rule, draft = null, template = null }: { rule: StoredRule | null; draft?: Draft | null; template?: Template | null }) {
+export function RuleBuilder({ rule, draft = null, template = null, startList = null }: { rule: StoredRule | null; draft?: Draft | null; template?: Template | null;
+  startList?: string | null }) {
   const { run } = useRunCtx();
   const nav = useNavigate();
   const qc = useQueryClient();
   const phone = usePhone();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
-  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : template ? template.fields : rule?.fields ?? DEFAULT_FIELDS));
+  const [fields, setFields] = useState<RuleFields>(() => (draft ? applyDraft(rule?.fields ?? DEFAULT_FIELDS, draft) : template ? template.fields
+    : rule?.fields ?? (startList ? { ...DEFAULT_FIELDS, universe: "list", list: startList, listId: null } : DEFAULT_FIELDS)));
   const [name, setName] = useState(draft?.name ?? template?.title ?? rule?.name ?? "");
   const [why, setWhy] = useState(draft?.why ?? rule?.why ?? "");
   // R9: the fields the drafter filled (tagged "suggested" until changed), the owner's words, and the plan link
@@ -76,7 +101,10 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   const [from, setFrom] = useState<string | null>(template?.title ?? null);
   const [starters, setStarters] = useState(false);
   const [drafted, setDrafted] = useState<string | null>(draft?.text ?? null);
-  const [link, setLink] = useState<Link_>(draft?.loggedId ? { kind: "pending", loggedId: draft.loggedId } : { kind: "none" });
+  const [link, setLink] = useState<Link_>(() => {
+    const lid = draft?.loggedId ?? pendingOf(rule?.id ?? null);
+    return lid ? { kind: "pending", loggedId: lid } : { kind: "none" };
+  });
   const [describe, setDescribe] = useState(false);
   const prevFields = useRef(fields);
   useEffect(() => {
@@ -85,7 +113,8 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
     if (ks.length) setSuggested((s) => s.filter((k) => !ks.includes(k)));
   }, [fields]);
   const sug = (k: DraftKey) => suggested.includes(k);
-  const [step, setStep] = useState(0);
+  // B7-13 (#1630): on a phone a drafted rule opens on the summary (the last step), not on step 1 of 6
+  const [step, setStep] = useState(() => (draft && phone ? 5 : 0));
   // B7-3 (#1620): on a phone each step opens at its top, under the sticky header, with its heading focused
   const phoneRef = useRef<HTMLDivElement>(null);
   const stepHead = useRef<HTMLParagraphElement>(null);
@@ -100,10 +129,19 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   }, [step]);
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const [sheet, setSheet] = useState(false);
+  const [aboutLock, setAboutLock] = useState(false);
+  const [discard, setDiscard] = useState(false);
   const id = useRef<string | null>(rule?.id ?? null);
   // the last answer of a save: its plan hash is what a freeze must quote (0073), its plan text what R5 reads back
   const [saved, setSaved] = useState<StoredRule | null>(rule);
   const dirty = useRef(false);
+  // W6-22 (#1584): one save at a time. A change made while a save is in flight waits behind it (only the latest one),
+  // so a new rule never gets two drafts and an older save can never land after a newer one. `onServer` is what the
+  // server's last answer was for; the freeze needs it to be exactly what is on screen.
+  const inFlight = useRef(false);
+  const queued = useRef<{ fields: RuleFields; name: string; why: string; gen: number } | null>(null);
+  const edits = useRef(0);
+  const onServer = useRef<{ fields: RuleFields; name: string; why: string } | null>(rule ? { fields: rule.fields, name: rule.name, why: rule.why } : null);
   const list = useSavedList(fields.universe === "list" ? fields.list : null);
   const check = useListCheck(fields.universe === "list" ? list : null);
   // B7-4 (#1621): a list needs at least as many stocks as the rule holds (the server's rule). When the chosen list is
@@ -120,7 +158,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   }, [listSize, list?.name, fields.enterN]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxN = holdsMax(listSize);
   const listNote = listSize === null || !list ? null
-    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in Stock lists.`
+    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in My lists.`
     : `Your list “${list.name}” has ${listSize} stocks, so the rule can hold at most ${maxN}.`;
   const fittedNote = fitted && list && fitted.list === list.name ? ` “Buys from the top” went from ${fitted.from} to ${fitted.to} to fit it.` : "";
   const level = run.level ?? "balanced";
@@ -136,9 +174,26 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
     if (id !== undefined) edit(() => setFields((f) => (f.list === fields.list && f.listId === null ? { ...f, listId: id } : f)));
   }, [lib.data, fields.universe, fields.list, fields.listId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const edit = (fn: () => void) => { dirty.current = true; fn(); };
+  const edit = (fn: () => void) => { dirty.current = true; edits.current += 1; fn(); };
   // a draft from R3 (the address's state) is new to the storage: save it at once, like any change
   useEffect(() => { if (draft || template) dirty.current = true; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // R9 / W6-27: tie the drafter's log row to the saved rule; remembered on the device until the server has it
+  const tryLink = async (ruleId: string, lid: string) => {
+    setPending(ruleId, lid);
+    try {
+      const raw = await rulesRpc.linkDraft(ruleId, lid);
+      const after = raw === null ? null : ruleFrom(raw);
+      if (raw === null) setLink({ kind: "off", loggedId: lid });
+      else { if (after) setSaved(after); setLink({ kind: "linked" }); setPending(ruleId, null); }
+    } catch { setLink({ kind: "error", loggedId: lid }); }
+  };
+  // a draft opened again with a link still owed: try it at once (W6-27)
+  useEffect(() => {
+    if (rule && !rule.local && !draft && link.kind === "pending") void tryLink(rule.id, link.loggedId);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // B7-17 (#1677): a save updates the cached library in place; the library is asked again once, on leaving
+  const putInLibrary = (got: StoredRule) => qc.setQueryData<Library>(["rules"], (l) => (l ? { ...l, rules: [...l.rules.filter((x) => x.id !== got.id), got] } : l));
+  useEffect(() => () => { void qc.invalidateQueries({ queryKey: ["rules"] }); }, [qc]);
   const takeDraft = (d: Draft) => {
     const next = applyDraft(fields, d);
     prevFields.current = next;
@@ -149,8 +204,9 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
     });
     setSuggested(d.suggested);
     setDrafted(d.text);
-    if (d.loggedId) setLink({ kind: "pending", loggedId: d.loggedId });
+    if (d.loggedId) { setLink({ kind: "pending", loggedId: d.loggedId }); if (id.current) setPending(id.current, d.loggedId); }
     setFrom(null);
+    if (phone) setStep(5); // B7-13: the answer opens the summary
   };
   const takeTemplate = (t: Template) => {
     prevFields.current = t.fields;
@@ -165,47 +221,65 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
     if (!dirty.current) return;
     // the server takes a list only by its id (0073): wait until the chosen list's id is known, then save
     if (lib.data?.storage && fields.universe === "list" && fields.listId === null) return;
+    // B7-12 (#1629): a new rule is stored only once it says what it looks for (a look and one tap leave nothing behind)
+    if (!id.current && !fields.signals.length) return;
     // X7-1 (#1671): a name or why the server refuses (0096) is said here and not sent
     const plain = plainLineWords("“Why should this work?”", why) ?? plainLineWords("The name", name.trim());
     if (plain) { setSave({ kind: "error", text: plain.replace(/\.$/, "") }); return; }
-    const t = setTimeout(async () => {
-      setSave({ kind: "saving" });
-      try {
-        const got = await saveDraft(id.current, name.trim() || autoName(fields), fields, why);
-        const fresh = id.current !== got.id;
-        id.current = got.id;
-        setSaved(got);
-        dirty.current = false;
-        // R9: write the drafter's use into the saved rule's test plan (its plan text and hash change with it)
-        const lid = link.kind === "pending" || link.kind === "error" || link.kind === "off" ? link.loggedId : null;
-        if (lid && !got.local) {
-          try {
-            const raw = await rulesRpc.linkDraft(got.id, lid);
-            const after = raw === null ? null : ruleFrom(raw);
-            if (raw === null) setLink({ kind: "off", loggedId: lid });
-            else { if (after) setSaved(after); setLink({ kind: "linked" }); }
-          } catch { setLink({ kind: "error", loggedId: lid }); }
-        }
-        setSave({ kind: "saved", at: Date.now(), local: got.local === true });
-        void qc.invalidateQueries({ queryKey: ["rules"] });
-        // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
-        if (fresh) { qc.setQueryData(["rule", got.id], got); nav(ruleHref(got.id), { replace: true, state: { born: true } }); }
-      } catch (e) { setSave({ kind: "error", text: e instanceof Error ? e.message : String(e) }); }
+    const t = setTimeout(() => {
+      queued.current = { fields, name, why, gen: edits.current };
+      void saveQueued();
     }, 800);
     return () => clearTimeout(t);
   }, [fields, name, why]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the drafter's link as it is now (a save loop that waited sees the latest one)
+  const linkNow = useRef(link);
+  linkNow.current = link;
+  const saveQueued = async () => {
+    if (inFlight.current) return; // the save in flight picks up the queued change when it ends
+    inFlight.current = true;
+    try {
+      for (let snap = queued.current; snap; snap = queued.current) {
+        queued.current = null;
+        setSave({ kind: "saving" });
+        try {
+          const got = await saveDraft(id.current, snap.name.trim() || autoName(snap.fields), snap.fields, snap.why);
+          const fresh = id.current !== got.id;
+          id.current = got.id;
+          setSaved(got);
+          onServer.current = { fields: snap.fields, name: snap.name, why: snap.why };
+          if (edits.current === snap.gen && !queued.current) dirty.current = false;
+          // R9: write the drafter's use into the saved rule's test plan (its plan text and hash change with it)
+          const lk = linkNow.current;
+          const lid = lk.kind === "pending" || lk.kind === "error" || lk.kind === "off" ? lk.loggedId : null;
+          if (lid && !got.local) await tryLink(got.id, lid);
+          setSave({ kind: "saved", at: Date.now(), local: got.local === true });
+          putInLibrary(got);
+          // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
+          if (fresh) { qc.setQueryData(["rule", got.id], got); nav(ruleHref(got.id), { replace: true, state: { born: true } }); }
+        } catch (e) {
+          setSave({ kind: "error", text: e instanceof Error ? e.message : String(e) });
+          // a change queued behind a failed save is still tried; with none, the next change tries again
+        }
+      }
+    } finally { inFlight.current = false; }
+  };
 
   const storage = lib.data?.storage ?? false;
   // the builder's own check first (it is live), then the server's verdict on the saved draft, then a save in flight
   const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage, name)
     ?? (saved && !saved.local && saved.canFreeze === false ? saved.blockedBy[0] ?? "The server does not allow freezing this draft yet." : null)
-    ?? (save.kind === "saving" || dirty.current ? "Saving your last change…" : null)
+    ?? (save.kind === "saving" || dirty.current || inFlight.current ? "Saving your last change…" : null)
+    // W6-22: the server's last answer must be for exactly the rule on screen, or the freeze would lock another version
+    ?? (storage && (!onServer.current || onServer.current.fields !== fields || onServer.current.name !== name || onServer.current.why !== why)
+      ? "Saving your last change…" : null)
     ?? (!saved?.planSha && storage ? "Waiting for the written test plan from the server…" : null)
     ?? (link.kind === "pending" ? "Writing into the test plan that the drafter was used…"
       : link.kind === "off" ? "The written test plan must say the drafter was used, and the server cannot record that yet. Your draft is kept."
-      : link.kind === "error" ? "Couldn't write into the test plan that the drafter was used. It is tried again with your next change."
+      : link.kind === "error" ? "Couldn't write into the test plan that the drafter was used. It is tried again with your next change, or when you open this draft again."
       : null);
   const menu = lib.data?.menu ?? SIGNALS;
+  const [sigFull, setSigFull] = useState(false);
   const words = readBack(fields, check.info);
 
   const cards: ReactNode[] = [
@@ -226,39 +300,47 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
       }} />}
       {pick === "list" && <>
-        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in Stock lists ›</Link></p>}
+        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in My lists ›</Link></p>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {listNote && <p className="rules-note rules-fit" role="status">{listNote}{fittedNote}</p>}
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}
       </>}
     </Field>,
-    <Field key="s" n={2} tag={sug("signals")} title="Looks for" hint="Choose one or two. With two, the rule ranks by the first and keeps only stocks that also pass the second.">
-      <div className="rules-tiles" role="group" aria-label="Looks for">
+    <Field key="s" n={2} tag={sug("signals")} title="Looks for" hint={`Choose one or two. ${TWO_SIGNALS}`}>
+      <div className="rules-tiles" role="group" aria-label="Looks for" aria-describedby="sig-full">
         {menu.map((s) => {
-          const at = fields.signals.indexOf(s.id);
+          const on = fields.signals.includes(s.id);
+          // B7-7 (#1624): at two, the others are off and say why; a third tap never swaps one out
+          const full = !on && fields.signals.length >= SIGNALS_MAX;
           return (
-            <button key={s.id} type="button" className="rules-tile" aria-pressed={at >= 0}
-              onClick={() => edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, s.id) })))}>
+            <button key={s.id} type="button" className={`rules-tile${full ? " full" : ""}`} aria-pressed={on} aria-disabled={full || undefined}
+              onClick={() => { if (full) { setSigFull(true); return; } setSigFull(false); edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, s.id) }))); }}>
               <span className="rules-tile-in">
-                <span className="rules-tile-top"><SignalPic id={s.id} /><span className={`rules-mark${at >= 0 ? " on" : ""}`} aria-hidden="true">{at >= 0 ? at + 1 : ""}</span></span>
+                <span className="rules-tile-top"><SignalPic id={s.id} /><span className={`rules-mark${on ? " on" : ""}`} aria-hidden="true">{on ? "✓" : ""}</span></span>
                 <b>{s.title}</b>
                 <span className="muted rules-tile-meta">{s.sentence}</span>
-                {at >= 0 && <span className="sr-only">{at === 0 ? "first: ranks by this" : "second: keeps only those that pass this"}</span>}
               </span>
             </button>
           );
         })}
       </div>
+      <p id="sig-full" className={`rules-note${sigFull ? " kb-warn" : " muted"}`} role="status">
+        {fields.signals.length >= SIGNALS_MAX ? `Two at most: remove one first to choose another.` : fields.signals.length === 1 ? "You can add one more." : ""}</p>
     </Field>,
     <Field key="h" n={3} tag={sug("holds")} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
       <div className="rules-steppers">
         <Steps label="Buys from the top" value={fields.enterN} min={ENTER_MIN} max={maxN} unit="stocks" presets={[5, 10, 20, 30]}
           onChange={(v) => edit(() => setFields((f) => withEnter(f, v)))} />
         {listNote && <p className="rules-note rules-fit">{listNote}{fittedNote}</p>}
-        <Steps label="Keeps a stock until it falls below rank" value={fields.stayM} min={fields.enterN} max={STAY_MAX} unit="" slider
+        <Steps label="Keeps a stock while it stays in the top" value={fields.stayM} min={fields.enterN} max={STAY_MAX} unit="" slider
           onChange={(v) => edit(() => setFields((f) => withStay(f, v)))} />
       </div>
-      <p className="muted rules-note">The keep line is never above the buy line: a stock bought in the top {fields.enterN} stays until it falls below rank {fields.stayM}.</p>
+      {/* B7-9 (#1626): rank as a picture and in plain words, and why the sell line starts where it does */}
+      <div className="rules-rank">
+        <RankPic n={fields.enterN} m={fields.stayM} />
+        <p className="muted rules-note">Every decision day {NAME} ranks the stocks from best (1) down. It buys {holdsWords(fields).replace(/^up to \d+ stocks: it buys /, "")}.
+          {" "}A new rule starts its sell line at {KEEP_FACTOR} times the number it buys, so a small slip in the ranking does not sell a stock at once.</p>
+      </div>
     </Field>,
     <Field key="d" n={4} tag={sug("cadence")} title="Decides" hint="When the rule looks again.">
       <RadioGroup label="Decides" className="seg" value={fields.cadence}
@@ -268,7 +350,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         <RadioGroup label="After the close of" className="chips rules-days" optClass="chip-btn rules-day" value={fields.weekday}
           onChange={(v) => edit(() => setFields((f) => ({ ...f, weekday: v as Weekday })))}
           options={WEEKDAYS.map((d) => ({ value: d.day, label: d.long, content: d.short }))} />
-      ) : <p className="muted rules-note">After the close of the first session of each month.</p>}
+      ) : <p className="rules-locked-line"><Lock /> After the close of the first trading day of each month. {NAME} sets this day.</p>}
       <p className="rules-locked-line"><Lock /> Orders always go out near the close of the next session. {NAME} sets this.</p>
     </Field>,
     <Field key="f" n={5} tag={sug("filter")} title="Stays out when" hint="A market filter for new buys.">
@@ -289,13 +371,17 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
       <span className="muted rules-note num">{why.length} of {WHY_MAX}</span>
     </Field>
   );
-  const freezeCta = <button type="button" className="primary rules-cta" disabled={!!blocker} aria-describedby="freeze-why" onClick={() => setSheet(true)}>Freeze and test…</button>;
-  const freezeNote = <p id="freeze-why" className="muted rules-note">{blocker ?? budgetLine(lib.data?.budget ?? null)}</p>;
+  const freezeCta = <button type="button" className="primary rules-cta" disabled={!!blocker} aria-describedby="freeze-why" onClick={() => setSheet(true)}>Lock and test…</button>;
+  const freezeNote = <p id="freeze-why" className="muted rules-note">{blocker ?? budgetLine(lib.data?.budget ?? null)}{" "}
+    <button type="button" className="rules-i" aria-label="What locking means" aria-haspopup="dialog" onClick={() => setAboutLock(true)}>i</button></p>;
   // on a phone the button sits in the sticky bar (always in view); the card keeps the line that says what blocks it
   const readCard = (
     <section className="card rules-read" aria-labelledby="rw-h">
       <h2 id="rw-h">Your rule in words</h2>
-      <dl className="rule-lines">{words.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
+      <dl className="rule-lines">{words.map((l, i) => (
+        <div key={l.label}><dt>{l.label}{sug(KEYS[i]) && <Suggested />}</dt><dd>{l.text}
+          {phone && <> <button type="button" className="linkbtn rules-change" aria-label={`Change: ${l.label}`} onClick={() => setStep(i)}>Change</button></>}</dd></div>
+      ))}</dl>
       <div className="rules-freeze">{phone ? null : freezeCta}{freezeNote}</div>
     </section>
   );
@@ -317,7 +403,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   const status = (
     <p className="rules-save" role="status">
       {save.kind === "saving" ? "Saving…"
-        : save.kind === "saved" ? (save.local ? `Draft saved on this device at ${clock(new Date(save.at))}. Rule storage is not ready yet.` : `Draft saved at ${clock(new Date(save.at))}.`)
+        : save.kind === "saved" ? (save.local ? `Draft saved on this device at ${saveClock(save.at)}. Rule storage is not ready yet.` : `✓ Saved ${saveClock(save.at)}`)
         : save.kind === "error" ? <span className="loss">Not saved: {save.text}. Your changes are still here; they are saved again with the next change.</span>
         : rule ? (rule.local ? "Draft · saved on this device only." : "Draft · saves by itself.") : "A draft saves by itself and costs nothing until you test it."}
     </p>
@@ -333,11 +419,23 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   );
   const describeBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>;
   const startersBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setStarters(true)}>Start from an example…</button>;
-  const draftedText = suggested.length ? "Each field marked suggested came from the drafter: check it, and change it if it is not what you meant. " : "You have changed every suggested field. ";
+  const draftedText = suggested.length ? "Each field marked suggested came from your description: check it, and change it if it is not what you meant. " : "You have changed every suggested field. ";
   const title = rule ? "Draft rule" : "New rule";
   const changeBox = drafted !== null && (
     <Suspense fallback={null}><ChangeIdea fields={fields} lists={lib.data?.lists ?? []} onDraft={takeDraft} before={drafted} /></Suspense>
   );
+  // B7-13: a new rule with nothing chosen and no draft or example yet
+  const fresh = !rule && drafted === null && from === null && !fields.signals.length && !id.current;
+  // B7-12 (#1629): a stored draft can be copied or discarded from here
+  const dup = useMutation({ mutationFn: () => saveDraft(null, copyName(name.trim() || autoName(fields)), fields, why), onSuccess: (s) => {
+    putInLibrary(s); qc.setQueryData(["rule", s.id], s); nav(ruleHref(s.id), { state: { born: true, copied: true } }); } });
+  const drop = useMutation({ mutationFn: () => retire(id.current!), onSuccess: () => {
+    if (id.current) { setPending(id.current, null); qc.removeQueries({ queryKey: ["rule", id.current] }); }
+    setDiscard(false); nav(RULES, { replace: true, state: { discarded: name.trim() || autoName(fields) } }); } });
+  const draftActs = id.current ? <><span aria-hidden="true"> · </span>
+    <button type="button" className="linkbtn" disabled={dup.isPending} onClick={() => dup.mutate()}>{dup.isPending ? "Copying…" : "Duplicate"}</button>
+    <span aria-hidden="true"> · </span>
+    <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDiscard(true)}>Discard draft…</button></> : null;
   const fromText = `${suggested.length ? "Each field marked suggested came from it: change any of them. " : ""}Write your own reason under “Why should this work?”. Testing it uses one of your tests, like any rule.`;
 
   return (
@@ -354,10 +452,21 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         <h1 className="page-title">{title}</h1>
         {nameField}
       </>}
-      {/* C7-4 (#1613): where a draft stands on the road; the next step is "Freeze and test" */}
+      {/* C7-4 (#1613): where a draft stands on the road; the next step is "Lock and test" */}
       <RuleTrack state="draft" compact />
-      {phone ? <p className="rules-tools">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}</p>
-        : <p className="rules-describe">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span></p>}
+      {fresh ? (
+        // B7-13 (#1630): on a new, empty rule the idea box comes first; its answer opens the summary
+        <section className="card rules-idea" aria-labelledby="idea-h">
+          <h2 id="idea-h">Start from your words</h2>
+          <p className="muted rules-hint">Describe the idea in a sentence. {NAME} fills in the five fields for you to check and change; it never sets a price, an amount, a stop or an exit.</p>
+          <p className="rules-idea-acts">
+            <button type="button" className="primary" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => setStarters(true)}>Start from an example…</button>
+          </p>
+          <p className="muted rules-note" style={{ marginBottom: 0 }}>Or fill in the fields yourself below.</p>
+        </section>
+      ) : phone ? <p className="rules-tools">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}{draftActs}</p>
+        : <p className="rules-describe">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span>{draftActs}</p>}
       {from !== null && drafted === null && (phone ? (
         <details className="banner rules-banner rules-drafted rules-drafted-sm rules-from">
           <summary>Started from the example “{from}”</summary>
@@ -369,7 +478,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         <details className="banner rules-banner rules-drafted rules-drafted-sm">
           <summary>Drafted from your words{suggested.length ? ": check the fields marked suggested" : ""}</summary>
           <p style={{ margin: "6px 0 0" }}>“{drafted}”</p>
-          <p className="muted" style={{ margin: "4px 0 0" }}>{draftedText}The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
+          <p className="muted" style={{ margin: "4px 0 0" }}>{draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
         </details>
       ) : null)}
       {drafted !== null && phone && changeBox}
@@ -377,7 +486,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         <section className="banner rules-banner rules-drafted" aria-label="Drafted from your words">
           <p style={{ margin: 0 }}>Drafted from your words: “{drafted}”</p>
           <p className="muted" style={{ margin: "4px 0 0" }}>
-            {draftedText}The written test plan says the drafter was used. Nothing is tested until you freeze the rule.</p>
+            {draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
           {changeBox}
         </section>
       )}
@@ -398,7 +507,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
             {sentenceParts(fields).map((p, i) => (p.step === null ? <span key={i}>{p.text}</span>
               : <Phrase key={i} on={p.step === step} label={STEPS[p.step]} go={() => setStep(p.step!)}>{p.text}</Phrase>))}
           </p>
-          {step < 5 ? cards[step] : <>{nameField}{whyCard}{readCard}{preview}{locked}</>}
+          {step < 5 ? cards[step] : <>{readCard}{nameField}{whyCard}{preview}{locked}</>}
           <div className="rules-stepbar">
             <div className="rules-stepnav">
               <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
@@ -412,6 +521,24 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
           <div className="rules-col rules-side">{readCard}{preview}{locked}</div>
         </div>
       )}
+      <Sheet open={aboutLock} onClose={() => setAboutLock(false)} title="What locking means">
+        <p style={{ marginTop: 0 }}>Locking writes your rule and its test plan down so they cannot change afterwards. A test is fair only
+          if the rule was fixed before anyone saw how it did.</p>
+        <p>Then {NAME} tests it on ten years of past prices, after costs, against the same amount in SPY (an S&amp;P 500 fund). The last part of
+          those years is kept unseen, for one final check.</p>
+        <p style={{ marginBottom: 0 }}>Each lock uses one of your tests for the month. Each idea you test makes the bar for "more than luck" a little
+          higher: with many tries, one of them looks good by chance.</p>
+      </Sheet>
+      <Sheet open={discard} onClose={() => setDiscard(false)} title="Discard this draft?">
+        <p style={{ marginTop: 0 }}>“{name.trim() || autoName(fields)}” leaves your drafts. A draft has used no test, so nothing is lost but the draft.</p>
+        {drop.isError && <p className="loss" role="alert">Not discarded: {String((drop.error as Error)?.message ?? drop.error)}. Try again.</p>}
+        {drop.data === false && <p className="muted" role="status">Discarding needs the rule storage, which is not ready yet.</p>}
+        <div className="rule-sheet-actions">
+          <button type="button" onClick={() => setDiscard(false)} data-autofocus="">Keep it</button>
+          <button type="button" className="danger" disabled={drop.isPending} onClick={() => drop.mutate()}>{drop.isPending ? "Discarding…" : "Discard draft"}</button>
+        </div>
+      </Sheet>
+      {dup.isError && <p className="loss" role="alert">Not copied: {String((dup.error as Error)?.message ?? dup.error)}. Try again.</p>}
       <Sheet open={starters} onClose={() => setStarters(false)} title="Start from an example">
         <p className="muted rules-starters-note" style={{ marginBottom: 12 }}>{TEMPLATES_NOTE} It replaces what is on the card now.</p>
         <div className="rules-sheet-starters"><TemplateCards onPick={takeTemplate} /></div>
@@ -442,8 +569,8 @@ function Field({ n, title, hint, children, tag = false }: { n: number; title: st
 /** B7-3: the save state on a phone, as a dot and one word (the full sentence for screen readers). */
 function SaveDot({ save, local }: { save: Save; local: boolean }) {
   const [cls, word, long] = save.kind === "saving" ? ["saving", "Saving", "Saving…"]
-    : save.kind === "saved" ? (save.local ? ["local", "On device", `Draft saved on this device at ${clock(new Date(save.at))}. Rule storage is not ready yet.`]
-      : ["saved", "Saved", `Draft saved at ${clock(new Date(save.at))}.`])
+    : save.kind === "saved" ? (save.local ? ["local", "On device", `Draft saved on this device at ${saveClock(save.at)}. Rule storage is not ready yet.`]
+      : ["saved", "Saved", `Draft saved at ${saveClock(save.at)}.`])
     : save.kind === "error" ? ["error", "Not saved", "Not saved."]
     : local ? ["local", "On device", "Draft · saved on this device only."] : ["idle", "Draft", "A draft saves by itself and costs nothing until you test it."];
   return <span className={`rules-savedot ${cls}`} role="status"><i aria-hidden="true" /><span aria-hidden="true">{word}</span><span className="sr-only">{long}</span></span>;
@@ -500,17 +627,6 @@ function Steps({ label, value, min, max, unit, onChange, presets, slider = false
   );
 }
 
-/** A small picture per signal (decoration; the words carry the meaning). Ink only, no colour. */
-function SignalPic({ id }: { id: string }) {
-  const p: Record<string, ReactNode> = {
-    trend_12_1: <><path d="M3 18 L9 13 L13 15 L21 6" /><path d="M17 6 H21 V10" /></>,
-    above_200d: <><path d="M3 15 C8 14 14 13 21 12" strokeDasharray="2 3" /><path d="M3 12 L8 8 L13 9 L21 4" /></>,
-    near_52w_high: <><path d="M3 5 H21" strokeDasharray="2 3" /><path d="M3 18 L8 12 L12 14 L18 6 L21 6" /></>,
-    calm: <path d="M3 12 C6 10 8 14 11 12 C14 10 16 14 19 12 L21 12" />,
-  };
-  return <svg width="40" height="28" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{p[id]}</svg>;
-}
-
 // ---------------------------------------------------------------- R5
 
 function FreezeSheet({ open, onClose, id, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string;
@@ -523,23 +639,34 @@ function FreezeSheet({ open, onClose, id, planSha, planText, fields, why, blocke
   useEffect(() => { if (open) { setA(false); setB(false); } }, [open]);
   const bud = budget;
   const go = useMutation({
-    mutationFn: () => freeze(id, planSha),
+    mutationFn: async () => {
+      try { return await freeze(id, planSha); }
+      catch (e) {
+        // W6-25 (#1599): "no longer a draft" after a lost answer: the first press locked it. Read it again and go there.
+        if ((e as { code?: string })?.code === "55000") {
+          const now = await getRule(id).catch(() => null);
+          if (now && !editable(now)) return { rule: now, budget: null, already: true as const };
+        }
+        throw e;
+      }
+    },
     onSuccess: (r) => {
       if (!r) return;
+      if (r.rule) qc.setQueryData(["rule", r.rule.id], r.rule);
       void qc.invalidateQueries({ queryKey: ["rules"] });
       void qc.invalidateQueries({ queryKey: ["rule", id] });
       onClose();
-      nav(ruleHref(r.rule?.id ?? id));
+      nav(ruleHref(r.rule?.id ?? id), "already" in r ? { state: { alreadyLocked: true } } : undefined);
     },
   });
-  const idea = ideasTested !== null ? `It is idea ${ideasTested + 1} of yours; every` : "Every";
+  const idea = ideasTested !== null ? `It is your idea number ${ideasTested + 1}. Each` : "Each";
   return (
     <Sheet open={open} onClose={onClose} title={`Before ${NAME} tests this`}>
       <p className="rules-label" style={{ marginTop: 0 }}>Your rule, as it will be written down</p>
       <blockquote className="rules-quote">“{sentence(fields)}”</blockquote>
       <p className="rules-label">The idea</p>
       <blockquote className="rules-quote">“{why.trim()}”</blockquote>
-      {planText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as it will be frozen</span></summary>
+      {planText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as it will be locked</span></summary>
         <div className="acc-body"><pre className="rules-plantext">{planText}</pre></div></details>}
       <p className="rules-label">What the test will judge (fixed for every rule)</p>
       <p style={{ marginTop: 4 }}>The result after costs against the same amount in SPY, on ten years of past prices. The last part of those years is kept unseen.</p>
@@ -548,17 +675,17 @@ function FreezeSheet({ open, onClose, id, planSha, planText, fields, why, blocke
         <label><input type="checkbox" checked={a} onChange={(e) => setA(e.target.checked)} data-autofocus="" />
           <span>After the test this rule cannot be edited. A changed rule is a new rule and a new test.</span></label>
         <label><input type="checkbox" checked={b} onChange={(e) => setB(e.target.checked)} />
-          <span>This uses 1 of my {bud?.limit ?? 3} tests this month{bud ? ` (${bud.left} left)` : ""}. {idea} test raises the pass mark for all my ideas.</span></label>
+          <span>This uses 1 of my {bud?.limit ?? 3} tests this month{bud ? ` (${bud.left} left)` : ""}. {idea} idea tested makes the bar for “more than luck” a little higher for all my ideas.</span></label>
       </fieldset>
-      {go.isError && <p className="loss" role="alert">Not frozen: {freezeError(go.error)}. Nothing was used.</p>}
-      {go.data === null && <p className="loss" role="alert">Freezing needs the rule storage, which is not ready yet. Nothing was used; your draft is kept.</p>}
+      {go.isError && <p className="loss" role="alert">Not locked: {freezeError(go.error)}. Nothing was used.</p>}
+      {go.data === null && <p className="loss" role="alert">Locking needs the rule storage, which is not ready yet. Nothing was used; your draft is kept.</p>}
       {blocker && <p className="muted" role="status">{blocker}</p>}
       <div className="rule-sheet-actions">
         <button type="button" onClick={onClose}>Keep as draft</button>
         <button type="button" className="primary" disabled={!a || !b || !!blocker || go.isPending} onClick={() => go.mutate()}>
-          {go.isPending ? "Freezing…" : "Freeze and run the test"}</button>
+          {go.isPending ? "Locking…" : "Lock and run the test"}</button>
       </div>
-      {(!a || !b) && !blocker && <p className="muted rules-note" style={{ textAlign: "right" }}>Tick both to freeze.</p>}
+      {(!a || !b) && !blocker && <p className="muted rules-note" style={{ textAlign: "right" }}>Tick both to lock.</p>}
     </Sheet>
   );
 }
