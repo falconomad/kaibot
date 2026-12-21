@@ -1328,6 +1328,7 @@ class World:
         if scenario.overnight:  # 23/5: the feed's minutes outside the regular session (never a daily bar's price)
             frames = with_extended_prints(frames, week)
         whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
+        self._whole = whole  # kept: a split's daily store is made again from it (not from the halted feed)
         self.halts = [(f[1], f[2], f[3]) for f in scenario.host if f[0] == "halt"]
         for f in scenario.host:  # audit 3 T-11 (#867): a halted stock has no print while it is halted
             if f[0] == "halt":
@@ -1647,8 +1648,17 @@ class World:
         column in any later view, and the next decision sells it (`not_in_daily_view`)."""
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
+        if a["kind"] == "split":
+            # soak 21 Dec (seed 282837909): the daily store is made from every minute, a halt's too (`whole` in
+            # __init__); the feed's frames lack a halted stock's minutes, so a split of a stock halted that week
+            # read a session's last bar past the frame's end (IndexError). The venue divides every bar of the split
+            # stock by the ratio (faulty.py): the kept whole minutes follow it the same way
+            f = self._whole.get(a["symbol"])
+            if f is not None:
+                r = float(a["ratio"])
+                self._whole[a["symbol"]] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")}, v=f["v"] * r)
         if a["kind"] in ("split", "spin_off"):
-            old, self.daily_all = self.daily_all, daily_from(self.history.frames, self.week, self.stocks, self._shapes)
+            old, self.daily_all = self.daily_all, daily_from(self._whole, self.week, self.stocks, self._shapes)
             if a["kind"] == "split":  # triage 5 (soak run 49354192002): the real store keeps its bars RAW (as traded,
                 # ingest/daily_bars.py) and adjusts only the signals at read time; so here only the sig_* series
                 # follow the split, and the raw columns of the sessions before the ex-date stay as they were. A view
@@ -2928,6 +2938,8 @@ class Checker:
                 # the venue did take and fill, its fill activity not come yet: the engine cannot confirm it, as an
                 # unconfirmed order (M9 1.11), and a sale of the shares the venue already sold would be a wrong
                 # order. It waits for the order's read (or its fill), which the late adoption books
+                # soak of 21 Dec 2026 (seed 760524323): a halted stock's sale waits for the stock to trade again
+                waiting |= self.halted(now)
                 lost = self.lost_at_venue()
                 waiting |= lost
                 if lost:
@@ -2952,6 +2964,8 @@ class Checker:
             return False
         if w.broker._skew is not None and w.broker.armed:
             return False
+        if self._host_off(now):
+            return False  # audit 6 T-3 (#1684), soak 21 Dec: the Mac's clock is off or its journal's disk fails
         if self._net_down(now):
             return False  # final tests audit, finding 5: no call of the minute had an answer, made or not
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
@@ -2959,6 +2973,19 @@ class Checker:
         return all(m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] == "positions")
                    or (what.endswith(" kept") and f in (*CANCEL_FAULTS, "endpoint_down"))  # T-5: a kept cancel
                    for m, f, what in w.broker.log)  # holds its own stock only; a kept read holds no sale (#737)
+
+    def _host_off(self, now: datetime) -> bool:
+        """Audit 6, T-3 (#1684), soak of 21 Dec 2026 (seeds 282637701, 282837713): a drawn host event that stops every
+        order of the minute, by design. The Mac's clock is off (`clock_back`): the engine sends nothing while its
+        clock and the venue's disagree (M9 1.10; invariant 11 excuses it the same way). The journal's disk fails
+        (`journal_fail`): no order goes out before its intent is journalled (write-ahead), so the pass fails."""
+        w = self.w
+        return w.host_clock() != now or any(a <= now < b for a, b in w.journal_fails)
+
+    def halted(self, now: datetime) -> frozenset:
+        """Audit 6, T-3 (#1684), soak of 21 Dec 2026 (seed 760524323): the stocks halted in this minute. No order of a
+        halted stock trades (the venue rests it, `DstVenue._work`), and the engine, reading the halt feed, holds it."""
+        return frozenset(sym for sym, a, b in self.w.halts if a <= now < b)
 
     def _net_down(self, now: datetime) -> bool:
         """Final tests audit, finding 5: is the host's network down in this minute (its drawn spell)?"""
@@ -3004,9 +3031,11 @@ class Checker:
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
         if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail") or self._net_down(now):
             return None
+        if self._host_off(now):
+            return None  # soak 21 Dec 2026: the Mac's clock is off or its journal fails (`_host_off`)
         if self._down(now) - set(BUYS_WITHOUT):
             return None  # a read a buy needs is down this minute, called or not (its spell, or the kept one)
-        out: set[str] = set()
+        out: set[str] = set(self.halted(now))  # soak 21 Dec 2026: a halted stock is not bought
         for m, f, what in w.broker.log:
             if m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] in BUYS_WITHOUT):
                 continue
