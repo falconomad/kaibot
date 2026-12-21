@@ -170,7 +170,13 @@ def test_prompt_is_one_money_critical_module_and_no_environment(tmp_path):
 
 
 def test_every_real_target_builds_a_clean_prompt():
-    for name in core.targets():
+    for name, t in core.targets().items():
+        if len((ROOT / t["source"]).read_text()) > core.MAX_SOURCE_CHARS:
+            # audit 6 T6-4 (#1685): `live_send` is live_daily.py by function (`functions`); the whole file is too
+            # long for one prompt, and the agent refuses it with a reason instead of sending a cut source
+            with pytest.raises(ValueError, match="more than"):
+                core.build_prompt(name)
+            continue
         module, user = core.build_prompt(name)
         assert module.startswith("kaibot.") and guard.secret_findings(core.SYSTEM + user) == []
 
