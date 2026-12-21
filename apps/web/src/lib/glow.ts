@@ -80,7 +80,7 @@ export function primeGlowArrival(loc: Pick<Location, "search" | "pathname" | "ha
 
 /** A session supabase-js keeps (`sb-<project ref>-auth-token`, lib/supa.ts). A store that throws counts as one, so
  *  nothing moves when we can't tell. */
-function hasStoredSession(store: Pick<Storage, "length" | "key"> | undefined) {
+export function hasStoredSession(store: Pick<Storage, "length" | "key"> | undefined) {
   if (!store) return true;
   try {
     for (let i = 0; i < store.length; i++) if (/^sb-.+-auth-token$/.test(store.key(i) ?? "")) return true;

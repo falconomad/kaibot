@@ -10,7 +10,6 @@ import "./app.css";
 import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
-import { MfaCode, NotOwner, SignIn } from "./pages/SignIn";
 import { aalOf, needsCode } from "./lib/mfa";
 import { Live } from "./pages/Live";
 import { Skeleton } from "./components/Skeleton";
@@ -18,7 +17,7 @@ import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
 import { ROUTE_LOADERS as load } from "./routes";
 import { STALE } from "./lib/poll";
-import { primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
+import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
 import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
@@ -48,6 +47,16 @@ const More = lazyPage(() => load["/more"](), (m) => m.More);
 const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
 const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
+// P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
+// With no session kept on this device the chunk is asked for at once, beside the first load.
+const signInChunk = () => import("./pages/SignIn");
+const SignIn = lazy(() => signInChunk().then((m) => ({ default: m.SignIn })));
+const MfaCode = lazy(() => signInChunk().then((m) => ({ default: m.MfaCode })));
+const NotOwner = lazy(() => signInChunk().then((m) => ({ default: m.NotOwner })));
+const kept = (() => { try { return window.localStorage; } catch { return undefined; } })(); // blocked storage: undefined
+if (!hasStoredSession(kept)) void signInChunk().catch(() => null);
+/** The sign-in screens behind the first-load skeleton while their chunk arrives. */
+const signing = (el: ReactNode) => <Suspense fallback={<Skeleton variant="center" />}>{el}</Suspense>;
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
 const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Member })));
 
@@ -148,17 +157,17 @@ function Gate() {
   // P7-7 (#1638): until the session is known, and while the owner check runs, the frame index.html was painted with stays
   if (session === undefined) return <BootFrame />;
   if (!session) return pathname === "/register"
-    ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : <SignIn />;
-  if (code) return <MfaCode session={session} />;
+    ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);
+  if (code) return signing(<MfaCode session={session} />);
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
-  if (owner.isPending && owner.fetchStatus === "paused") return <NotOwner failed paused retry={() => { void owner.refetch(); }} />;
+  if (owner.isPending && owner.fetchStatus === "paused") return signing(<NotOwner failed paused retry={() => { void owner.refetch(); }} />);
   if (owner.isPending) return <BootFrame />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;
   }
-  if (owner.isError || owner.data === false) return <NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />;
+  if (owner.isError || owner.data === false) return signing(<NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />);
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>

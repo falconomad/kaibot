@@ -394,9 +394,11 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
-  // 5 s only while the engine is live in a session; slower when the market is closed or the engine is off (lib/poll.ts).
+  const { pathname } = useLocation();
+  // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
+  // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
-    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data), refetchIntervalInBackground: false });
+    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: !!run && run.kind === "paper",
@@ -409,7 +411,6 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   useTick(15_000);
   const tsm = useTradingState(run?.kind === "paper");
   // Focus order: after a navigation, move focus to the page so keyboard and screen-reader users start at the content.
-  const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
