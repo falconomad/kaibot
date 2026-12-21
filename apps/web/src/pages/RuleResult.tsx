@@ -12,6 +12,7 @@ import { rulesRpc } from "../lib/rulesRpc";
 import {
   NOT_YET, copyName, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, tiles, verdict, whyNoExperiment, type StoredRule,
 } from "../lib/rules";
+import { waitedLine } from "../lib/ruleWait";
 import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { RuleBuilder } from "./RuleBuilder";
@@ -70,6 +71,17 @@ function NotFound() {
   </>);
 }
 
+/** This minute's time (ms), moving on each minute while `on`. */
+function useMinute(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, [on]);
+  return now;
+}
+
 export function RuleResult({ rule: r, already = false }: { rule: StoredRule; already?: boolean }) {
   const v = verdict(r);
   const res = r.result;
@@ -80,6 +92,10 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   const nav = useNavigate();
   const [ask, setAsk] = useState(false);
   const note = (r.state === "queued" || r.state === "testing") ? noteLine(r.resultNote) : null;
+  // B7-5 (#1622): how long it has waited, counted on by the minute while the page is open (the rule itself is read
+  // again every minute: rulePollMs)
+  const now = useMinute(r.state === "queued" || r.state === "testing");
+  const waited = waitedLine(r, now);
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); setAsk(false); } });
   const copy = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => {
@@ -102,6 +118,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
       <section className={`card rules-verdict ${r.state}`} aria-labelledby="vd-h">
         <h2 id="vd-h">{v.head}</h2>
         <p style={{ margin: 0 }}>{v.body}</p>
+        {waited && <p className="muted num rules-waited" style={{ marginBottom: 0 }}>{waited}</p>}
         {/* W6-28 (#1599): the server's own status line, as it sends it */}
         {note && <p className="muted rules-note" role="status" style={{ marginBottom: 0 }}>{NAME}'s queue says: {note}</p>}
         {/* #1702 (verdict rules 2): a hand-picked list is exploratory only, and why a rule cannot pass, in words */}
