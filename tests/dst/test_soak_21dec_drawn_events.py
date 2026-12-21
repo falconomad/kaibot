@@ -77,6 +77,7 @@ def test_counting_those_passes_as_chances_fails_12a(monkeypatch, seed, teeth):
     (966654722, "ticker change D->DN on D2"),
     (114316854, "C halted through D3's whole window"),
     (282737818, "the Mac's clock 30 s fast through D3's window"),
+    (349854283, "journal_fail 15:50-15:53 on D3: the error halt holds D's buy for the rest of the window"),
     (282837662, "Flatten and stop with C halted from 15:10 to the next morning"),
     (760424639, "Flatten and stop at 15:55 with D halted from 15:52 to the next morning"),
 ])
@@ -87,7 +88,7 @@ def test_the_end_state_follows_the_drawn_event(seed, why):
 
 def test_judging_the_last_window_it_could_not_trade_fails_the_end_state(monkeypatch):
     """The teeth of 4: the stuck names judged again, as before."""
-    monkeypatch.setattr(Checker, "stuck_at_end", lambda self, names: set())
+    monkeypatch.setattr(Checker, "stuck_at_end", lambda self, names, buys=(): set())
     res = run_seed(114316854)
     assert any(v.startswith("at the end the book holds") for v in res.violations), res.report()
 
