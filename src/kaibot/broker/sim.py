@@ -359,6 +359,7 @@ class SimBroker(BrokerBase):
         self.trading_blocked = False
         self.account_blocked = False
         self.down = False  # a network cut: every call raises BrokerError(0) until it is False again
+        self._unpriced: set[str] = set()  # #1595 R6-9: buys whose cash check waits for their first fill price
         self.calls: list[str] = []  # every write the venue received (submit / cancel / replace), for drills
         self._dup: set[str] = set()
         self._fill_ts: list[datetime] = []  # transaction time of each row of `fills`
@@ -591,11 +592,19 @@ class SimBroker(BrokerBase):
             if existing is not None:
                 return self._duplicate(existing, order)
         self.check(order, now)
+        # #1595 R6-9: a buy the cash book could not price at submission (no print of the symbol yet) is checked
+        # against the cash at its first fill instead (`_fill`), never taken unchecked
+        unpriced = self._cash_checked_at_submit(order, now) and self._cash_price(order, now) is None
         if plan is not None and plan.kind == "timeout":
             if plan.accepted:
-                self._place(order, now)
+                o = self._place(order, now)
+                if unpriced:
+                    self._unpriced.add(o["id"])
             raise BrokerError(0, f"sim: no answer to the order for {order.symbol}")
-        return self._place(order, now)
+        o = self._place(order, now)
+        if unpriced:
+            self._unpriced.add(o["id"])
+        return o
 
     def _duplicate(self, existing: dict, order: OrderRequest) -> dict:
         """Alpaca refuses a reused client_order_id (422) and the paper adapter then returns the order that is
@@ -604,6 +613,8 @@ class SimBroker(BrokerBase):
 
     def check(self, r: OrderRequest, now: datetime) -> None:
         """Alpaca's submission rules. Raises BrokerError (422 invalid, 403 not enough shares or cash)."""
+        if self.trading_blocked or self.account_blocked:  # #1595 R6-9: reported AND enforced, as the venue does
+            raise BrokerError(403, "account is not allowed to trade (trading_blocked / account_blocked)")
         if r.side not in SIDES or r.type not in ORDER_TYPES or r.time_in_force not in TIMES_IN_FORCE \
                 or r.order_class not in ORDER_CLASSES:
             raise BrokerError(422, f"invalid order: {r}")
@@ -638,11 +649,17 @@ class SimBroker(BrokerBase):
             if r.qty > free + 1e-9:
                 raise BrokerError(403, f"insufficient qty available for order (requested: {r.qty:g}, "
                                        f"available: {free:g})")
-        elif self.cash is not None and (self.cash_at == "submit" or not (
-                r.time_in_force in ("cls", "opg") or self._near(r.type, r.time_in_force, now))):
-            px = r.limit_price or r.stop_price or self.bars.last_close(r.symbol, now)
+        elif self._cash_checked_at_submit(r, now):
+            px = self._cash_price(r, now)
             if px is not None and r.qty * px > self.cash + 1e-9:
                 raise BrokerError(403, "insufficient buying power")
+
+    def _cash_checked_at_submit(self, r: OrderRequest, now: datetime) -> bool:
+        return r.side == "buy" and self.cash is not None and (self.cash_at == "submit" or not (
+            r.time_in_force in ("cls", "opg") or self._near(r.type, r.time_in_force, now)))
+
+    def _cash_price(self, r: OrderRequest, now: datetime) -> float | None:
+        return r.limit_price or r.stop_price or self.bars.last_close(r.symbol, now)
 
     def _opposite(self, symbol: str, side: str, kind: str = "market", limit: float | None = None) -> dict | None:
         """An open order (or armed leg) of the other side in `symbol` that the new one could trade against: Alpaca
@@ -808,8 +825,18 @@ class SimBroker(BrokerBase):
                     other["status"] = "canceled"
 
     def close_position(self, symbol: str) -> dict | None:
-        """Cancel the symbol's open orders and legs, then sell the whole position at market (a day order)."""
+        """Cancel the symbol's open orders and legs, then sell the whole position at market (a day order).
+        #1595 R6-9: like every other write it fails while the network is down (`down`), is written to `calls` and
+        takes the script's next reject or timeout for the symbol (a timeout with `accepted`: the sale is placed and
+        its answer lost)."""
+        self._net()
+        self.calls.append(f"close_position {symbol}")
+        plan = self.script._take(symbol, ("reject", "timeout"))
+        if plan is not None and plan.kind == "reject":
+            raise BrokerError(plan.status, plan.message)
         if symbol not in self.pos:
+            if plan is not None:
+                raise BrokerError(0, f"sim: no answer to the close of {symbol}")
             return None
         for o in list(self.orders.values()):
             if o["symbol"] != symbol:
@@ -819,7 +846,10 @@ class SimBroker(BrokerBase):
             for leg in o.get("legs") or []:
                 if leg["status"] in ("new", "held"):
                     leg["status"] = "canceled"
-        return self._place(OrderRequest(symbol, "sell", self.pos[symbol]["qty"], "market", "day"), _utc(self.clk()))
+        o = self._place(OrderRequest(symbol, "sell", self.pos[symbol]["qty"], "market", "day"), _utc(self.clk()))
+        if plan is not None:  # a timeout: the sale is at the venue, its answer is lost
+            raise BrokerError(0, f"sim: no answer to the close of {symbol}")
+        return o
 
     # ================= the venue trades one bar =================
     def advance(self, t) -> None:
@@ -995,6 +1025,12 @@ class SimBroker(BrokerBase):
     def _fill(self, parent: dict, o: dict, qty: float, px: float, t: datetime) -> None:
         """Book `qty` shares of order or leg `o` at `px`. `filled_at` is set by the fill that completes it."""
         side = o.get("side") or ("sell" if parent["side"] == "buy" else "buy")
+        if o.get("id") in self._unpriced:  # #1595 R6-9: the cash check its submission could not make
+            self._unpriced.discard(o["id"])
+            total = float(o.get("qty") or parent["qty"])
+            if self.cash is not None and total * px > self.cash + 1e-9:
+                self._end(o, "rejected")  # Alpaca would have refused it: insufficient buying power
+                return
         done = float(o.get("filled_qty") or 0)
         total = float(o.get("qty") or parent["qty"])
         avg = px if not done else (float(o["filled_avg_price"]) * done + px * qty) / (done + qty)

@@ -344,6 +344,8 @@ def size_position(p: Proposal, s: Snapshot, pol: RiskPolicy,
     }
     if s.buying_power is not None:
         cands["buying_power"] = math.floor(max(s.buying_power, 0) / p.entry)
+    if p.side is Side.SELL and not pol.allow_short:  # #1595 R6-8: a long-only sale sells at most what is held
+        cands["shares_held"] = math.floor(max(s.symbol_exposure, 0) / p.entry + 1e-9)
     for _, cand, cur, per_share, lim in _book_caps(p, s, book):
         cands[cand] = math.floor(max(s.equity * lim / 100 - cur, 0) / per_share) if per_share > 0 else 0
     binding = min(cands, key=cands.get)
