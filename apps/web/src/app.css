@@ -117,12 +117,12 @@ header.top { position: sticky; top: 0; z-index: var(--z-header); display: flex; 
 .logo-arm { display: block; width: 100%; height: 100%; animation-name: kb-logo-arm; }
 /* sign-in and /register: 55 px, and 50 px on phones below; PAPER on its top right, a little air before "Sign in" */
 .logo-lg { height: 55px; }
-.brand-row { display: flex; align-items: flex-start; gap: var(--sp-1); margin-bottom: var(--sp-1); }
+.brand-row { display: flex; align-items: flex-start; gap: 5px; margin-bottom: var(--sp-1); } /* token-exempt: the logo-to-tag gap of the brand lockup */
 /* PAPER is a tag on the wordmark's top right (stakeholder, 25 Nov 2026: half its size): 5 px after the logo, its top on
    the letters' top. The letters fill the logo's box and are lifted 8% of its height (.logo-word), so the tag is raised
    by that much; in the header the 44 px home link centres the logo, so add (44 - logo) / 2 (Logo.tsx SIZE) */
 .brand-row .pill { margin-top: -4.4px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
-.brand-lockup { display: flex; align-items: flex-start; gap: var(--sp-1); flex: none; }
+.brand-lockup { display: flex; align-items: flex-start; gap: 5px; flex: none; } /* token-exempt: the logo-to-tag gap of the brand lockup */
 .brand-lockup .pill { margin-top: -1.2px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
 nav.topnav { display: flex; flex-wrap: wrap; gap: var(--sp-hair); font-size: var(--t-md); font-weight: 500; }
 nav.topnav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--slate); padding: 0 var(--sp-3); border-radius: var(--r-pill); transition: color var(--d-base) var(--ease), background-color var(--d-base) var(--ease); }
@@ -616,9 +616,9 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover { text-decoration: none; } }
 /* rows inside a card (Report's trades): the card's own padding is already around them, so on small phones the row's is
    12 px and its gap 10 px, and the middle column keeps room for whole words (at 320 px it was ~90 px: "momentu / m") */
-@media (max-width: 420px) { .card .rows .row { padding: var(--sp-3); gap: var(--sp-3); } }
+@media (max-width: 420px) { .card .rows .row { padding: var(--sp-3); gap: var(--sp-2); } }
 /* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
-@media (max-width: 360px) { .row { padding: var(--sp-3); gap: var(--sp-3); } }
+@media (max-width: 360px) { .row { padding: var(--sp-3); gap: var(--sp-2); } }
 /* S7-19 (#1655): the phone rows' sort, above them */
 .pos-sort { margin: var(--sp-1) 0 var(--sp-2); }
 .day-head { margin: 0; padding: var(--sp-4) var(--sp-4) var(--sp-2); font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
@@ -755,7 +755,7 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
    = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged (359,
    not 360: the token lint's set has both, and 360 is the check's smallest phone with the 37.5 px logo). */
 @media (max-width: 359px) {
-  header.top { padding-left: max(var(--sp-3), env(safe-area-inset-left)); padding-right: max(var(--sp-3), env(safe-area-inset-right)); gap: var(--sp-2); }
+  header.top { padding-left: max(var(--sp-3), env(safe-area-inset-left)); padding-right: max(var(--sp-3), env(safe-area-inset-right)); gap: var(--sp-1); }
   header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
   header.top .ts-chip, header.top .engine-chip { padding: 0 var(--sp-1); }
 }

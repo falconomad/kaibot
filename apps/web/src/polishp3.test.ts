@@ -43,8 +43,8 @@ describe("D7-15: the notch never covers the header or the page, at every width",
       for (const body of blocks(app, sel)) {
         if (!/padding(-left|-right)?\s*:/.test(body)) continue;
         const [l, r] = sides(body);
-        expect(l, `${sel} { ${body} }`).toMatch(/^max\(\d+px, env\(safe-area-inset-left\)\)$/);
-        expect(r, `${sel} { ${body} }`).toMatch(/^max\(\d+px, env\(safe-area-inset-right\)\)$/);
+        expect(l, `${sel} { ${body} }`).toMatch(/^max\((\d+px|var\(--sp-\d+\)), env\(safe-area-inset-left\)\)$/);
+        expect(r, `${sel} { ${body} }`).toMatch(/^max\((\d+px|var\(--sp-\d+\)), env\(safe-area-inset-right\)\)$/);
         seen++;
       }
     }

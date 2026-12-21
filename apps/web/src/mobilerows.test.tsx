@@ -32,8 +32,8 @@ describe("link rows and rows in a card", () => {
     // the running-text rule it overrides comes first, so the later, more specific rule wins
     expect(css.indexOf("p a, li a, .foot a")).toBeLessThan(css.indexOf("li > a.row { text-decoration: none; }"));
   });
-  it("on small phones a row inside a card has 12 px padding and a 10 px gap", () => {
-    expect(css).toMatch(/@media \(max-width: 420px\) \{ \.card \.rows \.row \{ padding: 12px; gap: 10px; \} \}/);
+  it("on small phones a row inside a card has 12 px padding and an 8 px gap (--sp-2, D7-9: a compact row rounds down)", () => {
+    expect(css).toMatch(/@media \(max-width: 420px\) \{ \.card \.rows \.row \{ padding: var\(--sp-3\); gap: var\(--sp-2\); \} \}/);
   });
 });
 
@@ -43,7 +43,7 @@ describe("Positions: the experiment tag is one word, as on Activity", () => {
     expect(html).toBe('<span class="row-tag" title="Experiment: ten-year test being re-run"><span aria-hidden="true">Experiment</span>'
       + '<span class="sr-only">Experiment: ten-year test being re-run</span></span>');
   });
-  it("on the narrowest phones every row has 12 px padding and a 10 px gap", () => {
-    expect(css).toMatch(/@media \(max-width: 360px\) \{ \.row \{ padding: 12px; gap: 10px; \} \}/);
+  it("on the narrowest phones every row has 12 px padding and an 8 px gap (--sp-2, D7-9: a compact row rounds down)", () => {
+    expect(css).toMatch(/@media \(max-width: 360px\) \{ \.row \{ padding: var\(--sp-3\); gap: var\(--sp-2\); \} \}/);
   });
 });
