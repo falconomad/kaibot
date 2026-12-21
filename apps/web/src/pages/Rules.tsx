@@ -17,6 +17,7 @@ import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, state
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
+import { ROAD_CARDS, roadSeen, setRoadSeen, trackChip } from "../lib/ruletrack";
 import "./rule.css";
 import "./rules.css";
 
@@ -38,10 +39,12 @@ export function Rules() {
   const nav = useNavigate();
   const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
   const budget = lib.data?.budget ?? null;
+  const [road, setRoad] = useState(() => !roadSeen());
   return (
     <>
       <RulesHead at="rules" />
       {gone && <p className="banner rules-banner" role="status">Discarded the draft “{gone}”.</p>}
+      {road && <RoadCards onDone={() => { setRoadSeen(); setRoad(false); }} />}
       <p className="rules-budget">
         <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
         <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>
@@ -96,11 +99,29 @@ export function Rules() {
   );
 }
 
+/** C7-4 (#1613): on the first visit the rule's road as three short cards, with why a test is "spent". Kept away once
+ *  read (this device). */
+function RoadCards({ onDone }: { onDone: () => void }) {
+  return (
+    <section aria-labelledby="road-h" className="rules-group rules-road">
+      <h2 id="road-h" className="section-h">How a rule goes</h2>
+      <ol className="rules-road-cards">
+        {ROAD_CARDS.map((c, i) => (
+          <li key={c.title} className="card"><span className="rules-n" aria-hidden="true">{i + 1}</span>
+            <b>{c.title}</b><span className="muted">{c.text}</span></li>
+        ))}
+      </ol>
+      <p className="rules-live-acts"><button type="button" className="rules-btn" onClick={onDone}>Got it</button></p>
+    </section>
+  );
+}
+
 function RuleRow({ r }: { r: StoredRule }) {
   const [menu, setMenu] = useState(false);
   return (
     <li className={r.state === "draft" ? "rules-rowwrap" : undefined}><Link to={ruleHref(r.id)} className="row">
-      <span className="row-mid"><b>{r.name}</b><span className="muted">{stateLine(r)}</span></span>
+      <span className="row-mid"><b>{r.name}</b><span className="muted">{stateLine(r)}</span>
+        <span className={`tag rules-stage${r.state === "retired" ? " retired" : ""}`}>{trackChip(r.state)}</span></span>
       <span className="row-end" aria-hidden="true">›</span>
     </Link>
     {r.state === "draft" && <>
