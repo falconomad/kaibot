@@ -107,10 +107,11 @@ export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
 
 /** Page titles (document.title) follow the page names (page_map_v6.md section 6). Home keeps the app's own title. */
 const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Portfolio"], ["/results", "Results"], ["/report", "Results"],
-  ["/rule/rules", "Rules"], ["/rule/lists", "Rules"], ["/rule", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
+  // N7-7 (#1606): each page under Rules has its own title
+  ["/rule/rules/new", "New rule"], ["/rule/rules/", "Rule"], ["/rule/rules", "Rules"], ["/rule/lists", "My lists"], ["/rule", "Current rule"], ["/gate", "Current rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
   ["/more", "More"]];
 export const pageTitle = (path: string) => {
-  const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
+  const t = TITLES.find(([p]) => path === p || (p.endsWith("/") ? path.startsWith(p) : path.startsWith(p + "/")))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
 };
 
@@ -188,7 +189,7 @@ export function AccountMenu() {
     <NavMenu className="account-menu end hide-sm" buttonLabel="Settings and help" active={pathname === "/settings" || pathname === "/how"}
       icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={GEAR_ICON} /></svg>}
       label={null}
-      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: `Help: how ${NAME} decides`, warm: warm("/how") },
+      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: "Help", warm: warm("/how") },
         { label: "Sign out", onSelect: () => { void signOutHere(); } }]} />
   );
 }

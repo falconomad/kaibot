@@ -120,7 +120,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
   }, [listSize, list?.name, fields.enterN]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxN = holdsMax(listSize);
   const listNote = listSize === null || !list ? null
-    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in Stock lists.`
+    : listSize < LIST_MIN ? `Your list “${list.name}” has ${listSize} stock${listSize === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so add stocks to it in My lists.`
     : `Your list “${list.name}” has ${listSize} stocks, so the rule can hold at most ${maxN}.`;
   const fittedNote = fitted && list && fitted.list === list.name ? ` “Buys from the top” went from ${fitted.from} to ${fitted.to} to fit it.` : "";
   const level = run.level ?? "balanced";
@@ -226,7 +226,7 @@ export function RuleBuilder({ rule, draft = null, template = null }: { rule: Sto
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
       }} />}
       {pick === "list" && <>
-        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in Stock lists ›</Link></p>}
+        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in My lists ›</Link></p>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {listNote && <p className="rules-note rules-fit" role="status">{listNote}{fittedNote}</p>}
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}

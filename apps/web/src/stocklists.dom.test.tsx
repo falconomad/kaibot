@@ -119,7 +119,7 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     // the rule now picks from that list, by its id
     expect(byLabel("radio", "One of my lists")?.getAttribute("aria-checked")).toBe("true");
     expect(page()).toContain("Saved as your list “Theme: AI chips + Cloud”.");
-    const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in Stock lists"));
+    const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in My lists"));
     expect(edit?.getAttribute("href")).toBe("/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud");
     await settle(900);
     const last = db.ruleSaves.at(-1) as { universe: unknown } | undefined;
