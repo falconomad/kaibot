@@ -19,7 +19,8 @@ These are the repo's rules, restated so this spec can be checked against them:
 3. **No colour-only encoding.** Every line has an end label in words; every bar has its figure printed; gains and
    losses carry arrow and sign; a limit is a labelled line.
 4. **A table behind every chart** ("Show table"), keyboard reachable.
-5. **Lines draw once per visit** (`--d-draw` 300 ms); a view or range change morphs the line in 300 ms; nothing
+5. **The pot line draws once per app start** (`--d-draw`, 2500 ms since the owner's 4 Dec choice; D7-11, #1670: a later
+   mount, on Results or a rule's test, shows the drawn line at once, end value included; a reload draws again); a view or range change morphs the line in 300 ms; nothing
    loops; with reduced motion the final picture shows at once.
 6. **Tokens only.** No new colour. Dashed edges stay reserved for "provisional" (the experiment) and the benchmark.
 7. **Axis honesty.** A money axis that does not start at zero says so with its tick labels (lowest and highest tick
