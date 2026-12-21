@@ -1,4 +1,4 @@
-/* Safety's own rules (pages/Health.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
+/* Safety's own rules (pages/Safety.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
 /* overflow-x: clip: a push slides the page in from 24 px to the right (kb-push); without it the slide (the loading
   skeleton first) made a 390 px phone's page 398 px wide for a moment, which can leave it zoomed out. Clip, not hidden:
   main does not become a scroll box, so sticky parts inside keep working. */

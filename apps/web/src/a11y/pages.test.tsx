@@ -59,7 +59,7 @@ describe("axe: every page with data", () => {
 
 describe("Go / no-go: a rule's row that opens", () => {
   it("carries the experiment label as words, not as a button inside the row's own control; the label wraps on a phone", async () => {
-    const p = PAGES.find((x) => x.name === "Go / no-go")!;
+    const p = PAGES.find((x) => x.name === "Current rule")!;
     document.body.innerHTML = at(p, p.loaded, loadedCtx());
     const rows = [...document.querySelectorAll("details.acc > summary")];
     expect(rows.length).toBeGreaterThan(0);

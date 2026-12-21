@@ -1,4 +1,4 @@
-// Home's quiet lines under the status rows, as ONE lazy chunk (pages/Live.tsx): the market notices (#378), the
+// Home's quiet lines under the status rows, as ONE lazy chunk (pages/Home.tsx): the market notices (#378), the
 // headline line (migration 0043) and the upcoming-earnings card (migration 0054). One chunk on purpose: the first load
 // names one file here, as it did for the notices alone, so adding the others costs the first load nothing
 // (size-budget.json is nearly full).

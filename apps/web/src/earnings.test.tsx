@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { EarningsCard } from "./components/UpcomingEarnings";
 import linesSrc from "./components/Lines.tsx?raw";
 import earningsSrc from "./lib/earnings.ts?raw";
-import liveSrc from "./pages/Live.tsx?raw";
+import liveSrc from "./pages/Home.tsx?raw";
 import { HELD_UNKNOWN_TEXT, LOOKAHEAD_DAYS, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, SOURCE_TEXT, STALE_MS, WINDOW_DAYS, clearText, coverage, dateText, estimateText, missingText,
   parseUpcoming, rowSourceText, sourceText, staleText, untilText, type Upcoming } from "./lib/earnings";
 

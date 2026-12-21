@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { Reserve, reservedHeight } from "./components/Reserve";
 import { Whole } from "./components/Experiment";
-import { earningsBasePx } from "./pages/Live";
+import { earningsBasePx } from "./pages/Home";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 

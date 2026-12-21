@@ -9,7 +9,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
-import { RuleExperiment } from "./RuleLater";
+import { RuleExperiment } from "./RuleExperiment";
 
 type Call = { id: string; endsOn: string; idem: string };
 const db = vi.hoisted(() => ({ state: "tested", verdict: "passed" as string | null, calls: [] as Call[], answers: [] as unknown[],

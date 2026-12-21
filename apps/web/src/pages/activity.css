@@ -1,4 +1,4 @@
-/* Activity's own rules (pages/Tape.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
+/* Activity's own rules (pages/Activity.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
 /* #1325: a send day's summary beside its date, in sentence case */
 .day-head .day-sum { font-weight: 500; letter-spacing: 0; text-transform: none; }
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */

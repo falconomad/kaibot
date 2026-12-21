@@ -104,7 +104,7 @@ export function quietMarks(by: Record<string, { quietAt?: number; closeOnly?: bo
 }
 
 /** The holdings' freshness: their rows are priced by the live prices, else the engine's minute row, else the booked
- *  close (pages/Live.tsx holdingRows, pages/Positions.tsx), so their source is not always the pot's. */
+ *  close (pages/Home.tsx holdingRows, pages/Positions.tsx), so their source is not always the pot's. */
 export function holdingsFreshness(p: { fresh?: Source; live?: unknown; engine?: { at: number } | null } | null | undefined,
   bookSession: string | null | undefined, watching: boolean, pricesAt: number | null, now = Date.now()): Freshness | null {
   const src: Source = p?.live ? p.fresh : p?.engine ? { kind: "engine", at: p.engine.at } : bookSession ? { kind: "close", session: bookSession } : null;

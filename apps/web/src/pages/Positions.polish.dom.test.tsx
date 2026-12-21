@@ -6,7 +6,7 @@ import type { TapeItem } from "../lib/api";
 import { parseBook } from "../lib/book";
 import { soldPct } from "../lib/multiday";
 import { Positions } from "./Positions";
-import { Tape } from "./Tape";
+import { Tape } from "./Activity";
 import { ctxFor, emptyOverview, paperRun } from "./testkit";
 import { RAW_BOOK } from "./testkit-book";
 

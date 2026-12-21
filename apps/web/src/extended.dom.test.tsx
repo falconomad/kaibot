@@ -11,7 +11,7 @@ import { mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import type { ExtAnswer } from "./lib/extended";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 

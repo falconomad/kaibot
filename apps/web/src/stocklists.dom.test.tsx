@@ -9,7 +9,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ctxFor, paperRun } from "./pages/testkit";
-import { RuleScreen } from "./pages/RuleResult";
+import { RuleScreen } from "./pages/RuleScreen";
 import { StockLists } from "./pages/StockLists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "./lib/themelists";
 import { LIST_MIN } from "./lib/rules";

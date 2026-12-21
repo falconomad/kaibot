@@ -6,7 +6,7 @@ import { DEST, ROUTE_LOADERS, isLazyRoute } from "./routes";
 describe("lazy routes (#80)", () => {
   it("keeps the first screen (shell, Home) out of the lazy set; sign-in is asked for at once when no session is kept", () => {
     expect(isLazyRoute("/")).toBe(false);
-    for (const eager of ["./pages/Live", "./components/Shell"]) expect(mainSrc).toContain(`from "${eager}"`);
+    for (const eager of ["./pages/Home", "./components/Shell"]) expect(mainSrc).toContain(`from "${eager}"`);
     // P7-13 (#1678): an owner who is signed in does not download the sign-in screens
     expect(mainSrc).toContain('const signInChunk = () => import("./pages/SignIn");');
     expect(mainSrc).toContain("if (!hasStoredSession(kept)) void signInChunk()");
@@ -14,7 +14,7 @@ describe("lazy routes (#80)", () => {
 
   it("imports no other page eagerly: every other page goes through a loader", () => {
     const eagerPages = [...mainSrc.matchAll(/from "\.\/pages\/(\w+)"/g)].map((m) => m[1]).sort();
-    expect(eagerPages).toEqual(["Live"]);
+    expect(eagerPages).toEqual(["Home"]);
     expect(Object.keys(ROUTE_LOADERS)).toHaveLength(14); // #724: /how; decision 25: /rule/rules, one rule, R7/R8; /rule/lists; #1602: no retired pages
     for (const path of Object.keys(ROUTE_LOADERS)) expect(mainSrc).toContain(`load["${path}"]()`);
   });
@@ -32,7 +32,7 @@ describe("lazy routes (#80)", () => {
 });
 
 describe("first load stays small (idle polish M7)", () => {
-  const src = import.meta.glob(["./lib/*.ts", "./components/*.tsx", "./pages/Live.tsx", "./pages/SignIn.tsx", "./main.tsx"],
+  const src = import.meta.glob(["./lib/*.ts", "./components/*.tsx", "./pages/Home.tsx", "./pages/SignIn.tsx", "./main.tsx"],
     { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const deps = (f: string) => [...(src[f] ?? "").matchAll(/^import (?!type )[^;]*?from "(\.[^"]+)"/gm)].map((m) => m[1]);
   const resolve = (from: string, rel: string) => {
@@ -49,7 +49,7 @@ describe("first load stays small (idle polish M7)", () => {
       seen.add(f);
       for (const d of deps(f)) { const r = resolve(f, d); if (r) todo.push(r); }
     }
-    expect(seen.has("./pages/Live.tsx")).toBe(true);
+    expect(seen.has("./pages/Home.tsx")).toBe(true);
     for (const heavy of ["./lib/roomview.ts", "./lib/gateview.ts", "./lib/estimator.ts", "./lib/config.ts", "./lib/engine.ts"])
       expect(seen.has(heavy), heavy).toBe(false);
   });

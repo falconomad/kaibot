@@ -49,7 +49,7 @@ describe("Settings' runs", () => {
 
 // Found in the 375 / 414 px pass of the mobile audit.
 import listsCss from "./pages/lists.css?raw";
-import { shortHost } from "./pages/Health";
+import { shortHost } from "./pages/Safety";
 
 describe("375 / 414 px pass", () => {
   it("Engine shows the host whole; only a very long one is cut, with an ellipsis", () => {

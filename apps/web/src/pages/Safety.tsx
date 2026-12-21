@@ -1,11 +1,11 @@
-import "./health.css";
+import "./safety.css";
 import { useQuery } from "@tanstack/react-query";
 import { SkLines } from "../components/PageShapes";
 import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Accordion } from "../components/Accordion";
-import { StatusRow, allRed, noDecisionRows } from "../components/Home";
+import { StatusRow, allRed, noDecisionRows } from "../components/StatusRows";
 import { Sheet } from "../components/Sheet";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { JournalSteps, TradingLine, tradingState } from "../components/TradingState";

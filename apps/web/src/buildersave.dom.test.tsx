@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route, useLocation } from "react-router-dom";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ctxFor, paperRun } from "./pages/testkit";
-import { RuleScreen } from "./pages/RuleResult";
+import { RuleScreen } from "./pages/RuleScreen";
 import { KeptPages } from "./components/KeptPages";
 
 const THEMES = {

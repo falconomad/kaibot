@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ruleFrom } from "./lib/rules";
 import { waitedLine } from "./lib/ruleWait";
-import { RuleResult } from "./pages/RuleResult";
+import { RuleResult } from "./pages/RuleScreen";
 import { render } from "./pages/testkit";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
