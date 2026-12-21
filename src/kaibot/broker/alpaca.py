@@ -84,12 +84,13 @@ class _Http:
             self.budget.clock.sleep(wait)
         return True
 
-    def call(self, method: str, url: str, params: dict | None = None, body: dict | None = None, *,
-             retry: bool = True):
+    def call(self, method: str, url: str, params: dict | None = None, body: dict | None = None):
         """One request, retried on no answer, a 5xx or a 429 within the deadline. Every failure is an
         `AlpacaError` (a `BrokerError`): #1595 R6-10, a 2xx body that is not JSON (a proxy or captive-portal page),
         a raw `OSError` (a reset connection) and an `http.client` read error are "no answer" (status 0), retried as
-        a timeout is. `retry=False` sends once (R6-11: a DELETE whose answer was lost is not asked again)."""
+        a timeout is. #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
+        reads 404, which would say "nothing held" for a close that happened."""
+        retry = not (method == "DELETE" and "/v2/positions/" in url)
         if params:
             url = f"{url}?{urllib.parse.urlencode(params)}"
         refuse_if_no_network(url)  # T6-11 (#1688): a test process never reaches the paper account
@@ -283,7 +284,7 @@ class AlpacaPaper(BrokerBase):
                 raise AlpacaError(409, f"close {symbol}: cancel not confirmed after {polls * poll_s:g} s ({ids})")
             self.http._sleep(poll_s)
         try:  # #1595 R6-11: sent once; a lost answer is status 0 (the caller reads orders and positions)
-            return self.http.call("DELETE", f"{self.base}/v2/positions/{symbol}", retry=False)
+            return self._t("DELETE", f"/v2/positions/{symbol}")
         except AlpacaError as e:
             if e.status == 404:
                 return None
