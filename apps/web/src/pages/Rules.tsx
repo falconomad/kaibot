@@ -14,7 +14,6 @@ import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { library, retire, saveDraft } from "../lib/rulesApi";
 import { BUDGET_WHY, GROUPS, budgetLine, copyName, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
-import { dateWord } from "../lib/fmt";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
