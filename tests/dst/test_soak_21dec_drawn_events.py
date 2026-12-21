@@ -63,3 +63,37 @@ def test_counting_those_passes_as_chances_fails_12a(monkeypatch, seed, teeth):
         monkeypatch.setattr(Checker, "halted", lambda self, now: frozenset())
     res = run_seed(seed)
     assert any(v.startswith("invariant 12a: the due sale of ") for v in res.violations), res.report()
+
+
+# The owner's ruling of 21 Dec 2026 (#1510): the checker learns the end states of the drawn events too.
+# 3. A ticker change or stock merger: the engine sells the new ticker at the first send after the action
+#    (`not_in_daily_view`); `held_by_action` keeps only a new ticker no journalled send has listed since.
+# 4. The last session's window could not trade a name (fewer than two passes without a drawn host event or a halt of
+#    it): the run ends that evening, so its end state is not judged (`stuck_at_end`); 12a/12d judged every other window.
+# 5. "Flatten and stop" with a stock halted from the press through the close: only that stock may stay held, and the
+#    run open for it (`halted_through`); anything else left is still a violation.
+@pytest.mark.parametrize("seed,why", [
+    (282937778, "stock merger B->BQ on D2; the engine sold BQ in D2's and D3's windows"),
+    (966654722, "ticker change D->DN on D2"),
+    (114316854, "C halted through D3's whole window"),
+    (282737818, "the Mac's clock 30 s fast through D3's window"),
+    (282837662, "Flatten and stop with C halted from 15:10 to the next morning"),
+    (760424639, "Flatten and stop at 15:55 with D halted from 15:52 to the next morning"),
+])
+def test_the_end_state_follows_the_drawn_event(seed, why):
+    res = run_seed(seed)
+    assert res.ok, f"{why}\n{res.report()}"
+
+
+def test_judging_the_last_window_it_could_not_trade_fails_the_end_state(monkeypatch):
+    """The teeth of 4: the stuck names judged again, as before."""
+    monkeypatch.setattr(Checker, "stuck_at_end", lambda self, names: set())
+    res = run_seed(114316854)
+    assert any(v.startswith("at the end the book holds") for v in res.violations), res.report()
+
+
+def test_a_flatten_waits_only_for_the_halted_stock(monkeypatch):
+    """The teeth of 5: no halt excused, as before: invariant 14 fails."""
+    monkeypatch.setattr(Checker, "halted_through", lambda self, start, until: set())
+    res = run_seed(760424639)
+    assert any(v.startswith("invariant 14:") for v in res.violations), res.report()
