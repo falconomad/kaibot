@@ -1,5 +1,5 @@
 {
-  "app.css": 342,
+  "app.css": 357,
   "components/bars.css": 12,
   "components/earnings.css": 5,
   "components/Experiment.tsx": 4,
@@ -34,8 +34,8 @@
   "pages/Rule.tsx": 3,
   "pages/RuleBuilder.tsx": 6,
   "pages/RuleLater.tsx": 1,
-  "pages/rules.css": 111,
-  "pages/Settings.tsx": 5,
+  "pages/rules.css": 114,
+  "pages/Settings.tsx": 2,
   "pages/Tape.tsx": 4,
   "pages/TradeDetail.tsx": 3,
   "pwa/CodeEntry.tsx": 1
