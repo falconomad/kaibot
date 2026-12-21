@@ -78,6 +78,8 @@ def dm(tmp_path):
     def make(upto=None):
         d = DeadmanDb(tmp_path / f"dm{len(made)}", upto=upto)
         made.append(d)
+        if upto is None or upto >= 94:  # #1713: 0094's body, for a rule with a stop and the intraday path on
+            d.rule_has_stop_and_intraday_on()
         d.run(R)
         return d
 
