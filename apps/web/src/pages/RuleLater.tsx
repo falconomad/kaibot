@@ -59,10 +59,12 @@ export function RuleExperiment() {
         <p style={{ marginTop: 4 }}>{NAME} ends the experiment if its pot falls {pct1(lim.endPct)} below its peak (from your level, {levelName(level)}).</p>
         <label className="rules-tickline"><input type="checkbox" checked={tick} onChange={(e) => setTick(e.target.checked)} />
           <span>I confirm each of the first {CONFIRM_FIRST} weekly order lists before they are sent.</span></label>
-        {go.data === null && <p className="loss" role="alert">Paper experiments need the test runner, which starts after {dateWord("2026-12-16")}. Nothing was started.</p>}
+        {go.data === null && <p className="loss" role="alert">Paper experiments need a database update that isn't applied yet. Nothing was started.</p>}
         {go.isError && <p className="loss" role="alert">{experimentRefusal(go.error)}</p>}
         {go.data != null && <p role="status"><b>Requested.</b> Nothing runs it yet: it would run on paper from {dateWord(start)} until {dateWord(ends)} once paper experiments are switched on.{" "}
-          <Link to={ruleHref(id)}>See or cancel the request ›</Link></p>}
+</p>}
+        {/* B7-19 (#1677): the next screen is one clear step away: the rule's page, with the request's card */}
+        {go.data != null && <p><Link to={ruleHref(id)} className="btn rules-btn primary">See or cancel the request on the rule's page ›</Link></p>}
         {go.data == null && <button type="button" className="primary rules-cta" disabled={!tick || badEnd || go.isPending} onClick={() => go.mutate()}>
           {go.isPending ? "Requesting…" : `Request it on paper from ${dateWord(start)}`}</button>}
         <p className="muted rules-note">{go.data != null ? "" : badEnd ? `Choose an end date before ${dateWord(max)}.` : !tick ? "Tick the confirmation to request it." : ""}</p>
@@ -87,7 +89,7 @@ export function RuleConfirm() {
       <h1 className="page-title">Confirm this week's orders</h1>
       {list.isPending ? <span className="sk sk-card" role="status" aria-label="Loading the orders" />
         : list.isError ? <p className="banner" role="alert">Couldn't load the orders. Nothing is sent without your answer. <button type="button" className="linkbtn" onClick={() => { void list.refetch(); }}>Try again</button></p>
-        : !l ? <p className="card muted">No order list is waiting. The first {CONFIRM_FIRST} weekly lists of a paper experiment come here for you to approve; experiments start after the test runner exists ({dateWord("2026-12-16")}).</p>
+        : !l ? <p className="card muted">No order list is waiting. The first {CONFIRM_FIRST} weekly lists of a paper experiment come here for you to approve; nothing runs a paper experiment yet.</p>
         : (
           <section className="card" aria-labelledby="or-h">
             <h2 id="or-h">This week's orders for {name}{l.left !== null ? ` (${l.left} of ${CONFIRM_FIRST} confirmations left)` : ""}</h2>

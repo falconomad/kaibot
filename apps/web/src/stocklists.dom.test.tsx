@@ -121,6 +121,8 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     expect(page()).toContain("Saved as your list “Theme: AI chips + Cloud”.");
     const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in My lists"));
     expect(edit?.getAttribute("href")).toBe("/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud");
+    // B7-12 (#1629): a new rule is stored once it says what it looks for
+    await click(button(/Calmest/));
     await settle(900);
     const last = db.ruleSaves.at(-1) as { universe: unknown } | undefined;
     expect(last?.universe).toEqual({ kind: "list", list_id: 100 });
