@@ -4,11 +4,11 @@
    and red only for gains and losses (a refused ticker is the design system's red chip). */
 .rules-back { margin: 0 0 4px; font-size: var(--t-sm); }
 .rules-back a { color: var(--sea-text); text-decoration: none; }
-.rules-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.rules-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .rules-head .page-title { margin-bottom: 0; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
 a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
-.rules-budget { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 20px; font-size: var(--t-md); font-weight: 600; }
+.rules-budget { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 12px 0 20px; font-size: var(--t-md); font-weight: 600; }
 .rules-budget .muted { font-weight: 400; font-size: var(--t-sm); }
 button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-sm); font-style: italic; font-family: serif;
   background: transparent; display: inline-flex; align-items: center; justify-content: center; }
@@ -232,7 +232,7 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-preview-about { font-size: var(--t-cap); }
 
 /* C7-11 (#1676): a draft's row has a "…" button for Duplicate / Delete */
-li.rules-rowwrap { display: flex; align-items: stretch; gap: 4px; }
+li.rules-rowwrap { display: flex; align-items: stretch; gap: var(--sp-1); }
 li.rules-rowwrap > .row { flex: 1 1 auto; min-width: 0; }
 button.rules-rowmore { flex: none; min-width: 44px; padding: 0 10px; border: 0; background: transparent; font-size: var(--t-lg); color: var(--slate); }
 .rules-menu { display: flex; flex-direction: column; gap: 10px; }

@@ -49,8 +49,8 @@ main > *, .enter { animation: kb-in var(--d-base) var(--ease) both; }
 .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: kb-pulse 2s var(--ease) infinite; }
 /* skeletons breathe with opacity (the shimmer animated background-position, which repaints every frame) */
 .sk { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; background: var(--surface-2); animation: kb-breathe 1.6s ease-in-out infinite; }
-.sk-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.sk-row { display: flex; flex-wrap: wrap; gap: 16px; }
+.sk-stack { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.sk-row { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .sk-row > * { flex: 1 1 260px; }
 /* The number tick (components/Tick.tsx, lib/tick.ts; redone 23 Nov 2026 for the live stream). The figure changes in
    place; behind it a wash in the up/down tint comes in (120 ms) and fades out (560 ms), opacity only; the changed
@@ -111,7 +111,7 @@ header.top { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wr
 .logo-arm { display: block; width: 100%; height: 100%; animation-name: kb-logo-arm; }
 /* sign-in and /register: 55 px, and 50 px on phones below; PAPER on its top right, a little air before "Sign in" */
 .logo-lg { height: 55px; }
-.brand-row { display: flex; align-items: flex-start; gap: 5px; margin-bottom: 4px; }
+.brand-row { display: flex; align-items: flex-start; gap: 5px; margin-bottom: var(--sp-1); }
 /* PAPER is a tag on the wordmark's top right (stakeholder, 25 Nov 2026: half its size): 5 px after the logo, its top on
    the letters' top. The letters fill the logo's box and are lifted 8% of its height (.logo-word), so the tag is raised
    by that much; in the header the 44 px home link centres the logo, so add (44 - logo) / 2 (Logo.tsx SIZE) */
@@ -477,18 +477,6 @@ main > * { min-width: 0; max-width: 100%; }
    (320 px) it moves under the label whole, instead of breaking after the slash */
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: 4px 0; }
-/* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
-.settings-back { margin: 0 0 4px; font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
-.set-rows, .set-levels { list-style: none; margin: 0 0 8px; padding: 0; }
-.set-rows li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.set-rows li:first-child { border-top: 0; }
-.set-rows li.on, .set-levels li.on { background: var(--paper); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: var(--r-tag); }
-.set-row-main { display: flex; flex-direction: column; min-width: 0; gap: 2px; } .set-row-main .muted { font-size: var(--t-sm); }
-.set-row-end { flex: none; font-weight: 600; }
-.set-levels li { padding: 10px 0; border-top: 1px solid var(--line); } .set-levels li:first-child { border-top: 0; }
-.set-levels dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; margin: 6px 0 0; font-size: var(--t-sm); }
-.set-levels dl div { display: flex; justify-content: space-between; gap: 8px; } .set-levels dl div:last-child { grid-column: 1 / -1; }
-.set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--row); padding: 10px 20px; color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
 button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font: inherit; } /* S7-23: a row that opens a sheet */

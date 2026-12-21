@@ -14,6 +14,7 @@ import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
 import { NAME } from "../brand/brand";
+import "./settings.css";
 const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
 
 const STATUS: Record<string, string> = {

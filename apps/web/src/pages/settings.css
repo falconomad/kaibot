@@ -1,0 +1,13 @@
+/* Settings' own rules (moved out of the first-load app.css: P7-14, #1678). Tokens only. */
+/* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
+.settings-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.set-rows, .set-levels { list-style: none; margin: 0 0 var(--sp-2); padding: 0; }
+.set-rows li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.set-rows li:first-child { border-top: 0; }
+.set-rows li.on, .set-levels li.on { background: var(--paper); margin: 0 calc(-1 * var(--sp-3)); padding-left: var(--sp-3); padding-right: var(--sp-3); border-radius: var(--r-tag); }
+.set-row-main { display: flex; flex-direction: column; min-width: 0; gap: var(--sp-hair); } .set-row-main .muted { font-size: var(--t-sm); }
+.set-row-end { flex: none; font-weight: 600; }
+.set-levels li { padding: var(--sp-3) 0; border-top: 1px solid var(--line); } .set-levels li:first-child { border-top: 0; }
+.set-levels dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
+.set-levels dl div { display: flex; justify-content: space-between; gap: var(--sp-2); } .set-levels dl div:last-child { grid-column: 1 / -1; }
+.set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
