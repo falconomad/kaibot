@@ -236,3 +236,9 @@ li.rules-rowwrap { display: flex; align-items: stretch; gap: 4px; }
 li.rules-rowwrap > .row { flex: 1 1 auto; min-width: 0; }
 button.rules-rowmore { flex: none; min-width: 44px; padding: 0 10px; border: 0; background: transparent; font-size: var(--t-lg); color: var(--slate); }
 .rules-menu { display: flex; flex-direction: column; gap: 10px; }
+
+/* #1582 / #1702: the experiment request and the exploratory-only label */
+.rules-explo { margin: var(--sp-3) 0 0; font-size: var(--t-sm); line-height: 1.45; }
+.rules-cannot { margin-top: var(--sp-3); font-size: var(--t-sm); }
+.rules-cannot ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); line-height: 1.45; }
+.rules-xp .rule-lines { margin-bottom: var(--sp-3); }

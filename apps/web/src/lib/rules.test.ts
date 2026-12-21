@@ -2,7 +2,7 @@
 // nothing blocks or unblocks a freeze by accident, and a result screen never shows a figure the server did not send.
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
+  DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, groupOfRule, whyNoExperiment, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
   experimentRefusal, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
   toWire, usedByLine, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
@@ -257,5 +257,41 @@ describe("B7-4 (#1621): one list-size rule, the server's", () => {
     expect(fitToList(f({ enterN: 10, stayM: 20 }), 24)).toMatchObject({ enterN: 10, stayM: 20 });
     expect(fitToList(f({ enterN: 30 }), 3).enterN).toBe(30); // too small for any rule: left to the blocker
     expect(fitToList(f({ enterN: 30 }), null).enterN).toBe(30);
+  });
+});
+
+describe("0087 (#1583 #1582): the list's verdict and the experiment request", () => {
+  const base = { id: 3, name: "Calm leaders", state: "tested", fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 20, keep_until_rank: 40 }, cadence: { every: "month" }, filter: "none" } };
+  it("kb_rules' test.verdict says passed / did not pass without the whole result (#1583)", () => {
+    const passed = ruleFrom({ ...base, test: { state: "done", has_result: true, verdict: "passed", tested_on: "2026-12-18", idea_no: 3 } })!;
+    expect(passed.state).toBe("passed");
+    expect(stateLine(passed)).toBe("Passed on its own (Fri 18 Dec) · idea 3 of yours");
+    const failed = ruleFrom({ ...base, fields: { ...base.fields, universe: { kind: "list", list_id: 3, list_name: "AI" } },
+      test: { state: "done", has_result: true, verdict: "did_not_pass", tested_on: "2026-12-18", exploratory_only: true } })!;
+    expect(stateLine(failed)).toBe("Did not pass (Fri 18 Dec) · exploratory only");
+    // an older server: no verdict in the list, but it says a result exists
+    expect(stateLine(ruleFrom({ ...base, test: { state: "done", has_result: true } })!)).toBe("Tested · open to see the result");
+    expect(stateLine(ruleFrom({ ...base, test: { state: "done", has_result: false } })!)).toBe("Tested · the result is not available yet");
+  });
+  it("reads the cannot-pass reasons, in words, from the result or the test", () => {
+    const r = ruleFrom({ rule: { ...base, test: { state: "done", verdict: "did_not_pass" } },
+      result: { verdict: "did_not_pass", exploratory_only: false, cannot_pass_because: ["The random control was not run.", { text: "Fills at the closing print." }, 3] } })!;
+    expect(r.cannotPassBecause).toEqual(["The random control was not run.", "Fills at the closing print."]);
+    expect(r.exploratoryOnly).toBe(false);
+  });
+  it("a requested experiment is listed under Paper experiments, says nothing runs it, and blocks a second start (#1582)", () => {
+    const r = ruleFrom({ ...base, test: { state: "done", verdict: "passed", may_experiment: false, why_not_experiment: null },
+      experiment: { id: 1, rule_id: 3, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false } })!;
+    expect(groupOfRule(r)).toBe("experiments");
+    expect(stateLine(r)).toBe("Paper experiment requested · nothing runs it yet");
+    expect(mayExperiment(r)).toBe(false);
+    const stopped = ruleFrom({ ...base, test: { state: "done", verdict: "passed" }, experiment: { state: "stopped", runs_on_paper: false } })!;
+    expect(groupOfRule(stopped)).toBe("tested");
+    expect(mayExperiment(stopped)).toBe(false);
+    expect(whyNoExperiment(stopped)).toMatch(/cancelled; a rule has one request only/);
+    const handPicked = ruleFrom({ ...base, test: { state: "done", verdict: "passed", may_experiment: false, why_not_experiment: "hand_picked" } })!;
+    expect(mayExperiment(handPicked)).toBe(false);
+    expect(whyNoExperiment(handPicked)).toMatch(/exploratory only/);
+    expect(experimentRefusal(Object.assign(new Error("x"), { code: "KB412", hint: "earlier_rules" }))).toMatch(/earlier, looser test/);
   });
 });
