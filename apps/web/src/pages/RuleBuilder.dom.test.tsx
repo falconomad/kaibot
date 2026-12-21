@@ -79,6 +79,28 @@ describe("R3 Rules", () => {
   });
 });
 
+describe("C7-4 (#1613): the road in each row and on a first visit", () => {
+  it("each library row says its stage", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    const tags = [...document.querySelectorAll(".rules-stage")].map((e) => e.textContent);
+    expect(tags).toContain("1 of 4 · Draft");
+    expect(tags).toContain("2 of 4 · Frozen and tested");
+  });
+  it("shows three road cards on the first visit only, until Got it", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(document.querySelectorAll(".rules-road-cards li")).toHaveLength(3);
+    expect(page()).toContain("That uses 1 of 3 tests a month");
+    await act(async () => { button("Got it")!.click(); });
+    expect(document.querySelector(".rules-road")).toBeNull();
+    await unmount();
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(document.querySelector(".rules-road")).toBeNull();
+  });
+});
+
 describe("C7-11, C7-12 (#1676): a draft's menu; the budget's new count", () => {
   it("says when the count starts again", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
