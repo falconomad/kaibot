@@ -1,6 +1,7 @@
 // S41: the go/no-go review. Read-only: the verdict is computed by the engine from stored trades against the
 // pre-registered bar (config/gate.yaml) and written to an append-only table. This page has no controls that change
 // anything, and there is no live-trading switch anywhere in Kaibot (paper only).
+import "./gate.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
 import { useRunCtx } from "../components/Shell";

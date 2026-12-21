@@ -1,3 +1,4 @@
+import "./health.css";
 import { useQuery } from "@tanstack/react-query";
 import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
