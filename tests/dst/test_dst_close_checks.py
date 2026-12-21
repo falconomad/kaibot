@@ -19,6 +19,11 @@ from world import D1, D2, D3, NY, World, et, run_scenario, run_seed
 from kaibot.engine import live_daily as ld
 from kaibot.engine.orders import OrderManager
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): many of these worlds rest a fail-safe stop on the live rule, which the
+# fail-safes no longer place (and the engine now cancels at its next sync): they run in the world they were written
+# for (tests/conftest.py `failsafes_before_audit6`); the new behaviour: tests/test_audit6_e36_2_e36_7_failsafe_rule.py
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 FLATTEN_AFTER_SEND = {day: {D1: ("B",), day: ("C",)} for day in (D2, D3)}  # sell B, buy C at 15:50; flatten 15:51
 
 
