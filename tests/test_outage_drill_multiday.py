@@ -45,6 +45,11 @@ from kaibot.risk.profiles import load_profiles, rule_book_limits
 from kaibot.strategies import momentum as mom
 from kaibot.strategies.base import TargetList
 
+# Audit 6 (E36-2 #1539, Product may overrule): the fail-safes no longer put an emergency stop on a rule pre-registered
+# without one, and the engine cancels such a stop at its next sync. This drill documents the design before that (one
+# emergency stop per position for the whole outage); it runs in that world until QA-Ops rewrites it for the new one
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 MD = "trend_momentum"
 DAYS = ["2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06", "2026-08-07"]
 D0, D1, D2, D3, D4 = DAYS
@@ -258,7 +263,7 @@ class Drill:
 def run_drill(tmp_path, monkeypatch, laptop: bool) -> Drill:
     d = Drill(tmp_path, monkeypatch, laptop)
     d.d0()
-    db = DeadmanDb(tmp_path)
+    db = DeadmanDb(tmp_path, upto=80)  # audit 6: 0094's dead-man places no stop on trend_momentum
     try:
         d.outage(db)
         d.d4()

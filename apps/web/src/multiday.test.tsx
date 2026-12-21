@@ -1,6 +1,8 @@
 // #229 follow-ups on PR #247's shapes (migration 0020, heartbeat multi_day.book_line). Every field optional.
 import { describe, expect, it, vi } from "vitest";
-import css from "./app.css?raw";
+import appCss from "./app.css?raw";
+import posCss from "./pages/positions.css?raw";
+const css = appCss + "\n" + posCss; // Portfolio's own rules load with its chunk
 import { Positions } from "./pages/Positions";
 import { bookLine, lineText, parsePlan, parseSold, reasonText, readingsAsOf, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
@@ -40,7 +42,7 @@ describe("the shapes", () => {
   it("W4-08 (#1223): the readings carry the decision they were read at, said with its date", () => {
     const r = sellWhen([{ code: "rank", reading: 10, threshold: 54, of: 268, met: false, as_of: "2026-12-08" }]);
     expect(r[0].asOf).toBe("2026-12-08");
-    expect(readingsAsOf(r)).toBe("as of the decision after the close of Tue, Dec 8");
+    expect(readingsAsOf(r)).toBe("as of the decision after the close of Tue 8 Dec");
     expect(readingsAsOf(sellWhen([{ code: "rank", reading: 10, threshold: 54, met: false }]))).toBeNull();
   });
   it("the plan: orders and their state; row tags; a bad order is dropped", () => {
@@ -70,8 +72,8 @@ describe("Positions with #247's data", () => {
     const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov as never }), seeds: [{ key: ["book", 1], data: book }, { key: ["md-plan", 1], data: planRaw }] });
     const t = text(html);
     expect(t).toContain("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
-    expect(t).toMatch(/At the close of .* XOM Sell all 2 shares · fell out of the top ranks at the broker/);
-    expect(t).toContain("AAPL Add 3 shares · in the top ranks at the broker · 1 of 4 held");
+    expect(t).toMatch(/At the close of .* XOM Sell all 2 shares · fell out of the top ranks waiting for the close/);
+    expect(t).toContain("AAPL Add 3 shares · in the top ranks waiting for the close · 1 of 4 held");
     expect(html).toMatch(/<b>XOM<\/b>.*?<span class="row-plan">Selling tonight<\/span>/);
     expect(html).toMatch(/<b>NVDA<\/b>.*?<span class="row-plan">Adding 2 tonight<\/span>/);
   });

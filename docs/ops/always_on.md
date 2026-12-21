@@ -86,7 +86,7 @@ It sends no order and writes only its heartbeat (`process = 'price_stream'`). IE
 differ from the consolidated price by a few cents. Without it, or when it is silent for 5 s, the dashboard polls every
 10 s as before. `./scripts/service.sh status` shows both.
 
-Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (Python mode; Docker: `docker logs kaibot-watchdog`),
+Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (both modes: in Docker mode `run_engine.sh` copies `docker logs -f kaibot-watchdog` into it, audit 6 E36-5, and replaces the container at every start, O6-8),
 `daily.log`, `healthcheck.log`, `ticker_checks.log`, `price_stream.log`. Each is rotated at 10 MB and every night, 14 gzipped copies kept.
 
 ## Everyday commands

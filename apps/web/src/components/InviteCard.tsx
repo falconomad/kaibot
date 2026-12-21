@@ -1,3 +1,4 @@
+import "./invitecard.css";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type InviteMade, type InviteRow } from "../lib/api";

@@ -93,7 +93,8 @@ describe("R9 Describe an idea", () => {
     await describeIdea("Steady risers in the S&P 500, monthly, out when the market is weak");
     expect(db.asks).toEqual(["Steady risers in the S&P 500, monthly, out when the market is weak"]);
     expect(page()).toContain("Drafted from your words: “Steady risers in the S&P 500, monthly, out when the market is weak”");
-    expect(document.querySelectorAll(".rules-suggested").length).toBe(7);
+    // 7 on the fields and the name, and 5 more on the summary's lines (B7-13: the summary marks what was suggested)
+    expect(document.querySelectorAll(".rules-suggested").length).toBe(12);
     expect(button(/run/i)).toBeUndefined();
     expect(page()).not.toMatch(/a year|trades a month|estimated|expected return/i);
     expect((document.querySelector<HTMLTextAreaElement>("#rule-why"))!.value).toBe("Steady risers keep rising.");
@@ -101,10 +102,10 @@ describe("R9 Describe an idea", () => {
     await settle(1000); await settle();
     expect(db.saves).toHaveLength(1);
     expect(db.links).toEqual([{ id: "5", logged: "7" }]);
-    expect(button("Freeze and test…")!.disabled).toBe(false);
+    expect(button("Lock and test…")!.disabled).toBe(false);
     // changing a field takes its tag away
     await act(async () => { document.querySelector<HTMLButtonElement>(`button[aria-label="Fewer: Buys from the top"]`)!.click(); });
-    expect(document.querySelectorAll(".rules-suggested").length).toBe(6);
+    expect(document.querySelectorAll(".rules-suggested").length).toBe(10);
   });
 
   it("a drafted rule does not freeze while the server cannot record that the drafter was used", async () => {
@@ -113,7 +114,7 @@ describe("R9 Describe an idea", () => {
     await settle(); await settle();
     await describeIdea("steady risers");
     await settle(1000); await settle();
-    expect(button("Freeze and test…")!.disabled).toBe(true);
+    expect(button("Lock and test…")!.disabled).toBe(true);
     expect(page()).toContain("The written test plan must say the drafter was used");
   });
 
@@ -195,7 +196,7 @@ describe("C7-9 (#1617): a short conversation", () => {
     await act(async () => { button("Fill in the fields myself")!.click(); });
     await settle(400);
     expect(document.querySelector("#idea-text")).toBeNull();
-    expect(button("Freeze and test…")).toBeDefined();
+    expect(button("Lock and test…")).toBeDefined();
   });
 
   it("after a draft, 'Change something…' sends the card in words and the change; only what it fills changes", async () => {

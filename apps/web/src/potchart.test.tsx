@@ -75,7 +75,7 @@ describe("the Home chart is readable with three flat sessions", () => {
     expect(html.indexOf("SPY, same start")).toBeLessThan(html.indexOf("chart-caption"));
     expect(html.indexOf("chart-caption")).toBeLessThan(html.indexOf("<svg"));
     // no rule hides it: not at 760 px and under, not in the compact chart
-    expect(css).toMatch(/\.chart-caption \{ margin: 0 0 6px; font-size: var\(--t-cap\); color: var\(--text-2\); \}/);
+    expect(css).toMatch(/\.chart-caption \{ margin: 0 0 var\(--sp-2\); font-size: var\(--t-cap\); color: var\(--text-2\); \}/);
     expect(css.match(/\.chart-caption/g)).toHaveLength(1);
   });
   it("the fill is a short fade under the line, never a block down to the baseline", () => {

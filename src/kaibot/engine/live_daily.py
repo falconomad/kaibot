@@ -136,7 +136,7 @@ from __future__ import annotations
 import logging
 import math
 import secrets
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -187,6 +187,8 @@ from kaibot.risk.gate import (
     GAP_SCENARIO_PCT,
     BookLimits,
     RiskPolicy,
+    book_room,
+    held_value,
     validate_book,
 )
 from kaibot.risk.portfolio import PortfolioBuilder
@@ -286,6 +288,9 @@ REENABLE_FLAG = "KAIBOT_REENABLE"
 FOREIGN_MAX_AGE = timedelta(days=3)  # see LiveDaily._prune
 AUCTION, POLL_EVERY = time(15, 59), timedelta(minutes=15)  # see LiveDaily.sync
 SETTLE_EVERY = timedelta(minutes=1)  # audit 3 (#822): a finished order of today whose fill is not booked yet
+# Audit 6, E36-2 (#1539): how often `LiveDaily.sync` looks for fail-safe stops on a rule without stops (one open-orders
+# read); the first sync after a start looks at once
+RELEASE_EVERY = timedelta(minutes=1)
 # M9 1.3: a session that opened without its decision record (the engine was off after the last close) takes it
 # during the session; before the send window a failed try (the daily store not refreshed) is repeated this often
 LATE_EVERY = timedelta(minutes=5)
@@ -295,18 +300,9 @@ DECISION_LOOKBACK = 5
 # Audit 3, E-2: why a held name the evening's daily view has no column for is sold (a ticker change the ledger
 # adopted, a key that left the store): the decision's reason for it (`LiveDaily._outside_view`) and the send's
 NOT_IN_VIEW = "not_in_daily_view"
-# The protective stop each rule's pre-registration declares, in ATR(20) below the entry (None: the rule has none).
-PREREG_STOP_ATR: dict[str, float | None] = {"trend_momentum": None, "mom_12_1_band": None,
-                                            "mom_12_1_band_nofilter": None}
-
-
-def exit_kind(rule: str) -> str:
-    """How a rule's positions leave (Product, 18 Nov 2026, for the dashboard's stop alarm): "target_list" when its
-    pre-registration has no protective stop (the position is sold when it drops out of the rule's target list, so a
-    missing broker stop is expected), "broker_stop" when it has one (a missing stop is a real alarm). An unknown rule
-    is "broker_stop" (fail closed: its sleeve is shown as wanting a stop)."""
-    base = rule.split("~", 1)[0]
-    return "target_list" if base in PREREG_STOP_ATR and PREREG_STOP_ATR[base] is None else "broker_stop"
+# The protective stop each rule's pre-registration declares and how a rule's positions leave: engine/failsafe.py
+# (audit 6, E36-2: the fail-safes ask the same table). The same dict and function, re-exported here.
+PREREG_STOP_ATR, exit_kind = failsafe.PREREG_STOP_ATR, failsafe.exit_kind
 
 
 class DataNotReady(RuntimeError):
@@ -328,6 +324,9 @@ class Account(Protocol):
     def cash(self) -> float: ...  # the ledger's cash now
 
     def held(self, strategy: str) -> dict[str, tuple[float, float | None]]: ...  # symbol -> (shares, last mark)
+
+    # optional (#1782): `costs(strategy)` -> {symbol: average cost}, the send-time book check's bound for a holding
+    # without a price (with its last close; neither: the check withholds the buy)
 
     def book_fill(self, body: dict) -> None: ...  # fold a `fill` entry the order manager journalled
 
@@ -1064,6 +1063,7 @@ class LiveDaily:
         self._decision_error: dict[str, tuple[str, str, int | None]] = {}
         self._decision_error_said: set[tuple[str, str, str]] = set()
         self._synced: datetime | None = None
+        self._released: datetime | None = None  # E36-2: the last look for fail-safe stops of a rule without stops
         self._fills_since: datetime | None = None  # M9 1.13: fills before it are not judged (recon_view)
         self._caught_up: date | None = None  # M9 1.3: the session whose decision records are all there
         self._late_tried: tuple[date, datetime] | None = None  # (session, when its late decision was last tried)
@@ -1442,6 +1442,10 @@ class LiveDaily:
         """
         self._shadow_collect()  # #310: an observer's finished records (never read back by this path)
         self._sync(force)
+        try:  # E36-2 (#1539): a fail-safe stop on a rule without stops goes as soon as the engine ticks again
+            self._release_failsafe_stops()
+        except Exception:
+            log.exception("E36-2: the fail-safe stop release failed (tried again in a minute)")
         try:  # E-11 (#1195): also after the close, when the engine was down for the whole window (never raises)
             self._unsent_sales(self.now().astimezone(NY).date())
         except Exception:
@@ -2665,7 +2669,9 @@ class LiveDaily:
             halted("")  # the pass's one read of the halt feed
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
-            state["ceiling"], state["unread"] = None, None
+            state["ceiling"], state["unread"], state["equity"] = None, None, None
+            state["sectors"] = self._send_sectors(session)
+            state["session"], state["book_closes"] = session, {}
             try:
                 lim, eq = r.builder.limits, float(self.account.equity())
                 if not (math.isfinite(eq) and eq > 0):
@@ -2673,6 +2679,7 @@ class LiveDaily:
                 state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
                 state["ceiling"] = eq * float(BOOK_HARD_CEILINGS.max_name_pct) / 100  # audit 6, R6-1
+                state["equity"] = eq  # #1559: the book's hard ceilings at send (gate.book_room)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
                 log.exception("pre-send gate: the book's limits or equity are unreadable: no buy this pass")
@@ -2764,9 +2771,12 @@ class LiveDaily:
                 check = budget_presend(self.om, str(session), cash=self.account.cash, floor=floor(), price=price,
                                        gate=gate)
             why = check(t, side, qty)
-            if why is None or isinstance(why, CashCut):  # audit 6, R6-1: the hard per-name ceiling, at the ask
+            if why is None or isinstance(why, CashCut):
+                # audit 6, R6-1 (#1559): the book's hard ceilings (name, gross with the cash floor, overnight,
+                # sector) on the finished book at send-time prices, through the risk gate (gate.book_room)
                 n = why.shares if isinstance(why, CashCut) else qty
-                over = name_ceiling_cut(n, price(t.symbol, "buy"), self._name_room(t.symbol, state, price))
+                room, what = self._book_room(t.symbol, state, price)
+                over = name_ceiling_cut(n, price(t.symbol, "buy"), room, what)
                 why = over if over is not None else why
             t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
             if self.halts is not None:
@@ -2775,16 +2785,88 @@ class LiveDaily:
 
         return presend
 
-    def _name_room(self, sym: str, state: dict, price) -> float | None:
-        """Audit 6, R6-1: the $ `sym` may still take under the hard per-name ceiling (BOOK_HARD_CEILINGS.max_name_pct
-        of the equity the gate read): less every rule's shares of it and every working buy in it, at the buy's
-        price. None when it cannot be valued (the gate withholds a buy without its equity; no price: the budget)."""
-        ceiling, px = state.get("ceiling"), price(sym, "buy")
-        if ceiling is None or px is None:
+    def _send_sectors(self, session: date) -> dict[str, str | None] | None:
+        """#1559: symbol -> sector of the evening's daily view the plan was sized on (Amendment 4's map; a stock
+        without one is its own sector). None when the view cannot be read: the book check then withholds buys."""
+        try:
+            return dict(self._view(self.prev_session(session), self.now()).sector)
+        except Exception as e:
+            log.warning("pre-send gate: no daily view for the sector map (%s): no buy this pass", str(e)[:200])
             return None
-        shares = sum(float(self.account.held(r.name).get(sym, (0.0, None))[0]) for r in self.rules)
-        shares += sum(float(o.left) for o in self.om.working(symbol=sym) if o.side == "buy" and o.purpose != "stop")
-        return float(ceiling) - shares * float(px)
+
+    def _book_room(self, sym: str, state: dict, price) -> tuple[float | None, str]:
+        """Audit 6, R6-1 (#1559): (the $ `sym` may still take, the binding ceiling) under the book's hard ceilings
+        (risk/gate.book_room at BOOK_HARD_CEILINGS: per name, gross with the cash floor, overnight, sector) of the
+        equity the gate read. The book: every rule's shares and every working buy, priced as the buy is (the quote,
+        else the sizing close) or else at the ledger's mark. #1782 (seed 162): a stock with none of these (held, not
+        in this pass's plan, its mark bad) counts at the higher of its last close in the daily view and its cost
+        (gate.held_value), so it does not stop the other buys. (None, ...) when the buy itself cannot be valued (the
+        gate withholds a buy without its equity; no price: the cash budget). Fail closed: a holding nothing bounds
+        (no price, no last close, no cost) or an unreadable sector map gives no room."""
+        eq, px = state.get("equity"), price(sym, "buy")
+        if eq is None or px is None:
+            return None, "name"
+        shares: dict[str, float] = {}
+        marks: dict[str, float] = {}
+        costs: dict[str, float] = {}
+        read_costs = getattr(self.account, "costs", None)  # optional: symbol -> average cost of a rule's sleeve
+        for r in self.rules:
+            for s, (q, mark) in self.account.held(r.name).items():
+                shares[s] = shares.get(s, 0.0) + float(q)
+                if mark is not None and math.isfinite(mark) and mark > 0:
+                    marks.setdefault(s, float(mark))
+            if read_costs is not None:
+                try:
+                    for s, c in (read_costs(r.name) or {}).items():
+                        if c is not None and math.isfinite(c) and c > 0:
+                            costs[s] = max(costs.get(s, 0.0), float(c))
+                except Exception:
+                    log.exception("pre-send gate: the ledger's costs are unreadable")
+        for o in self.om.working():
+            if o.side == "buy" and o.purpose != "stop":
+                shares[o.symbol] = shares.get(o.symbol, 0.0) + float(o.left)
+        book: dict[str, float] = {}
+        unpriced: list[str] = []
+        for s, q in shares.items():
+            if q <= 1e-9:
+                continue
+            p = price(s, "buy") or marks.get(s)
+            if p is None:
+                unpriced.append(s)
+            else:
+                book[s] = q * float(p)
+        if unpriced:
+            closes = self._book_closes(state, unpriced)
+            for s in unpriced:
+                v = held_value(shares[s], None, closes.get(s), costs.get(s))
+                if v is None:
+                    return 0.0, f"book (no price for {s})"
+                book[s] = v
+        if state.get("sectors") is None:
+            return 0.0, "sector (no sector map)"
+        room, rule = book_room(sym, float(eq), book, state["sectors"], BOOK_HARD_CEILINGS)
+        return room, rule.removesuffix("_pct")
+
+    def _book_closes(self, state: dict, symbols: Sequence[str]) -> dict[str, float]:
+        """#1782: the previous session's raw close of each of `symbols` from the evening's daily view, on today's
+        share basis (as `_sizing_closes`), for a holding the send has no price for. Read once per pass and kept in
+        `state`. A stock without one has no entry; never raises."""
+        have = state.setdefault("book_closes", {})
+        want = [s for s in symbols if s not in have]
+        session = state.get("session")
+        if want and session is not None:
+            try:
+                prev = self.prev_session(session)
+                data = self._view(prev, self.now())
+                k, splits = data.index_of(prev), self.account.splits(session)
+                for s in want:
+                    j = data._col.get(s)
+                    px = float(data.raw_c[k, j]) if j is not None else math.nan
+                    if math.isfinite(px) and px > 0:
+                        have[s] = px / float(splits.get(s) or 1.0)
+            except Exception as e:
+                log.warning("pre-send gate: no daily view for the book's last closes (%s)", str(e)[:200])
+        return {s: have[s] for s in symbols if s in have}
 
     def _read_halts(self):
         """#1201: the trade-halt feed's status now (HaltStatus), or None when the read itself failed (unknown). The
@@ -3054,7 +3136,25 @@ class LiveDaily:
             started.append(r.name)
         return started
 
-    def _drop_failsafe_stops(self, rule: str, session: date) -> set[str]:
+    def _release_failsafe_stops(self) -> None:
+        """Audit 6, E36-2 (#1539): a stop the watchdog or the dead-man placed on a rule whose pre-registration has
+        none (`exit_kind` "target_list") is cancelled at the first sync after the engine is ticking again (a start,
+        or the end of a silent spell), at any time of day, then looked for again every RELEASE_EVERY. Before, only
+        the send step cancelled them (15:50-15:57 ET, and only before that session's send was done), so a stop
+        placed during a two-minute stall rested overnight or over a weekend, an exit the rule does not have. The gate
+        is not touched here: the send's own call still holds a stuck name's buy back."""
+        now = self.now()
+        if self._released is not None and now - self._released < RELEASE_EVERY:
+            return
+        if self.stops is None or self._manager() is None:
+            return
+        self._released = now
+        session = now.astimezone(NY).date()
+        for r in self.active():
+            if exit_kind(r.name) == "target_list":
+                self._drop_failsafe_stops(r.name, session, gate=False)
+
+    def _drop_failsafe_stops(self, rule: str, session: date, gate: bool = True) -> set[str]:
         """QA-Ops review of #207: a stop the watchdog or the dead-man placed while the engine was silent (hung, not
         restarted) is adopted into the order manager and, because the rule's pre-registration has no stop
         (`PREREG_STOP_ATR`), cancelled, before anything is sent: it would hold the shares of a sale and make
@@ -3065,7 +3165,7 @@ class LiveDaily:
         sleeves = {(rule, s): q for s, (q, _) in self.account.held(rule).items()}
         if not sleeves:
             return set()
-        if self.stops.adopt(sleeves, str(session)) is None:
+        if self.stops.adopt(sleeves, str(session)) is None and gate:
             # open orders unreadable: a fail-safe stop the manager does not know yet cannot be adopted (nor
             # cancelled) now, so the buys wait; the sales go out (a stop still holding the shares makes the venue
             # refuse a sale: nothing to double, sent again at the next tick)
@@ -3122,7 +3222,8 @@ class LiveDaily:
         came a day late), of a name neither held at the decision nor in its target list or its plan. The decision's
         own send could not sell them (the ledger did not have them then) and the sessions after it send no new
         list, so they are sold here, as the decision would have sold them had it seen them. Names a corporate
-        action credited (spin-offs, symbol changes) have no such fill and are never in this list. In normal
+        action credited (spin-offs) have no such fill and are never in this list; a late buy whose ticker the
+        ledger changed since (a symbol change, a stock merger) is found under its new ticker (#1510). In normal
         operation every fill is booked before the evening's decision, and this is empty."""
         st = self.standing(rule, session, rid)
         if st is None or not held:
@@ -3134,10 +3235,20 @@ class LiveDaily:
         fills = find("fill", run_id=rid, strategy=rule, side="buy") if find is not None else [
             b for b in self._entries("fill") if b.get("run_id") == rid and b.get("strategy") == rule
             and b.get("side") == "buy"]
+        # #1510 (soak seed 966654434): a late buy whose ticker changed since (a symbol change or a stock merger the
+        # ledger adopted) is held under the new ticker: followed through this run's changes, so it is found there.
+        # Kept when the decision wants either name
+        moved: dict[str, str] = {}
+        for b in self._entries("symbol_change") + self._entries("stock_merger"):
+            if b.get("run_id") == rid and b.get("symbol") and b.get("new_symbol"):
+                moved[str(b["symbol"])] = str(b["new_symbol"])
         out = {}
         for b in fills:
-            sym = str(b.get("symbol"))
-            if sym in held and sym not in keep and str(b.get("session") or "9999") <= str(d["session"]) \
+            names = [str(b.get("symbol"))]
+            while names[-1] in moved and moved[names[-1]] not in names:
+                names.append(moved[names[-1]])
+            sym = names[-1]
+            if sym in held and not keep & set(names) and str(b.get("session") or "9999") <= str(d["session"]) \
                     and float(held[sym][0]) > 1e-9:
                 out[sym] = "booked after the decision"
         if out:
@@ -3208,8 +3319,9 @@ class LiveDaily:
                     kept = {t.symbol for t in targets}
                     for sym in sorted({t.symbol for t in carry} - kept):
                         note["skipped"][sym] = "corporate action or overnight cap"
+                    out_now = {t.symbol for t in sales if int(t.shares) == 0}  # sold in full this send (#1510)
                     for sym, why in self._carry_room(r, prev, [t for t in targets if t.purpose == CARRY],
-                                                     held).items():
+                                                     held, selling=out_now).items():
                         note["skipped"][sym] = why
                     targets = [t for t in targets if t.purpose != CARRY or t.symbol not in note["skipped"]]
                     kept = {t.symbol for t in targets if t.purpose == CARRY}
@@ -3407,6 +3519,10 @@ class LiveDaily:
         early = {s: "daily prices failed the check" for s in short if s in data.dropped}
         splits = self.account.splits(session)
         early.update({s: "split today" for s in short if s in splits})
+        # #1510 (soak seed 760524406): the ledger changed the plan's ticker since (a stock merger or a symbol change
+        # it adopted, also from a fail-safe's sale): the old ticker no longer trades (the venue refused the carry's
+        # buy, 422 "not active"), and the new one is not what the rule decided: the next decision sizes it
+        early.update({s: "ticker changed since the decision" for s in short if s in self._ticker_changed(rid, session)})
         plan = [x for x in plan if x[0] not in early]
         fill = date.fromisoformat(sent_on)
         if fill not in set(data.dates.astype(object)):
@@ -3422,6 +3538,12 @@ class LiveDaily:
                 early = {s: "market filter off" for s in early}
             note["skipped"] = {**note["skipped"], **early}
         return out, note
+
+    def _ticker_changed(self, rid: int, session: date) -> set[str]:
+        """#1510: the old tickers of this run's symbol changes and stock mergers the ledger booked, ex-date up to
+        `session`."""
+        return {str(b["symbol"]) for k in ("symbol_change", "stock_merger") for b in self._entries(k)
+                if b.get("run_id") == rid and b.get("symbol") and str(b.get("ex_date") or "")[:10] <= str(session)}
 
     def _split_ratio_since(self, rid: int, sent_on: str, session: date) -> dict[str, float]:
         """#1308: symbol -> new shares per old of the splits the ledger booked for this run after `sent_on` up to
@@ -3448,7 +3570,8 @@ class LiveDaily:
         return failsafe.watchdog_cancels(Path(path).parent / failsafe.CANCELS_FILE)
 
     def _carry_room(self, r: Rule, prev: date, carry: Sequence[Target],
-                    held: Mapping[str, tuple[float, float | None]]) -> dict[str, str]:
+                    held: Mapping[str, tuple[float, float | None]],
+                    selling: Collection[str] = ()) -> dict[str, str]:
         """QA-Ops on #366: a carried buy keeps the plan's share count, which was sized at the decision's prices and
         against that day's cash. Nothing downstream sizes it again, and the paper account is a margin account (the
         venue lends, it does not refuse). So before a carried buy goes out it must still fit at the previous close,
@@ -3456,7 +3579,10 @@ class LiveDaily:
         reserve, and the book's gross and overnight cap with the cash floor. Best-ranked first (the plan's order);
         as in the ranked fill, a name over its own or its sector's cap is skipped and the next may fit, and once
         the cash or the book's cap is reached buying stops. Returns symbol -> why it is not sent this session (it
-        is tried again at the next). Only ever removes a buy; a book that cannot be valued carries nothing."""
+        is tried again at the next). Only ever removes a buy; a book that cannot be valued carries nothing.
+        #1510: a holding this send sells in full (`selling`) leaves the book before the carried buys: it is not
+        valued (a merger's new ticker has no column in the daily view and may have no mark yet), and its proceeds
+        are not counted as cash either (the cash is read before the sale fills)."""
         if not carry:
             return {}
         lim = r.builder.limits
@@ -3475,6 +3601,8 @@ class LiveDaily:
 
         exposure, used = 0.0, {}
         for sym, (q, mark) in held.items():
+            if sym in selling:
+                continue
             px = float(mark) if mark is not None and math.isfinite(float(mark)) and float(mark) > 0 else close(sym)
             if not (math.isfinite(px) and px > 0):
                 return {t.symbol: f"the book cannot be valued (no price for {sym})" for t in carry}
@@ -3859,6 +3987,14 @@ class EngineAccount:
         if b is None:
             return {}
         return {sym: (float(s.qty), s.mark) for (st, sym), s in b.sleeves.items() if st == strategy and s.qty > 1e-9}
+
+    def costs(self, strategy: str) -> dict[str, float]:
+        """#1782: symbol -> the average cost of the rule's open sleeve (the send-time book check's bound for a
+        holding without a price; optional on `Account`)."""
+        b = self._book()
+        if b is None:
+            return {}
+        return {sym: float(s.avg_cost) for (st, sym), s in b.sleeves.items() if st == strategy and s.qty > 1e-9}
 
     def ledger_qty(self, symbol: str) -> float | None:
         """M9 1.11 (#436): the ledger's shares in the symbol, all sleeves together, for the order manager's check

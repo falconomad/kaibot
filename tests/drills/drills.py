@@ -60,7 +60,7 @@ import pandas as pd  # noqa: E402
 from world import D0, D1, D2, D3, EVENINGS, STOCKS, Kill, Outage, Scenario, World, et  # noqa: E402
 
 from kaibot.broker.faulty import NO_FAULTS, FaultProfile, Forced  # noqa: E402
-from kaibot.broker.sim import NY, WORKING  # noqa: E402
+from kaibot.broker.sim import NY  # noqa: E402
 from kaibot.engine import __main__ as engine_main  # noqa: E402
 from kaibot.engine import failsafe  # noqa: E402
 from kaibot.engine import live_daily as ld  # noqa: E402
@@ -303,8 +303,14 @@ class DrillWorld(World):
         if not self.use_lease:
             return super().beat_alive()
         if self.eng is not None and self.asleep_until is None and self.beat is not None:
-            with contextlib.suppress(Exception):
-                self.beat({"state": "alive"})
+            # A kill armed for the next write can land on this beat: since #1460 (triage 4) the world beats before a
+            # pass after skipped minutes, outside the pass's own `except Kill`. It is the process dying, as in a pass.
+            try:
+                with contextlib.suppress(Exception):
+                    self.beat({"state": "alive"})
+            except Kill as k:
+                self._killed(str(k))
+                return
             if self.stop.get("lease_lost") and self.eng is not None:
                 self._end("lease lost", "the heartbeat's renewal found the lease taken")
 
@@ -657,7 +663,8 @@ def supabase_down_at_a_restart(tmp: Path) -> list[Check]:
              for t in [_submitted(o)] if start <= t < until]
     check(out, "the venue received no buy while reducing only (its own orders, by submit time)", not venue,
           venue[:3] or "none")
-    beats = [(_ny(t), pr) for t, pr in w.beat_calls if pr == "engine" and start <= t < until]
+    # strictly after the kill: a kill can land on the dying process's own beat (#1460's pre-pass beat), at `start`
+    beats = [(_ny(t), pr) for t, pr in w.beat_calls if pr == "engine" and start < t < until]
     later = [t for t, pr in w.beat_calls if pr == "engine" and at is not None and t >= at]
     check(out, "no heartbeat attempted while reducing only (every write the engine tried, failed or not)",
           not beats and later, beats[:3] or f"none; {len(later)} after the confirmation")
@@ -773,9 +780,10 @@ REFUSED_BACKOFF = timedelta(seconds=300 + 60)
 def refused_start_loop(tmp: Path) -> list[Check]:
     """B is bought in D1's window. On D1's evening the engine is restarted with KAIBOT_MULTIDAY off (the .env lost the
     switch): its run holds a multi-day sleeve and the engine has no daily path, so every start is refused with exit
-    code 5, and the launcher tries again every 6 minutes. The watchdog sees the heartbeat go stale and places the
-    sleeve's protective stop. At 10:00 on D2 the owner turns the switch on again: the next start comes up, adopts the
-    stop and D2's decision (B and C) goes out in its 15:50-15:57 window."""
+    code 5, and the launcher tries again every 6 minutes. The watchdog sees the heartbeat go stale; since audit 6 E36-2
+    (#1539, #1867) it places no protective stop on the sleeve, whose rule (trend_momentum) exits by its target list and
+    was pre-registered without one. At 10:00 on D2 the owner turns the switch on again: the next start comes up and
+    D2's decision (B and C) goes out in its 15:50-15:57 window."""
     from kaibot.engine.__main__ import EXIT_DAILY_PATH
 
     out: list[Check] = []
@@ -822,11 +830,12 @@ def refused_start_loop(tmp: Path) -> list[Check]:
     stops = [o for o in w.sim.orders.values() if o.get("symbol") == "B" and o.get("type") == "stop"
              and str(o.get("client_order_id") or "").startswith(("kbwd-", "kbdm-"))
              and off <= _submitted(o) < fixed]
-    check(out, "the watchdog placed the sleeve's protective stop at the broker while the engine was refused",
-          stops, [(o["client_order_id"], o["status"]) for o in stops] or "no stop")
+    # audit 6, E36-2 (#1539, #1867): a fail-safe places a stop only for a rule pre-registered with one
+    check(out, "the watchdog placed no stop on the sleeve while the engine was refused (its rule has none, E36-2)",
+          not stops and not failsafe.wants_stop("trend_momentum"),
+          [(o["client_order_id"], o["status"]) for o in stops] or "no stop")
     at_fix = seen.get("stops") or []
-    check(out, "the broker-held stop stays through the refused starts (still working when the switch is fixed)",
-          at_fix and all(st in WORKING for _, st in at_fix), at_fix or "no stop at the fix")
+    check(out, "and no stop of B rests at the broker when the switch is fixed", not at_fix, at_fix or "none")
     up = next((ln for ln in w.trace if "engine up" in ln and ln[:11] >= f"{fixed.astimezone(NY):%m-%d %H:%M}"), None)
     check(out, "once the switch is on the next start comes up", up and up[:5] == "08-04", up)
     buy = _orders(w, "buy", "C", D2)

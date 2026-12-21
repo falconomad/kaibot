@@ -23,7 +23,7 @@ describe("C7-2 (#1611): Start from", () => {
       // the live copy's note names a sell threshold of the rule (15% in one day), never a result
       expect(x.note ?? "").not.toMatch(/a year|return|beat|backtest|profit|gain|outperform|\$/i);
     }
-    expect(templateLine(LIVE_TEMPLATE)).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the strongest and steadiest rise over the last 90 trading days; keep each until it falls below rank 100. It buys nothing new while the S&P 500 is below its 200-day average.");
+    expect(templateLine(LIVE_TEMPLATE)).toBe("Each week after Tuesday's close, from the S&P 500, hold the 30 stocks with the strongest and steadiest rise over the last 90 trading days; keep each while it stays in the top 100. It buys nothing new while the S&P 500 is below its 200-day average.");
     expect(LIVE_TEMPLATE.note).toMatch(/not the same/);
   });
   it("marks every field it fills as suggested, and leaves 'Why should this work?' to the owner", () => {

@@ -6,6 +6,7 @@ with the market-data client in kaibot.engine.alpaca.
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -84,6 +85,12 @@ class _Http:
         return True
 
     def call(self, method: str, url: str, params: dict | None = None, body: dict | None = None):
+        """One request, retried on no answer, a 5xx or a 429 within the deadline. Every failure is an
+        `AlpacaError` (a `BrokerError`): #1595 R6-10, a 2xx body that is not JSON (a proxy or captive-portal page),
+        a raw `OSError` (a reset connection) and an `http.client` read error are "no answer" (status 0), retried as
+        a timeout is. #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
+        reads 404, which would say "nothing held" for a close that happened."""
+        retry = not (method == "DELETE" and "/v2/positions/" in url)
         if params:
             url = f"{url}?{urllib.parse.urlencode(params)}"
         refuse_if_no_network(url)  # T6-11 (#1688): a test process never reaches the paper account
@@ -94,7 +101,7 @@ class _Http:
         # a new attempt). One attempt without an answer or with a 5xx makes it ambiguous: 0, as before
         only_429 = False
         sent = False  # #1561 (R6-3): did any attempt leave this process?
-        for attempt in range(5):
+        for attempt in range(5 if retry else 1):
             if self._left(end) < MIN_ATTEMPT_S or not self._acquire(end):
                 break
             delay = min(2**attempt, 20)
@@ -117,7 +124,7 @@ class _Http:
                     self.budget.backoff(delay)
                 else:
                     self._sleep(delay)
-            except (urllib.error.URLError, TimeoutError):
+            except (OSError, ValueError, http.client.HTTPException):  # URLError, timeouts, resets, bad bodies
                 only_429 = False
                 if self._left(end) - delay < MIN_ATTEMPT_S:
                     break
@@ -276,7 +283,7 @@ class AlpacaPaper(BrokerBase):
                 ids = ", ".join(o["id"] for o in mine)
                 raise AlpacaError(409, f"close {symbol}: cancel not confirmed after {polls * poll_s:g} s ({ids})")
             self.http._sleep(poll_s)
-        try:
+        try:  # #1595 R6-11: sent once; a lost answer is status 0 (the caller reads orders and positions)
             return self._t("DELETE", f"/v2/positions/{symbol}")
         except AlpacaError as e:
             if e.status == 404:

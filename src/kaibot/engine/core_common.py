@@ -222,6 +222,7 @@ class Day:
     finalized: bool = False
     last_m: int = -1
     done_m: int = -1  # S74: the last minute whose work completed (last_m: the last one started). See Engine.tick
+    done_skewed: bool = False  # #1510: done_m was completed under a clock skew (its send runs again once they agree)
     # S74: {strategy: the last minute whose entry decision finished or acted}; a retry never decides it again
     decided: dict = field(default_factory=dict)
     rejects: int = 0  # S74: entry orders the broker refused in a row; an accepted order resets it

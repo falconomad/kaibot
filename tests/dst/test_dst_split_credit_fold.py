@@ -8,10 +8,16 @@ below prove a ledger that books the credit wrongly (not at all, or twice the sha
 
 from __future__ import annotations
 
+import pytest
 from world import WEEKS, Scenario, run_scenario
 
 from kaibot.broker.faulty import DEFAULT_FAULTS
 from kaibot.engine import ledger as lg
+
+# Audit 6 (E36-2 #1539, E36-7 #1544): many of these worlds rest a fail-safe stop on the live rule, which the
+# fail-safes no longer place (and the engine now cancels at its next sync): they run in the world they were written
+# for (tests/conftest.py `failsafes_before_audit6`); the new behaviour: tests/test_audit6_e36_2_e36_7_failsafe_rule.py
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
 
 # 14 Dec (10k run 49248654489): with the session's corporate actions read again after a failed read, seed 626374707
 # books C's split on its ex-date and sells the 76 shares after support's correction (no credit any more: it passes in

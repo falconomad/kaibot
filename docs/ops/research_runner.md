@@ -335,6 +335,13 @@ second half); until then a job could still read files of the owner's user (see "
 
 ## Its own macOS user (#837, audit 3 O-5 and O-8)
 
+**Audit 6 O6-2 (#1550), 21 Dec 2026.** The runner runs main's head, not a release (owner decision on #1718, 17 Dec:
+kept as it is), so a merged change to an allow-listed script runs on the Mac within 15 minutes, before any soak.
+Until the move below, such a job runs as the owner's user and an `env` job is handed the engine's `.env`. What stands:
+the green-checks gate (#837), the allow-list, argv-only jobs, the quiet window around the send, and the weekly
+`.github/workflows/guard.yml` summary, which lists the week's commits to the scripts the runner may run. The move to
+a user of its own (step C7 below) is what closes the `.env` and `data/daily` half.
+
 **Until the owner's step** the runner runs as the owner's own macOS user. A job can then read everything that user
 can: the secrets folder, the engine's `.venv`, its price store (`data/daily`, `data/bars_1m`) and `data/live`, and
 can write them. `install_runner.sh --daemon` moves the runner to a user of its own, with its own checkout, `.venv`,

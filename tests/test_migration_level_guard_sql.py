@@ -126,7 +126,11 @@ def test_b6_3_a_file_at_or_above_the_level_still_applies(db):
     runs) and a file applied out of order below a gap both go through, as before."""
     top = FILES[-1].name[:4]
     _history(db, int(top))
-    assert _apply(db, top).returncode == 0
+    r = _apply(db, top)
+    # the level guard lets it through; a file with its own run-once check (0094's "not 0080's body") may still
+    # refuse a second run over itself, which is that file's own check, not the level guard's
+    assert "is older than this database" not in r.stderr, r.stderr
+    assert r.returncode == 0 or "already" in r.stderr, r.stderr
     _psql(db, "delete from supabase_migrations.schema_migrations where name = '0075_m';")  # a gap at 0075
     assert _psql(db, "select public.kb_schema_level();").stdout.strip() == "74"
     assert _apply(db, "0075").returncode == 0

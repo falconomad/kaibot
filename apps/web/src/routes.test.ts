@@ -4,14 +4,17 @@ import shellSrc from "./components/Shell.tsx?raw";
 import { DEST, ROUTE_LOADERS, isLazyRoute } from "./routes";
 
 describe("lazy routes (#80)", () => {
-  it("keeps the first screen (sign-in, shell, Home) out of the lazy set", () => {
+  it("keeps the first screen (shell, Home) out of the lazy set; sign-in is asked for at once when no session is kept", () => {
     expect(isLazyRoute("/")).toBe(false);
-    for (const eager of ["./pages/SignIn", "./pages/Live", "./components/Shell"]) expect(mainSrc).toContain(`from "${eager}"`);
+    for (const eager of ["./pages/Live", "./components/Shell"]) expect(mainSrc).toContain(`from "${eager}"`);
+    // P7-13 (#1678): an owner who is signed in does not download the sign-in screens
+    expect(mainSrc).toContain('const signInChunk = () => import("./pages/SignIn");');
+    expect(mainSrc).toContain("if (!hasStoredSession(kept)) void signInChunk()");
   });
 
   it("imports no other page eagerly: every other page goes through a loader", () => {
     const eagerPages = [...mainSrc.matchAll(/from "\.\/pages\/(\w+)"/g)].map((m) => m[1]).sort();
-    expect(eagerPages).toEqual(["Live", "SignIn"]);
+    expect(eagerPages).toEqual(["Live"]);
     expect(Object.keys(ROUTE_LOADERS)).toHaveLength(14); // #724: /how; decision 25: /rule/rules, one rule, R7/R8; /rule/lists; #1602: no retired pages
     for (const path of Object.keys(ROUTE_LOADERS)) expect(mainSrc).toContain(`load["${path}"]()`);
   });

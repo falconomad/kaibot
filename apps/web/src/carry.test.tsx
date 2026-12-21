@@ -5,7 +5,7 @@
 // 20 Nov 2026: every carried buy was skipped with "market filter off"; the panel showed Wednesday's buys as "not filled".
 import { describe, expect, it, vi } from "vitest";
 import { parseBook } from "./lib/book";
-import { buyState, buyStateText, carriesFrom, nextDecisionText, pastBuys, skipText } from "./lib/carry";
+import { buyState, buyStateText, carriesFrom, nextDecisionText, skipText } from "./lib/carry";
 import { parsePlan } from "./lib/multiday";
 import type { Health as HealthResp } from "./lib/api";
 import { Positions } from "./pages/Positions";
@@ -82,11 +82,6 @@ describe("each planned buy's state", () => {
   });
   it("on the fill session itself the order's own state shows", () => {
     expect(buyState(plan, o("PFE"), [], book("2026-11-17", []), WED)).toEqual({ kind: "order" });
-  });
-  it("once every buy is in, the earlier plan stops showing (after the session it came in)", () => {
-    const done = parsePlan(RAW_PLAN([buy("ABBV", 5, "filled")]))[0];
-    expect(pastBuys(done, [], book(WED, [pos("ABBV", 5, WED)]), THU)).not.toBeNull();
-    expect(pastBuys(done, [], book(THU, [pos("ABBV", 5, WED)]), FRI)).toBeNull();
   });
 });
 

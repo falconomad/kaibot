@@ -2,13 +2,14 @@
 // grouped by day. One row per event: what happened, one plain sentence why, one number. A tap opens the row's sheet:
 // the full "why", prices, the counterfactual, the agent room's transcript and the trade. Test-only (shadow) rows are
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
+import "./tape.css";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PortfolioSeg } from "../components/SegLinks";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { nextAction } from "../lib/nextaction";
-import { poll } from "../lib/poll";
+import { poll, stackPoll } from "../lib/poll";
 import { api, type Halt, type TapeItem } from "../lib/api";
 import { RoomBySignal } from "../components/Room";
 import { fmtR, haltText } from "../lib/derive";
@@ -16,8 +17,7 @@ import { roomOutcome } from "../lib/roomview";
 import { causeText, exitText, explainSignal, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, haltTone } from "../lib/experiment";
 import { clock, dateEt, day, money, px, signedMoney, shares, timeEt } from "../lib/fmt";
-import { ExperimentSheetBody, experimentsOf } from "../components/Experiment";
-import { StatusRow } from "../components/Home";
+import { experimentsOf } from "../components/Experiment";
 import { HaltSheetBody } from "../components/HaltChip";
 import { Sheet } from "../components/Sheet";
 import { Skeleton } from "../components/Skeleton";
@@ -136,8 +136,15 @@ const ICON: Record<string, string> = {
 export function Tape() {
   const { run, overview } = useRunCtx();
   // N10 (#724): "Since you last looked" opens a row here: ?show=<filter> picks the chip, ?at=<ts> opens that row once
-  const [params] = useSearchParams();
-  const [filter, setFilter] = useState<Filter>(() => showParam(params.get("show")));
+  // N7-12 (#1675): the chip is in the address from then on (?show=orders; All has none), replaced so it adds no history
+  // entry: back from a row's page, a reload or a shared link keeps it
+  const [params, setParams] = useSearchParams();
+  const filter = showParam(params.get("show"));
+  const setFilter = (k: Filter) => setParams((p) => {
+    const q = new URLSearchParams(p);
+    if (k === "all") q.delete("show"); else q.set("show", k);
+    return q;
+  }, { replace: true, preventScrollReset: true });
   const [at, setAt] = useState(() => params.get("at"));
   // #1333 e: ?symbol=PG (the stock sheet's "Orders for PG") shows that stock's rows only, until cleared
   // S7-22 (#1657): and a search field beside the chips: the rows of the stocks whose ticker starts with what is typed
@@ -151,13 +158,17 @@ export function Tape() {
     initialPageParam: undefined as string | undefined,
     // W6-9 (#1598): the next page overlaps the last row's instant, so rows sharing it are not skipped (lib/results)
     getNextPageParam: (last, _all, lastParam) => (last.length === PAGE ? nextTapeBefore(last[last.length - 1].ts, lastParam) : undefined),
-    ...poll(run.kind === "paper" ? 15_000 : false),
+    ...stackPoll(run.kind === "paper" ? 15_000 : false),
   });
+  // P7-12 (#1678): with older pages shown, only the newest page is asked again (not every loaded page)
+  const stacked = (q.data?.pages.length ?? 0) > 1;
+  const head = useQuery({ queryKey: ["tape-head", run.id], queryFn: () => api.tape(run.id, PAGE), enabled: stacked,
+    ...poll(run.kind === "paper" ? 15_000 : false) });
   const exps = experimentsOf(overview?.heartbeat);
   // #266: buys the multi-day rule left out because of an announced corporate action (engine events, read through
   // kb_health; none until the engine and the RPC send them). The same query as Engine's, so it is shared.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: run.kind === "paper", retry: false, ...poll(60_000) });
-  const loaded = dedupeTape(q.data?.pages.flat() ?? []);
+  const loaded = dedupeTape([...(stacked ? head.data ?? [] : []), ...(q.data?.pages.flat() ?? [])]);
   // #884 (W-7): the tape's own events (0056) with kb_health's, once each; none of them is a tape row of its own
   const events = eventsFrom(loaded, health.data?.events);
   const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))
@@ -234,11 +245,6 @@ export function Tape() {
         </div>
       </section>
       {last && <p className="muted last-plan" style={{ margin: "0 0 8px" }}>{last.text}</p>}
-      {expShown && (
-        <StatusRow tone="exp" title={ruleName(expShown.strategy)} text={experimentTag(expShown)}>
-          <ExperimentSheetBody e={expShown} />
-        </StatusRow>
-      )}
       {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty next={!all.length ? emptyNext : null} action={!all.length && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
           : symbol && all.length ? `Nothing for ${symbol} in the loaded part. Load older entries, or show every stock.`

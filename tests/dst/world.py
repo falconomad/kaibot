@@ -1328,6 +1328,7 @@ class World:
         if scenario.overnight:  # 23/5: the feed's minutes outside the regular session (never a daily bar's price)
             frames = with_extended_prints(frames, week)
         whole = dict(frames)  # the daily bars are made from every minute (a halt's day keeps its daily bar)
+        self._whole = whole  # kept: a split's daily store is made again from it (not from the halted feed)
         self.halts = [(f[1], f[2], f[3]) for f in scenario.host if f[0] == "halt"]
         for f in scenario.host:  # audit 3 T-11 (#867): a halted stock has no print while it is halted
             if f[0] == "halt":
@@ -1647,8 +1648,17 @@ class World:
         column in any later view, and the next decision sells it (`not_in_daily_view`)."""
         if a["kind"] == "split":
             self.check.split(a["symbol"], float(a["ratio"]))
+        if a["kind"] == "split":
+            # soak 21 Dec (seed 282837909): the daily store is made from every minute, a halt's too (`whole` in
+            # __init__); the feed's frames lack a halted stock's minutes, so a split of a stock halted that week
+            # read a session's last bar past the frame's end (IndexError). The venue divides every bar of the split
+            # stock by the ratio (faulty.py): the kept whole minutes follow it the same way
+            f = self._whole.get(a["symbol"])
+            if f is not None:
+                r = float(a["ratio"])
+                self._whole[a["symbol"]] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")}, v=f["v"] * r)
         if a["kind"] in ("split", "spin_off"):
-            old, self.daily_all = self.daily_all, daily_from(self.history.frames, self.week, self.stocks, self._shapes)
+            old, self.daily_all = self.daily_all, daily_from(self._whole, self.week, self.stocks, self._shapes)
             if a["kind"] == "split":  # triage 5 (soak run 49354192002): the real store keeps its bars RAW (as traded,
                 # ingest/daily_bars.py) and adjusts only the signals at read time; so here only the sig_* series
                 # follow the split, and the raw columns of the sessions before the ex-date stay as they were. A view
@@ -2223,6 +2233,9 @@ class Checker:
         self.held_qty: dict[str, dict[str, float]] = {}
         self.bought: dict[str, list[tuple[str, datetime]]] = {}
         self.buy_chances: dict[str, list[tuple[datetime, frozenset]]] = {}
+        # soak of 21 Dec 2026: every pass of a send window, and those a drawn host event stopped (`_host_off`)
+        self.window_passes: dict[str, list[datetime]] = {}
+        self.host_off_at: set[datetime] = set()
         self.withheld: set[tuple[str, str]] = set()
         # #1183 (audit 4 T-1): (session, symbol) -> the shares the journal booked on that session's own market buys.
         # 12d's "held" baseline is the book BEFORE the window's buys: a kill in the send minute lets the restarted
@@ -2783,7 +2796,13 @@ class Checker:
             got.append("14")
             pos = {s: float(p["qty"]) for s, p in w.sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
             self.flatten_side(flat, day)
-            if pos or eng.run is not None:
+            # soak of 21 Dec 2026 (seed 760424639): a stock halted from the press to the close had no chance to be
+            # sold (the venue rests its sale): only its shares may stay, and the run open for them; nothing else
+            waits = bool(pos) and set(pos) <= self.halted_through(flat, close)
+            if waits:
+                w.say(f"Flatten and stop waits for {sorted(pos)}, halted from the press to the close")
+                pos = {}
+            if pos or (eng.run is not None and not waits):
                 w.bad(f"invariant 14: the owner pressed Flatten and stop at {flat.astimezone(NY):%H:%M} on {day}, and "
                       f"at {now.astimezone(NY):%H:%M} " + ("the venue still holds " + str(pos) if pos else "")
                       + (" and " if pos and eng.run is not None else "")
@@ -2898,6 +2917,9 @@ class Checker:
         close = w.close_of(day)
         start, end = close - timedelta(minutes=10), close - timedelta(minutes=3)
         if start <= now < end:
+            self.window_passes.setdefault(day, []).append(now)
+            if self._host_off(now):
+                self.host_off_at.add(now)
             if day not in self.held_at:
                 book = eng.ledger.book(self.rid)
                 held = {s: q for s, q in (book.qty_by_symbol().items() if book else ()) if q > 1e-9}
@@ -2928,6 +2950,8 @@ class Checker:
                 # the venue did take and fill, its fill activity not come yet: the engine cannot confirm it, as an
                 # unconfirmed order (M9 1.11), and a sale of the shares the venue already sold would be a wrong
                 # order. It waits for the order's read (or its fill), which the late adoption books
+                # soak of 21 Dec 2026 (seed 760524323): a halted stock's sale waits for the stock to trade again
+                waiting |= self.halted(now)
                 lost = self.lost_at_venue()
                 waiting |= lost
                 if lost:
@@ -2952,6 +2976,8 @@ class Checker:
             return False
         if w.broker._skew is not None and w.broker.armed:
             return False
+        if self._host_off(now):
+            return False  # audit 6 T-3 (#1684), soak 21 Dec: the Mac's clock is off or its journal's disk fails
         if self._net_down(now):
             return False  # final tests audit, finding 5: no call of the minute had an answer, made or not
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
@@ -2959,6 +2985,19 @@ class Checker:
         return all(m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] == "positions")
                    or (what.endswith(" kept") and f in (*CANCEL_FAULTS, "endpoint_down"))  # T-5: a kept cancel
                    for m, f, what in w.broker.log)  # holds its own stock only; a kept read holds no sale (#737)
+
+    def _host_off(self, now: datetime) -> bool:
+        """Audit 6, T-3 (#1684), soak of 21 Dec 2026 (seeds 282637701, 282837713): a drawn host event that stops every
+        order of the minute, by design. The Mac's clock is off (`clock_back`): the engine sends nothing while its
+        clock and the venue's disagree (M9 1.10; invariant 11 excuses it the same way). The journal's disk fails
+        (`journal_fail`): no order goes out before its intent is journalled (write-ahead), so the pass fails."""
+        w = self.w
+        return w.host_clock() != now or any(a <= now < b for a, b in w.journal_fails)
+
+    def halted(self, now: datetime) -> frozenset:
+        """Audit 6, T-3 (#1684), soak of 21 Dec 2026 (seed 760524323): the stocks halted in this minute. No order of a
+        halted stock trades (the venue rests it, `DstVenue._work`), and the engine, reading the halt feed, holds it."""
+        return frozenset(sym for sym, a, b in self.w.halts if a <= now < b)
 
     def _net_down(self, now: datetime) -> bool:
         """Final tests audit, finding 5: is the host's network down in this minute (its drawn spell)?"""
@@ -3004,9 +3043,11 @@ class Checker:
         minute = f"{now.astimezone(UTC):%Y%m%dT%H%M}"
         if any(m == minute for m, f, _ in w.remote.log if f == "lease_renew_fail") or self._net_down(now):
             return None
+        if self._host_off(now):
+            return None  # soak 21 Dec 2026: the Mac's clock is off or its journal fails (`_host_off`)
         if self._down(now) - set(BUYS_WITHOUT):
             return None  # a read a buy needs is down this minute, called or not (its spell, or the kept one)
-        out: set[str] = set()
+        out: set[str] = set(self.halted(now))  # soak 21 Dec 2026: a halted stock is not bought
         for m, f, what in w.broker.log:
             if m != minute or f in SALE_NEUTRAL or (f == "endpoint_down" and what.split(" ")[0] in BUYS_WITHOUT):
                 continue
@@ -3308,10 +3349,39 @@ class Checker:
             if w.s.plan[day] is not None and day in w.decidable:
                 last = day
         names = set(w.s.wanted(w.decidable))
+
+        def listed(a: dict) -> bool:
+            """Soak of 21 Dec 2026 (seeds 282937778, 966654722): the engine sells the new ticker at the first send
+            after the action, a decision's or a carry's (`not_in_daily_view`). A ticker a journalled send on or after
+            the action lists is to be sold (12a and the end state judge that sale); only one no send has listed is
+            kept by design."""
+            return any(str(a["new_symbol"]) in t for d, t in self.send_targets.items() if d >= str(a.get("on")))
+
         return sorted({str(a["new_symbol"]) for a in w.broker.actions
                        if a.get("kind") in ("symbol_change", "stock_merger") and a.get("symbol") in names
                        and a.get("new_symbol") and str(a["new_symbol"]) not in kept
-                       and (last is None or str(a.get("on")) >= last)})
+                       and (last is None or str(a.get("on")) >= last) and not listed(a)})
+
+    def halted_through(self, start: datetime, until: datetime) -> set[str]:
+        """Soak of 21 Dec 2026 (seeds 282837662, 760424639): the stocks one halt covers from `start` to `until`: no
+        minute between them in which an order of the stock could trade."""
+        return {sym for sym, a, b in self.w.halts if a <= start and b >= until}
+
+    def stuck_at_end(self, names, buys=frozenset()) -> set[str]:
+        """Soak of 21 Dec 2026 (seeds 114316854, 760624355, 282737818): the names the last session's send window could
+        not trade: fewer than two of its passes had neither a drawn host event (the Mac's clock off, the journal's
+        disk failing: `_host_off`) nor a halt of the name. The run ends that evening, so such a name keeps the state
+        it had before that window; 12a and 12d judged every window it did have. Nothing else is excused."""
+        day = self.w.s.heal_day
+        passes = [t for t in self.window_passes.get(day, []) if t not in self.host_off_at]
+        out = {s for s in names if sum(1 for t in passes if s not in self.halted(t)) < 2}
+        if len(passes) < len(self.window_passes.get(day, [])) and buys:
+            # soak of 21 Dec 2026 (run 50838854175, seed 349854283): a drawn host event in the last window also fails
+            # the passes it hits (three journal failures set the engine's error halt, which holds buys for five clean
+            # passes, by design). A buy the checker's own 12d then saw fewer than two chances for had no send chance
+            # left either; only a host event of that window, and only a buy (a sale is never held by that halt)
+            out |= {s for s in buys if sum(s not in blocked for _, blocked in self.buy_chances.get(day, [])) < 2}
+        return out
 
     def _side_of(self, coid: str) -> str | None:
         """The side of one of the engine's orders by its client order id (the order manager's record), or None."""
@@ -3412,7 +3482,7 @@ class Checker:
         # watchdog's close, an emergency stop) "is not bought back before the next decision" (trend_momentum
         # pre-registration, Amendment 11 item 2 and Amendment 13 item 3): the book must not hold it then, and the
         # engine must not have bought it again after that sale. Only a name the venue then holds none of is excused
-        stopped = self.failsafe_sold(w.s.wanted(w.decidable))
+        stopped = self.failsafe_sold((*w.s.wanted(w.decidable), *self.held_by_action(set())))
         for sym, at in sorted(stopped.items()):
             again = [t for s, side, t in self.intent_at if s == sym and side == "buy" and t > at]
             if again:
@@ -3456,11 +3526,16 @@ class Checker:
             # #862: the big book's cash binds, so the ranked fill buys the best-ranked names until the room runs out
             # (their sizes are invariant 15's): the book holds no name the latest decision dropped, and its best
             wanted = tuple(s for s in wanted if s in held) or wanted[:1]
+        stuck = self.stuck_at_end({*held, *wanted}, set(wanted) - set(held)) if w.s.flatten is None else \
+            self.halted_through(w.s.flatten, w.close_of(w.week.sessions[-1])) & set(held)
+        if stuck:
+            w.say(f"the end state of {sorted(stuck)} is not judged: the last window could not trade them")
+            held, wanted = tuple(s for s in held if s not in stuck), tuple(s for s in wanted if s not in stuck)
         if held != tuple(sorted(wanted)):
             self.end_state_differs(held, wanted, flat)
         if w.s.flatten is None and not w.s.book and not no_buys:  # (the big book's sizes are invariant 15's)
             theirs = {s: float((p or {}).get("qty") or 0.0) for s, p in w.sim.positions().items()}
-            self.end_shares(mine, wanted, flat | kept, frozenset(stopped), theirs)
+            self.end_shares(mine, wanted, flat | kept | stuck, frozenset(stopped), theirs)
         if w.s.flatten is not None and eng.run is not None:
             # soak of 30 Nov 2026 (run 46421465873, seed 797043064): the same excuse as the end state's, and only it.
             # The kept stock's shares rest behind its stop, every cancel of which the liveness mode loses until 30
@@ -3468,7 +3543,13 @@ class Checker:
             # stop" cannot finish in that session and sells it at the next open (after the run's last day). The run
             # may stay open for exactly that: anything else the venue still holds is a flatten that did not finish
             left = {s for s, p in sim.pos.items() if abs(float(p.get("qty") or 0.0)) > 1e-9}
-            if left and left <= kept:
+            # soak of 21 Dec 2026 (seeds 282837662, 760424639): the same for a stock halted from the press through
+            # the last session's close: no pass of the run could sell it. Only it; anything else left is a defect
+            halted = self.halted_through(w.s.flatten, w.close_of(w.week.sessions[-1]))
+            if left and left <= halted:
+                w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, halted from the press "
+                      "through the last session's close")
+            elif left and left <= kept:
                 w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, whose stop's cancels the "
                       "liveness mode lost through the last session")
             else:

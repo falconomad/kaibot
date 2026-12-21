@@ -30,6 +30,11 @@ Differences:
     pending or names another date, is still a difference;
   - the record says a migration is applied and the history has no row, or says pending and the history has one.
 
+With --service it also asks production whether the `net` schema (pg_net) is closed to the API roles (audit 6 B6-9,
+#1588): `anon` with USAGE on `net`, or `anon` or `authenticated` with EXECUTE on `net.http_post`, is a difference
+(from then on any visitor could make the database send HTTP requests once `net` is an exposed schema). An answer it
+cannot read is a difference too. #892 stays the plan to close `net` itself.
+
 Gaps (#1253, audit 4 O-4) are printed too, after the differences: a file from 0022 on with no history row while a
 later number has one. `kb_schema_level()` (0069) stops below the first gap, so the release gate waits for it. A gap
 the record calls pending is no difference (exit code unchanged), but the line says what the level answers.
@@ -77,6 +82,29 @@ ALIASES = {
 }
 
 HISTORY_SQL = "select version, name from supabase_migrations.schema_migrations order by version"
+
+# B6-9 (#1588): three booleans, tab-separated: anon's USAGE on schema net; anon's and authenticated's EXECUTE on any
+# net.http_post. No `net` schema at all answers f f f (nothing to reach).
+NET_SQL = (
+    "select case when to_regnamespace('net') is null then false "
+    "else has_schema_privilege('anon', 'net', 'usage') end, "
+    "coalesce((select bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p "
+    "where p.pronamespace = to_regnamespace('net') and p.proname = 'http_post'), false), "
+    "coalesce((select bool_or(has_function_privilege('authenticated', p.oid, 'execute')) from pg_proc p "
+    "where p.pronamespace = to_regnamespace('net') and p.proname = 'http_post'), false)"
+)
+NET_PROBLEMS = ("anon has USAGE on schema net", "anon may EXECUTE net.http_post",
+                "authenticated may EXECUTE net.http_post")
+
+
+def net_problems(answer: str) -> list[str]:
+    """NET_SQL's answer (one line of three t/f, tab-separated) -> a difference for each t, or one if unreadable."""
+    lines = [ln for ln in answer.splitlines() if ln.strip()]
+    cells = lines[0].split("\t") if len(lines) == 1 else []
+    if len(cells) != 3 or any(c not in ("t", "f") for c in cells):
+        return [f"net: could not read the privileges on schema net ({answer.strip()[:200]!r}); the check fails closed"]
+    return [f"net: {what} (any visitor could make the database send HTTP requests once net is an exposed schema; "
+            "close it: #892, audit 6 B6-9)" for what, c in zip(NET_PROBLEMS, cells, strict=True) if c == "t"]
 
 
 def repo_numbers(folder: Path = MIGRATIONS) -> list[str]:
@@ -247,18 +275,32 @@ def history_from_json(text: str) -> list[tuple[str, str]]:
     return [(str(r["version"]), str(r["name"])) for r in rows]
 
 
-def history_from_service(service: str) -> list[tuple[str, str]]:
+def _psql(service: str, sql: str) -> str:
     """psql through a libpq service, read-only. The password stays in ~/.pgpass; nothing secret is in argv."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", service):
         raise ValueError("the service must be a libpq service name (letters, digits, . _ -), not a connection string")
     env = dict(os.environ, PGOPTIONS="-c default_transaction_read_only=on")
     env.pop("PGPASSWORD", None)  # the password comes from ~/.pgpass only
     out = subprocess.run(["psql", f"service={service}", "-X", "-q", "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1",
-                          "-c", HISTORY_SQL], capture_output=True, text=True, env=env, timeout=60, check=False)
+                          "-c", sql], capture_output=True, text=True, env=env, timeout=60, check=False)
     if out.returncode != 0:
         raise RuntimeError(f"psql exited {out.returncode}: {out.stderr.strip()[:300]}")
+    return out.stdout
+
+
+def net_from_service(service: str) -> list[str]:
+    """B6-9 (#1588): the `net` differences read through the service; a failure to read is itself a difference."""
+    try:
+        return net_problems(_psql(service, NET_SQL))
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as e:
+        return [f"net: could not read the privileges on schema net ({str(e)[:300]}); the check fails closed"]
+
+
+def history_from_service(service: str) -> list[tuple[str, str]]:
+    """The history rows through a libpq service, read-only (_psql)."""
+    stdout = _psql(service, HISTORY_SQL)
     rows = []
-    for line in out.stdout.splitlines():
+    for line in stdout.splitlines():
         if line.strip():
             version, _, name = line.partition("\t")
             rows.append((version, name))
@@ -279,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
     text = RECORD.read_text()
     notes: list[str] = []
     diffs = compare(repo_numbers(), history, record_status(text), record_dates(text), notes, record_bodies(text))
+    if a.service:
+        diffs += net_from_service(a.service)  # B6-9 (#1588)
     for d in diffs:
         print(d)
     for n in notes:

@@ -480,18 +480,32 @@ class Registry:
     short: str | None = None
     floor: int = 0  # the committed floor the registry was checked against (0: none)
     missing: int = 0  # rows below the floor: each a trial of unknown family, counted at least once
+    # S6-15 (#1596; Product, 21 Dec 2026; decision 18 section 13, amendment of 21 Dec): the committed floor's
+    # configurations (0: unknown). The lost rows count as the larger of `missing` and the configurations shortfall
+    floor_configurations: int = 0
+
+    @property
+    def lost_configurations(self) -> int:
+        """S6-15: the configurations the lost rows are counted as, against every family and book idea: the larger of
+        the rows missing (each row is at least one configuration) and the configurations below the committed
+        configuration floor. 0 when the registry is not short or no floor is known (then nothing is scored)."""
+        if not (self.short and self.missing > 0):
+            return 0
+        return max(int(self.missing), int(self.floor_configurations) - self.configurations)
 
     @property
     def short_note(self) -> str | None:
         """The visible note on every mark that counts the lost rows; None when nothing is counted."""
         if not (self.short and self.missing > 0):
             return None
-        return f"registry short by {self.missing} rows; trials counted at the floor"
+        return (f"registry short by {self.missing} rows; at least {self.lost_configurations} configurations counted "
+                "for them")
 
     @property
     def counted_configurations(self) -> int:
-        """The whole registry's configurations with the lost rows counted (one configuration each, the least)."""
-        return self.configurations + (self.missing if self.short else 0)
+        """The whole registry's configurations with the lost rows counted at the floor (S6-15: never below the
+        committed configuration floor when the registry is short)."""
+        return self.configurations + self.lost_configurations
 
     @property
     def configurations(self) -> int:
@@ -564,7 +578,9 @@ class Registry:
                 "configurations_replaced_by_reruns": sum(sup.values()), "unreadable_lines": self.unreadable,
                 "by_strategy": dict(sorted(self.by_strategy().items())), "sources": list(self.sources),
                 **({"short": self.short} if self.short else {}),
-                **({"short_by": self.missing, "floor": self.floor, "note": self.short_note}
+                **({"short_by": self.missing, "floor": self.floor, "note": self.short_note,
+                    "short_by_configurations": self.lost_configurations,
+                    "floor_configurations": self.floor_configurations}
                    if self.short_note else {})}
 
 
@@ -585,22 +601,32 @@ def _select_all(store, table: str, columns: str) -> list[dict]:
 FLOOR_FILE = Path(__file__).with_name("registry_floor.json")  # #1441
 
 
-def committed_floor(root: Path | str | None = None) -> int:
-    """#1441: the fewest rows a complete registry can hold: the larger of `registry_floor.json` (kept beside this
-    module, only ever raised) and the most rows any committed result under docs/research/results read (its
-    `registry.rows`). The registry is append-only, so its count never goes down; 0 when nothing is known."""
+def _committed(key: str, root: Path | str | None) -> int:
     best = 0
     with contextlib.suppress(OSError, ValueError, TypeError):
-        best = int(json.loads(FLOOR_FILE.read_text()).get("rows") or 0)
+        best = int(json.loads(FLOOR_FILE.read_text()).get(key) or 0)
     if root is None:
         root = Path(__file__).resolve().parents[3]
     folder = Path(root) / "docs" / "research" / "results"
     for f in sorted(folder.glob("*.json")) if folder.is_dir() else ():
         with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
             reg = json.loads(f.read_text()).get("registry")
-            if isinstance(reg, Mapping) and isinstance(reg.get("rows"), int) and not isinstance(reg["rows"], bool):
-                best = max(best, int(reg["rows"]))
+            if isinstance(reg, Mapping) and isinstance(reg.get(key), int) and not isinstance(reg[key], bool):
+                best = max(best, int(reg[key]))
     return best
+
+
+def committed_floor(root: Path | str | None = None) -> int:
+    """#1441: the fewest rows a complete registry can hold: the larger of `registry_floor.json` (kept beside this
+    module, only ever raised) and the most rows any committed result under docs/research/results read (its
+    `registry.rows`). The registry is append-only, so its count never goes down; 0 when nothing is known."""
+    return _committed("rows", root)
+
+
+def committed_floor_configurations(root: Path | str | None = None) -> int:
+    """S6-15: the fewest configurations a complete registry holds, read the same way as `committed_floor` (the
+    floor file's `configurations` and every committed result's `registry.configurations`); 0 when unknown."""
+    return _committed("configurations", root)
 
 
 def _machine_registry(path: Path | str) -> bool:
@@ -612,13 +638,16 @@ def _machine_registry(path: Path | str) -> bool:
         return False
 
 
-def load(store=None, trials_file: Path | str | None = None, *, floor: int | None = None) -> Registry:
+def load(store=None, trials_file: Path | str | None = None, *, floor: int | None = None,
+         floor_configurations: int | None = None) -> Registry:
     """The registry from every source that can be read: the database tables (when a store is given) and the
     file. A source that fails is skipped and named in `sources`; it never raises.
 
     #1441: `floor`, the fewest rows the complete registry holds (default: `committed_floor()` when `trials_file` is
     this machine's registry, else none). Fewer rows read in all marks the registry `short` and records how many
-    are `missing`; the gate then counts them as trials of every family and book idea (#1441 follow-up)."""
+    are `missing`; the gate then counts them as trials of every family and book idea (#1441 follow-up).
+    S6-15: `floor_configurations` (default: `committed_floor_configurations()` with the committed row floor, else
+    0) counts those rows at the configuration floor when that is larger."""
     sources: list[list[dict]] = []
     notes: list[str] = []
     if store is not None:
@@ -653,7 +682,10 @@ def load(store=None, trials_file: Path | str | None = None, *, floor: int | None
             notes.append(f"file {trials_file}: not found")
     rows_all = tuple(apply_reruns(merge(*sources)))  # decision 21: rows as counted
     if floor is None:
-        floor = committed_floor() if trials_file is not None and _machine_registry(trials_file) else 0
+        machine = trials_file is not None and _machine_registry(trials_file)
+        floor = committed_floor() if machine else 0
+        if floor_configurations is None:
+            floor_configurations = committed_floor_configurations() if machine else 0
     have = len(rows_all) + bad
     short = None
     missing = 0
@@ -661,9 +693,10 @@ def load(store=None, trials_file: Path | str | None = None, *, floor: int | None
         missing = floor - have
         short = (f"the trial registry read holds {have} rows ({'; '.join(notes) or 'no source'}), fewer than the "
                  f"{floor} a committed result read: it is not the complete registry (append-only, it never shrinks); "
-                 f"the gate counts the {missing} missing rows as trials of every family and book idea (#1441)")
+                 f"the gate counts the {missing} missing rows, at the configuration floor (S6-15), as trials of every "
+                 "family and book idea (#1441)")
         log.error("%s", short)
-    return Registry(rows_all, tuple(notes), bad, short, int(floor or 0), missing)
+    return Registry(rows_all, tuple(notes), bad, short, int(floor or 0), missing, int(floor_configurations or 0))
 
 
 # ---------------------------------------------------------------- the database copy (after migration 0015)
