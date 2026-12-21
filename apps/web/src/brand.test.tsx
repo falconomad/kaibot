@@ -29,6 +29,7 @@ import { PRESETS, SPEC } from "./lib/config";
 import { applyBlockers, itemFromCheck } from "./lib/tickers";
 import indexHtml from "../index.html?raw";
 import appCss from "./app.css?raw";
+import tsCss from "./components/tradingstate.css?raw";
 import listsCss from "./pages/lists.css?raw";
 // #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
 const css = `${appCss}\n${listsCss}`;
@@ -240,7 +241,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(phone).toMatch(/header\.top \.ts-chip b \{ flex: none; \}/);
     // and from 760 px down the reason gives way to the compact "Holding · market closed" (tradingstate.dom.test.tsx)
     // (#887: hidden on screen, kept in the chip's accessible name)
-    expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \{ padding: 0 10px; \}[^\n]*\n[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \}/);
+    expect(tsCss).toMatch(/@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \.trading-line \{ gap: 0; \}[^\n]*\n[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \}/);
   });
 
   it("PAPER is a tag on the wordmark's top right, half its old size, the text at the 12 px floor (25 Nov 2026)", () => {
@@ -306,9 +307,9 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(wide).toMatch(/header\.top \{ flex-wrap: nowrap; \}/);
     expect(wide).toMatch(/nav\.topnav \{ flex: none; \}/);
     expect(wide).toMatch(/header\.top \.engine-chip \{ min-width: 0; \}/);
-    expect(wide).toMatch(/header\.top \.trading-line b \{ white-space: nowrap; \}/);
+    expect(tsCss).toMatch(/@media \(min-width: 1100px\) \{ header\.top \.trading-line b \{ white-space: nowrap; \} \}/); // with the chip's code
     expect(wide).not.toMatch(/\.logo|\.brand/);
-    expect(css).toMatch(/\.trading-line \.trading-reason \{[^}]*text-overflow: ellipsis;/);
+    expect(tsCss).toMatch(/\.trading-line \.trading-reason \{[^}]*text-overflow: ellipsis;/);
     expect(css).toMatch(/@media \(min-width: 761px\) \{[^@]*nav\.topnav a \{ padding: 0 8px; \}/);
   });
 });

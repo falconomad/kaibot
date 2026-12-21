@@ -201,13 +201,13 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.get_by_role("button", name="Strongest 12-month trend").click()
             pg.fill("#rule-why", "Leaders keep leading.")
             pg.wait_for_timeout(1500)
-            look(pg, "r4_saved_device", w, fails, must=("Draft saved on this device", "Freezing needs the rule storage"), never=NO_FUTURE)
+            look(pg, "r4_saved_device", w, fails, must=("Draft saved on this device", "Locking needs the rule storage"), never=NO_FUTURE)
         ctx.close()
 
         # --- storage present
         m = RulesMock(mc.CLOSED)
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules")
-        look(pg, "r3", w, fails, must=("Tests left this month: 2 of 3", "Did not pass", "Passed on its own", "Draft · not frozen yet", "queued: tests start after"))
+        look(pg, "r3", w, fails, must=("Tests left this month: 2 of 3", "Did not pass", "Passed on its own", "Draft · not locked yet", "waiting for its test"))
         pg.get_by_role("button", name="Why tests are limited").click()
         pg.wait_for_timeout(500)
         look(pg, "r3_why", w, fails, must=("every test raises the pass mark",), blue=False)
@@ -245,15 +245,15 @@ def run(browser, dist, fails: list[str]) -> None:
             for _ in range(5):
                 pg.get_by_role("button", name="Next", exact=False).click()
             pg.wait_for_timeout(300)
-        pg.get_by_role("button", name="Freeze and test…").click()
+        pg.get_by_role("button", name="Lock and test…").click()
         pg.wait_for_timeout(600)
-        look(pg, "r5_sheet", w, fails, must=("Before kaibo tests this", "cannot be edited", "This uses 1 of my 3 tests this month (2 left)", "idea 7 of yours"), blue=False)
+        look(pg, "r5_sheet", w, fails, must=("Before kaibo tests this", "cannot be edited", "This uses 1 of my 3 tests this month (2 left)", "your idea number 7"), blue=False)
         for cb in pg.locator(".rules-ticks input").all():
             cb.check()
         look(pg, "r5_ticked", w, fails, blue=False)
-        pg.get_by_role("button", name="Freeze and run the test").click()
+        pg.get_by_role("button", name="Lock and run the test").click()
         pg.wait_for_timeout(1500)
-        look(pg, "r6_queued", w, fails, must=("Queued: tests start after Wed 16 Dec", "can be retired once its result is in"), never=("Retire…",))
+        look(pg, "r6_queued", w, fails, must=("Waiting for its test", "can be retired once its result is in"), never=("Retire…",))
         ctx.close()
 
         for rid, nm, must in [("2", "r6_failed", ("Did not pass.", "After costs", "If costs were double", "Could it be luck?", "Could this test have seen an edge?", "Deepest fall 18% (SPY 24%)")),
@@ -275,7 +275,7 @@ def run(browser, dist, fails: list[str]) -> None:
         ctx.close()
 
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/3/experiment")
-        look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "Start on paper from Mon 23 Nov"))
+        look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "Request it on paper from Mon 23 Nov", "Paper experiments are not switched on yet"))
         ctx.close()
         ctx, pg = page(browser, dist, RulesMock(mc.CLOSED, orders=True), w, h, "/rule/rules/3/confirm")
         look(pg, "r8", w, fails, must=("Confirm this week's orders", "Approve all 3 orders", "You cannot change a stock or an amount", "No answer: nothing is sent"))

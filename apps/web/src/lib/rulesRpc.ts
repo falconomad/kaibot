@@ -40,6 +40,8 @@ export const rulesRpc = {
     call("kb_rule_orders_answer", { p_id: id, p_week: week, p_answer: answer, p_idem: idem }),
   /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level).
    *  Migration 0083 (#1474): refuses a rule that has not passed (KB412, hint = why); lib/rules.experimentRefusal words it. */
+  /** #1582 (0087): cancel a paper-experiment request that nothing ran (requested -> stopped); a running one is refused (55000). */
+  cancelRuleExperiment: async (id: string) => call("kb_rule_cancel_experiment", { p_id: Number(id) }),
   startRuleExperiment: async (id: string, endsOn: string, idem: string, confirmFirst = 4) =>
     call("kb_rule_start_experiment", { p_id: Number(id), p_ends_on: endsOn, p_confirm_first: confirmFirst, p_idem: idem }),
   /** R9 "Describe an idea" (#1457, decision 25 point 7): the drafter, the Edge Function rule-draft. Answers {draft | null,

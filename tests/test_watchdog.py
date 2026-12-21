@@ -8,7 +8,16 @@ import pandas as pd
 import pytest
 from test_engine import fake_candidate, make, synth_frames
 
-from kaibot.engine.watchdog import Watchdog
+from kaibot.engine import failsafe
+from kaibot.engine.watchdog import Watchdog as _Watchdog
+
+# E36-7 (#1544): these drive the flatten of intraday shares, which runs only with the intraday path on and a book that
+# could be read (here: an empty one; an unknown book sells nothing)
+pytestmark = pytest.mark.usefixtures("intraday_on")
+
+
+def Watchdog(*a, **k):  # noqa: N802
+    return _Watchdog(*a, **{"book": lambda: failsafe.BookView([], "journal", None), **k})
 
 
 def setup(tmp_path, minutes=58):

@@ -38,11 +38,10 @@ code { background: var(--paper); border: 1px solid var(--rule); border-radius: v
 @keyframes kb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 /* v4 motion: a page's content fades in with a 4 px rise in 200 ms, no stagger (was 550 ms plus up to 300 ms). */
 @keyframes kb-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-main > *, .enter { animation: kb-in var(--d-base) var(--ease) both; }
+main > * { animation: kb-in var(--d-base) var(--ease) both; }
 .swap { animation: kb-rise .35s var(--ease) both; }
 .fade-late { animation: kb-fade .5s var(--ease) 1.1s both; }
 .rise { transform-box: view-box; animation: kb-riseY 1.1s var(--ease) .2s both; }
-.rise-bar { transform-box: view-box; animation: kb-riseY .8s var(--ease) both; }
 .grow { transform-origin: left; animation: kb-growX .9s var(--ease) .25s both; }
 /* the live dot pulses with transform and opacity on a pseudo-element, not box-shadow (no repaint every frame) */
 .live-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); }
@@ -128,6 +127,9 @@ nav.topnav a.active { color: var(--ink); background: var(--surface-2); }
    the link is 44 px, its drawn shape (::before) 36 px */
 header.top .pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6.5px; }
 header.top .pill > span { white-space: pre; } /* " · BALANCED": a flex item would drop its leading space */
+/* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it */
+header.top .pill-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+header.top .pill-btn .pill-exp { letter-spacing: 0.04em; }
 header.top .engine-chip { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
 header.top .engine-chip::before { content: ""; position: absolute; z-index: -1; inset: 4px 0; border: 1px solid var(--control); border-radius: var(--r-pill);
   background: var(--surface); transition: border-color .2s var(--ease); }
@@ -163,8 +165,6 @@ main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px max(32px, e
 .hero { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-hero); font-weight: 700; letter-spacing: -0.035em; line-height: 1.02; }
 .kv { display: grid; grid-template-columns: auto 1fr auto; gap: 10px 14px; align-items: center; font-size: var(--t-sm); }
 .kv .v { font-variant-numeric: tabular-nums; text-align: right; font-weight: 500; }
-.prog { height: 6px; background: var(--surface-2); position: relative; border-radius: var(--r-pill); overflow: hidden; }
-.prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sea); border-radius: var(--r-pill); transform-origin: left; animation: kb-growX .9s var(--ease) .3s both; }
 
 /* ---------- lists & tables ---------- */
 table.list { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-sm); }
@@ -345,60 +345,17 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   .credit { padding: 0 16px calc(88px + env(safe-area-inset-bottom)); }
   button.full-sm, .full-sm { flex: 1 1 100%; width: 100%; }
 }
-.posrow { transition: background-color .2s var(--ease); color: var(--ink); }
-@media (hover: hover) { .posrow:hover { background: var(--surface-2) !important; filter: none !important; } }
 
 
 /* S35 agent room transcript */
 .room { display: flex; flex-direction: column; gap: 12px; }
-.room-top { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: var(--t-sm); }
-.room-top .tag { font-size: var(--t-cap); }
-.room-out { margin: 0; font-size: var(--t-sm); }
-.room-res { grid-template-columns: 1fr auto auto; }
-.room-sides { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.room-role { border: 1px solid var(--rule); border-left: 3px solid var(--ai); background: var(--ai-tint); border-radius: var(--r-tag); padding: 10px 12px; min-width: 0; }
-.room-role.critic { border-left-color: var(--warn); }
-.room-role.judge { border-left-color: var(--ink); background: var(--surface); }
-.room-text { margin: 6px 0 4px; font-size: var(--t-md); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.room-cause { margin: 0 0 6px; font-size: var(--t-cap); }
 .room .flags { margin: 0 0 8px; padding-left: 18px; font-size: var(--t-sm); color: var(--loss); overflow-wrap: anywhere; }
-.evlist { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.evlist li { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-tag); padding: 6px 8px; font-size: var(--t-sm); min-width: 0; }
-.evlist li.unverified { border-style: dashed; border-color: var(--fail); }
 .ev-head { overflow-wrap: anywhere; }
-.ev-meta { font-size: var(--t-cap); margin-top: 2px; overflow-wrap: anywhere; }
-.ev-sum { font-size: var(--t-cap); margin-top: 3px; overflow-wrap: anywhere; }
-.ev-none { font-size: var(--t-cap); margin: 4px 0 0; }
-.room .pack summary { cursor: pointer; font-size: var(--t-sm); color: var(--slate); }
 .linkbtn { height: auto; padding: 0; border: 0; background: none; color: var(--sea-text); text-decoration: underline; font-size: var(--t-cap); }
-table.list tr.expand td { background: var(--paper); white-space: normal; }
-.room-line { margin-top: 4px; font-size: var(--t-cap); }
-.expand-inner { max-width: 980px; }
-@media (max-width: 760px) { .expand-inner { position: sticky; left: 0; width: calc(100vw - 92px); } table.list tr.expand td { min-width: 0; } }
-.grid.trade-grid { grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.4fr); align-items: start; }
-@media (max-width: 760px) { .grid.trade-grid { grid-template-columns: minmax(0, 1fr); } }
-.kv .bar-row { grid-column: 1 / -1; margin: -2px 0 4px; }
 
 /* S41 go / no-go */
 .tag.gate-pass { color: var(--gain); background: var(--gain-tint); } .tag.gate-fail { color: var(--loss); background: var(--loss-tint); }
 .tag.gate-warn { color: var(--warn-text); background: var(--warn-tint); } .tag.gate-muted { color: var(--slate); background: var(--surface-2); }
-.bar-track { height: 4px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; margin: 4px 0 12px; }
-.bar-track i { display: block; height: 4px; border-radius: var(--r-pill); background: var(--sea); transform-origin: left; animation: kb-growX .9s var(--ease) .3s both; }
-.gate-dot { font-size: var(--t-cap); white-space: nowrap; }
-.gate-dot::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); margin-right: 6px; background: var(--slate); }
-.gate-dot.gate-pass::before { background: var(--gain); } .gate-dot.gate-fail::before { background: var(--loss); }
-.gate-dot.gate-unknown::before { background: transparent; border: 1px solid var(--slate); }
-
-/* My lists: in pages/lists.css, loaded with its chunk (#723: the first load's CSS budget; the retired Strategy pages were
-   removed in #1602). The switch below stays here: Settings' motion card uses it. */
-.kb-tog { flex: none; position: relative; width: 48px; min-height: 44px; height: 44px; padding: 0 3px; border: 0; border-radius: var(--r-pill); background: transparent; display: flex; align-items: center; }
-/* #1666: the off track is --control (5:1 on the card, was 1.9:1); on the blue track the knob is --on-sea */
-.kb-tog::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; bottom: 8px; border-radius: var(--r-pill); background: var(--control); }
-.kb-tog[aria-checked=true]::before { background: var(--sea); }
-.kb-tog > span { position: relative; width: 22px; height: 22px; border-radius: var(--r-pill); background: var(--ink); transition: transform .25s var(--ease); }
-.kb-tog[aria-checked=true] { background: transparent; } .kb-tog[aria-checked=true] > span { transform: translateX(20px); background: var(--on-sea); }
-/* S48 chapters */
-.chapter-tag { font-size: var(--t-cap); font-weight: 700; padding: 3px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--slate); white-space: nowrap; }
 /* Shared states (components/States.tsx) */
 .state { display: flex; flex-direction: column; gap: 8px; font-size: var(--t-sm); line-height: 1.5; }
 /* S7-13 (#1679): an empty state's mark and its "what happens next" line */
@@ -418,30 +375,19 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .exp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; vertical-align: middle; }
 .exp-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-tag); }
 .exp-limits { font-size: var(--t-cap); font-weight: 400; }
-.exp-tip { flex-basis: 100%; font-size: var(--t-cap); font-weight: 400; color: var(--slate); line-height: 1.45; }
 .exp-rule + .exp-rule { border-top: 1px solid var(--rule); margin-top: 12px; padding-top: 12px; }
 .exp-ended { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-input); font-size: var(--t-sm); background: var(--warn-tint); border: 1px solid var(--warn-line); }
 .exp-note { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-input); font-size: var(--t-sm); background: var(--surface-2); }
-.v3-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.v3-list b { font-weight: 600; }
 
 /* #130: the multi-day book's check strip (its page layout went with the v4 pages; 25 Nov: unused rules removed). */
-.book-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0 0; padding: 10px 14px; border-radius: var(--r-row); background: var(--surface-2); font-size: var(--t-sm); }
-.book-strip.bad { background: var(--loss-tint); border: 1px solid var(--fail); }
-.book-check { display: inline-flex; gap: 8px; align-items: flex-start; min-width: 0; }
-.book-check > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .book-check-v { color: var(--ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-btn { min-height: 44px; padding: 0 16px; font-size: var(--t-sm); }
 /* a selected filter is ink, not blue: blue is the one action on the screen */
 .chip-btn[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-@media (max-width: 760px) { /* #1336 g: one phone breakpoint, 760 px */
-  .book-strip { flex-direction: column; }
-}
 
 /* v4 PR 1 (audit 16 Nov): fixes without a redesign. */
 summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
-a.rowlink { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
 a.back { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
 /* the experiment label wraps inside its row and never overlaps the next column (audit #5); its button is 44 px tall */
 button.exp-btn { height: auto; min-height: 44px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: help; display: inline-flex; align-items: center; max-width: 100%; }
@@ -466,13 +412,15 @@ main > * { min-width: 0; max-width: 100%; }
 /* #1663: a page is as tall as its content (.body is flex: 1 in the .shell column, so the footer still sits at the bottom of
    a short page); only while a page loads does the footer stay below the fold (no jump) */
 .body-pending { min-height: 100vh; min-height: 100dvh; }
+/* P7-7 (#1638): the frame painted before the script (boot/frame.ts): no inline style (CSP), so its two styled bits are here */
+.boot-host { display: contents; }
+.boot-dot { width: 8px; height: 8px; border-radius: var(--r-pill); display: inline-block; background: var(--text-3); flex: none; }
 
 /* ---------- v4 PR 2: shell pieces ---------- */
 .phone-only { display: none; }
 @media (max-width: 760px) { .phone-only { display: flex; } }
 .meters-home { gap: 10px; }
 .page-title { margin: 0; font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.03em; }
-.more-meters { display: flex; gap: 10px; flex-wrap: wrap; } .more-meters .meter { flex: 1 1 200px; }
 /* mobile audit (4 Dec 2026): a meter's figure ("−0.62% / −1.50%") is one piece. Where it does not fit beside its label
    (320 px) it moves under the label whole, instead of breaking after the slash */
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
@@ -524,6 +472,11 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
+/* S7-20 (#1656): previous and next in the stock sheet's title bar */
+.sheet-nav { display: inline-flex; gap: var(--sp-1); flex: none; }
+.sheet-step { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
+  color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
+.sheet-step:disabled { opacity: .35; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
@@ -625,7 +578,7 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 }
 /* #673: one row from 1280 px, the halt chip too: the trading chip gives way (its reason ends in an ellipsis; the full
    line is its title and what a screen reader hears), never the logo or the nav */
-@media (min-width: 1100px) { header.top { flex-wrap: nowrap; } nav.topnav { flex: none; } header.top .engine-chip { min-width: 0; } header.top .trading-line b { white-space: nowrap; } }
+@media (min-width: 1100px) { header.top { flex-wrap: nowrap; } nav.topnav { flex: none; } header.top .engine-chip { min-width: 0; } }
 
 /* ---------- v4 PR 4: rows (Positions, Activity) and their sheets ---------- */
 .pos-head { display: flex; flex-direction: column; gap: 8px; }
@@ -659,26 +612,11 @@ li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover {
 @media (max-width: 420px) { .card .rows .row { padding: 12px; gap: 10px; } }
 /* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
 @media (max-width: 360px) { .row { padding: 12px; gap: 10px; } }
-.row-ico { flex: none; width: 40px; height: 40px; border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center;
-  background: var(--surface-2); color: var(--text-2); }
-.row-ico.bought, .row-ico.took { color: var(--accent-text); } .row-ico.halt { color: var(--down); background: var(--down-tint); }
+/* S7-19 (#1655): the phone rows' sort, above them */
+.pos-sort { margin: var(--sp-1) 0 var(--sp-2); }
 .day-head { margin: 0; padding: 14px 16px 6px; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-/* #1325: a send day's summary beside its date, in sentence case */
-.day-head .day-sum { font-weight: 500; letter-spacing: 0; text-transform: none; }
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
-.row-end .row-sub { font-size: var(--t-cap); font-weight: 600; }
-.act-search { position: relative; display: inline-flex; align-items: center; flex: none; }
-.act-search input { width: 7.5em; min-height: 44px; padding: 0 30px 0 34px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--text);
-  text-transform: uppercase; font-size: var(--t-sm); }
-.act-search > svg { position: absolute; left: 12px; pointer-events: none; color: var(--text-2); }
-.act-search input::placeholder { text-transform: none; }
-.act-search input::-webkit-search-cancel-button { display: none; }
-.act-search-x { position: absolute; right: 2px; min-width: 40px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text-2); }
-.order-fills { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-sm); }
-.pager { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.sheet-figure { margin: 4px 0 12px; font-size: var(--t-xl); letter-spacing: -0.03em; } .sheet-figure span { font-size: var(--t-md); font-weight: 600; }
 .sheet-bar { margin: 0 0 16px; } .pbar.wide { max-width: none; height: 6px; }
-.sheet-bar-ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: var(--t-cap); color: var(--text-2); }
 a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; width: 100%; min-height: var(--btn); margin-top: 12px; color: var(--text);
   background: var(--surface-2); text-decoration: none; }
 .sheet-body .kv { margin: 8px 0 12px; }
@@ -694,23 +632,10 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .acc-body { display: flex; flex-direction: column; gap: 16px; padding: 0 20px 20px; animation: kb-fade var(--d-base) var(--ease) both; min-width: 0; }
 .acc-body > .card, .acc-body .grid > .card { padding: 0; border: 0; background: transparent; animation: none; }
 .acc-body h2 { font-size: var(--t-md); margin: 0 0 8px; }
-.stack { display: flex; flex-direction: column; gap: 10px; }
 .section-h { margin: 8px 0 0; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 .headline { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
-.headline .ok-dot { position: relative; width: 12px; height: 12px; border-radius: var(--r-pill); flex: none; }
 .headline b { font-size: var(--t-lg); } .headline .muted { font-size: var(--t-sm); }
-.check-list { list-style: none; margin: 0; padding: 0; }
-.check-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
-.check-list li:first-child { border-top: 0; }
-.check-list .st { flex: none; min-width: 64px; font-weight: 700; font-size: var(--t-cap); text-transform: uppercase; letter-spacing: .08em; }
-.check-list .st.pass { color: var(--up); } .check-list .st.fail { color: var(--down); } .check-list .st.pending, .check-list .st.unknown { color: var(--text-3); }
-.check-list .st.provisional { color: var(--accent-text); }
 .verdict { margin: 0; font-size: var(--t-lg); font-weight: 600; }
-/* Activity: the filter chips stay on one line and scroll sideways inside their row */
-.chips-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; scroll-padding: 0 16px; scroll-snap-type: x proximity; }
-.chips-scroll::-webkit-scrollbar { display: none; }
-.chips-scroll > * { flex: none; scroll-snap-align: start; }
-@media (min-width: 761px) { .chips-scroll { margin: 0; padding: 0; flex-wrap: wrap; } }
 /* v4 rule: on phones a halt is a red row on Home and Engine and a red dot on the Engine tab; the strip is desktop-only */
 @media (max-width: 760px) { .riskstrip { display: none; } }
 /* M-1 (#1279): the device offline and the database out of reach are not halts: phones show those two strips, compact,
@@ -783,33 +708,6 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 22%, transparent); pointer-events: none; }
 .chart .chart-point.point-pop { transform-origin: center; animation: kb-point-pop var(--d-point) var(--ease-pop) both; }
 @media (max-width: 760px) { .potchart.compact .chart-point { display: block; } }
-/* #229: the next close's plan, a held row's plan tag, a holding's sell readings */
-.row-plan { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: var(--r-tag); font-size: var(--t-cap); font-weight: 600;
-  letter-spacing: .02em; color: var(--warn-text); background: var(--warn-tint); border: 1px solid var(--warn-line); }
-.next-close { display: flex; flex-direction: column; gap: 8px; }
-.nc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.nc-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
-.nc-mid { display: flex; flex-direction: column; gap: 2px; }
-.nc-list li:first-child { border-top: 0; }
-.nc-list li > * { min-width: 0; overflow-wrap: anywhere; }
-.nc-state { font-size: var(--t-sm); color: var(--text-2); text-align: right; }
-.nc-state.filled { color: var(--gain); } .nc-state.refused, .nc-state.canceled { color: var(--loss); }
-@media (max-width: 420px) { .nc-state { max-width: 9em; } }
-.sheet-sub { margin: 16px 0 6px; font-size: var(--t-md); font-weight: 600; }
-.sell-when { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-sm); color: var(--text-2); }
-.sell-when li.met { color: var(--warn-text); }
-.row-tags { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: flex-start; } .row-tags > .row-tag, .row-tags > .row-plan { margin-top: 4px; }
-
-/* stock summaries (kb_stock_summary, migration 0023): type 17 / 15 / 13, no motion but the skeleton's breathe */
-.ss { margin: 16px 0 12px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
-.ss-h { margin: 0; font-size: var(--t-md); font-weight: 600; color: var(--ink); }
-.ss-body { margin: 0; font-size: var(--t-sm); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
-.ss-body.muted { color: var(--slate); }
-.ss-meta { margin: 0; font-size: var(--t-cap); line-height: 1.4; color: var(--slate); }
-.ss-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ss-news li { display: flex; flex-direction: column; gap: 2px; }
-.ss-sk { display: flex; flex-direction: column; gap: 8px; }
-/* end stock summaries */
 
 /* ---------- engine follow-ups (19 Nov 2026): the daily note on Home, the shadow review on Engine ---------- */
 .note-btn { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; height: auto; padding: 14px 16px; border: 1px solid var(--line);
@@ -822,9 +720,6 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .note-text { font-size: var(--t-sm); line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .note-full { font-size: var(--t-md); line-height: 1.5; overflow-wrap: anywhere; }
-.observer-tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: var(--r-tag); background: var(--surface-2); color: var(--text-2);
-  font-size: var(--t-cap); font-weight: 600; }
-.shadow-list { list-style: none; margin: 0 0 12px; padding: 0; } .shadow-list li { margin-bottom: 10px; overflow-wrap: anywhere; }
 
 /* ---------- Home chart (stakeholder, 19 Nov 2026): a legend with end values, a minimal scale on phones, a caption ---------- */
 .chart-legend { gap: 4px 18px; margin-bottom: 6px; font-size: var(--t-sm); color: var(--text-2); }
@@ -837,36 +732,16 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .chart-days { display: none; justify-content: space-between; margin-top: 4px; font-size: var(--t-cap); color: var(--text-2); }
 
 /* N1 (ui_after_engine_v3): the one trading-state line. The words carry the state; the dot repeats it. */
-.trading-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.trading-line .trading-dot { width: 8px; height: 8px; border-radius: var(--r-pill); flex: none; }
-.trading-line .trading-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--slate); }
-.trading-line.red b, .trading-line.red .trading-reason { color: var(--fail); }
 header.top .ts-chip.red::before { border-color: var(--fail); }
 .trading-state { margin: 4px 0 12px; font-size: var(--t-sm); }
-.trading-state .trading-line { flex-wrap: wrap; }
-.trading-state .trading-reason { white-space: normal; }
-/* Phones (stakeholder, 27 Nov 2026): the top bar's line is compact, the state and the market's session ("Holding ·
-   Closed"), never the reason cut off with an ellipsis. The full line is the chip's aria-label and title; the Engine
-   screen and the halt bar below say the reason in full. Wider screens keep the full line. Measured with the logo and
-   PAPER (scripts/mobile_check.py), every state with every session fits on one line: the full words from 421 px, the
-   state's short word from 401 px, at 12 px from 381 px, and the session's short word too down to 360 px. */
-.trading-line .trading-short { display: none; white-space: nowrap; }
-.trading-line .trading-tl { font-weight: 600; color: var(--ink); }
-.trading-line.red .trading-tl { color: var(--fail); }
-.trading-line .trading-ss, .trading-line .trading-st { color: var(--slate); white-space: pre; } /* a flex item would drop its leading space */
+/* The line inside the chip (.trading-line and its parts, the phones' compact form) is in components/tradingstate.css,
+   loaded with the chip's code (components/TradingState.tsx): the first load's CSS budget, 18 Dec 2026. */
 @media (max-width: 760px) {
-  header.top .ts-chip { padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
-  /* hidden on screen, kept in the chip's accessible name (no aria-label: #887) */
-  header.top .ts-chip .trading-reason { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  header.top .ts-chip .trading-ss { display: inline; }
+  header.top .ts-chip { padding: 0 10px; }
 }
 @media (max-width: 420px) {
   header.top .ts-chip { padding: 0 8px; }
-  header.top .ts-chip .trading-line > b { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  header.top .ts-chip .trading-tl { display: inline; }
 }
-@media (max-width: 420px) { header.top .ts-chip .trading-line { font-size: var(--t-cap); } }
-@media (max-width: 420px) { header.top .ts-chip .trading-ss { display: none; } header.top .ts-chip .trading-st { display: inline; } }
 /* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
    "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
    padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
@@ -895,22 +770,11 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .ext-pot { margin: 6px 0 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
 .ext-pot p { margin: 0; }
 .ext-pot .ext-hint { font-size: var(--t-cap); }
-.row-mid .ext-row { font-size: var(--t-cap); }
 
 /* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */
-.pos-table-wrap { display: none; }
 @media (min-width: 761px) {
-  .pos-table-wrap { display: block; overflow-x: auto; }
   .rows.pos-rows { display: none; }
 }
-table.pos-table { width: 100%; }
-table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: 4px; padding-bottom: 4px; }
-table.pos-table td:last-child { white-space: normal; min-width: 180px; }
-table.pos-table .th-sort { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; border-radius: 0; }
-table.pos-table .pos-cell { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 0;
-  font: inherit; font-weight: 400; color: inherit; text-align: left; }
-table.pos-table tfoot th, table.pos-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: 600; text-align: left; }
-table.pos-table tfoot td.r { text-align: right; }
 /* ---------- audit 4, area M polish (#1268) ---------- */
 /* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
    175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
@@ -923,7 +787,8 @@ table.pos-table tfoot td.r { text-align: right; }
    holds the rest */
 .home-notices { display: contents; }
 @media (max-width: 760px) {
-  .home-notices .status-row .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* S7-8 (#1648): the experiment row wraps to two lines instead of being cut ("failed the ten-year t…") */
+  .home-notices .status-row:not(.exp) .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 /* #1347 / #1322 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1099 px: 64 px tall,
    the first four links and a More ▾ menu for Rule and Safety, the chip's dot and first word. 1100 px and up: every link.
@@ -958,10 +823,9 @@ table.pos-table tfoot td.r { text-align: right; }
   /* #1665: the chip never shrinks below its words (at 761-768 px they ran out of the pill and over the gear); the header's
      items sit 8 px apart instead of 12 to make that room */
   header.top { column-gap: 8px; }
-  header.top .ts-chip { flex: none; padding: 0 10px; } header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
+  header.top .ts-chip { flex: none; padding: 0 10px; }
   header.top .ts-chip .trading-line > b, header.top .ts-chip .trading-reason, header.top .ts-chip .fresh, header.top .ts-chip .chip-host {
     position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  header.top .ts-chip .trading-tl { display: inline; }
 }
 .navmenu.account-menu { display: block; flex: none; }
 .account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
@@ -969,24 +833,6 @@ table.pos-table tfoot td.r { text-align: right; }
 /* #1323 (UI-05): the buttons of a confirmation sheet; the pause receipt while it waits */
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .pause-line.warn-text { color: var(--warn-text); }
-
-/* #1334 h: How kaibo decides, its five steps as one strip of boxes (wraps on phones) */
-.how-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: how; }
-.how-strip li { counter-increment: how; flex: 1 1 140px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-row);
-  background: var(--surface); font-weight: 600; font-size: var(--t-sm); }
-.how-strip li::before { content: counter(how) " "; color: var(--sea-text); }
-
-/* #1335 b: the invites on phones: one row per invite (the email, then status and expiry with their names), no table
-   columns cut off at the right edge */
-@media (max-width: 760px) {
-  table.invite-table, table.invite-table tbody { display: block; }
-  table.invite-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  table.invite-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
-  table.invite-table td { display: block; padding: 0; border: 0; text-align: left; }
-  table.invite-table td.inv-email { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; }
-  table.invite-table td[data-label]::before { content: attr(data-label) " "; color: var(--text-3); }
-  table.invite-table td:last-child:not([data-label]) { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
-}
 
 /* #1332 b: Home's holdings: the day's biggest movers under a quiet line, then "See all N" */
 .hold-sub { margin: 2px 0 0; font-size: var(--t-cap); }
@@ -1012,9 +858,9 @@ svg text.axis, svg text.ct { font-size: var(--t-cap); }
    @media (hover: hover) everywhere, so a phone never keeps a hover look after a tap. With the pressed state in place
    the browser's own grey tap flash is switched off. */
 html { -webkit-tap-highlight-color: transparent; }
-:is(.hold-row, .row, .more-row, .posrow, .navmenu-btn, .navmenu-pop [role=menuitem]) {
+:is(.hold-row, .row, .more-row, .navmenu-btn, .navmenu-pop [role=menuitem]) {
   transition: background-color var(--press-out) var(--ease), color var(--press-out) var(--ease); }
-:is(.hold-row, .row, .more-row, .posrow, .navmenu-btn, .navmenu-pop [role=menuitem]):active:not(:disabled) {
+:is(.hold-row, .row, .more-row, .navmenu-btn, .navmenu-pop [role=menuitem]):active:not(:disabled) {
   background: var(--surface-2); transform: none; transition-duration: 0s; }
 :is(.note-btn, .nt-row, .since-row) { transition: background-color var(--press-out) var(--ease), transform var(--press-out) var(--ease); }
 :is(.note-btn, .nt-row, .since-row, .hl-card):active:not(:disabled) { background: var(--surface-2); transform: scale(.98); transition-duration: 0s; }

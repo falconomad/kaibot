@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import appCss from "../app.css?raw";
 import listsCss from "../pages/lists.css?raw";
 // #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
-const css = `${appCss}\n${listsCss}`;
+import toggleCss from "../components/toggle.css?raw";
+import ssCss from "../components/stocksummary.css?raw";
+// the switch and the stock summary load with their own chunks (first-load CSS budget)
+const css = `${appCss}\n${listsCss}\n${toggleCss}\n${ssCss}`;
 import tokens from "../tokens.css?raw";
 import v4 from "../v4tokens.css?raw";
 import badge from "../components/StockBadge.tsx?raw";

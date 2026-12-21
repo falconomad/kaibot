@@ -50,20 +50,20 @@ function HistoryPanel({ symbols, asked }: { symbols: string[]; asked: { at: numb
   }
 
   return (
-    <section aria-labelledby="ml-hist-h" className="kb-ml-hist" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <section aria-labelledby="ml-hist-h" className="kb-ml-hist" style={{ display: "flex", flexDirection: "column", gap: "var(--sp-2)" }}>
       <h4 id="ml-hist-h" className="kb-ml-label" style={{ margin: 0 }}>Price history for backtesting</h4>
       {offer.length > 0 && (
-        <div role="group" aria-labelledby="ml-hist-q" className="kb-ml-warn swap" style={{ flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
+        <div role="group" aria-labelledby="ml-hist-q" className="kb-ml-warn swap" style={{ flexDirection: "column", alignItems: "flex-start", gap: "var(--sp-2)" }}>
           <b id="ml-hist-q">{QUESTION}</b>
           <span className="muted" style={{ fontSize: "var(--t-sm)" }}>{listWords(offer)} {offer.length === 1 ? "has" : "have"} no price history in {NAME} yet. {WHEN}</span>
-          <span className="kb-row" style={{ gap: 8 }}>
+          <span className="kb-row" style={{ gap: "var(--sp-2)" }}>
             <button type="button" className="primary" disabled={busy} onClick={() => void request(offer)}>{busy ? "Asking…" : "Yes"}</button>
             <button type="button" disabled={busy} onClick={() => { if (asked) setAnswered(asked.at); setLater(false); }}>Not now</button>
           </span>
         </div>
       )}
       {err && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>{err}</span>}
-      <ul aria-label="History status of each ticker" style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--t-sm)" }}>
+      <ul aria-label="History status of each ticker" style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "var(--sp-1)", fontSize: "var(--t-sm)" }}>
         {items.filter((i) => !i.inIndex).map((i) => {
           const w = historyWords(i);
           return (
