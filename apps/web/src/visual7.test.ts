@@ -36,8 +36,8 @@ describe("#1665 (D7-6): the chip at 761-1099 px", () => {
   it("never shrinks below its words, and the header's items sit 8 px apart to make room", () => {
     const tablet = css.slice(css.indexOf("@media (min-width: 761px) and (max-width: 1099px) {\n  header.top { min-height: 64px;"));
     const body = tablet.slice(0, tablet.indexOf("\n}\n"));
-    expect(body).toContain("header.top .ts-chip { flex: none; padding: 0 10px; }");
-    expect(body).toContain("header.top { column-gap: 8px; }");
+    expect(body).toContain("header.top .ts-chip { flex: none; padding: 0 var(--sp-2); }");
+    expect(body).toContain("header.top { column-gap: var(--sp-2); }");
   });
 });
 

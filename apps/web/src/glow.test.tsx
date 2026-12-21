@@ -12,11 +12,11 @@ const theme = (head: string) => Object.fromEntries([...tokens.slice(tokens.index
 
 describe("the glow behind every page", () => {
   it("one layer fixed to the viewport, not a scrolling or fixed-attachment background", () => {
-    expect(css).toMatch(/body::before \{ content: ""; position: fixed; z-index: -1; pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;/);
-    expect(css).toMatch(/background: var\(--glow-noise\), var\(--glow\); will-change: transform;\s*transform: translate\(var\(--glow-x, -50vw\), var\(--glow-y, 50vh\)\); transition: transform 600ms var\(--ease\);/);
+    expect(css).toMatch(/body::before \{ content: ""; position: fixed; z-index: var\(--z-behind\); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;/);
+    expect(css).toMatch(/background: var\(--glow-noise\), var\(--glow\); will-change: transform;\s*transform: translate\(var\(--glow-x, -50vw\), var\(--glow-y, 50vh\)\); transition: transform var\(--d-glow\) var\(--ease\);/);
     expect(css).not.toMatch(/background-attachment:\s*fixed/);
     // sign-in now uses the same layer instead of its own
-    expect(css).toMatch(/\.center \{[^}]*padding: 24px; \}/);
+    expect(css).toMatch(/\.center \{[^}]*padding: var\(--sp-6\); \}/);
     expect(tokens).toContain("--glow: radial-gradient(36.667% 23.333% at 50% 50%, var(--sea-tint) 0%, var(--paper) 60%);");
     expect(tokens).toMatch(/:root\[data-theme="light"\] \{[^}]*--glow: radial-gradient\(36\.667% 23\.333% at 50% 50%, var\(--blue-100\) 0%, var\(--paper\) 60%\);/);
   });
