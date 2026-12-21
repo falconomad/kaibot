@@ -12,10 +12,9 @@ import { companyName, searchCompanies } from "../lib/companies";
 import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
 import { api } from "../lib/api";
-import type { ConfigBody } from "../lib/config";
 import {
   DB_UPDATE, MAX_NAME, MAX_TICKERS, NOT_A_TICKER, POLL_LIMIT_MS, POLL_MS, addable, isMissingFunction, itemFromCheck, checkGate,
-  itemFromSaved, itemsFromBody, listWords, looksLikeTicker, needsCheck, parseTickers, rpcErrorText, saveBlocker, savedSymbols, tally, withList,
+  itemFromSaved, listWords, looksLikeTicker, needsCheck, parseTickers, rpcErrorText, saveBlocker, savedSymbols, tally,
   type Item, type SavedList,
 } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
@@ -44,19 +43,19 @@ export function resolveTyped(raw: string): string | null {
 /** B7-11 (#1628): a list's fit for a rule, in a few words for its row. */
 export const fitShort = (n: number) => (n < RULE_LIST_MIN ? `needs ${RULE_LIST_MIN - n} more for a rule` : `ready for a rule (up to ${Math.min(n, ENTER_MAX)})`);
 
-export interface ListInfo { checking: number; refused: string[] }
 export type ListEditor = ReturnType<typeof useListEditor>;
 
-/** All of the list editor's state. Lives in StrategyHome so the Focus card and the side card read the same list. */
-export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, universe: string[], report: (i: ListInfo) => void, active = true) {
+/** All of the list editor's state (My lists, /rule/lists). N7-4 (#1603): it edits the owner's saved lists only
+ *  (kb_save_ticker_list, kb_delete_ticker_list); the retired day rules' draft it once also wrote into is gone. */
+export function useListEditor(active = true) {
   const qc = useQueryClient();
   const lists = useQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, enabled: active, staleTime: 60_000, refetchOnWindowFocus: false,
     retry: (n, e) => !isMissingFunction(e) && n < 1 });
   // C7-13 (#1676): which rules pick from each list (the library is cached; the builder reads the same)
   const ruleLib = useQuery({ queryKey: ["rules"], queryFn: library, enabled: active, staleTime: 30_000, refetchOnWindowFocus: false });
   const [sel, setSel] = useState<string>(NEW);
-  const [name, setName] = useState(body.focus.custom?.name ?? "");
-  const [items, setItems] = useState<Item[]>(() => itemsFromBody(body));
+  const [name, setName] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
   const [draft, setDraft] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [save, setSave] = useState<{ kind: "idle" | "saving" | "saved" } | { kind: "error"; text: string }>({ kind: "idle" });
@@ -74,15 +73,7 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
   const touched = useRef(false);
   const alive = useRef(true);
   const started = useRef(new Set<string>());
-  const bodyRef = useRef(body);
-  bodyRef.current = body;
   useEffect(() => () => { alive.current = false; }, []);
-
-  // A draft that already carries a list: select the saved list of the same name once the lists arrive.
-  useEffect(() => {
-    if (touched.current || sel !== NEW || !name || !lists.data) return;
-    if (lists.data.lists.some((l) => l.name === name)) setSel(name);
-  }, [lists.data, name, sel]);
 
   const settle = (symbol: string, next: Item) =>
     alive.current && setItems((xs) => xs.map((x) => (x.symbol === symbol && (x.state === "checking" || x.state === "slow") ? next : x)));
@@ -113,20 +104,7 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
     for (const s of needsCheck(items)) if (!started.current.has(s)) { started.current.add(s); void check(s); }
   }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Write the accepted tickers into the draft whenever the owner changed the list (never on a mere visit).
-  const wrote = useRef(false);
-  useEffect(() => {
-    if (!touched.current) return;
-    const t = tally(items);
-    if (!t.accepted.length && !wrote.current) return;
-    wrote.current = true;
-    edit(withList(bodyRef.current, items, name, universe));
-  }, [items, name]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const t = tally(items);
-  useEffect(() => { report({ checking: t.checking.length, refused: t.refused.map((i) => i.symbol) }); },
-    [t.checking.length, t.refused.map((i) => i.symbol).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => report({ checking: 0, refused: [] }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (fn: () => void) => { touched.current = true; setSave({ kind: "idle" }); setDel({ kind: "idle" }); fn(); };
   function add(raw: string) {
@@ -151,7 +129,6 @@ export function useListEditor(body: ConfigBody, edit: (b: ConfigBody) => void, u
         started.current.clear();
         setSel(l ? l.name : NEW); setName(l ? l.name : ""); setDraft(""); setMsg(null); setAsked(null);
         setItems(l ? l.symbols.map(itemFromSaved) : []);
-        if (!l) wrote.current = false;
       });
     },
     setName: (v: string) => change(() => setName(v.slice(0, MAX_NAME))),
