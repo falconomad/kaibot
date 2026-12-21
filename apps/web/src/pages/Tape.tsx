@@ -136,8 +136,15 @@ const ICON: Record<string, string> = {
 export function Tape() {
   const { run, overview } = useRunCtx();
   // N10 (#724): "Since you last looked" opens a row here: ?show=<filter> picks the chip, ?at=<ts> opens that row once
-  const [params] = useSearchParams();
-  const [filter, setFilter] = useState<Filter>(() => showParam(params.get("show")));
+  // N7-12 (#1675): the chip is in the address from then on (?show=orders; All has none), replaced so it adds no history
+  // entry: back from a row's page, a reload or a shared link keeps it
+  const [params, setParams] = useSearchParams();
+  const filter = showParam(params.get("show"));
+  const setFilter = (k: Filter) => setParams((p) => {
+    const q = new URLSearchParams(p);
+    if (k === "all") q.delete("show"); else q.set("show", k);
+    return q;
+  }, { replace: true, preventScrollReset: true });
   const [at, setAt] = useState(() => params.get("at"));
   // #1333 e: ?symbol=PG (the stock sheet's "Orders for PG") shows that stock's rows only, until cleared
   // S7-22 (#1657): and a search field beside the chips: the rows of the stocks whose ticker starts with what is typed
