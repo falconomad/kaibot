@@ -77,7 +77,7 @@ describe("v4 shell", () => {
       expect(tokens, t).toContain(t);
     const keyframes = [...css.matchAll(/@keyframes [\w-]+ \{([^@]*?)\}\s*\}?/g)].map((m) => m[1]).join(" ");
     expect(keyframes).not.toMatch(/box-shadow|background-position|width:|height:/);
-    expect(css).toContain("main > *, .enter { animation: kb-in var(--d-base)");
+    expect(css).toContain("main > * { animation: kb-in var(--d-base)");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}/);
   });
   it("the sheet is a labelled modal dialog that closes on Escape, the scrim, the X and a swipe, and returns focus", () => {

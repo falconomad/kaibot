@@ -12,7 +12,7 @@
 //   figure, and it has no way to set price, size, stop or exit: the card has no field for them.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { RuleTrack } from "../components/RuleTrack";
@@ -113,8 +113,23 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     if (ks.length) setSuggested((s) => s.filter((k) => !ks.includes(k)));
   }, [fields]);
   const sug = (k: DraftKey) => suggested.includes(k);
+  // N7-10 (#1609): the phone step is in the address (?step=2), so the back swipe goes one step back and a reload keeps
+  // the place. A saved rule adds a history entry per step; a rule not yet saved (/rule/rules/new) replaces it, because
+  // its first save moves it to its own address and the earlier entries would open an empty new rule.
+  const [params, setParams] = useSearchParams();
+  const want = Number(params.get("step"));
+  const search = useRef("");
+  search.current = params.toString();
   // B7-13 (#1630): on a phone a drafted rule opens on the summary (the last step), not on step 1 of 6
-  const [step, setStep] = useState(() => (draft && phone ? 5 : 0));
+  const openOnSummary = useRef(Boolean(draft && phone));
+  const step = Number.isInteger(want) && want >= 1 && want <= STEPS.length ? want - 1 : openOnSummary.current ? STEPS.length - 1 : 0;
+  const setStep = (to: number | ((s: number) => number)) => {
+    openOnSummary.current = false;
+    const n = Math.min(STEPS.length - 1, Math.max(0, typeof to === "function" ? to(step) : to));
+    if (n === step) return;
+    setParams((p) => { const q = new URLSearchParams(p); if (n === 0) q.delete("step"); else q.set("step", String(n + 1)); return q; },
+      { replace: id.current === null, preventScrollReset: true });
+  };
   // B7-3 (#1620): on a phone each step opens at its top, under the sticky header, with its heading focused
   const phoneRef = useRef<HTMLDivElement>(null);
   const stepHead = useRef<HTMLParagraphElement>(null);
@@ -256,7 +271,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           setSave({ kind: "saved", at: Date.now(), local: got.local === true });
           putInLibrary(got);
           // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
-          if (fresh) { qc.setQueryData(["rule", got.id], got); nav(ruleHref(got.id), { replace: true, state: { born: true } }); }
+          if (fresh) { qc.setQueryData(["rule", got.id], got); nav({ pathname: ruleHref(got.id), search: search.current ? `?${search.current}` : "" }, { replace: true, state: { born: true } }); }
         } catch (e) {
           setSave({ kind: "error", text: e instanceof Error ? e.message : String(e) });
           // a change queued behind a failed save is still tried; with none, the next change tries again

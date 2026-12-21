@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { liveTiles, logoMeta } from "./src/data/logodata";
 import { missingDeployEnv, tidyHtml } from "./src/lib/shippedhtml";
+import { FRAME_SLOT, frameHtml } from "./src/boot/frame";
+import { parseMark } from "./src/brand/mark";
 
 /** The first screen's cut of the logo data (src/data/logodata.ts): `virtual:kb-logo-meta` (logo and domain from
  *  symbols.json) and `virtual:kb-logo-tiles` (the sampled entries of logo_colors.json). The data files stay the one
@@ -64,6 +66,15 @@ function pwa(): Plugin {
   };
 }
 
+/** P7-7 (#1638): the app's frame in index.html's #root (src/boot/frame.ts), so the first paint is the app's shape. */
+function appFrame(): Plugin {
+  const word = fileURLToPath(new URL("./src/brand/logo/wordmark-on-dark.svg", import.meta.url));
+  return {
+    name: "kb-app-frame",
+    transformIndexHtml: { order: "pre", handler: (html) => html.replace(FRAME_SLOT, frameHtml(parseMark(readFileSync(word, "utf8")).box)) },
+  };
+}
+
 /** X7-9 (#1681): the shipped page without developer comments or an unfilled env placeholder (src/lib/shippedhtml.ts); a
  *  Vercel build without the data API's address or key stops here. */
 function shippedHtml(): Plugin {
@@ -80,7 +91,7 @@ function shippedHtml(): Plugin {
 
 // Vendor code changes rarely: separate chunks stay cached across deploys of the app code.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), brand(), pwa(), logoData(), shippedHtml()],
+  plugins: [react(), tailwindcss(), brand(), appFrame(), pwa(), logoData(), shippedHtml()],
   // Tests read app.css as text (`?raw`) to check the focus and reduced-motion rules; by default vitest blanks CSS.
   // #1328: clock times are written in the viewer's zone first ("21:50 (15:50 ET)"); the tests run as the owner's
   // browser does, in Berlin, on every machine (CI's default is UTC).

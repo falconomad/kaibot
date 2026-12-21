@@ -136,7 +136,7 @@ from __future__ import annotations
 import logging
 import math
 import secrets
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -3236,8 +3236,9 @@ class LiveDaily:
                     kept = {t.symbol for t in targets}
                     for sym in sorted({t.symbol for t in carry} - kept):
                         note["skipped"][sym] = "corporate action or overnight cap"
+                    out_now = {t.symbol for t in sales if int(t.shares) == 0}  # sold in full this send (#1510)
                     for sym, why in self._carry_room(r, prev, [t for t in targets if t.purpose == CARRY],
-                                                     held).items():
+                                                     held, selling=out_now).items():
                         note["skipped"][sym] = why
                     targets = [t for t in targets if t.purpose != CARRY or t.symbol not in note["skipped"]]
                     kept = {t.symbol for t in targets if t.purpose == CARRY}
@@ -3486,7 +3487,8 @@ class LiveDaily:
         return failsafe.watchdog_cancels(Path(path).parent / failsafe.CANCELS_FILE)
 
     def _carry_room(self, r: Rule, prev: date, carry: Sequence[Target],
-                    held: Mapping[str, tuple[float, float | None]]) -> dict[str, str]:
+                    held: Mapping[str, tuple[float, float | None]],
+                    selling: Collection[str] = ()) -> dict[str, str]:
         """QA-Ops on #366: a carried buy keeps the plan's share count, which was sized at the decision's prices and
         against that day's cash. Nothing downstream sizes it again, and the paper account is a margin account (the
         venue lends, it does not refuse). So before a carried buy goes out it must still fit at the previous close,
@@ -3494,7 +3496,10 @@ class LiveDaily:
         reserve, and the book's gross and overnight cap with the cash floor. Best-ranked first (the plan's order);
         as in the ranked fill, a name over its own or its sector's cap is skipped and the next may fit, and once
         the cash or the book's cap is reached buying stops. Returns symbol -> why it is not sent this session (it
-        is tried again at the next). Only ever removes a buy; a book that cannot be valued carries nothing."""
+        is tried again at the next). Only ever removes a buy; a book that cannot be valued carries nothing.
+        #1510: a holding this send sells in full (`selling`) leaves the book before the carried buys: it is not
+        valued (a merger's new ticker has no column in the daily view and may have no mark yet), and its proceeds
+        are not counted as cash either (the cash is read before the sale fills)."""
         if not carry:
             return {}
         lim = r.builder.limits
@@ -3513,6 +3518,8 @@ class LiveDaily:
 
         exposure, used = 0.0, {}
         for sym, (q, mark) in held.items():
+            if sym in selling:
+                continue
             px = float(mark) if mark is not None and math.isfinite(float(mark)) and float(mark) > 0 else close(sym)
             if not (math.isfinite(px) and px > 0):
                 return {t.symbol: f"the book cannot be valued (no price for {sym})" for t in carry}
