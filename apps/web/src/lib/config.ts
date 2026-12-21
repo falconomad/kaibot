@@ -339,7 +339,6 @@ export function diffConfig(a: ConfigBody, c: ConfigBody, themes: Themes): DiffRo
   for (const k of ADV_KEYS) add(k, LABEL[k], fmtNum(k, a.advanced[k]), fmtNum(k, c.advanced[k]));
   return rows;
 }
-export const diffSentence = (r: DiffRow) => `${r.label}: ${r.from} → ${r.to}`;
 
 // ---------------------------------------------------------------- dollars on the current pot
 export function dollars(body: ConfigBody, pot: number) {

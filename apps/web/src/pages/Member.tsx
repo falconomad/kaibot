@@ -13,7 +13,7 @@ import { InviteCard } from "../components/InviteCard";
 export function Member({ name, canInvite }: { name: string | null; canInvite: boolean }) {
   return (
     <div className="center">
-      <div style={{ display: "grid", gap: 16, width: "min(560px, 100%)" }}>
+      <div style={{ display: "grid", gap: "var(--sp-4)", width: "min(560px, 100%)" }}>
         <section className="card" aria-labelledby="mem-h">
           <h1 id="mem-h" style={{ margin: 0, fontSize: "var(--t-lg)" }}>{name ? `Welcome, ${name}` : "Welcome"}</h1>
           <p className="muted">You're registered. {NAME}'s dashboard is the owner's private paper run, and it isn't shared

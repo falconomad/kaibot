@@ -5,6 +5,7 @@ import type { Level, Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
 import { BOOK_LEVELS, LEVELS } from "../lib/model";
 import { bookLine } from "../lib/multiday";
+import { runEnd } from "../lib/endline";
 import { experimentsFrom } from "../lib/experiment";
 import { engineDetail } from "../components/Experiment";
 import { day, money } from "../lib/fmt";
@@ -168,7 +169,7 @@ function LevelsSection() {
         {(Object.keys(LEVELS) as Level[]).map((k) => {
           const b = BOOK_LEVELS[k], cur = k === plan.current;
           const cap = cur && runRule?.capPct != null ? runRule.capPct : b.capPct;
-          const end = cur && line ? line.endPct : cur && runRule?.retirePct != null ? runRule.retirePct : b.endPct;
+          const end = cur ? runEnd(overview, run)?.pct ?? b.endPct : b.endPct; // S7-10 (#1650): lib/endline
           return (
             <li key={k} className={cur ? "on" : undefined}>
               <b>{LEVELS[k].name}</b>{cur && <span className="muted"> · current</span>}

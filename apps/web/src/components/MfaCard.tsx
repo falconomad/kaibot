@@ -42,7 +42,7 @@ function RemoveCell({ f, last, onDone }: { f: Factor; last: boolean; onDone: (ms
   }
   if (!asking) return <button type="button" aria-label={`Remove ${name}`} onClick={() => setAsking(true)}>Remove</button>;
   return (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+    <span style={{ display: "inline-flex", gap: "var(--sp-2)", alignItems: "center" }}>
       <button type="button" className="danger" disabled={busy} aria-label={`Yes, remove ${name}`} onClick={remove}>
         {busy ? "Removing…" : "Yes, remove"}</button>
       <button type="button" disabled={busy} onClick={() => setAsking(false)}>Keep</button>
@@ -99,7 +99,7 @@ export function MfaCard() {
 
   return (
     <section className="card" aria-labelledby="mfa-h">
-      <h2 id="mfa-h" style={{ marginBottom: 4 }}>Two-factor sign-in</h2>
+      <h2 id="mfa-h" style={{ marginBottom: "var(--sp-1)" }}>Two-factor sign-in</h2>
       <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>
         {list.isPending ? "Sign-in can also ask for the 6-digit code from an authenticator app."
           : verified.length > 0 ? "On. Each new sign-in asks for the 6-digit code from your authenticator app after the email link."
@@ -112,9 +112,9 @@ export function MfaCard() {
         <button type="button" onClick={() => { void list.refetch(); }}>Try again</button></p>}
 
       {factors.length > 0 && (
-        <ul aria-label="Authenticator apps" style={{ listStyle: "none", padding: 0, margin: "0 0 12px", display: "grid", gap: 8 }}>
+        <ul aria-label="Authenticator apps" style={{ listStyle: "none", padding: 0, margin: "0 0 var(--sp-3)", display: "grid", gap: "var(--sp-2)" }}>
           {factors.map((f) => (
-            <li key={f.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <li key={f.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--sp-3)" }}>
               <span style={{ flex: "1 1 220px" }}><b>{f.friendly_name || "Authenticator app"}</b>
                 <span className="muted">{f.status === "verified" ? "" : " · not confirmed"}{added(f.created_at)}</span></span>
               <RemoveCell f={f} last={verified.length === 1} onDone={afterRemove} />
@@ -125,15 +125,15 @@ export function MfaCard() {
       {note && <p className={note.ok ? "gain" : "loss"} role={note.ok ? "status" : "alert"}>{note.msg}</p>}
 
       {enrolling ? (
-        <form onSubmit={confirm} style={{ display: "grid", gap: 10 }}>
+        <form onSubmit={confirm} style={{ display: "grid", gap: "var(--sp-3)" }}>
           <p style={{ margin: 0 }}>1. Scan this QR code with your authenticator app.</p>
           <img src={enrolling.qr} alt={`QR code to add ${NAME} to your authenticator app`} width={180} height={180}
-            style={{ background: "#fff", padding: 8, borderRadius: "var(--r-tag)" }} />
+            style={{ background: "#fff", padding: "var(--sp-2)", borderRadius: "var(--r-tag)" }} />
           <p style={{ margin: 0 }}>Or type this key into the app:</p>
           <code aria-label="Secret key" style={{ wordBreak: "break-all", userSelect: "all" }}>{enrolling.secret}</code>
           {/* M-11 (audit 4, #1268): on the phone itself the QR code can't be scanned by the same phone. The otpauth link opens
               the authenticator app with the key filled in; the key can be copied instead of typed. */}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
             {enrolling.uri?.startsWith("otpauth://") && <a className="btn" href={enrolling.uri}
               style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Open in your authenticator app</a>}
             <button type="button" onClick={() => { void copyKey(enrolling.secret); }}>Copy the key</button>
@@ -143,7 +143,7 @@ export function MfaCard() {
           <input id="mfa-new-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
             value={code} onChange={(e) => setCode(e.target.value)} />
           {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
             <button className="primary" disabled={state === "busy" || !isCode(code)}>{state === "busy" ? "Checking…" : "Turn on"}</button>
             <button type="button" disabled={state === "busy"} onClick={() => { void cancel(); }}>Cancel</button>
           </div>

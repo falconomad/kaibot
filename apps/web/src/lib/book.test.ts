@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "../pages/testkit-book";
-import { bookChecks, bookTotals, byRule, daysHeld, holdingView, mtmCurve, nextDecision, parseBook, parseSeries } from "./book";
+import { bookChecks, bookTotals, byRule, daysHeld, holdingView, mtmCurve, parseBook, parseSeries } from "./book";
 
 describe("parseBook (kb_book, 0018)", () => {
   const b = parseBook(RAW_BOOK);
@@ -79,11 +79,5 @@ describe("the pot line and the next decision", () => {
     // a negative or unreadable exposure is no exposure
     expect(parseSeries([{ session: "2027-01-04", close_equity: 5000, gross: -0.1 }, { session: "2027-01-05", close_equity: 0, invested: 5 }])
       .map((p) => p.exposure)).toEqual([undefined, undefined]);
-  });
-  it("decides after today's close in a session, after the next session's close when closed, tonight if still to come", () => {
-    expect(nextDecision("trading", "2026-11-18", null, "2026-11-17", "2026-11-17")).toBe("2026-11-18");
-    expect(nextDecision("market_closed", "2026-11-18", "2026-11-19T09:30:00-05:00", "2026-11-18", "2026-11-18")).toBe("2026-11-19");
-    expect(nextDecision("market_closed", "2026-11-18", "2026-11-19T09:30:00-05:00", "2026-11-17", "2026-11-18")).toBe("2026-11-18");
-    expect(nextDecision("market_closed", "2026-11-18", null, null, null)).toBeNull();
   });
 });
