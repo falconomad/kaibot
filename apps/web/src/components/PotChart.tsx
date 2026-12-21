@@ -16,8 +16,9 @@ import "./potchart.css";
 // keeps its 760-unit box stretched to the card, with HTML labels on phones.
 const W0 = 760, H0 = 240, M0 = { t: 12, r: 92, b: 24, l: 64 };
 
-// Brand system v1 (section 4), owner 4 Dec 2026: the line draws itself left to right each time the chart appears (first
-// visit, reload, and coming back to the page: on mount) once it is partly in view (lib/motion.ts drawVisible), in --d-draw (2500 ms, ease-out), with a clip that grows by a
+// Brand system v1 (section 4), owner 4 Dec 2026: the line draws itself left to right the first time a pot chart appears
+// after the app starts (D7-11, #1670, Product 17 Dec 2026: once per app start; a reload is a new start; later mounts,
+// on Results or a rule's test, are drawn at once) once it is partly in view (lib/motion.ts drawVisible), in --d-draw (2500 ms, ease-out), with a clip that grows by a
 // transform (no repaint of the line). A poll or a live price never replays it: the clip stays mounted, so only the
 // paths' `d` morphs. With reduced motion there is no clip at all. The live point pops and pulses once on a new value.
 
@@ -95,8 +96,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const W = compact ? W0 : Math.max(280, bw);
   const narrow = !compact && W < 600;
   const H = narrow ? 200 : H0;
-  // owner, 4 Dec 2026: drawn once it is partly in view (15% of it, or 15% of the screen), once per visit (lib/motion.ts useDrawOnView)
-  const [viewRef, drawState, drawn] = useDrawOnView<HTMLDivElement>();
+  // owner, 4 Dec 2026: drawn once it is partly in view (15% of it, or 15% of the screen), once per app start (lib/motion.ts useDrawOnView)
+  const [viewRef, drawState, drawn] = useDrawOnView<HTMLDivElement>("pot");
   const draw = drawState === "wait" || drawState === "go";
   // A new last value (a poll, a live price): the point pops once. Not on the first render, not when nothing changed.
   const lastPot = data.at(-1)?.pot;
