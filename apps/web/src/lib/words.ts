@@ -54,6 +54,12 @@ export const NEVER: Banned[] = [
   { re: /\b[a-z]+_[a-z0-9_]+\b/, say: "(a code: Technical details only)" },
   { re: /\btoday's scan\b/i, say: "Next decision" },
   { re: /\breconcil(?:e|ed|iation)\b/i, say: "check against the broker" },
+  // S7-11 (#1651): engineer words found on screen in audit 7
+  { re: /\b\d+(?:\.\d+)? ?bp\b/, say: "a per cent: 0.52% a day" },
+  { re: /\(#\d{2,5}\)/, say: "(no ticket numbers on screen)" },
+  { re: /\bVault\b/, say: "(drop it)" },
+  { re: /\bSupabase\b/, say: "(drop it: the database)" },
+  { re: /\bdocs\/[\w/.-]+/, say: "(no file paths on screen)" },
   // 2.4 controls
   { re: /\bflatten\b/i, say: "Sell everything and end the run" },
   { re: /\b(?:pause|resume) entries\b/i, say: "Pause buying / Resume buying" },

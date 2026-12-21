@@ -95,14 +95,14 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
   // the line's own rules load with the chip (components/tradingstate.css); the chip's box is in app.css
   const css = async () => (await import("./app.css?raw")).default + "\n" + (await import("./components/tradingstate.css?raw")).default;
   it.each([
-    [CLOSED_NIGHT, { state: "market_closed" }, "Holding — market closed", "Holding · market closed", "Holding"],
+    [CLOSED_NIGHT, { state: "market_closed" }, "Running — market closed", "Running · market closed", "Running"],
     [OPEN, { state: "trading" }, "Buying — nothing blocks new buys", "Buying · Open", "Buying · Open"],
     [new Date("2026-11-23T13:00:00Z"), { state: "managing" }, "Holding — reason not reported", "Holding · Pre-market", "Holding · Pre"],
     [new Date("2026-11-23T22:00:00Z"), { state: "managing" }, "Holding — reason not reported", "Holding · After hours", "Holding · After"],
     [new Date("2026-11-27T16:00:00Z"), { state: "trading" }, "Buying — nothing blocks new buys", "Buying · Early close", "Buying · Early"],
-    [new Date("2026-11-26T16:00:00Z"), { state: "market_closed" }, "Holding — market closed", "Holding · Holiday", "Holding · Holiday"],
+    [new Date("2026-11-26T16:00:00Z"), { state: "market_closed" }, "Running — market closed", "Running · Holiday", "Running · Holiday"],
     // W-3: the book's engine in a session, and the engine's own blocks, keep the compact form
-    [OPEN, { state: "trading", ...BOOK }, "Holding — nothing blocks new buys", "Holding · Open", "Holding · Open"],
+    [OPEN, { state: "trading", ...BOOK }, "Running — nothing blocks new buys", "Running · Open", "Running · Open"],
     [OPEN, { state: "trading", ...BOOK, trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: x" }, "Holding — market filter off", "Holding · Open", "Holding · Open"],
     [OPEN, { state: "trading", ...BOOK, trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x" },
       "Selling only — buys blocked, reason not known here", "Selling only · Open", "Sell only · Open"],
