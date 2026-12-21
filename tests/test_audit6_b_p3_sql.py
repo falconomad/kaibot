@@ -75,12 +75,14 @@ def test_b6_8_every_second_factor_change_is_in_the_change_log():
     """0092: the owner's factor added, verified and removed each leave a change-log row (id and role only)."""
     fid = "00000000-0000-0000-0000-0000000000f1"
     out = psql(f"""begin;
+      create temp table b6_8_mark on commit drop as select coalesce(max(id), 0) as m from kaibot.change_log;
       insert into auth.users (id) values ('{OWNER}') on conflict do nothing;
       insert into kaibot.owner (user_id) values ('{OWNER}') on conflict do nothing;
       insert into auth.mfa_factors (id, user_id, status) values ('{fid}', '{OWNER}', 'unverified');
       update auth.mfa_factors set status = 'verified' where id = '{fid}';
       delete from auth.mfa_factors where id = '{fid}';
-      select what from kaibot.change_log where what like 'second factor %' order by id;
+      select what from kaibot.change_log where what like 'second factor %' and id > (select m from b6_8_mark)
+        order by id;  -- this test's rows only: other tests (test_mfa_aal2_sql) commit factor changes too
       rollback;""").splitlines()
     assert out == [f"second factor added (unverified) for account {OWNER} (owner)",
                    f"second factor verified for account {OWNER} (owner)",

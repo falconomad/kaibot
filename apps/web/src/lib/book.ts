@@ -199,17 +199,6 @@ export function bookTotals(b: Book) {
     down: b.positions.filter((p) => p.mark < p.avgCost).length };
 }
 
-/** When the rules decide next: after each close. While the market is open, after today's close; when it is closed,
- *  after the close of the next session (heartbeat next_open), unless tonight's decision is still to come. */
-export function nextDecision(state: string | null | undefined, todayEt: string, nextOpen: string | null | undefined,
-  lastDecision: string | null, lastClosed: string | null): string | null {
-  if (state === "trading" || state === "managing" || state === "preparing") return todayEt;
-  if (lastClosed && lastDecision !== null && lastDecision < lastClosed) return lastClosed; // tonight's is pending
-  const t = nextOpen ? Date.parse(nextOpen) : NaN;
-  if (!Number.isFinite(t)) return null;
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(t));
-}
-
 // ---------------------------------------------------------------- the pot now (Home hero, header meters, chart's end)
 
 const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);

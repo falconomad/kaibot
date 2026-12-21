@@ -61,7 +61,9 @@
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- P7-7 (#1638): the build writes the app's frame here (src/boot/frame.ts): the first paint is the header and the tab
+         bar, not an empty page. React draws the same markup until the session is known (components/BootFrame.tsx). -->
+    <div id="root"><!--app-frame--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

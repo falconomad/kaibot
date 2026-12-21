@@ -183,7 +183,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
             <button key={k} type="button" role="radio" data-v={k} aria-checked={view === k} tabIndex={view === k ? 0 : -1}
               onClick={() => { setView(k); setHover(null); }}>{label}</button>))}
         </div>) : null;
-  const tableBtn = <button className="chart-table-btn" style={{ minHeight: 44, fontSize: "var(--t-sm)", padding: "0 14px" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>;
+  const tableBtn = <button className="chart-table-btn" style={{ minHeight: 44, fontSize: "var(--t-sm)", padding: "0 var(--sp-3)" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>;
   const scrub = scrubHandlers((i, t) => { setHover(i); setTouch(t); },
     (e) => pointAt(e.clientX, ref.current!.getBoundingClientRect(), W, M.l, M.r, data.length));
   // the legend reads the point under the pointer while there is one, the last point otherwise

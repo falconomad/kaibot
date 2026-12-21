@@ -12,7 +12,7 @@
 //   figure, and it has no way to set price, size, stop or exit: the card has no field for them.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { RuleTrack } from "../components/RuleTrack";
@@ -113,8 +113,23 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     if (ks.length) setSuggested((s) => s.filter((k) => !ks.includes(k)));
   }, [fields]);
   const sug = (k: DraftKey) => suggested.includes(k);
+  // N7-10 (#1609): the phone step is in the address (?step=2), so the back swipe goes one step back and a reload keeps
+  // the place. A saved rule adds a history entry per step; a rule not yet saved (/rule/rules/new) replaces it, because
+  // its first save moves it to its own address and the earlier entries would open an empty new rule.
+  const [params, setParams] = useSearchParams();
+  const want = Number(params.get("step"));
+  const search = useRef("");
+  search.current = params.toString();
   // B7-13 (#1630): on a phone a drafted rule opens on the summary (the last step), not on step 1 of 6
-  const [step, setStep] = useState(() => (draft && phone ? 5 : 0));
+  const openOnSummary = useRef(Boolean(draft && phone));
+  const step = Number.isInteger(want) && want >= 1 && want <= STEPS.length ? want - 1 : openOnSummary.current ? STEPS.length - 1 : 0;
+  const setStep = (to: number | ((s: number) => number)) => {
+    openOnSummary.current = false;
+    const n = Math.min(STEPS.length - 1, Math.max(0, typeof to === "function" ? to(step) : to));
+    if (n === step) return;
+    setParams((p) => { const q = new URLSearchParams(p); if (n === 0) q.delete("step"); else q.set("step", String(n + 1)); return q; },
+      { replace: id.current === null, preventScrollReset: true });
+  };
   // B7-3 (#1620): on a phone each step opens at its top, under the sticky header, with its heading focused
   const phoneRef = useRef<HTMLDivElement>(null);
   const stepHead = useRef<HTMLParagraphElement>(null);
@@ -135,6 +150,13 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   // the last answer of a save: its plan hash is what a freeze must quote (0073), its plan text what R5 reads back
   const [saved, setSaved] = useState<StoredRule | null>(rule);
   const dirty = useRef(false);
+  // W6-22 (#1584): one save at a time. A change made while a save is in flight waits behind it (only the latest one),
+  // so a new rule never gets two drafts and an older save can never land after a newer one. `onServer` is what the
+  // server's last answer was for; the freeze needs it to be exactly what is on screen.
+  const inFlight = useRef(false);
+  const queued = useRef<{ fields: RuleFields; name: string; why: string; gen: number } | null>(null);
+  const edits = useRef(0);
+  const onServer = useRef<{ fields: RuleFields; name: string; why: string } | null>(rule ? { fields: rule.fields, name: rule.name, why: rule.why } : null);
   const list = useSavedList(fields.universe === "list" ? fields.list : null);
   const check = useListCheck(fields.universe === "list" ? list : null);
   // B7-4 (#1621): a list needs at least as many stocks as the rule holds (the server's rule). When the chosen list is
@@ -167,7 +189,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     if (id !== undefined) edit(() => setFields((f) => (f.list === fields.list && f.listId === null ? { ...f, listId: id } : f)));
   }, [lib.data, fields.universe, fields.list, fields.listId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const edit = (fn: () => void) => { dirty.current = true; fn(); };
+  const edit = (fn: () => void) => { dirty.current = true; edits.current += 1; fn(); };
   // a draft from R3 (the address's state) is new to the storage: save it at once, like any change
   useEffect(() => { if (draft || template) dirty.current = true; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // R9 / W6-27: tie the drafter's log row to the saved rule; remembered on the device until the server has it
@@ -219,31 +241,53 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     // X7-1 (#1671): a name or why the server refuses (0096) is said here and not sent
     const plain = plainLineWords("“Why should this work?”", why) ?? plainLineWords("The name", name.trim());
     if (plain) { setSave({ kind: "error", text: plain.replace(/\.$/, "") }); return; }
-    const t = setTimeout(async () => {
-      setSave({ kind: "saving" });
-      try {
-        const got = await saveDraft(id.current, name.trim() || autoName(fields), fields, why);
-        const fresh = id.current !== got.id;
-        id.current = got.id;
-        setSaved(got);
-        dirty.current = false;
-        // R9: write the drafter's use into the saved rule's test plan (its plan text and hash change with it)
-        const lid = link.kind === "pending" || link.kind === "error" || link.kind === "off" ? link.loggedId : null;
-        if (lid && !got.local) await tryLink(got.id, lid);
-        setSave({ kind: "saved", at: Date.now(), local: got.local === true });
-        putInLibrary(got);
-        // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
-        if (fresh) { qc.setQueryData(["rule", got.id], got); nav(ruleHref(got.id), { replace: true, state: { born: true } }); }
-      } catch (e) { setSave({ kind: "error", text: e instanceof Error ? e.message : String(e) }); }
+    const t = setTimeout(() => {
+      queued.current = { fields, name, why, gen: edits.current };
+      void saveQueued();
     }, 800);
     return () => clearTimeout(t);
   }, [fields, name, why]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the drafter's link as it is now (a save loop that waited sees the latest one)
+  const linkNow = useRef(link);
+  linkNow.current = link;
+  const saveQueued = async () => {
+    if (inFlight.current) return; // the save in flight picks up the queued change when it ends
+    inFlight.current = true;
+    try {
+      for (let snap = queued.current; snap; snap = queued.current) {
+        queued.current = null;
+        setSave({ kind: "saving" });
+        try {
+          const got = await saveDraft(id.current, snap.name.trim() || autoName(snap.fields), snap.fields, snap.why);
+          const fresh = id.current !== got.id;
+          id.current = got.id;
+          setSaved(got);
+          onServer.current = { fields: snap.fields, name: snap.name, why: snap.why };
+          if (edits.current === snap.gen && !queued.current) dirty.current = false;
+          // R9: write the drafter's use into the saved rule's test plan (its plan text and hash change with it)
+          const lk = linkNow.current;
+          const lid = lk.kind === "pending" || lk.kind === "error" || lk.kind === "off" ? lk.loggedId : null;
+          if (lid && !got.local) await tryLink(got.id, lid);
+          setSave({ kind: "saved", at: Date.now(), local: got.local === true });
+          putInLibrary(got);
+          // the address follows the first save; the same builder stays mounted (no reload, no focus lost while typing)
+          if (fresh) { qc.setQueryData(["rule", got.id], got); nav({ pathname: ruleHref(got.id), search: search.current ? `?${search.current}` : "" }, { replace: true, state: { born: true } }); }
+        } catch (e) {
+          setSave({ kind: "error", text: e instanceof Error ? e.message : String(e) });
+          // a change queued behind a failed save is still tried; with none, the next change tries again
+        }
+      }
+    } finally { inFlight.current = false; }
+  };
 
   const storage = lib.data?.storage ?? false;
   // the builder's own check first (it is live), then the server's verdict on the saved draft, then a save in flight
   const blocker = freezeBlocker(fields, why, fields.universe === "list" ? check.info : null, lib.data?.budget ?? null, storage, name)
     ?? (saved && !saved.local && saved.canFreeze === false ? saved.blockedBy[0] ?? "The server does not allow freezing this draft yet." : null)
-    ?? (save.kind === "saving" || dirty.current ? "Saving your last change…" : null)
+    ?? (save.kind === "saving" || dirty.current || inFlight.current ? "Saving your last change…" : null)
+    // W6-22: the server's last answer must be for exactly the rule on screen, or the freeze would lock another version
+    ?? (storage && (!onServer.current || onServer.current.fields !== fields || onServer.current.name !== name || onServer.current.why !== why)
+      ? "Saving your last change…" : null)
     ?? (!saved?.planSha && storage ? "Waiting for the written test plan from the server…" : null)
     ?? (link.kind === "pending" ? "Writing into the test plan that the drafter was used…"
       : link.kind === "off" ? "The written test plan must say the drafter was used, and the server cannot record that yet. Your draft is kept."

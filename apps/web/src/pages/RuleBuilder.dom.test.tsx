@@ -6,6 +6,7 @@
 // - R5: two ticks before "Lock and run the test"; freezing sends one key; the budget line names 1 of 3.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLocation, useNavigate } from "react-router-dom";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
@@ -14,7 +15,7 @@ import { RuleBuilder } from "./RuleBuilder";
 import { TEMPLATES } from "../lib/ruleTemplates";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],
-  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[] }));
+  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[], hold: null as Promise<void> | null }));
 // The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
@@ -28,6 +29,7 @@ vi.mock("../lib/rulesRpc", () => {
     rule: async (id: string) => (db.missing ? null : { rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
     saveRule: async (id: string | null, rule: Record<string, unknown>) => {
       db.saves.push({ id, rule });
+      if (db.hold) await db.hold;
       if (db.missing) return null;
       const r = { id: id ?? "9", name: rule.name, fields: rule, state: "draft", plan_sha256: "b".repeat(64), can_freeze: !!rule.why, plan_text: "# Plan" };
       db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
@@ -55,7 +57,7 @@ const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sh
   fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
     why: "Calm leaders keep leading." } };
 
-beforeEach(() => { db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.hold = null; db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("R3 Rules", () => {
@@ -75,6 +77,28 @@ describe("R3 Rules", () => {
     await settle();
     expect(page()).toContain("Tests left this month: not available yet (3 a month)");
     expect(page()).toContain("Rule storage is not ready yet");
+  });
+});
+
+describe("C7-4 (#1613): the road in each row and on a first visit", () => {
+  it("each library row says its stage", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    const tags = [...document.querySelectorAll(".rules-stage")].map((e) => e.textContent);
+    expect(tags).toContain("1 of 4 · Draft");
+    expect(tags).toContain("2 of 4 · Frozen and tested");
+  });
+  it("shows three road cards on the first visit only, until Got it", async () => {
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(document.querySelectorAll(".rules-road-cards li")).toHaveLength(3);
+    expect(page()).toContain("That uses 1 of 3 tests a month");
+    await act(async () => { button("Got it")!.click(); });
+    expect(document.querySelector(".rules-road")).toBeNull();
+    await unmount();
+    await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
+    await settle();
+    expect(document.querySelector(".rules-road")).toBeNull();
   });
 });
 
@@ -223,6 +247,32 @@ describe("B7-3 (#1620): the phone builder", () => {
     expect([...document.querySelector(".rules-stepbar")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Back", "Lock and test…"]);
     expect(document.querySelectorAll("button.rules-cta")).toHaveLength(1);
   });
+  it("N7-10 (#1609): the step is in the address; back goes one step back; a reload keeps the place", async () => {
+    phoneOn();
+    const at = { search: "", back: (() => {}) as () => void };
+    function Probe() { const l = useLocation(); const n = useNavigate(); at.search = l.search; at.back = () => n(-1); return null; }
+    await mount(<><RuleScreen /><Probe /></>, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(at.search).toBe("");
+    await act(async () => { button("Next: Looks for")!.click(); });
+    expect(at.search).toBe("?step=2");
+    await act(async () => { button("Next: Holds")!.click(); });
+    expect(at.search).toBe("?step=3");
+    expect(page()).toContain("Step 3 of 6: Holds");
+    await act(async () => { at.back(); });
+    expect(page()).toContain("Step 2 of 6: Looks for");
+    await act(async () => { button("Back")!.click(); });
+    expect(at.search).toBe("");
+    expect(page()).toContain("Step 1 of 6");
+    await unmount();
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5?step=4", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(page()).toContain("Step 4 of 6: Decides");
+    await unmount();
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5?step=99", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    expect(page()).toContain("Step 1 of 6");
+  });
 });
 
 describe("B7-4 (#1621): the list-size rule, said where the list is chosen", () => {
@@ -294,5 +344,30 @@ describe("B7-2 (#1619): what it would pick today", () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle(800); await settle(); await settle();
     expect(document.querySelector(".rules-preview")!.textContent).toContain("Not switched on yet.");
+  });
+});
+
+describe("W6-22 (#1584): one save at a time", () => {
+  it("a change made while the first save is slow waits for it: one draft, the newest fields last", async () => {
+    let release = () => {};
+    db.hold = new Promise<void>((r) => { release = r; });
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    await act(async () => { button(/Strongest 12-month trend/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1); // the first save is in flight
+    await act(async () => { button(/Calmest/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1); // the second waits behind it: no second draft with no id
+    expect(page()).toContain("Saving…");
+    db.hold = null;
+    await act(async () => { release(); });
+    await settle(); await settle(); await settle();
+    expect(db.saves).toHaveLength(2);
+    const [a, b] = db.saves as { id: string | null; rule: { signals: string[] } }[];
+    expect(a.id).toBeNull();
+    expect(b.id).toBe("9"); // the same draft, updated
+    expect(b.rule.signals).toEqual(["mom_12_1", "calm"]);
+    expect(db.rules.filter((r) => r.id === "9")).toHaveLength(1);
   });
 });

@@ -67,7 +67,7 @@ export function Onboarding() {
           : runs.isError ? <ErrorState what="Your runs" error={runs.error} retry={() => { void runs.refetch(); }} />
           : current && !overSeen ? (
           <section className="card startover" aria-labelledby="over-h">
-            <h1 id="over-h" style={{ margin: "0 0 8px", fontSize: "var(--t-lg)" }}>You have a run in progress</h1>
+            <h1 id="over-h" style={{ margin: "0 0 var(--sp-2)", fontSize: "var(--t-lg)" }}>You have a run in progress</h1>
             {book.isPending ? <p className="skeleton" role="status">Loading what this run holds…</p>
               : book.isError || !held ? <ErrorState what="What this run holds" error={book.error} retry={() => { void book.refetch(); }} />
               : <p className="num" style={{ fontSize: "var(--t-lg)" }}>{current.label ?? `Run ${current.id}`}: {held.stocks
@@ -87,9 +87,9 @@ export function Onboarding() {
 
         {step === 1 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 4px", fontSize: "var(--t-lg)" }}>How much paper money should {NAME} trade?</h1>
+            <h1 style={{ margin: "0 0 var(--sp-1)", fontSize: "var(--t-lg)" }}>How much paper money should {NAME} trade?</h1>
             <p className="muted" style={{ marginTop: 0 }}>Simulated money only. {NAME} keeps its own ledger at exactly this amount and never uses more.</p>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, maxWidth: "100%" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--sp-3)", maxWidth: "100%" }}>
               <button aria-label="Less" onClick={() => setAmount(clamp(amount - 500))}>−</button>
               <input type="text" inputMode="numeric" aria-label="Amount in US dollars" className="hero" style={{ width: 260, minWidth: 0, flex: "0 1 260px", height: 56, fontSize: "clamp(24px, 8vw, 32px)", textAlign: "center" }}
                 value={money(amount).replace(".00", "")} onChange={(e) => { const v = Number(e.target.value.replace(/[^0-9]/g, "")); if (v) setAmount(Math.min(100000, v)); }}
@@ -102,7 +102,7 @@ export function Onboarding() {
 
         {step === 2 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 4px", fontSize: "var(--t-lg)" }}>Choose a level</h1>
+            <h1 style={{ margin: "0 0 var(--sp-1)", fontSize: "var(--t-lg)" }}>Choose a level</h1>
             <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setLevelInfo(true)} style={{ minHeight: 44, fontSize: "var(--t-sm)" }}>What does a level mean?</button>
             <Sheet open={levelInfo} onClose={() => setLevelInfo(false)} title="What a level means">
               <p>A level sets how much room {NAME} has: how much of the pot it may put in stocks, the most in any one stock, and how far the pot
@@ -130,7 +130,7 @@ export function Onboarding() {
 
         {step === 3 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 8px", fontSize: "var(--t-lg)" }}>The contract</h1>
+            <h1 style={{ margin: "0 0 var(--sp-2)", fontSize: "var(--t-lg)" }}>The contract</h1>
             {exps.length ? (
               <p><b>What {NAME} does:</b> trades liquid US stocks with paper money, on its own.
                 {exps.map((e) => {
@@ -146,7 +146,7 @@ export function Onboarding() {
               The replays so far show no reliable edge.</p>
             <p><b>What it won't do:</b> promise profit, or go live on its own. That takes a rule passing the pass mark set in advance in its written test plan, on its live paper record, then a conversation.</p>
             <p><b>What you keep:</b> pause buying, and sell everything and end the run. Level changes apply from the next session.</p>
-            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <label style={{ display: "flex", gap: "var(--sp-2)", alignItems: "center" }}>
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
               I understand this is an experiment and losing days are part of it.
             </label>
@@ -155,7 +155,7 @@ export function Onboarding() {
 
         {step === 4 && (
           <section className="card">
-            <h1 style={{ margin: "0 0 8px", fontSize: "var(--t-lg)" }}>Ready</h1>
+            <h1 style={{ margin: "0 0 var(--sp-2)", fontSize: "var(--t-lg)" }}>Ready</h1>
             <p className="num" style={{ fontSize: "var(--t-lg)" }}>{money(amount)} · {lv.name} · up to {BOOK_LEVELS[level].capPct}% in stocks · ends at {BOOK_LEVELS[level].endPct}% below the peak</p>
             {current && held && (
               <div className="startover-warn" role="note">
@@ -173,7 +173,7 @@ export function Onboarding() {
           </section>
         )}
 
-        <div style={{ display: "flex", gap: 12 }}>
+        <div style={{ display: "flex", gap: "var(--sp-3)" }}>
           {step > 1 ? <button onClick={() => setStep(step - 1)}>Back</button> : <button onClick={() => nav("/")}>Cancel</button>}
           <span className="spacer" />
           {step < 4
