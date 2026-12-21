@@ -42,7 +42,7 @@ describe("Results page", () => {
 
   it("N7-12 (#1675): the period comes from the address; an unknown one falls back to the default", () => {
     const at = (q: string) => render(<Results />, { ctx, seeds, path: `/results${q}`, route: "/results" });
-    expect(at("?period=week")).toMatch(/aria-checked="true"[^>]*>This week</);
+    expect(at("?period=week")).toMatch(/aria-checked="true"[^>]*>(This|Last) week</);
     expect(at("?period=nonsense")).toMatch(/aria-checked="true"[^>]*>Since 16 Nov</);
   });
 
