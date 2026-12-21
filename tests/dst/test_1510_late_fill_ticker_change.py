@@ -14,6 +14,7 @@ rename) the venue applied to a buy whose fill the ledger booked only later (its 
 
 from __future__ import annotations
 
+import pytest
 from scenarios import quiet_in
 from world import D1, D2, D3, SUMMER, Outage, et
 from world import run_scenario as run
@@ -21,6 +22,12 @@ from world import run_scenario as run
 from kaibot.broker.faulty import Forced
 
 LATE = Forced("fill_dropped", "|B|buy", 1500)
+
+# The merger cases' story is the watchdog's sale of BQ shares the book does not show yet. Since #1867 (audit 6,
+# E36-7 #1544) the watchdog keeps such shares while the intraday path is off (the live default), so these seeds
+# run in the world they were found in (18-21 Dec, before #1867), as the other soak seeds do (tests/conftest.py).
+# The same scenario with the intraday path off (BQ kept, adopted at D3's sync) is a separate follow-up (#1713's report).
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
 
 
 def merger_then_watchdog(plan2):
