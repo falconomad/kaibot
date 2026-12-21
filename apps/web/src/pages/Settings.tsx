@@ -14,6 +14,7 @@ import { MfaCard } from "../components/MfaCard";
 import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
 import { NAME } from "../brand/brand";
+import { DeviceSpeed } from "../components/DeviceSpeed";
 const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
 
 const STATUS: Record<string, string> = {
@@ -48,7 +49,7 @@ export function runStateSentence(run: Run, next: { level: Level; from: string } 
 // More's on phones, the account menu's (⚙) from 761 px.
 export const SECTIONS = [
   { id: "appearance", label: "Appearance", line: "Theme and motion" },
-  { id: "device", label: "This device", line: "Install the app, notifications" },
+  { id: "device", label: "This device", line: "Install the app, notifications, speed" },
   { id: "people", label: "People", line: "Invite someone" },
   { id: "signin", label: "Sign-in", line: "Two-factor sign-in" },
   { id: "runs", label: "Runs", line: "This run, all runs, start over" },
@@ -92,7 +93,7 @@ function SectionBody({ id }: { id: SectionId }): ReactNode {
   switch (id) {
     case "appearance": return <><ThemeCard /><MotionCard /></>;
     // Web push (decision 28, #1233): lazy, nothing of it in the first load
-    case "device": return <><InstallApp /><Suspense fallback={null}><PushCard /></Suspense></>;
+    case "device": return <><InstallApp /><Suspense fallback={null}><PushCard /></Suspense><DeviceSpeed /></>;
     // 0045: the owner invites people (stakeholder, 24 Nov 2026)
     case "people": return <InviteCard />;
     // Two-factor sign-in (#892; owner steps Dec, step 18)
