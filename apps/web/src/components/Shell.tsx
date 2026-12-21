@@ -1,21 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, memo, useEffect, useRef, useState } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
-import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
-import { bookLine } from "../lib/multiday";
+import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
-import { Skeleton } from "./Skeleton";
+import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { mainNav } from "../lib/navDirection";
+import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import type { Snapshot } from "../lib/snapshot";
 import { engineClock } from "../lib/engineclock";
 import { exitKinds } from "../lib/engineevents";
-import { experimentsFrom, multiDayFrom } from "../lib/experiment";
-import { engineDetail } from "./Experiment";
+import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
+import { ExperimentSheetBody, engineDetail } from "./Experiment";
+import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
@@ -107,12 +110,30 @@ export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
 
 /** Page titles (document.title) follow the page names (page_map_v6.md section 6). Home keeps the app's own title. */
 const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Portfolio"], ["/results", "Results"], ["/report", "Results"],
-  ["/rule/rules", "Rules"], ["/rule/lists", "Rules"], ["/rule", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
+  // N7-7 (#1606): each page under Rules has its own title
+  ["/rule/rules/new", "New rule"], ["/rule/rules/", "Rule"], ["/rule/rules", "Rules"], ["/rule/lists", "My lists"], ["/rule", "Current rule"], ["/gate", "Current rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
   ["/more", "More"]];
+/** A detail page's own name for its address, set while the page knows it (usePageName): a position is "<TICKER> ·
+ *  Portfolio" (D7-13, polish_p3_v5.md). Its address carries an id, so the name waits for the page's data. */
+const PAGE_NAMES = new Map<string, string>();
 export const pageTitle = (path: string) => {
-  const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
+  const t = PAGE_NAMES.get(path) ?? TITLES.find(([p]) => path === p || (p.endsWith("/") ? path.startsWith(p) : path.startsWith(p + "/")))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
 };
+
+/** A page names its own title for `path` (null: not known yet, the section's title stays). Set before the shell's title
+ *  effect on a first draw (a child's effect runs first), and on its own when the name arrives later. */
+export function usePageName(path: string, name: string | null) {
+  useEffect(() => {
+    if (!name) return;
+    PAGE_NAMES.set(path, name);
+    if (window.location.pathname === path) document.title = pageTitle(path);
+    return () => {
+      PAGE_NAMES.delete(path);
+      if (window.location.pathname === path) document.title = pageTitle(path);
+    };
+  }, [path, name]);
+}
 
 /** The Safety tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
@@ -188,7 +209,7 @@ export function AccountMenu() {
     <NavMenu className="account-menu end hide-sm" buttonLabel="Settings and help" active={pathname === "/settings" || pathname === "/how"}
       icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={GEAR_ICON} /></svg>}
       label={null}
-      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: `Help: how ${NAME} decides`, warm: warm("/how") },
+      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: "Help", warm: warm("/how") },
         { label: "Sign out", onSelect: () => { void signOutHere(); } }]} />
   );
 }
@@ -351,6 +372,53 @@ export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists
 /** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */
 export const navKind = (path: string) => (!TAB_PAGES.includes(path) && path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
+/** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
+ *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. */
+function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; md: ReturnType<typeof multiDayFrom> }) {
+  const [open, setOpen] = useState(false);
+  if (!exp) return <span className="pill" title={title}>PAPER</span>;
+  return (
+    <>
+      <button type="button" className="pill-btn" aria-haspopup="dialog" title={`${title} · ${experimentTag(exp)}`} onClick={() => setOpen(true)}>
+        <span className="pill">PAPER<span className="pill-exp" aria-hidden="true"> · EXP</span></span>
+        <span className="sr-only">: {experimentTag(exp)}</span>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><ExperimentSheetBody e={exp} md={md} /></Sheet>
+    </>
+  );
+}
+
+/** S7-7: pull to refresh is a chunk of its own, loaded only on a touch screen (not in the first load). */
+const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default: m.PullToRefresh })));
+const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+/** S7-7: the pages with pull to refresh. */
+export const PULL_PAGES = ["/", "/positions", "/activity"];
+
+/** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
+ *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
+ *  nothing moves when it arrives. */
+function PendingShell({ path, search }: { path: string; search: string }) {
+  return (
+    <div className="shell shell-pending">
+      <header className="top">
+        <div className="brand-lockup">
+          <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
+          <span className="pill" title="Paper trading only">PAPER</span>
+        </div>
+        <TopNav dot={null} />
+        <div className="spacer" />
+        <span className="chip engine-chip" role="status">
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: "var(--text-3)", flex: "none" }} />
+          <b>Checking…</b>
+        </span>
+        <AccountMenu />
+      </header>
+      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} /></main></div>
+      <TabBar dot={null} />
+    </div>
+  );
+}
+
 export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
@@ -359,9 +427,11 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
-  // 5 s only while the engine is live in a session; slower when the market is closed or the engine is off (lib/poll.ts).
+  const { pathname, search } = useLocation();
+  // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
+  // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
-    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data), refetchIntervalInBackground: false });
+    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: !!run && run.kind === "paper",
@@ -372,9 +442,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
   const online = useOnline();
   useTick(15_000);
+  useTabTapTop();
   const tsm = useTradingState(run?.kind === "paper");
   // Focus order: after a navigation, move focus to the page so keyboard and screen-reader users start at the content.
-  const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
@@ -384,7 +454,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
     mainRef.current?.focus({ preventScroll: true });
   }, [slotOf(pathname)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (runs.isPending) return <div className="shell"><main><Skeleton variant="dashboard" /></main></div>;
+  // S7-6 (#1646): the header and the tab bar are drawn before the run list answers; only the page area waits
+  if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   if (!run) return (
     <div className="center"><div className="card">
@@ -424,7 +495,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const md = multiDayFrom(engineDetail(o?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits
-  const limits = runLimits(lv, run.kind === "paper" ? bookLine(md?.raw, run.id) : null, dd);
+  // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
+  // and Rule (lib/endline), never the retired day rules' run drawdown
+  const limits = meterLimits(o, run, dd);
   const risk = active ? riskStatus(run, oRisk, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
@@ -443,7 +516,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
       <header className="top">
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
-          <span className="pill" title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}>PAPER</span>
+          <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
+            exp={run.kind === "paper" ? experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.experiment) ?? null : null} md={md} />
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
@@ -472,6 +546,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         )}
         <AccountMenu />
       </header>
+      {/* S7-7 (#1647): pull to refresh where the figures change during the day */}
+      {coarse && PULL_PAGES.includes(pathname) && <Suspense fallback={null}><PullToRefresh on /></Suspense>}
       {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
       {!online && (
@@ -500,20 +576,25 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
-            : <Skeleton variant="dashboard" />}
+            : <PageSkeleton page={skeletonFor(pathname, search)} />}
         </main></div>
       ) : (
         <div className="body" key="ready">
-          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
+          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
             {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
                 page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
-            <Suspense fallback={<Skeleton variant="list" />}>
+            {/* D7-1 (#1660, motion_loading_v5.md section 1): the page area is the one part that moves on a navigation
+                (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
+                a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
+            <ViewTransition default="kb-nav">
+            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} />}>
               <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </Suspense>
+            </ViewTransition>
           </main>
         </div>
       )}

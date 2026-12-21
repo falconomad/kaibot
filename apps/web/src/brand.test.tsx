@@ -29,6 +29,7 @@ import { PRESETS, SPEC } from "./lib/config";
 import { applyBlockers, itemFromCheck } from "./lib/tickers";
 import indexHtml from "../index.html?raw";
 import appCss from "./app.css?raw";
+import tsCss from "./components/tradingstate.css?raw";
 import listsCss from "./pages/lists.css?raw";
 // #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
 const css = `${appCss}\n${listsCss}`;
@@ -226,12 +227,12 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     // the header's padding leaves at least 16 px above and below the logo, on phones and above
     expect((72 - SIZE.header.phone) / 2).toBeGreaterThanOrEqual(16);
     expect((80 - SIZE.header.wide) / 2).toBeGreaterThanOrEqual(16);
-    expect(css).toMatch(/@media \(min-width: 761px\) \{[^@]*header\.top \.brand-lockup \{ margin-right: 8px; \}/);
+    expect(css).toMatch(/@media \(min-width: 761px\) \{[^@]*header\.top \.brand-lockup \{ margin-right: var\(--sp-2\); \}/);
     expect(css).toMatch(/header\.top \{[^}]*min-height: 80px;/);
     expect(css).toMatch(/header\.top \{ flex-wrap: nowrap; min-height: var\(--topbar\);/);
     expect(tokens).toMatch(/--topbar: 72px;/);
     expect(css).toMatch(/\.haltbar-wrap \{[^}]*top: var\(--topbar\)/);
-    expect(css).toMatch(/header\.top \.engine-chip::before \{[^}]*inset: 4px 0;/);
+    expect(css).toMatch(/header\.top \.engine-chip::before \{[^}]*inset: var\(--sp-1\) 0;/);
     expect(css).toMatch(/\.brand \{[^}]*min-height: 44px/);
     // on phones the larger logo takes the spacer's room, not the trading chip's label: it never truncates, its reason
     // gives way to the market's session (scripts/mobile_check.py measures 360 px)
@@ -240,7 +241,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(phone).toMatch(/header\.top \.ts-chip b \{ flex: none; \}/);
     // and from 760 px down the reason gives way to the compact "Holding · market closed" (tradingstate.dom.test.tsx)
     // (#887: hidden on screen, kept in the chip's accessible name)
-    expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \{ padding: 0 10px; \}[^\n]*\n[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \}/);
+    expect(tsCss).toMatch(/@media \(max-width: 760px\) \{\n {2}header\.top \.ts-chip \.trading-line \{ gap: 0; \}[^\n]*\n[^\n]*\n {2}header\.top \.ts-chip \.trading-reason \{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \}/);
   });
 
   it("PAPER is a tag on the wordmark's top right, half its old size, the text at the 12 px floor (25 Nov 2026)", () => {
@@ -306,10 +307,10 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(wide).toMatch(/header\.top \{ flex-wrap: nowrap; \}/);
     expect(wide).toMatch(/nav\.topnav \{ flex: none; \}/);
     expect(wide).toMatch(/header\.top \.engine-chip \{ min-width: 0; \}/);
-    expect(wide).toMatch(/header\.top \.trading-line b \{ white-space: nowrap; \}/);
+    expect(tsCss).toMatch(/@media \(min-width: 1100px\) \{ header\.top \.trading-line b \{ white-space: nowrap; \} \}/); // with the chip's code
     expect(wide).not.toMatch(/\.logo|\.brand/);
-    expect(css).toMatch(/\.trading-line \.trading-reason \{[^}]*text-overflow: ellipsis;/);
-    expect(css).toMatch(/@media \(min-width: 761px\) \{[^@]*nav\.topnav a \{ padding: 0 8px; \}/);
+    expect(tsCss).toMatch(/\.trading-line \.trading-reason \{[^}]*text-overflow: ellipsis;/);
+    expect(css).toMatch(/@media \(min-width: 761px\) \{[^@]*nav\.topnav a \{ padding: 0 var\(--sp-2\); \}/);
   });
 });
 
@@ -372,7 +373,9 @@ describe("the logo's idle motion: the point's hop and the arm's redraw in turn, 
 
   it("one 4 s cycle shared by both, from 2 s after the intro, three times and no more, on the brand easing; only transforms move", () => {
     expect(IDLE).toEqual({ cycle: 4, offset: 2, after: 2, times: 3 });
-    expect(rule(".logo-hop, .logo-arm")).toBe(` will-change: transform; animation: kb-logo-hop ${IDLE.cycle}s var(--ease) ${IDLE.after}s ${IDLE.times}; `);
+    expect(rule(".logo-hop, .logo-arm")).toBe(` will-change: transform; animation: kb-logo-hop var(--d-logo) var(--ease) calc(var(--d-logo) / 2) ${IDLE.times}; `);
+    // D7-9: the cycle is the --d-logo token, the wait half of it
+    expect(tokens).toMatch(new RegExp(`--d-logo: ${IDLE.cycle * 1000}ms;`)); expect(IDLE.after).toBe(IDLE.cycle / 2);
     expect(css).not.toMatch(/kb-logo-(hop|arm)[^;]*infinite/); // D7-17: nothing loops but the skeleton and the live dot
     expect(rule(".logo-arm")).toBe(" display: block; width: 100%; height: 100%; animation-name: kb-logo-arm; ");
     // the point's layer has the letters' own box, like the arm's and the leg's, so it is drawn exactly where it rests
@@ -434,7 +437,7 @@ describe("the logo's idle motion: the point's hop and the arm's redraw in turn, 
     expect([bigPhone, big]).toEqual([SIZE.large.phone, SIZE.large.wide]);
     expect(SIZE.large.phone).toBeGreaterThan(SIZE.header.phone);
     expect(SIZE.large.wide).toBeGreaterThan(SIZE.header.wide);
-    expect(css).toMatch(/\n\.brand-row \{ display: flex; align-items: flex-start; gap: 5px; margin-bottom: 4px; \}/);
+    expect(css).toMatch(/\n\.brand-row \{ display: flex; align-items: flex-start; gap: 5px; margin-bottom: var\(--sp-1\); \}/);
     for (const html of [render(<SignIn />), render(<Register />)]) {
       expect(html).toMatch(/<div class="brand-row">(<span class="logo-box">)?<svg class="logo logo-word logo-lg/);
     }

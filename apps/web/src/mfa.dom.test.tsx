@@ -89,7 +89,7 @@ describe("the gate's decision", () => {
   it("main.tsx asks for the code before the owner check, so nothing of the dashboard is fetched first", () => {
     expect(src).toContain("const code = !!session && needsCode(aalOf(session));");
     expect(src).toMatch(/queryFn: api\.claimOwner, enabled: !!session && !code/);
-    const ask = src.indexOf("if (code) return <MfaCode session={session} />;");
+    const ask = src.indexOf("if (code) return signing(<MfaCode session={session} />);");
     expect(ask).toBeGreaterThan(0);
     expect(ask).toBeLessThan(src.indexOf("if (owner.isPending)"));
   });

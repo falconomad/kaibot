@@ -6,8 +6,9 @@ book's chance test "incomplete" on every short registry would leave every future
 floor is known, the K missing rows are counted: each lost row was at least one configuration and could have belonged
 to any family or book idea, so K is added to the N the deflated Sharpe uses for the family and for the book's idea
 (the whole registry is then counted at the floor). The mark is scored as normal and carries the visible note
-"registry short by K rows; trials counted at the floor". Only a registry that is short with no known floor stays
-incomplete (test_1441_registry_floor.py)."""
+"registry short by K rows; at least C configurations counted for them" (S6-15: C is the larger of K and the
+configuration floor's shortfall, test_s6_15_configuration_floor.py). Only a registry that is short with no known
+floor stays incomplete (test_1441_registry_floor.py)."""
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from kaibot.evaluation.trials import Registry
 
 GATE = g3.GateV3.load(ROOT)
 RULE = "trend_momentum_gbm"
-NOTE = "registry short by 3 rows; trials counted at the floor"
+NOTE = "registry short by 3 rows; at least 3 configurations counted for them"
 
 
 def write(path, n, strategy=RULE):
@@ -83,7 +84,8 @@ def test_the_books_chance_test_counts_the_lost_rows_in_its_n():
     base = g3.book_configurations(GATE, book, Registry(rows, ("t",), 0))["configurations"]
     got = g3.book_configurations(GATE, book, Registry(rows, ("t",), 0, short="short", floor=370, missing=367))
     assert got["configurations"] == base + 367
-    assert got["short_by"] == 367 and got["note"] == "registry short by 367 rows; trials counted at the floor"
+    assert got["short_by"] == 367
+    assert got["note"] == "registry short by 367 rows; at least 367 configurations counted for them"
 
 
 def test_a_short_registry_without_a_floor_stays_incomplete():

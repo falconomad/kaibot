@@ -194,15 +194,38 @@ def load_book_limits(path: Path = DEFAULT_PATH, *, research: bool = False) -> di
     the close, so `max_overnight_pct` is 0. `research=True` (the ten-year test with SimBroker) keeps the values."""
     cfg = yaml.safe_load(path.read_text())
     md = cfg["multi_day"]["levels"]
-    overnight_ok = bool(cfg["all_levels"].get("allow_overnight", False))
+    overnight_ok = cfg["all_levels"].get("allow_overnight", False)
+    if not isinstance(overnight_ok, bool):  # #1595 R6-12: bool("false") is True; only a YAML true/false is read
+        raise ValueError(f"all_levels.allow_overnight={overnight_ok!r} must be true or false")
     out: dict[str, BookLimits] = {}
     for name in cfg["levels"]:
-        lv = dict(md[name])
-        lim = BookLimits(**{k: (int(v) if k == "max_names" else float(v)) for k, v in lv.items()})
+        lim = BookLimits(**_book_fields(name, dict(md[name])))
         if not (research or overnight_ok):
             lim = BookLimits(**{**lim.__dict__, "max_overnight_pct": 0.0})
         validate_book(lim)
         out[name] = lim
+    return out
+
+
+BOOK_OPTIONAL = ("max_index_pct",)  # absent = its default (0: no index fund), the tightest value
+
+
+def _book_fields(level: str, lv: dict) -> dict:
+    """#1595 (audit 6, R6-12): a level's `multi_day` book values, strictly. Every BookLimits field but
+    BOOK_OPTIONAL must be there (a missing key no longer takes the dataclass default, which may be looser); each is
+    a real number (a YAML boolean or text is refused, `float(true)` was 1.0); `max_names` a whole number. Unknown
+    keys are refused by BookLimits itself. Ceilings are then checked by `validate_book`."""
+    fields = [f for f in BookLimits.__dataclass_fields__ if f not in BOOK_OPTIONAL]
+    missing = [f for f in fields if f not in lv]
+    if missing:
+        raise ValueError(f"multi_day.levels.{level}: missing {', '.join(missing)}")
+    out = {}
+    for k, v in lv.items():
+        if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
+            raise ValueError(f"multi_day.levels.{level}.{k}={v!r} must be a number")
+        if k == "max_names" and float(v) != int(v):
+            raise ValueError(f"multi_day.levels.{level}.max_names={v!r} must be a whole number")
+        out[k] = int(v) if k == "max_names" else float(v)
     return out
 
 

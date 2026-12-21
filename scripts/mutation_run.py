@@ -20,6 +20,9 @@ empty results file, so no score was posted. Since then:
 - a target of tests/mutation/targets.toml may have `shards = N`: its functions are split into N parts of about the
   same number of mutants (mutmut's own mutant names, largest function first, into the part with fewest), and each
   part runs in its own job (`run TARGET --shard I/N`, mutmut given that part's functions). `plan` prints the jobs;
+- audit 6 T6-4 (#1685): a target may name `functions` (fnmatch patterns over mutmut's mangled names, such as
+  `xǁLiveDailyǁ_gate_check` or `xǁ_Gateǁ*`): only their mutants are run and reported, so a 4,000-line module can
+  be a target by the functions that send orders. A pattern that matches no function stops the run (a rename);
 - each part reports only its own mutants, and `complete` means every one of them was tried;
 - no file a test writes may grow past MAX_FILE_BYTES (a mutant that makes a journal grow without end is killed by
   the failed write, not by the disk);
@@ -466,11 +469,26 @@ def unit_pattern(mod: str, unit: str) -> str:
     return f"{mod}.{f}__mutmut_*{d}"
 
 
+def chosen(weights: dict[str, int], functions: list[str] | None) -> dict[str, int]:
+    """Audit 6 T6-4 (#1685): a target of a large file may name the functions it mutates (`functions`, fnmatch
+    patterns over mutmut's mangled names, e.g. `xǁLiveDailyǁ_gate_check` or `xǁ_Gateǁ*`); the rest of the file is
+    left to other tests. No `functions`: every function. A pattern that matches nothing is an error (a rename would
+    otherwise drop a function from the weekly run without a word)."""
+    if not functions:
+        return weights
+    unmatched = [p for p in functions if not any(fnmatchcase(f, p) for f in weights)]
+    if unmatched:
+        raise SystemExit(f"functions {unmatched} match no function of the target (renamed?)")
+    return {f: w for f, w in weights.items() if any(fnmatchcase(f, p) for p in functions)}
+
+
 def part_names(target: dict, i: int, n: int) -> tuple[set[str], list[str]]:
-    """Part i of n: its units (`units`) and the mutant name patterns mutmut is given."""
-    if n == 1:
+    """Part i of n: its units (`units`) and the mutant name patterns mutmut is given (none: the whole file)."""
+    functions = target.get("functions")
+    if n == 1 and not functions:
         return set(), []
-    mine = split(units(function_weights(ROOT / target["source"]), n), n)[i - 1]
+    weights = chosen(function_weights(ROOT / target["source"]), functions)
+    mine = split(units(weights, n), n)[i - 1]
     mod = module_of(target["source"])
     return set(mine), [unit_pattern(mod, u) for u in mine]
 
@@ -490,14 +508,14 @@ def run(name: str, minutes: float, jobs: int, out: Path, work: Path | None = Non
     try:
         prepare(name, target, work)
         functions, names = part_names(target, i, n)
-        if n > 1 and not functions:
+        if (n > 1 or target.get("functions")) and not functions:
             raise SystemExit(f"{rid}: this part has no function (more parts than functions?)")
         stopped: dict = {}
         with open(out / f"{rid}.log", "w") as log:
             complete, took = run_mutmut(work, minutes, jobs, log, work / "mutants" / (target["source"] + ".meta"),
                                         names, stopped)
         res = results(work, target["source"])
-        if n > 1:  # the file's results hold every part's mutants: keep this part's
+        if names:  # the file's results hold every part's (or function's) mutants: keep this part's
             res = {k: v for k, v in res.items() if any(fnmatchcase(k, pat) for pat in names)}
         complete = complete and bool(res) and all(v != "not checked" for v in res.values())
         if not res or all(v == "not checked" for v in res.values()) and took < minutes * 60 - 5 and not stopped:

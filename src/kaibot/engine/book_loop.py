@@ -18,6 +18,10 @@ entry, no stop management, no agent room, no shadow rule. That path is engine/in
 live process builds only with `intraday.enabled: true`; its tick runs these same steps in this same order around
 its own.
 
+A minute completed while the clocks disagreed (a skew: no new order) whose number the first pass after the
+clocks agree reads again (this machine's clock was fast and was set) runs its sync and send steps then, once, and
+nothing else of it (#1510: the send used to wait a pass; at the window's last pass, a whole session).
+
 Order of sync and send (M9 1.5, QA-Ops on #484, unchanged): they run first only when the minute just before was
 completed (`done_m == m - 1`). On the first tick after a (re)start, or after a minute whose checks raised, the
 engine's state is older than a minute or was never checked (a daily stop, a book end or a drift first seen now):
@@ -79,6 +83,12 @@ def tick(eng) -> dict:
         eng._md_send_steps(d, sync=True)  # ---- sync, send
     fresh = eng._market_update(now)  # the holdings' marks, for the risk step
     if m < 0 or m == d.done_m:
+        if m >= 0 and d.done_skewed and eng.clock_skew is None:
+            # #1510 (soak seed 966754654, invariant 11): the minute was completed while the clocks disagreed (this
+            # machine's clock fast: no new order went out). The clocks agree again on the same minute: its send
+            # steps run now, once; the rest of the minute is not lived twice
+            d.done_skewed = False
+            eng._md_send_steps(d, sync=True)
         return eng._data_status(eng._status(m), fresh)  # this minute's work is complete: never run twice
     d.last_m = m
     eng._sync_orders()  # ---- reconcile: full-flatten sales the order manager finished
@@ -98,4 +108,5 @@ def tick(eng) -> dict:
         d.flattened = True
     eng._ledger(eq)  # ---- ledger
     d.done_m = m
+    d.done_skewed = eng.clock_skew is not None  # #1510: a skew held this minute's new orders
     return eng._data_status(eng._status(m), fresh)

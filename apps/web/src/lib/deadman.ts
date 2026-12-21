@@ -49,7 +49,7 @@ export function deadmanCheck(d: Health["deadman"], state: DeadmanState | null | 
     keys = KEYS_TEXT[state.keys.verdict] ?? state.keys.verdict;
   } else {
     problems = [];
-    if (!d.armed) problems.push("no paper keys in Vault");
+    if (!d.armed) problems.push("no paper keys stored");
     else problems.push(state === null ? "its paper keys are not checked with the broker (migration 0093 not applied)"
       : "its paper keys are being checked with the broker");
     for (const j of DEADMAN_JOBS) {

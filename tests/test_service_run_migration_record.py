@@ -60,8 +60,10 @@ def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, 
     bindir = tmp_path / "bin"
     bindir.mkdir()
     psql = bindir / "psql"
-    psql.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$PSQL_ARGV\"\ncat <<'EOF'\n"
-                    + "".join(f"{v}\t{n}\n" for v, n in rows) + "EOF\n")
+    # B6-9 (#1588): the `net` question gets $NET_ANSWER (default: closed to anon and authenticated)
+    psql.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$PSQL_ARGV\"\n"
+                    "case \"$*\" in *has_schema_privilege*) printf '%s\\n' \"${NET_ANSWER:-f\tf\tf}\"; exit 0 ;; esac\n"
+                    "cat <<'EOF'\n" + "".join(f"{v}\t{n}\n" for v, n in rows) + "EOF\n")
     psql.chmod(psql.stat().st_mode | stat.S_IXUSR)
     env = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
            "KAIBOT_ENV_FILE": str(env_file), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_DAILY_FETCH": "0",
@@ -138,6 +140,19 @@ def test_once_set_up_a_difference_is_a_fail_ping(tmp_path, pings):
     assert "WARNING" not in r.stdout
     assert [p for p, _ in got] == ["/uuid/fail"], got
     assert "kaibot daily job failed: migration_record" in got[0][1]
+
+
+def test_b6_9_anon_usage_on_net_is_a_fail_ping(tmp_path, pings):
+    """Audit 6 B6-9 (#1588): `anon` with USAGE on `net` (or EXECUTE on net.http_post for anon or authenticated) fails
+    the Saturday run, so adding `net` to the exposed schemas can never go unnoticed while #892 is open."""
+    repo, env = _repo(tmp_path, ROWS)
+    url, got = pings
+    r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url, "KAIBOT_MIGRATIONS_PGSERVICE": "kaibot-prod",
+                      "NET_ANSWER": "t\tf\tf"})
+    assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout, r.stdout + r.stderr
+    log = (repo / "logs" / "migration_record.log").read_text()
+    assert "net: anon has USAGE on schema net" in log and "migration record: 1 differences" in log
+    assert [p for p, _ in got] == ["/uuid/fail"], got
 
 
 def test_once_set_up_a_connection_failure_is_a_fail_ping(tmp_path, pings):

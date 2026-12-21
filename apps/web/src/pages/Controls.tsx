@@ -77,7 +77,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
       <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.{" "}
         {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start over… is under Settings › Runs.</p> : (
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
           <button className="full-sm" disabled={cmd.isPending} aria-busy={toggling || undefined} onClick={() => send(pc.kind)}>{toggling ? "Sending…" : pc.label}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
@@ -85,7 +85,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
         </div>
       )}
       {(() => { const l = pauseLine({ paused, pending: pendingNow, sentAt, appliedAt });
-        return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "8px 0 0" }}>{l.text}</p> : null; })()}
+        return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "var(--sp-2) 0 0" }}>{l.text}</p> : null; })()}
       <FlattenSheet open={confirm && flat === "none" && !ended} onClose={() => setConfirm(false)} run={run} overview={overview}
         stocks={book.data ? book.data.positions.filter((p) => p.qty > 0).length : null}
         value={book.data ? book.data.invested ?? bookTotals(book.data).invested : null}

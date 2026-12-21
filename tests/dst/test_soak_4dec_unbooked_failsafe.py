@@ -20,6 +20,10 @@ from world import D1, D2, Outage, et, run_scenario
 from kaibot.broker.faulty import Forced
 from kaibot.engine.core import Engine
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): these seeds' story is a fail-safe stop on the live rule, which the fail-safes no
+# longer place (and the engine now cancels at its next sync): the world they were found in (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 
 def _scenario(book_loop: bool):
     return quiet({D1: ("B",)}, watchdog=True, flatten=et(D2, "15:51"), book_loop=book_loop,

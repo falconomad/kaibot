@@ -165,3 +165,19 @@ Extend `apps/web/src/tokens.lint.test.ts` (#1371); no new tool.
 
 1. Approve: 6, 10, 14, 18 and 22 px are not steps; between blocks they round up, inside controls down.
 2. Approve the five interface speeds (120 / 200 / 240 / 320 ms and the 440 ms spring).
+
+## Progress
+
+- Batch 1 (#1820, 18 Dec): tokens, utility classes, ratchet lint.
+- 21 Dec (D7-9 batch "lazy screens"): every stylesheet that loads with its own page, and the inline styles of ten
+  components and pages no open pull request touches: `rules.css`, `rule.css`, `results.css`, `notices.css`,
+  `ruletrack.css`, `bars.css`, `headlines.css`, `earnings.css`, `since.css`, `resultchart.css`; MfaCard, PushCard,
+  ReconcileAccept, Skeleton, Onboarding, Controls, ListHistory, Member, CodeEntry, PotChart's table button. Mapped by
+  section 2 (gap and margin up, a control's padding down, offsets to the nearer step, ties down). The selected choice
+  tile and level card (`rules.css`, `rule.css`) drew their 2 px frame by a 2 px border and 1 px less padding; they now
+  keep the 1 px border and add a 1 px inset ring, so the text does not move when one is chosen.
+  Not yet: `app.css` and the other first-load stylesheets (the first-load CSS is over its 18.0 kB budget on main until
+  #1860 lands, and a token is longer than a literal), `lists.css` (open #1844, #1851), and the inline styles of pages
+  open pull requests change. The baseline is regenerated (`UPDATE_BASELINE=1`), so an open pull request that adds a
+  literal to one of these files now has to use the token on rebase. `app.css` (357 after #1848 and #1849, re-based by
+  #1865) comes down in the next batch, on top of #1860, which moves part of it out and frees first-load CSS room.

@@ -69,6 +69,7 @@ import plistlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -800,6 +801,81 @@ INSTALLED = (("scripts/auto_release.py", "auto_release.py"), ("scripts/healthche
              ("src/kaibot/ingest/nyse_sessions.py", "nyse_sessions.py"))  # the calendar first, this file last
 
 
+# Audit 6 O6-1 (#1549): no person reviews a change to this job before it replaces itself (owner decision #1274:
+# merges stay autonomous while the account is paper only). So the copy that is installed now checks the new copy's
+# behaviour before it lets it in: imported in a separate interpreter (-I, the new files only), it must still refuse
+# every 09:00-16:15 New York time and the send window on the next three weeks' sessions, still refuse a hand-made
+# tag (no release-workflow record, a tagger that is not GitHub Actions, fewer than 1,000 soak seeds) even when every
+# GitHub answer is green, still ask `provenance` in `candidates`, and keep the 1,000-seed floor. A copy that fails
+# is not installed and the job's check gets a /fail; the installed copy keeps working. This is a floor that catches
+# a gate removed by mistake, not a review: a change written to pass it would pass.
+VET_REFUSED = "self-update refused"
+VET_PROBE = r"""
+import inspect, sys
+from datetime import date, datetime, time, timedelta
+sys.path.insert(0, sys.argv[1])
+import auto_release as a
+bad = []
+start = date.fromisoformat(sys.argv[2])
+days = [start + timedelta(days=i) for i in range(21)]
+sessions = [d for d in days if a.nyse.is_session(d)]
+if len(sessions) < 5:
+    bad.append(f"only {len(sessions)} sessions in the three weeks from {start}")
+for d in sessions:
+    for hh, mm in ((9, 0), (9, 30), (11, 0), (13, 0), (15, 50), (15, 59), (16, 10)):
+        t = datetime.combine(d, time(hh, mm), a.ET)
+        if a.window(t)[0] or a.fits(t - timedelta(minutes=5), 10):
+            bad.append(f"window() lets it act at {t:%Y-%m-%d %H:%M} New York")
+            break
+if getattr(a, "MIN_SOAK_SEEDS", 0) < 1000:
+    bad.append(f"MIN_SOAK_SEEDS is {getattr(a, 'MIN_SOAK_SEEDS', None)}, below 1000")
+day = sessions[0] if sessions else start
+tag, sha = f"rel-{day:%Y%m%d}-1", "a" * 40
+green = {"path": ".github/workflows/release.yml", "head_branch": "main", "event": "schedule",
+         "status": "completed", "conclusion": "success", "created_at": f"{day}T21:00:00Z", "head_sha": sha,
+         "jobs": [{"name": "tag", "status": "completed", "conclusion": "success", "id": 1}]}
+def api(path, *args, **kw):
+    if "dst.yml" in path or path.endswith("/2"):
+        return {**green, "path": ".github/workflows/dst.yml", "created_at": f"{day}T20:00:00Z"}
+    return green
+good = f"commit: {sha}\nmade-by: release workflow run 1\nsoak-run: 2\nsoak-seeds: 1000 (0 failed)\n"
+bot = "41898282+github-actions[bot]@users.noreply.github.com"
+for why, msg, tagger in (("no release-workflow record", f"commit: {sha}\n", bot),
+                         ("a tagger that is not GitHub Actions", good, "someone@example.com"),
+                         ("999 soak seeds", good.replace("1000 (0", "999 (0"), bot)):
+    try:
+        verdict = a.provenance(tag, msg, sha, tagger, api=api)
+    except Exception as e:
+        verdict = f"raised {type(e).__name__}"
+    if verdict is None:
+        bad.append(f"provenance accepts a tag with {why}")
+if a.ci_record("", sha) is None:
+    bad.append("ci_record accepts a tag without a record")
+if "provenance(" not in inspect.getsource(a.candidates):
+    bad.append("candidates() no longer asks provenance")
+print("\n".join(bad) if bad else "ok")
+sys.exit(1 if bad else 0)
+"""
+
+
+def vet_job(files: dict[str, str], today: datetime | None = None) -> str | None:
+    """None when the new copy (`files`: name -> text, as INSTALLED) keeps the gates above; else what it lost."""
+    with tempfile.TemporaryDirectory(prefix="kaibot-vet-") as tmp:
+        for name, text in files.items():
+            (Path(tmp) / name).write_text(text, encoding="utf-8")
+        start = (today or datetime.now(UTC)).astimezone(ET).date()
+        try:
+            p = subprocess.run([sys.executable, "-I", "-c", VET_PROBE, tmp, start.isoformat()], cwd=tmp,
+                               capture_output=True, text=True, timeout=120,
+                               env={k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TZ")})
+        except (OSError, subprocess.SubprocessError) as e:
+            return f"the new copy could not be checked ({type(e).__name__})"
+    if p.returncode == 0 and p.stdout.strip() == "ok":
+        return None
+    lines = [ln for ln in (p.stdout + p.stderr).splitlines() if ln.strip()]
+    return "; ".join(lines[-3:])[:300] or f"the check ended with code {p.returncode}"
+
+
 def install_home() -> Path:
     """The installed job's folder: this file's own when it is the installed copy (SOURCE beside it), else
     KAIBOT_AUTO_RELEASE_HOME or the installer's default."""
@@ -843,6 +919,9 @@ def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> t
     v = run(["bash", "scripts/release.sh", "--verify", pin], repo, 60, env={"GIT_OPTIONAL_LOCKS": "0"})
     if v.returncode != 0:
         return False, f"release.sh --verify {pin}: {last_line(v.stdout + v.stderr)}"
+    lost = vet_job(files)
+    if lost:
+        return False, f"{VET_REFUSED}: {pin}'s auto_release.py fails the installed copy's check ({lost})"
     for name, text in files.items():
         tmp = home / f"{name}.tmp"
         tmp.write_text(text, encoding="utf-8")
@@ -1013,6 +1092,11 @@ class Job:
             self.log(why)
         if done:
             self.action(why)
+        elif why.startswith(VET_REFUSED) and read(self.repo / STATE / "vet") != why:
+            (self.repo / STATE).mkdir(parents=True, exist_ok=True)
+            (self.repo / STATE / "vet").write_text(why + "\n")  # one alarm per refused copy, not one per run
+            self.log(why)
+            self.alarm(why)
 
     # -- the promotion
     def wait_healthy(self, tag: str, commit: str, offset: int) -> tuple[bool, str]:
@@ -1158,6 +1242,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"auto-release refresh: {why}")
             if done:
                 job.action(why)
+            elif why.startswith(VET_REFUSED):
+                job.log(why)
+                job.alarm(why)
             return 0
         finally:
             fcntl.flock(fd, fcntl.LOCK_UN)

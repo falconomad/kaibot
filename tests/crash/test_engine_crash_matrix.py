@@ -21,8 +21,27 @@ PHASES = ("before", "after")
 SLICES = 4
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _watchdog_intraday_on():
+    """#1713 (audit 6, E36-7 #1544): with the intraday path off (config/profiles.yaml, the live default) the watchdog
+    sells no shares the book does not show. The `two_sleeves` case is about booking such a sale to both sleeves
+    (#855) and the kills around it, so the matrix runs the watchdog with the intraday path on (the only case with a
+    watchdog). The live default is tested by `test_two_sleeves_with_the_intraday_path_off_sells_nothing` below."""
+    from kaibot.engine.watchdog import Watchdog
+
+    real = Watchdog.__init__
+
+    def init(self, *a, **k):
+        k.setdefault("intraday", True)
+        real(self, *a, **k)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Watchdog, "__init__", init)
+        yield
+
+
 @pytest.fixture(scope="module")
-def baselines():
+def baselines(_watchdog_intraday_on):
     return {name: run(case) for name, case in CASES.items()}
 
 
@@ -105,3 +124,25 @@ def test_a_two_sleeve_booking_without_its_shared_record_is_found(baselines, monk
     k = _sleeve_pairs(baselines["two_sleeves"])[0]
     o = run(CASES["two_sleeves"], k, "after")
     assert any("are not the venue's" in v for v in o.violations), o.violations
+
+
+def test_two_sleeves_with_the_intraday_path_off_sells_nothing(monkeypatch):
+    """#1713 (audit 6, E36-7 #1544): the live default. B's fills are hidden from the book, so at D2's close the
+    watchdog sees 46 shares no sleeve explains: they are multi-day shares, so it lists them and sells none (the old
+    run sold them and booked the sale to both sleeves). The run stays clean and B leaves by the rules' own sales,
+    one per sleeve, once its fills are booked."""
+    from kaibot.engine.watchdog import Watchdog
+
+    real = Watchdog.__init__
+
+    def init(self, *a, **k):
+        k["intraday"] = False
+        real(self, *a, **k)
+
+    monkeypatch.setattr(Watchdog, "__init__", init)
+    o = run(CASES["two_sleeves"])
+    assert o.violations == [] and o.fired == [], o.violations
+    assert not _sleeve_pairs(o)
+    b_sells = [w for w, _ in o.effects if w.startswith("venue.submit B sell")]
+    assert len(b_sells) == 2 and all("-B-20260805-sell-" in w for w in b_sells), b_sells
+    assert sorted(o.end) == ["C"]  # as the run with the watchdog sale ends

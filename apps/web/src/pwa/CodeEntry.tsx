@@ -29,7 +29,7 @@ export default function CodeEntry({ email, action = "Sign in" }: { email: string
     setState(error ? "error" : "idle");
   }
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--sp-4)" }}>
       <label className="cap" htmlFor={id}>Code from the email</label>
       <input id={id} ref={field} type="text" inputMode="numeric" autoComplete="one-time-code" autoCapitalize="off"
         autoCorrect="off" spellCheck={false} value={code}

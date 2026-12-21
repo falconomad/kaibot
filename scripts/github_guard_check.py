@@ -18,6 +18,16 @@ It asks GitHub's REST API through `gh api` (GET only; gh's own sign-in, never a 
    it must be that account and not the owner. Without it, a session signed in as the owner gets a WARNING: agents
    that act as the owner make the owner's review meaningless (they could approve their own changes).
 
+5. main's ruleset still blocks deletion and force pushes and still requires the checks REQUIRED_CHECKS (audit 6
+   O6-1, #1549): while merges need no person (below), these and the green checks are all that stand between a pull
+   request and main, so a ruleset that lost one is a FAILED.
+
+`--ci` (the weekly .github/workflows/guard.yml, audit 6 O6-1): the owner decided in #1274 (14 Dec 2026) that merges
+stay without a human review while the account is paper only (option A; option B, the agents' own identity and the
+owner's review, in January). So the two review checks of 2 print ACCEPTED, not FAILED; every other check still
+fails the run. The interaction limit needs an admin token to read: unreadable there is a WARNING, and the identity
+check is left out (the workflow's token is GitHub Actions', not a person's).
+
 Stdlib only. Prints no token. Runbook: docs/ops/github_identity.md.
 """
 
@@ -41,6 +51,8 @@ REQUIRED_PATHS = (
     "/scripts/install_service.sh", "/scripts/build_image.sh", "/compose.yaml", "/CLAUDE.md", "/.claude/",
 )
 RENEW_WARN = timedelta(days=14)
+REQUIRED_CHECKS = ("python", "python-tests (1/2)", "python-tests (2/2)", "web")
+ACCEPTED_DECISION = "owner decision #1274: no human review while paper only; option B in January (#1549)"
 
 
 def gh_get(path: str, run=subprocess.run):
@@ -101,6 +113,30 @@ def check_ruleset(run) -> list[str]:
     return out or ["OK: main requires a pull request with a code owner's approval"]
 
 
+def check_required(run) -> list[str]:
+    """Audit 6 O6-1 (#1549): the rules that still stand when no person reviews."""
+    rules, why = gh_get(f"repos/{REPO}/rules/branches/main", run)
+    if rules is None:
+        return [f"FAILED: main's rules cannot be read ({why})"]
+    kinds = {r.get("type") for r in rules}
+    out = [f"FAILED: main's rules no longer block {what}" for kind, what in
+           (("deletion", "deleting main"), ("non_fast_forward", "force pushes to main")) if kind not in kinds]
+    have = {c.get("context") for r in rules if r.get("type") == "required_status_checks"
+            for c in (r.get("parameters") or {}).get("required_status_checks") or []}
+    missing = [c for c in REQUIRED_CHECKS if c not in have]
+    if missing:
+        out.append(f"FAILED: main's rules no longer require the check(s) {', '.join(missing)}: a pull request can "
+                   "merge without them")
+    return out or [f"OK: main blocks deletion and force pushes and requires {', '.join(REQUIRED_CHECKS)}"]
+
+
+def accept(lines: list[str]) -> list[str]:
+    """--ci: the two review checks the owner accepted are ACCEPTED, not FAILED."""
+    return [f"ACCEPTED ({ACCEPTED_DECISION}): {ln.removeprefix('FAILED: ')}"
+            if ln.startswith("FAILED: main's ruleset") and ("review" in ln or "approval" in ln) else ln
+            for ln in lines]
+
+
 def check_codeowners(root: Path = ROOT) -> list[str]:
     owned = codeowners(root)
     out = []
@@ -133,9 +169,16 @@ def check_identity(run, agent_login: str | None) -> list[str]:
 def main(argv=None, run=subprocess.run, now: datetime | None = None, root: Path = ROOT) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--agent-login", help="the agents' machine account: the identity this session must use")
+    ap.add_argument("--ci", action="store_true", help="the weekly workflow: review checks ACCEPTED (#1274), no "
+                    "identity check, an unreadable interaction limit is a WARNING")
     a = ap.parse_args(argv)
-    lines = [*check_limit(run, now or datetime.now(UTC)), *check_ruleset(run), *check_codeowners(root),
-             *check_identity(run, a.agent_login)]
+    limit = check_limit(run, now or datetime.now(UTC))
+    if a.ci:
+        limit = [f"WARNING: {ln.removeprefix('FAILED: ')} (the workflow's token cannot read it)"
+                 if ln.startswith("FAILED: interaction limit: cannot be read") else ln for ln in limit]
+    review = accept(check_ruleset(run)) if a.ci else check_ruleset(run)
+    lines = [*limit, *review, *check_required(run), *check_codeowners(root),
+             *([] if a.ci else check_identity(run, a.agent_login))]
     for ln in lines:
         print(ln)
     bad = sum(ln.startswith("FAILED") for ln in lines)

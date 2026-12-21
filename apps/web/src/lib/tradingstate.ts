@@ -63,7 +63,7 @@ import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop"
 
 export { type HealthEvent, JOURNAL_REASON, journalDamaged };
 
-export type TradingKind = "buying" | "holding" | "selling_only" | "stopped" | "not_running" | "offline" | "unknown";
+export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "offline" | "unknown";
 export type TradingTone = "ok" | "calm" | "warn" | "red";
 
 export interface TradingState {
@@ -84,7 +84,7 @@ export interface TradingState {
 }
 
 export const LABEL: Record<TradingKind, string> = {
-  buying: "Buying", holding: "Holding", selling_only: "Selling only", stopped: "Stopped", not_running: "Not running",
+  buying: "Buying", running: "Running", holding: "Holding", selling_only: "Selling only", stopped: "Stopped", not_running: "Not running",
   offline: "Offline", unknown: "State unknown",
 };
 export const UNKNOWN = "reason not reported";
@@ -194,7 +194,9 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   if (state === "error") return make("holding", "an engine error, retrying", "warn");
   if (state === "starting" || state === "preparing") return make("holding", "starting up", "calm");
   if (state === "idle") return make("holding", "no run trading", "calm");
-  if (state === "market_closed") return make("holding", "market closed", "calm");
+  // S7-11 (#1651): the normal states read "Running" ("Holding" read as "on hold" next to "All good. kaibo is running.");
+  // "Holding" stays for a run that holds and may not buy (a market filter, an unreported reason, a run not trading yet).
+  if (state === "market_closed") return make("running", "market closed", "calm");
   if (state !== "trading" && state !== "managing") return make("holding", "state not reported", "warn");
 
   // rule 14: in a session. "Nothing blocks" is the engine's to say, never this page's guess.
@@ -202,7 +204,7 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   if (!md) return state === "trading" ? make("buying", NOTHING_BLOCKS, "ok") : make("holding", UNKNOWN, "calm");
   if (sendingNow(rules, now)) return make("buying", "orders are going out now", "ok");
   if (marketFilterOff(d.multi_day)) return make("holding", "market filter off", "calm");
-  return make("holding", NOTHING_BLOCKS, "calm");
+  return make("running", NOTHING_BLOCKS, "calm");
 }
 
 /** Blocks that are a problem for the owner to look at, not a state the owner chose. */
@@ -252,7 +254,7 @@ export const MARKET_TINY: Record<MarketSession, string> = {
 };
 /** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
 export const LABEL_TINY: Record<TradingKind, string> = {
-  buying: "Buying", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
+  buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
   offline: "Offline", unknown: "Unknown",
 };
 const PRE_MIN = 4 * 60;

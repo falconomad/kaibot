@@ -37,7 +37,7 @@ describe("the words", () => {
     expect(verdictText(t)).toBe("Not judged yet.");
     expect(verdictText({ ...t, verdict: "tracking" })).toBe("Live trading is tracking the test.");
     expect(verdictText({ ...t, verdict: "not_tracking" })).toBe("Live trading is not tracking the test.");
-    expect(gapText(t)).toBe("Average gap 70.8 bp a session over 3 sessions (allowed: 10 bp).");
+    expect(gapText(t)).toBe("Average gap 0.71% a day over 3 trading days (allowed: 0.10%).");
     expect(ageText(t, new Date("2026-12-11T12:00:00Z"))).toEqual({ stale: false, text: "From the report of Fri 4 Dec. 5 later sessions wait for the next weekly report." });
     expect(ageText({ ...t, newer: 1 }, new Date("2026-12-14T12:00:00Z"))).toEqual({ stale: true, text: "From the report of Fri 4 Dec, 10 days old. 1 later session waits for the next weekly report." });
   });

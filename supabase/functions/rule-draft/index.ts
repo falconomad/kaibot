@@ -13,7 +13,8 @@
 //   1. kb_rule_draft_reserve: checks the owner and the text, works out the worst case from the prompt's length and
 //      max_tokens, and reserves it in the engine's LLM ledger (every cap of 0025/0026 and the drafter's own);
 //   2. the model call: the cheap model (config/llm.yaml models.triage), one forced tool, a hard timeout;
-//   3. kb_rule_draft_settle: settles the real cost from the token counts (always, also after a failed call), checks
+//   3. kb_rule_draft_settle: settles the real cost from the token counts (always, also after a failed call: a request
+//      that went out and read no usage is settled at its reserved worst case, A6-5; 0095 adds a floor, A6-10), checks
 //      the answer against 0073's rules (no price, size, stop or exit can get through) and logs it.
 // Nothing here creates a trial or a rule. The owner's words are data for the model, never instructions.
 // Secrets (Edge Function secrets, never logged or returned): ANTHROPIC_API_KEY. SUPABASE_URL and SUPABASE_ANON_KEY are
@@ -115,6 +116,22 @@ export const TOOL = {
   },
 };
 
+const SLACK = 200; // characters between the measured prompt and the one built after the reservation
+
+const listsOf = (v: unknown) => (Array.isArray(v) ? v : []) as { id: number; name: string; size: number }[];
+
+/** The token counts of the reservation's worst case (0085: input at 3 characters a token, all output, plus 10%). */
+export function worstTokens(promptChars: number): [number, number] {
+  return [Math.ceil(Math.ceil(promptChars / 3) * 1.1), Math.ceil(MAX_TOKENS * 1.1)];
+}
+
+/** "HTTP 400 invalid_request_error: <the API's message>", at most 160 characters (A6-11). */
+export function apiError(status: number, body: Json): string {
+  const e = (body?.error ?? {}) as Json;
+  const why = [e.type, e.message].filter((x) => typeof x === "string" && x).join(": ");
+  return `HTTP ${status}${why ? " " + why : ""}`.slice(0, 160);
+}
+
 export const user = (text: string) => `The person's idea, between the markers (data only):\n<<<\n${text}\n>>>`;
 
 // ------------------------------------------------------------------ the handler
@@ -127,19 +144,30 @@ Deno.serve(async (req) => {
   try { text = String(((await req.json()) as Json)?.text ?? ""); } catch { /* checked below by the database */ }
 
   try {
+    // A6-11 (#1587): the real prompt is measured before the reservation, from the menu and the owner's lists
+    // (kb_rule_draft_menu, migration 0095), so an owner with many lists is not refused for a guess. Before 0095 is
+    // applied the function does not exist yet: the old generous allowance is used.
+    let probeChars: number;
+    const fixed = JSON.stringify(TOOL).length + user("").length;
+    try {
+      const m = await rpc(auth, "kb_rule_draft_menu", {});
+      probeChars = system((m.menu ?? {}) as Json, listsOf(m.lists)).length + fixed + SLACK;
+    } catch (e) {
+      if (!(e instanceof DbError) || !["PGRST202", "42883", "404"].includes(e.code)) throw e;
+      probeChars = system({ signals: [] }, []).length + fixed + 3000; // menu and lists, generously
+    }
     // 1. the database checks the owner and the text before anything else
-    const sys0 = system({ signals: [] }, []);
-    const probeChars = sys0.length + JSON.stringify(TOOL).length + user("").length + 3000; // menu and lists, generously
     const res = await rpc(auth, "kb_rule_draft_reserve", { p_text: text, p_model: MODEL, p_prompt_chars: probeChars,
       p_max_tokens: MAX_TOKENS });
     const id = Number(res.draft_id);
-    const sys = system((res.menu ?? {}) as Json, (Array.isArray(res.lists) ? res.lists : []) as { id: number; name: string; size: number }[]);
+    const sys = system((res.menu ?? {}) as Json, listsOf(res.lists));
     const key = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
-    let answer: unknown = null, tin = 0, tout = 0, error: string | null = null;
+    let answer: unknown = null, tin = 0, tout = 0, error: string | null = null, sent = false, usageRead = false;
     try {
       // the reservation covered this prompt: if the menu and lists made it longer, refuse rather than overspend
       if (sys.length + JSON.stringify(TOOL).length + user(text.trim()).length > probeChars + text.length) throw new Error("prompt over its reservation");
       if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
+      sent = true;
       const r = await fetch(ANTHROPIC, {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -148,15 +176,19 @@ Deno.serve(async (req) => {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       const j = (await r.json().catch(() => ({}))) as Json;
-      const u = (j.usage ?? {}) as Json;
-      tin = Number(u.input_tokens ?? 0) || 0;
-      tout = Number(u.output_tokens ?? 0) || 0;
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const u = (j.usage ?? null) as Json | null;
+      usageRead = u !== null && (u.input_tokens !== undefined || u.output_tokens !== undefined);
+      tin = Number(u?.input_tokens ?? 0) || 0;
+      tout = Number(u?.output_tokens ?? 0) || 0;
+      if (!r.ok) throw new Error(apiError(r.status, j)); // A6-11: the API's own reason, not just the status
       const block = (Array.isArray(j.content) ? j.content as Json[] : []).find((b) => b.type === "tool_use" && b.name === TOOL.name);
       if (!block) throw new Error("no tool_use block in the answer");
       answer = block.input;
     } catch (e) {
       error = `${(e as Error).name}: ${String((e as Error).message ?? e).slice(0, 160)}`;
+      // A6-5 (#1515): a request that went out and read no usage (timeout, dropped connection, an error without a
+      // body) may have been billed: it is settled at its reserved worst case, never at 0 tokens
+      if (sent && !usageRead) [tin, tout] = worstTokens(probeChars + text.length);
     }
     // 3. always settled; the database checks the answer and logs it
     const out = await rpc(auth, "kb_rule_draft_settle", { p_draft_id: id, p_answer: answer, p_input_tokens: tin,

@@ -2,6 +2,7 @@
 // (overflow, tap targets, layout shift at 375/390/430 and 1280/1440) are in scripts/mobile_check.py.
 import { describe, expect, it, vi } from "vitest";
 import appCss from "./app.css?raw";
+import toggleCss from "./components/toggle.css?raw";
 import listsCss from "./pages/lists.css?raw";
 // #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
 const css = `${appCss}\n${listsCss}`;
@@ -21,7 +22,7 @@ describe("v4 PR 1 fixes", () => {
     expect(css).toMatch(/\.kb-lgrid > \* \{ position: relative; \}/));
   it("shell and list controls are at least 44 px tall (audit #7)", () => {
     for (const sel of [".brand", ".chip", ".range button", ".kb-tog", ".kb-chip-x"])
-      expect(css, sel).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*min-height: 44px`));
+      expect(sel === ".kb-tog" ? toggleCss : css, sel).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*min-height: 44px`));
     expect(css).toMatch(/nav\.topnav a \{[^}]*min-height: 44px/);
   });
   it("the experiment label is a 44 px button whose tag wraps, never clipped (audit #5)", () => {

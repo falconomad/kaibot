@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import type { Run } from "../lib/api";
 import { STALE } from "../lib/poll";
-import { ageText, bandShape, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
+import { ageText, bandShape, bpPct, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
 import { PotChart } from "./PotChart";
 import { resultsRpc } from "../lib/resultsRpc";
 
@@ -51,7 +51,7 @@ export function AgainstTestCard({ t, start, now = new Date() }: { t: Tracking; s
 export function TrackingEvidence({ run }: { run: Run }) {
   const t = useTracking(run);
   if (!t) return null;
-  const gap = t.meanAbsBp === null ? "" : ` Average gap ${t.meanAbsBp.toFixed(1)} bp a session (allowed: ${t.toleranceBp} bp).`;
+  const gap = t.meanAbsBp === null ? "" : ` Average gap ${bpPct(t.meanAbsBp)} a day (allowed: ${bpPct(t.toleranceBp)}).`;
   return (
     <div><dt>Against the test</dt><dd>{verdictText(t)} {t.reason}{gap} <Link to="/results">Results ›</Link></dd></div>
   );

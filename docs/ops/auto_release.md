@@ -136,6 +136,16 @@ writes `SOURCE` (`<tag> <commit> <time> self-update`); `data/release_history.log
 --refresh-install`: only when the job is installed and the engine runs steadily on its verified pin). Re-running
 `install_auto_release.sh` is needed only if its launchd plist changes.
 
+**The installed copy checks the new one first** (audit 6 O6-1, #1549; no person reviews a change to this job while
+merges stay autonomous, owner decision #1274). Before it replaces itself, the installed copy imports the new copy in a
+separate interpreter and asks: does it still refuse 09:00-16:15 New York and the send window on the next three weeks'
+sessions, still refuse a tag with no release-workflow record, a tagger that is not GitHub Actions or fewer than 1,000
+soak seeds (with every GitHub answer green), still call `provenance` in `candidates`, and keep `MIN_SOAK_SEEDS` at
+1,000? A copy that fails is not installed: `auto_release.log` says `self-update refused: ...` and the job's check gets
+one `/fail` per refused copy (`data/auto_release/vet`). The engine's promotions are not affected; the old copy keeps
+running. To accept such a copy on purpose, re-run `install_auto_release.sh`. This catches a gate removed by mistake;
+it is not a review (a change written to pass it would pass). Tests: `tests/unit/test_self_update_vet_o6_1.py`.
+
 **When it does not start healthy**: the job re-pins the previous release, restarts, waits for it the same way, adds
 the tag to `data/auto_release/refused` with its cause and sends a **fail ping**
 through the engine's Healthchecks.io check (`kaibot auto_release: rel-... did not start healthy (...); rolled back to

@@ -118,8 +118,6 @@ export type BuyState =
   /** the plan's fill session is not over: the order's own state (planned, at the broker, ...) */
   | { kind: "order" };
 
-const isBuy = (o: PlanOrder) => (o.action === "buy" || o.action === "resize") && o.sharesTarget > o.sharesNow;
-
 /** Each planned buy's state now. `today` is the ET date; `book` the book at the last booked close. */
 export function buyState(plan: Plan, o: PlanOrder, carries: Carry[], book: Book | null | undefined, today: string): BuyState {
   const held = (book?.positions ?? []).filter((p) => p.rule === plan.rule && p.symbol === o.symbol).reduce((a, p) => a + p.qty, 0);
@@ -146,16 +144,6 @@ export function buyState(plan: Plan, o: PlanOrder, carries: Carry[], book: Book 
     }
   }
   return { kind: "waiting", held, target: o.sharesTarget };
-}
-
-/** The planned buys of a decision whose fill session is over, with their states; null when there is nothing to say:
- *  every buy is in, and none of them came in at the last booked close (they then stop showing). */
-export function pastBuys(plan: Plan, carries: Carry[], book: Book | null | undefined, today: string) {
-  if (!plan.fillsAt || plan.fillsAt >= today) return null;
-  const rows = plan.orders.filter(isBuy).map((o) => ({ o, s: buyState(plan, o, carries, book, today) }));
-  const open = rows.some((r) => r.s.kind !== "filled" && r.s.kind !== "carried_filled");
-  const fresh = rows.some((r) => (r.s.kind === "carried_filled" ? r.s.day : r.s.kind === "filled" ? r.s.day : null) === book?.session);
-  return rows.length && (open || fresh) ? rows : null;
 }
 
 const short = (d: string) => dateWord(d); // #1328
