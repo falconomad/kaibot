@@ -189,9 +189,11 @@ def test_the_owners_acceptance_covers_the_foreign_fills_that_were_shown_and_no_l
     cash = [d for d in a.eng._recon_status()["diffs"] if d["offset"] is not None]
     assert {d["kind"] for d in cash} >= {"quantity"}
     # the dashboard's command: what the screen showed (the acceptable rows); the fill on the unknown order was on
-    # that screen too and is accepted with them
+    # that screen too and is accepted with them, named by its activity id (#1591 E26-8, migration 0099)
+    fills = [{"kind": "foreign_fill", "symbol": d["symbol"], "activity": str(d["activity"])}
+             for d in a.eng._recon_status()["diffs"] if d["kind"] == "foreign_fill"]
     a.eng._accept_reconcile({"reason": "my own test buy", "shown": [
-        {"kind": d["kind"], "symbol": d["symbol"], "offset": d["offset"]} for d in cash]})
+        {"kind": d["kind"], "symbol": d["symbol"], "offset": d["offset"]} for d in cash] + fills})
     assert a.eng.recon.last.ok, a.eng.recon.last.summary()  # (the drift halt for the shares held is its own)
     (res,) = [b for *_, b in a.eng.journal.entries(kinds=("reconcile_resolved",))]
     assert len(res["foreign"]) == 1 and res["offsets"]
