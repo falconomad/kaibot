@@ -371,11 +371,11 @@ def live_limits(strategy, pol: RiskPolicy, book: BookLimits) -> BookLimits:
     return out
 
 
-def live_builder(strategy, limits: BookLimits) -> PortfolioBuilder:
+def live_builder(strategy, limits: BookLimits, ceilings: BookLimits | None = None) -> PortfolioBuilder:
     """`engine/daily.momentum_builder`'s construction (ranked fill, the rule's k, the 10% resize buffer, the 3% cash
     reserve) at `limits`. The rule's k is never clamped: a book whose k is below the rule's refuses to build."""
     b = PortfolioBuilder(limits, k=float(strategy.atr_risk), band=RESIZE_BUFFER, fill="ranked",
-                         cash_reserve=CASH_RESERVE)
+                         cash_reserve=CASH_RESERVE, ceilings=ceilings)
     if b.k > b.limits.atr_risk_pct / 100 + 1e-12:
         raise ValueError(f"{strategy.name}: the book's atr_risk_pct {limits.atr_risk_pct} is below the rule's k")
     return b
@@ -2678,7 +2678,9 @@ class LiveDaily:
                     raise ValueError(f"the equity read is {eq}")
                 state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
-                state["ceiling"] = eq * float(BOOK_HARD_CEILINGS.max_name_pct) / 100  # audit 6, R6-1
+                # M38 B3 (#1907): the run's ceiling set (a Custom run on paper: CUSTOM_PAPER_CEILINGS)
+                state["ceil"] = getattr(r.builder, "ceilings", None) or BOOK_HARD_CEILINGS
+                state["ceiling"] = eq * float(state["ceil"].max_name_pct) / 100  # audit 6, R6-1
                 state["equity"] = eq  # #1559: the book's hard ceilings at send (gate.book_room)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
@@ -2844,7 +2846,7 @@ class LiveDaily:
                 book[s] = v
         if state.get("sectors") is None:
             return 0.0, "sector (no sector map)"
-        room, rule = book_room(sym, float(eq), book, state["sectors"], BOOK_HARD_CEILINGS)
+        room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("ceil") or BOOK_HARD_CEILINGS)
         return room, rule.removesuffix("_pct")
 
     def _book_closes(self, state: dict, symbols: Sequence[str]) -> dict[str, float]:
@@ -4236,15 +4238,24 @@ def engine_close(cal: dict | None, day: date) -> time:
     return close
 
 
-def rules_for(names: Sequence[str], pol: RiskPolicy, level: str) -> list[Rule]:
-    """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles)."""
+def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapping | None = None,
+              paper: bool = False) -> list[Rule]:
+    """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles).
+    M38 B3 (#1907): `custom` (a Custom profile's settings, migration 0103's keys) sets the book's numbers on top of
+    the level's live book, checked against `gate.book_ceilings("custom", paper)`: relaxed values only when `paper`
+    is True, refused (ValueError) otherwise. Without `custom` the book is exactly today's."""
+    from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_ceilings, custom_book_limits
     from kaibot.risk.profiles import rule_book_limits
     from kaibot.strategies import registry
 
     out = []
     for n in registry.multi_day_names(names):
         s = registry.get(n)
-        out.append(Rule(s, live_builder(s, live_limits(s, pol, rule_book_limits(n, level)))))
+        lim, ceil = live_limits(s, pol, rule_book_limits(n, level)), None
+        if custom is not None:
+            ceil = book_ceilings("custom", paper)
+            lim = custom_book_limits(lim, {k: v for k, v in custom.items() if k in CUSTOM_BOOK_KEYS}, ceil)
+        out.append(Rule(s, live_builder(s, lim, ceil)))
     return out
 
 

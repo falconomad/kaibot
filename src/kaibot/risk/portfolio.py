@@ -68,7 +68,14 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
-from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, book_gap_loss_ps, gap_loss_ps, validate_book
+from kaibot.risk.gate import (
+    BOOK_HARD_CEILINGS,
+    CUSTOM_PAPER_CEILINGS,
+    BookLimits,
+    book_gap_loss_ps,
+    gap_loss_ps,
+    validate_book,
+)
 from kaibot.strategies.base import TargetList
 
 Key = tuple[str, str]  # (strategy, symbol)
@@ -185,9 +192,16 @@ class PortfolioBuilder:
     book_gap_pct: float | None = None
     max_adv_pct: float | None = None
     atr_floor_pct: float | None = None
+    # M38 B3 (#1907, decision 31): the ceiling set `limits` is validated against. None: BOOK_HARD_CEILINGS (every
+    # builder before M38). Only gate.CUSTOM_PAPER_CEILINGS itself is accepted besides: the engine passes it only for
+    # a Custom profile's run on a broker proven paper (engine/profile_limits.py).
+    ceilings: BookLimits | None = None
 
     def __post_init__(self) -> None:
-        ceil = BOOK_HARD_CEILINGS
+        if self.ceilings is not None and self.ceilings is not BOOK_HARD_CEILINGS \
+                and self.ceilings is not CUSTOM_PAPER_CEILINGS:
+            raise ValueError("ceilings must be BOOK_HARD_CEILINGS or CUSTOM_PAPER_CEILINGS")
+        ceil = BOOK_HARD_CEILINGS if self.ceilings is None else self.ceilings
         if self.index_ceiling_pct is not None:
             x = self.index_ceiling_pct
             if self.index_symbol is None:
