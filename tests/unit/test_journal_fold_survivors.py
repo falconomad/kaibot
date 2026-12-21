@@ -348,11 +348,15 @@ def test_a_bootstrap_imports_rows_in_id_order_rows_without_an_id_first():
     assert [r["session"] for r in s.tables["daily_result"]] == ["a", "b"]
 
 
+TIP = {"select": "hash", "writer": "is.null", "order": "id.desc", "limit": "1"}
+
+
 class Chained(Seen):
-    """Supabase whose newest event has hash `h9`, answered only to the query for it (no event is imported)."""
+    """Supabase whose engine's newest event (writer null, E36-8 #1592) has hash `h9`, answered only to the query for it
+    (no event is imported)."""
 
     def select(self, table, params):
-        if table == "event" and params == {"select": "hash", "order": "id.desc", "limit": "1"}:
+        if table == "event" and params == TIP:
             self.calls.append((table, dict(params)))
             return [{"hash": "h9"}]
         return super().select(table, params)
@@ -364,7 +368,7 @@ def test_a_bootstrap_without_imported_events_chains_on_from_supabases_newest_eve
     r = Chained(run={"id": 4, "status": "running"})
     s = JournalStore(j, r, live=True)
     s.bootstrap()
-    assert ("event", {"select": "hash", "order": "id.desc", "limit": "1"}) in r.calls
+    assert ("event", TIP) in r.calls
     assert j.last("bootstrap")[3]["prev_hash"] == "h9"
     assert s.state()["prev_hash"] == "h9"
     assert JournalStore(j, None, live=True).state()["prev_hash"] == "h9"  # a restart folds the same
