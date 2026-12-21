@@ -146,7 +146,6 @@ export function nextWeekly(now: number, sessions: string[]): { decide: string; s
 
 /** "21:50 (15:50 ET)" for the send window's start on day `d`. */
 export const sendClock = (d: string, zone?: string) => clock(new Date(etInstant(d, sendFromMin(d))), zone);
-export const dayWord = (d: string) => dateWord(d);
 
 // ---------------------------------------------------------------- the receipt (spec 3.2)
 

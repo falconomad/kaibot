@@ -10,20 +10,23 @@ import "./app.css";
 import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
-import { MfaCode, NotOwner, SignIn } from "./pages/SignIn";
 import { aalOf, needsCode } from "./lib/mfa";
 import { Live } from "./pages/Live";
 import { Skeleton } from "./components/Skeleton";
+import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
 import { ROUTE_LOADERS as load } from "./routes";
 import { STALE } from "./lib/poll";
-import { primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
+import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
 import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
 import { keepSnapshot, readSnapshot } from "./lib/snapshot";
+import { watchNavDirection } from "./lib/navDirection";
+import { deferPopstate } from "./lib/popTransition";
+import { KEPT } from "./components/KeptPages";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
 // P7-3 (#1634): each page is a lazyPage (components/lazyPage.ts): it renders at once when its chunk is loaded, and the
@@ -47,6 +50,16 @@ const More = lazyPage(() => load["/more"](), (m) => m.More);
 const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
 const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
+// P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
+// With no session kept on this device the chunk is asked for at once, beside the first load.
+const signInChunk = () => import("./pages/SignIn");
+const SignIn = lazy(() => signInChunk().then((m) => ({ default: m.SignIn })));
+const MfaCode = lazy(() => signInChunk().then((m) => ({ default: m.MfaCode })));
+const NotOwner = lazy(() => signInChunk().then((m) => ({ default: m.NotOwner })));
+const kept = (() => { try { return window.localStorage; } catch { return undefined; } })(); // blocked storage: undefined
+if (!hasStoredSession(kept)) void signInChunk().catch(() => null);
+/** The sign-in screens behind the first-load skeleton while their chunk arrives. */
+const signing = (el: ReactNode) => <Suspense fallback={<Skeleton variant="center" />}>{el}</Suspense>;
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
 const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Member })));
 
@@ -136,23 +149,28 @@ function Gate() {
   // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
   useEffect(() => {
     if (!isOwner) return;
-    const t = window.setTimeout(() => { void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null); }, 4000);
+    const t = window.setTimeout(() => {
+      void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null);
+      // P7-19 (#1678): this start's speed, kept on this device only (lib/vitals, lazy)
+      void import("./lib/vitals").then((m) => m.startVitals(), () => null);
+    }, 4000);
     return () => window.clearTimeout(t);
   }, [isOwner]);
 
-  if (session === undefined) return <Skeleton variant="center" />;
+  // P7-7 (#1638): until the session is known, and while the owner check runs, the frame index.html was painted with stays
+  if (session === undefined) return <BootFrame />;
   if (!session) return pathname === "/register"
-    ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : <SignIn />;
-  if (code) return <MfaCode session={session} />;
+    ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);
+  if (code) return signing(<MfaCode session={session} />);
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
-  if (owner.isPending && owner.fetchStatus === "paused") return <NotOwner failed paused retry={() => { void owner.refetch(); }} />;
-  if (owner.isPending) return <Skeleton variant="center" />;
+  if (owner.isPending && owner.fetchStatus === "paused") return signing(<NotOwner failed paused retry={() => { void owner.refetch(); }} />);
+  if (owner.isPending) return <BootFrame />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;
   }
-  if (owner.isError || owner.data === false) return <NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />;
+  if (owner.isError || owner.data === false) return signing(<NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />);
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>
@@ -207,6 +225,13 @@ if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start");
 // Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
 // first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.
 if (!primeGlowFromUrl()) primeGlowArrival();
+
+// D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before
+// React draws the new page. Between two kept tab pages it is a tab change.
+deferPopstate(); // before the router and watchNavDirection: Back slides too (lib/popTransition.ts)
+watchNavDirection((p) => KEPT.includes(p));
+// its keyframes: a stylesheet of its own, fetched once the first screen is up (first-load CSS budget)
+setTimeout(() => { void import("./navtransitions.css"); }, 500);
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={qc}>

@@ -1,4 +1,5 @@
 // Settings, "Reduce motion" (was "Pause animations", beside "Pause buying": #1335 c; audit, WCAG 2.2.2; lib/motion.ts).
+import "./toggle.css";
 import { setAnimationsPaused, useAnimationsPaused } from "../lib/motion";
 
 /** "Pause animations" (lib/motion.ts, WCAG 2.2.2): stops the logo's looping idle motion. Off by default. */

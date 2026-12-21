@@ -1228,6 +1228,11 @@ def test_a_stop_while_the_engine_and_its_helpers_start_is_not_lost(checks, line)
     assert p.returncode == 0 and "stopped (on request" in out, "".join(said) + out
     assert took < 60, f"the stop took {took:.0f} s: it waited for the engine's own end"
     assert not (r / "data/live/ticker_checks.pid").exists()
+    # a worker caught mid-start is ended by the group KILL just before the service exits; under CI load it can
+    # still be exiting when the service has returned (kill does not wait), so give it a moment
+    deadline = time.monotonic() + 15
+    while not all(gone(int(w.split()[1])) for w in worker_starts(tmp)) and time.monotonic() < deadline:
+        time.sleep(0.2)
     assert all(gone(int(w.split()[1])) for w in worker_starts(tmp))
 
 

@@ -6,17 +6,18 @@
 // and says so; no budget figure is invented.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { library, retire, saveDraft } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, copyName, groupOf, stateLine, type Group, type StoredRule } from "../lib/rules";
+import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
+import { ROAD_CARDS, roadSeen, setRoadSeen, trackChip } from "../lib/ruletrack";
 import "./rule.css";
 import "./rules.css";
 
@@ -25,7 +26,7 @@ export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
 
 const EMPTY: Record<Group, string> = {
   live: "", experiments: "",
-  tested: "No tested rules yet. A rule is tested once you freeze it.",
+  tested: "No tested rules yet. A rule is tested once you lock it.",
   drafts: "No drafts yet. A draft costs nothing until you test it.",
   retired: "",
 };
@@ -36,10 +37,14 @@ export function Rules() {
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
   const [why, setWhy] = useState(false);
   const nav = useNavigate();
+  const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
   const budget = lib.data?.budget ?? null;
+  const [road, setRoad] = useState(() => !roadSeen());
   return (
     <>
       <RulesHead at="rules" />
+      {gone && <p className="banner rules-banner" role="status">Discarded the draft “{gone}”.</p>}
+      {road && <RoadCards onDone={() => { setRoadSeen(); setRoad(false); }} />}
       <p className="rules-budget">
         <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
         <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>
@@ -72,7 +77,7 @@ export function Rules() {
 
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
         // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
-        const rows = (lib.data?.rules ?? []).filter((r) => groupOf(r.state) === g.id && !(r.state === "retired" && !r.frozenAt));
+        const rows = (lib.data?.rules ?? []).filter((r) => !discarded(r) && groupOfRule(r) === g.id);
         if (!rows.length && !EMPTY[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
@@ -94,11 +99,29 @@ export function Rules() {
   );
 }
 
+/** C7-4 (#1613): on the first visit the rule's road as three short cards, with why a test is "spent". Kept away once
+ *  read (this device). */
+function RoadCards({ onDone }: { onDone: () => void }) {
+  return (
+    <section aria-labelledby="road-h" className="rules-group rules-road">
+      <h2 id="road-h" className="section-h">How a rule goes</h2>
+      <ol className="rules-road-cards">
+        {ROAD_CARDS.map((c, i) => (
+          <li key={c.title} className="card"><span className="rules-n" aria-hidden="true">{i + 1}</span>
+            <b>{c.title}</b><span className="muted">{c.text}</span></li>
+        ))}
+      </ol>
+      <p className="rules-live-acts"><button type="button" className="rules-btn" onClick={onDone}>Got it</button></p>
+    </section>
+  );
+}
+
 function RuleRow({ r }: { r: StoredRule }) {
   const [menu, setMenu] = useState(false);
   return (
     <li className={r.state === "draft" ? "rules-rowwrap" : undefined}><Link to={ruleHref(r.id)} className="row">
-      <span className="row-mid"><b>{r.name}</b><span className="muted">{stateLine(r)}</span></span>
+      <span className="row-mid"><b>{r.name}</b><span className="muted">{stateLine(r)}</span>
+        <span className={`tag rules-stage${r.state === "retired" ? " retired" : ""}`}>{trackChip(r.state)}</span></span>
       <span className="row-end" aria-hidden="true">›</span>
     </Link>
     {r.state === "draft" && <>

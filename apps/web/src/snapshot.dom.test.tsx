@@ -75,6 +75,6 @@ describe("the last visit's figures at start", () => {
   it("without a snapshot nothing changes: a skeleton until the first answer", async () => {
     await mount(<Shell />, { path: "/", route: "/", children: <Route index element={<Live />} /> });
     expect(page()).not.toContain("as of");
-    expect(document.querySelector(".sk")).not.toBeNull();
+    expect(document.querySelector(".psk[role=status]")).not.toBeNull(); // D7-10: the page's skeleton (its bars after 300 ms)
   });
 });

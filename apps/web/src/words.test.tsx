@@ -31,6 +31,12 @@ describe("the check itself", () => {
     expect(bannedWords(fold)).toEqual([]);
     expect(bannedWords(`${fold}<p>Watchdog</p>`)).toHaveLength(1);
   });
+  it("S7-11 (#1651): the engineer words audit 7 found on screen are on the list", () => {
+    for (const w of ["Average gap 52.4 bp a session (allowed: 10 bp)", "They will come directly from the database (#1349).",
+      "Ready (paper keys in Vault)", "no: see docs/ops/failsafe.md", "Alpaca paper account · data on Supabase"])
+      expect(bannedWords(`<p>${w}</p>`)).toHaveLength(1);
+    expect(bannedWords("<p>Average gap 0.52% a day (allowed: 0.10%)</p>")).toEqual([]);
+  });
   it("one entry per word, each with the word to use", () => {
     for (const b of NEVER) expect(b.say.length).toBeGreaterThan(2);
   });

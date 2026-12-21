@@ -271,6 +271,17 @@ prints "registry short by K rows; trials counted at the floor". The lost trials 
 result, which is the conservative side: a larger N only raises the hurdle. Holm's correction across families reads
 no registry count and is unchanged. Only a registry that is short with no known floor stays "incomplete".
 
+**Amendment, 21 Dec 2026 (S6-15 of #1596; Product, with the owner's delegation).** "One configuration each" was the
+least a lost row stands for, while the average row in the registry stands for about 11 configurations and a
+walk-forward row for hundreds, so "counted at the floor" overstated the correction. The committed floor
+(`registry_floor.json`) records rows (893) and configurations (9,876); both are now compared. The K lost rows count
+as C configurations, where C is the larger of K and the configuration floor less the configurations read, and C is
+added to the N of every family (S4) and every book idea (B2, B3). The whole registry is therefore never counted
+below either floor. The note now reads "registry short by K rows; at least C configurations counted for them":
+"at least", because the true number cannot be known. This only raises N, so no verdict becomes easier; a verdict
+already printed is not re-scored by this amendment and is not loosened by it. Code: `Registry.lost_configurations`
+in `src/kaibot/evaluation/trials.py`; tests: `tests/unit/test_s6_15_configuration_floor.py`.
+
 ## The configuration this record adopts
 
 Every gate report records the sha256 of `config/gate_v3.yaml` as `gate_sha`. A test

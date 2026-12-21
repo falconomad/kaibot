@@ -8,8 +8,10 @@ A strategy is a rule and nothing else. It says when it wants to be asked (`sched
 
 It also owns its exit rules: `on_fill` re-anchors the stop and target on the real fill, `manage` moves the stop
 while a position is open, `close_out` asks for an exit of its own (market-on-close, say). A strategy never sends,
-replaces or cancels an order and never sizes a position: the engine gates every signal through `risk/gate.py`,
-sizes it, and turns the answers above into broker calls. The engine only reads these attributes and calls these
+replaces or cancels an order and never sizes a position: the engine sizes and gates it (an intraday signal
+through `risk/gate.evaluate`; a multi-day target list through `risk/portfolio.PortfolioBuilder` at the level's caps,
+then at send time through `risk/gate.book_room` at the hard ceilings, audit 6 R6-1), and turns the answers above
+into broker calls. The engine only reads these attributes and calls these
 methods; it holds no strategy name of its own (strategies/registry.py lists them).
 
 Shadow strategies (`mode = "shadow"`) are asked the same way but never trade: `engine/shadow.py` hands them the

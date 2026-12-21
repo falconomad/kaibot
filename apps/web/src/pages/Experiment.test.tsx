@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat, LlmBudget, TapeItem, Trade, TradeDetail } from "../lib/api";
 import { Gate } from "./Gate";
 import { Health } from "./Health";
-import { ExperimentCard } from "../components/Experiment";
 import { Live } from "./Live";
 import { Tape } from "./Tape";
 import { TradeDetailPage } from "./TradeDetail";
@@ -37,17 +36,11 @@ describe("Home (#210, v4 status rows)", () => {
   it("the experiment row states the label in full; its sheet holds the badge, cap, stop line and the no-decision note", () => {
     const html = render(<Live />, { ctx: ctx(withExp), seeds: [trades(["trades-all", 1])] });
     expect(html).toMatch(/<button type="button" class="status-row exp"[^>]*><span class="status-text">Experiment: failed the ten-year test<\/span>/);
-    const sheet = text(render(<ExperimentCard beats={withExp} />));
-    expect(sheet).toContain(BADGE);
-    expect(sheet).toContain("up to 60% invested");
-    expect(sheet).toContain("retires if it falls 21% from its peak");
-    expect(sheet).toContain("No decision today: the daily prices weren't refreshed after the last close");
   });
   it("a retired experiment reads as ended, in amber, never red", () => {
     const html = render(<Live />, { ctx: ctx(retired), seeds: [trades(["trades-all", 1])] });
     expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">Experiment ended: Trend momentum retired/);
     expect(html).not.toContain("status-row breach");
-    expect(text(render(<ExperimentCard beats={retired} />))).toContain("Trend momentum retired: its book fell 21.3% from its peak on Fri 20 Nov");
   });
   it("an old engine: no experiment, the test-phase row instead", () => {
     const html = render(<Live />, { ctx: ctx(old), seeds: [trades(["trades-all", 1])] });
@@ -66,7 +59,7 @@ describe("Engine (#210)", () => {
   it("the card, the note, and halt rows toned: ended amber, re-enable info, breach red", () => {
     const html = render(<Health />, { seeds: [{ key: ["health"], data: health(withExp, halts) }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
-    expect(t).toContain("Trend momentum Experiment: failed the ten-year test");
+    expect(t).not.toContain("Trend momentum Experiment: failed the ten-year test"); // S7-8 (#1648): not on Safety
     expect(t).toContain("No decision today: Trend momentum skipped its decision");
     expect(t).toContain("Trend momentum switched back on by you info");
     expect(t).toContain("Experiment ended: Trend momentum retired");
@@ -99,7 +92,7 @@ describe("Trades, Tape, Trade detail (#210)", () => {
         reasons: [], veto: null, approved: true, qty: 1, binding: null, trade_id: null, counterfactual: null },
     ];
     const t = text(render(<Tape />, { ctx: ctx(withExp), seeds: [{ key: ["tape", 1], data: items, infinite: true }] }));
-    expect(t.split("Experiment: failed the ten-year test").length - 1).toBe(1); // the fill only: the dip rule is no experiment
+    expect(t.split("Experiment: failed the ten-year test").length - 1).toBe(0); // S7-8 (#1648): no banner row on Activity
   });
   it("Trade detail: badge in the header, cap and stop line next to the rule", () => {
     const d: TradeDetail = { trade, run, gate: null, room: null, fills: [] };

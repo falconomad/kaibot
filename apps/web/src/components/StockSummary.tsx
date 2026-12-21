@@ -3,6 +3,7 @@
 // Shown in the stock sheets (Positions), on the trade page and behind an accepted chip in My lists. The first view of
 // a stock on a day writes that day's card; later views read it. Nothing here changes a trade. With no card (none
 // yet, summaries unavailable on this deployment, or 0023 not applied) it says there is none yet.
+import "./stocksummary.css";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { api } from "../lib/api";
@@ -10,11 +11,15 @@ import { day } from "../lib/fmt";
 import { actionsLine, creditLine, earningsLine, newsNote } from "../lib/summary";
 import { NAME } from "../brand/brand";
 
-export function StockSummary({ symbol }: { symbol: string }) {
+/** `hideEmpty` (S7-20, #1656): the stock sheets leave the block out when there is no card (none yet, or summaries
+ *  switched off on this deployment): an empty card at the end of the sheet said only that there was nothing. Where the
+ *  summary is the whole sheet (My lists) the sentence stays. */
+export function StockSummary({ symbol, hideEmpty = false }: { symbol: string; hideEmpty?: boolean }) {
   const id = useId();
   const q = useQuery({ queryKey: ["stockSummary", symbol], queryFn: () => api.stockSummary(symbol), staleTime: 30 * 60_000,
     refetchOnWindowFocus: false, retry: false });
   const s = q.data;
+  if (hideEmpty && q.isSuccess && !s) return null;
   // What a screen reader is told as the card changes (#327): one short, polite line. The card's own text is read in
   // place; the skeleton is decoration.
   const said = q.isPending ? `Loading the summary for ${symbol}` : q.isError ? `The summary for ${symbol} couldn't load.`

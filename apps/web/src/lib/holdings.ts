@@ -89,16 +89,5 @@ export function totals(rows: readonly HoldingRow[], pot: number | null): Totals 
     cash, cashWeight: pot && cash !== null ? cash / pot : null };
 }
 
-/** Each sector's share of the pot, largest first; holdings with no sector are "Not known". */
-export function bySector(rows: readonly HoldingRow[], pot: number | null): { sector: string; weight: number; n: number }[] {
-  if (!pot) return [];
-  const m = new Map<string, { v: number; n: number }>();
-  for (const r of rows) {
-    const k = r.sector ?? "Not known", g = m.get(k) ?? { v: 0, n: 0 };
-    m.set(k, { v: g.v + r.value, n: g.n + 1 });
-  }
-  return [...m].map(([sector, g]) => ({ sector, weight: g.v / pot, n: g.n })).sort((a, b) => b.weight - a.weight || a.sector.localeCompare(b.sector));
-}
-
 /** "5.9%" for a share 0..1; "—" when not known. */
 export const weightText = (w: number | null) => (w === null ? "—" : `${(w * 100).toFixed(1)}%`);

@@ -56,7 +56,7 @@ describe("sheet spring, route fades, live pulse", () => {
     expect(navKind("/positions/12")).toBe("push");
     expect(navKind("/strategy/fine-tune")).toBe("push");
     expect(props(keyframes("kb-push")).every((p) => p === "transform" || p === "opacity")).toBe(true);
-    expect(css).toMatch(/main\[data-nav="push"\] > \* \{ animation: kb-push 240ms/);
+    expect(css).toMatch(/main\[data-nav="push"\] > \* \{ animation: kb-push var\(--d-move\)/);
   });
   it("the live pulse is transform and opacity on a pseudo-element, and stops with reduced motion", () => {
     expect(props(keyframes("kb-pulse")).every((p) => p === "transform" || p === "opacity")).toBe(true);

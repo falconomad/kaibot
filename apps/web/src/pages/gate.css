@@ -1,0 +1,16 @@
+/* Go / no-go's own rules (pages/Gate.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
+/* S41 go / no-go */
+.bar-track { height: 4px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; margin: 4px 0 12px; }
+.bar-track i { display: block; height: 4px; border-radius: var(--r-pill); background: var(--sea); transform-origin: left; animation: kb-growX .9s var(--ease) .3s both; }
+/* #210: the paper experiment. Calm: the info tone (blue), never the red of a breach; its planned end is amber. */
+.v3-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.v3-list b { font-weight: 600; }
+/* ---------- v4 PR 5: accordions, Engine, Go / no-go, Report, Trade detail ---------- */
+.check-list { list-style: none; margin: 0; padding: 0; }
+.check-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.check-list li:first-child { border-top: 0; }
+.check-list .st { flex: none; min-width: 64px; font-weight: 700; font-size: var(--t-cap); text-transform: uppercase; letter-spacing: .08em; }
+.check-list .st.pass { color: var(--up); }
+.check-list .st.fail { color: var(--down); }
+.check-list .st.pending, .check-list .st.unknown { color: var(--text-3); }
+.check-list .st.provisional { color: var(--accent-text); }
