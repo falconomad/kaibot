@@ -303,8 +303,14 @@ class DrillWorld(World):
         if not self.use_lease:
             return super().beat_alive()
         if self.eng is not None and self.asleep_until is None and self.beat is not None:
-            with contextlib.suppress(Exception):
-                self.beat({"state": "alive"})
+            # A kill armed for the next write can land on this beat: since #1460 (triage 4) the world beats before a
+            # pass after skipped minutes, outside the pass's own `except Kill`. It is the process dying, as in a pass.
+            try:
+                with contextlib.suppress(Exception):
+                    self.beat({"state": "alive"})
+            except Kill as k:
+                self._killed(str(k))
+                return
             if self.stop.get("lease_lost") and self.eng is not None:
                 self._end("lease lost", "the heartbeat's renewal found the lease taken")
 
@@ -657,7 +663,8 @@ def supabase_down_at_a_restart(tmp: Path) -> list[Check]:
              for t in [_submitted(o)] if start <= t < until]
     check(out, "the venue received no buy while reducing only (its own orders, by submit time)", not venue,
           venue[:3] or "none")
-    beats = [(_ny(t), pr) for t, pr in w.beat_calls if pr == "engine" and start <= t < until]
+    # strictly after the kill: a kill can land on the dying process's own beat (#1460's pre-pass beat), at `start`
+    beats = [(_ny(t), pr) for t, pr in w.beat_calls if pr == "engine" and start < t < until]
     later = [t for t, pr in w.beat_calls if pr == "engine" and at is not None and t >= at]
     check(out, "no heartbeat attempted while reducing only (every write the engine tried, failed or not)",
           not beats and later, beats[:3] or f"none; {len(later)} after the confirmation")
