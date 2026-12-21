@@ -11,8 +11,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookChecks } from "../components/Book";
-import { ExperimentSheetBody, engineDetail, experimentsOf } from "../components/Experiment";
-import { StatusRow } from "../components/Home";
+import { engineDetail, experimentsOf } from "../components/Experiment";
 import { PortfolioSeg } from "../components/SegLinks";
 import { Tick } from "../components/Tick";
 import { Sheet } from "../components/Sheet";
@@ -30,7 +29,7 @@ import { useBook } from "../components/useBook";
 import { api, type Trade } from "../lib/api";
 import { type Book, type BookPosition, type LiveMark, holdingView } from "../lib/book";
 import { exitText, ruleName } from "../lib/explain";
-import { type Experiment, experimentTag, experimentView, findExperiment, verdictWords } from "../lib/experiment";
+import { type Experiment, experimentTag, experimentView, findExperiment } from "../lib/experiment";
 import { clock, dateEt, day, money, pct, px, R, shares, signedMoney } from "../lib/fmt";
 import { sectorOf } from "../components/Book";
 import { NAME } from "../brand/brand";
@@ -171,11 +170,7 @@ export function Positions() {
 
       {!showClosed && (
         <>
-          {expHeld && (
-            <StatusRow tone="exp" title={ruleName(expHeld.strategy)} text={<>{ruleName(expHeld.strategy)} is an experiment: {verdictWords(expHeld)}</>}>
-              <ExperimentSheetBody e={expHeld} />
-            </StatusRow>
-          )}
+          {/* S7-8 (#1648): the experiment is said once, on Home and Rule; here the header's PAPER · EXP pill opens it */}
           {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
           {open.length ? (
             <>
