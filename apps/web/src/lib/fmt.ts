@@ -47,7 +47,6 @@ export function clock(iso: string | Date, zone: string = viewerZone()): string {
 /** "1 share", "9 shares"; a fraction keeps up to four decimals. */
 export const shares = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(4))} ${n === 1 ? "share" : "shares"}`;
 
-/** New York's clock only ("15:50"), for a place that writes the zone itself. Prefer `clock`. */
 export const timeEt = (iso: string) => etTime.format(new Date(iso));
 /** Kept for its callers: the same as `clock`. */
 export const timeBoth = (iso: string) => clock(iso);
@@ -59,6 +58,3 @@ export const day = (isoDate: string) => dateWord(isoDate);
 export const R = (pnl: number | null, risk: number | null) =>
   pnl === null || !risk ? "—" : (pnl >= 0 ? "+" : "−") + Math.abs(pnl / risk).toFixed(1) + "R";
 
-export const EXIT_LABEL: Record<string, string> = {
-  stop: "stop hit", target: "target reached", trail: "trailing stop", time: "time exit 15:55", moc: "market-on-close", manual: "closed by you",
-};

@@ -2,6 +2,7 @@
 // grouped by day. One row per event: what happened, one plain sentence why, one number. A tap opens the row's sheet:
 // the full "why", prices, the counterfactual, the agent room's transcript and the trade. Test-only (shadow) rows are
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
+import "./tape.css";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -16,8 +17,7 @@ import { roomOutcome } from "../lib/roomview";
 import { causeText, exitText, explainSignal, ruleName } from "../lib/explain";
 import { type Experiment, experimentTag, experimentView, findExperiment, haltTone } from "../lib/experiment";
 import { clock, dateEt, day, money, px, signedMoney, shares, timeEt } from "../lib/fmt";
-import { ExperimentSheetBody, experimentsOf } from "../components/Experiment";
-import { StatusRow } from "../components/Home";
+import { experimentsOf } from "../components/Experiment";
 import { HaltSheetBody } from "../components/HaltChip";
 import { Sheet } from "../components/Sheet";
 import { Skeleton } from "../components/Skeleton";
@@ -234,11 +234,6 @@ export function Tape() {
         </div>
       </section>
       {last && <p className="muted last-plan" style={{ margin: "0 0 8px" }}>{last.text}</p>}
-      {expShown && (
-        <StatusRow tone="exp" title={ruleName(expShown.strategy)} text={experimentTag(expShown)}>
-          <ExperimentSheetBody e={expShown} />
-        </StatusRow>
-      )}
       {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty next={!all.length ? emptyNext : null} action={!all.length && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
           : symbol && all.length ? `Nothing for ${symbol} in the loaded part. Load older entries, or show every stock.`

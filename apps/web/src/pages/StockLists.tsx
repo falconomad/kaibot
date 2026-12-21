@@ -9,23 +9,18 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { RadioGroup } from "../components/ConfigControls";
 import { ThemeLists } from "../components/ThemePick";
-import type { ConfigBody } from "../lib/config";
 import { MyListsCard, useListEditor } from "./MyLists";
 import { RulesHead } from "../components/RulesHead";
 import { NAME } from "../brand/brand";
 import "./rule.css";
 import "./rules.css";
 
-// The editor was built for the retired day rules' draft; here no draft exists, so nothing is written anywhere but the
-// owner's saved lists (kb_save_ticker_list, kb_delete_ticker_list).
-const NO_DRAFT = { focus: { themes: [], symbols: [], exclude: [], mode: "all" } } as unknown as ConfigBody;
-const ignore = () => undefined;
 
 export function StockLists() {
   const [params, setParams] = useSearchParams();
   const want = params.get("list");
   const [tab, setTab] = useState<"lists" | "themes">(params.get("themes") === "1" && !want ? "themes" : "lists");
-  const ed = useListEditor(NO_DRAFT, ignore, [], ignore);
+  const ed = useListEditor();
   // open the list the address names (or the one a theme was just saved as) once the saved lists have it
   const [open, setOpen] = useState<string | null>(want);
   const opened = useRef<string | null>(null);

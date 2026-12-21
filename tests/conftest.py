@@ -210,3 +210,36 @@ def _no_switches_loaded_between_tests():
     switches.reset()
     yield
     switches.reset()
+
+
+# Audit 6, E36-2 / E36-7 (#1539, #1544): the fail-safes place a stop only for a rule pre-registered with one, and the
+# watchdog's flatten sells shares no sleeve explains only with the intraday path on. Tests of that machinery (stops
+# re-created, intraday shares sold) ask for these explicitly; the live defaults are tested in
+# tests/test_audit6_e36_2_e36_7_failsafe_rule.py.
+@pytest.fixture
+def md_rule_has_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """trend_momentum as if its pre-registration had a protective stop (the fail-safes then re-create one)."""
+    from kaibot.engine import failsafe
+
+    monkeypatch.setitem(failsafe.PREREG_STOP_ATR, "trend_momentum", 3.0)
+
+
+@pytest.fixture
+def intraday_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """config/profiles.yaml `intraday.enabled: true` for the watchdog (its flatten sells the intraday shares)."""
+    import kaibot.risk.profiles as prof
+
+    monkeypatch.setattr(prof, "intraday_enabled", lambda *a, **k: True)
+
+
+@pytest.fixture
+def failsafes_before_audit6(monkeypatch: pytest.MonkeyPatch, intraday_on) -> None:
+    """The world a seed was found in before audit 6: the fail-safes put a stop on every multi-day sleeve (E36-2),
+    the watchdog's flatten sells shares no sleeve explains (E36-7), and the engine cancels a fail-safe stop only in
+    the send (not at every sync). For the soak seeds whose story is such a stop; the live rules keep their own
+    pre-registration (no stop), so the live daily path builds as before."""
+    from kaibot.engine import failsafe
+    from kaibot.engine import live_daily as ld
+
+    monkeypatch.setattr(failsafe, "wants_stop", lambda strategy: True)
+    monkeypatch.setattr(ld.LiveDaily, "_release_failsafe_stops", lambda self: None)

@@ -6,6 +6,10 @@
 /* Nor are the dev scripts and the size budget (#297): their comments are not class names. */
 @source not "../scripts";
 @source not "../size-budget.json";
+/* First-load CSS room (18 Dec 2026): words of the code that are not class names here. Tailwind reads `.filter(`,
+   `"shadow"`, `transform` and the like as utility classes and ships them with their @property rules; none is the class
+   of an element (the class tokens kept are sr-only, block, flex, hidden, inline, inline-flex, table and h-8). */
+@source not inline("collapse visible absolute fixed relative static sticky contents grid inline-block grow transform resize rounded border break-all capitalize lowercase uppercase shadow ring outline filter transition");
 /* Outfit (brand system v1, #265): SIL Open Font License 1.1, (c) 2021 The Outfit Project Authors; licence in public/
    fonts/OFL.txt. Self-hosted, latin subset, four weights; the system font is the fallback (no font from another host, #1674). The
    font files are cached for a year (vercel.json, P7-11 #1678): a changed font needs a new file name. */

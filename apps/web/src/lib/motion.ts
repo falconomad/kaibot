@@ -3,7 +3,7 @@
 // browser's localStorage; a browser that refuses storage (private mode, blocked) keeps the default and nothing breaks.
 // Reduced motion stops them too, whatever the switch says, and a change of either takes effect at once.
 // Unit-tested in motion.dom.test.tsx.
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 export const PAUSE_KEY = "kb-pause-animations";
 const listeners = new Set<() => void>();
@@ -50,15 +50,16 @@ export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced, r
 /** A chart's draw-in (owner, 4 Dec 2026): "wait" until it has been partly in view for 300 ms (drawVisible: 15% of
  *  it, or 15% of the screen; owner, 4 Dec 2026), then "go" (the CSS draws it, once),
  *  then "done" when `finish` is called (the PotChart's clip comes off). "still" with reduced motion or without
- *  IntersectionObserver: drawn at once. Per mount: a new mount waits and draws again; within one mount it never replays
- *  (scrolling away and back, a poll, a live price). The ref is a callback, so an element that mounts later (a chart
- *  whose data arrives after the page) is observed when it appears. */
+ *  IntersectionObserver: drawn at once. Within one mount it never replays (scrolling away and back, a poll, a live
+ *  price). The ref is a callback, so an element that mounts later (a chart whose data arrives after the page) is
+ *  observed when it appears.
+ *  `once` (D7-11, #1670; Product, 17 Dec 2026: "the pot chart draws once per app start"): a chart kind that has started
+ *  its draw once since the app started is drawn at once ("still") on every later mount: going to Results, a rule's
+ *  test, Home after a sign-in. A reload is a new app start. Charts mounted together before the first draw all draw.
+ *  Without `once` every mount waits and draws again (the ladder of each trade, the meters). */
 export type DrawState = "still" | "wait" | "go" | "done";
-/** The visit of the page a chart is on: Shell gives every navigation (each tap on a tab, the top nav or a link) a new
- *  value, the router's location key. A new visit sends the chart back to "wait", so it draws again when it is in view,
- *  whether or not React remounted it (a page kept mounted, a draw state held above the route). Scrolling, polls and live
- *  prices do not change it. Outside the Shell (tests, sign-in) it is "" and never changes. */
-export const VisitContext = createContext("");
+/** The chart kinds that have drawn since this app started (module state: a reload clears it). */
+const drawnKinds = new Set<string>();
 /** Seen enough to start (owner, 4 Dec 2026, after 35% of the chart kept it waiting on a phone, where only its top 17%
  *  showed above Safari's toolbar): at least 15% of the chart is visible, or its visible part fills at least 15% of the
  *  screen (a chart taller than the screen), whichever comes first. */
@@ -74,15 +75,14 @@ export const DRAW_STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
 /** It must stay in view this long: a chart that is in view only while the cards above it are still arriving (and then
  *  pushed below the fold) must not draw where nobody sees it. */
 export const DRAW_DWELL_MS = 300;
-export function useDrawOnView<T extends Element>(): [(el: T | null) => void, DrawState, () => void] {
+export function useDrawOnView<T extends Element>(once?: string): [(el: T | null) => void, DrawState, () => void] {
   const reduce = useReducedMotion();
-  const can = !reduce && typeof IntersectionObserver !== "undefined";
+  // read at mount only: a chart mounted before the first draw keeps its own draw
+  const [seenBefore] = useState(() => once !== undefined && drawnKinds.has(once));
+  const can = !reduce && !seenBefore && typeof IntersectionObserver !== "undefined";
   const [el, setEl] = useState<T | null>(null);
   const [phase, setPhase] = useState<"wait" | "go" | "done">("wait");
-  // a new visit of the page: wait again (a state update during render, React's pattern for state derived from a prop)
-  const visit = useContext(VisitContext);
-  const [visitSeen, setVisitSeen] = useState(visit);
-  if (visit !== visitSeen) { setVisitSeen(visit); setPhase("wait"); }
+  useEffect(() => { if (once !== undefined && phase === "go") drawnKinds.add(once); }, [once, phase]);
   useEffect(() => {
     if (!can || phase !== "wait" || !el) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -100,4 +100,4 @@ export function useDrawOnView<T extends Element>(): [(el: T | null) => void, Dra
 }
 
 /** Tests only. */
-export const resetMotionMemo = () => { memo = null; };
+export const resetMotionMemo = () => { memo = null; drawnKinds.clear(); };

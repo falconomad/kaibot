@@ -5,11 +5,12 @@
 // Also the screen a draft or a frozen rule opens on (RuleScreen), and R7 / R8 behind their own addresses: they are
 // not linked from the menu until the engine runner exists.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
+import { rulesRpc } from "../lib/rulesRpc";
 import {
-  NOT_YET, copyName, editable, factsLine, mayExperiment, readBack, tiles, verdict, type StoredRule,
+  NOT_YET, copyName, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, tiles, verdict, whyNoExperiment, type StoredRule,
 } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { NAME } from "../brand/brand";
@@ -19,26 +20,46 @@ import { templateOf } from "../lib/ruleTemplates";
 import { RULES, ruleHref } from "./Rules";
 import { ResultChart } from "../components/ResultChart";
 import { RuleTrack } from "../components/RuleTrack";
+import { Sheet } from "../components/Sheet";
+import { MIN } from "../lib/poll";
 import "./rule.css";
 import "./rules.css";
 
-/** /rule/rules/new and /rule/rules/:id: the builder for a draft, the result for a frozen rule. */
+/** B7-5 (#1622): a rule waiting for or in its test is read again every minute while the page is open (never in the
+ *  background); any other state is read once. */
+export const rulePollMs = (r: StoredRule | null | undefined): number | false => (r && (r.state === "queued" || r.state === "testing") ? MIN : false);
+
+const pollRule = (q: { state: { data?: StoredRule | null } }) => rulePollMs(q.state.data);
+
+/** /rule/rules/new and /rule/rules/:id: the builder for a draft, the result for a locked rule. */
 export function RuleScreen() {
   const { id } = useParams();
-  const st = useLocation().state as { born?: boolean; draft?: Draft; template?: string } | null;
+  const st = useLocation().state as { born?: boolean; draft?: Draft; template?: string; alreadyLocked?: boolean } | null;
   const born = st?.born === true;
   // R9: a draft from "Describe an idea" on R3 arrives in the address's state and fills the new rule once
   const draft = isDraft(st?.draft) ? st.draft : null;
   // C7-2 (#1611): an example from "Start from" on R3 fills the new rule the same way, each field marked suggested
   const template = draft ? null : templateOf(st?.template);
   const isNew = !id || id === "new";
-  const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), enabled: !isNew, staleTime: 30_000 });
-  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} template={template} />;
+  // B7-11 (#1628): "Use in a new rule" from Stock lists opens the builder with that list chosen
+  const [sp] = useSearchParams();
+  const startList = isNew && !draft && !template ? sp.get("list") : null;
+  const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), enabled: !isNew, staleTime: 30_000,
+    refetchInterval: pollRule, refetchIntervalInBackground: false });
+  // B7-5: when the result comes in while the page is open, the library learns it too
+  const qcs = useQueryClient();
+  const was = useRef<string | null>(null);
+  const st8 = q.data?.state ?? null;
+  useEffect(() => {
+    if (was.current && st8 && was.current !== st8) void qcs.invalidateQueries({ queryKey: ["rules"] });
+    was.current = st8;
+  }, [st8, qcs]);
+  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} template={template} startList={startList} />;
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
   if (q.isError) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
     <button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p>;
   if (!q.data) return <NotFound />;
-  return editable(q.data) ? <RuleBuilder key={born ? "new" : q.data.id} rule={q.data} /> : <RuleResult rule={q.data} />;
+  return editable(q.data) ? <RuleBuilder key={born ? "new" : q.data.id} rule={q.data} /> : <RuleResult rule={q.data} already={st?.alreadyLocked === true} />;
 }
 
 function NotFound() {
@@ -49,7 +70,7 @@ function NotFound() {
   </>);
 }
 
-export function RuleResult({ rule: r }: { rule: StoredRule }) {
+export function RuleResult({ rule: r, already = false }: { rule: StoredRule; already?: boolean }) {
   const v = verdict(r);
   const res = r.result;
   // 0073 retires only drafts and tested rules; a frozen rule (queued, testing, could not run) waits for its result
@@ -58,13 +79,14 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const [ask, setAsk] = useState(false);
+  const note = (r.state === "queued" || r.state === "testing") ? noteLine(r.resultNote) : null;
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); setAsk(false); } });
   const copy = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => {
     void qc.invalidateQueries({ queryKey: ["rules"] }); nav(ruleHref(s.id)); } });
   const tested = r.result?.testedOn ?? null;
-  const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Frozen ${dateWord(r.frozenAt)}` : "Frozen",
-    tested ? "frozen" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
+  const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked",
+    tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
   const facts = factsLine(res);
   return (
     <>
@@ -74,12 +96,22 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
         <p className="muted num" style={{ margin: 0 }}>{head}</p>
       </div>
       <RuleTrack state={r.state} />
+      {/* W6-25 (#1599): the first press locked it and its answer was lost; say what happened, not "nothing was used" */}
+      {already && <p className="banner rules-banner" role="status">It was already locked: your first press went through and used 1 test. Nothing more was used.</p>}
       <div className="rules-result">
       <section className={`card rules-verdict ${r.state}`} aria-labelledby="vd-h">
         <h2 id="vd-h">{v.head}</h2>
         <p style={{ margin: 0 }}>{v.body}</p>
-        {res?.ideaProgramme && r.ideaNo && <p className="muted" style={{ marginBottom: 0 }}>This is idea {r.ideaNo} of yours and {res.ideaProgramme} of the programme
-          {res.passMark ? `; the pass mark for luck is now ${res.passMark}` : ""}. Every test raises the pass mark.</p>}
+        {/* W6-28 (#1599): the server's own status line, as it sends it */}
+        {note && <p className="muted rules-note" role="status" style={{ marginBottom: 0 }}>{NAME}'s queue says: {note}</p>}
+        {/* #1702 (verdict rules 2): a hand-picked list is exploratory only, and why a rule cannot pass, in words */}
+        {r.exploratoryOnly && r.fields.universe === "list" && <p className="rules-explo"><span className="tag">Exploratory only</span>
+          {" "}A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more.</p>}
+        {(r.cannotPassBecause?.length ?? 0) > 0 && <div className="rules-cannot"><p className="rules-label">Why it cannot pass</p>
+          <ul>{r.cannotPassBecause!.map((w) => <li key={w}>{w}</li>)}</ul></div>}
+        {/* B7-9 (#1626): the words a no-code reader needs, each with its plain line */}
+        {res?.ideaProgramme && r.ideaNo && <p className="muted" style={{ marginBottom: 0 }}>This is your idea number {r.ideaNo}, and number {res.ideaProgramme} tested in {NAME} so far
+          {res.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.</p>}
       </section>
 
       {hasResult && <>
@@ -99,17 +131,19 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
           <p style={{ marginTop: 0 }}>{res?.keptUnseenFrom ? `Prices from ${dateWord(res.keptUnseenFrom)} on were kept unseen by this test.` : `How much was kept unseen is ${NOT_YET}.`}
             {" "}{res?.finalCheckUsed ? "The one final check on them was used." : "One final check on them is possible, once."}</p>
           {!res?.finalCheckUsed && <><button type="button" disabled aria-describedby="fc-why">Ask for the final check…</button>
-            <p id="fc-why" className="muted rules-note">The final check needs the test runner, which starts after {dateWord("2026-12-16")}.</p></>}
+            <p id="fc-why" className="muted rules-note">The final check on the unseen years is not switched on yet.</p></>}
         </section>
       </>}
 
       <section className="card" aria-labelledby="rd-h">
-        <h2 id="rd-h">The rule, as frozen</h2>
+        <h2 id="rd-h">The rule, as locked</h2>
         <dl className="rule-lines">{(r.readback ?? readBack(r.fields)).map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
         {r.why && <p className="muted" style={{ marginBottom: 0 }}><b>The idea:</b> “{r.why}”</p>}
-        {r.preregText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as frozen</span></summary>
+        {r.preregText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as locked</span></summary>
           <div className="acc-body"><pre className="rules-plantext">{r.preregText}</pre></div></details>}
       </section>
+
+      {r.experiment && <ExperimentCard r={r} />}
 
       {r.state !== "retired" && (
         <section className="card" aria-labelledby="wd-h">
@@ -117,21 +151,20 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
           <div className="rules-actions">
             {mayExperiment(r) && <Link to={`${ruleHref(r.id)}/experiment`} className="btn rules-btn primary">Run as a paper experiment…</Link>}
             <button type="button" disabled={copy.isPending} onClick={() => copy.mutate()}>{copy.isPending ? "Copying…" : "Copy as a new rule (a new test)"}</button>
-            {!inTest && r.state !== "experiment" && !ask && <button type="button" className="danger" onClick={() => setAsk(true)}>Retire…</button>}
+            {!inTest && r.state !== "experiment" && <button type="button" className="danger" onClick={() => setAsk(true)}>Retire…</button>}
           </div>
           {inTest && <p className="muted rules-note">A rule in its test can be retired once its result is in.</p>}
-          {ask && (
-            <div className="banner rules-ask" role="alertdialog" aria-label="Retire this rule">
-              <span>Retire “{r.name}”? It stays in Retired with its result; the test it used is not given back.</span>
-              <span className="rules-actions">
-                <button type="button" onClick={() => setAsk(false)}>Keep it</button>
-                <button type="button" className="danger" disabled={retireIt.isPending} onClick={() => retireIt.mutate()}>{retireIt.isPending ? "Retiring…" : "Retire the rule"}</button>
-              </span>
+          {/* W6-34 (#1599): a real sheet: focus moves into it, Escape and the backdrop close it */}
+          <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?">
+            <p style={{ marginTop: 0 }}>Retire “{r.name}”? It stays in Retired with its result; the test it used is not given back.</p>
+            <div className="rule-sheet-actions">
+              <button type="button" onClick={() => setAsk(false)} data-autofocus="">Keep it</button>
+              <button type="button" className="danger" disabled={retireIt.isPending} onClick={() => retireIt.mutate()}>{retireIt.isPending ? "Retiring…" : "Retire the rule"}</button>
             </div>
-          )}
+          </Sheet>
           {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
           {(retireIt.isError || copy.isError) && <p className="loss" role="alert">Not done: {String((retireIt.error ?? copy.error) as Error)}. Try again.</p>}
-          {!mayExperiment(r) && r.state !== "experiment" && <p className="muted rules-note">Only a rule that passed its own test can run as a paper experiment.</p>}
+          {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <p className="muted rules-note">{whyNoExperiment(r)}</p>}
         </section>
       )}
       </div>
@@ -139,3 +172,45 @@ export function RuleResult({ rule: r }: { rule: StoredRule }) {
   );
 }
 
+
+/** #1582 (0087): the paper-experiment request, said as it is: requested, and nothing runs it yet; it can be cancelled
+ *  while nothing ran. */
+export function ExperimentCard({ r }: { r: StoredRule }) {
+  const qc = useQueryClient();
+  const [ask, setAsk] = useState(false);
+  const e = r.experiment!;
+  const cancel = useMutation({ mutationFn: () => rulesRpc.cancelRuleExperiment(r.id), onSuccess: (x) => {
+    if (x === null) return;
+    setAsk(false); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } });
+  return (
+    <section className="card rules-xp" aria-labelledby="xp-req-h">
+      <h2 id="xp-req-h">{e.state === "requested" ? "Paper experiment requested: nothing runs it yet" : experimentLine(e)}</h2>
+      {e.state === "requested" && <p style={{ marginTop: 0 }}>{e.runsOnPaper ? "Your request is recorded." : `Your request is recorded, but nothing in ${NAME} runs a paper experiment yet. No order list will come and nothing is traded until that part is switched on; ${NAME} will say so here.`}</p>}
+      {e.state === "stopped" && <p style={{ marginTop: 0 }}>You cancelled the request. Nothing ran.</p>}
+      <dl className="rule-lines">
+        {e.requestedAt && <div><dt>Requested</dt><dd>{dateWord(e.requestedAt)}</dd></div>}
+        {e.endsOn && <div><dt>Would end on</dt><dd>{dateWord(e.endsOn)}</dd></div>}
+        {e.confirmFirst !== null && <div><dt>You confirm</dt><dd>the first {e.confirmFirst} weekly order lists before they are sent</dd></div>}
+        <div><dt>Money</dt><dd>paper only</dd></div>
+      </dl>
+      {e.state === "requested" && !ask && <button type="button" onClick={() => setAsk(true)}>Cancel the request…</button>}
+      {e.state === "requested" && ask && (
+        <div className="banner rules-ask" role="alertdialog" aria-label="Cancel the paper-experiment request">
+          <span>Cancel the request for “{r.name}”? Nothing has run. A rule has one request only, so to try again you copy it as a new rule.</span>
+          <span className="rules-actions">
+            <button type="button" onClick={() => setAsk(false)}>Keep the request</button>
+            <button type="button" className="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? "Cancelling…" : "Cancel the request"}</button>
+          </span>
+        </div>
+      )}
+      {cancel.data === null && <p className="muted" role="status">Cancelling needs a database update that isn't applied yet. Nothing runs the request meanwhile.</p>}
+      {cancel.isError && <p className="loss" role="alert">Not cancelled: {cancelError(cancel.error)}</p>}
+    </section>
+  );
+}
+function cancelError(e: unknown): string {
+  const code = String((e as { code?: unknown })?.code ?? "");
+  if (code === "55000") return "a running experiment is stopped from its own page.";
+  if (code === "P0002") return "this rule has no paper-experiment request.";
+  return "check your connection and try again.";
+}

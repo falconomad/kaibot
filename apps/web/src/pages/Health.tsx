@@ -1,3 +1,4 @@
+import "./health.css";
 import { useQuery } from "@tanstack/react-query";
 import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
@@ -17,8 +18,8 @@ import { poll } from "../lib/poll";
 import { budgetText } from "../lib/roomview";
 import { clock, dateEt, day, timeBoth } from "../lib/fmt";
 import { Skeleton } from "../components/Skeleton";
-import { ExperimentSheetBody, HaltTag, engineDetail, experimentsOf } from "../components/Experiment";
-import { experimentTag, findExperiment, multiDayFrom } from "../lib/experiment";
+import { HaltTag, engineDetail, experimentsOf } from "../components/Experiment";
+import { findExperiment, multiDayFrom } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 import { caEvent } from "../lib/corpactions";
 import { type ShadowReview, shadowLine, shadowReviews } from "../lib/engineevents";
@@ -224,7 +225,6 @@ export function Health() {
   const guard = guardCheck({ beat: watchdog, ageS: watchdog ? ageS(watchdog.ts) : null, asleep: chip.asleep && !chip.live,
     ageText: watchdog ? ageText(ageS(watchdog.ts)) : null, stateWord: procState });
   const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: chip.asleep && !chip.live, at: beatTs ? clock(beatTs) : null });
-  const exps = experimentsOf(h.heartbeat).filter((e) => e.experiment);
   const md = multiDayFrom(engineDetail(h.heartbeat));
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const liveRule = md?.rules.find((r) => !r.retired) ?? null;
@@ -284,9 +284,10 @@ export function Health() {
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
         <CheckRow ok={chip.live ? "ok" : chip.asleep ? "asleep" : "problem"} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
-          : `${chip.text} · ${shortHost(d.host) || "host unknown"}`}>
+          : chip.text}>
           <p>{PROC.engine.what}.</p>
           <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
+            {d.host ? <><span>Computer</span><span /><span className="v">{shortHost(d.host)}</span></> : null}
             <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
             </div>
         </CheckRow>
@@ -296,7 +297,7 @@ export function Health() {
         </CheckRow>
         <CheckRow ok={dead.ok} name="Last-resort stop" line={dead.line}>
           <p>{SAFETY_NET_TEXT}</p>
-          {dead.problems.length > 0 && <p>Not ready: {dead.problems.join("; ")}. See docs/ops/failsafe.md.</p>}
+          {dead.problems.length > 0 && <p>Not ready: {dead.problems.join("; ")}.</p>}
           <div className="kv">
             <span>Paper keys</span><span /><span className={`v ${dm.data?.keys.verdict === "ok" ? "gain" : "loss"}`}>{dead.keys}</span>
             <span>Schedules</span><span /><span className="v">{(dm.data?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active</span>
@@ -337,9 +338,6 @@ export function Health() {
           </div>
         </SheetRow>}
         {(shadow.length > 0 || failing.length > 0) && <ShadowRow reviews={shadow} failing={failing} />}
-        {exps.length > 0 && (
-          <SheetRow head={ruleName(exps[0].strategy)} line={experimentTag(exps[0])}><ExperimentSheetBody e={exps[0]} md={md} /></SheetRow>
-        )}
         <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the pass mark for real money</span></span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
       </ul>

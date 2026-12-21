@@ -119,8 +119,10 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     // the rule now picks from that list, by its id
     expect(byLabel("radio", "One of my lists")?.getAttribute("aria-checked")).toBe("true");
     expect(page()).toContain("Saved as your list “Theme: AI chips + Cloud”.");
-    const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in Stock lists"));
+    const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in My lists"));
     expect(edit?.getAttribute("href")).toBe("/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud");
+    // B7-12 (#1629): a new rule is stored once it says what it looks for
+    await click(button(/Calmest/));
     await settle(900);
     const last = db.ruleSaves.at(-1) as { universe: unknown } | undefined;
     expect(last?.universe).toEqual({ kind: "list", list_id: 100 });
@@ -255,5 +257,14 @@ describe("picked themes survive a layout change", () => {
     await settle();
     expect(pressed()).toEqual([]);
     expect(button("Save as a list")?.disabled).toBe(true);
+  });
+});
+
+describe("N7-4 (#1603): My lists edits saved lists only", () => {
+  it("the editor takes no retired draft, stock catalogue or report", async () => {
+    const { useListEditor } = await import("./pages/MyLists");
+    expect(useListEditor.length).toBe(0);
+    const src = (await import("./pages/StockLists.tsx?raw")).default;
+    expect(src).not.toMatch(/NO_DRAFT|ConfigBody|StrategyShared/);
   });
 });

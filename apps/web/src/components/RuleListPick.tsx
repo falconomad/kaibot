@@ -72,9 +72,9 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
   if (lists.isPending) return <span className="sk rules-sk-tiles" role="status" aria-label="Loading your lists" />;
   if (lists.isError) return <p className="muted rules-note">{isMissingFunction(lists.error) ? "Saved lists need a database update that isn't applied yet." : `Couldn't load your lists: ${rpcErrorText(lists.error)}`}</p>;
   const saved = lists.data.lists;
-  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>Stock lists ›</Link>, or choose “A theme” to start from one.</p>;
+  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>My lists ›</Link>, or choose “A theme” to start from one.</p>;
   return (
-    <RadioGroup label="Your lists" className="rules-tiles" optClass="rules-tile" value={value} onChange={onChange}
+    <RadioGroup label="My lists" className="rules-tiles" optClass="rules-tile" value={value} onChange={onChange}
       options={saved.map((l) => {
         const syms = savedSymbols(l);
         return { value: l.name, label: `${l.name}: ${syms.length} tickers`, description: syms.slice(0, 8).join(", "),
@@ -127,7 +127,7 @@ export function ListCheck({ items, info, retry, editLink = true, holds = null }:
         ))}
       </ul>
       <span className="sr-only" role="status">{said}</span>
-      {editLink && <p className="muted rules-note">To change this list, edit it in <Link to={listHref(info.name)}>Stock lists ›</Link></p>}
+      {editLink && <p className="muted rules-note">To change this list, edit it in <Link to={listHref(info.name)}>My lists ›</Link></p>}
     </div>
   );
 }

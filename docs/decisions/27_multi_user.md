@@ -105,7 +105,7 @@ the failed test, and keeps it, stricter, for anything with money.
 3. The number of invited members (proposal: at most 10) and EU-only.
 4. Confirm that the passed-gate precondition is lifted for paper and kept for money (section 3).
 
-## 6. Alpaca Connect's conditions (checked by Product on 14 Dec 2026, #1261)
+## 6. Alpaca Connect's conditions (checked by Product on 14 Dec 2026, re-checked 21 Dec 2026, #1261)
 
 > **Not needed for members (owner decision #1276, 14 Dec 2026).** Member pots and member paper accounts are out of
 > scope, so Kaibot does not register a Connect app and the owner's steps below are not to be done. The research is
@@ -130,7 +130,19 @@ date). Research, not legal advice; where a page is silent, the row says so.
 | Market data | Free Basic plan: IEX only, 30 websocket symbols, 200 historical calls a minute, no historical data from the latest 15 minutes. Algo Trader Plus: $99 a month, all US exchanges, 10,000 calls a minute. Trading API plans are for "individual traders ... building a personal trading app"; businesses that integrate Alpaca use the Broker API tiers. The pages say nothing about showing data to other users | Decisions run on Kaibot's own daily data; no close or figure from the owner's plan is shown to members until Alpaca answers in writing (owner step 4) | [About Market Data API](https://docs.alpaca.markets/us/docs/about-market-data-api) (modified 24 Nov 2026) |
 | Token lifetime and revocation | Not stated on the Connect or OAuth pages | Treat every token as revocable at any time: a 401 stops that member's worker and asks the member to reconnect (#480) | none found |
 
-**Not re-checked today:** the audit's partner data plan prices ($500-$2,000 a month, Broker API); they matter only if
+**Re-checked on 21 Dec 2026 (#1261), nothing in the table changed.** The pages' own dates are the same (About Connect
+API 21 Oct 2026, Registering Your App 24 Nov 2026, Using OAuth2 and Trading API 2 Mar 2026, About Market Data API
+24 Nov 2026). Two points the table now records more exactly:
+- About Connect API carries its conditions under a heading **"Terms of Access and Use"**: create the app in the
+  dashboard's Alpaca Connect tab; an app that makes money "must disclose it in the registration form and receive
+  written approval"; live trading for other users "needs to be approved by Alpaca"; approved apps "are published on
+  the Alpaca Connect Marketplace once they are approved by Alpaca Compliance". That is the whole of Connect's own
+  terms; there is no separate Connect agreement on the pages.
+- The [Alpaca Connect](https://alpaca.markets/connect) page links only to Alpaca's general Terms of Service and
+  disclosures, and does not say which of them bind a Connect app. That would be a third question to Alpaca if step B
+  is ever reopened. Token lifetime and revocation are still not documented.
+
+**Not re-checked:** the audit's partner data plan prices ($500-$2,000 a month, Broker API); they matter only if
 Kaibot ever became a Broker API business, which decision 26 excludes.
 
 ### The owner's steps, in plain words

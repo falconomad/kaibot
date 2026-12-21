@@ -25,6 +25,11 @@ from world import D1, D2, D3, WEEKS, KeptBroker, Outage, Scenario, World, et, ru
 
 from kaibot.broker.faulty import Forced
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): many of these worlds rest a fail-safe stop on the live rule, which the
+# fail-safes no longer place (and the engine now cancels at its next sync): they run in the world they were written
+# for (tests/conftest.py `failsafes_before_audit6`); the new behaviour: tests/test_audit6_e36_2_e36_7_failsafe_rule.py
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
+
 LIVENESS_SEEDS = int(os.environ.get("KAIBOT_DST_LIVENESS_SEEDS", "2"))
 FIRST = int(os.environ.get("KAIBOT_DST_FIRST", "1"))
 
