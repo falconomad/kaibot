@@ -5,6 +5,7 @@
 // Stakeholder, 19 Nov 2026: while the market is open and the paper account holds exactly the book, a multi-day holding's
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
+import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useRef, useState } from "react";

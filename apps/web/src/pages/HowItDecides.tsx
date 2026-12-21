@@ -8,6 +8,7 @@
 // a stop order as a fixed fact any more: steps 1, 6 and 7 read what the holdings have from the book's own stop state
 // (RunCtx.stops, lib/stopfacts.ts). No query of its own: the shell has read the book already. Without it (the book not
 // read yet) the page says that it does not know.
+import "./how.css";
 import { Link, useOutletContext } from "react-router-dom";
 import { NAME } from "../brand/brand";
 import type { RunCtx } from "../components/Shell";

@@ -1,7 +1,7 @@
 // Stock summaries on the stock sheets, the trade page and a My lists chip: every state renders, the credit line is
 // there, server text stays text, and nothing loops but the skeleton's breathe.
 import { describe, expect, it, vi } from "vitest";
-import css from "../app.css?raw";
+import css from "./stocksummary.css?raw";
 import { StockSummary } from "./StockSummary";
 import { render, text } from "../pages/testkit";
 import { parseSummary } from "../lib/summary";

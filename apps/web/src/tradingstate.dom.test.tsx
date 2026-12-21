@@ -92,7 +92,8 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
   const CLOSED_NIGHT = new Date("2026-11-24T02:30:00Z"); // Mon 21:30 ET: closed, after after-hours
   const b = (now: Date, d: Record<string, unknown>) => ({ process: "engine", ts: at(now, 5), detail: { lease: "ok", account_clean: true, ...FREE, ...d } }) as Heartbeat;
   const BOOK = { multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "met", fill_session: "2026-11-18" } } } } };
-  const css = async () => (await import("./app.css?raw")).default;
+  // the line's own rules load with the chip (components/tradingstate.css); the chip's box is in app.css
+  const css = async () => (await import("./app.css?raw")).default + "\n" + (await import("./components/tradingstate.css?raw")).default;
   it.each([
     [CLOSED_NIGHT, { state: "market_closed" }, "Holding — market closed", "Holding · market closed", "Holding"],
     [OPEN, { state: "trading" }, "Buying — nothing blocks new buys", "Buying · Open", "Buying · Open"],
@@ -136,9 +137,9 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     expect(c).toMatch(/\.trading-line \.trading-short \{ display: none; white-space: nowrap; \}/);
     // #887: the reason and the long label are hidden on screen but stay in the chip's accessible name (no aria-label)
     const hide = "\\{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset\\(50%\\); white-space: nowrap; \\}";
-    const at760 = new RegExp(`@media \\(max-width: 760px\\) \\{\\n {2}header\\.top \\.ts-chip \\{ padding: 0 10px; \\}[^\\n]*\\n[^\\n]*\\n {2}header\\.top \\.ts-chip \\.trading-reason ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-ss \\{ display: inline; \\}\\n\\}`);
+    const at760 = new RegExp(`@media \\(max-width: 760px\\) \\{\\n {2}header\\.top \\.ts-chip \\.trading-line \\{ gap: 0; \\}[^\\n]*\\n[^\\n]*\\n {2}header\\.top \\.ts-chip \\.trading-reason ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-ss \\{ display: inline; \\}\\n\\}`);
     expect(c).toMatch(at760);
-    expect(c).toMatch(new RegExp(`@media \\(max-width: 420px\\) \\{[^}]*\\}\\n {2}header\\.top \\.ts-chip \\.trading-line > b ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-tl \\{ display: inline; \\}\\n\\}`));
+    expect(c).toMatch(new RegExp(`@media \\(max-width: 420px\\) \\{\\n {2}header\\.top \\.ts-chip \\.trading-line > b ${hide}\\n {2}header\\.top \\.ts-chip \\.trading-tl \\{ display: inline; \\}\\n\\}`));
     expect(c).not.toMatch(/\.ts-chip \.trading-reason \{ display: none/);
     expect(c).toMatch(/@media \(max-width: 420px\) \{ header\.top \.ts-chip \.trading-line \{ font-size: var\(--t-cap\); \} \}/);
     expect(c).toMatch(/@media \(max-width: 420px\) \{ header\.top \.ts-chip \.trading-ss \{ display: none; \} header\.top \.ts-chip \.trading-st \{ display: inline; \} \}/);

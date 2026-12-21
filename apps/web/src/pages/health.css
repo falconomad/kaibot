@@ -1,0 +1,17 @@
+/* Safety's own rules (pages/Health.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
+/* overflow-x: clip: a push slides the page in from 24 px to the right (kb-push); without it the slide (the loading
+  skeleton first) made a 390 px phone's page 398 px wide for a moment, which can leave it zoomed out. Clip, not hidden:
+  main does not become a scroll box, so sticky parts inside keep working. */
+/* ---------- surfaces ---------- */
+.prog { height: 6px; background: var(--surface-2); position: relative; border-radius: var(--r-pill); overflow: hidden; }
+.prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sea); border-radius: var(--r-pill); transform-origin: left; animation: kb-growX .9s var(--ease) .3s both; }
+/* S35 agent room transcript */
+.kv .bar-row { grid-column: 1 / -1; margin: -2px 0 4px; }
+/* ---------- v4 PR 5: accordions, Engine, Go / no-go, Report, Trade detail ---------- */
+.headline .ok-dot { position: relative; width: 12px; height: 12px; border-radius: var(--r-pill); flex: none; }
+/* end stock summaries */
+/* ---------- engine follow-ups (19 Nov 2026): the daily note on Home, the shadow review on Engine ---------- */
+.observer-tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: var(--r-tag); background: var(--surface-2); color: var(--text-2);
+  font-size: var(--t-cap); font-weight: 600; }
+.shadow-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.shadow-list li { margin-bottom: 10px; overflow-wrap: anywhere; }

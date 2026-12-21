@@ -3,6 +3,7 @@
 // Shown in the stock sheets (Positions), on the trade page and behind an accepted chip in My lists. The first view of
 // a stock on a day writes that day's card; later views read it. Nothing here changes a trade. With no card (none
 // yet, summaries unavailable on this deployment, or 0023 not applied) it says there is none yet.
+import "./stocksummary.css";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { api } from "../lib/api";
