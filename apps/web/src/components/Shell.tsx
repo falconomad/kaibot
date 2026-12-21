@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, memo, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
@@ -8,6 +8,7 @@ import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive"
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { Skeleton } from "./Skeleton";
+import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
@@ -386,6 +387,40 @@ function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; 
   );
 }
 
+/** S7-7: pull to refresh is a chunk of its own, loaded only on a touch screen (not in the first load). */
+const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default: m.PullToRefresh })));
+const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+/** S7-7: the pages with pull to refresh. */
+export const PULL_PAGES = ["/", "/positions", "/activity"];
+/** S7-6 (#1646): the skeleton for a page's address while the shell waits for its first answers. Home has its own shape;
+ *  the per-page shapes are the design work of D7-10 (#1669), which adds them to components/Skeleton.tsx. */
+export const skeletonFor = (path: string): "dashboard" | "list" => (path === "/" ? "dashboard" : "list");
+
+/** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
+ *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
+ *  nothing moves when it arrives. */
+function PendingShell({ path }: { path: string }) {
+  return (
+    <div className="shell shell-pending">
+      <header className="top">
+        <div className="brand-lockup">
+          <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
+          <span className="pill" title="Paper trading only">PAPER</span>
+        </div>
+        <TopNav dot={null} />
+        <div className="spacer" />
+        <span className="chip engine-chip" role="status">
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: "var(--text-3)", flex: "none" }} />
+          <b>Checking…</b>
+        </span>
+        <AccountMenu />
+      </header>
+      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><Skeleton variant={skeletonFor(path)} /></main></div>
+      <TabBar dot={null} />
+    </div>
+  );
+}
+
 export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
@@ -409,6 +444,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
   const online = useOnline();
   useTick(15_000);
+  useTabTapTop();
   const tsm = useTradingState(run?.kind === "paper");
   // Focus order: after a navigation, move focus to the page so keyboard and screen-reader users start at the content.
   const mainRef = useRef<HTMLElement>(null);
@@ -420,7 +456,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
     mainRef.current?.focus({ preventScroll: true });
   }, [slotOf(pathname)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (runs.isPending) return <div className="shell"><main><Skeleton variant="dashboard" /></main></div>;
+  // S7-6 (#1646): the header and the tab bar are drawn before the run list answers; only the page area waits
+  if (runs.isPending) return <PendingShell path={pathname} />;
   if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   if (!run) return (
     <div className="center"><div className="card">
@@ -511,6 +548,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         )}
         <AccountMenu />
       </header>
+      {/* S7-7 (#1647): pull to refresh where the figures change during the day */}
+      {coarse && PULL_PAGES.includes(pathname) && <Suspense fallback={null}><PullToRefresh on /></Suspense>}
       {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
       {!online && (
@@ -539,7 +578,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
-            : <Skeleton variant="dashboard" />}
+            : <Skeleton variant={skeletonFor(pathname)} />}
         </main></div>
       ) : (
         <div className="body" key="ready">
