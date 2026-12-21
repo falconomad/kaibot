@@ -309,7 +309,7 @@ if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 
     # keeper starts again, and ends when none runs for KAIBOT_WD_LOG_GRACE_S (default 600 s) or at the next start.
     LOG_DIR="${KAIBOT_LOG_DIR:-logs}"; mkdir -p "$LOG_DIR" data/live
     WD_LOGS_PID=data/live/watchdog_logs.pid
-    if [ -f "$WD_LOGS_PID" ] && grep -q "kaibot-watchdog-log" <<<"$(ps -p "$(cat "$WD_LOGS_PID")" -o command= 2>/dev/null)"; then
+    if [ -f "$WD_LOGS_PID" ] && grep -q "kaibot-watchdog-log" <<<"$(ps -ww -p "$(cat "$WD_LOGS_PID")" -o command= 2>/dev/null)"; then
       kill "$(cat "$WD_LOGS_PID")" 2>/dev/null || true
     fi
     nohup bash -c '

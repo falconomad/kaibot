@@ -32,6 +32,19 @@ exit 0
 """
 
 
+def alive(pid: int) -> bool:
+    """True while `pid` runs. A killed follower is reparented, so it can stay a zombie until its new parent reaps it
+    (on CI runners that parent is slow to): a zombie has stopped and counts as gone."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    stat = Path(f"/proc/{pid}/stat")
+    with contextlib.suppress(OSError):
+        return stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    return True
+
+
 def sh(args, cwd, env):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("KAIBOT_", "HEALTHCHECKS_"))}
     e.update(env)
@@ -88,14 +101,12 @@ def test_e36_5_the_watchdog_containers_log_reaches_watchdog_log(repo):
         time.sleep(0.2)
     assert TRIP in log.read_text()  # the pinger's pattern `watchdog_tripped` now sees it
     pid = int((r / "data/live/watchdog_logs.pid").read_text())
-    os.kill(pid, 0)  # the follower runs on after the start
+    assert alive(pid)  # the follower runs on after the start
     # a second start stops the first follower (no second copy of every line)
     x = sh(["bash", "scripts/run_engine.sh", "--docker"], r, env)
     assert x.returncode == 0, x.stdout + x.stderr
-    for _ in range(50):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+    for _ in range(75):
+        if not alive(pid):
             break
         time.sleep(0.2)
     else:
