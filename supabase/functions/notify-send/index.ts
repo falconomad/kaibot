@@ -108,7 +108,7 @@ async function drain(): Promise<{ sent: number; failed: number }> {
   return { sent, failed };
 }
 
-// A6-12 (#1587): only the database's poke may run the sender. kaibot.notify_poke (migration 0093) sends the Vault
+// A6-12 (#1587): only the database's poke may run the sender. kaibot.notify_poke (migration 0095) sends the Vault
 // secret `kaibot_notify_send_secret` as the header below; once the same value is this function's secret
 // NOTIFY_SEND_SECRET, a call without it is refused before anything is read or written. Not set: open, as before (so
 // the function and the database can be updated in either order; docs/ops/notifications.md).

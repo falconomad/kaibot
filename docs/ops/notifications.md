@@ -75,7 +75,7 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
    copy), then redeploy. Optional: without it the app uses the database's copy.
 6. Settings > This device > Notifications then offers "Turn on for this device".
 
-### Caller secret (A6-12, #1587; owner or Product, after migration 0093)
+### Caller secret (A6-12, #1587; owner or Product, after migration 0095)
 
 Until this is done anyone who knows the address can make notify-send run (it only sends what was due, but each call
 marks "the sender is running"). Make one random value where nobody else sees it (`openssl rand -hex 32`), then:

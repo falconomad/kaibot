@@ -1,4 +1,4 @@
--- 0093: audit 6 area A, the P3 checklist (#1587: A6-8, A6-9, A6-10, A6-11, A6-12) and A6-5's database half.
+-- 0095: audit 6 area A, the P3 checklist (#1587: A6-8, A6-9, A6-10, A6-11, A6-12) and A6-5's database half.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- Production migrations are the stakeholder's (or Product on his word). After 0026 (kb_llm_budget), 0074 and 0091
@@ -46,8 +46,8 @@ declare lvl integer;
 begin
   if to_regprocedure('public.kb_schema_level()') is not null then
     execute 'select public.kb_schema_level()' into lvl;
-    if lvl > 93 then
-      raise exception '0093 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    if lvl > 95 then
+      raise exception '0095 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
     end if;
   end if;
 end

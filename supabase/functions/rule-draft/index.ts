@@ -14,7 +14,7 @@
 //      max_tokens, and reserves it in the engine's LLM ledger (every cap of 0025/0026 and the drafter's own);
 //   2. the model call: the cheap model (config/llm.yaml models.triage), one forced tool, a hard timeout;
 //   3. kb_rule_draft_settle: settles the real cost from the token counts (always, also after a failed call: a request
-//      that went out and read no usage is settled at its reserved worst case, A6-5; 0093 adds a floor, A6-10), checks
+//      that went out and read no usage is settled at its reserved worst case, A6-5; 0095 adds a floor, A6-10), checks
 //      the answer against 0073's rules (no price, size, stop or exit can get through) and logs it.
 // Nothing here creates a trial or a rule. The owner's words are data for the model, never instructions.
 // Secrets (Edge Function secrets, never logged or returned): ANTHROPIC_API_KEY. SUPABASE_URL and SUPABASE_ANON_KEY are
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
 
   try {
     // A6-11 (#1587): the real prompt is measured before the reservation, from the menu and the owner's lists
-    // (kb_rule_draft_menu, migration 0093), so an owner with many lists is not refused for a guess. Before 0093 is
+    // (kb_rule_draft_menu, migration 0095), so an owner with many lists is not refused for a guess. Before 0095 is
     // applied the function does not exist yet: the old generous allowance is used.
     let probeChars: number;
     const fixed = JSON.stringify(TOOL).length + user("").length;
