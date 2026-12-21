@@ -72,7 +72,8 @@ const scaled = (n: number) => Math.round(n * TILE_SCALE);
 /** For screen readers (#327) a tile is decoration: it sits beside its ticker, so it is hidden and the ticker is read once,
  *  from the text. `label`: the tile stands alone as the only label (no ticker in text beside it), so it is an image
  *  named by its ticker. */
-export function StockBadge({ symbol, size: base = 40, label = false }: { symbol: string; size?: number; label?: boolean }) {
+/** `vt`: the shared-move name while a navigation runs (lib/sharedTile.ts), on the tile's own box. */
+export function StockBadge({ symbol, size: base = 40, label = false, vt }: { symbol: string; size?: number; label?: boolean; vt?: CSSProperties }) {
   const size = scaled(base);
   const sr = label ? { role: "img" as const, "aria-label": symbol } : { "aria-hidden": true as const };
   const found = useLogoDomain(symbol);
@@ -82,7 +83,7 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
   const box = { width: size, height: size, flex: "none" as const };
   // Still looking the domain up: S7-14 (#1679) the stock's tinted initials, laid out at its size, never a blank white tile,
   // and no image yet (no flash of another logo).
-  if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} />;
+  if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} />;
   const domain = found.domain;
   const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
   const cdn = !!src && !!domain && src.startsWith(TICKERLOGOS);
@@ -94,7 +95,7 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
   const kept = !!src && hasImage(src);   // loaded before on this page: drawn at once, no fade, no colour step
   if (src)
     return (
-      <span className="badge logo" style={{ ...box, "--tile-bg": tile.bg, "--tile-pad": `${tile.pad}%` } as CSSProperties} {...sr}>
+      <span className="badge logo" style={{ ...box, "--tile-bg": tile.bg, "--tile-pad": `${tile.pad}%`, ...vt } as CSSProperties} {...sr}>
         {/* P7-9 / X7-6: loaded from kaibo's own address (lib/logos.ts ownLogoUrl), so no CORS is needed for the colour */}
         <img key={src} src={ownLogoUrl(src)} alt="" width={size} height={size} loading={kept ? "eager" : "lazy"} decoding={kept ? "sync" : "async"}
           referrerPolicy="no-referrer" className={loaded || kept ? "loaded" : undefined}
@@ -108,18 +109,18 @@ export function StockBadge({ symbol, size: base = 40, label = false }: { symbol:
       </span>
     );
   // The initials fit inside the tile's curve (Initials, below), when no logo loads
-  return <Initials symbol={symbol} size={size} label={label} sr={sr} />;
+  return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} />;
 }
 
 /** The initials fit inside the tile's curve (about 84% of its width, a bold capital about 0.72 of the size wide), at the
  *  12 px minimum: four letters where they fit, else three. */
-function Initials({ symbol, size, label, sr }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown> }) {
+function Initials({ symbol, size, label, sr, vt }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown>; vt?: CSSProperties }) {
   const box = { width: size, height: size, flex: "none" as const };
   const letters = symbol.replace(/\W/g, "");
   const fit = (n: number) => Math.min(Math.round(size * 0.3), Math.floor((size * 0.84) / (n * 0.72)));
   const n = Math.min(letters.length, fit(4) >= 12 ? 4 : 3);
   return (
-    <span className="badge ini" style={{ ...box, ...tint(symbol), fontSize: Math.max(12, fit(n)) }} {...sr}>{/* token-exempt: initials fitted to the tile, a glyph */}
+    <span className="badge ini" style={{ ...box, ...tint(symbol), fontSize: Math.max(12, fit(n)), ...vt }} {...sr}>{/* token-exempt: initials fitted to the tile, a glyph */}
       {label ? <span aria-hidden="true">{letters.slice(0, n)}</span> : letters.slice(0, n)}
     </span>
   );
