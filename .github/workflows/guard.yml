@@ -1,0 +1,41 @@
+# Audit 6 O6-1 (#1549): no person reviews a pull request before it reaches main and, through the nightly soak and
+# release, the Mac (owner decision #1274: option A while the account is paper only; option B, the agents' own GitHub
+# identity and the owner's review on the CODEOWNERS paths, in January). Until then this weekly run checks that what
+# does stand still stands: main's ruleset blocks deletion and force pushes and requires the four checks, and
+# CODEOWNERS still names every path that decides what runs on the Mac (scripts/github_guard_check.py --ci; the two
+# review checks print ACCEPTED). A FAILED line fails the run, and GitHub mails the owner about a failed scheduled run.
+# The step summary lists last week's commits to main that touched those paths, so the owner can read them after the
+# fact. Read-only: GET requests with the workflow's own token; no secret.
+name: guard
+on:
+  schedule:
+    - cron: "17 7 * * 1"  # Mondays 07:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guard
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: main's ruleset and CODEOWNERS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 scripts/github_guard_check.py --ci | tee guard.txt
+      - name: last week's changes to the paths that decide what runs on the Mac
+        if: always()
+        run: |
+          paths=$(grep -v '^\s*#' .github/CODEOWNERS | awk 'NF {sub("^/", "", $1); print $1}')
+          {
+            echo "## github guard"; echo; sed 's/^/    /' guard.txt 2>/dev/null; echo
+            echo "## Commits to main in the last 8 days that touched a CODEOWNERS path"; echo
+            # shellcheck disable=SC2086
+            git log --since=8.days --format='- %h %ad %s' --date=short origin/main -- $paths || true
+          } >> "$GITHUB_STEP_SUMMARY"

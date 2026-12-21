@@ -24,7 +24,8 @@ NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
 RULES_TODAY = [{"type": "deletion", "parameters": None}, {"type": "non_fast_forward", "parameters": None},
                {"type": "pull_request", "parameters": {"require_code_owner_review": False,
                                                        "required_approving_review_count": 0}},
-               {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "python"}]}}]
+               {"type": "required_status_checks", "parameters": {"required_status_checks": [
+                   {"context": c} for c in ("python", "python-tests (1/2)", "python-tests (2/2)", "web")]}}]
 RULES_DONE = [{**r, "parameters": {"require_code_owner_review": True, "required_approving_review_count": 1}}
               if r["type"] == "pull_request" else r for r in RULES_TODAY]
 
@@ -109,3 +110,40 @@ def test_the_runbook_lists_the_owner_steps():
     for needle in ("collaborators_only", "Require review from Code Owners", "role **Write**",
                    "scripts/github_guard_check.py", "author_association"):
         assert needle in doc, needle
+
+
+# Audit 6 O6-1 (#1549): the weekly CI run of the check.
+def test_o6_1_ci_accepts_the_owners_review_decision_and_fails_on_nothing_else_today(capsys):
+    gh = world(limit=None)
+    gh.answers.pop("repos/falconomad/kaibot/interaction-limits")  # the workflow's token cannot read it
+    assert gg.main(["--ci"], run=gh, now=NOW) == 0
+    out = capsys.readouterr().out
+    assert out.count("ACCEPTED (owner decision #1274") == 2 and "FAILED" not in out
+    assert "WARNING: interaction limit: cannot be read" in out
+    assert "OK: main blocks deletion and force pushes and requires python" in out
+    assert not [c for c in gh.calls if c[4] == "user"]  # no identity check in CI
+
+
+@pytest.mark.parametrize(("drop", "line"), [
+    ("deletion", "no longer block deleting main"),
+    ("non_fast_forward", "no longer block force pushes"),
+    ("required_status_checks", "no longer require the check(s) python, python-tests (1/2)"),
+])
+def test_o6_1_a_ruleset_that_lost_a_rule_fails_also_in_ci(drop, line, capsys):
+    gh = world(limit={"limit": "collaborators_only", "expires_at": "2027-05-30T12:00:00Z"},
+               rules=[r for r in RULES_TODAY if r["type"] != drop])
+    assert gg.main(["--ci"], run=gh, now=NOW) == 1
+    assert line in capsys.readouterr().out
+
+
+def test_o6_1_one_required_check_dropped_is_named():
+    rules = [{**r, "parameters": {"required_status_checks": [{"context": "python"}, {"context": "web"}]}}
+             if r["type"] == "required_status_checks" else r for r in RULES_TODAY]
+    assert gg.check_required(world(rules=rules)) == [
+        "FAILED: main's rules no longer require the check(s) python-tests (1/2), python-tests (2/2): a pull request "
+        "can merge without them"]
+
+
+def test_o6_1_the_weekly_workflow_runs_the_check_in_ci_mode():
+    wf = (ROOT / ".github" / "workflows" / "guard.yml").read_text()
+    assert "scripts/github_guard_check.py --ci" in wf and "schedule:" in wf and "contents: read" in wf
