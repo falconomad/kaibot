@@ -255,6 +255,9 @@ class IntradayEngine(Engine):
             self._md_send_steps(d, sync=True)
         fresh = self._market_update(now)
         if m < 0 or m == d.done_m:
+            if m >= 0 and d.done_skewed and self.clock_skew is None:  # #1510: as engine/book_loop.py
+                d.done_skewed = False
+                self._md_send_steps(d, sync=True)
             return self._data_status(self._status(m), fresh)  # this minute's work is complete: never run twice
         # S74 (#114, audit D6): `last_m` says the minute was started, `done_m` that it was finished. A step below
         # that raises leaves `done_m` behind, so the main loop's retry (about 10 s later) runs the minute again
@@ -298,6 +301,7 @@ class IntradayEngine(Engine):
         self._ledger(eq)
         shadow.on_minute(self, m)  # S14: shadow ORB / news continuation (signal rows only; exceptions contained)
         d.done_m = m
+        d.done_skewed = self.clock_skew is not None  # #1510: a skew held this minute's new orders
         return self._data_status(self._status(m), fresh)
 
     def intraday_live(self) -> bool:
