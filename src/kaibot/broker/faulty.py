@@ -23,7 +23,10 @@ venue (FaultyBroker)
     fill_dropped              an activity is missing from the reads of the next minutes and appears on a later poll
     partial_fill              a market order fills in part (a quarter, half or three quarters), in one to three
                               executions (one a bar, each its own activity id); the rest never fills. A forced one
-                              comes in one execution unless the scenario also names `Forced("partial_n", key, n)`
+                              comes in one execution unless the scenario also names `Forced("partial_n", key, n)`.
+                              #1687 (T6-6 item 3): with `Forced("partial_rest", key, bars)` as well, a forced
+                              partial fill's rest fills `bars` bars after its last execution (the paper account's
+                              usual way: the rest later in the same window). Only when a scenario names it
     hold                      the venue does not trade the order for some bars (a slow or halted venue)
     rate_limit                every call is answered 429 for one minute: Alpaca's limit is per account, so a burst
                               hits submit and every read together (final tests audit, finding 5). A hand-written
@@ -435,6 +438,11 @@ class FaultyBroker(BrokerBase):
                             else int(min(self.dice.pick(PARTIAL_EXECUTIONS, "partial_n", key), part))
                         parts = [float(int(part) // n + (1 if i < int(part) % n else 0)) for i in range(n)]
                         self._note("partial_fill", f"{coid} {part:g} of {order.qty:g} in {n}")
+                        rest = self._forced("partial_rest", key, *also) if forced else None
+                        if rest is not None:  # #1687: the rest fills `bars` bars after the last execution
+                            bars = max(1, int(rest.param or 1))
+                            parts += [0.0] * (bars - 1) + [float(order.qty) - part]
+                            self._note("partial_rest", f"{coid} {float(order.qty) - part:g} after {bars} bars")
                         self.sim.script.fills(order.symbol, parts)
                 elif self._hit("hold", key, also=also):
                     bars = self._param("hold", HOLD_BARS, key, also=also)
