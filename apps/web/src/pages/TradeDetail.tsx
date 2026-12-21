@@ -2,7 +2,7 @@ import { RULE_WHAT } from "../lib/rulewhat";
 import { NAME } from "../brand/brand";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { RoomTranscript } from "../components/Room";
 import { api, type Trade, type TradeDetail } from "../lib/api";
 import { clock, dateEt, money, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
@@ -15,7 +15,7 @@ import { StockBadge } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { experimentsOf } from "../components/Experiment";
-import { useRunCtx } from "../components/Shell";
+import { usePageName, useRunCtx } from "../components/Shell";
 import { useDrawOnView } from "../lib/motion";
 import { type Experiment, findExperiment } from "../lib/experiment";
 
@@ -121,6 +121,8 @@ export function TradeDetailPage() {
   // A closed trade no longer changes: keep it for minutes instead of refetching on every focus.
   const q = useQuery({ queryKey: ["trade", id], queryFn: () => api.trade(Number(id)),
     staleTime: (qq) => (qq.state.data?.trade.exit_ts ? STALE.daily : STALE.default) });
+  const sym = q.data?.trade.symbol;
+  usePageName(useLocation().pathname, sym ? `${sym} · Portfolio` : null); // the tab's title, and what a screen reader says
   if (q.isPending) return <Skeleton variant="detail" />;
   if (q.isError) return <ErrorState what="This trade" error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <section className="card"><p style={{ marginTop: 0 }}>Trade not found. It may belong to a run you can't see.</p><Link to="/positions">Portfolio</Link></section>;
