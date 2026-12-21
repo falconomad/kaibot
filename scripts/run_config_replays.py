@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from kaibot.common import switches  # noqa: E402  (M10 1.23: KAIBOT_* as declared there)
 from kaibot.engine.userconfig import ConfigError, tighten  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
-from kaibot.replay.config_replay import DESIGN, NoData, replay_config  # noqa: E402
+from kaibot.replay.config_replay import DESIGN, HoldoutWindow, NoData, replay_config  # noqa: E402
 from kaibot.risk.profiles import load_profiles, load_strategies  # noqa: E402
 
 log = logging.getLogger("config_replays")
@@ -60,7 +60,7 @@ def process(store, data_dir: Path, *, replay=replay_config, now=None) -> list[di
                                              "updated_at": now()})
             out.append({"id": j["id"], "status": "waiting_for_data"})
             continue
-        except (ConfigError, IndexError, KeyError) as e:
+        except (ConfigError, HoldoutWindow, IndexError, KeyError) as e:  # S6-9: a refused window says why
             store.update("replay_job", key, {"status": "error", "result": {"reason": f"{type(e).__name__}: {e}"[:300]},
                                              "updated_at": now()})
             out.append({"id": j["id"], "status": "error"})
@@ -71,22 +71,22 @@ def process(store, data_dir: Path, *, replay=replay_config, now=None) -> list[di
                                              "updated_at": now()})
             out.append({"id": j["id"], "status": "error"})
             continue
+        window = tuple(res.get("window") or DESIGN)  # S6-9: the window read, which ends before the hold-out
         trial = {"strategy": "dip_reversal", "params": {"kind": "config", "run_id": j["run_id"],
                                                        "config_version": j["config_version"], "body": c["body"]},
-                 "code_sha": switches.text("KAIBOT_CODE_SHA") or "unknown", "window_start": DESIGN[0],
-                 "window_end": DESIGN[1], "metrics": {k: res[k] for k in ("trades", "net_return_pct",
+                 "code_sha": switches.text("KAIBOT_CODE_SHA") or "unknown", "window_start": window[0],
+                 "window_end": window[1], "metrics": {k: res[k] for k in ("trades", "net_return_pct",
                                                                           "t_stat_per_trade", "daily_sharpe_ann")}}
         store.insert("trial", trial, returning=False)
         trials = data_dir / "trials.jsonl"
         trials.parent.mkdir(parents=True, exist_ok=True)
         # Product, 22 Nov 2026 (#472): the config-panel replay is not refused; its row says variant config_replay,
         # counts as a trial and is never eligible for a gate verdict (trials.verdict_eligible)
-        # #878 (audit 3 S-15, D-16 b): the what-if window lies inside the hold-out (every session from
-        # config/holdout.yaml's holdout_from on). This product feature stays open, so its row SAYS it read the
-        # hold-out: such a trial never counts as research-window evidence and is never eligible for a verdict
+        # #878 (audit 3 S-15, D-16 b): a row whose window reaches the hold-out SAYS so. S6-9 (#1596, Product 21 Dec
+        # 2026): the window now ends before the hold-out (config_replay.research_window), so the label stays empty
         trials_mod.append(trials, json.loads(json.dumps(
             {"ts": now(), "trial_id": f"config_r{j['run_id']}_v{j['config_version']}", **trial,
-             "variant": trials_mod.CONFIG_REPLAY, **holdout_label(DESIGN)}, default=str)))
+             "variant": trials_mod.CONFIG_REPLAY, **holdout_label(window)}, default=str)))
         store.update("replay_job", key, {"status": "done", "result": res, "updated_at": now()})
         out.append({"id": j["id"], "status": "done", "trades": res["trades"]})
     return out

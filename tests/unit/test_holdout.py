@@ -175,8 +175,9 @@ def test_config_errors():
 # Scripts that read price history or run a rule but are not research runs, each with its reason. A new script
 # that imports the replay or the research runner must call holdout.enforce or be added here with a reason.
 EXEMPT = {
-    "run_config_replays.py": "the dashboard's what-if replays of the owner's settings: a product feature on recent "
-                             "sessions, not a research run (each is logged as a config trial)",
+    "run_config_replays.py": "the dashboard's what-if replays of the owner's settings: not a research run (each is "
+                             "logged as a config trial); S6-9: its window is clamped to end before the hold-out "
+                             "and each read is logged (kaibot.replay.config_replay.research_window)",
     "bench_scan.py": "a speed benchmark of the scan; prints timings only",
     "experiments_summary.py": "reads reports that guarded runs already wrote",
     "fetch_earnings_dates.py": "data collection and its coverage report; no rule result",
