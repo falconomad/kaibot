@@ -3122,7 +3122,8 @@ class LiveDaily:
         came a day late), of a name neither held at the decision nor in its target list or its plan. The decision's
         own send could not sell them (the ledger did not have them then) and the sessions after it send no new
         list, so they are sold here, as the decision would have sold them had it seen them. Names a corporate
-        action credited (spin-offs, symbol changes) have no such fill and are never in this list. In normal
+        action credited (spin-offs) have no such fill and are never in this list; a late buy whose ticker the
+        ledger changed since (a symbol change, a stock merger) is found under its new ticker (#1510). In normal
         operation every fill is booked before the evening's decision, and this is empty."""
         st = self.standing(rule, session, rid)
         if st is None or not held:
@@ -3134,10 +3135,20 @@ class LiveDaily:
         fills = find("fill", run_id=rid, strategy=rule, side="buy") if find is not None else [
             b for b in self._entries("fill") if b.get("run_id") == rid and b.get("strategy") == rule
             and b.get("side") == "buy"]
+        # #1510 (soak seed 966654434): a late buy whose ticker changed since (a symbol change or a stock merger the
+        # ledger adopted) is held under the new ticker: followed through this run's changes, so it is found there.
+        # Kept when the decision wants either name
+        moved: dict[str, str] = {}
+        for b in self._entries("symbol_change") + self._entries("stock_merger"):
+            if b.get("run_id") == rid and b.get("symbol") and b.get("new_symbol"):
+                moved[str(b["symbol"])] = str(b["new_symbol"])
         out = {}
         for b in fills:
-            sym = str(b.get("symbol"))
-            if sym in held and sym not in keep and str(b.get("session") or "9999") <= str(d["session"]) \
+            names = [str(b.get("symbol"))]
+            while names[-1] in moved and moved[names[-1]] not in names:
+                names.append(moved[names[-1]])
+            sym = names[-1]
+            if sym in held and not keep & set(names) and str(b.get("session") or "9999") <= str(d["session"]) \
                     and float(held[sym][0]) > 1e-9:
                 out[sym] = "booked after the decision"
         if out:
@@ -3407,6 +3418,10 @@ class LiveDaily:
         early = {s: "daily prices failed the check" for s in short if s in data.dropped}
         splits = self.account.splits(session)
         early.update({s: "split today" for s in short if s in splits})
+        # #1510 (soak seed 760524406): the ledger changed the plan's ticker since (a stock merger or a symbol change
+        # it adopted, also from a fail-safe's sale): the old ticker no longer trades (the venue refused the carry's
+        # buy, 422 "not active"), and the new one is not what the rule decided: the next decision sizes it
+        early.update({s: "ticker changed since the decision" for s in short if s in self._ticker_changed(rid, session)})
         plan = [x for x in plan if x[0] not in early]
         fill = date.fromisoformat(sent_on)
         if fill not in set(data.dates.astype(object)):
@@ -3422,6 +3437,12 @@ class LiveDaily:
                 early = {s: "market filter off" for s in early}
             note["skipped"] = {**note["skipped"], **early}
         return out, note
+
+    def _ticker_changed(self, rid: int, session: date) -> set[str]:
+        """#1510: the old tickers of this run's symbol changes and stock mergers the ledger booked, ex-date up to
+        `session`."""
+        return {str(b["symbol"]) for k in ("symbol_change", "stock_merger") for b in self._entries(k)
+                if b.get("run_id") == rid and b.get("symbol") and str(b.get("ex_date") or "")[:10] <= str(session)}
 
     def _split_ratio_since(self, rid: int, sent_on: str, session: date) -> dict[str, float]:
         """#1308: symbol -> new shares per old of the splits the ledger booked for this run after `sent_on` up to
