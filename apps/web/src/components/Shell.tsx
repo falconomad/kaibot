@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, lazy, memo, useEffect, useRef, useState } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
@@ -7,7 +7,8 @@ import { LEVELS, curve } from "../lib/model";
 import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
-import { Skeleton } from "./Skeleton";
+import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
@@ -392,14 +393,11 @@ const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default:
 const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 /** S7-7: the pages with pull to refresh. */
 export const PULL_PAGES = ["/", "/positions", "/activity"];
-/** S7-6 (#1646): the skeleton for a page's address while the shell waits for its first answers. Home has its own shape;
- *  the per-page shapes are the design work of D7-10 (#1669), which adds them to components/Skeleton.tsx. */
-export const skeletonFor = (path: string): "dashboard" | "list" => (path === "/" ? "dashboard" : "list");
 
 /** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
  *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
  *  nothing moves when it arrives. */
-function PendingShell({ path }: { path: string }) {
+function PendingShell({ path, search }: { path: string; search: string }) {
   return (
     <div className="shell shell-pending">
       <header className="top">
@@ -415,7 +413,7 @@ function PendingShell({ path }: { path: string }) {
         </span>
         <AccountMenu />
       </header>
-      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><Skeleton variant={skeletonFor(path)} /></main></div>
+      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} /></main></div>
       <TabBar dot={null} />
     </div>
   );
@@ -429,7 +427,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
@@ -457,7 +455,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   }, [slotOf(pathname)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // S7-6 (#1646): the header and the tab bar are drawn before the run list answers; only the page area waits
-  if (runs.isPending) return <PendingShell path={pathname} />;
+  if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   if (!run) return (
     <div className="center"><div className="card">
@@ -578,20 +576,25 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
-            : <Skeleton variant={skeletonFor(pathname)} />}
+            : <PageSkeleton page={skeletonFor(pathname, search)} />}
         </main></div>
       ) : (
         <div className="body" key="ready">
-          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
+          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
             {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
                 page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
-            <Suspense fallback={<Skeleton variant="list" />}>
+            {/* D7-1 (#1660, motion_loading_v5.md section 1): the page area is the one part that moves on a navigation
+                (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
+                a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
+            <ViewTransition default="kb-nav">
+            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} />}>
               <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </Suspense>
+            </ViewTransition>
           </main>
         </div>
       )}
