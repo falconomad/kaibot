@@ -3367,13 +3367,21 @@ class Checker:
         minute between them in which an order of the stock could trade."""
         return {sym for sym, a, b in self.w.halts if a <= start and b >= until}
 
-    def stuck_at_end(self, names) -> set[str]:
+    def stuck_at_end(self, names, buys=frozenset()) -> set[str]:
         """Soak of 21 Dec 2026 (seeds 114316854, 760624355, 282737818): the names the last session's send window could
         not trade: fewer than two of its passes had neither a drawn host event (the Mac's clock off, the journal's
         disk failing: `_host_off`) nor a halt of the name. The run ends that evening, so such a name keeps the state
         it had before that window; 12a and 12d judged every window it did have. Nothing else is excused."""
-        passes = [t for t in self.window_passes.get(self.w.s.heal_day, []) if t not in self.host_off_at]
-        return {s for s in names if sum(1 for t in passes if s not in self.halted(t)) < 2}
+        day = self.w.s.heal_day
+        passes = [t for t in self.window_passes.get(day, []) if t not in self.host_off_at]
+        out = {s for s in names if sum(1 for t in passes if s not in self.halted(t)) < 2}
+        if len(passes) < len(self.window_passes.get(day, [])) and buys:
+            # soak of 21 Dec 2026 (run 50838854175, seed 349854283): a drawn host event in the last window also fails
+            # the passes it hits (three journal failures set the engine's error halt, which holds buys for five clean
+            # passes, by design). A buy the checker's own 12d then saw fewer than two chances for had no send chance
+            # left either; only a host event of that window, and only a buy (a sale is never held by that halt)
+            out |= {s for s in buys if sum(s not in blocked for _, blocked in self.buy_chances.get(day, [])) < 2}
+        return out
 
     def _side_of(self, coid: str) -> str | None:
         """The side of one of the engine's orders by its client order id (the order manager's record), or None."""
@@ -3518,7 +3526,7 @@ class Checker:
             # #862: the big book's cash binds, so the ranked fill buys the best-ranked names until the room runs out
             # (their sizes are invariant 15's): the book holds no name the latest decision dropped, and its best
             wanted = tuple(s for s in wanted if s in held) or wanted[:1]
-        stuck = self.stuck_at_end({*held, *wanted}) if w.s.flatten is None else \
+        stuck = self.stuck_at_end({*held, *wanted}, set(wanted) - set(held)) if w.s.flatten is None else \
             self.halted_through(w.s.flatten, w.close_of(w.week.sessions[-1])) & set(held)
         if stuck:
             w.say(f"the end state of {sorted(stuck)} is not judged: the last window could not trade them")
