@@ -14,11 +14,16 @@ rename) the venue applied to a buy whose fill the ledger booked only later (its 
 
 from __future__ import annotations
 
+import pytest
 from scenarios import quiet_in
 from world import D1, D2, D3, SUMMER, Outage, et
 from world import run_scenario as run
 
 from kaibot.broker.faulty import Forced
+
+# The watchdog's flatten of the venue's BQ, shares no sleeve explains, is the story here: since #1867 (E36-7) it sells
+# such shares only with the intraday path on, so these worlds run as they were written, before audit 6 (as test_dst.py)
+pytestmark = pytest.mark.usefixtures("failsafes_before_audit6")
 
 LATE = Forced("fill_dropped", "|B|buy", 1500)
 
