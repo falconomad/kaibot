@@ -10,7 +10,7 @@ export function ThemeCard() {
   return (
     <section className="card" aria-labelledby="theme-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
       <div style={{ flex: "1 1 260px" }}>
-        <h2 id="theme-h" style={{ marginBottom: 4 }}>Theme</h2>
+        <h2 id="theme-h" style={{ marginBottom: 4 }}>Light or dark</h2>
         <span id="theme-d" className="muted" style={{ fontSize: "var(--t-sm)" }}>System follows your device&apos;s light or dark setting. Kept on this device.</span>
       </div>
       <RadioGroup labelledBy="theme-h" className="seg" value={choice} onChange={setTheme}

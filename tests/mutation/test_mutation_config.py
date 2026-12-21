@@ -33,7 +33,8 @@ def test_the_targets_are_the_tickets_modules_and_their_tests_exist():
     t = mr.load_targets()
     assert set(t) == {"ledger", "orders", "journal", "risk_caps", "reconcile", "lease", "watchdog",
                       "decision", "sizing", "targets", "flatten",  # these four: #866
-                      "execution", "fence", "order_path", "failsafe"}  # audit 6, T-4 (#1685)
+                      "execution", "fence", "order_path", "failsafe",  # audit 6, T-4 (#1685)
+                      "live_send"}  # T6-4's second half: live_daily.py's send, gates and window, by function
     assert t["decision"]["source"] == "src/kaibot/engine/daily.py"
     assert t["sizing"]["source"] == "src/kaibot/risk/portfolio.py"
     assert t["targets"]["source"] == "src/kaibot/engine/targets.py"
@@ -424,3 +425,43 @@ def test_every_equivalent_entry_names_one_mutant_and_carries_its_diff_hash():
     bad = [e["mutant"] for e in mr.load_equivalent()
            if any(c in e["mutant"] for c in "*?[") or not str(e.get("diff") or "").strip()]
     assert not bad, f"{len(bad)} equivalent entries without a diff hash (or a pattern): {bad[:10]}"
+
+
+# Audit 6 T6-4 (#1685): a target of a large file names the functions it mutates.
+def test_t6_4_functions_choose_the_mutants_and_a_pattern_that_matches_nothing_fails():
+    weights = {"xǁLiveDailyǁsend": 40, "xǁLiveDailyǁ_gate_check": 90, "xǁ_Gateǁ__init__": 5, "xǁ_Gateǁcheck": 30,
+               "xǁLiveDailyǁ_carry": 300, "x_helper": 7}
+    assert mr.chosen(weights, None) == weights
+    got = mr.chosen(weights, ["xǁLiveDailyǁsend", "xǁ_Gateǁ*", "xǁLiveDailyǁ_gate_check"])
+    assert set(got) == {"xǁLiveDailyǁsend", "xǁ_Gateǁ__init__", "xǁ_Gateǁcheck", "xǁLiveDailyǁ_gate_check"}
+    with pytest.raises(SystemExit, match="renamed"):
+        mr.chosen(weights, ["xǁLiveDailyǁsend", "xǁLiveDailyǁgone"])
+
+
+def test_t6_4_a_target_with_functions_gives_mutmut_only_their_names(monkeypatch):
+    weights = {"xǁLiveDailyǁsend": 40, "xǁLiveDailyǁ_carry": 300, "xǁ_Gateǁcheck": 30}
+    monkeypatch.setattr(mr, "function_weights", lambda _src: weights)
+    t = {"source": "src/kaibot/engine/live_daily.py", "functions": ["xǁLiveDailyǁsend", "xǁ_Gateǁ*"]}
+    units, names = mr.part_names(t, 1, 1)
+    assert units == {"xǁLiveDailyǁsend", "xǁ_Gateǁcheck"}
+    assert sorted(names) == ["kaibot.engine.live_daily.xǁLiveDailyǁsend__mutmut_*",
+                             "kaibot.engine.live_daily.xǁ_Gateǁcheck__mutmut_*"]
+    parts = [mr.part_names({**t, "shards": 2}, i, 2)[0] for i in (1, 2)]  # units: a function, or a tenth of one
+    assert {u.partition("|")[0] for u in parts[0] | parts[1]} == {"xǁLiveDailyǁsend", "xǁ_Gateǁcheck"}
+    assert not parts[0] & parts[1]
+    assert mr.part_names({"source": t["source"]}, 1, 1) == (set(), [])  # no functions, one part: the whole file
+
+
+def test_t6_4_the_live_send_target_names_the_audits_functions():
+    t = mr.load_targets()["live_send"]
+    assert t["source"] == "src/kaibot/engine/live_daily.py"
+    for f in ("xǁLiveDailyǁsend", "xǁLiveDailyǁ_gate_check", "xǁ_Gateǁ*", "xǁLiveDailyǁin_window",
+              "xǁStoreLoaderǁavailable"):
+        assert f in t["functions"], f
+    src = (ROOT / t["source"]).read_text()
+    for f in t["functions"]:  # each still names a def in the file (mutmut's own check is in `chosen`)
+        cls, _, name = f.removeprefix("x").partition("ǁ")[2].partition("ǁ") if "ǁ" in f else ("", "", f[2:])
+        if name != "*":
+            assert f"def {name}(" in src, f
+        if cls:
+            assert f"class {cls}" in src, f

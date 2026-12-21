@@ -202,9 +202,12 @@ def test_the_plan_counts_a_replaced_stop_as_multi_day_with_no_alarm_and_never_ca
     p = failsafe.plan(pos, b.open_orders(), book, flatten=True)
     assert p.multi_day == {"A": 30.0} and p.stops == [] and p.unprotected == {} and p.alarms == []
     assert p.sell == [("A", 20, [])] and p.close == []  # the 20 intraday shares only; the stop stays
-    # the book unknown (Supabase down, journal unreadable): the stop alone explains the 30 shares
+    # the book unknown (Supabase down, journal unreadable): the stop alone explains the 30 shares. #1713 (audit 6,
+    # E36-7 #1544): with the book unknown the other 20 are not sold (they may be multi-day shares the book cannot
+    # show); they are listed for the owner. Was: sold as intraday
     p = failsafe.plan(pos, b.open_orders(), None, flatten=True)
-    assert p.multi_day == {"A": 30.0} and p.sell == [("A", 20, [])] and p.close == [] and p.unprotected == {}
+    assert p.multi_day == {"A": 30.0} and p.sell == [] and p.close == [] and p.unprotected == {}
+    assert p.unexplained == {"A": 20.0}
 
 
 @pytest.mark.parametrize("who", WHO)
@@ -214,12 +217,14 @@ def test_the_watchdog_keeps_a_replaced_stop_and_its_shares_at_the_close_with_the
     wd = Watchdog(b, _Store(), now=clock, book=lambda: BookView([], "none", None))
     out = wd.step()
     assert out["state"] == "engine_stale" and out["stops"] == [] and out["kept"] == {"A": 30.0}
-    assert out["closed"] == ["A"]  # the intraday 20 are sold ...
+    # #1713 (audit 6, E36-7 #1544): the book unknown and the intraday path off, the other 20 are listed, not sold
+    # (was: the intraday 20 were sold)
+    assert out["closed"] == [] and out["unexplained"] == {"A": 20.0}
     (left,) = resting_stops(b)
-    assert left["id"] == s["id"] and left["status"] == "new"  # ... the multi-day stop is never cancelled
+    assert left["id"] == s["id"] and left["status"] == "new"  # the multi-day stop is never cancelled
     assert f"cancel {s['id']}" not in b.calls and "close_position" not in " ".join(b.calls)
     sells = [o for o in b.orders.values() if o["side"] == "sell" and o["type"] == "market"]
-    assert [float(o["qty"]) for o in sells] == [20]
+    assert sells == []
 
 
 @pytest.mark.parametrize("who", WHO)

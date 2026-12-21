@@ -35,14 +35,6 @@ export function caNotes(multiDay: unknown): { held: HeldAction[]; unread: string
   return { held, unread };
 }
 
-/** The skip events among kb_health's events, newest first; nothing when the engine or the RPC doesn't send them. */
-export function caSkips(events: { type: string; ts: string; payload: Record<string, unknown> }[] | undefined): CaSkip[] {
-  return (events ?? []).filter((e) => e.type === "multi_day_ca_skip").flatMap((e) => {
-    const p = e.payload ?? {}, symbol = words(p.symbol, 10), action = words(p.action), on = words(p.on, 30);
-    return symbol && action && on ? [{ ts: e.ts, symbol, action, on, strategy: words(p.strategy, 40) }] : [];
-  });
-}
-
 // ---------------------------------------------------------------- the events in plain words (Activity and Engine)
 
 export type CaTone = "note" | "warn" | "alert";

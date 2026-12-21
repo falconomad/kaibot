@@ -3,6 +3,7 @@
 // and select arrow are readable, #1663 (D7-4) a short page does not scroll, #1679 (S7-12) "run.kaibo" on Safety.
 import { describe, expect, it } from "vitest";
 import css from "./app.css?raw";
+import toggleCss from "./components/toggle.css?raw";
 import tokens from "./tokens.css?raw";
 import controls from "./pages/Controls.tsx?raw";
 // the same check `npm run build` runs on its output
@@ -54,7 +55,7 @@ describe("#1666 (D7-7): link hover and the select arrow in both themes", () => {
     }
   });
   it("the switch's off track is --control (at least 3:1 on the card)", () => {
-    expect(css).toMatch(/\.kb-tog::before \{[^}]*background: var\(--control\);/);
+    expect(toggleCss).toMatch(/\.kb-tog::before \{[^}]*background: var\(--control\);/);
     for (const t of [DARK, LIGHT]) expect(ratio(hex("control", t), hex("surface", t))).toBeGreaterThanOrEqual(3);
   });
 });

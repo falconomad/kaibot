@@ -1,0 +1,37 @@
+/* The trading-state line of the top bar (components/TradingState.tsx, loaded after the first screen): moved out of
+   app.css on 18 Dec 2026 (first-load CSS budget). The chip around it (.ts-chip, .engine-chip) stays in app.css. */
+@media (min-width: 1100px) { header.top .trading-line b { white-space: nowrap; } }
+/* N1 (ui_after_engine_v3): the one trading-state line. The words carry the state; the dot repeats it. */
+.trading-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.trading-line .trading-dot { width: 8px; height: 8px; border-radius: var(--r-pill); flex: none; }
+.trading-line .trading-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--slate); }
+.trading-line.red b, .trading-line.red .trading-reason { color: var(--fail); }
+.trading-state .trading-line { flex-wrap: wrap; }
+.trading-state .trading-reason { white-space: normal; }
+/* Phones (stakeholder, 27 Nov 2026): the top bar's line is compact, the state and the market's session ("Holding ·
+  Closed"), never the reason cut off with an ellipsis. The full line is the chip's aria-label and title; the Engine
+  screen and the halt bar below say the reason in full. Wider screens keep the full line. Measured with the logo and
+  PAPER (scripts/mobile_check.py), every state with every session fits on one line: the full words from 421 px, the
+  state's short word from 401 px, at 12 px from 381 px, and the session's short word too down to 360 px. */
+.trading-line .trading-short { display: none; white-space: nowrap; }
+.trading-line .trading-tl { font-weight: 600; color: var(--ink); }
+.trading-line.red .trading-tl { color: var(--fail); }
+.trading-line .trading-ss, .trading-line .trading-st { color: var(--slate); white-space: pre; } /* a flex item would drop its leading space */
+@media (max-width: 760px) {
+  header.top .ts-chip .trading-line { gap: 0; } header.top .ts-chip .trading-dot { margin-right: 6px; }
+  /* hidden on screen, kept in the chip's accessible name (no aria-label: #887) */
+  header.top .ts-chip .trading-reason { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header.top .ts-chip .trading-ss { display: inline; }
+}
+@media (max-width: 420px) {
+  header.top .ts-chip .trading-line > b { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header.top .ts-chip .trading-tl { display: inline; }
+}
+@media (max-width: 420px) { header.top .ts-chip .trading-line { font-size: var(--t-cap); } }
+@media (max-width: 420px) { header.top .ts-chip .trading-ss { display: none; } header.top .ts-chip .trading-st { display: inline; } }
+/* 761 to 1099 px: the chip is compact there too (#1665; the chip's own width rules are in app.css) */
+@media (min-width: 761px) and (max-width: 1099px) {
+  header.top .ts-chip .trading-line { gap: 0; }
+  header.top .ts-chip .trading-dot { margin-right: 6px; }
+  header.top .ts-chip .trading-tl { display: inline; }
+}

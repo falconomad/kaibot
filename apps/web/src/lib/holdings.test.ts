@@ -1,6 +1,6 @@
 // #1324 (UI-06): the desktop holdings table's figures.
 import { describe, expect, it } from "vitest";
-import { type HoldingRow, bySector, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "./holdings";
+import { type HoldingRow, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "./holdings";
 
 const row = (o: Partial<HoldingRow>): HoldingRow => ({ key: o.symbol ?? "X", symbol: "X", rule: "trend_momentum", value: 100, weight: 0.1, gain: 0, gainPct: 0,
   day: null, days: 1, sector: null, sells: null, ...o });
@@ -43,9 +43,7 @@ describe("#1324 holdings table", () => {
     expect(t.gain).toBeCloseTo(-201.08, 2);
     expect(totals(rows, null).cash).toBeNull();
   });
-  it("each sector's weight, largest first", () => {
-    const rows = [row({ symbol: "A", value: 30, sector: "Health care" }), row({ symbol: "B", value: 10, sector: "Health care" }), row({ symbol: "C", value: 20, sector: "Energy" })];
-    expect(bySector(rows, 100)).toEqual([{ sector: "Health care", weight: 0.4, n: 2 }, { sector: "Energy", weight: 0.2, n: 1 }]);
+  it("a weight as words", () => {
     expect(weightText(0.059)).toBe("5.9%");
     expect(weightText(null)).toBe("—");
   });

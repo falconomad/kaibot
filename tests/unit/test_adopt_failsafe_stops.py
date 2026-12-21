@@ -226,7 +226,7 @@ class _Store:
 
 
 def test_drill_engine_down_the_watchdog_re_creates_the_stop_the_engine_restarts_with_one_stop_then_sells_and_resizes(
-        tmp_path):
+        tmp_path, md_rule_has_stop):  # audit 6, E36-2: the stop machinery, for a rule pre-registered with a stop
     """Engine on DAY: the sleeve holds 30 shares of A with its own GTC stop. The engine is killed. Overnight the stop
     is lost (cancelled by hand at the broker). NEXT 09:31: the watchdog sees the silent engine and re-creates the
     stop (`kbdm-...-dmstop.g0`, #585). NEXT 10:00: the engine restarts on the same journal: one stop rests for the

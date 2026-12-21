@@ -13,6 +13,11 @@ from test_watchdog_survivors import MD, NOW, Broker, Clock, Store, book, coid, d
 from kaibot.engine import failsafe
 from kaibot.engine import watchdog as wd
 
+# Audit 6 (E36-2 #1539, E36-7 #1544): this module tests the fail-safes' stop and intraday-sale machinery, which runs for
+# a rule pre-registered with a stop and with the intraday path on (tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+
+
 
 # ------------------------------------------------------------------ _keyed
 def test_keyed_a_sale_the_plan_counted_moves_on_also_under_a_replacement_id():
@@ -253,7 +258,7 @@ def test_protect_writes_an_event_when_only_the_alarms_change_and_not_again_while
     clock = Clock()
     b = Broker(positions={"A": 10})
     s = Store()
-    w = dog(broker=b, store=s, clock=clock)  # no book: an alarm, and the shares from the resting stops only
+    w = dog(broker=b, store=s, clock=clock, book=None)  # no book: an alarm, and the shares from the resting stops only
     w.protect(out := {}, [])
     assert out["stops"] == [] and len(s.events) == 1 and s.events[0][1]["alarms"]
     clock.t = NOW + timedelta(seconds=wd.PROTECT_EVERY_S)
