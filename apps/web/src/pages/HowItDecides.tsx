@@ -54,7 +54,7 @@ export function HowItDecides() {
       {/* N7-7 (#1606): the page is "Help" everywhere (More, the footer, the menu, the browser title); its first topic is
           how kaibo decides */}
       <h1 className="page-title">Help</h1>
-      <p className="muted" style={{ margin: "0 0 12px" }}>How {NAME} decides, in five steps.</p>
+      <p className="muted" style={{ margin: "0 0 var(--sp-3)" }}>How {NAME} decides, in five steps.</p>
       {/* #1334 h: the whole page in five boxes first; #1334 f: the steps start right away, the test phase note is at the end */}
       <ol className="how-strip" aria-label="In five steps">
         {STRIP.map((x) => <li key={x}>{x}</li>)}
