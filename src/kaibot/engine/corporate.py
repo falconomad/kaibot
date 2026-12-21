@@ -72,6 +72,7 @@ class CorporateActions:
             return
         shares0 = {k: s.qty for k, s in b.sleeves.items()}
         bpos: dict = {}
+        pos_down = False
         rows: list[dict] = []
         try:
             if self.corporate_actions is not None:
@@ -82,7 +83,18 @@ class CorporateActions:
                 rows = self._match_dividend_payments(self._corporate_activities(today))
                 self._say_overdue_dividends(today)
                 self._ca_record_read = True  # `_announced_splits` clears it when Alpaca's record is unreadable
-                bpos = dict(self.broker.positions())
+                try:
+                    bpos = dict(self.broker.positions())
+                except Exception as e:
+                    # #1510 (soak seed 349954244): with Alpaca's record wired a split is booked at its announced
+                    # ratio, which needs no venue count: a positions read that is down no longer stops it (a late
+                    # buy held over the ex-date was sold at its pre-split count). Without the record the ratio is
+                    # inferred from that count: the read fails as before
+                    if self.recent_actions is None:
+                        raise
+                    log.warning("corporate actions: the venue's positions unreadable (%s): splits booked at the "
+                                "record's ratio only, whole shares only", type(e).__name__)
+                    bpos, pos_down = {}, True
                 bq = {s: float(p["qty"]) for s, p in bpos.items()}
                 unbooked: list = []
                 acts = actions_from_activities(rows, b.qty_by_symbol(), bq, announced=self._announced_splits(
@@ -106,6 +118,10 @@ class CorporateActions:
         for a in acts:
             if self.corporate_actions is None and self._split_after_buy(b, a, today):
                 wait[a.symbol] = "shares bought on or after the ex-date: the split is not booked"
+                continue
+            if pos_down and a.kind == "split" and self._split_leaves_fraction(b, a):
+                # #1510: whether the venue paid cash in lieu or kept the fraction is read off its count: it waits
+                wait[a.symbol] = "the venue's positions unreadable: a split that leaves a fraction waits"
                 continue
             if self.corporate_actions is None and a.kind == "dividend" and not b.holders(a.symbol):
                 self._book_unheld_dividend(b, a, rows)  # #1547 (E46-3): paid after the sale, no accrual
@@ -340,17 +356,23 @@ class CorporateActions:
         except Exception as e:  # #694: the broker's read, open-ended; the drift check holds buys while it fails
             log.info("late corporate actions: broker positions unreadable (%s): checked again next minute",
                      type(e).__name__)
-            return
-        self._retry_split_fractions(b, bpos)  # seed 2797251351: a fraction sale lost at the session start
+            if self.recent_actions is None:
+                return
+            # #1510 (soak seed 349954244): a holding the session's read did not see (a fill booked late) or a
+            # failed session read is still read again: its split is booked at the record's ratio (no share
+            # difference can be compared meanwhile)
+            bpos = None
+        if bpos is not None:
+            self._retry_split_fractions(b, bpos)  # seed 2797251351: a fraction sale lost at the session start
         unsettled = {p.symbol for p in self.pos.values() if p.status != "open" or p.exit_order_id}
         unsettled |= {k[1] for x in self._md_exits.values() for k, _ in x["keys"]} | self.daily.working_symbols()
         mine = b.qty_by_symbol()
         intraday: dict[str, float] = {}
         for p in self.pos.values():
             intraday[p.symbol] = intraday.get(p.symbol, 0.0) + p.qty
-        diff = tuple(sorted(s for s in set(mine) | set(bpos) if s not in unsettled
-                            and abs(float((bpos.get(s) or {}).get("qty") or 0) - intraday.get(s, 0.0)
-                                    - mine.get(s, 0.0)) > 1e-9))
+        diff = () if bpos is None else tuple(sorted(
+            s for s in set(mine) | set(bpos) if s not in unsettled
+            and abs(float((bpos.get(s) or {}).get("qty") or 0) - intraday.get(s, 0.0) - mine.get(s, 0.0)) > 1e-9))
         # #1181 (seed 797469109): a holding the session's corporate-actions read did not see (a fill booked late).
         # On the paper venue a split leaves the count unchanged, so no share difference shows: the read runs again
         # for it, and books what applies as of the ex-date (`_split_after_buy`)
@@ -1189,6 +1211,15 @@ class CorporateActions:
         if self.day is not None:
             self.day.adjust += b.dividends_total - div0
         return diff
+
+    def _split_leaves_fraction(self, b, a: Action) -> bool:
+        """#1510: the split leaves a fraction of a share in a sleeve (the shares held over its ex-date times the
+        ratio are not whole)."""
+        if a.ratio is None:
+            return True
+        on = a.ref.split(":")[2] if a.ref.startswith("split:") and a.ref.count(":") >= 3 else str(a.ex_date)[:10]
+        return any(abs(x - round(x)) > 1e-9 for x in
+                   (max(b.split_exact(s, on, float(a.ratio)), 0.0) for s in b.holders(a.symbol)))
 
     def _whole_split(self, b, a: Action, bpos: Mapping[str, dict], rows: list[dict]) -> Action:
         """Audit v1 #1: a live split that leaves a fraction of a share in any sleeve is booked whole
