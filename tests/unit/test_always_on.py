@@ -389,7 +389,11 @@ def test_watch_follows_the_log_and_stops_with_the_process(tmp_path, server):
     w = subprocess.Popen([sys.executable, str(SCRIPTS / "healthcheck.py"), "watch", "--pid", str(proc.pid),
                           "--log", str(logf)], env={**os.environ, "HEALTHCHECKS_PING_URL": url})
     try:
-        time.sleep(1.5)
+        # the watcher opens its tails before its start ping: once the start has arrived, the lines below are new
+        # and their /fail comes after it (a fixed 1.5 s was too short for the interpreter's start under load)
+        deadline = time.monotonic() + 20
+        while not any(p == "/uuid/start" for p, _ in got) and time.monotonic() < deadline:
+            time.sleep(0.05)
         with logf.open("a") as f:
             f.write("2026-11-12 15:00:00 ERROR entries halted: drift (positions differ from the broker)\n")
         logf.write_text("")  # copy-truncate rotation
