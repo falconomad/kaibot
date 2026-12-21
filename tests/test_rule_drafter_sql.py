@@ -355,7 +355,7 @@ def test_link_writes_the_drafter_into_the_plan_and_the_pre_registration():
     plan = linked["plan_text"]
     assert f"log #{a['logged_id']}" in plan and "Drafted with the rule drafter" in plan
     assert "The owner's words:** \"Buy 'steady' risers, check weekly\"" in plan
-    assert "cannot set price, size, stop or exit" in plan
+    assert "it never sets price, size of a position, stop or exit" in plan  # A6-9 (0093)
     assert plan.index("## Hypothesis") < plan.index("## How it was written") < plan.index("## What is fixed")
     sha = hashlib.sha256(plan.encode()).hexdigest()
     assert linked["plan_sha256"] == sha == linked["rule"]["plan_sha256"] != saved["plan_sha256"]

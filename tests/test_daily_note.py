@@ -365,3 +365,30 @@ def test_a_corrected_note_keeps_its_words_and_takes_the_ledgers_figures():
     again = corrected(legacy, 95778.01, 2050.2, at)
     assert again["source"] == "model" and again["text"] == "The book ended at $95,778.01 with $2,050.20 in cash."
     assert "corrected" not in event_body(model)
+
+
+# ---------------------------------------------------------------- A6-7 (#1587): the facts-only check cannot be passed
+
+
+@pytest.mark.parametrize("text", [
+    "kaibo expects a gain of USD9000 tomorrow.",
+    "It went up .75% after the close.",
+    "kaibo bought 2026 shares today.",
+])
+def test_a6_7_numbers_the_check_did_not_see_are_caught(text):
+    assert dn.unknown_numbers(text, F()) != []
+
+
+def test_a6_7_advice_without_digits_gives_the_template():
+    assert dn.advice_words("You should buy more AAA now, it will double.") == ["buy more", "should", "will double"]
+    assert dn.advice_words(GOOD) == []
+    _, _, g = gw({"paragraph": GOOD + " You should buy more AAA now, it will double."})
+    rec = dn.write(D, F(), g)
+    assert rec["source"] == "template" and "forecast or advice" in rec["why"]
+
+
+def test_a6_7_the_day_of_the_month_of_a_date_is_still_allowed():
+    f = F()
+    assert dn.unknown_numbers(dn.plain(f), f) == []
+    assert "18" in dn.allowed_numbers({"session": "2026-11-18"}) and "2026" not in dn.allowed_numbers(
+        {"session": "2026-11-18"})

@@ -75,6 +75,17 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
    copy), then redeploy. Optional: without it the app uses the database's copy.
 6. Settings > This device > Notifications then offers "Turn on for this device".
 
+### Caller secret (A6-12, #1587; owner or Product, after migration 0095)
+
+Until this is done anyone who knows the address can make notify-send run (it only sends what was due, but each call
+marks "the sender is running"). Make one random value where nobody else sees it (`openssl rand -hex 32`), then:
+1. Vault: `select vault.create_secret('<value>', 'kaibot_notify_send_secret');` (the poke sends it from the next
+   minute on, as the header `x-kaibot-notify-secret`; the function ignores it until step 2).
+2. Edge Function secret `NOTIFY_SEND_SECRET` = the same value, then redeploy `notify-send`. From then on a call
+   without the header answers 401 and touches nothing.
+Check: a plain `curl -X POST .../functions/v1/notify-send` answers 401; a test notification from Settings still
+arrives. To undo, delete the Edge Function secret (the function is open again).
+
 ## What she does on her iPhone (the free path on iPhone)
 
 Needs iOS 16.4 or later (Settings > General > About > iOS Version). Push works only in the app added to the Home

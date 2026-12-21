@@ -97,6 +97,17 @@ class Price:
     max_prompt_tokens: int | None = None
 
 
+MIN_TTL_S, TTL_MARGIN_S = 120, 30
+
+
+def _price_ok(p: Price) -> bool:
+    try:
+        vals = [float(p.input), float(p.output), float(p.cache_read), float(p.cache_write)]
+    except (TypeError, ValueError):
+        return False
+    return all(math.isfinite(v) for v in vals) and vals[0] > 0 and vals[1] > 0 and min(vals) >= 0
+
+
 @dataclass(frozen=True)
 class LLMConfig:
     daily_soft_usd: float
@@ -117,6 +128,19 @@ class LLMConfig:
             if math.isnan(v) or v < 0:  # NaN or negative: no spend at all
                 v = 0.0
             object.__setattr__(self, k, min(v, top))
+        # A6-13 (#1587): an open reservation must count for at least as long as the longest call can run, or a short
+        # TTL lets the caps forget calls still in flight; never below MIN_TTL_S either
+        longest = max([float(v.get("timeout_s") or 0) for v in (self.limits or {}).values() if isinstance(v, dict)]
+                      + [0.0])
+        try:
+            ttl = float(self.reservation_ttl_s)
+        except (TypeError, ValueError):
+            ttl = 0.0
+        floor = max(MIN_TTL_S, math.ceil(longest) + TTL_MARGIN_S)
+        object.__setattr__(self, "reservation_ttl_s", int(max(ttl, floor)) if math.isfinite(ttl) else floor)
+        # A6-13: a price of zero (or below, or not a number) would make every reservation nearly free and switch
+        # the caps off; such a model has no price, and the gateway refuses to call it (fails closed)
+        object.__setattr__(self, "prices", {m: pr for m, pr in (self.prices or {}).items() if _price_ok(pr)})
 
     @classmethod
     def load(cls, path: Path = ROOT / "config" / "llm.yaml") -> LLMConfig:
