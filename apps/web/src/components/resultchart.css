@@ -1,8 +1,8 @@
 /* S7-3 (#1643): the rule result chart in its box's own pixels (labels at the stylesheet's size), a read-out line above it
    and the year table under it. Tokens only. */
 .rules-chart.result-chart svg { height: auto; overflow: visible; }
-.result-readout { margin: 0 0 6px; gap: 4px 14px; min-height: 1.5em; }
-.result-years { margin-top: 12px; max-width: 420px; }
+.result-readout { margin: 0 0 var(--sp-2); gap: var(--sp-1) var(--sp-4); min-height: 1.5em; }
+.result-years { margin-top: var(--sp-3); max-width: 420px; }
 @media (max-width: 760px) { .result-readout { min-height: 3em; } }
 /* C7-6 (#1614): the kept-unseen part is shaded; the tag joins the read-out when the finger is in it */
 .result-unseen-tag { font-weight: 600; color: var(--ink); }
