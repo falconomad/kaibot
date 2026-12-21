@@ -60,50 +60,6 @@ export function RuleExperiment({ code, beats, limits }: { code: string; beats: H
   return e ? <> <ExperimentBadge e={e} limits={limits} /></> : null;
 }
 
-/** Home and Engine: each experiment with its limits, the daily path's "no decision" note, and a retirement as an
- *  amber "Experiment ended" state (not a red breach). Renders nothing for an engine without these fields. */
-export function ExperimentCard({ beats }: { beats: Heartbeat[] | undefined }) {
-  const detail = engineDetail(beats);
-  const exps = experimentsFrom(detail);
-  const md = multiDayFrom(detail);
-  const rules = [...new Set([...exps.map((e) => e.strategy), ...(md?.rules.map((r) => r.rule) ?? [])])];
-  if (!rules.length) return null;
-  return (
-    <section className="card" aria-labelledby="exp-h">
-      <h2 id="exp-h">{exps.some((e) => e.experiment) ? "Paper experiment" : "Multi-day rules"}</h2>
-      {rules.map((code) => {
-        const e = exps.find((x) => x.strategy === code) ?? null;
-        const st = md?.rules.find((r) => r.rule === code) ?? null;
-        const v = e ? experimentView(e) : null;
-        const ret = st?.retired ? parseRetired(st.note ?? "") : null;
-        return (
-          <div key={code} className="exp-rule">
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-              <b>{ruleName(code)}</b>
-              {e && <ExperimentBadge e={e} />}
-              {st?.retired && <span className="tag downgrade">Experiment ended</span>}
-            </div>
-            {v && <p className="muted" style={{ margin: "6px 0 0", fontSize: "var(--t-sm)" }}>{v.tip}</p>}
-            {v && (v.cap || v.stop) && (
-              <div className="kv" style={{ marginTop: 8 }}>
-                {v.cap && <><span>Most it may hold</span><span /><span className="v">{v.cap}</span></>}
-                {v.stop && <><span>Stop line</span><span /><span className="v">{v.stop}</span></>}
-              </div>
-            )}
-            {ret && (
-              <p className="exp-ended" role="status" title={st?.note ?? undefined}>{retiredText(ruleName(code), ret.fellPct, ret.session)}</p>
-            )}
-            {!st?.retired && st?.note && <p className="exp-note" role="status" title={`engine: ${st.note}`}>{noDecisionText(st.note)}</p>}
-          </div>
-        );
-      })}
-      {md?.bookEnded && !md.rules.some((r) => r.retired) && (
-        <p className="exp-ended" role="status">The pot reached its stop line: {NAME} buys nothing new in this run.</p>
-      )}
-    </section>
-  );
-}
-
 /** A halt row's tag (Engine, Report). Red stays for genuine breaches; the experiment's planned end (book stop line,
  *  retirement) is amber; switching a rule back on is info. Watchdog and dead-man notes keep no tag. */
 export function HaltTag({ x, all }: { x: Halt; all: Halt[] }) {

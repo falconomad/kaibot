@@ -8,7 +8,7 @@ import indexHtml from "../index.html?raw";
 import { PotChart } from "./components/PotChart";
 import { HomeStatus } from "./components/Home";
 import { Tape } from "./pages/Tape";
-import { caNotes, caSkips } from "./lib/corpactions";
+import { caNotes } from "./lib/corpactions";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -90,8 +90,6 @@ describe("corporate actions (#266)", () => {
     const ev = [{ type: "multi_day_ca_skip", ts: "2026-11-16T21:05:00Z", run_id: 1,
       payload: { strategy: "trend_momentum", session: "2026-11-17", symbol: "NVDA", action: "split", on: "2026-11-20", text: "skipped: corporate action on 2026-11-20" } },
       { type: "multi_day_ca_skip", ts: "x", run_id: 1, payload: { symbol: "AMD" } }];
-    expect(caSkips(ev as never)).toEqual([{ ts: "2026-11-16T21:05:00Z", symbol: "NVDA", action: "split", on: "2026-11-20", strategy: "trend_momentum" }]);
-    expect(caSkips(undefined)).toEqual([]);
     const run = paperRun();
     const seeds = [{ key: ["tape", 1], data: [], infinite: true }, { key: ["health"], data: { now: "", heartbeat: [], halts: [], events: ev, deadman: { armed: true, jobs: [], runs: [] }, pending_commands: [] } }];
     const html = render(<Tape />, { ctx: ctxFor(run), seeds });

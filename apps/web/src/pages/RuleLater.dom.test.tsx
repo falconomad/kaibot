@@ -12,11 +12,13 @@ import { ctxFor, paperRun } from "./testkit";
 import { RuleExperiment } from "./RuleLater";
 
 type Call = { id: string; endsOn: string; idem: string };
-const db = vi.hoisted(() => ({ state: "tested", verdict: "passed" as string | null, calls: [] as Call[], answers: [] as unknown[] }));
+const db = vi.hoisted(() => ({ state: "tested", verdict: "passed" as string | null, calls: [] as Call[], answers: [] as unknown[],
+  experiment: null as unknown, may: undefined as boolean | undefined, whyNot: null as string | null }));
 vi.mock("../lib/api", async () => ({ ...(await import("./testkit-api")) }));
 vi.mock("../lib/rulesRpc", () => ({ rulesRpc: {
   rule: async (id: string) => ({ rule: { id, name: "Calm leaders", state: db.state, fields: { why: "Calm leaders keep leading." },
-    test: { state: db.state === "tested" ? "done" : "queued", finished_at: "2027-03-03T21:00:00Z" } },
+    test: { state: db.state === "tested" ? "done" : "queued", finished_at: "2027-03-03T21:00:00Z", may_experiment: db.may, why_not_experiment: db.whyNot },
+    experiment: db.experiment },
     result: db.verdict ? { verdict: db.verdict } : null }),
   startRuleExperiment: async (id: string, endsOn: string, idem: string) => {
     db.calls.push({ id, endsOn, idem });
@@ -28,7 +30,7 @@ vi.mock("../lib/rulesRpc", () => ({ rulesRpc: {
 
 const ctx = ctxFor(paperRun({ level: "balanced" }));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
-const startBtn = () => [...document.querySelectorAll("button")].find((b) => /^(Start on paper|Starting)/.test(b.textContent ?? ""));
+const startBtn = () => [...document.querySelectorAll("button")].find((b) => /^(Request it on paper|Requesting)/.test(b.textContent ?? ""));
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const err = (code: string, message: string, hint?: string) => Object.assign(new Error(message), { code, hint });
 const open = async () => { await mount(<RuleExperiment />, { ctx, path: "/rule/rules/7/experiment", route: "/rule/rules/:id/experiment" }); await settle(); };
@@ -39,7 +41,7 @@ const tickAndStart = async () => {
   await settle();
 };
 
-beforeEach(() => { db.state = "tested"; db.verdict = "passed"; db.calls = []; db.answers = []; reducedMotionOn(); });
+beforeEach(() => { db.experiment = null; db.may = undefined; db.whyNot = null; db.state = "tested"; db.verdict = "passed"; db.calls = []; db.answers = []; reducedMotionOn(); });
 afterEach(async () => { await unmount(); });
 
 describe("R7 for a rule that has not passed", () => {
@@ -67,7 +69,10 @@ describe("R7 for a passed rule", () => {
     expect(db.calls[0].id).toBe("7");
     expect(db.calls[0].endsOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(db.calls[0].idem).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
-    expect(page()).toContain("Started.");
+    // #1582: nothing runs an experiment yet; the page never says "Started"
+    expect(page()).toContain("Requested. Nothing runs it yet");
+    expect(page()).toContain("Paper experiments are not switched on yet.");
+    expect(page()).not.toContain("Started.");
   });
   it("a retry after a refusal sends the same key", async () => {
     db.answers = [new Error("Failed to fetch")];
@@ -94,5 +99,20 @@ describe("R7 for a passed rule", () => {
     expect(alert?.textContent).toBe(sentence);
     expect(page()).not.toContain(e.message);
     expect(page()).not.toMatch(/KB412|55000|P0002|22023|42501|Error/);
+  });
+});
+
+describe("#1582 (0087): the request as it is", () => {
+  it("a rule with a request shows it, with the way to the rule's page, and no second form", async () => {
+    db.experiment = { id: 1, rule_id: 7, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false };
+    await open();
+    expect(page()).toContain("Paper experiment requested · nothing runs it yet. See or cancel the request on the rule's page ›");
+    expect(startBtn()).toBeUndefined();
+  });
+  it("a passed rule on a hand-picked list gets the server's reason, no form", async () => {
+    db.may = false; db.whyNot = "hand_picked";
+    await open();
+    expect(page()).toContain("A rule on a hand-picked list is exploratory only: it cannot run as a paper experiment.");
+    expect(startBtn()).toBeUndefined();
   });
 });

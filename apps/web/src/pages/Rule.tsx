@@ -33,6 +33,7 @@ import {
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
+import { runEnd } from "../lib/endline";
 
 const RULE = "trend_momentum";
 /** The rule's written test plan (its pre-registration) in the public repository. */
@@ -85,14 +86,14 @@ export function Rule() {
           {paper && !ended && (
             <section className="card" aria-labelledby="lv-h">
               <h2 id="lv-h">What you can change</h2>
-              {overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={line?.endPct ?? null}
+              {overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={runEnd(overview, run)?.pct ?? null}
                 halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
                 : <span className="sk sk-card" role="status" aria-label="Loading the level" />}
             </section>
           )}
           {paper && runEnded && (
             <section className="card"><h2>What you can change</h2>
-              <p className="muted" style={{ margin: 0 }}>This run has ended. Start over is in <Link to="/settings">Run &amp; settings</Link>.</p></section>
+              <p className="muted" style={{ margin: 0 }}>This run has ended. Start over is in <Link to="/settings">Settings</Link>, under Runs.</p></section>
           )}
           {paper && !ended && (
             <section className="card" aria-labelledby="nx-h">
@@ -143,7 +144,7 @@ function RuleCard({ exp, sendDay, ended, runEnded }: { exp: Experiment | null; s
           The written test plan ›<span className="sr-only"> (opens in a new tab)</span></a>
         <Link to="/how">How {NAME} decides ›</Link>
       </p>
-      {ended && <p className="muted" style={{ marginBottom: 0 }}>Start over is in <Link to="/settings">Run &amp; settings</Link>.</p>}
+      {ended && <p className="muted" style={{ marginBottom: 0 }}>Start over is in <Link to="/settings">Settings</Link>, under Runs.</p>}
     </section>
   );
 }
@@ -334,7 +335,7 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
         : series.isError ? <>The record couldn't load. {NAME} keeps trading. <button type="button" className="linkbtn" onClick={() => { void series.refetch(); }}>Try again</button></>
         : !last ? (series.isPending ? <span className="sk sk-line" role="status" aria-label="Loading" /> : "No closed session yet.")
         : <>{pts.length} session{pts.length === 1 ? "" : "s"} · pot {pct(((last.pot - run.amount_usd) / run.amount_usd) * 100, 1)} · same amount in SPY{" "}
-          {pct(((last.spy - run.amount_usd) / run.amount_usd) * 100, 1)} <Link to="/report">Report ›</Link></>}</dd></div>
+          {pct(((last.spy - run.amount_usd) / run.amount_usd) * 100, 1)} <Link to="/results">Results ›</Link></>}</dd></div>
       <div><dt>Ideas tested</dt><dd>{ideasTestedLine(ideas.data ?? null)}. Every test raises the pass mark.</dd></div>
     </dl>
   );

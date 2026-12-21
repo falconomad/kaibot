@@ -6,7 +6,10 @@ rename) the venue applied to a buy whose fill the ledger booked only later (its 
    watchdog closes the venue's BQ, which the ledger never held. On D3 the late B is booked, but the venue holds
    neither B nor BQ, so the merger was never adopted and the watchdog's sale of BQ stayed a fill on an unknown
    order: ledger B 23 against a flat venue, every buy blocked for good. Now the merger is adopted from the
-   fail-safe's sale and Alpaca's record (as a spin-off already was, soak of 5 Dec), and the sale is booked to it.
+   fail-safe's sale and Alpaca's record (as a spin-off already was, soak of 5 Dec), and the sale is booked to it
+   (tests/test_1510_sold_ticker_change.py). Since #1867 (E36-7) the watchdog sells nothing with the intraday path
+   off, so here the venue keeps BQ: the merger is adopted from the venue's BQ (`_adopt_actions`), and the carry's
+   room no longer waits on BQ's price (none in the daily view) when the send sells BQ in full.
 2. Rename (seed 966654434): B is bought at D1's close, its activity hidden; D2's decision wants nothing; the venue
    renames B to BN before D2's open. On D3 the late B is booked and the rename adopted (BN), but `_booked_late`
    (#529) looked for a late buy of BN and found only one of B: the book kept BN although the decision in force
@@ -29,62 +32,60 @@ def merger_then_watchdog(plan2):
                     forced=(LATE, Forced("ca_stock_merger", f"B|{D2}", "BQ:0.5")))
 
 
-def test_a_merger_of_a_late_booked_buy_whose_new_shares_a_failsafe_sold_is_adopted_from_the_sale():
+def test_a_merger_of_a_late_booked_buy_is_adopted_and_the_new_ticker_kept_as_decided():
+    """D2's decision wants B: on D3 the book holds BQ, the merger's new ticker, until the next decision."""
     res = run(merger_then_watchdog(("B",)))
-    # the books equal the venue on every pass. The end state alone may still be called: D2's decision wanted B, the
-    # checker reads it as BQ (`held_by_action`) but does not count the watchdog's sale of BQ as a fail-safe's
-    # (`failsafe_sold` reads the decision's own names): a checker gap handed to qa-ops (#1510). The book is flat,
-    # as the pre-registration has it (a name a fail-safe sold is not bought back before the next decision)
-    bad = [v for v in res.violations if not v.startswith("at the end the book holds (); the latest decision wanted")]
-    assert not bad, res.report()
+    assert res.ok, res.report()
     adopted = [t for t in res.trace if " stock_merger " in t and "new_symbol=BQ" in t]
     assert len(adopted) == 1 and "qty=11.0" in adopted[0], res.report()  # 23 x 0.5: 11 whole shares
-    assert not any(" om_intent " in t and "side=sell" in t and ("-BQ-" in t or "-B-" in t) for t in res.trace), \
-        "the watchdog's sale is booked, nothing is sold twice"
+    assert not any(" om_intent " in t and "side=sell" in t for t in res.trace), res.report()
     assert not any(" om_intent " in t and "-B-" in t and "carry" in t for t in res.trace), \
         "the old ticker is not carried (it no longer trades)"
 
 
-def test_the_merger_adopted_from_the_sale_with_another_plan_buys_it():
-    """D2's decision wants C: the books agree again on D3 and C, short since the blocked D2, is carried."""
+def test_the_merger_adopted_from_the_venue_with_another_plan_buys_it():
+    """D2's decision wants C. Since #1867 (E36-7) the watchdog sells nothing with the intraday path off: the venue
+    keeps BQ. On D3 the late B is booked, the merger adopted from the venue's BQ (`_adopt_actions`), BQ sold as a
+    late buy the decision does not want, and C, short since the blocked D2, is carried: the carry's room no longer
+    waits on BQ's price, which the daily view has none of, because this send sells BQ in full."""
     res = run(merger_then_watchdog(("C",)))
     assert res.ok, res.report()
     assert any(" om_intent " in t and "-C-" in t and "side=buy" in t for t in res.trace), res.report()
 
 
-def test_a_ratio_that_does_not_match_the_sale_is_not_adopted(monkeypatch):
-    """The teeth of the check: the record's ratio gives 6 shares (0.3 x 23), the fail-safe sold 11: nothing is
-    adopted, the difference stays (entries blocked) and is said."""
+def test_a_ratio_that_does_not_match_the_venues_new_shares_is_not_adopted(monkeypatch):
+    """The teeth of the check: the record's ratio gives 6 shares (0.3 x 23), the venue credited 11: nothing is
+    adopted, the books stay apart from the venue (entries blocked) and it is said."""
     from kaibot.engine import corporate
     from kaibot.engine.corp_guard import Link
 
-    real = corporate.CorporateActions._adopt_sold_spin_off
-    seen = []
+    real = corporate.CorporateActions._adopt_actions
 
-    def adopt(self, symbol, qty, px, session):
+    def adopt(self, b, today):
         rec = self.recent_actions
-        self.recent_actions = lambda today, syms: [
+        self.recent_actions = lambda day, syms: [
             Link(x.kind, x.symbol, x.new_symbol, x.on, 0.3 if x.kind == "stock_merger" else x.ratio, x.ref)
-            for x in rec(today, syms)]
+            for x in rec(day, syms)]
         try:
-            seen.append(symbol)
-            return real(self, symbol, qty, px, session)
+            return real(self, b, today)
         finally:
             self.recent_actions = rec
 
-    monkeypatch.setattr(corporate.CorporateActions, "_adopt_sold_spin_off", adopt)
+    monkeypatch.setattr(corporate.CorporateActions, "_adopt_actions", adopt)
     res = run(merger_then_watchdog(("C",)))
-    assert "BQ" in seen and not res.ok, res.report()
+    assert not res.ok, res.report()
     assert not [t for t in res.trace if " stock_merger " in t and "new_symbol=BQ" in t], res.report()
 
 
-def test_without_the_adoption_from_the_sale_the_late_buy_stays_on_the_old_ticker(monkeypatch):
-    """The teeth: the same scenario with the new step switched off ends with the soak's difference."""
-    from kaibot.engine import corporate
+def test_without_selling_room_the_carry_waits_on_the_unpriced_new_ticker(monkeypatch):
+    """The teeth of the carry's room: valuing BQ (no column in the daily view, never marked) holds C's carry."""
+    from kaibot.engine import live_daily as ld
 
-    monkeypatch.setattr(corporate.CorporateActions, "_adopt_sold_ticker_change", lambda self, *a, **k: False)
+    real = ld.LiveDaily._carry_room
+    monkeypatch.setattr(ld.LiveDaily, "_carry_room",
+                        lambda self, r, prev, carry, held, selling=(): real(self, r, prev, carry, held))
     res = run(merger_then_watchdog(("C",)))
-    assert any("foreign_fill" in v for v in res.violations), res.report()
+    assert any("the latest decision wanted ('C',)" in v for v in res.violations), res.report()
 
 
 def test_a_rename_of_a_late_booked_buy_the_decision_does_not_want_is_sold():

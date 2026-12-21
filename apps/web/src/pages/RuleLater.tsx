@@ -11,7 +11,7 @@ import { Link, useParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { rulesRpc } from "../lib/rulesRpc";
 import { getRule } from "../lib/rulesApi";
-import { CONFIRM_FIRST, EXPERIMENT_MAX_MONTHS, addMonths, experimentRefusal, mayExperiment, nextMonday, ordersFrom } from "../lib/rules";
+import { CONFIRM_FIRST, EXPERIMENT_MAX_MONTHS, addMonths, experimentLine, experimentRefusal, mayExperiment, nextMonday, ordersFrom, whyNoExperiment } from "../lib/rules";
 import { levelLimits, levelName, pct1 } from "../lib/rule";
 import { clock, dateWord, shares } from "../lib/fmt";
 import { serverNow } from "../lib/serverclock";
@@ -44,8 +44,12 @@ export function RuleExperiment() {
     <>
       <p className="rules-back"><Link to={r ? ruleHref(r.id) : RULES}>‹ {r ? r.name : "Rules"}</Link></p>
       <h1 className="page-title">Start a paper experiment</h1>
-      {!allowed && <p className="banner" role="status">{r ? "Only a rule that passed its own test can run as a paper experiment." : "This rule is not saved here."}</p>}
-      {allowed && <section className="card rules-form" aria-labelledby="xp-h">
+      {!allowed && go.data == null && (r?.experiment
+        ? <p className="banner" role="status">{experimentLine(r.experiment)}. <Link to={ruleHref(r.id)}>See {r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page ›</Link></p>
+        : <p className="banner" role="status">{r ? whyNoExperiment(r) : "This rule is not saved here."}</p>)}
+      {/* #1582 (W6-20): nothing in the engine runs a paper experiment yet (0087 runs_on_paper false): say so first */}
+      {(allowed || go.data != null) && <p className="banner rules-banner" role="note">Paper experiments are not switched on yet. Starting one records your request; nothing runs it, no order list comes and nothing is traded until that part of {NAME} exists. You can cancel the request on the rule's page.</p>}
+      {(allowed || go.data != null) && <section className="card rules-form" aria-labelledby="xp-h">
         <h2 id="xp-h">{r?.name ?? "Rule"} on paper</h2>
         <p className="muted" style={{ marginTop: 0 }}>A labelled paper experiment: paper money only, with an end date. It never trades real money.</p>
         <label className="rules-label" htmlFor="xp-end">Ends on</label>
@@ -55,12 +59,15 @@ export function RuleExperiment() {
         <p style={{ marginTop: 4 }}>{NAME} ends the experiment if its pot falls {pct1(lim.endPct)} below its peak (from your level, {levelName(level)}).</p>
         <label className="rules-tickline"><input type="checkbox" checked={tick} onChange={(e) => setTick(e.target.checked)} />
           <span>I confirm each of the first {CONFIRM_FIRST} weekly order lists before they are sent.</span></label>
-        {go.data === null && <p className="loss" role="alert">Paper experiments need the test runner, which starts after {dateWord("2026-12-16")}. Nothing was started.</p>}
+        {go.data === null && <p className="loss" role="alert">Paper experiments need a database update that isn't applied yet. Nothing was started.</p>}
         {go.isError && <p className="loss" role="alert">{experimentRefusal(go.error)}</p>}
-        {go.data != null && <p role="status"><b>Started.</b> It runs on paper from {dateWord(start)} until {dateWord(ends)}.</p>}
+        {go.data != null && <p role="status"><b>Requested.</b> Nothing runs it yet: it would run on paper from {dateWord(start)} until {dateWord(ends)} once paper experiments are switched on.{" "}
+</p>}
+        {/* B7-19 (#1677): the next screen is one clear step away: the rule's page, with the request's card */}
+        {go.data != null && <p><Link to={ruleHref(id)} className="btn rules-btn primary">See or cancel the request on the rule's page ›</Link></p>}
         {go.data == null && <button type="button" className="primary rules-cta" disabled={!tick || badEnd || go.isPending} onClick={() => go.mutate()}>
-          {go.isPending ? "Starting…" : `Start on paper from ${dateWord(start)}`}</button>}
-        <p className="muted rules-note">{go.data != null ? "" : badEnd ? `Choose an end date before ${dateWord(max)}.` : !tick ? "Tick the confirmation to start." : ""}</p>
+          {go.isPending ? "Requesting…" : `Request it on paper from ${dateWord(start)}`}</button>}
+        <p className="muted rules-note">{go.data != null ? "" : badEnd ? `Choose an end date before ${dateWord(max)}.` : !tick ? "Tick the confirmation to request it." : ""}</p>
       </section>}
     </>
   );
@@ -82,7 +89,7 @@ export function RuleConfirm() {
       <h1 className="page-title">Confirm this week's orders</h1>
       {list.isPending ? <span className="sk sk-card" role="status" aria-label="Loading the orders" />
         : list.isError ? <p className="banner" role="alert">Couldn't load the orders. Nothing is sent without your answer. <button type="button" className="linkbtn" onClick={() => { void list.refetch(); }}>Try again</button></p>
-        : !l ? <p className="card muted">No order list is waiting. The first {CONFIRM_FIRST} weekly lists of a paper experiment come here for you to approve; experiments start after the test runner exists ({dateWord("2026-12-16")}).</p>
+        : !l ? <p className="card muted">No order list is waiting. The first {CONFIRM_FIRST} weekly lists of a paper experiment come here for you to approve; nothing runs a paper experiment yet.</p>
         : (
           <section className="card" aria-labelledby="or-h">
             <h2 id="or-h">This week's orders for {name}{l.left !== null ? ` (${l.left} of ${CONFIRM_FIRST} confirmations left)` : ""}</h2>

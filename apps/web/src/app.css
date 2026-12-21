@@ -38,7 +38,7 @@ code { background: var(--paper); border: 1px solid var(--rule); border-radius: v
 @keyframes kb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 /* v4 motion: a page's content fades in with a 4 px rise in 200 ms, no stagger (was 550 ms plus up to 300 ms). */
 @keyframes kb-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-main > *, .enter { animation: kb-in var(--d-base) var(--ease) both; }
+main > * { animation: kb-in var(--d-base) var(--ease) both; }
 .swap { animation: kb-rise .35s var(--ease) both; }
 .fade-late { animation: kb-fade .5s var(--ease) 1.1s both; }
 .rise { transform-box: view-box; animation: kb-riseY 1.1s var(--ease) .2s both; }
@@ -127,6 +127,9 @@ nav.topnav a.active { color: var(--ink); background: var(--surface-2); }
    the link is 44 px, its drawn shape (::before) 36 px */
 header.top .pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6.5px; }
 header.top .pill > span { white-space: pre; } /* " · BALANCED": a flex item would drop its leading space */
+/* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it */
+header.top .pill-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+header.top .pill-btn .pill-exp { letter-spacing: 0.04em; }
 header.top .engine-chip { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
 header.top .engine-chip::before { content: ""; position: absolute; z-index: -1; inset: 4px 0; border: 1px solid var(--control); border-radius: var(--r-pill);
   background: var(--surface); transition: border-color .2s var(--ease); }
@@ -409,6 +412,9 @@ main > * { min-width: 0; max-width: 100%; }
 /* #1663: a page is as tall as its content (.body is flex: 1 in the .shell column, so the footer still sits at the bottom of
    a short page); only while a page loads does the footer stay below the fold (no jump) */
 .body-pending { min-height: 100vh; min-height: 100dvh; }
+/* P7-7 (#1638): the frame painted before the script (boot/frame.ts): no inline style (CSP), so its two styled bits are here */
+.boot-host { display: contents; }
+.boot-dot { width: 8px; height: 8px; border-radius: var(--r-pill); display: inline-block; background: var(--text-3); flex: none; }
 
 /* ---------- v4 PR 2: shell pieces ---------- */
 .phone-only { display: none; }
@@ -466,6 +472,11 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
+/* S7-20 (#1656): previous and next in the stock sheet's title bar */
+.sheet-nav { display: inline-flex; gap: var(--sp-1); flex: none; }
+.sheet-step { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
+  color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
+.sheet-step:disabled { opacity: .35; }
 .sheet-body { padding: 4px 20px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--t-md); line-height: 1.5; overflow-wrap: break-word; }
 .sheet-body p { margin: 0 0 12px; }
 @media (min-width: 761px) { .sheet-root { align-items: center; } .sheet { border-radius: var(--r-card); border-bottom: 1px solid var(--line-strong); } }
@@ -601,6 +612,8 @@ li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover {
 @media (max-width: 420px) { .card .rows .row { padding: 12px; gap: 10px; } }
 /* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
 @media (max-width: 360px) { .row { padding: 12px; gap: 10px; } }
+/* S7-19 (#1655): the phone rows' sort, above them */
+.pos-sort { margin: var(--sp-1) 0 var(--sp-2); }
 .day-head { margin: 0; padding: 14px 16px 6px; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
 .sheet-bar { margin: 0 0 16px; } .pbar.wide { max-width: none; height: 6px; }
@@ -619,7 +632,6 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .acc-body { display: flex; flex-direction: column; gap: 16px; padding: 0 20px 20px; animation: kb-fade var(--d-base) var(--ease) both; min-width: 0; }
 .acc-body > .card, .acc-body .grid > .card { padding: 0; border: 0; background: transparent; animation: none; }
 .acc-body h2 { font-size: var(--t-md); margin: 0 0 8px; }
-.stack { display: flex; flex-direction: column; gap: 10px; }
 .section-h { margin: 8px 0 0; font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 .headline { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
 .headline b { font-size: var(--t-lg); } .headline .muted { font-size: var(--t-sm); }
@@ -775,7 +787,8 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
    holds the rest */
 .home-notices { display: contents; }
 @media (max-width: 760px) {
-  .home-notices .status-row .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* S7-8 (#1648): the experiment row wraps to two lines instead of being cut ("failed the ten-year t…") */
+  .home-notices .status-row:not(.exp) .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 /* #1347 / #1322 (docs/design/page_map_v5.md sections 3, 4 and 10): one header row from 761 px. 761-1099 px: 64 px tall,
    the first four links and a More ▾ menu for Rule and Safety, the chip's dot and first word. 1100 px and up: every link.

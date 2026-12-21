@@ -1228,7 +1228,12 @@ def test_a_carried_buy_must_still_fit_the_cash_and_the_books_caps_at_the_last_cl
         lim, max_sector_pct=(worth + cost[a]) / eq * 100 + 0.01)))
     assert h.live._carry_room(one, data.day(k), carry, held) == {
         b: "its sector is at the sector cap at the last close"}
-    # 4. a book that cannot be valued carries nothing
+    # 4. #1510: a holding with no price (a merger's new ticker, not in the daily view, never marked) cannot be
+    # valued: nothing is carried, unless this send sells it in full (it leaves the book before the carried buys)
+    gone = {**held, "ZZNEW": (11.0, None)}
+    assert set(h.live._carry_room(rule, data.day(k), carry, gone)) == {a, b}
+    assert h.live._carry_room(rule, data.day(k), carry, gone, selling={"ZZNEW"}) == {}
+    # 5. a book that cannot be valued carries nothing
     h.account.equity = lambda: float("nan")
     assert set(h.live._carry_room(rule, data.day(k), carry, held)) == {a, b}
 

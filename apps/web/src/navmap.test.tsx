@@ -75,9 +75,12 @@ describe("page map v6: navigation (the owner's decision of 17 Dec 2026, #1600)",
     expect(pageTitle("/settings")).toBe("Settings · kaibo · paper");
     expect(pageTitle("/how")).toBe("Help · kaibo · paper");
     expect(pageTitle(DEST.results)).toBe("Results · kaibo · paper");
-    expect(pageTitle(DEST.rule)).toBe("Rule · kaibo · paper");
+    // N7-7 (#1606): each page under Rules has its own title
+    expect(pageTitle(DEST.rule)).toBe("Current rule · kaibo · paper");
     expect(pageTitle(DEST.rules)).toBe("Rules · kaibo · paper");
-    expect(pageTitle(DEST.lists)).toBe("Rules · kaibo · paper");
+    expect(pageTitle(DEST.lists)).toBe("My lists · kaibo · paper");
+    expect(pageTitle("/rule/rules/new")).toBe("New rule · kaibo · paper");
+    expect(pageTitle("/rule/rules/5")).toBe("Rule · kaibo · paper");
     expect(pageTitle("/positions")).toBe("Portfolio · kaibo · paper");
     expect(pageTitle("/activity")).toBe("Portfolio · kaibo · paper");
   });

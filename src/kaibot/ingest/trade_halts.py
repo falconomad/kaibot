@@ -41,7 +41,10 @@ looks like a changed layout, never "none halted".
 
 `HaltFeed` also keeps the feed's health for the engine's heartbeat and Health page (`status()`, `take_events()`,
 the news poller's shape): `halt_feed_unknown` once per session when the status has been unknown for
-`UNKNOWN_ALARM` inside the window, and `halt_feed_ok` when a known read follows it. `poll(now)` reads the feed (at
+`UNKNOWN_ALARM` inside the window, and `halt_feed_ok` when a known read follows it.
+#1787 (fuzz finding, T6-12): a body the parser cannot take at all (an encoding Python or expat does not know, bytes
+that do not decode, a body that is not bytes) is one unreadable read: unknown, counted in `unreadable_reads` (this
+session), never an exception. `poll(now)` reads the feed (at
 most once a minute) whether or not a send pass has orders, so a quiet week still proves the feed works.
 
 Pure parsing (`parse_feed`, `current_halts`, `in_window`) is tested on recorded fixtures in
@@ -82,6 +85,7 @@ MAX_SKIPPED_SHARE = 0.5  # #1525: more than this share of unreadable symbols loo
 MIN_SKIPPED_FOR_LAYOUT = 5  # ... but only from this many on: one odd preferred among two items is not a layout change
 SKIPPED_SHOWN = 10  # skipped symbols named in a status (the count is always complete)
 UNKNOWN_ALARM = timedelta(minutes=10)  # #1525: unknown this long inside the window -> one `halt_feed_unknown`
+MAX_WHY = 200  # #1787: the reason of an unknown status is cut to this (it goes to the log and the heartbeat)
 
 
 class FeedError(ValueError):
@@ -106,6 +110,7 @@ class HaltStatus:
     why: str = ""
     skipped: int = 0  # #1525: items skipped because their symbol cannot be one of ours (preferreds, units, ...)
     skipped_symbols: tuple[str, ...] = ()  # the first SKIPPED_SHOWN of them, for the heartbeat
+    unreadable: bool = False  # #1787: a body was fetched but could not be read at all (counted by HaltFeed)
 
     def halted(self, symbol: str) -> bool | None:
         """True / False for a known status, None when unknown."""
@@ -114,8 +119,8 @@ class HaltStatus:
         return normalise_symbol(symbol) in self.symbols
 
 
-def unknown(why: str) -> HaltStatus:
-    return HaltStatus(False, frozenset(), None, why)
+def unknown(why: str, unreadable: bool = False) -> HaltStatus:
+    return HaltStatus(False, frozenset(), None, why[:MAX_WHY], unreadable=unreadable)
 
 
 def normalise_symbol(raw: str) -> str:
@@ -151,8 +156,11 @@ def parse_feed_counted(body: bytes) -> tuple[datetime | None, list[Halt], list[s
     """`parse_feed` plus the symbols of the items it skipped (#1525: a symbol outside `_SYMBOL` cannot be ours)."""
     try:
         root = safexml.fromstring(body, max_bytes=MAX_BYTES)
-    except (safexml.UnsafeXML, ValueError) as e:
-        raise FeedError(f"unreadable XML: {e}") from None
+    except Exception as e:  # noqa: BLE001 - #1787: UnsafeXML, a ValueError, but also LookupError (an unknown declared
+        # encoding: pyexpat), ElementTree's ParseError (a SyntaxError), a TypeError for a body that is not bytes...:
+        # any body the parser cannot take is one unreadable read, never an exception out of HaltFeed.read
+        detail = str(e) if isinstance(e, (safexml.UnsafeXML, ValueError)) else f"{type(e).__name__}: {e}"
+        raise FeedError(f"unreadable XML: {detail}"[:MAX_WHY]) from None
     if root.tag != "rss":
         raise FeedError(f"root is <{root.tag}>, not <rss>")
     channel = root.find("channel")
@@ -220,7 +228,9 @@ def status_from_body(body: bytes, now: datetime) -> HaltStatus:
     try:
         pub, halts, skipped = parse_feed_counted(body)
     except FeedError as e:
-        return unknown(str(e))
+        return unknown(str(e), unreadable=str(e).startswith("unreadable XML"))
+    except Exception as e:  # noqa: BLE001 - #1787: a body we cannot read is unknown, never an exception
+        return unknown(f"unreadable feed: {type(e).__name__}: {e}", unreadable=True)
     if pub is None:
         return unknown("the feed has no pubDate")
     age = now.astimezone(UTC) - pub
@@ -271,6 +281,8 @@ class HaltFeed:
         self._reported: str | None = None  # "unknown" after a halt_feed_unknown, "ok" after a halt_feed_ok
         self._reported_day: date | None = None  # the session of the last halt_feed_unknown
         self._events: list[tuple[str, dict]] = []
+        self._unreadable = 0  # #1787: fetched bodies that could not be read at all, this session
+        self._unreadable_day: date | None = None
 
     def read(self, now: datetime) -> HaltStatus:
         if now.tzinfo is None:
@@ -289,7 +301,15 @@ class HaltFeed:
                 self._last = unknown(f"feed not read: {type(e).__name__}")
                 self._track(now)
                 return self._last
-            self._last = status_from_body(body, now)
+            try:
+                self._last = status_from_body(body, now)
+            except Exception as e:  # noqa: BLE001 - #1787: never raises (it would stop the send loop)
+                self._last = unknown(f"unreadable feed: {type(e).__name__}: {e}", unreadable=True)
+            if self._last.unreadable:
+                day = now.astimezone(ET).date()
+                if day != self._unreadable_day:
+                    self._unreadable, self._unreadable_day = 0, day
+                self._unreadable += 1
             if not self._last.known:
                 log.warning("trade halts: %s", self._last.why)
             elif self._last.skipped:
@@ -331,7 +351,8 @@ class HaltFeed:
         return {"known": st.known, "why": st.why or None, "as_of": _iso(st.as_of),
                 "unknown_since": _iso(self._unknown_since), "unknown_minutes": round(mins, 1),
                 "last_known": _iso(self._last_known_at), "skipped": st.skipped,
-                "skipped_symbols": list(st.skipped_symbols), "halted": len(st.symbols)}
+                "skipped_symbols": list(st.skipped_symbols), "halted": len(st.symbols),
+                "unreadable_reads": self._unreadable if self._unreadable_day == now.astimezone(ET).date() else 0}
 
     def status(self, now: datetime | None = None) -> dict:
         """The heartbeat's `halts` block. `state`: "ok" (the last read inside the window was known), "unknown" (it

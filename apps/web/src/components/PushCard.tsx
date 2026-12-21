@@ -59,7 +59,7 @@ export function PushCard() {
 
   const section = (body: React.ReactNode) => (
     <section className="card" aria-labelledby={`${id}-h`} data-state="push">
-      <h2 id={`${id}-h`} style={{ marginBottom: 4 }}>Notifications</h2>
+      <h2 id={`${id}-h`} style={{ marginBottom: "var(--sp-1)" }}>Notifications</h2>
       {body}
     </section>
   );
@@ -165,19 +165,19 @@ export function PushCard() {
   return section(<>
     <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>{PUSH_NOTE}</p>
     {status.data.dry_run && <p className="muted" role="note" style={{ fontSize: "var(--t-sm)" }}>Trial mode: notifications are written down but not sent (a test is still sent).</p>}
-    <fieldset style={{ border: 0, padding: 0, margin: "0 0 12px", display: "grid", gap: 6 }}>
+    <fieldset style={{ border: 0, padding: 0, margin: "0 0 var(--sp-3)", display: "grid", gap: "var(--sp-2)" }}>
       <legend className="cap">Tell me</legend>
       {CATEGORIES.map((c) => (
-        <label key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: 44 }}>
-          <input type="checkbox" checked={cats.includes(c.id)} onChange={() => flip(c.id)} disabled={busy} style={{ marginTop: 4 }} />
+        <label key={c.id} style={{ display: "flex", gap: "var(--sp-3)", alignItems: "flex-start", minHeight: 44 }}>
+          <input type="checkbox" checked={cats.includes(c.id)} onChange={() => flip(c.id)} disabled={busy} style={{ marginTop: "var(--sp-1)" }} />
           <span>{c.label}<br /><span className="muted" style={{ fontSize: "var(--t-cap)" }}>{c.hint}</span></span>
         </label>))}
     </fieldset>
     {cats.includes("order") && <p className="muted" style={{ fontSize: "var(--t-cap)" }} data-note="many-orders">{MANY_ORDERS}</p>}
-    <label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
+    <label style={{ display: "flex", gap: "var(--sp-3)", alignItems: "center", minHeight: 44 }}>
       <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> Quiet hours (safety still comes)
     </label>
-    {quiet && <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "4px 0 8px" }}>
+    {quiet && <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", margin: "var(--sp-1) 0 var(--sp-2)" }}>
       <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>
       <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
       <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.</span>
@@ -185,7 +185,7 @@ export function PushCard() {
     {lost && !denied && <p className="banner warn" role="alert" data-note="push-lost"><b>Notifications are off on this device.</b>{" "}
       They were on, but {offReason() ?? `the phone no longer accepts them for ${NAME}`}. Nothing arrives here until you turn them on again.</p>}
     {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
         <button type="button" className="primary" disabled={busy} onClick={() => void save()}>Save</button>
         <button type="button" disabled={busy} onClick={() => void test()}>Send test notification</button>
         <button type="button" disabled={busy} onClick={() => void turnOff()}>Turn off on this device</button>
@@ -196,10 +196,10 @@ export function PushCard() {
     )}
     {msg && <p className={msg.ok ? "gain" : "loss"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
     {!!status.data.devices.length && (
-      <ul aria-label="Devices with notifications" style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 4, fontSize: "var(--t-sm)" }}>
+      <ul aria-label="Devices with notifications" style={{ listStyle: "none", padding: 0, margin: "var(--sp-3) 0 0", display: "grid", gap: "var(--sp-1)", fontSize: "var(--t-sm)" }}>
         {status.data.devices.map((d) => {
           const svc = pushService(d.endpoint, d.channel);
-          return <li key={d.endpoint} style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+          return <li key={d.endpoint} style={{ display: "flex", gap: "var(--sp-2)", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
             <span><b>{d.device ?? "A device"}</b>{d.endpoint === mine ? " (this one)" : ""}{d.channel === "expo" ? " · app" : ""}
               <span className="muted">{` · added ${when(d.created_at)}`}{!d.active ? " · off (the phone no longer accepts them)" : d.last_ok ? ` · last delivered ${when(d.last_ok)}` : " · nothing delivered yet"}
                 {d.last_error && d.last_error_at && (!d.last_ok || d.last_error_at > d.last_ok) ? ` · last error: ${d.last_error}` : ""}</span>
@@ -213,9 +213,9 @@ export function PushCard() {
       </ul>
     )}
     {on && !!status.data.recent.length && (
-      <details style={{ marginTop: 8 }}>
+      <details style={{ marginTop: "var(--sp-2)" }}>
         <summary className="muted" style={{ fontSize: "var(--t-sm)" }}>Last notifications to this device</summary>
-        <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0", display: "grid", gap: 4, fontSize: "var(--t-cap)" }}>
+        <ul style={{ listStyle: "none", padding: 0, margin: "var(--sp-2) 0 0", display: "grid", gap: "var(--sp-1)", fontSize: "var(--t-cap)" }}>
           {status.data.recent.slice(0, 10).map((m, i) => <li key={i}>{m.title} <span className="muted">· {when(m.created_at)} · {
             ({ sent: "delivered to the push service", pending: "waiting", sending: "sending", failed: "failed", gone: "device gone", dry_run: "trial only", expired: "dropped (too late)" } as Record<string, string>)[m.status] ?? m.status}</span></li>)}
         </ul>
