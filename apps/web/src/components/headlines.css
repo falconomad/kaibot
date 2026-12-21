@@ -1,22 +1,22 @@
 /* The headline line on Home (components/Headlines.tsx). Loaded with its chunk only, not in the first load.
    Neutral like the market notices: card surface, hairline edge, no colour of meaning. Two lines at most for the
    headline; the only motion is a 300 ms fade between headlines, and none at all under reduced motion. */
-.hl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.hl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hl { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.hl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .hl-item { display: flex; align-items: stretch; gap: 0; min-width: 0; border-radius: var(--r-row); border: 1px solid var(--rule);
   background: var(--surface); color: var(--ink); }
-.hl-body { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  padding: 8px 12px 8px 14px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--r-row); }
-.hl-card { cursor: pointer; transition: opacity 300ms ease, background-color var(--press-out) var(--ease), transform var(--press-out) var(--ease); }
+.hl-body { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-hair);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-3); text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--r-row); }
+.hl-card { cursor: pointer; transition: opacity var(--d-slow) ease, background-color var(--press-out) var(--ease), transform var(--press-out) var(--ease); }
 .hl-card.fading { opacity: 0; }
 @media (hover: hover) { .hl-card:hover { background: var(--surface-2); filter: none; } }
-.hl-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-cap); color: var(--slate); }
+.hl-meta { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--t-cap); color: var(--slate); }
 .hl-sym { font-weight: 600; color: var(--ink); }
-.hl-chip { flex: none; padding: 1px 8px; border-radius: var(--r-pill); border: 1px solid var(--rule-strong); font-size: var(--t-cap); line-height: 18px; }
+.hl-chip { flex: none; padding: 1px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--rule-strong); font-size: var(--t-cap); line-height: 18px; }
 .hl-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-text { font-size: var(--t-sm); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hl-open { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; color: var(--slate);
   border-left: 1px solid var(--rule); }
-.hl-count { margin: 0 2px; font-size: var(--t-cap); color: var(--stale); text-align: right; }
+.hl-count { margin: 0 var(--sp-hair); font-size: var(--t-cap); color: var(--stale); text-align: right; }
 @media (prefers-reduced-motion: reduce) { .hl-card { transition: none; } }
