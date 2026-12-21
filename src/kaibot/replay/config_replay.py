@@ -4,12 +4,17 @@ risk limits, focus (Only keeps the focus symbols), entry window, pause rule and 
 
 Caveats recorded with every result: Prefer mode ranks only when slots compete, which the replay does not model
 (it replays as All); SPY momentum is not part of this replay; the spread and price filters need quotes the bar data
-lacks, so the universe filter (>= $5, >= $50M ADV) stands in for them."""
+lacks, so the universe filter (>= $5, >= $50M ADV) stands in for them.
+
+S6-9 (#1596; Product, 21 Dec 2026): the replay never reads the hold-out (`config/holdout.yaml`). Its window ends
+before `holdout_from`; a window that reaches it is clamped (`research_window`), one that starts inside it is refused,
+and every read appends its window to `<data>/config_replay_reads.jsonl` before any bar is read."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -23,12 +28,52 @@ from kaibot.replay.features import regime
 from kaibot.replay.pipeline import prepare
 from kaibot.replay.sim import run_portfolio
 
-DESIGN = ("2025-02-01", "2026-06-30")
+# S6-9 (#1596): the last 17 months of the research period (was 2025-02-01..2026-06-30, wholly inside the hold-out)
+DESIGN = ("2023-08-01", "2024-12-31")
 CALENDAR = Path(__file__).resolve().parents[3] / "config" / "macro_calendar.yaml"  # what engine/__main__ loads
+READ_LOG = "config_replay_reads.jsonl"  # S6-9: one line per replay read, under the data directory
 
 
 class NoData(RuntimeError):
     """The minute-bar history (M0 #3) or the VIX cache is not on this machine yet."""
+
+
+class HoldoutWindow(RuntimeError):
+    """S6-9: the replay would read the hold-out, or its read could not be logged; nothing was read."""
+
+
+def research_window(window: tuple[str, str], root: Path | None = None) -> tuple[str, str]:
+    """S6-9: `window` with its end moved to the day before the hold-out starts when it reaches it. A window that
+    starts inside the hold-out is refused (`HoldoutWindow`): clamping it would leave nothing to replay."""
+    from kaibot.evaluation import holdout
+
+    first = holdout.load(root).start
+    start, end = date.fromisoformat(str(window[0])), date.fromisoformat(str(window[1]))
+    if start >= first:
+        raise HoldoutWindow(f"the what-if window starts on {start}, inside the hold-out (every session from {first} "
+                            "on is held back: config/holdout.yaml)")
+    return start.isoformat(), min(end, first - timedelta(days=1)).isoformat()
+
+
+def log_read(data_dir: Path, asked: tuple[str, str], read: tuple[str, str], config_sha: str | None) -> dict:
+    """S6-9: append one line for this read before any bar is read; if it cannot be written nothing is read."""
+    from kaibot.evaluation import holdout
+
+    h = holdout.load()
+    if h.holds(date.fromisoformat(read[1])):  # never: research_window clamps; a second lock on the same door
+        raise HoldoutWindow(f"the what-if window ends on {read[1]}, inside the hold-out")
+    row = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "window_asked": list(asked),
+           "window_read": list(read), "clamped": list(asked) != list(read), "holdout_from": h.start.isoformat(),
+           "holdout_read": False, "config_sha": config_sha}
+    f = Path(data_dir) / READ_LOG
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with f.open("a") as fh:
+            fh.write(json.dumps(row) + "\n")
+    except OSError as e:
+        raise HoldoutWindow(f"the replay read could not be logged to {f} ({type(e).__name__}); nothing was read") \
+            from None
+    return row
 
 
 def have_data(data_dir: Path, symbols: list[str]) -> bool:
@@ -63,6 +108,9 @@ def replay_config(rules: Rules, cfg: dict, data_dir: Path, fomc: set, equity0: f
         raise NoData(f"minute-bar history is missing for custom ticker(s) {', '.join(missing)} "
                      "(fetch them with scripts/fetch_history.py and a universe file that lists them)")
     sector_of = {**sector_of, **custom}
+    asked = (str(window[0]), str(window[1]))
+    window = research_window(asked)  # S6-9: never the hold-out
+    log_read(data_dir, asked, window, rules.config_sha)
     start, end = np.datetime64(window[0], "D"), np.datetime64(window[1], "D")
     lo = start - np.timedelta64(120, "D")
     spy = load_symbol(data_dir, cfg["market"], lo, end)
@@ -93,6 +141,7 @@ def replay_config(rules: Rules, cfg: dict, data_dir: Path, fomc: set, equity0: f
     months = (end - start).astype(int) / 30.44
     return {
         "window": list(window), "symbols": len(stocks), "trades": n,
+        **({"window_asked": list(asked)} if list(asked) != list(window) else {}),
         "custom_list": ({"name": rules.custom_name, "tickers": [[s, e] for s, e in sorted(custom.items())]}
                         if custom else None),
         "trades_per_month": round(n / months, 1) if months else None,

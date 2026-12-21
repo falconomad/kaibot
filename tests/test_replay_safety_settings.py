@@ -81,7 +81,7 @@ def test_wider_window_blocks_more_on_the_fomc_day_only():
     assert sep15(wide) == sep15(today)  # days before the event are untouched
 
 
-def test_config_replay_passes_the_owners_window(monkeypatch):
+def test_config_replay_passes_the_owners_window(monkeypatch, tmp_path):
     seen = {}
 
     class Stop(Exception):
@@ -105,7 +105,7 @@ def test_config_replay_passes_the_owners_window(monkeypatch):
     monkeypatch.setattr(config_replay, "regime", lambda *a: {})
     monkeypatch.setattr(config_replay, "run_portfolio", fake_run)
     with pytest.raises(Stop):
-        config_replay.replay_config(rules, {"market": "SPY", "sectors": {"XLK": ["AAA"]}}, sf.DIR, set())
+        config_replay.replay_config(rules, {"market": "SPY", "sectors": {"XLK": ["AAA"]}}, tmp_path, set())
     assert (seen["event_window"], seen["pause_after_losses"], seen["pause_minutes"]) == (75, 2, 120)
 
 
@@ -179,7 +179,7 @@ def test_replay_gate_is_the_engines_in_blackout_for_every_event_type(name, w):
         assert entry_blocked(ev, set(), np.datetime64(FOMC_DAY), m, w) == entry_blocked(ev, set(), FOMC_DAY, m, w)
 
 
-def test_config_replay_uses_the_live_calendar(monkeypatch):
+def test_config_replay_uses_the_live_calendar(monkeypatch, tmp_path):
     """With no events given, the config replay loads config/macro_calendar.yaml exactly as engine/__main__ does."""
     seen = {}
 
@@ -199,7 +199,7 @@ def test_config_replay_uses_the_live_calendar(monkeypatch):
         monkeypatch.setattr(config_replay, name, value)
     with pytest.raises(Stop):
         config_replay.replay_config(defaults(pol, ["dip_reversal"]), {"market": "SPY", "sectors": {"XLK": ["AAA"]}},
-                                    sf.DIR, set())
+                                    tmp_path, set())
     live, _ = events.load_calendar(config_replay.CALENDAR)
     assert {d: sorted(v) for d, v in seen["events"].items()} == {d: sorted(v) for d, v in live.items()}
     assert {e for evs in seen["events"].values() for e, _ in evs} == set(events.EVENT_TIMES)
