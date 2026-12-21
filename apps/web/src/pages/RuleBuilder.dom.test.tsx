@@ -14,7 +14,7 @@ import { RuleBuilder } from "./RuleBuilder";
 import { TEMPLATES } from "../lib/ruleTemplates";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],
-  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[] }));
+  lists: [] as { name: string; symbols: string[]; updated_at: string }[], preview: null as unknown, previews: [] as unknown[], hold: null as Promise<void> | null }));
 // The builder's functions live in lib/rulesRpc.ts (out of the first load); the rest of the API is the testkit's.
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
@@ -28,6 +28,7 @@ vi.mock("../lib/rulesRpc", () => {
     rule: async (id: string) => (db.missing ? null : { rule: db.rules.find((r) => r.id === id) ?? null, plan_text: "# Plan", result: null }),
     saveRule: async (id: string | null, rule: Record<string, unknown>) => {
       db.saves.push({ id, rule });
+      if (db.hold) await db.hold;
       if (db.missing) return null;
       const r = { id: id ?? "9", name: rule.name, fields: rule, state: "draft", plan_sha256: "b".repeat(64), can_freeze: !!rule.why, plan_text: "# Plan" };
       db.rules = [...db.rules.filter((x) => x.id !== r.id), r];
@@ -55,7 +56,7 @@ const draft = { id: "5", name: "Low-volatility leaders", state: "draft", plan_sh
   fields: { universe: { kind: "sp500" }, signals: ["calm"], holds: { top: 30, keep_until_rank: 54 }, cadence: { every: "week", day: "tue" }, filter: "none",
     why: "Calm leaders keep leading." } };
 
-beforeEach(() => { db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.hold = null; db.preview = null; db.previews = []; db.lists = []; db.missing = false; db.saves = []; db.freezes = []; db.rules = [draft, { ...draft, id: "2", name: "Quality dip", state: "frozen", test: { state: "queued", idea_no: 4 } }]; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("R3 Rules", () => {
@@ -294,5 +295,30 @@ describe("B7-2 (#1619): what it would pick today", () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle(800); await settle(); await settle();
     expect(document.querySelector(".rules-preview")!.textContent).toContain("Not switched on yet.");
+  });
+});
+
+describe("W6-22 (#1584): one save at a time", () => {
+  it("a change made while the first save is slow waits for it: one draft, the newest fields last", async () => {
+    let release = () => {};
+    db.hold = new Promise<void>((r) => { release = r; });
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
+    await settle();
+    await act(async () => { button(/Strongest 12-month trend/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1); // the first save is in flight
+    await act(async () => { button(/Calmest/)!.click(); });
+    await settle(1000);
+    expect(db.saves).toHaveLength(1); // the second waits behind it: no second draft with no id
+    expect(page()).toContain("Saving…");
+    db.hold = null;
+    await act(async () => { release(); });
+    await settle(); await settle(); await settle();
+    expect(db.saves).toHaveLength(2);
+    const [a, b] = db.saves as { id: string | null; rule: { signals: string[] } }[];
+    expect(a.id).toBeNull();
+    expect(b.id).toBe("9"); // the same draft, updated
+    expect(b.rule.signals).toEqual(["mom_12_1", "calm"]);
+    expect(db.rules.filter((r) => r.id === "9")).toHaveLength(1);
   });
 });
