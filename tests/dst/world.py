@@ -3474,7 +3474,7 @@ class Checker:
         # watchdog's close, an emergency stop) "is not bought back before the next decision" (trend_momentum
         # pre-registration, Amendment 11 item 2 and Amendment 13 item 3): the book must not hold it then, and the
         # engine must not have bought it again after that sale. Only a name the venue then holds none of is excused
-        stopped = self.failsafe_sold(w.s.wanted(w.decidable))
+        stopped = self.failsafe_sold((*w.s.wanted(w.decidable), *self.held_by_action(set())))
         for sym, at in sorted(stopped.items()):
             again = [t for s, side, t in self.intent_at if s == sym and side == "buy" and t > at]
             if again:
