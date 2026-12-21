@@ -111,10 +111,27 @@ const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "
   // N7-7 (#1606): each page under Rules has its own title
   ["/rule/rules/new", "New rule"], ["/rule/rules/", "Rule"], ["/rule/rules", "Rules"], ["/rule/lists", "My lists"], ["/rule", "Current rule"], ["/gate", "Current rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
   ["/more", "More"]];
+/** A detail page's own name for its address, set while the page knows it (usePageName): a position is "<TICKER> ·
+ *  Portfolio" (D7-13, polish_p3_v5.md). Its address carries an id, so the name waits for the page's data. */
+const PAGE_NAMES = new Map<string, string>();
 export const pageTitle = (path: string) => {
-  const t = TITLES.find(([p]) => path === p || (p.endsWith("/") ? path.startsWith(p) : path.startsWith(p + "/")))?.[1];
+  const t = PAGE_NAMES.get(path) ?? TITLES.find(([p]) => path === p || (p.endsWith("/") ? path.startsWith(p) : path.startsWith(p + "/")))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
 };
+
+/** A page names its own title for `path` (null: not known yet, the section's title stays). Set before the shell's title
+ *  effect on a first draw (a child's effect runs first), and on its own when the name arrives later. */
+export function usePageName(path: string, name: string | null) {
+  useEffect(() => {
+    if (!name) return;
+    PAGE_NAMES.set(path, name);
+    if (window.location.pathname === path) document.title = pageTitle(path);
+    return () => {
+      PAGE_NAMES.delete(path);
+      if (window.location.pathname === path) document.title = pageTitle(path);
+    };
+  }, [path, name]);
+}
 
 /** The Safety tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
