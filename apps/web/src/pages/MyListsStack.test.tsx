@@ -70,7 +70,7 @@ describe("stacked logos on a saved list's card", () => {
     expect(card.querySelectorAll(".kb-lstack .badge")).toHaveLength(4);
     expect(card.querySelector(".kb-lstack b")!.textContent).toBe("+4");
     expect(lookups.filter((s) => EIGHT.includes(s)).sort()).toEqual(EIGHT.slice(0, 4));   // only the logos shown are looked up
-    expect(card.textContent).toContain("8 tickers");
+    expect(card.textContent).toContain("8 stocks · ready for a rule (up to 8)");
     expect(card.getAttribute("aria-label")).toBe(`AI infrastructure: ${EIGHT.join(", ")}`);
   });
 

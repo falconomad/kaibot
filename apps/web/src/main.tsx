@@ -136,7 +136,11 @@ function Gate() {
   // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
   useEffect(() => {
     if (!isOwner) return;
-    const t = window.setTimeout(() => { void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null); }, 4000);
+    const t = window.setTimeout(() => {
+      void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null);
+      // P7-19 (#1678): this start's speed, kept on this device only (lib/vitals, lazy)
+      void import("./lib/vitals").then((m) => m.startVitals(), () => null);
+    }, 4000);
     return () => window.clearTimeout(t);
   }, [isOwner]);
 
