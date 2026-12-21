@@ -27,8 +27,11 @@ def test_a_final_look_is_one_script_call():
 
 
 def test_the_what_if_replays_say_they_read_the_hold_out():
-    assert run_config_replays.holdout_label(run_config_replays.DESIGN) == {"holdout_read": True,
-                                                                           "holdout_from": "2025-01-01"}
+    # S6-9 (#1596): the design window now ends before the hold-out, so its rows carry no label; a window that
+    # reached it would still say so
+    assert run_config_replays.holdout_label(("2025-02-01", "2026-06-30")) == {"holdout_read": True,
+                                                                              "holdout_from": "2025-01-01"}
+    assert run_config_replays.holdout_label(run_config_replays.DESIGN) == {}
     assert run_config_replays.holdout_label(("2020-01-01", "2024-12-31")) == {}
 
 

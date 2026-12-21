@@ -48,3 +48,26 @@ describe("Positions table (desktop and tablet)", () => {
     expect(all("table.pos-table th[scope=col]").length).toBe(7);
   });
 });
+
+describe("P7-15 (#1678): Positions draws one layout", () => {
+  const width = (w: number) => {
+    window.matchMedia = ((query: string) => {
+      const m = /(min|max)-width: (\d+)px/.exec(query);
+      const matches = /prefers-reduced-motion/.test(query) || (!!m && (m[1] === "min" ? w >= Number(m[2]) : w <= Number(m[2])));
+      return { matches, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false };
+    }) as typeof window.matchMedia;
+  };
+  const show = () => mount(<Positions />, { path: "/positions", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+  it("a phone: the rows only, one logo per holding", async () => {
+    width(390);
+    await show();
+    expect(q("table.pos-table")).toBeNull();
+    expect(all("ul.pos-rows > li").length).toBe(4);
+  });
+  it("a desktop: the table only", async () => {
+    width(1440);
+    await show();
+    expect(q("ul.pos-rows")).toBeNull();
+    expect(symbols()).toEqual(["AAPL", "COST", "MSFT", "ZZZQ"]);
+  });
+});

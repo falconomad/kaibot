@@ -756,7 +756,9 @@ def book_configurations(gate: GateV3, book: str, registry: Registry | None, unlo
     n = None if registry is None else \
         count_configurations([r for r in registry.rows if r.get("strategy") in books]) + int(unlogged)
     if registry is not None and registry.short_note:  # #1441: the lost rows count against the idea too
-        return {"idea": idea, "books": books, "configurations": n + registry.missing, "short_by": registry.missing,
+        # S6-15: counted at the configuration floor (the larger of the rows lost and the configurations short)
+        return {"idea": idea, "books": books, "configurations": n + registry.lost_configurations,
+                "short_by": registry.missing, "short_by_configurations": registry.lost_configurations,
                 "note": registry.short_note}
     return {"idea": idea, "books": books, "configurations": n}
 
@@ -948,7 +950,8 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
         return _mark(None, {"family": fam}, limit, registry.short)
     members = set(gate.families[fam]["rules"])
     rows = [r for r in registry.rows if r.get("strategy") in members]
-    lost = registry.missing if registry.short_note else 0  # #1441: each lost row may have been this family's
+    # #1441: each lost row may have been this family's; S6-15: counted at the configuration floor
+    lost = registry.lost_configurations if registry.short_note else 0
     logged = count_configurations(rows)
     n = logged + lost
     sharpes = [s for m in members for s in registry.active_daily_sharpes().get(m, [])]

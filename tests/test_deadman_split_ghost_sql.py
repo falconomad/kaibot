@@ -33,10 +33,16 @@ MD = "trend_momentum"
 R = 7
 BASE = "https://paper-api.alpaca.markets"
 
+# #1713: the watchdog twin runs in the same world (a rule with a stop, the intraday path on; tests/conftest.py)
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+
 
 @pytest.fixture(scope="module")
 def db(tmp_path_factory):
     d = DeadmanDb(tmp_path_factory.mktemp("dm1450"))
+    # #1713 (audit 6, B6-5 #1521 / E36-7 #1544): 0094's flatten sells nothing while the intraday path is off; the
+    # split-ghost hold (#1450) is about what the flatten sells when it does, so 0094's body runs with its switches on
+    d.rule_has_stop_and_intraday_on()
     # the engine's events as 0001 makes them (the dead-man reads their `split_booked` rows)
     d.sql("create table kaibot.event (id bigint generated always as identity primary key, ts timestamptz not null "
           "default now(), run_id bigint, type text not null, payload jsonb not null, prev_hash text, "

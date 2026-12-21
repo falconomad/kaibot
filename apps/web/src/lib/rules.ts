@@ -563,11 +563,13 @@ export function expectedBy(lockedAt: string | null): string | null {
   if (!lockedAt) return null;
   const t = new Date(lockedAt);
   if (Number.isNaN(t.getTime())) return null;
-  const ny = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
-  const d = new Date(`${ny}T12:00:00Z`);
+  const d = new Date(`${nyDay(t)}T12:00:00Z`);
   do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
   return d.toISOString().slice(0, 10);
 }
+/** A time's date in New York (YYYY-MM-DD). */
+export const nyDay = (t: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+
 export const queuedWords = (lockedAt: string | null = null) => {
   const by = expectedBy(lockedAt);
   return by ? `waiting for its test, expected by ${dateWord(by)}` : "waiting for its test";

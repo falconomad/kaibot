@@ -48,6 +48,7 @@ import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, sess
 import { planNotes } from "../lib/planlate";
 import { markOf, potLive } from "../lib/marks";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
+import { useLayout } from "../lib/useLayout";
 
 const PAGE = 50;
 type IntradayPos = { qty: number; fill: number | null; stop: number; target: number; status: string; last: number | null; trade_id: number };
@@ -65,6 +66,7 @@ export const dayListHidden = (rows: number, total: number, page: number, sold: n
 
 export function Positions() {
   const { run, overview } = useRunCtx();
+  const layout = useLayout();
   // page map v6 (#1600): Open and Closed are segments of Portfolio with their own address (/positions?show=closed)
   const [params] = useSearchParams();
   const tab: "open" | "closed" = params.get("show") === "closed" ? "closed" : "open";
@@ -175,14 +177,15 @@ export function Positions() {
           {open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
-            <HoldingsTable rows={tableRows} pot={pot} multiRule={multiRule} onOpen={openSheet} />
+            {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
+            {layout !== "phone" && <HoldingsTable rows={tableRows} pot={pot} multiRule={multiRule} onOpen={openSheet} />}
             {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
-            {open.length > 1 && (
+            {layout !== "wide" && open.length > 1 && (
               <div className="chips pos-sort phone-only" role="group" aria-label="Sort by">
                 {PHONE_SORTS.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={order === k} onClick={() => setOrder(k)}>{l}</button>)}
               </div>
             )}
-            <ul className="rows pos-rows" aria-label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
+            {layout !== "wide" && <ul className="rows pos-rows" aria-label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
               {shownOpen.map((o) => {
                 const key = openKey(o);
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
@@ -195,7 +198,7 @@ export function Positions() {
                 return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={sub} exp={multiRule ? x : null} tag={t} value={o.value} gain={o.gain} ext={xr ? rowLineText(xr) : null}
                   day={o.kind === "book" ? o.day : undefined} note={o.kind === "book" ? o.note : null} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}
-            </ul>
+            </ul>}
             </>
           ) : book.isPending && run.kind === "paper" ? <Skeleton /> : book.isError ? null : (
             <Empty>Nothing held right now. Stocks show here once bought at a close.</Empty>

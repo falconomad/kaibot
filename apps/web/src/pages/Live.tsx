@@ -15,6 +15,7 @@ import { exitText, ruleName } from "../lib/explain";
 import { etToday } from "../lib/derive";
 import { StockCell } from "../components/StockBadge";
 import { Skeleton } from "../components/Skeleton";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { Empty, ErrorState } from "../components/States";
 import { STALE } from "../lib/poll";
 import { RuleExperiment } from "../components/Experiment";
@@ -148,7 +149,7 @@ export function Live() {
   useEffect(() => { if (overview && !asOf) markPot(); }, [overview, asOf]);
   if (overviewError) return <ErrorState what="The run overview" error={overviewError} retry={retryOverview} />;
   // The book and the pot line are asked for beside the overview (lib/startup.ts), so they normally land with it.
-  if (!overview) return <Skeleton variant="dashboard" />;
+  if (!overview) return <PageSkeleton page="home" />; // D7-10 (#1669)
 
   const daily = overview.daily;
   const marked = (seriesData ?? []).filter((p) => p.marked);

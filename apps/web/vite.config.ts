@@ -89,6 +89,13 @@ function shippedHtml(): Plugin {
   };
 }
 
+/** A code-splitting test for these packages' folders (by package folder, not by import name: `react-dom/client` and
+ *  `scheduler` are separate entry files, and listing only "react-dom" left 190 kB of React inside the app chunk). */
+const VENDOR = (pkgs: string[]) => (id: string) => {
+  const m = /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id);
+  return !!m && pkgs.includes(m[1].replace("\\", "/"));
+};
+
 // Vendor code changes rarely: separate chunks stay cached across deploys of the app code.
 export default defineConfig({
   plugins: [react(), tailwindcss(), brand(), appFrame(), pwa(), logoData(), shippedHtml()],
@@ -102,18 +109,20 @@ export default defineConfig({
       output: {
         // By package folder, not by import name: `react-dom/client` and `scheduler` are separate entry files, and
         // listing only "react-dom" left 190 kB of React inside the app chunk, re-downloaded on every deploy.
-        manualChunks(id) {
-          const m = /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id);
-          if (!m) return undefined;
-          const pkg = m[1].replace("\\", "/");
-          if (["react", "react-dom", "scheduler", "react-router", "react-router-dom"].includes(pkg)) return "react";
-          // The price stream's code (lib/supa.ts) is fetched on demand: in the "supabase" chunk it would be first load again.
-          if (pkg === "@supabase/realtime-js" || pkg === "@supabase/phoenix") return "realtime";
-          // P7-13 (#1678): the edge-functions client is imported on demand (lib/supa.ts), so it is not first load either
-          if (pkg === "@supabase/functions-js") return undefined;
-          if (pkg.startsWith("@supabase/")) return "supabase";
-          if (pkg.startsWith("@tanstack/")) return "query";
-          return undefined;
+        // P7-13 (#1678): code-splitting groups (rolldown) instead of manualChunks, so the app's own first-load modules
+        // can be one "app" chunk: as a dozen small shared chunks they compressed worse and cost a request each. The
+        // vendor groups win by priority, so React, Supabase and Query stay in their own long-cached files.
+        codeSplitting: {
+          groups: [
+            { name: "react", test: VENDOR(["react", "react-dom", "scheduler", "react-router", "react-router-dom"]), priority: 50 },
+            // The price stream's code (lib/supa.ts) is fetched on demand: in the "supabase" chunk it would be first load again.
+            { name: "realtime", test: VENDOR(["@supabase/realtime-js", "@supabase/phoenix"]), priority: 40 },
+            // the edge-functions client is imported on demand (lib/supa.ts), so it is not first load either: no group
+            { name: "supabase", test: (id: string) => /[\\/]node_modules[\\/]@supabase[\\/]/.test(id)
+              && !/[\\/]@supabase[\\/](functions-js|realtime-js|phoenix)[\\/]/.test(id), priority: 30 },
+            { name: "query", test: /[\\/]node_modules[\\/]@tanstack[\\/]/, priority: 30 },
+            { name: "app", test: (id: string) => /[\\/]src[\\/]/.test(id) && !/[\\/]node_modules[\\/]/.test(id), tags: ["$initial"], priority: 10 },
+          ],
         },
       },
     },

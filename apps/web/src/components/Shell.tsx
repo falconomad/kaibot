@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, memo, useEffect, useRef, useState } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
@@ -7,7 +7,9 @@ import { LEVELS, curve } from "../lib/model";
 import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
-import { Skeleton } from "./Skeleton";
+import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { mainNav } from "../lib/navDirection";
+import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
@@ -386,6 +388,37 @@ function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; 
   );
 }
 
+/** S7-7: pull to refresh is a chunk of its own, loaded only on a touch screen (not in the first load). */
+const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default: m.PullToRefresh })));
+const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+/** S7-7: the pages with pull to refresh. */
+export const PULL_PAGES = ["/", "/positions", "/activity"];
+
+/** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
+ *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
+ *  nothing moves when it arrives. */
+function PendingShell({ path, search }: { path: string; search: string }) {
+  return (
+    <div className="shell shell-pending">
+      <header className="top">
+        <div className="brand-lockup">
+          <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
+          <span className="pill" title="Paper trading only">PAPER</span>
+        </div>
+        <TopNav dot={null} />
+        <div className="spacer" />
+        <span className="chip engine-chip" role="status">
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: "var(--text-3)", flex: "none" }} />
+          <b>Checking…</b>
+        </span>
+        <AccountMenu />
+      </header>
+      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} /></main></div>
+      <TabBar dot={null} />
+    </div>
+  );
+}
+
 export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
@@ -394,9 +427,11 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
-  // 5 s only while the engine is live in a session; slower when the market is closed or the engine is off (lib/poll.ts).
+  const { pathname, search } = useLocation();
+  // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
+  // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
-    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data), refetchIntervalInBackground: false });
+    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: !!run && run.kind === "paper",
@@ -407,9 +442,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
   const online = useOnline();
   useTick(15_000);
+  useTabTapTop();
   const tsm = useTradingState(run?.kind === "paper");
   // Focus order: after a navigation, move focus to the page so keyboard and screen-reader users start at the content.
-  const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
@@ -419,7 +454,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
     mainRef.current?.focus({ preventScroll: true });
   }, [slotOf(pathname)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (runs.isPending) return <div className="shell"><main><Skeleton variant="dashboard" /></main></div>;
+  // S7-6 (#1646): the header and the tab bar are drawn before the run list answers; only the page area waits
+  if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   if (!run) return (
     <div className="center"><div className="card">
@@ -510,6 +546,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         )}
         <AccountMenu />
       </header>
+      {/* S7-7 (#1647): pull to refresh where the figures change during the day */}
+      {coarse && PULL_PAGES.includes(pathname) && <Suspense fallback={null}><PullToRefresh on /></Suspense>}
       {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
       {!online && (
@@ -538,20 +576,25 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
-            : <Skeleton variant="dashboard" />}
+            : <PageSkeleton page={skeletonFor(pathname, search)} />}
         </main></div>
       ) : (
         <div className="body" key="ready">
-          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={navKind(pathname)}>
+          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
             {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
                 page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
-            <Suspense fallback={<Skeleton variant="list" />}>
+            {/* D7-1 (#1660, motion_loading_v5.md section 1): the page area is the one part that moves on a navigation
+                (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
+                a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
+            <ViewTransition default="kb-nav">
+            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} />}>
               <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </Suspense>
+            </ViewTransition>
           </main>
         </div>
       )}

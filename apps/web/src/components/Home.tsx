@@ -1,7 +1,10 @@
 // v4 Home (docs/design/mobile_first_v4.md, "Home" and mockups/v4/home.png): status rows that open sheets, the paper
 // pot, top holdings and a Details section. One thing per screen: the pot; the facts above it stay visible (a halt, the
 // engine being off, the experiment), and their explanations sit one tap away in a bottom sheet.
-import { Suspense, lazy, memo, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { openWhenReady, shareTile, useSharedName } from "../lib/sharedTile";
+import { QueryClientContext } from "@tanstack/react-query";
+import { Suspense, lazy, memo, useContext, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Overview, Run } from "../lib/api";
 import { type Book, bookChecks, holdingView } from "../lib/book";
@@ -300,11 +303,22 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh }
  *  whose figures moved, never the whole list. */
 const HoldRow = memo(function HoldRow({ r, waiting, from }: { r: HoldingRowData; waiting: boolean; from?: string }) {
   const nav = useNavigate();
+  // D7-1 (#1660): a row that opens its position page names its tile and ticker for the shared move, committed before the
+  // navigation's transition takes its picture of the old page (lib/sharedTile.ts)
+  const opens = r.to.startsWith("/positions/");
+  const tileVt = useSharedName(r.symbol, "tile", r.key), symVt = useSharedName(r.symbol, "sym", r.key);
+  const client = useContext(QueryClientContext); // none in a static render: then it simply navigates
+  const open = () => {
+    if (!opens || !client) { nav(r.to); return; }
+    flushSync(() => shareTile(r.symbol, r.key));
+    // the position's data first (at most 300 ms, the page stays meanwhile), so its header is in the transition's picture
+    void openWhenReady(client, r.to.split("/")[2], () => nav(r.to));
+  };
   return (
     <li>
-      <button type="button" className="hold-row" onClick={() => nav(r.to)}>
-        <StockBadge symbol={r.symbol} size={40} />
-        <span className="hold-mid"><b>{r.symbol}</b>
+      <button type="button" className="hold-row" onClick={open}>
+        <StockBadge symbol={r.symbol} size={40} vt={tileVt} />
+        <span className="hold-mid"><b style={symVt}>{r.symbol}</b>
           {r.bar ? <PriceBar {...r.bar} /> : r.sub ? <span className="muted">{r.sub}</span> : null}</span>
         <span className="hold-end num"><b><Tick value={r.value} from={from}>{money(r.value)}</Tick></b>
           {r.gain !== null && <Tick value={r.gain} from={from} className={r.gain > 0 ? "gain" : r.gain < 0 ? "loss" : "flat"}>{signedMoney(r.gain)}</Tick>}

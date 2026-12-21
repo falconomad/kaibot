@@ -24,7 +24,8 @@ describe("Engine health page states", () => {
   it("loading: the LLM budget card has its own placeholder while health is shown", () => {
     const html = render(<Health />, { seeds: [{ key: ["health"], data: quiet }] });
     expect(hasStatus(html)).toBe(true);
-    expect(text(html)).toContain("LLM budget Loading…");
+    expect(html).toContain('aria-label="Loading the LLM budget"'); // D7-10 (#1669): .sk lines, not the word
+    expect(text(html)).not.toContain("Loading…");
   });
 
   it("empty: no process, halt or log entry yet, each said in words", () => {
