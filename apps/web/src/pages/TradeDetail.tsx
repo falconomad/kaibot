@@ -1,17 +1,17 @@
 import { RULE_WHAT } from "../lib/rulewhat";
 import { NAME } from "../brand/brand";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { RoomTranscript } from "../components/Room";
-import { api, type Trade, type TradeDetail } from "../lib/api";
+import type { Trade, TradeDetail } from "../lib/api";
 import { clock, dateEt, money, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { bindingText, checkText, exitText, ruleName } from "../lib/explain";
 import { ErrorState, RuleName } from "../components/States";
 import { Accordion } from "../components/Accordion";
-import { STALE } from "../lib/poll";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { StockBadge } from "../components/StockBadge";
+import { releaseTile, tradeQuery, useSharedName } from "../lib/sharedTile";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { experimentsOf } from "../components/Experiment";
@@ -118,10 +118,14 @@ export function TradeDetailPage() {
   const beats = useRunCtx()?.overview?.heartbeat;
   const [params] = useSearchParams();
   const initial = TABS.find(([k]) => k === params.get("tab"))?.[0] ?? "why";
-  // A closed trade no longer changes: keep it for minutes instead of refetching on every focus.
-  const q = useQuery({ queryKey: ["trade", id], queryFn: () => api.trade(Number(id)),
-    staleTime: (qq) => (qq.state.data?.trade.exit_ts ? STALE.daily : STALE.default) });
-  const sym = q.data?.trade.symbol;
+  // A closed trade no longer changes: kept for minutes instead of refetching on every focus (lib/sharedTile.ts, shared with
+  // the holding row that fetches it before it navigates)
+  const q = useQuery(tradeQuery(id));
+  // D7-1 (#1660): the shared tile and ticker, only when a holding row opened this page (lib/sharedTile.ts); released a
+  // moment after the page is left, so Back pairs them with the same row
+  const sym = q.data?.trade.symbol ?? "";
+  const tileVt = useSharedName(sym, "tile"), symVt = useSharedName(sym, "sym");
+  useEffect(() => (sym ? () => releaseTile(sym) : undefined), [sym]);
   usePageName(useLocation().pathname, sym ? `${sym} · Portfolio` : null); // the tab's title, and what a screen reader says
   if (q.isPending) return <PageSkeleton page="position" />; // D7-10 (#1669)
   if (q.isError) return <ErrorState what="This trade" error={q.error} retry={() => q.refetch()} />;
@@ -133,7 +137,7 @@ export function TradeDetailPage() {
       <Link to="/positions" className="back">← Positions</Link>
       <section className="card">
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "baseline" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}>{t.symbol} · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
+          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} vt={tileVt} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}><span style={symVt}>{t.symbol}</span> · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
           <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: "var(--t-lg)" }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
         <p className="muted num" style={{ margin: "4px 0 0" }}>
