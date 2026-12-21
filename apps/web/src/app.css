@@ -126,10 +126,10 @@ nav.topnav a.active { color: var(--ink); background: var(--surface-2); }
 /* in the header Paper is 18 px tall (36 px before 25 Nov 2026); the engine chip is 36 px and keeps a 44 px tap area:
    the link is 44 px, its drawn shape (::before) 36 px */
 header.top .pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6.5px; }
-header.top .pill > span { white-space: pre; }
+header.top .pill > span { white-space: pre; } /* " · BALANCED": a flex item would drop its leading space */
 /* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it */
-header.top .pill-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; margin: 0 -2px; border: 0; background: none; cursor: pointer; }
-header.top .pill-btn .pill-exp { letter-spacing: 0.04em; } /* " · BALANCED": a flex item would drop its leading space */
+header.top .pill-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+header.top .pill-btn .pill-exp { letter-spacing: 0.04em; }
 header.top .engine-chip { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
 header.top .engine-chip::before { content: ""; position: absolute; z-index: -1; inset: 4px 0; border: 1px solid var(--control); border-radius: var(--r-pill);
   background: var(--surface); transition: border-color .2s var(--ease); }
